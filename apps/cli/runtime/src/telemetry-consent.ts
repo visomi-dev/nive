@@ -1,7 +1,7 @@
-import { lstat, open, rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
-import { AccountCredentials } from './account-credential';
+import { isPrivateFile, openNewPrivateFile, requirePrivateDirectory } from './private-path';
 
 const preference = 'telemetry-enabled';
 
@@ -11,9 +11,12 @@ export async function runtimeTelemetryEnabled(directory: string): Promise<boolea
   }
 
   try {
-    const info = await lstat(join(directory, preference));
+    const path = join(directory, preference);
+    const info = await lstat(path);
 
-    return info.isFile() && info.uid === process.getuid?.() && (info.mode & 0o7777) === 0o600 && info.size === 0;
+    const privateFile = await isPrivateFile(path, info);
+
+    return info.size === 0 && privateFile;
   } catch {
     return false;
   }
@@ -33,10 +36,10 @@ export async function runTelemetryCommand(args: string[], directory: string): Pr
   const path = join(directory, preference);
 
   if (command === 'enable') {
-    await AccountCredentials.open(directory);
+    await requirePrivateDirectory(directory);
 
     try {
-      const file = await open(path, 'wx', 0o600);
+      const file = await openNewPrivateFile(path);
 
       await file.close();
     } catch (error) {
@@ -47,7 +50,7 @@ export async function runTelemetryCommand(args: string[], directory: string): Pr
       }
     }
   } else if (command === 'disable') {
-    await AccountCredentials.open(directory);
+    await requirePrivateDirectory(directory);
 
     await rm(path, { force: true });
   }

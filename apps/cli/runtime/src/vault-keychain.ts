@@ -1,5 +1,10 @@
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { link, open, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { isPrivateFile, writePrivateFile } from './private-path';
+import { runWindowsPowerShell } from './windows-powershell';
 
 export type RuntimeKeychain = {
   read: (deviceId: string, signal: AbortSignal) => Promise<Buffer | undefined>;
@@ -48,7 +53,7 @@ async function read(deviceId: string, signal: AbortSignal) {
   return value && /^[a-f0-9]{64}$/.test(value) ? Buffer.from(value, 'hex') : undefined;
 }
 
-export const systemKeychain: RuntimeKeychain = {
+const unixKeychain: RuntimeKeychain = {
   read,
   async create(deviceId, signal) {
     if (process.platform === 'linux' && !canReachSecretService()) {
@@ -97,6 +102,112 @@ export const systemKeychain: RuntimeKeychain = {
     }
   },
 };
+
+const dpapi = `
+Add-Type -AssemblyName System.Security
+$scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
+$value = [Console]::In.ReadToEnd()
+`;
+const protect = `${dpapi}
+$inputBytes = [Text.Encoding]::ASCII.GetBytes($value)
+[Console]::WriteLine([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($inputBytes, $null, $scope)))
+`;
+const unprotect = `${dpapi}
+$inputBytes = [Convert]::FromBase64String($value)
+[Console]::WriteLine([Text.Encoding]::ASCII.GetString([Security.Cryptography.ProtectedData]::Unprotect($inputBytes, $null, $scope)))
+`;
+const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+async function readEncrypted(path: string): Promise<string | undefined> {
+  const file = await open(path, 'r');
+
+  try {
+    const info = await file.stat();
+    const privateFile = await isPrivateFile(path, info);
+
+    if (info.size > 4096 || !privateFile) {
+      return undefined;
+    }
+
+    const encrypted = await file.readFile('utf8');
+
+    return encrypted;
+  } finally {
+    await file.close();
+  }
+}
+
+export function systemKeychain(directory: string): RuntimeKeychain {
+  if (process.platform !== 'win32') {
+    return unixKeychain;
+  }
+
+  function secretPath(deviceId: string) {
+    if (!/^[a-f0-9-]{36}$/i.test(deviceId)) {
+      throw new Error('invalid_device');
+    }
+
+    return join(directory, `keychain-${deviceId.toLowerCase()}.dpapi`);
+  }
+
+  async function readWindowsSecret(deviceId: string, signal: AbortSignal): Promise<Buffer | undefined> {
+    try {
+      const encrypted = await readEncrypted(secretPath(deviceId));
+
+      if (!encrypted || !base64.test(encrypted)) {
+        return undefined;
+      }
+
+      const plain = await runWindowsPowerShell(unprotect, encrypted, signal);
+
+      return plain && /^[a-f0-9]{64}$/.test(plain) ? Buffer.from(plain, 'hex') : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  return {
+    read: readWindowsSecret,
+    async create(deviceId, signal) {
+      const existing = await readWindowsSecret(deviceId, signal);
+
+      if (existing) {
+        return existing;
+      }
+
+      const secret = randomBytes(32);
+      const temporary = join(directory, `.${randomUUID()}.dpapi`);
+
+      try {
+        const path = secretPath(deviceId);
+        const encrypted = await runWindowsPowerShell(protect, secret.toString('hex'), signal);
+
+        if (!encrypted || !base64.test(encrypted) || signal.aborted) {
+          return undefined;
+        }
+
+        await writePrivateFile(temporary, encrypted);
+
+        // A concurrent creator may have published the secret first.
+        await link(temporary, path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'EEXIST') {
+            throw error;
+          }
+        });
+
+        const saved = await readWindowsSecret(deviceId, signal);
+
+        return saved;
+      } catch {
+        return undefined;
+      } finally {
+        secret.fill(0);
+
+        await rm(temporary, { force: true }).catch(() => undefined);
+      }
+    },
+  };
+}
 
 export async function excludeRuntimeBackup(directory: string, signal: AbortSignal) {
   if (process.platform === 'darwin') {

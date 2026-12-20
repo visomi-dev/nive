@@ -1,6 +1,4 @@
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
+import { spawnRuntime } from './runtime-process';
 import { doNotTrack, runtimeTelemetryEnabled } from './telemetry-consent';
 import { sendRuntimeActivity } from './telemetry-transport';
 
@@ -62,22 +60,13 @@ function runtimeActivityTimer(directory: string, name: RuntimeActivity['name'], 
 }
 
 function sendDetached(directory: string, activity: RuntimeActivity): void {
-  const child = spawn(
-    process.execPath,
-    [fileURLToPath(new URL('./telemetry-sender.mjs', import.meta.url)), JSON.stringify(activity)],
-    {
-      detached: true,
-      stdio: 'ignore',
-      env: {
-        NIVE_RUNTIME_DIR: directory,
-        NIVE_WEB_ORIGIN: process.env['NIVE_WEB_ORIGIN'],
-        DO_NOT_TRACK: process.env['DO_NOT_TRACK'],
-      },
-    },
-  );
-
-  child.on('error', () => undefined);
-  child.unref();
+  spawnRuntime('telemetry-sender.mjs', [JSON.stringify(activity)], {
+    NIVE_RUNTIME_DIR: directory,
+    NIVE_WEB_ORIGIN: process.env['NIVE_WEB_ORIGIN'],
+    DO_NOT_TRACK: process.env['DO_NOT_TRACK'],
+    SystemRoot: process.env['SystemRoot'],
+    LOCALAPPDATA: process.env['LOCALAPPDATA'],
+  });
 }
 
 export function commandActivity(directory: string, args: string[]) {

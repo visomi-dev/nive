@@ -36,7 +36,7 @@ a trusted terminal before calling tools that read or write the ledger.
   the local stdio server through the same bin. The checks use an empty npm cache,
   the local tarball, and npm's offline mode.
 - `pnpm nx mcpb cli-runtime` writes `dist/apps/cli/runtime-release/nive.mcpb` using
-  the system `zip` command and the same build. The manifest uses the provisional
+  the system `zip` command on macOS and Linux or `tar.exe` on Windows, with the same build. The manifest uses the provisional
   MCPB 0.3 format. Verify the manifest with the official MCPB tools and install
   the bundle in a supported Claude Desktop release with Node 24 before distributing it.
 - TODO: choose the download host and configure a static `/downloads/nive.mcpb`
@@ -68,11 +68,47 @@ The runtime asks the vault API for a local-agent approval. You approve the
 request from your signed-in vault browser. Browser sign-in and device approval
 requests for browser sessions start on the public auth host.
 
+## Windows and Claude Desktop
+
+The CLI and the MCP stdio server default to `%LOCALAPPDATA%\Nive\runtime` on Windows.
+To override the default, set `NIVE_RUNTIME_DIR` to the same absolute path below Local AppData
+in both processes. Use a dedicated directory on a local NTFS volume. The runtime creates
+missing subdirectories and new files with protected ACLs for your Windows user SID and
+SYSTEM through Windows PowerShell and .NET. On open, it checks the owner and ACL, and
+refuses additional access entries and reparse points below Local AppData. Existing
+directories must already meet these checks. Recovery files and exported plans also
+need an existing private parent directory below Local AppData.
+
+The Windows keychain adapter uses DPAPI with the current user scope. It stores a
+DPAPI-protected file per enrollment in the runtime directory. The adapter passes the
+secret through Windows PowerShell stdin and uses the built-in .NET cryptography
+assembly. When DPAPI is unavailable, new enrollments can use PIN-only wrapping.
+An enrollment that already uses the keychain still needs its DPAPI secret to unlock.
+[Microsoft DPAPI reference](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=netframework-4.8.1)
+
+On Windows, the agent listens on `\\.\pipe\nive-<random>`. The name suffix
+comes from 16 random bytes stored in the ACL-protected `ipc-identity` file.
+Node's libuv uses exclusive first-instance creation, so a second agent cannot
+bind the same pipe. Windows removes the pipe when its last handle closes. The
+next agent uses the saved identity when the previous instance has stopped.
+See [the local IPC trust boundary](#local-ipc-security) for authentication and
+the permissions on the Windows pipe itself.
+
+The MCPB manifest uses `server.type: "node"` so Claude Desktop supplies the
+Node runtime. Nive requires Node 24 or later. For an Electron-hosted Node,
+the runtime launches children with the current executable and
+`ELECTRON_RUN_AS_NODE=1`. A Claude Desktop update can change the executable
+path. The next MCP start for a signed-in runtime starts a missing agent with the new executable. Unlock the vault again after
+the restart. On macOS, an abrupt stop can leave a socket pathname behind.
+If the agent cannot restart, confirm the old agent has exited before removing
+`agent.sock` from your private runtime directory.
+[Electron run-as-Node documentation](https://www.electronjs.org/docs/latest/api/environment-variables#electron_run_as_node)
+
 ## Optional runtime telemetry
 
 Runtime and MCP telemetry is off by default. The CLI and MCP server share the
-`telemetry-enabled` preference file in `NIVE_RUNTIME_DIR` (default
-`~/.nive-runtime`). This choice is separate from public-site browser consent.
+`telemetry-enabled` preference file in the runtime directory (default
+`~/.nive-runtime` on macOS and Linux). This choice is separate from public-site browser consent.
 
 ```sh
 nive telemetry enable
@@ -143,8 +179,9 @@ changes require a full browser session. Signing in is separate from pairing the 
 with a vault.
 
 The CLI stores the credential, account ID, origin and sign-in time in
-`~/.nive-runtime/account-session.json` (or under `NIVE_RUNTIME_DIR`). The directory must
-have mode `0700` and the file mode `0600`, both owned by your user. `status` checks the session
+`account-session.json` in the runtime directory. On macOS and Linux, the directory must
+have mode `0700` and the file mode `0600`, both owned by your user.
+On Windows, the [private ACL checks](#windows-and-claude-desktop) apply. `status` checks the session
 with Nive and shows a masked email. `logout` revokes the session before removing the file.
 You can also end it from **Security → Sessions**, and the next `status` will remove the
 stale credential.
@@ -161,8 +198,8 @@ install -d -m 700 "$HOME/.nive-recovery"
 nive init --recovery "$HOME/.nive-recovery/nive-recovery-key.txt"
 ```
 
-Enter a new six-digit PIN twice in the terminal. The command writes a mode
-`0600` v3 recovery file with the header `# Nive recovery key`. Copy it to safe
+Enter a new six-digit PIN twice in the terminal. On macOS and Linux, the command writes a
+v3 recovery file with mode `0600` and the header `# Nive recovery key`. Copy it to safe
 storage outside the device, then type `saved` to publish the signed enrollment.
 
 - Run `nive join` to enroll the runtime in an existing vault. Enter a new local PIN twice.
@@ -190,11 +227,13 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
-One process owns the unlocked vaults per runtime directory. The CLI and MCP talk to its Unix socket
-inside the mode `0700` directory. The mode `0600` socket and directory permissions enforce the
-local OS account boundary. The agent stores wrapped keys, encrypted device identity and
-replica ciphertext in a mode `0600` file. The runtime holds unlocked keys in memory and clears
-disposable buffers when you lock the vault.
+One process owns the unlocked vaults per runtime directory. The CLI and MCP
+connect through an authenticated Unix socket or Windows named pipe. On macOS
+and Linux, the directory has mode `0700` and the socket and snapshot have mode
+`0600`. Windows protects the snapshot with the runtime directory's ACL policy.
+The snapshot stores wrapped keys, encrypted device identity and replica
+ciphertext. The runtime holds unlocked keys in memory and clears disposable
+buffers when you lock the vault.
 
 The runtime mixes your Argon2id PIN result (64 MiB, three iterations, one lane) with a random
 32-byte secret using HKDF-SHA-256 and the label `nive.runtime.pin-wrap.v2`. It stores one secret
@@ -318,15 +357,38 @@ returns that text or presents an import form, all Personal and Household writes 
 MCP connection require approval. An import replay check can report an existing receipt
 without updating it.
 
-Any process running as the same OS user, including an agent with shell access, can connect
-to the Unix socket and answer an approval challenge itself. Node's socket API does not expose
-peer credentials, and a UID check would still admit processes from the same user. The
-detached runtime has no trusted terminal channel. Keep shell access and the MCP client
-within the same trusted local boundary.
-
 Bootstrap writes one encrypted ledger revision through the signed sync outbox. Applying the same
 digest again returns the original outcome without duplicating entries. A different plan needs
 its own approval and an empty ledger.
+
+## Local IPC security
+
+The CLI, MCP and vault agent authenticate every local connection. They use a
+32-byte shared secret in `ipc-identity`, protected by mode `0600` on macOS and
+Linux and by the [Windows ACL policy](#windows-and-claude-desktop) on Windows.
+A versioned handshake uses fresh nonces and separate HMAC-SHA-256 proofs for
+the client and server. The agent waits for a valid client proof before
+processing requests. The client verifies the server proof before sending
+commands, PINs or approval responses. Failed handshakes close the connection.
+The local protocol exchanges plaintext after authentication.
+
+On Windows, the pipe itself uses libuv's default DACL. Windows grants read
+access to Everyone and Anonymous. An account that can see the pipe name or
+open a handle still needs the private identity to authenticate. Reserving the
+name can prevent the agent from starting. The Windows client uses a local
+.NET pipe connection configured to prevent server-side impersonation, including
+when a server occupies the name before the agent. [Node 24.22 libuv source](https://github.com/nodejs/node/blob/v24.22.3/deps/uv/src/win/pipe.c#L498-L513) · [Windows pipe security](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) · [Windows impersonation levels](https://learn.microsoft.com/en-us/windows/win32/secauthz/impersonation-levels)
+
+Processes running as your OS user are inside the trust boundary. They can
+read the identity and answer an approval challenge. The detached agent has
+no trusted terminal channel. Give shell access only to processes you trust
+with the runtime. SYSTEM and administrators with access to your session are
+privileged.
+
+A successful `nive logout` locks the vaults, rotates the name and secret,
+and retires the local agent. A fresh runtime directory gets a new identity.
+When updating from a version that predates the handshake, stop the old agent
+and restart the CLI and MCP client so all three use the same protocol.
 
 ## Daily finance and reviewed changes
 

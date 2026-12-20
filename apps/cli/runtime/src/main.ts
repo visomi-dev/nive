@@ -1,12 +1,12 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { accountOrigin } from './account-client';
 import { AccountCredentials } from './account-credential';
+import { runtimeDirectory } from './private-path';
+import { startAgent } from './start-agent';
 import {
   bootstrapInput,
   prepareImportInput,
@@ -104,9 +104,9 @@ async function runTool(
 
 async function main(): Promise<void> {
   delete process.env['DEBUG'];
-  const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
+  const directory = runtimeDirectory();
 
-  await AccountCredentials.open(directory);
+  const credentials = await AccountCredentials.open(directory);
 
   const app = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
   const { server } = app;
@@ -115,6 +115,7 @@ async function main(): Promise<void> {
 
   const transport = new StdioServerTransport();
   const session = new McpSession();
+  const lifetime = new AbortController();
   let stopping = false;
   const close = () => {
     if (stopping) {
@@ -122,6 +123,7 @@ async function main(): Promise<void> {
     }
 
     stopping = true;
+    lifetime.abort();
     void server.close().catch(() => undefined);
   };
 
@@ -161,6 +163,21 @@ async function main(): Promise<void> {
 
     throw new Error('stdio_unavailable');
   });
+
+  if (process.versions.electron) {
+    void credentials
+      .read()
+      .then((stored) => {
+        if (stored && !lifetime.signal.aborted) {
+          const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? stored.credential.origin);
+
+          return startAgent(directory, origin, lifetime.signal);
+        }
+
+        return undefined;
+      })
+      .catch(() => undefined);
+  }
 }
 
 void main().catch(() => {

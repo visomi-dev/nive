@@ -1,49 +1,17 @@
 import { constants } from 'node:fs';
-import { spawn } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
 import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
 import { readPlanForApply } from './exported-plan';
+import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
 import { excludeRuntimeBackup } from './vault-keychain';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
-
-export async function startAgent(directory: string, origin: string, signal: AbortSignal) {
-  const running = await agentAvailable(directory);
-
-  if (running) {
-    return;
-  }
-
-  const processEntry = fileURLToPath(new URL('./agent.mjs', import.meta.url));
-  const child = spawn(process.execPath, [processEntry], {
-    detached: true,
-    stdio: 'ignore',
-    env: { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin },
-  });
-
-  child.on('error', () => undefined);
-  child.unref();
-
-  for (let attempt = 0; attempt < 100; attempt++) {
-    await delay(50, undefined, { signal });
-
-    const ready = await agentAvailable(directory).catch(() => false);
-
-    if (ready) {
-      return;
-    }
-  }
-
-  throw new Error('agent_unavailable');
-}
 
 export async function readPlan(path: string): Promise<unknown> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {

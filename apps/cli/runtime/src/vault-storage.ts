@@ -29,6 +29,8 @@ import {
 import { replicaId, type PendingWrite, type ReplicaPin, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
+import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
+
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
 
@@ -111,28 +113,6 @@ export async function localHouseholdScope(directory: string, requested?: string)
   return scopes.values().next().value;
 }
 
-export async function writePrivateFile(path: string, contents: Uint8Array | string): Promise<void> {
-  const file = await open(path, 'wx', 0o600);
-
-  try {
-    await file.writeFile(contents);
-
-    await file.sync();
-  } finally {
-    await file.close();
-  }
-}
-
-export async function syncDirectory(directory: string): Promise<void> {
-  const parent = await open(directory, 'r');
-
-  try {
-    await parent.sync();
-  } finally {
-    await parent.close();
-  }
-}
-
 async function readSnapshot(path: string): Promise<Snapshot> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
     (error: NodeJS.ErrnoException) => {
@@ -151,7 +131,9 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   try {
     const info = await file.stat();
 
-    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o600 || info.size > 70_000_000) {
+    const privateFile = await isPrivateFile(path, info);
+
+    if (!privateFile || info.size > 70_000_000) {
       throw new VaultError('corrupt');
     }
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { chmod, lstat, realpath, unlink } from 'node:fs/promises';
-import { createConnection, createServer, type Server, type Socket } from 'node:net';
-import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { createServer, type Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 import { VaultError } from '@visomi-stack/shared-db';
 import { z } from 'zod';
@@ -13,9 +13,14 @@ import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
 import { householdActions, type Notice, type VaultCommand } from './vault-protocol';
+import { authenticateServer } from './ipc-handshake';
+import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
+import { connectAgent, listen, listenForAgent, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
 import { FileVaultStorage, localHouseholdScope, pinWrappingSchema } from './vault-storage';
+
+export { agentAvailable, socketPath } from './ipc-transport';
 
 const householdCommand = householdScopeSelection.extend({
   kind: z.literal('household'),
@@ -24,8 +29,9 @@ const householdCommand = householdScopeSelection.extend({
 
 export type HouseholdCommand = z.input<typeof householdCommand>;
 
-type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' };
+type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
+const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
 
 // A 50-row import may list the same 1,000 eligible movement IDs for every row.
 const maxLine = 4_000_000;
@@ -115,7 +121,7 @@ const vaultHttpCodes = new Map([
   ['device_state_conflict', 'sync_conflict'],
 ]);
 
-async function* frames(socket: Socket): AsyncGenerator<unknown> {
+async function* frames(socket: Duplex): AsyncGenerator<unknown> {
   let text = '';
 
   socket.setEncoding('utf8');
@@ -140,56 +146,10 @@ async function* frames(socket: Socket): AsyncGenerator<unknown> {
   }
 }
 
-function send(socket: Socket, value: unknown) {
+function send(socket: Duplex, value: unknown) {
   if (!socket.destroyed && !socket.writableEnded) {
     socket.write(`${JSON.stringify(value)}\n`);
   }
-}
-
-export function socketPath(directory: string) {
-  return join(directory, 'agent.sock');
-}
-
-async function connect(directory: string, signal?: AbortSignal): Promise<Socket | undefined> {
-  const path = socketPath(directory);
-  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') {
-      return undefined;
-    }
-
-    throw error;
-  });
-
-  if (!info) {
-    return undefined;
-  }
-
-  if (!info.isSocket() || info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o600) {
-    throw new Error('private_socket_required');
-  }
-
-  const socket = createConnection({ path, signal });
-
-  return new Promise<Socket | undefined>((resolve, reject) => {
-    socket.once('connect', () => resolve(socket));
-    socket.once('error', (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') {
-        resolve(undefined);
-
-        return;
-      }
-
-      reject(error);
-    });
-  });
-}
-
-export async function agentAvailable(directory: string): Promise<boolean> {
-  const socket = await connect(directory, AbortSignal.timeout(1000));
-
-  socket?.destroy();
-
-  return Boolean(socket);
 }
 
 type OnNotice = (value: Notice) => Promise<boolean | string | void>;
@@ -253,7 +213,7 @@ function decodeReply(frame: unknown) {
   return result;
 }
 
-async function answerNotice(socket: Socket, notice: Notice, onNotice?: OnNotice) {
+async function answerNotice(socket: Duplex, notice: Notice, onNotice?: OnNotice) {
   const confirmed = await onNotice?.(notice);
 
   if ('approvalDigest' in notice) {
@@ -289,7 +249,7 @@ export function callVault(
 ): Promise<z.infer<typeof financeReply | typeof statusReply>>;
 
 export async function callVault(directory: string, command: SocketCommand, signal: AbortSignal, onNotice?: OnNotice) {
-  const socket = await connect(directory, signal);
+  const socket = await connectAgent(directory, signal);
 
   if (!socket) {
     return unavailableVault(directory, command);
@@ -400,25 +360,15 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   }
 }
 
-function listen(server: Server, path: string) {
-  return new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(path, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-}
-
 export async function startVaultSocket(directory: string, origin: string, keychain?: RuntimeKeychain) {
   const credentials = await AccountCredentials.open(directory);
   const canonicalDirectory = await realpath(directory);
-  const path = socketPath(canonicalDirectory);
+  const unixPath = socketPath(canonicalDirectory);
   // Linux abstract sockets act as an OS-released startup lock, so stale pathname cleanup is serialized.
   const guard = createServer((socket) => socket.destroy());
 
   if (process.platform === 'linux') {
-    const identity = createHash('sha256').update(path).digest('hex');
+    const identity = createHash('sha256').update(unixPath).digest('hex');
 
     await listen(guard, `\0nive-${process.getuid?.()}-${identity}`);
   }
@@ -489,55 +439,118 @@ export async function startVaultSocket(directory: string, origin: string, keycha
 
     return agent.invoke(command, notify, confirm, lifetime, { ...options, target });
   };
-  const clients = new Set<Socket>();
+  let identity: IpcIdentity | undefined;
+  let ready = false;
+  let retiring = false;
+  let closed = false;
+  const clients = new Map<Socket, Promise<void>>();
+  const retire = async (socket: Socket) => {
+    retiring = true;
+
+    try {
+      const pending: Promise<void>[] = [];
+
+      for (const [client, work] of clients) {
+        if (client !== socket) {
+          pending.push(work);
+          client.destroy();
+        }
+      }
+
+      await lockVaults();
+
+      await Promise.allSettled(pending);
+
+      // A watcher may already be finishing a local write when its signal is aborted.
+      const agents = await Promise.allSettled([personal, ...households.values()]);
+
+      await Promise.allSettled(
+        agents.map((agent) => agent.status === 'fulfilled' && agent.value?.waitForReconciliation()),
+      );
+
+      // Publish the new identity while this instance still holds the old endpoint.
+      await rotateIpcIdentity(canonicalDirectory);
+
+      return { status: 'locked' };
+    } finally {
+      if (socket.destroyed) {
+        close();
+      } else {
+        socket.once('close', close);
+      }
+    }
+  };
   const server = createServer((socket) => {
-    clients.add(socket);
-    socket.once('close', () => clients.delete(socket));
+    socket.on('error', () => undefined);
+
+    if (!ready || retiring) {
+      socket.destroy();
+
+      return;
+    }
+
     socket.setTimeout(6 * 60_000, () => socket.destroy());
-    // Node exposes no peer-credential API. The kernel checks the owner-only directory and socket.
-    void handle(socket, invoke).catch(() => socket.destroy());
+
+    const handling = authenticateServer(socket, identity!.secret)
+      .then(async () => {
+        await handle(socket, (input, notify, confirm, signal, options) => {
+          if (retiring) {
+            return Promise.reject(new Error('busy'));
+          }
+
+          if (rotateIpc.safeParse(input).success) {
+            return retire(socket);
+          }
+
+          return invoke(input, notify, confirm, signal, options);
+        });
+      })
+      .catch(() => {
+        socket.destroy();
+      })
+      .finally(() => {
+        clients.delete(socket);
+      });
+
+    clients.set(socket, handling);
   });
   const close = () => {
+    if (closed) {
+      return;
+    }
+
+    closed = true;
+    ready = false;
+
     void lockVaults();
-    for (const socket of clients) {
+    for (const socket of clients.keys()) {
       socket.destroy();
     }
+    identity?.secret.fill(0);
     server.close();
     guard.close();
   };
 
   try {
-    const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return undefined;
-      }
+    const opening = await ensureIpcIdentity(canonicalDirectory);
 
-      throw error;
-    });
+    identity = opening;
 
-    if (info) {
-      const running = await agentAvailable(directory);
+    await listenForAgent(server, unixPath, opening);
 
-      if (running || process.platform !== 'linux') {
-        throw new Error('agent_running');
-      }
+    const current = await readIpcIdentity(canonicalDirectory);
+    const matches = current?.name === identity.name && current.secret.equals(identity.secret);
 
-      await unlink(path);
+    current?.secret.fill(0);
+
+    if (!matches) {
+      throw new Error('agent_unavailable');
     }
 
     const storage = await FileVaultStorage.open(directory);
 
     personal = new VaultAgent(credentials, origin, storage, false, keychain);
-
-    const mask = process.umask(0o177);
-
-    try {
-      await listen(server, path);
-    } finally {
-      process.umask(mask);
-    }
-
-    await chmod(path, 0o600);
+    ready = true;
 
     return close;
   } catch (error) {

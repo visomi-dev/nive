@@ -32,7 +32,8 @@ import {
 
 import { requestProof, type RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, VaultHttpError, type VaultHttp } from './vault-http';
-import { writePrivateFile, syncDirectory, type Enrollment, type FileVaultStorage } from './vault-storage';
+import { writePrivateFile, syncDirectory } from './private-path';
+import { type Enrollment, type FileVaultStorage } from './vault-storage';
 
 export type Roster = ReturnType<typeof rosterSchema.parse>;
 export type PairingNotice = { pairingCode: string; reviewUrl: string };

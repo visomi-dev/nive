@@ -65,6 +65,10 @@ export class VaultAgent {
     this.opening?.close();
   }
 
+  waitForReconciliation() {
+    return this.reconciliation;
+  }
+
   async invoke(
     input: unknown,
     notify: (value: Notice) => void,
