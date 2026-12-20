@@ -116,7 +116,13 @@ async function setup(url: string, { online = true, open = false } = {}) {
   return { workspace, discover, discoverHousehold, router: TestBed.inject(Router) };
 }
 
-it.each(['/personal?setup=local', '/home'])('redirects from %s only after successful empty discovery', async (path) => {
+it.each([
+  [
+    '/personal?setup=local&entry=welcome#movements',
+    '/welcome?returnTo=%2Fpersonal%3Fsetup%3Dlocal%26entry%3Dwelcome%23movements',
+  ],
+  ['/home', '/welcome'],
+])('redirects from %s only after successful empty discovery', async (path, destination) => {
   const { workspace, discover, router } = await setup(path);
   let finish!: (value: null) => void;
 
@@ -132,13 +138,13 @@ it.each(['/personal?setup=local', '/home'])('redirects from %s only after succes
 
   await discovery;
 
-  expect(router.url).toBe(`/vault?returnTo=${encodeURIComponent(path)}`);
+  expect(router.url).toBe(destination);
 });
 
 it('redirects a fresh account from Household', async () => {
   const { router } = await setup('/household');
 
-  await vi.waitFor(() => expect(router.url).toBe('/vault?returnTo=%2Fhousehold'));
+  await vi.waitFor(() => expect(router.url).toBe('/welcome?returnTo=%2Fhousehold'));
 });
 
 it.each([false, true])('keeps a configured personal vault on the requested page when open = %s', async (open) => {

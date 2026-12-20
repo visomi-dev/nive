@@ -55,6 +55,8 @@ test('animates an open mobile menu when the system theme changes', area, async (
 
   await page.goto('/en/home');
 
+  await expect(page).toHaveURL('/en/welcome');
+
   await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
 
   const dialog = page.getByRole('dialog').and(page.locator('#mobile-navigation'));
@@ -165,7 +167,7 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await expect(navbar.getByRole('button')).toHaveText(locale === 'en' ? 'Menu' : 'Menú');
 
-    await expect(navbar.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(navbar.locator('[aria-current="page"]')).toHaveCount(0);
 
     await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(5);
 
@@ -228,6 +230,8 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await page.goto(surfacePath('vault', `/${locale}/home`));
 
+    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/welcome`));
+
     await menu.click();
 
     await expect(dialog).toBeVisible();
@@ -274,7 +278,9 @@ for (const locale of ['en', 'es']) {
           await page.goto(`/${locale}/${route}`);
 
           await expect(page).toHaveURL(
-            (url) => url.pathname === `/${locale}/vault` && url.searchParams.get('returnTo') === `/${route}`,
+            (url) =>
+              url.pathname === `/${locale}/welcome` &&
+              url.searchParams.get('returnTo') === (route === 'home' ? null : `/${route}`),
           );
 
           const main = page.getByRole('main');
@@ -399,7 +405,7 @@ test('keeps the language link focused when Personal hydrates', area, async ({ pa
 
     finishDiscovery();
 
-    await expect(page).toHaveURL('/en/vault?returnTo=%2Fpersonal');
+    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
   } finally {
     release();
     finishDiscovery();

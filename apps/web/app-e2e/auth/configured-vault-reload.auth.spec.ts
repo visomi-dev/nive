@@ -553,9 +553,9 @@ test(
 
     await page.goto('/en/home');
 
-    await expect(page).toHaveURL('/en/vault?returnTo=%2Fhome');
+    await expect(page).toHaveURL('/en/welcome');
 
-    await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
   },

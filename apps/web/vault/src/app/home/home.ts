@@ -73,7 +73,7 @@ export class Home {
 
   private canStartWelcome(): boolean {
     return (
-      this.eligibleForSetup() &&
+      this.state() === 'empty' &&
       this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] !== true
     );
   }

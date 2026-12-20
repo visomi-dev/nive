@@ -145,7 +145,17 @@ export async function expectLedgerAccount(page: Page, name: string) {
 }
 
 export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', pin = '048261') {
-  await expect(page).toHaveURL((url) => /^\/(en|es)\/vault$/.test(url.pathname) && url.searchParams.has('returnTo'));
+  await expect(page).toHaveURL(
+    (url) =>
+      /^\/(en|es)\/welcome$/.test(url.pathname) && /^\/personal(?:[?#]|$)/.test(url.searchParams.get('returnTo') ?? ''),
+  );
+
+  // Use the direct vault setup screen when the test needs an empty ledger.
+  const setup = new URL(page.url());
+
+  setup.pathname = setup.pathname.replace(/\/welcome$/, '/vault');
+
+  await page.goto(setup.href);
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 

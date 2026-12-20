@@ -21,6 +21,12 @@ test(
 
     await signup(page);
 
+    await navigate('Household');
+
+    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fhousehold');
+
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+
     await navigate('Personal');
 
     await setupPersonalVault(page, 'pin', personalPin);
@@ -103,6 +109,8 @@ test(
     const totals = page.getByRole('region', { name: 'Monthly totals' });
 
     await expect(totals.locator('dd')).toHaveText(['MXN 16.25', 'MXN 35.00', 'MXN 16.25', 'MXN 35.00']);
+
+    await waitForRequestWindow();
 
     await navigate('Personal');
 

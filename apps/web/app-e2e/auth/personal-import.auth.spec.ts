@@ -334,7 +334,7 @@ test(
     await page.goto('/en/personal?setup=local');
 
     await expect(page).toHaveURL(
-      (url) => url.pathname === '/en/vault' && url.searchParams.get('returnTo') === '/personal?setup=local',
+      (url) => url.pathname === '/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=local',
     );
 
     await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
@@ -551,13 +551,13 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-    const create = page.getByRole('button', { name: 'Set up my vault', exact: true });
+    const welcome = page.getByRole('heading', { name: 'What do you want to achieve?', exact: true });
     const locked = unlockButton(page, method);
     const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 
-    await expect(create).toBeVisible();
+    await expect(welcome).toBeVisible();
 
-    await expect(page).toHaveURL('/en/vault?returnTo=%2Fpersonal');
+    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
 
     await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
 

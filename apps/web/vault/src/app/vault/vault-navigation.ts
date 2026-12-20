@@ -45,7 +45,10 @@ export class VaultNavigation {
     const returnTo = vaultSetupReturn(this.router.url);
 
     if (this.route.snapshot.data['requiresVault'] === true && returnTo) {
-      await this.router.navigate(['/vault'], { queryParams: { returnTo }, replaceUrl: true });
+      await this.router.navigate(['/welcome'], {
+        queryParams: returnTo === '/home' ? {} : { returnTo },
+        replaceUrl: true,
+      });
     }
   }
 

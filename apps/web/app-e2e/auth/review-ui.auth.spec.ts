@@ -53,7 +53,13 @@ test(
 
     await brand.click();
 
-    await expect(page).toHaveURL('/en/vault?returnTo=%2Fhome');
+    await expect(page).toHaveURL('/en/welcome');
+
+    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await vault.click();
+
+    await expect(page).toHaveURL('/en/vault');
 
     await expect(main.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
 
