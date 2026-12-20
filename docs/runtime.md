@@ -20,16 +20,28 @@ and configure its [private Vault bucket](development.md#private-bucket-for-local
 before initializing a vault.
 Set `NIVE_WEB_ORIGIN` to `VAULT_ORIGIN`, the same origin used by the signed-in browser.
 For local CLI use, your system resolver must map `vault.nive.localhost` to loopback.
-For hosted Nive, use `https://vault.gonive.com`. The runtime defaults to
-`http://vault.nive.localhost:8080` for local development. Run `nive` without arguments
-to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
-to print the same usage to stdout and exit with status 0.
+The runtime defaults to `https://vault.gonive.com`. Run `nive --help` or `nive -h`
+to print usage.
 
 Configure your MCP client to launch the stdio entrypoint. If you set `NIVE_RUNTIME_DIR`, give
 the CLI and MCP client the same directory so both use the same vault agent. The CLI uses
 `NIVE_WEB_ORIGIN` to sign in and start the agent. The client starts `main.mjs`
 and discovers the tool schemas over MCP `tools/list`. Run `nive unlock` in
 a trusted terminal before calling tools that read or write the ledger.
+
+## Prepare release artifacts
+
+- `pnpm nx pack cli-runtime` writes `dist/apps/cli/runtime-release/gonive-mcp-0.1.0.tgz`.
+  It checks the packed file list, runs the installed bin with `--help`, and initializes
+  the local stdio server through the same bin. The checks use an empty npm cache,
+  the local tarball, and npm's offline mode.
+- `pnpm nx mcpb cli-runtime` writes `dist/apps/cli/runtime-release/nive.mcpb` using
+  the system `zip` command and the same build. The manifest uses the provisional
+  MCPB 0.3 format. Verify the manifest with the official MCPB tools and install
+  the bundle in a supported Claude Desktop release with Node 24 before distributing it.
+- TODO: choose the download host and configure a static `/downloads/nive.mcpb`
+  route with the MCPB content type and an explicit cache policy. Enable the
+  provisional URL in `agent-client-setup.ts` after the file is available.
 
 Use this example for clients that accept the JSON `mcpServers` format.
 

@@ -1,6 +1,25 @@
 {
-  "name": "@nive/cli-runtime",
+  "name": "@gonive/mcp",
   "version": "0.1.0",
-  "private": true,
-  "dependencies": {}
+  "description": "Connect an MCP client to your Nive vault over local stdio.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/visomi-dev/nive.git",
+    "directory": "apps/cli/runtime"
+  },
+  "bin": {
+    "nive": "./bundle/gonive-mcp.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "bundle/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

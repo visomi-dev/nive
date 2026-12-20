@@ -27,6 +27,7 @@ import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { BrowserRealtimeSession } from '../../shared/realtime/browser-realtime-session';
 
+import { AgentClientSetup, runtimeCommand } from './agent-client-setup';
 import { AgentEnrollment } from './agent-enrollment';
 import { agentStep } from './agent-step';
 
@@ -34,7 +35,7 @@ type Step = ReturnType<typeof agentStep>;
 
 const titles: Record<Step, string> = {
   checking: $localize`:@@agentSetupHeading:Set up your agent`,
-  install: $localize`:@@agentInstall:Install the runtime`,
+  install: $localize`:@@agentInstall:Link your agent`,
   'sign-in': $localize`:@@agentSignIn:Sign in the agent`,
   init: $localize`:@@agentInit:Create the vault from the agent`,
   join: $localize`:@@agentJoin:Link your agent to your vault`,
@@ -60,6 +61,7 @@ const progress: Record<Step, number> = {
   selector: 'app-agent-setup',
   providers: [AgentEnrollment],
   imports: [
+    AgentClientSetup,
     LoadingSkeleton,
     Button,
     Card,
@@ -132,38 +134,16 @@ export class AgentSetup {
         return '';
     }
   });
-  protected readonly install = computed(() =>
-    [
-      'pnpm nx build cli-runtime',
-      `alias nive='"/absolute/path/to/node" "/absolute/path/to/nive/dist/apps/cli/runtime/cli.mjs"'`,
-      `export NIVE_WEB_ORIGIN=${JSON.stringify(this.origin())}`,
-    ].join('\n'),
-  );
-  protected readonly config = computed(() =>
-    JSON.stringify(
-      {
-        mcpServers: {
-          nive: {
-            command: '/absolute/path/to/node',
-            args: ['/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs'],
-            env: { NIVE_WEB_ORIGIN: this.origin() },
-          },
-        },
-      },
-      null,
-      2,
-    ),
-  );
   protected readonly login = computed(() => {
     const address = this.session.user()?.email ?? '<email>';
 
-    return `nive login --email '${address.replaceAll("'", "'\\''")}'`;
+    return `${runtimeCommand} login --email '${address.replaceAll("'", "'\\''")}'`;
   });
 
+  protected readonly initCommand = `${runtimeCommand} init`;
+  protected readonly joinCommand = `${runtimeCommand} join`;
   protected readonly target = this.workspace.target;
   protected readonly invalidMessage = $localize`:@@agentInvalidLink:Paste the approval link from your terminal for this Nive site.`;
-  protected readonly installLabel = $localize`:@@agentCopyInstall:Copy installation commands`;
-  protected readonly configLabel = $localize`:@@agentCopyConfig:Copy MCP configuration`;
   protected readonly loginLabel = $localize`:@@agentCopyLogin:Copy sign-in command`;
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
   protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your agent`;

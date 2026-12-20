@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 
-import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } from './account-client';
+import {
+  accountOrigin,
+  AccountClient,
+  AccountHttpError,
+  defaultWebOrigin,
+  type AccountSession,
+} from './account-client';
 import { AccountCredentials } from './account-credential';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
@@ -257,7 +263,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     throw new Error('usage');
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? defaultWebOrigin);
   const store = await AccountCredentials.open(directory);
 
   if (vault) {
@@ -299,7 +305,7 @@ async function runHousehold(
     throw new Error('usage');
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? defaultWebOrigin);
 
   await AccountCredentials.open(directory);
 

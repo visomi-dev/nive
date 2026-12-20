@@ -1,7 +1,7 @@
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 
-import { accountOrigin } from './account-client';
+import { accountOrigin, defaultWebOrigin } from './account-client';
 import { doNotTrack, runtimeTelemetryEnabled } from './telemetry-consent';
 
 import { runtimeActivitySchema, runtimeTelemetryPath } from '@visomi-stack/web-shared-observability';
@@ -23,7 +23,7 @@ export async function sendRuntimeActivity(directory: string, activity: unknown):
     return;
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? defaultWebOrigin);
   const endpoint = new URL(`/api${runtimeTelemetryPath}`, origin);
   const request = endpoint.protocol === 'https:' ? httpsRequest : httpRequest;
   const body = JSON.stringify(parsed.data);
