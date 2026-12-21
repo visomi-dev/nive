@@ -12,7 +12,8 @@ import {
   type DebtPlanSnapshot,
 } from './debt-plan-schema';
 import { canonicalFinanceInput, safeTerminalText, sha256 } from './digest';
-import { accountBalances, distinctLedgerLabel, formatMoney, type Currency, type Ledger } from './ledger';
+import { distinctLedgerLabel, formatMoney, type Currency, type Ledger } from './ledger';
+import { accountBalances } from './ledger-queries';
 
 type Debt = DebtPlanSnapshot['debts'][number];
 type Installments = NonNullable<Extract<Debt['profile'], { subtype: 'credit_card' }>['installments']>;

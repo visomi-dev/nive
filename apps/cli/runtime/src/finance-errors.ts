@@ -1,4 +1,4 @@
-import { maxShoppingItems, maxShoppingLists } from '@nive/finance';
+import { maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
 import { type z } from 'zod';
 
 export const financeErrors = new Map([
@@ -18,6 +18,10 @@ export const financeErrors = new Map([
   ['not_enrolled', 'Run nive init or nive join first.'],
   ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
   ['ledger_missing', 'The personal ledger has been deleted from this vault.'],
+  [
+    'ledger_movement_limit',
+    `This change would exceed your limit of ${maxLedgerMovements.toLocaleString('en-US')} transactions. Add fewer transactions or edit existing ones.`,
+  ],
   [
     'ledger_upgrade_required',
     'This Personal ledger version requires an update. Update the Nive web app and runtime together.',

@@ -1,4 +1,6 @@
 export * from './lib/ledger';
+export * from './lib/ledger-capacity';
+export * from './lib/ledger-queries';
 export * from './lib/account-profile';
 export * from './lib/budget-period';
 export * from './lib/budgets';

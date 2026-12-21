@@ -2,13 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { budgetPeriodContaining, emptyLedger, type Ledger } from '@nive/finance';
+import { budgetPeriodContaining, emptyLedger, LedgerMovementLimit, type Ledger } from '@nive/finance';
 import { CryptoContractError, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
-import { LedgerChanges } from './ledger-changes';
+import { LedgerChanges, ledgerChangeError } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
@@ -99,6 +99,40 @@ async function setupVault(
     getPin: () => submittedPin,
   };
 }
+
+it.each([
+  [799, ''],
+  [800, 'You’re nearing your transaction limit. You can add 200 more.'],
+  [949, 'You’re nearing your transaction limit. You can add 51 more.'],
+  [950, 'You can add only 50 more before you reach your transaction limit.'],
+  [1000, 'You’ve reached your transaction limit. You can still edit existing transactions.'],
+])('shows the Personal capacity status for %i stored transactions', async (count, message) => {
+  const accountId = crypto.randomUUID();
+  const { fixture, host, button } = await setupVault('passkey-prf', {
+    ...emptyLedger(),
+    accounts: [{ id: accountId, name: 'Synthetic checking', currency: 'MXN', openingMinor: '0' }],
+    movements: Array.from({ length: count }, () => ({
+      id: crypto.randomUUID(),
+      movement: { accountId, kind: 'expense', date: '2026-12-01', amountMinor: '100', note: 'Synthetic' },
+      voided: true,
+    })),
+  });
+  const status = host.querySelector('header + [role="status"]');
+
+  expect(status?.textContent?.trim()).toBe('');
+  button('Unlock your vault')?.click();
+
+  await fixture.whenStable();
+
+  expect(status?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe(message);
+  expect(status?.classList.contains('sr-only')).toBe(!message);
+});
+
+it('explains why adding a transaction failed at capacity', () => {
+  expect(ledgerChangeError(new LedgerMovementLimit())).toBe(
+    'We couldn’t add the transaction because you’ve reached your limit. You can still edit existing transactions.',
+  );
+});
 
 it('leaves setup to the vault page when no vault has been configured', async () => {
   const { host, open } = await setupVault(null);

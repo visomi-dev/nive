@@ -7,7 +7,6 @@ import {
   accountInput,
   addAccount,
   budgetLine,
-  categoryMovements,
   currency,
   importSource,
   ledgerAccount,
@@ -22,6 +21,7 @@ import {
   type Ledger,
   type MovementImportSource,
 } from './ledger';
+import { categoryMovements } from './ledger-queries';
 
 export const importRow = z.strictObject({
   source: importSource,

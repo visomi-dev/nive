@@ -5,15 +5,14 @@ import { budgetViewForPeriod } from './budgets';
 import { dailySummary } from './daily-summary';
 import {
   addAccount,
-  categorySpending,
   emptyLedger,
   listMovements,
   markHouseholdWithdrawal,
   parseLedger,
   postMovement,
   setBudget,
-  summarize,
 } from './ledger';
+import { categorySpending, summarize } from './ledger-queries';
 
 const accountId = crypto.randomUUID();
 const entryId = crypto.randomUUID();

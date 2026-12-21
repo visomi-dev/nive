@@ -12,6 +12,7 @@ import {
   hasImportEffects,
   importAccountLabel,
   importReconciliationTargets,
+  LedgerMovementLimit,
   parseMoney,
   positiveMinor,
   validateImportReconciliation,
@@ -26,6 +27,8 @@ import {
   type Ledger,
 } from '@nive/finance';
 import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
+
+import { importCapacityMessage } from '../ledger-changes';
 
 type DraftRow = {
   id: string;
@@ -118,7 +121,7 @@ export class ImportAccount {
   });
   protected readonly preview = signal<ImportAccountPreview | null>(null);
   protected readonly invalid = signal(false);
-  protected readonly repeatedReference = signal<string | null>(null);
+  protected readonly reviewError = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
   protected readonly previewAccount = computed(() => {
@@ -306,7 +309,7 @@ export class ImportAccount {
     }
 
     this.invalid.set(false);
-    this.repeatedReference.set(null);
+    this.reviewError.set(null);
     this.reviewing.set(true);
 
     try {
@@ -317,14 +320,16 @@ export class ImportAccount {
         this.reviewed.emit(preview.plan);
       }
     } catch (error) {
-      if (error instanceof DuplicateImportReferenceError) {
+      if (error instanceof LedgerMovementLimit) {
+        this.reviewError.set(importCapacityMessage(this.before()));
+      } else if (error instanceof DuplicateImportReferenceError) {
         const { rows } = this.draft();
         const first = rows[error.first.row - 1];
         const second = rows[error.second.row - 1];
         const firstRow = first.original.source.row ?? error.first.row;
         const secondRow = second.original.source.row ?? error.second.row;
 
-        this.repeatedReference.set(
+        this.reviewError.set(
           $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: and ${secondRow}:secondRow: share the same reference. Choose Skip row for one of them, then review again.`,
         );
       } else {

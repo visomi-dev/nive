@@ -12,7 +12,8 @@ import {
   type ImportRow,
   type ReviewedGroup,
 } from './imports';
-import { addAccount, categorySpending, emptyLedger, ledgerSchema, postMovement, summarize } from './ledger';
+import { addAccount, emptyLedger, ledgerSchema, postMovement } from './ledger';
+import { categorySpending, summarize } from './ledger-queries';
 
 function fixture() {
   const account = { name: 'Test account', currency: 'MXN' as const, openingMinor: '0' };

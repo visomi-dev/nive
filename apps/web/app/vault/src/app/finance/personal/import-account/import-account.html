@@ -371,7 +371,7 @@
         </fieldset>
       }
 
-      @if (repeatedReference(); as message) {
+      @if (reviewError(); as message) {
         <p role="alert">{{ message }}</p>
       } @else if (invalid() || classification.error() || batch()?.invalid) {
         <p role="alert" i18n="@@importAccountInvalid">

@@ -5,6 +5,7 @@ import {
   archiveAccount,
   emptyLedger,
   importDigest,
+  maxLedgerMovements,
   postMovement,
   type ImportGroup,
   type ImportReconciliationRowOptions,
@@ -56,6 +57,50 @@ const debit: ImportRow = {
   category: null,
   transfer: { side: 'debit', counterpartyAccountId: cardId },
 };
+
+it('reports how many new rows fit and previews the import after skipping an excess row', async () => {
+  const ledger = accountLedger();
+
+  ledger.movements = Array.from({ length: maxLedgerMovements - 1 }, () => ({
+    id: crypto.randomUUID(),
+    movement: { accountId, kind: 'income', date: '2026-01-01', amountMinor: '100', note: 'Synthetic' },
+    voided: true,
+  }));
+
+  const { fixture, host, labels, reviewed } = setup(
+    ledger,
+    [bank, { ...bank, source: { format: 'csv', row: 3, reference: 'TEST-2' } }],
+    [1, 2].map((row) => ({ position: { group: 1, row }, movementId: crypto.randomUUID() })),
+  );
+  const review = () =>
+    fixture.debugElement
+      .query(By.css('form'))
+      .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.whenStable();
+
+  review();
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('You can add at most 1 of these rows.');
+  });
+
+  expect(reviewed).not.toHaveBeenCalled();
+
+  labels()
+    .find((label) => label.textContent?.includes('Skip row'))!
+    .querySelector('input')!
+    .click();
+
+  review();
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
 
 it('disambiguates same-name counterparties in the picker and in the reviewed transfer', async () => {
   const otherId = '10000000-0000-4000-8000-000000000005';
