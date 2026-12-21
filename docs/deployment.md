@@ -236,6 +236,15 @@ applied database migrations. An image rollback leaves the database schema and
 volume in place. On the first release there is no prior Nive deployment to
 restore. Restore the saved Nive DNS records if the cutover must be undone.
 
+Before rolling back to a gateway that predates protocol 2, stop admission of
+vault writes and let in-flight uploads finish. Keep the protocol-2 gateway
+available for owner maintenance, then let any remaining backup reservations
+expire and reclaim them. Check that no rows in `vault_backup_staging` have
+nonempty `additional_ids` before starting the older gateway. Older cleanup
+only deletes the primary staged object before clearing its reservation, which
+would leave the other ciphertext objects without database references. Keep
+the applied migration in place during the image rollback.
+
 #### Railway service credentials
 
 The initial IaC bootstrap sent the generator expression as a literal value

@@ -6698,11 +6698,18 @@
           <context context-type="linenumber">100</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultSyncUnsupportedVersion" datatype="html">
+        <source>This version can’t sync your changes. Try again after an update.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">108</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultBackedSampleDenied" datatype="html">
         <source>This account doesn’t have access to the backup workspace.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">151</context>
+          <context context-type="linenumber">155</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinHelpLink" datatype="html">

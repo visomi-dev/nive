@@ -234,6 +234,15 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
           throw new VaultError('nonce-budget-exhausted');
         }
 
+        if (
+          value.protocol === 2 &&
+          error instanceof HttpErrorResponse &&
+          error.status === 400 &&
+          ['request_invalid', 'sync_protocol_unsupported', 'sync_protocol_mismatch'].includes(error.error?.error)
+        ) {
+          throw new VaultError('unsupported-version');
+        }
+
         throw error;
       });
 
@@ -387,7 +396,7 @@ export async function synchronizeVaultReplica({
   } catch (error) {
     current();
 
-    if (pending && isSyncConflict(error)) {
+    if (pending && isPendingWriteConflict(pending, error)) {
       onConflict(pending.operationId);
     }
 
@@ -403,6 +412,14 @@ export async function synchronizeVaultReplica({
     cursor: pin ? pin.cursor : null,
     envelope: value,
   };
+}
+
+function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean {
+  if (pending.protocol === 2 && error instanceof VaultError && error.code === 'unsupported-version') {
+    return true;
+  }
+
+  return isSyncConflict(error);
 }
 
 async function flushVaultWrite(
@@ -456,7 +473,7 @@ export async function acceptSynchronizedReplica(
 
   current();
 
-  if (!pending || !pendingObject(pending, objectId) || pending.operationId !== operationId) {
+  if (pending?.operationId !== operationId) {
     throw new VaultError('revision-conflict');
   }
 

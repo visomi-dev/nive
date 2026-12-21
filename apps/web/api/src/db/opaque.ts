@@ -255,14 +255,21 @@ export class OpaqueSync {
 
         const acceptedWrites = registry.acceptedWrites + members.length;
 
-        if (registry.nonceRotationRequired || acceptedWrites > this.invocationLimit) {
-          throw new HttpError(409, syncNonceBudgetExhausted);
+        if (registry.nonceRotationRequired) {
+          return undefined;
         }
 
         const { positions, current } = await this.writePositions(context, domain, value.head, members);
         const { cursor, checkpoint } = positions.at(-1)!;
 
         await this.requireWriteQuota(context, domain, policy, current, { count: members.length, bytes: totalBytes });
+
+        if (acceptedWrites > this.invocationLimit) {
+          // Commit the rotation requirement without publishing any member or consuming the remaining budget.
+          await context.tx.update(vaultSchema.keyScopes).set({ nonceRotationRequired: true }).where(keyPredicate(key));
+
+          return undefined;
+        }
 
         if (context.scope.objectBackup && !uploaded) {
           if (reclaimedId) {
@@ -363,7 +370,7 @@ export class OpaqueSync {
     // Record the slot before anything can reach S3. Publication then rechecks authority and head under the tenant lock.
     let result = await write();
 
-    while (result.staging) {
+    while (result?.staging) {
       const { scopeId, reservation } = result.staging;
 
       if ('expired' in reservation) {
@@ -373,18 +380,16 @@ export class OpaqueSync {
 
         result = reserved;
       } else {
-        const references: BackupReference[] = [];
-
-        for (const [index, member] of members.entries()) {
-          const reference = await this.payloads.upload(scopeId, reservation, index, member);
-
-          references.push(reference);
-        }
+        const references = await this.payloads.uploadBatch(scopeId, reservation, members);
 
         const published = await write({ reservationId: reservation.id, references });
 
         result = published;
       }
+    }
+
+    if (!result) {
+      throw new HttpError(409, syncNonceBudgetExhausted);
     }
 
     if (result.publishedScope) {

@@ -1,6 +1,95 @@
+import { syncWriteSchema } from '@visomi-stack/shared-db';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+
+it('writes protocol-1 outbox rows that an older tab can parse before and after claiming or observing them', async () => {
+  const page = await browser.newPage();
+
+  try {
+    await prepare(page);
+
+    const rows = await page.evaluate(async ({ context }) => {
+      const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
+      const owner = crypto.randomUUID();
+      const storage = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
+      const stream = 'synthetic-single';
+      const head = { cursor: 0, checkpoint: null };
+      const pin = { ...head, epoch: 1, generation: 1 };
+      const cipher = new api.WebCryptoCipher(crypto);
+      const key = await cipher.importDataKey(new Uint8Array(32).fill(7));
+      const envelope = await cipher.seal(key, context, new TextEncoder().encode('Synthetic single write'));
+      const operationId = contracts.createOperationId(crypto);
+      const value = contracts.syncWriteSchema.parse({
+        protocol: 1,
+        operationId,
+        head,
+        envelope,
+        expectedRevision: 0,
+        authorization: {
+          key: context.key,
+          target: context.target,
+          deviceId: crypto.randomUUID(),
+          operationId,
+          epoch: 1,
+          action: 'sync',
+          bodyHash: api.encodeBytes(new Uint8Array(32)),
+          signature: api.encodeBytes(new Uint8Array(64)),
+        },
+      });
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(`visomi-sync:${owner}`);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const read = () =>
+        new Promise<unknown>((resolve, reject) => {
+          const request = database.transaction('outbox').objectStore('outbox').get(stream);
+
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+
+      try {
+        await storage.enqueue(stream, value, pin);
+
+        const queued = await read();
+
+        await storage.claimPending(stream);
+
+        const claimed = await read();
+        const checkpoint = await api.webCryptoDigest(crypto)(contracts.syncCheckpointMessage(1, null, envelope));
+        const next = { ...pin, cursor: 1, checkpoint };
+
+        await storage.commit(stream, pin, next, [{ cursor: 1, checkpoint, previousCheckpoint: null, envelope }]);
+
+        const observed = await read();
+
+        return [queued, claimed, observed];
+      } finally {
+        database.close();
+        storage.close();
+      }
+    }, vector.data);
+
+    const previousOutbox = z.strictObject({
+      value: syncWriteSchema,
+      seen: z.boolean(),
+      draft: z.boolean().optional(),
+      needsRebase: z.literal(true).optional(),
+    });
+
+    expect(rows.map((row) => previousOutbox.parse(row))).toMatchObject([
+      { seen: false, draft: true },
+      { seen: false, draft: false },
+      { seen: true, draft: false },
+    ]);
+  } finally {
+    await page.close();
+  }
+});
 
 it('keeps an IndexedDB batch until all its authenticated events have been committed', async () => {
   const page = await browser.newPage();

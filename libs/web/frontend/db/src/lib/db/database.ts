@@ -3,7 +3,7 @@ import { VaultError, type DataEnvelope, type SyncStateUnit } from '@visomi-stack
 
 import type { ReplicaPin } from '../sync/replica';
 
-import type { StoredOutbox } from './replica-outbox';
+import type { PersistedOutbox } from './replica-outbox';
 import type { StoredKey } from './vault-key-row';
 
 export type StoredUnit = { id: string; envelope: DataEnvelope };
@@ -37,7 +37,7 @@ export class ReplicaDatabase extends Dexie {
     return this.table('units');
   }
 
-  get outbox(): Table<StoredOutbox, string> {
+  get outbox(): Table<PersistedOutbox, string> {
     return this.table('outbox');
   }
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,20 +7,23 @@ import {
   syncCheckpointMessage,
   syncPendingWriteSchema,
   syncReadSchema,
+  syncWriteSchema,
   syncWriteMembers,
   vaultLocalKey,
+  type DataEnvelope,
   type MembershipHead,
   type SyncEvent,
 } from '@visomi-stack/shared-db';
 import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { newBinding, RuntimeCustody } from './vault-custody';
-import type { VaultHttp } from './vault-http';
+import { VaultHttpError, type VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import { FileVaultStorage } from './vault-storage';
 
-it('reopens a legacy single write and acknowledges a batch after recovering its lost response', async () => {
+it('keeps single writes readable by the previous runtime and reconciles interrupted and rejected batches', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
   const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const head: MembershipHead = {
@@ -36,7 +39,20 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
   const requests: PendingWrite[] = [];
   let offline = true;
   let loseResponse = false;
+  let protocol: 1 | 2 = 2;
+  let remoteWrite: DataEnvelope | undefined;
   const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
+  const append = (envelope: DataEnvelope) => {
+    const before = position();
+    const cursor = before.cursor + 1;
+
+    expect(envelope.context.previousCheckpoint).toBe(before.checkpoint);
+    const checkpoint = createHash('sha256')
+      .update(syncCheckpointMessage(cursor, before.checkpoint, envelope))
+      .digest('base64url');
+
+    events.push({ cursor, checkpoint, previousCheckpoint: before.checkpoint, envelope });
+  };
   const api = {
     ownerId: head.ownerId,
     origin: 'http://localhost:8080',
@@ -48,7 +64,7 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
         expect(request).toMatchObject({ protocols: [1, 2] });
 
         return {
-          protocol: 2,
+          protocol,
           generation: 1,
           epoch: 1,
           phase: 'ready',
@@ -71,18 +87,19 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
 
       if (write.protocol === 2) {
         expect(protocols).toEqual([2]);
+
+        if (remoteWrite) {
+          append(remoteWrite);
+          remoteWrite = undefined;
+        }
+      }
+
+      if (write.head.cursor !== position().cursor) {
+        throw new VaultHttpError(409, 'sync_conflict');
       }
 
       for (const { envelope } of syncWriteMembers(write)) {
-        const before = position();
-        const cursor = before.cursor + 1;
-
-        expect(envelope.context.previousCheckpoint).toBe(before.checkpoint);
-        const checkpoint = createHash('sha256')
-          .update(syncCheckpointMessage(cursor, before.checkpoint, envelope))
-          .digest('base64url');
-
-        events.push({ cursor, checkpoint, previousCheckpoint: before.checkpoint, envelope });
+        append(envelope);
       }
 
       if (loseResponse) {
@@ -120,9 +137,13 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
     const contents = await readFile(path, 'utf8');
     const snapshot = JSON.parse(contents);
 
-    delete snapshot.outbox.version;
+    const previousOutbox = z.strictObject({
+      write: syncWriteSchema,
+      seen: z.boolean(),
+      needsRebase: z.literal(true).optional(),
+    });
 
-    await writeFile(path, JSON.stringify(snapshot));
+    expect(previousOutbox.parse(snapshot.outbox)).toEqual({ write: requests[0], seen: false });
 
     const reopened = await FileVaultStorage.open(directory, scope.scopeId);
     const reopenedCustody = await RuntimeCustody.open(reopened, binding, new TextEncoder().encode('024681'), signal);
@@ -172,6 +193,44 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
         const resumed = new VaultLedger(afterInterruption, resumedCustody, { head, records: [] }, api, signal);
 
         await resumed.sync();
+
+        expect(requests).toHaveLength(3);
+
+        loseResponse = false;
+        const { context } = events[0].envelope;
+
+        const concurrent = await resumedCustody.vault.encrypt(
+          { ...context, previousCheckpoint: position().checkpoint, revision: 2 },
+          new TextEncoder().encode(JSON.stringify({ synthetic: 'another device' })),
+        );
+
+        remoteWrite = concurrent;
+        const next = objects.map((object) => ({ ...object, expectedRevision: 1 }));
+
+        await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_conflict');
+
+        await expect(afterInterruption.pending(id)).resolves.toMatchObject({ protocol: 2 });
+
+        await expect(resumed.readObject()).rejects.toThrow('sync_conflict');
+
+        await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
+
+        await expect(resumed.readObject()).resolves.toMatchObject({
+          revision: 2,
+          value: { synthetic: 'another device' },
+        });
+
+        protocol = 1;
+
+        await resumed.sync();
+
+        await expect(resumed.writeObjects(head, next)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+        await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
+
+        await resumed.writeObject(head, { synthetic: 'updated' }, 2);
+
+        await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: { synthetic: 'updated' } });
       } finally {
         resumedCustody.close();
       }
@@ -181,8 +240,6 @@ it('reopens a legacy single write and acknowledges a batch after recovering its 
       for (const { objectId } of objects) {
         await expect(afterInterruption.revision(id, objectId)).resolves.toBe(1);
       }
-
-      expect(requests).toHaveLength(3);
     } finally {
       reopenedCustody.close();
     }

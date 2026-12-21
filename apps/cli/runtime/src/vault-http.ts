@@ -25,6 +25,29 @@ export class VaultHttpError extends Error {
   }
 }
 
+export function rejectedPendingWrite(protocol: 1 | 2, error: unknown): boolean {
+  if (!(error instanceof VaultHttpError) || !error.code) {
+    return false;
+  }
+
+  if (error.code === 'operation_expired') {
+    return true;
+  }
+
+  if (protocol !== 2) {
+    return false;
+  }
+
+  if (error.status === 400) {
+    return ['request_invalid', 'sync_protocol_unsupported', 'sync_protocol_mismatch'].includes(error.code);
+  }
+
+  return (
+    error.status === 409 &&
+    ['sync_conflict', 'revision_conflict', 'idempotency_conflict', 'device_state_conflict'].includes(error.code)
+  );
+}
+
 export class VaultHttp {
   private constructor(
     private readonly account: AccountClient,

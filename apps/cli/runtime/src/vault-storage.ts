@@ -504,7 +504,14 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
 
       await update(next);
 
-      const contents = JSON.stringify(next);
+      const pending = next.outbox;
+      const contents = JSON.stringify({
+        ...next,
+        outbox:
+          pending?.write.protocol === 1
+            ? { write: pending.write, seen: pending.seen, needsRebase: pending.needsRebase }
+            : pending,
+      });
 
       if (Buffer.byteLength(contents) > 70_000_000) {
         throw new VaultError('quota');

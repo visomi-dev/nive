@@ -23,6 +23,7 @@ type StagedObjects = { id: string; additionalIds: string[] };
 type BackupReservation = StagedObjects & { expiresAt: Date };
 export type BackupReference = z.output<typeof backupReferenceSchema>;
 const { backupStaging, backupReclamation, opaqueEvents, opaqueUnits, opaqueStreams } = vaultSchema;
+const uploadConcurrency = 16;
 
 export class BackupPayloads {
   constructor(private readonly objects?: BackupObjects) {}
@@ -90,46 +91,57 @@ export class BackupPayloads {
   }
 
   async deleteStaged(scopeId: string, { id, additionalIds }: StagedObjects): Promise<void> {
-    for (const objectId of [id, ...additionalIds]) {
+    for (const objectId of [...additionalIds, id]) {
       await this.deleteObject(scopeId, objectId);
     }
   }
 
-  async upload(
+  async uploadBatch(
     scopeId: string,
     reservation: BackupReservation,
-    index: number,
-    { envelope, wire, bytes }: { envelope: DataEnvelope; wire: string; bytes: number },
-  ): Promise<BackupReference> {
-    const { expiresAt } = reservation;
-    const id = index === 0 ? reservation.id : reservation.additionalIds[index - 1];
+    members: readonly { envelope: DataEnvelope; wire: string; bytes: number }[],
+  ): Promise<BackupReference[]> {
+    const references: BackupReference[] = [];
 
-    // Leave more than the signed request lifetime for a PUT before allowing reclamation.
-    if (expiresAt.getTime() <= Date.now() + 20_000) {
-      throw new HttpError(503, 'vault_backup_unavailable');
+    // At most four rounds for 64 members. Each round has one 4s PUT and one 4s GET per member.
+    for (let offset = 0; offset < members.length; offset += uploadConcurrency) {
+      const round = await Promise.allSettled(
+        members
+          .slice(offset, offset + uploadConcurrency)
+          .map((member, index) => this.upload(scopeId, reservation, offset + index, member)),
+      );
+
+      for (const result of round) {
+        if (result.status === 'rejected') {
+          throw new HttpError(503, 'vault_backup_unavailable');
+        }
+
+        references.push(result.value);
+      }
     }
 
-    const key = this.key(scopeId, id);
-    const digest = publicHash(wire);
-    const objects = this.requireObjects();
+    return references;
+  }
 
-    try {
-      try {
-        await objects.put(key, wire);
-      } catch {
-        // This PUT or a concurrent retry may have stored the immutable object.
-      }
+  async acknowledgeStaged(context: ScopeAccess, reservation: StagedObjects, ids: string[]): Promise<number> {
+    const staged = await this.staged(context);
 
-      const stored = await objects.get(key, bytes);
-
-      if (stored !== wire) {
-        throw new Error();
-      }
-    } catch {
-      throw new HttpError(503, 'vault_backup_unavailable');
+    if (staged?.id !== reservation.id) {
+      return 0;
     }
 
-    return { format: 'vault-object', version: 1, id, digest, generation: envelope.context.key.generation };
+    const additionalIds = staged.additionalIds.filter((id) => !ids.includes(id));
+    const removed = staged.additionalIds.length - additionalIds.length;
+
+    if (ids.includes(staged.id)) {
+      const cleared = await this.clear(context, staged.id);
+
+      return removed + cleared;
+    }
+
+    await context.tx.update(backupStaging).set({ additionalIds }).where(eq(backupStaging.scopeId, context.scope.id));
+
+    return removed;
   }
 
   async requireReservation(context: ScopeAccess, id: string): Promise<void> {
@@ -284,6 +296,43 @@ export class BackupPayloads {
     }
 
     return this.objects;
+  }
+
+  private async upload(
+    scopeId: string,
+    reservation: BackupReservation,
+    index: number,
+    { envelope, wire, bytes }: { envelope: DataEnvelope; wire: string; bytes: number },
+  ): Promise<BackupReference> {
+    const { expiresAt } = reservation;
+    const id = index === 0 ? reservation.id : reservation.additionalIds[index - 1];
+
+    // Leave more than the signed request lifetime for a PUT before allowing reclamation.
+    if (expiresAt.getTime() <= Date.now() + 20_000) {
+      throw new HttpError(503, 'vault_backup_unavailable');
+    }
+
+    const key = this.key(scopeId, id);
+    const digest = publicHash(wire);
+    const objects = this.requireObjects();
+
+    try {
+      try {
+        await objects.put(key, wire);
+      } catch {
+        // This PUT or a concurrent retry may have stored the immutable object.
+      }
+
+      const stored = await objects.get(key, bytes);
+
+      if (stored !== wire) {
+        throw new Error();
+      }
+    } catch {
+      throw new HttpError(503, 'vault_backup_unavailable');
+    }
+
+    return { format: 'vault-object', version: 1, id, digest, generation: envelope.context.key.generation };
   }
 
   private key(scopeId: string, id: string) {

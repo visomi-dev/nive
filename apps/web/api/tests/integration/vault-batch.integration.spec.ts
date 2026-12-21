@@ -1,8 +1,11 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { householdLedgerObjectId } from '@nive/household/access';
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
   exampleWorkspaceTargetSchema,
+  maxSyncBatchWrites,
   serializeDataEnvelope,
   syncBatchBody,
   syncCheckpointMessage,
@@ -28,16 +31,48 @@ import {
   resource,
   vaultNotice,
 } from './support/persistence';
-import { authorize, boot, digest, identity, push, signedPull, vaultBase } from './support/vault';
+import {
+  authorize,
+  boot,
+  deliver,
+  digest,
+  identity,
+  membershipHead,
+  push,
+  signedPull,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 let putsUntilFailure: number | undefined;
+let storageLatency = 0;
+let beforeDelete: (() => Promise<void>) | undefined;
+const deletes: string[] = [];
 
 enableBackupObjects((objects) => ({
   ...objects,
+  async delete(key) {
+    deletes.push(key);
+
+    const wait = beforeDelete;
+
+    beforeDelete = undefined;
+
+    await wait?.();
+
+    await objects.delete(key);
+  },
+  async get(key, bytes) {
+    await delay(storageLatency);
+
+    return objects.get(key, bytes);
+  },
   async put(key, body) {
     if (putsUntilFailure !== undefined && --putsUntilFailure === 0) {
       throw new Error('synthetic_failed_upload');
     }
+
+    await delay(storageLatency);
 
     await objects.put(key, body);
   },
@@ -166,12 +201,6 @@ it('checks the aggregate nonce budget and scope quota before publishing', async 
   const value = batch(device, proof, [{}, {}]);
   const access = new Access(resource.db, policy);
 
-  await expect(
-    new OpaqueSync(access, undefined, undefined, 1).write(f.owner.actor, f.target, domain, value),
-  ).rejects.toMatchObject({ code: 'nonce_budget_exhausted' });
-
-  await expect(persisted(f.target.scopeId)).resolves.toEqual([[], [], []]);
-
   const limited = new OpaqueSync(access, undefined, undefined, 2);
   const receipt = await limited.write(f.owner.actor, f.target, domain, value);
   const head = { cursor: receipt.cursor, checkpoint: receipt.checkpoint };
@@ -205,6 +234,45 @@ it('checks the aggregate nonce budget and scope quota before publishing', async 
   expect(response).toMatchObject({ status: 413, body: { error: 'quota_exceeded' } });
 
   await expect(persisted(f.target.scopeId)).resolves.toEqual(before);
+});
+
+it('permits signed rotation when a batch needs more invocations than remain', async () => {
+  const f = await fixture();
+  const device = identity();
+  const proof = await boot(f, device);
+  const sync = new OpaqueSync(new Access(resource.db, policy), undefined, undefined, 2);
+  const receipt = await sync.write(f.owner.actor, f.target, domain, push(device, proof));
+  const head = { cursor: receipt.cursor, checkpoint: receipt.checkpoint };
+  const before = await persisted(f.target.scopeId);
+
+  await expect(sync.write(f.owner.actor, f.target, domain, batch(device, proof, [{}, {}], head))).rejects.toMatchObject(
+    {
+      code: 'nonce_budget_exhausted',
+    },
+  );
+
+  await expect(persisted(f.target.scopeId)).resolves.toEqual(before);
+
+  const registry = eq(vaultSchema.keyScopes.scopeId, f.target.scopeId);
+
+  await expect(resource.db.select().from(vaultSchema.keyScopes).where(registry)).resolves.toMatchObject([
+    { acceptedWrites: 1, nonceRotationRequired: true },
+  ]);
+
+  const membership = await membershipHead(f.owner, f.target);
+  const rotation = await transition(device, membership, {
+    kind: 'rotate',
+    deliveries: [deliver(proof, 2, Buffer.alloc(32, 8))],
+  });
+
+  await expect(f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', rotation)).resolves.toMatchObject({
+    status: 200,
+    body: { generation: 2, phase: 'ready' },
+  });
+
+  await expect(resource.db.select().from(vaultSchema.keyScopes).where(registry)).resolves.toMatchObject([
+    { acceptedWrites: 0, nonceRotationRequired: false },
+  ]);
 });
 
 it('requires delete access and enforces the Household rule on every batch member', async () => {
@@ -243,10 +311,10 @@ it('keeps partially uploaded batches private and reclaims all expired reservatio
   const device = identity();
   const proof = await boot({ ...f, target }, device);
   const path = vaultBase(target);
-  const value = batch(device, proof, [{}, {}]);
+  const value = batch(device, proof, [{}, {}, {}]);
   const scope = eq(backupStaging.scopeId, target.scopeId);
 
-  putsUntilFailure = 2;
+  putsUntilFailure = 3;
 
   try {
     await expect(f.owner.call(`${path}/sync/push`, 'POST', value)).resolves.toMatchObject({
@@ -263,19 +331,66 @@ it('keeps partially uploaded batches private and reclaims all expired reservatio
   const key = `vault-backups/${target.scopeId}/${staged.id}`;
   const wire = serializeDataEnvelope(value.writes[0].envelope);
 
-  expect(staged.additionalIds).toHaveLength(1);
+  expect(staged.additionalIds).toHaveLength(2);
 
   await expect(backupObjects!.get(key, Buffer.byteLength(wire))).resolves.toBe(wire);
+
+  const additionalKey = `vault-backups/${target.scopeId}/${staged.additionalIds[0]}`;
+  const secondWire = serializeDataEnvelope(value.writes[1].envelope);
+
+  await expect(backupObjects!.get(additionalKey, Buffer.byteLength(secondWire))).resolves.toBe(secondWire);
 
   await resource.db
     .update(backupStaging)
     .set({ expiresAt: new Date(0) })
     .where(scope);
 
+  deletes.length = 0;
+
   await expect(f.owner.call(`${path}/maintenance`, 'POST', { limit: 1 })).resolves.toMatchObject({
     status: 200,
     body: { abandonedObjects: 1 },
   });
+
+  expect(deletes).toEqual([additionalKey]);
+
+  await expect(backupObjects!.get(additionalKey, Buffer.byteLength(secondWire))).rejects.toBeDefined();
+
+  await expect(backupObjects!.get(key, Buffer.byteLength(wire))).resolves.toBe(wire);
+
+  await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toMatchObject([
+    { id: staged.id, additionalIds: [staged.additionalIds[1]] },
+  ]);
+
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  beforeDelete = () => {
+    entered();
+
+    return finish;
+  };
+
+  const racingCleanup = f.owner.call(`${path}/maintenance`, 'POST', { limit: 2 });
+
+  try {
+    await Promise.race([started, racingCleanup]);
+
+    await expect(f.owner.call(`${path}/maintenance`, 'POST', { limit: 2 })).resolves.toMatchObject({
+      status: 200,
+      body: { abandonedObjects: 2 },
+    });
+  } finally {
+    release();
+  }
+
+  await expect(racingCleanup).resolves.toMatchObject({ status: 200, body: { abandonedObjects: 0 } });
 
   await expect(backupObjects!.get(key, Buffer.byteLength(wire))).rejects.toBeDefined();
 
@@ -283,7 +398,7 @@ it('keeps partially uploaded batches private and reclaims all expired reservatio
 
   await expect(f.owner.call(`${path}/sync/push`, 'POST', value)).resolves.toMatchObject({
     status: 200,
-    body: { cursor: 2, protocol: 2 },
+    body: { cursor: 3, protocol: 2 },
   });
 
   const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2], head: emptyHead, limit: 100 });
@@ -294,4 +409,76 @@ it('keeps partially uploaded batches private and reclaims all expired reservatio
   );
 
   await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
+}, 30_000);
+
+it.each(['retry', 'delete'] as const)('cleans all expired staged IDs on vault %s', async (action) => {
+  const f = await fixture();
+  const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(created.body);
+  const device = identity();
+  const proof = await boot({ ...f, target }, device);
+  const pushPath = `${vaultBase(target)}/sync/push`;
+  const value = batch(device, proof, [{}, {}, {}]);
+  const scope = eq(backupStaging.scopeId, target.scopeId);
+
+  putsUntilFailure = 3;
+
+  try {
+    await expect(f.owner.call(pushPath, 'POST', value)).resolves.toMatchObject({ status: 503 });
+  } finally {
+    putsUntilFailure = undefined;
+  }
+
+  const [staged] = await resource.db.select().from(backupStaging).where(scope);
+
+  await resource.db
+    .update(backupStaging)
+    .set({ expiresAt: new Date(0) })
+    .where(scope);
+
+  deletes.length = 0;
+
+  const response = await (action === 'retry'
+    ? f.owner.call(pushPath, 'POST', value)
+    : f.owner.call(`/vault/workspaces/${target.tenantId}/${target.scopeId}`, 'DELETE', {
+        confirmScopeId: target.scopeId,
+      }));
+
+  expect(response.status).toBe(200);
+  expect(deletes).toEqual([...staged.additionalIds, staged.id].map((id) => `vault-backups/${target.scopeId}/${id}`));
+
+  await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
+});
+
+it('publishes a complete 64-object backup with successful but slow storage requests', async () => {
+  const f = await fixture();
+  const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(created.body);
+  const device = identity();
+  const proof = await boot({ ...f, target }, device);
+  const value = batch(
+    device,
+    proof,
+    Array.from({ length: maxSyncBatchWrites }, () => ({})),
+  );
+
+  storageLatency = 400;
+
+  try {
+    await expect(f.owner.call(`${vaultBase(target)}/sync/push`, 'POST', value)).resolves.toMatchObject({
+      status: 200,
+      body: { cursor: maxSyncBatchWrites, protocol: 2 },
+    });
+  } finally {
+    storageLatency = 0;
+  }
+
+  const [units, events] = await persisted(target.scopeId);
+
+  expect(units).toHaveLength(maxSyncBatchWrites);
+  expect(events).toHaveLength(maxSyncBatchWrites);
+
+  await expect(
+    resource.db.select().from(backupStaging).where(eq(backupStaging.scopeId, target.scopeId)),
+  ).resolves.toEqual([]);
 }, 30_000);

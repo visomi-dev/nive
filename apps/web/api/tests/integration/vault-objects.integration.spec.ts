@@ -631,11 +631,9 @@ it('stores ciphertext privately and publishes only verified references for the c
     const payloads = new BackupPayloads(backupObjects);
 
     await expect(
-      payloads.upload(scoped.target.scopeId, { id: abandoned.id, additionalIds: [], expiresAt: new Date(0) }, 0, {
-        envelope: interrupted.envelope,
-        wire: '',
-        bytes: 1,
-      }),
+      payloads.uploadBatch(scoped.target.scopeId, { id: abandoned.id, additionalIds: [], expiresAt: new Date(0) }, [
+        { envelope: interrupted.envelope, wire: '', bytes: 1 },
+      ]),
     ).rejects.toMatchObject({ status: 503 });
 
     await expect(f.outsider.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 403 });

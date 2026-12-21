@@ -67,7 +67,7 @@ import {
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
-import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import { rejectedPendingWrite, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import type { FileVaultStorage } from './vault-storage';
 
@@ -462,6 +462,8 @@ export class VaultLedger {
   ): Promise<void> {
     const { storage, custody, signal, id } = this;
     const pin = await this.replica.requireWriter();
+
+    this.replica.requireWriteProtocol(objects.length > 1 ? 2 : 1);
     const writes: SyncObjectWrite[] = [];
 
     for (const object of objects) {
@@ -481,16 +483,12 @@ export class VaultLedger {
 
     const binding = { ...custody.binding, key: head.key };
     const current = () => signal.throwIfAborted();
-    const seal = async (context: DataContext, text: string) => {
+    const seal = (context: DataContext, text: string) => {
       const plaintext = new TextEncoder().encode(text);
 
-      try {
-        const envelope = await custody.vault.encrypt(context, plaintext);
-
-        return envelope;
-      } finally {
+      return custody.vault.encrypt(context, plaintext).finally(() => {
         plaintext.fill(0);
-      }
+      });
     };
 
     try {
@@ -574,11 +572,12 @@ export class VaultLedger {
 
     const needsRebase = await this.storage.requiresRebase(this.id, operationId);
 
-    if (needsRebase) {
+    if (needsRebase && pending.protocol === 1) {
       throw new Error('sync_conflict');
     }
 
     if (
+      !needsRebase &&
       pin.cursor === pending.head.cursor &&
       pin.epoch === pending.authorization.epoch &&
       pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
@@ -588,17 +587,17 @@ export class VaultLedger {
 
         return;
       } catch (error) {
-        if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
+        if (!rejectedPendingWrite(pending.protocol, error)) {
           throw error;
         }
       }
     }
 
+    // The stream moved or the receipt expired. A new ledger write needs a fresh review.
+    await this.replica.resolve(operationId, null);
+
     if (pending.protocol === 2) {
       throw new Error('sync_conflict');
     }
-
-    // The stream moved or the receipt expired. A new ledger write needs a fresh review.
-    await this.replica.resolve(operationId, null);
   }
 }
