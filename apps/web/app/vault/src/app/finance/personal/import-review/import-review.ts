@@ -2,6 +2,7 @@ import { Component, computed, input, linkedSignal, output, resource, signal, vie
 import {
   applyImportDecisions,
   classifyImportReconciliation,
+  LedgerMovementLimit,
   validateImportReconciliation,
   type FinalizedImportReconciliationPlan,
   type ImportBatch,
@@ -11,6 +12,7 @@ import {
 import { Button, Heading } from '@nive/web-angular/ui';
 
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
+import { importCapacityMessage } from '../ledger-changes';
 
 export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
 
@@ -33,7 +35,9 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         />
       }
 
-      @if (invalid()) {
+      @if (capacityError(); as message) {
+        <p role="alert">{{ message }}</p>
+      } @else if (invalid()) {
         <p role="alert" i18n="@@importBatchInvalid">
           Check the row choices across the batch. Use one group per statement account and one link per movement or
           transfer side.
@@ -71,6 +75,7 @@ export class ImportReview {
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
   protected readonly invalid = signal(false);
+  protected readonly capacityError = signal('');
   protected readonly validating = signal(false);
 
   protected readonly classification = resource({
@@ -123,6 +128,7 @@ export class ImportReview {
   protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
     this.invalid.set(false);
+    this.capacityError.set('');
   }
 
   protected reject(event: Event): void {
@@ -165,8 +171,12 @@ export class ImportReview {
 
         this.approved.emit({ plan, accountIds });
       }
-    } catch {
-      this.invalid.set(true);
+    } catch (error) {
+      if (error instanceof LedgerMovementLimit) {
+        this.capacityError.set(importCapacityMessage(this.before()));
+      } else {
+        this.invalid.set(true);
+      }
     } finally {
       this.validating.set(false);
     }

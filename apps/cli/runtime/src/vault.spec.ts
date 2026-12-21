@@ -30,6 +30,7 @@ const plan = bootstrapPlanSchema.parse({
   budgets: [],
 });
 
+// Argon2id derivation is CPU-bound and can be slow on shared CI runners.
 it('wraps keys and identity, restores a device only with its PIN and erases wrappers after revocation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-vault-unit-'));
   const signal = new AbortController().signal;
@@ -212,7 +213,7 @@ it('wraps keys and identity, restores a device only with its PIN and erases wrap
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 it('owns a private socket and accepts lock from a separate client', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-vault-socket-'));

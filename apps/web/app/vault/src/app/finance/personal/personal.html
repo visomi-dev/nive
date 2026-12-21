@@ -42,6 +42,34 @@
     </p>
   </header>
 
+  <div role="status" [class.sr-only]="!movementCapacity()">
+    @if (movementCapacity(); as capacity) {
+      <div appUI="alert" [tone]="capacity.nearLimit ? 'warning' : 'accent'">
+        @if (capacity.remaining === 0) {
+          <ng-container i18n="@@personalMovementCapacityFull">
+            You’ve reached your transaction limit. You can still edit existing transactions.
+          </ng-container>
+        } @else if (capacity.nearLimit) {
+          <ng-container i18n="@@personalMovementCapacityWarning">
+            You can add only
+            {{
+              capacity.remaining // i18n(ph="remaining")
+            }}
+            more before you reach your transaction limit.
+          </ng-container>
+        } @else {
+          <ng-container i18n="@@personalMovementCapacityNotice">
+            You’re nearing your transaction limit. You can add
+            {{
+              capacity.remaining // i18n(ph="remaining")
+            }}
+            more.
+          </ng-container>
+        }
+      </div>
+    }
+  </div>
+
   @if (setup(); as step) {
     <app-bring-movements [step]="step" />
   } @else if (store.ready() && requested() && !store.ledger()) {
