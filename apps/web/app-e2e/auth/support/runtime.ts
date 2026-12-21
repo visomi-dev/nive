@@ -19,7 +19,12 @@ import type { ImportBatch } from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
-import { readRecoveryText, restoreDeviceIdentity, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
+import {
+  effLargeWordlist,
+  readRecoveryText,
+  restoreDeviceIdentity,
+  WebCryptoDevices,
+} from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import { authClientHeaders, expect } from './fixtures';
@@ -238,8 +243,12 @@ type RuntimeFixture = Awaited<ReturnType<typeof runtime>>;
 export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, path: string, output: string) {
   expect([...output.matchAll(/^Recovery passphrase: /gm)]).toHaveLength(1);
   const phrase = /^Recovery passphrase: (.+)$/m.exec(output)?.[1] ?? '';
+  const words = phrase.split(' ');
 
-  expect(/^[a-z]+(?: [a-z]+){5}$/.test(phrase), 'The CLI must show six recovery words').toBe(true);
+  expect(
+    words.length === 6 && words.every((word) => effLargeWordlist.includes(word)),
+    'The CLI must show six recovery words',
+  ).toBe(true);
   expect(output.includes('Move the recovery file off this computer and delete the local copy.')).toBe(true);
   expect(output.includes('Avoid saving it to a cloud drive linked to the email you use for Nive.')).toBe(true);
   const info = await stat(path);
