@@ -43,7 +43,11 @@
                 <span i18n="@@importSkip">Skip row</span>
               }
               @case ('post') {
-                @if (row.source.format === 'cfdi') {
+                @if (row.cfdi?.type === 'pending') {
+                  <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
+                } @else if (row.cfdi?.type === 'payment') {
+                  <span i18n="@@importApplyInvoicePayment">Apply invoice payment</span>
+                } @else if (row.source.format === 'cfdi') {
                   <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                 } @else {
                   <span i18n="@@importPost">Add movement</span>
@@ -204,105 +208,109 @@
           @if (entry?.recordedOutcome) {
             <p class="sm:col-span-3">{{ row.date }} · {{ row.note }}</p>
           } @else if (entry || classification.error() || batch()?.invalid) {
-            <label>
-              <span i18n="@@personalMovementDate">Date</span>
+            @if (row.original.cfdi) {
+              <p class="sm:col-span-3">{{ row.date }} · {{ row.code }} {{ row.amount }} · {{ row.note }}</p>
+            } @else {
+              <label>
+                <span i18n="@@personalMovementDate">Date</span>
 
-              <input appUI type="date" [(ngModel)]="row.date" (ngModelChange)="reclassify()" />
-            </label>
+                <input appUI type="date" [(ngModel)]="row.date" (ngModelChange)="reclassify()" />
+              </label>
 
-            <label>
-              <span i18n="@@personalMovementAmount">Amount</span>
+              <label>
+                <span i18n="@@personalMovementAmount">Amount</span>
 
-              <input appUI inputmode="decimal" [(ngModel)]="row.amount" (ngModelChange)="reclassify()" />
-            </label>
+                <input appUI inputmode="decimal" [(ngModel)]="row.amount" (ngModelChange)="reclassify()" />
+              </label>
 
-            <label>
-              <span i18n="@@personalAccountCurrency">Currency</span>
+              <label>
+                <span i18n="@@personalAccountCurrency">Currency</span>
 
-              <select appUI [(ngModel)]="row.code" (ngModelChange)="reclassify()">
-                <option value=""></option>
+                <select appUI [(ngModel)]="row.code" (ngModelChange)="reclassify()">
+                  <option value=""></option>
 
-                @for (c of currencies; track c) {
-                  <option>{{ c }}</option>
-                }
-              </select>
-            </label>
-
-            <label>
-              <span i18n="@@personalMovementKind">Movement type</span>
-
-              <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify(row)">
-                <option [ngValue]="null"></option>
-
-                <option value="expense" i18n="@@personalMovementExpense">Expense</option>
-
-                <option value="income" i18n="@@personalMovementIncome">Income</option>
-
-                @if (row.original.source.format !== 'cfdi') {
-                  <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
-                }
-              </select>
-            </label>
-
-            @if (row.kind === 'transfer') {
-              <app-field [control-id]="row.id + '-side'" label="Debit or credit" i18n-label="@@importTransferSide">
-                <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
-                  <option value="" i18n="@@importSelectTransferSide">Choose debit or credit</option>
-
-                  <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
-
-                  <option value="credit" i18n="@@importTransferCredit">Money entered this account (credit)</option>
-                </select>
-              </app-field>
-
-              <app-field
-                [control-id]="row.id + '-counterparty'"
-                label="Other account"
-                i18n-label="@@importTransferCounterparty"
-              >
-                <select
-                  appUI
-                  [id]="row.id + '-counterparty'"
-                  [(ngModel)]="row.counterpartyAccountId"
-                  (ngModelChange)="reclassify(row)"
-                >
-                  <option value="" i18n="@@personalSelectAccount">Select an account</option>
-
-                  @for (item of before().accounts; track item.id) {
-                    @if (item.id !== account() && item.currency === row.code) {
-                      <option [value]="item.id">
-                        {{ accountLabel(item) }} ({{ item.currency }})
-                        @if (item.archived) {
-                          ·
-                          <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
-                        }
-                      </option>
-                    }
+                  @for (c of currencies; track c) {
+                    <option>{{ c }}</option>
                   }
                 </select>
-              </app-field>
-            }
+              </label>
 
-            <label>
-              <span i18n="@@personalMovementNote">Note</span>
-
-              <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
-            </label>
-
-            @if (row.kind !== 'transfer') {
               <label>
-                <span i18n="@@importCategory">Budget category</span>
+                <span i18n="@@personalMovementKind">Movement type</span>
 
-                <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
+                <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify(row)">
+                  <option [ngValue]="null"></option>
+
+                  <option value="expense" i18n="@@personalMovementExpense">Expense</option>
+
+                  <option value="income" i18n="@@personalMovementIncome">Income</option>
+
+                  @if (row.original.source.format !== 'cfdi') {
+                    <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
+                  }
+                </select>
               </label>
-            }
 
-            @if (row.original.needsReview) {
-              <label class="sm:col-span-3">
-                <input type="checkbox" [(ngModel)]="row.confirmed" (ngModelChange)="reclassify()" />
+              @if (row.kind === 'transfer') {
+                <app-field [control-id]="row.id + '-side'" label="Debit or credit" i18n-label="@@importTransferSide">
+                  <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
+                    <option value="" i18n="@@importSelectTransferSide">Choose debit or credit</option>
 
-                <span i18n="@@importConfirmSource">I checked the source values for this row.</span>
+                    <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
+
+                    <option value="credit" i18n="@@importTransferCredit">Money entered this account (credit)</option>
+                  </select>
+                </app-field>
+
+                <app-field
+                  [control-id]="row.id + '-counterparty'"
+                  label="Other account"
+                  i18n-label="@@importTransferCounterparty"
+                >
+                  <select
+                    appUI
+                    [id]="row.id + '-counterparty'"
+                    [(ngModel)]="row.counterpartyAccountId"
+                    (ngModelChange)="reclassify(row)"
+                  >
+                    <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+                    @for (item of before().accounts; track item.id) {
+                      @if (item.id !== account() && item.currency === row.code) {
+                        <option [value]="item.id">
+                          {{ accountLabel(item) }} ({{ item.currency }})
+                          @if (item.archived) {
+                            ·
+                            <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+                          }
+                        </option>
+                      }
+                    }
+                  </select>
+                </app-field>
+              }
+
+              <label>
+                <span i18n="@@personalMovementNote">Note</span>
+
+                <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
               </label>
+
+              @if (row.kind !== 'transfer') {
+                <label>
+                  <span i18n="@@importCategory">Budget category</span>
+
+                  <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
+                </label>
+              }
+
+              @if (row.original.needsReview) {
+                <label class="sm:col-span-3">
+                  <input type="checkbox" [(ngModel)]="row.confirmed" (ngModelChange)="reclassify()" />
+
+                  <span i18n="@@importConfirmSource">I checked the source values for this row.</span>
+                </label>
+              }
             }
 
             @if (plan && entry && entry.reason !== 'account_unavailable') {
@@ -319,7 +327,11 @@
                       required
                     />
 
-                    @if (row.original.source.format === 'cfdi') {
+                    @if (row.original.cfdi?.type === 'pending') {
+                      <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
+                    } @else if (row.original.cfdi?.type === 'payment') {
+                      <span i18n="@@importApplyInvoicePayment">Apply invoice payment</span>
+                    } @else if (row.original.source.format === 'cfdi') {
                       <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                     } @else {
                       <span i18n="@@importPost">Add movement</span>

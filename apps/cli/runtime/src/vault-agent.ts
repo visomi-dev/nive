@@ -229,7 +229,7 @@ export class VaultAgent {
     }
 
     if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(head, value.batch, value.readOnly);
+      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
     }
 
     const saved = await ledger.read();

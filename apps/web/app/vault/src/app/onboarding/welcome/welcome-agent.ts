@@ -24,7 +24,7 @@ export function welcomeAgentPrompt(goal: WelcomeGoal, kind: BudgetPeriodKind = '
     goal === 'spend'
       ? $localize`:@@guidedAgentBuildBudget:Help me make a budget from my statements. My budget runs ${period}:period:. Review my spending and agree on limits for the current or next budget window. Use nive_bootstrap for an empty ledger or submit set_budget operations with nive_apply_plan. Set periodKind to ${kind}:kind: and use the matching periodStart date.`
       : prompts[goal];
-  const review = $localize`:@@guidedAgentBuildReview:Ask for the statements you need and check any missing details with me. If we need to import movements, send only structured rows to nive_prepare_import. Show me what will change and wait for my approval in this chat before saving.`;
+  const review = $localize`:@@guidedAgentBuildReview:Ask for the files you need. Use nive_preview_file for CSV or XLSX and nive_import_file for CSV, XLSX or invoice XML from a local path. For other sources, send structured rows to nive_prepare_import. Show me what will change and wait for my approval before saving.`;
 
   const household = $localize`:@@guidedAgentHousehold:After I approve my plan, ask whether there are expenses I want to organize with my family. If I say yes, tell me to set up a Household in Nive on the web.`;
 

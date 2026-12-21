@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { budgetLinePeriod } from './budget-period';
+import { cfdiEvidence } from './cfdi-evidence';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import {
   accountInput,
@@ -31,6 +32,7 @@ export const importRow = z.strictObject({
   note: z.string().trim().max(140),
   category: z.string().trim().min(1).max(80).nullable(),
   needsReview: z.boolean(),
+  cfdi: cfdiEvidence.optional(),
   transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
 });
 export type ImportRow = z.infer<typeof importRow>;
@@ -220,7 +222,13 @@ export async function stageVaultImport(ledger: Ledger, batch: ImportBatch, newId
     const needsAccount = !account || ('name' in account && !accountInput.safeParse(account).success);
     const needsRows = rows.flatMap((row, i) => {
       const incomplete =
-        !row.kind || row.kind === 'transfer' || !row.date || !row.currency || !row.amountMinor || !row.category;
+        Boolean(row.cfdi) ||
+        !row.kind ||
+        row.kind === 'transfer' ||
+        !row.date ||
+        !row.currency ||
+        !row.amountMinor ||
+        !row.category;
 
       return row.needsReview || incomplete ? [i + 1] : [];
     });
@@ -327,7 +335,7 @@ function applyImportRow(
 ): Ledger {
   let next = ledger;
 
-  if (row.kind === 'transfer') {
+  if (row.cfdi || row.kind === 'transfer') {
     throw new Error('import_decision_invalid');
   }
 

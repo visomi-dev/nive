@@ -188,6 +188,9 @@ export class ImportAccount {
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
+    cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
+    cfdi_payment: $localize`:@@importReasonInvoicePayment:Apply this payment to the matching invoice.`,
+    cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoice first. Check its currency and balance.`,
     cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
@@ -222,6 +225,7 @@ export class ImportAccount {
       source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
       source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
       source.reference,
+      row.cfdi?.type === 'payment' ? row.cfdi.invoice : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -435,6 +439,10 @@ export class ImportAccount {
   }
 
   private rowValue(item: DraftRow): ImportRow {
+    if (item.original.cfdi) {
+      return item.original;
+    }
+
     return {
       ...item.original,
       currency: item.code || null,

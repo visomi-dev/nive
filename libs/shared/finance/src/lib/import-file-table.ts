@@ -1,0 +1,319 @@
+import { parse } from 'csv-parse/browser/esm/sync';
+import { unzipSync } from 'fflate';
+import readXlsxFile from 'read-excel-file/universal-single-thread';
+import { z } from 'zod';
+
+import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
+import { importSource } from './import-evidence';
+import type { ImportRow } from './imports';
+
+export const maxImportFileBytes = 5 * 1024 * 1024;
+export const maxImportFileRows = 50;
+export const csvDelimiter = z.enum([',', ';', '\t']);
+export const importDateFormat = z.enum(['yyyy-mm-dd', 'dd/mm/yyyy', 'dd-mm-yyyy', 'd/m/yy']);
+export const importThousands = z.enum([',', '.', ' ']);
+const column = z.number().int().min(0).max(63);
+
+export const fileColumnMapping = z
+  .strictObject({
+    date: column,
+    dateFormat: importDateFormat,
+    amount: column.optional(),
+    kind: column.optional(),
+    debit: column.optional(),
+    credit: column.optional(),
+    currency: column.optional(),
+    fixedCurrency: currency.optional(),
+    decimal: z.enum(['.', ',']).optional(),
+    thousands: importThousands.optional(),
+    note: column.optional(),
+    reference: column.optional(),
+  })
+  .refine((mapping) => {
+    const signed = mapping.amount !== undefined;
+    const split = mapping.debit !== undefined && mapping.credit !== undefined && mapping.debit !== mapping.credit;
+
+    return (
+      (signed ? mapping.debit === undefined && mapping.credit === undefined : split && mapping.kind === undefined) &&
+      (mapping.currency === undefined) !== (mapping.fixedCurrency === undefined) &&
+      (mapping.decimal ?? '.') !== mapping.thousands
+    );
+  });
+export type FileColumnMapping = z.infer<typeof fileColumnMapping>;
+
+type NumericCell = { decimal: string };
+type Cell = string | NumericCell | Date | boolean | null;
+export type ImportTable = {
+  format: 'csv' | 'xlsx';
+  delimiter?: z.infer<typeof csvDelimiter>;
+  sheet?: string;
+  headers: string[];
+  rows: { row: number; cells: Cell[] }[];
+};
+
+export function importFileFormat(name: string) {
+  switch (name.slice(name.lastIndexOf('.')).toLowerCase()) {
+    case '.xml':
+      return 'cfdi';
+    case '.csv':
+      return 'csv';
+    case '.xlsx':
+      return 'xlsx';
+    default:
+      throw new Error('file_format_invalid');
+  }
+}
+
+function cellText(cell: Cell | undefined): string {
+  if (cell instanceof Date) {
+    return Number.isFinite(cell.getTime()) ? cell.toISOString().slice(0, 10) : '';
+  }
+
+  return typeof cell === 'object' && cell ? cell.decimal : String(cell ?? '').trim();
+}
+
+function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>): ImportTable {
+  if (!records.length || records.some((cells) => cells.length > 64)) {
+    throw new Error('file_table_invalid');
+  }
+
+  const [first, ...body] = records;
+  const headers = first.map(cellText);
+  const rows = body.flatMap((cells, index) =>
+    cells.some((cell) => cellText(cell) !== '') ? [{ row: index + 2, cells }] : [],
+  );
+
+  return { ...source, headers, rows };
+}
+
+export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimiter>): ImportTable {
+  const candidates = (delimiter ? [delimiter] : csvDelimiter.options).flatMap((candidate) => {
+    try {
+      const records: string[][] = parse(text, {
+        bom: true,
+        delimiter: candidate,
+        relax_column_count: true,
+        max_record_size: 8192,
+        to: 102,
+      });
+
+      if (records.length >= 102) {
+        return [];
+      }
+
+      const result = table(records, { format: 'csv', delimiter: candidate });
+
+      return result.headers.length > 1 && result.rows.length ? [result] : [];
+    } catch {
+      return [];
+    }
+  });
+
+  if (candidates.length !== 1) {
+    throw new Error(candidates.length ? 'file_delimiter_ambiguous' : 'file_table_invalid');
+  }
+
+  return candidates[0];
+}
+
+export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTable[]> {
+  // Inspect ZIP directory metadata with decompression disabled before opening the workbook.
+  let expanded = 0;
+  let entries = 0;
+
+  unzipSync(new Uint8Array(bytes), {
+    filter: ({ originalSize }) => {
+      expanded += originalSize;
+      entries++;
+
+      if (expanded > 20 * 1024 * 1024 || entries > 256) {
+        throw new Error('file_table_invalid');
+      }
+
+      return false;
+    },
+  });
+
+  const sheets = await readXlsxFile<NumericCell>(bytes, { parseNumber: (decimal) => ({ decimal }) });
+
+  if (sheets.length > 16) {
+    throw new Error('file_table_invalid');
+  }
+
+  return sheets
+    .filter(({ data }) => data.length)
+    .map(({ sheet, data }) => table(data, { format: 'xlsx', sheet: importSource.shape.sheet.unwrap().parse(sheet) }));
+}
+
+const sample = (cells: Cell[]) => cells.map((cell) => cellText(cell).slice(0, 240));
+
+export function previewImportTable({ format, delimiter, sheet, headers, rows }: ImportTable) {
+  return {
+    format,
+    delimiter,
+    sheet,
+    headers: sample(headers),
+    rows: rows.slice(0, 5).map(({ row, cells }) => ({ row, cells: sample(cells) })),
+  };
+}
+
+function statementDate(cell: Cell | undefined, format: FileColumnMapping['dateFormat']): string | null {
+  const raw = cellText(cell);
+
+  if (cell instanceof Date || format === 'yyyy-mm-dd') {
+    return z.iso.date().safeParse(raw).data ?? null;
+  }
+
+  const patterns = {
+    'dd/mm/yyyy': /^(\d{2})\/(\d{2})\/(\d{4})$/,
+    'dd-mm-yyyy': /^(\d{2})-(\d{2})-(\d{4})$/,
+    'd/m/yy': /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/,
+  };
+  const pattern = patterns[format];
+  const match = pattern.exec(raw);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, day, month, year] = match;
+  const fullYear = format === 'd/m/yy' ? `20${year}` : year;
+
+  return z.iso.date().safeParse(`${fullYear}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`).data ?? null;
+}
+
+function normalizeStatementDecimal(raw: string, { decimal = '.', thousands }: FileColumnMapping): string | null {
+  const [whole, fraction, extra] = raw.split(decimal);
+  const groups = thousands ? whole.split(thousands) : [whole];
+  const [leading, ...rest] = groups;
+  const groupingValid =
+    !rest.length || (/^[+-]?\d{1,3}$/.test(leading) && rest.every((group) => /^\d{3}$/.test(group)));
+  const fractionValid = fraction === undefined || /^\d+$/.test(fraction);
+
+  if (extra !== undefined || !/^[+-]?\d+$/.test(leading) || !groupingValid || !fractionValid) {
+    return null;
+  }
+
+  return groups.join('') + (fraction === undefined ? '' : `.${fraction}`);
+}
+
+// Numeric XLSX cells already have a locale-independent decimal representation.
+function statementMinor(cell: Cell | undefined, code: Currency, mapping: FileColumnMapping): string | null {
+  if (cell instanceof Date || typeof cell === 'boolean' || cell == null) {
+    return null;
+  }
+
+  const raw = typeof cell === 'string' ? normalizeStatementDecimal(cellText(cell), mapping) : cell.decimal;
+
+  if (raw === null) {
+    return null;
+  }
+
+  try {
+    return parseMoney(raw.replace(/^\+/, '').replace(/^(-?)0+(?=\d)/, '$1'), code);
+  } catch {
+    return null;
+  }
+}
+
+function statementAmount(cell: (index?: number) => Cell | undefined, code: Currency, mapping: FileColumnMapping) {
+  if (mapping.amount !== undefined) {
+    return signedAmount(cell, code, mapping, mapping.amount);
+  }
+
+  return splitAmount(cell, code, mapping);
+}
+
+function signedAmount(
+  cell: (index?: number) => Cell | undefined,
+  code: Currency,
+  mapping: FileColumnMapping,
+  amount: number,
+) {
+  const value = statementMinor(cell(amount), code, mapping);
+  const signedKind = value?.startsWith('-') ? 'expense' : 'income';
+  const kind =
+    mapping.kind === undefined
+      ? signedKind
+      : (z.enum(['income', 'expense']).safeParse(cellText(cell(mapping.kind))).data ?? null);
+
+  const valid = value && value !== '0' && (!value.startsWith('-') || kind === 'expense');
+
+  return { kind: valid ? kind : null, minor: value?.replace(/^-/, '') };
+}
+
+function splitAmount(cell: (index?: number) => Cell | undefined, code: Currency, mapping: FileColumnMapping) {
+  const side = (index?: number) => {
+    const value = cell(index);
+
+    if (value === undefined) {
+      return null;
+    }
+
+    return cellText(value) ? statementMinor(value, code, mapping) : '0';
+  };
+  const debit = side(mapping.debit);
+  const credit = side(mapping.credit);
+
+  if (!debit || !credit || debit.startsWith('-') || credit.startsWith('-') || (debit === '0') === (credit === '0')) {
+    return { kind: null, minor: null };
+  }
+
+  return debit === '0' ? { kind: 'income' as const, minor: credit } : { kind: 'expense' as const, minor: debit };
+}
+
+export function mapImportTable(input: ImportTable, columns: FileColumnMapping): ImportRow[] {
+  const mapping = fileColumnMapping.parse(columns);
+  const indices = [
+    mapping.date,
+    mapping.amount,
+    mapping.kind,
+    mapping.debit,
+    mapping.credit,
+    mapping.currency,
+    mapping.note,
+    mapping.reference,
+  ];
+
+  if (!input.rows.length || indices.some((index) => index !== undefined && index >= input.headers.length)) {
+    throw new Error('file_mapping_invalid');
+  }
+
+  if (input.rows.length > maxImportFileRows) {
+    throw new Error('file_rows_limit');
+  }
+
+  return input.rows.map(({ row, cells }) => {
+    const cell = (index?: number) => (index === undefined ? undefined : cells[index]);
+    const code =
+      mapping.fixedCurrency ?? currency.safeParse(cellText(cell(mapping.currency)).toUpperCase()).data ?? null;
+    const date = statementDate(cell(mapping.date), mapping.dateFormat);
+    const { kind, minor } = code ? statementAmount(cell, code, mapping) : { kind: null, minor: null };
+    const amountMinor = positiveMinor.safeParse(minor).data ?? null;
+    const rawReference = cellText(cell(mapping.reference));
+    const reference = importSource.shape.reference.safeParse(rawReference).data;
+    const note = cellText(cell(mapping.note));
+
+    return {
+      source: {
+        format: input.format,
+        row,
+        ...(input.sheet && { sheet: input.sheet }),
+        ...(reference && { reference }),
+      },
+      date,
+      currency: code,
+      kind,
+      amountMinor,
+      note: note.slice(0, 140),
+      category: null,
+      needsReview:
+        !date ||
+        !kind ||
+        !amountMinor ||
+        cells.length !== input.headers.length ||
+        Boolean(rawReference && !reference) ||
+        note.length > 140,
+    };
+  });
+}

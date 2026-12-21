@@ -12,7 +12,7 @@ import { LocalImport } from './local-import';
 const ready = () => true;
 
 it('keeps the expanded state in sync when the summary is toggled', async () => {
-  TestBed.configureTestingModule({ providers: [{ provide: LedgerStore, useValue: {} }] });
+  TestBed.configureTestingModule({ providers: [{ provide: LedgerStore, useValue: { ready: () => false } }] });
 
   const fixture = TestBed.createComponent(LocalImport);
 
@@ -81,10 +81,10 @@ it('hashes the original file bytes and requires a new review when the vault revi
 
   await vi.waitFor(() => {
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('form'))).not.toBeNull();
+    expect(fixture.debugElement.query(By.css('form:has(select)'))).not.toBeNull();
   });
 
-  const form = fixture.debugElement.query(By.css('form'));
+  const form = fixture.debugElement.query(By.css('form:has(select)'));
 
   form.triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
 

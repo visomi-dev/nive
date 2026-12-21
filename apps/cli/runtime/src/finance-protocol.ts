@@ -21,6 +21,7 @@ import {
   financeOperation,
   movementFilters,
   movementRecord,
+  ownerRfc,
   period,
   shoppingListViewSchema,
   shoppingPrefix,
@@ -49,6 +50,7 @@ export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optiona
 export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 
 export const financeQuery = z.discriminatedUnion('query', [
+  z.strictObject({ query: z.literal('import-profile') }),
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
@@ -73,6 +75,7 @@ export const writeFinanceCommand = z.strictObject({
 export const prepareImportCommand = z.strictObject({
   kind: z.literal('prepare-import'),
   batch: importBatchInput,
+  expectedOwnerRfc: ownerRfc.nullable().optional(),
   readOnly: z.literal(true).optional(),
 });
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
@@ -131,6 +134,7 @@ export const financeData = z.union([
 ]);
 
 export const financeReply = z.union([
+  z.strictObject({ status: z.literal('import_profile'), ownerRfc: ownerRfc.nullable() }),
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),

@@ -17,6 +17,7 @@ import {
   reviewMcpImport,
   type McpRequest,
 } from './bootstrap-mcp';
+import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
@@ -26,6 +27,7 @@ import { callVault } from './vault-socket';
 
 const tools = [
   ...financeToolDefinitions,
+  ...fileImportToolDefinitions,
   ...householdToolDefinitions,
   {
     name: 'nive_bootstrap',
@@ -95,6 +97,18 @@ async function runTool(
 
   if (isHouseholdTool(name)) {
     return runHouseholdTool(name, input, server, directory, request);
+  }
+
+  if (name === 'nive_preview_file') {
+    return previewMcpFile(input, request);
+  }
+
+  if (name === 'nive_import_file') {
+    return importMcpFiles(input, server, directory, request);
+  }
+
+  if (name === 'nive_set_owner_rfc') {
+    return setMcpOwnerRfc(input, server, directory, request);
   }
 
   if (name === 'nive_prepare_import') {

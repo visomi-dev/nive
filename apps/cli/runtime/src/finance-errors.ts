@@ -2,6 +2,17 @@ import { maxShoppingItems, maxShoppingLists } from '@nive/finance';
 import { type z } from 'zod';
 
 export const financeErrors = new Map([
+  ['file_path_invalid', 'Use an absolute path to a local file.'],
+  ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
+  ['file_encoding_invalid', 'Save the file using UTF-8 encoding and try again.'],
+  ['file_format_invalid', 'Choose a CSV, XLSX, or CFDI XML file.'],
+  ['file_xml_invalid', 'Choose a well-formed XML file without a document type declaration.'],
+  ['file_cfdi_invalid', 'Choose a CFDI 4.0 or 3.3 invoice or payment complement.'],
+  ['file_table_invalid', 'Check the statement headers, delimiter, and columns.'],
+  ['file_delimiter_ambiguous', 'Choose the CSV delimiter and try again.'],
+  ['file_rows_limit', 'Split the files into batches of up to 50 rows.'],
+  ['file_mapping_invalid', 'Preview the statement and check the column mapping.'],
+  ['file_sheet_required', 'Choose one worksheet per file entry.'],
   ['locked', 'Vault locked. Run nive unlock in a terminal.'],
   ['login_required', 'Signed out. Run nive login.'],
   ['not_enrolled', 'Run nive init or nive join first.'],

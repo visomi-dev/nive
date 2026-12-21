@@ -183,7 +183,7 @@ test(
       await expect(disclosure).toHaveJSProperty('open', true);
 
       await expect(importer.getByLabel('Local file', { exact: true })).toHaveAccessibleDescription(
-        'CSV or CFDI 4.0 XML',
+        'Bank statement (CSV or XLSX) or invoice (XML)',
       );
 
       await upload(debitFile);
@@ -257,6 +257,27 @@ test(
       await expect(connected.call('nive_prepare_import', replay)).resolves.toMatchObject({
         structuredContent: { status: 'already_applied' },
       });
+
+      await expect(connected.call('nive_preview_file', { path: debitFile })).resolves.toMatchObject({
+        structuredContent: {
+          format: 'csv',
+          tables: [{ headers: ['date', 'kind', 'amount', 'currency', 'note', 'reference'] }],
+          untrusted: { paths: expect.arrayContaining(['/tables/0/headers/0']) },
+        },
+      });
+
+      await expect(
+        connected.call('nive_import_file', {
+          requestId: crypto.randomUUID(),
+          account: { id: fundingId },
+          files: [
+            {
+              path: debitFile,
+              mapping: { date: 0, dateFormat: 'yyyy-mm-dd', kind: 1, amount: 2, currency: 3, note: 4, reference: 5 },
+            },
+          ],
+        }),
+      ).resolves.toMatchObject({ structuredContent: { status: 'already_applied' } });
 
       await expect(connected.call('nive_list_transactions')).resolves.toMatchObject({
         structuredContent: {
@@ -353,7 +374,7 @@ test(
     const importer = page.locator('app-local-import');
     const input = importer.getByLabel('Local file', { exact: true });
 
-    await expect(input).toHaveAccessibleDescription('CSV or CFDI 4.0 XML');
+    await expect(input).toHaveAccessibleDescription('Bank statement (CSV or XLSX) or invoice (XML)');
 
     await input.setInputFiles(file);
 

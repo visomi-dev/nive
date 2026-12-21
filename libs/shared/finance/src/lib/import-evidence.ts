@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { positiveMinor } from './accounts';
 import { canonicalFinanceInput } from './digest';
-import type { ImportBatch } from './imports';
+import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger } from './ledger';
 
 // Only structured locators and transaction references survive approval.
@@ -12,10 +12,9 @@ export const importSource = z.strictObject({
   row: z.number().int().min(1).max(1048576).optional(),
   sheet: z
     .string()
-    .trim()
     .min(1)
     .max(31)
-    .regex(/^[\p{L}\p{N} _.-]+$/u)
+    .regex(/^[^\p{Cc}\p{Cf}]+$/u)
     .optional(),
   page: z.number().int().min(1).max(10000).optional(),
   reference: z
@@ -59,6 +58,7 @@ export const importSourceIdentity = z.discriminatedUnion('kind', [
 export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
 
 export const importRowOutcome = z.discriminatedUnion('outcome', [
+  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.enum(['pending', 'deferred']) }),
   z.strictObject({
     sourceIdentity: importSourceIdentity,
     outcome: z.literal('skip'),
@@ -80,6 +80,22 @@ export const importReceipt = z.strictObject({
   rowOutcomes: z.array(importRowOutcome).max(50).optional(),
 });
 export type ImportReceipt = z.infer<typeof importReceipt>;
+
+export function referenceKey({ row, account }: { row: ImportRow; account: string | number }): string | undefined {
+  const reference = row.source.reference?.toLowerCase();
+
+  if (!reference) {
+    return;
+  }
+
+  if (row.source.format === 'cfdi') {
+    const position = row.cfdi?.type === 'payment' ? row.source.row : null;
+
+    return JSON.stringify(['cfdi', reference, position]);
+  }
+
+  return row.kind ? JSON.stringify([account, row.kind, reference, row.transfer?.side]) : undefined;
+}
 
 export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
@@ -103,6 +119,10 @@ export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest:
     }
 
     for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
+      if (outcome.outcome === 'deferred') {
+        continue;
+      }
+
       const key = occurrenceKey(outcome.sourceIdentity);
 
       if (!outcomes.has(key)) {

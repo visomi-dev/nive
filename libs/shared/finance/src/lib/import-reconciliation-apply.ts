@@ -1,3 +1,4 @@
+import { postCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   classifyImportReconciliation,
@@ -51,7 +52,7 @@ export function applyImportDecisions(
   approved: FinalizedImportReconciliationPlan,
   accountIds: readonly (string | null)[],
 ) {
-  const { batch, rows, rowOptions } = approved;
+  const { batch } = approved;
   const activeGroups = batch.groups.flatMap((group, index) => {
     if (!hasImportEffects(approved, index + 1)) {
       return [];
@@ -82,13 +83,54 @@ export function applyImportDecisions(
     }
   }
 
+  const posted = postImportRows(next, approved, accountIds);
+
+  next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
+
+  for (const { accountId, budgets } of activeGroups) {
+    next = applyImportBudgets(next, accountId, budgets);
+  }
+
+  return { ledger: next, rowOutcomes: posted.rowOutcomes };
+}
+
+function postImportRows(
+  ledger: Ledger,
+  { batch, rows, rowOptions }: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+) {
+  let next = ledger;
+
+  for (const entry of rows) {
+    const { group, row } = entry.position;
+    const input = batch.groups[group - 1].rows[row - 1];
+    const accountId = accountIds[group - 1];
+
+    if (accountId && entry.decision?.action === 'post' && input.cfdi?.type === 'pending') {
+      next = recordPendingInvoice(next, input, accountId);
+    }
+  }
+
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
     const { group, row } = entry.position;
-    const { kind, date, amountMinor, note, transfer } = batch.groups[group - 1].rows[row - 1];
+    const input = batch.groups[group - 1].rows[row - 1];
+    const { kind, date, amountMinor, note, transfer, cfdi } = input;
+
+    if (entry.decision?.action === 'post' && cfdi?.type === 'pending') {
+      return { sourceIdentity: entry.sourceIdentity, outcome: 'pending' };
+    }
+
     const outcome = reconciliationOutcome(entry, rowOptions, transfer?.side);
 
     if (entry.decision?.action === 'post' && 'movementId' in outcome) {
       const accountId = accountIds[group - 1];
+
+      if (cfdi?.type === 'payment' && accountId) {
+        next = postCfdiPayment(next, input, accountId, outcome.movementId);
+
+        return outcome;
+      }
+
       const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
       const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
 
@@ -102,6 +144,17 @@ export function applyImportDecisions(
     return outcome;
   });
 
+  return { ledger: next, rowOutcomes };
+}
+
+function attachReviewedSources(
+  ledger: Ledger,
+  { batch, rows }: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+  rowOutcomes: ImportRowOutcome[],
+) {
+  let next = ledger;
+
   // Post and categorize bank movements before attaching any linked evidence.
   for (const action of ['post', 'link'] as const) {
     for (const [
@@ -113,8 +166,9 @@ export function applyImportDecisions(
     ] of rows.entries()) {
       const outcome = rowOutcomes[index];
 
-      if (decision?.action === action && 'movementId' in outcome) {
-        const input = batch.groups[group - 1].rows[row - 1];
+      const input = batch.groups[group - 1].rows[row - 1];
+
+      if (!input.cfdi && decision?.action === action && 'movementId' in outcome) {
         const accountId = accountIds[group - 1];
         const source =
           input.transfer && input.date && input.amountMinor && accountId
@@ -129,11 +183,7 @@ export function applyImportDecisions(
     }
   }
 
-  for (const { accountId, budgets } of activeGroups) {
-    next = applyImportBudgets(next, accountId, budgets);
-  }
-
-  return { ledger: next, rowOutcomes };
+  return next;
 }
 
 export async function applyImportReconciliation(
@@ -237,6 +287,10 @@ function reconciliationOutcome(
   }
 
   if (decision.action === 'skip') {
+    if (entry.reason === 'cfdi_payment_unmatched') {
+      return { sourceIdentity, outcome: 'deferred' };
+    }
+
     const movementId = entry.transferReferenceTargetId;
 
     return {

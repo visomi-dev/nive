@@ -4,6 +4,8 @@ const fileTextFields = new Set([
   'accountName',
   'bankReferences',
   'category',
+  'cells',
+  'headers',
   'description',
   'cfdiReferences',
   'explanation',

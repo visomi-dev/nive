@@ -3084,8 +3084,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="importLocal" datatype="html">
-        <source>Import CSV or CFDI on this device</source>
-        <target>Importar CSV o CFDI en este dispositivo</target>
+        <source>Import a file on this device</source>
+        <target>Importar un archivo en este dispositivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
           <context context-type="linenumber">39,41</context>
@@ -3108,8 +3108,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportFileHelp" datatype="html">
-        <source>CSV or CFDI 4.0 XML</source>
-        <target>CSV o XML de CFDI 4.0</target>
+        <source>Bank statement (CSV or XLSX) or invoice (XML)</source>
+        <target>Estado de cuenta (CSV o XLSX) o factura (XML)</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
           <context context-type="linenumber">65,66</context>
@@ -6344,8 +6344,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildReview" datatype="html">
-        <source>Ask for the statements you need and check any missing details with me. If we need to import movements, send only structured rows to nive_prepare_import. Show me what will change and wait for my approval in this chat before saving.</source>
-        <target>Pídeme los estados de cuenta que necesites y aclara conmigo los datos que falten. Si hace falta importar movimientos, envía solo las filas estructuradas a nive_prepare_import. Muéstrame los cambios y espera mi aprobación en este chat antes de guardarlos.</target>
+        <source>Ask for the files you need. Use nive_preview_file for CSV or XLSX and nive_import_file for CSV, XLSX or invoice XML from a local path. For other sources, send structured rows to nive_prepare_import. Show me what will change and wait for my approval before saving.</source>
+        <target>Pídeme los archivos que necesites. Usa nive_preview_file para CSV o XLSX y nive_import_file para CSV, XLSX o facturas XML desde una ruta local. Para otras fuentes, envía filas estructuradas a nive_prepare_import. Muéstrame qué va a cambiar y espera mi aprobación antes de guardar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
           <context context-type="linenumber">12</context>
@@ -6376,7 +6376,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedBudgetScope" datatype="html">
-        <source><x id="month" equiv-text="month"/> · <x id="account" equiv-text="account"/> (MXN, starts at zero) · <x id="category" equiv-text="spending"/>.</source>
+        <source><x id="month" equiv-text="period"/> · <x id="account" equiv-text="account"/> (MXN, starts at zero) · <x id="category" equiv-text="spending"/>.</source>
         <target>
           <x id="month" equiv-text="month" /> · <x id="account" equiv-text="account" /> (MXN, saldo inicial de $0) · <x id="category" equiv-text="spending" />.</target>
         <context-group purpose="location">
@@ -8399,7 +8399,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyOtherPending" datatype="html">
-        <source>Finish sharing this expense in the other household.</source>
+        <source> Finish sharing this expense in the other household. </source>
         <target>Termina de compartir este gasto en el otro hogar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
@@ -8685,6 +8685,94 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">31</context>
         </context-group>
+      </trans-unit>
+      <trans-unit id="importOwnerRfc" datatype="html">
+        <source>Your RFC</source>
+        <target>Tu RFC</target>
+      </trans-unit>
+      <trans-unit id="importOwnerRfcHelp" datatype="html">
+        <source>Save your RFC to identify invoices you issued or received.</source>
+        <target>Guarda tu RFC para identificar las facturas que emitiste o recibiste.</target>
+      </trans-unit>
+      <trans-unit id="importSaveRfc" datatype="html">
+        <source>Save RFC</source>
+        <target>Guardar RFC</target>
+      </trans-unit>
+      <trans-unit id="importRfcSaved" datatype="html">
+        <source>Your RFC setting was saved.</source>
+        <target>Guardamos tu configuración de RFC.</target>
+      </trans-unit>
+      <trans-unit id="importRfcInvalid" datatype="html">
+        <source>Check that your RFC has 12 or 13 characters.</source>
+        <target>Revisa que tu RFC tenga 12 o 13 caracteres.</target>
+      </trans-unit>
+      <trans-unit id="importRfcError" datatype="html">
+        <source>We couldn’t save your RFC. Try again.</source>
+        <target>No pudimos guardar tu RFC. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="importSheet" datatype="html">
+        <source>Worksheet</source>
+        <target>Hoja de cálculo</target>
+      </trans-unit>
+      <trans-unit id="importDateFormat" datatype="html">
+        <source>Date format</source>
+        <target>Formato de fecha</target>
+      </trans-unit>
+      <trans-unit id="importFixedCurrency" datatype="html">
+        <source>Currency for all rows</source>
+        <target>Moneda para todas las filas</target>
+      </trans-unit>
+      <trans-unit id="importCurrencyColumn" datatype="html">
+        <source>Use mapped column</source>
+        <target>Usar la columna asignada</target>
+      </trans-unit>
+      <trans-unit id="importDecimal" datatype="html">
+        <source>Decimal separator</source>
+        <target>Separador decimal</target>
+      </trans-unit>
+      <trans-unit id="importThousands" datatype="html">
+        <source>Thousands separator</source>
+        <target>Separador de miles</target>
+      </trans-unit>
+      <trans-unit id="importNoThousands" datatype="html">
+        <source>None</source>
+        <target>Sin separador</target>
+      </trans-unit>
+      <trans-unit id="importSpaceThousands" datatype="html">
+        <source>Space</source>
+        <target>Espacio</target>
+      </trans-unit>
+      <trans-unit id="importSkippedTransferInvoice" datatype="html">
+        <source>This transfer invoice has no movement to add.</source>
+        <target>Este CFDI de traslado no genera un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="importDebitColumn" datatype="html">
+        <source>Debit column</source>
+        <target>Columna de cargos</target>
+      </trans-unit>
+      <trans-unit id="importCreditColumn" datatype="html">
+        <source>Credit column</source>
+        <target>Columna de abonos</target>
+      </trans-unit>
+      <trans-unit id="importReasonPendingInvoice" datatype="html">
+        <source>This invoice is waiting for payment.</source>
+        <target>Esta factura está pendiente de pago.</target>
+      </trans-unit>
+      <trans-unit id="importReasonInvoicePayment" datatype="html">
+        <source>Apply this payment to the matching invoice.</source>
+        <target>Aplica este pago a la factura correspondiente.</target>
+      </trans-unit>
+      <trans-unit id="importReasonUnmatchedPayment" datatype="html">
+        <source>Import the matching invoice first. Check its currency and balance.</source>
+        <target>Importa la factura primero. Revisa su moneda y saldo.</target>
+      </trans-unit>
+      <trans-unit id="importSavePendingInvoice" datatype="html">
+        <source>Save pending invoice</source>
+        <target>Guardar factura pendiente</target>
+      </trans-unit>
+      <trans-unit id="importApplyInvoicePayment" datatype="html">
+        <source>Apply invoice payment</source>
+        <target>Aplicar pago a la factura</target>
       </trans-unit>
     </body>
   </file>

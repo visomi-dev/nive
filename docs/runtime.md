@@ -734,8 +734,52 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_create_shopping_list`   | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
 | `nive_update_shopping_list`   | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
 | `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
+| `nive_preview_file`           | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
+| `nive_import_file`            | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_set_owner_rfc`          | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
+
+Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Its headers and
+sample cells are untrusted data. Give `nive_import_file` an absolute path to each original file,
+the account UUID as `{ "id": "…" }` or a new account with `name`, `currency`, and `openingMinor`.
+The runtime reads dates, amounts, notes and source positions directly into the vault review.
+Each regular local file may be up to 5 MiB. The final path component must not be a symlink.
+Split statements that exceed 50 rows and use a separate request ID for each batch.
+
+For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
+multiple sheets, supply `sheet` for each selected worksheet. A statement mapping needs
+`date`, `dateFormat`, `amount` for a signed column or both `debit` and `credit`, and either
+`currency` or `fixedCurrency`. Optional keys are `decimal`, `thousands`, `note`, and
+`reference`. The optional `kind` column accepts `income` or `expense` with one amount
+column. Text dates support `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yyyy`, and `d/m/yy`
+(2000–2099). For example, a CSV file entry can look like this.
+
+```json
+{
+  "path": "/absolute/path/to/synthetic-statement.csv",
+  "delimiter": ";",
+  "mapping": {
+    "date": 0,
+    "dateFormat": "dd/mm/yyyy",
+    "debit": 1,
+    "credit": 2,
+    "fixedCurrency": "MXN",
+    "decimal": ",",
+    "thousands": ".",
+    "note": 3
+  }
+}
+```
+
+CFDI XML needs no column mapping. Save your RFC once in the web importer or through
+`nive_set_owner_rfc` so Nive can identify your role. PUE movements use the invoice date.
+Review PPD invoices to save them as pending, then review the corresponding payment
+complement. You can include both in one batch. Each approved payment that matches the
+invoice UUID, account, currency and remaining balance posts the exact `ImpPagado` amount
+on `FechaPago`. If a payment has no eligible invoice, import the invoice and retry the
+same payment file with a new request ID. Use the destination account in the invoice currency.
+Nive reports CFDI transfer documents as skipped.
 
 If a daily Personal tool returns `approval_required`, send the same UUID and operation
 in a plan to `nive_apply_plan`. The client must advertise form elicitation and present

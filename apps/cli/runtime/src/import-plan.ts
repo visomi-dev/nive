@@ -79,6 +79,9 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   possible_match: 'possible match',
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
+  cfdi_pending: 'invoice awaiting payment',
+  cfdi_payment: 'apply payment to the referenced invoice',
+  cfdi_payment_unmatched: 'import the matching pending invoice first and check its currency and balance',
   cfdi_evidence: 'invoice evidence requires a matching payment or confirmed settlement',
   legacy_transfer_match:
     'possible payment recorded as income or expense. Check the earlier movement before adding a transfer',
@@ -193,24 +196,28 @@ function actionLabel(
   { group, row }: ImportReconciliationRow['position'],
   action: 'post' | 'skip',
 ) {
-  return action === 'post' && plan.batch.groups[group - 1].rows[row - 1].source.format === 'cfdi'
-    ? 'Post and confirm settlement'
-    : actions[action];
+  const input = plan.batch.groups[group - 1].rows[row - 1];
+
+  if (action === 'post' && input.source.format === 'cfdi') {
+    switch (input.cfdi?.type) {
+      case 'pending':
+        return 'Save pending invoice';
+      case 'payment':
+        return 'Apply invoice payment';
+      default:
+        return 'Post and confirm settlement';
+    }
+  }
+
+  return actions[action];
 }
 
 function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, transfer }: ImportReconciliationRow) {
   const { group, row } = position;
-  const { source, currency, amountMinor, date, kind, note, category } = plan.batch.groups[group - 1].rows[row - 1];
+  const { source, currency, amountMinor, date, kind, note, category, cfdi } =
+    plan.batch.groups[group - 1].rows[row - 1];
   const locator = sourceIdentity.kind === 'file' ? sourceIdentity.position : source;
-  const sourcePosition = [
-    source.format.toUpperCase(),
-    source.document && `document ${source.document}`,
-    locator.sheet && `sheet ${locator.sheet}`,
-    locator.page && `page ${locator.page}`,
-    locator.row && `row ${locator.row}`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const sourcePosition = formatImportLocator(source, locator);
 
   return safeTerminalText(
     [
@@ -218,7 +225,7 @@ function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, t
       sourcePosition,
       plan.accounts[group - 1]?.name ?? 'Unavailable account',
       date ?? 'Unknown date',
-      kind ?? 'Unknown direction',
+      cfdi?.type === 'payment' ? cfdi.invoice && `Invoice ${cfdi.invoice}` : (kind ?? 'Unknown direction'),
       transfer && `${transfer.from} → ${transfer.to}`,
       currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
       source.reference ? `Reference ${source.reference}` : 'No reference',
@@ -229,6 +236,21 @@ function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, t
       .filter(Boolean)
       .join(' · '),
   );
+}
+
+function formatImportLocator(
+  source: RuntimeImportBatch['groups'][number]['rows'][number]['source'],
+  locator: Pick<RuntimeImportBatch['groups'][number]['rows'][number]['source'], 'sheet' | 'page' | 'row'>,
+) {
+  return [
+    source.format.toUpperCase(),
+    source.document && `document ${source.document}`,
+    locator.sheet && `sheet ${locator.sheet}`,
+    locator.page && `page ${locator.page}`,
+    locator.row && `row ${locator.row}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function selectImportDecisions(

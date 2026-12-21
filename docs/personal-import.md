@@ -8,8 +8,10 @@ version, a device still running the previous version cannot read the ledger.
 ## Import through the signed vault runtime
 
 Sign in, enroll and unlock the [Nive runtime](runtime.md) before importing. The
-agent reads the files you share with it and sends a structured batch to `nive_prepare_import`.
-Nive accepts up to 50 rows across up to eight account groups. Name each destination by its
+runtime reads CSV, XLSX and CFDI XML directly with [`nive_import_file`](runtime.md#mcp-tool-reference).
+Use `nive_preview_file` to choose statement columns, then review the import plan.
+
+For structured data, use `nive_prepare_import`. Nive accepts up to 50 rows across up to eight account groups. Name each destination by its
 existing account UUID or provide the name, currency and opening amount for a new account. Use
 exact minor-unit strings, such as `"725"` for MXN 7.25. Source locators can include an attachment
 position, sheet, row, page or transaction reference. For file-based CLI and MCP imports, provide
@@ -123,16 +125,17 @@ preparing the same input with the same request ID returns `already_applied`. A r
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
 source rows can add a request receipt while the original row outcomes stay final.
 
-## Import CSV or CFDI in the browser
+## Import a file in the browser
 
-Open **Personal finances**, unlock the vault, and choose **Import CSV or CFDI on this device**.
-For a UTF-8 comma-delimited statement, map the header columns by position. Choose the destination
+Open **Personal finances**, unlock the vault, and choose **Import a file on this device**.
+For a CSV or XLSX statement, map the header columns by position. Choose the destination
 account and review the row values. To import a card or loan payment, choose **Transfer**,
 select whether money left or entered the statement account, and select the other account. The
 review shows both accounts and labels the statement date and movement date for a transfer link.
-A CFDI 4.0 XML supplies its
-total, currency, issue date and stamped UUID when present. Check uncertain values against the
-source. The review explains each row's status and lists eligible link targets by date and note.
+Save your RFC to identify invoices you issued or received. CFDI 4.0 and 3.3 use the
+invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending and uses
+the amount and date from each approved payment complement to record the movement.
+Check uncertain statement values against the source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
 it to the encrypted vault. If the ledger changes before saving, review the refreshed plan.
 

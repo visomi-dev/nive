@@ -17,6 +17,7 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
+import { cfdiLedgerFields, ownerRfcWriteReference } from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
@@ -143,7 +144,9 @@ const legacyWriteReference = z.union([
   z.strictObject({ debtPlanCurrency: currency }),
 ]);
 
-export const writeReference = z.union([...legacyWriteReference.options, ...savingsWriteReferences]);
+export const writeReference = z
+  .union([...legacyWriteReference.options, ...savingsWriteReferences])
+  .or(ownerRfcWriteReference);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
@@ -190,6 +193,7 @@ const currentLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(2),
   accounts: z.array(accountRecord).max(100),
+  ...cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),

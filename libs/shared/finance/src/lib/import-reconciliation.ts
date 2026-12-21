@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { canonicalFinanceInput, sha256 } from './digest';
-import { occurrenceKey, readRecordedOutcomes } from './import-evidence';
+import { cfdiSettlementReasons, classifyCfdiSettlement, pendingInvoiceRecorded } from './import-cfdi-settlement';
+import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
 import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
 import {
   classifyTransferRow,
@@ -59,6 +60,7 @@ const planRow = z.strictObject({
     'historical_match',
     'competing_match',
     'cfdi_evidence',
+    ...cfdiSettlementReasons,
     'legacy_transfer_match',
     'transfer_account_invalid',
     'account_unavailable',
@@ -109,14 +111,6 @@ export class DuplicateImportReferenceError extends Error {
   ) {
     super('duplicate_reference');
   }
-}
-
-function referenceKey({ account, row }: Pick<RowContext, 'account' | 'row'>): string | undefined {
-  const reference = row.source.reference?.toLowerCase();
-
-  return reference && row.kind
-    ? JSON.stringify([account, row.kind, row.source.format === 'cfdi', reference, row.transfer?.side])
-    : undefined;
 }
 
 function claimKey(id: string, row: ImportRow): string {
@@ -216,6 +210,10 @@ function classifyRow(
     return issue
       ? { reason: issue, allowedChoices: ['skip'] }
       : classifyTransferRow(ledger, context, recorded, claimedIds);
+  }
+
+  if (invoice && pendingInvoiceRecorded(ledger, row)) {
+    return { reason: 'recorded_cfdi_reference', allowedChoices: ['skip'] };
   }
 
   if (recorded.length) {
@@ -395,10 +393,12 @@ export async function classifyImportReconciliation(
   const classified = contexts.map((context, index): ImportReconciliationRow => {
     const { position, sourceIdentity } = context;
     const autoMatch = autoMatches[index];
+    const fromCfdi =
+      context.row.cfdi && !context.recordedOutcome ? classifyCfdiSettlement(ledger, context, contexts) : undefined;
     const match: Classification =
       legacyReplay && !context.recordedOutcome
         ? { reason: 'replay', allowedChoices: ['skip'], decision: { action: 'skip' } }
-        : classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch));
+        : (fromCfdi ?? classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch)));
 
     const transfer = transferReview(ledger, context);
 
