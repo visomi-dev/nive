@@ -4,6 +4,8 @@ import { type z } from 'zod';
 export const financeErrors = new Map([
   ['file_path_invalid', 'Use an absolute path to a local file.'],
   ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
+  ['file_approval_denied', 'Approve the file path to let Nive read the file.'],
+  ['file_approval_unavailable', 'Use an MCP client that can ask you to approve the file path.'],
   ['file_encoding_invalid', 'Save the file using UTF-8 encoding and try again.'],
   ['file_format_invalid', 'Choose a CSV, XLSX, or CFDI XML file.'],
   ['file_xml_invalid', 'Choose a well-formed XML file without a document type declaration.'],
@@ -63,6 +65,10 @@ export const financeErrors = new Map([
   [
     'import_plan_legacy',
     'This export predates reconciliation. Save its embedded batch to a JSON file and run nive import --batch <file.json> to prepare it again.',
+  ],
+  [
+    'cfdi_payment_selection_invalid',
+    'Select the matching invoices and keep selected payments within each invoice balance.',
   ],
   ['import_decision_required', 'Choose an action for every row that requires review.'],
   ['import_decision_invalid', 'Choose one of the actions shown for each row.'],

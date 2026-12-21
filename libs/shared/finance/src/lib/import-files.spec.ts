@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 
 import { DOMParser, onErrorStopParsing } from '@xmldom/xmldom';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 
 import { readImportCfdi } from './import-file-cfdi';
 import { mapImportTable, readImportCsv, readImportWorkbook } from './import-file-table';
 import { applyImportReconciliation } from './import-reconciliation-apply';
-import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
-import { addAccount, emptyLedger, ledgerSchema, type Ledger } from './ledger';
+import {
+  classifyImportReconciliation,
+  validateImportReconciliation,
+  type ImportReconciliationDecision,
+} from './import-reconciliation';
+import { addAccount, emptyLedger, ledgerSchema, parseLedger, postMovement, voidMovement, type Ledger } from './ledger';
 import { applyChangePlan, changePlanDigest, changePlanSchema } from './change-plan';
 import type { ImportRow } from './imports';
 
@@ -53,7 +58,7 @@ function payment(version = '4.0', amount = '62.47', id = paymentId) {
 }
 
 it('saves and clears a normalized RFC through a reviewed finance plan', async () => {
-  const ledger = emptyLedger();
+  const ledger = parseLedger({ version: 2, accounts: [], movements: [] });
   const plan = changePlanSchema.parse({
     requestId: crypto.randomUUID(),
     operations: [{ kind: 'set_owner_rfc', rfc: owner.toLowerCase() }],
@@ -62,7 +67,7 @@ it('saves and clears a normalized RFC through a reviewed finance plan', async ()
   const saved = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID());
   const reopened = ledgerSchema.parse(JSON.parse(JSON.stringify(saved.ledger)));
 
-  expect(reopened.ownerRfc).toBe(owner);
+  expect(reopened).toMatchObject({ version: 4, ownerRfc: owner });
 
   const clear = changePlanSchema.parse({
     requestId: crypto.randomUUID(),
@@ -104,7 +109,7 @@ it('rejects malformed XML, DTDs, entity declarations, and incorrect SAT namespac
   }
 });
 
-async function approve(ledger: Ledger, rows: ImportRow[], action: 'post' | 'skip' = 'post') {
+function draft(ledger: Ledger, rows: ImportRow[]) {
   const batch = { requestId: crypto.randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
   const options = rows.map((row, index) => ({
     position: { group: 1, row: index + 1 },
@@ -115,10 +120,20 @@ async function approve(ledger: Ledger, rows: ImportRow[], action: 'post' | 'skip
       position: { row: 1 },
     },
   }));
-  const draft = await classifyImportReconciliation(ledger, batch, options);
+
+  return classifyImportReconciliation(ledger, batch, options);
+}
+
+async function approve(
+  ledger: Ledger,
+  rows: ImportRow[],
+  action: 'post' | 'skip' | ImportReconciliationDecision = 'post',
+) {
+  const reviewed = await draft(ledger, rows);
+  const decision = typeof action === 'string' ? { action } : action;
   const plan = await validateImportReconciliation(ledger, {
-    ...draft,
-    rows: draft.rows.map((row) => (row.recordedOutcome ? row : { ...row, decision: { action } })),
+    ...reviewed,
+    rows: reviewed.rows.map((row) => (row.recordedOutcome ? row : { ...row, decision })),
   });
 
   return applyImportReconciliation(ledger, plan, [accountId]);
@@ -168,6 +183,91 @@ it('lets an unmatched payment be imported again after its invoice and rejects am
   await expect(approve(partial, [excess])).rejects.toThrow('import_decision_invalid');
 });
 
+it('links a CFDI payment to a matching bank movement without posting cash again', async () => {
+  const [pending] = parse(invoice('I', 'PPD')).rows;
+  const [paid] = parse(payment('4.0', '50.00')).rows;
+  const movementId = crypto.randomUUID();
+  const open = await approve(empty(), [pending]);
+  const before = postMovement(
+    open,
+    movementId,
+    {
+      accountId,
+      kind: 'income',
+      amountMinor: '5000',
+      date: '2026-11-10',
+      note: 'Synthetic bank deposit',
+    },
+    'Sales',
+  );
+
+  const proposed = await draft(before, [paid]);
+
+  expect(proposed.rows[0]).toMatchObject({
+    allowedChoices: ['post', 'skip', 'link'],
+    candidateIds: [movementId],
+  });
+  const settled = await approve(before, [paid], { action: 'link', targetId: movementId });
+
+  expect(settled.movements).toMatchObject([
+    {
+      id: movementId,
+      movement: before.movements[0].movement,
+      category: 'Sales',
+      sources: [{ reference: invoiceId }, { reference: paymentId }],
+    },
+  ]);
+  expect(settled.pendingCfdi?.[0].payments).toMatchObject([{ movementId, amountMinor: '5000' }]);
+  expect(settled.imports.at(-1)?.rowOutcomes).toMatchObject([{ movementId, outcome: 'link' }]);
+
+  const [corrected] = parse(payment('4.0', '50.00', crypto.randomUUID())).rows;
+  const voided = voidMovement(settled, movementId);
+  const next = await approve(voided, [corrected]);
+
+  expect(next.movements).toMatchObject([{ voided: true }, { movement: { amountMinor: '5000' } }]);
+});
+
+it('rejects combined payments above the balance or with a skipped invoice at review time', async () => {
+  const [pending] = parse(invoice('I', 'PPD').replace('62.4700', '100')).rows;
+  const [first] = parse(payment('4.0', '60')).rows;
+  const [second] = parse(payment('4.0', '60', crypto.randomUUID())).rows;
+  const ledger = empty();
+  const proposed = await draft(ledger, [first, second, pending]);
+  const selected = proposed.rows.map((row) => ({ ...row, decision: { action: 'post' } }));
+
+  expect(proposed.rows.every(({ allowedChoices }) => allowedChoices.includes('post'))).toBe(true);
+
+  await expect(validateImportReconciliation(ledger, { ...proposed, rows: selected })).rejects.toThrow(
+    'cfdi_payment_selection_invalid',
+  );
+
+  selected[1].decision.action = 'skip';
+
+  await expect(validateImportReconciliation(ledger, { ...proposed, rows: selected })).resolves.toBeDefined();
+
+  selected[2].decision.action = 'skip';
+
+  await expect(validateImportReconciliation(ledger, { ...proposed, rows: selected })).rejects.toThrow(
+    'cfdi_payment_selection_invalid',
+  );
+});
+
+it.each(['PUE', 'PPD'])('defers a %s skip until the RFC is saved', async (method) => {
+  const xml = invoice('I', method);
+  const deferred = await approve(empty(), parse(xml, null).rows, 'skip');
+
+  expect(deferred.imports[0].rowOutcomes).toMatchObject([{ outcome: 'deferred' }]);
+  const plan = changePlanSchema.parse({
+    requestId: crypto.randomUUID(),
+    operations: [{ kind: 'set_owner_rfc', rfc: owner }],
+  });
+  const digest = await changePlanDigest(plan);
+  const { ledger } = await applyChangePlan(deferred, plan, digest, () => crypto.randomUUID());
+  const next = await approve(ledger, parse(xml, ledger.ownerRfc).rows);
+
+  expect(next.imports.at(-1)?.rowOutcomes).toMatchObject([{ outcome: method === 'PPD' ? 'pending' : 'post' }]);
+});
+
 it('maps BOM, semicolon, date formats, debit and credit columns and exact decimal comma amounts', () => {
   const table = readImportCsv(
     '\uFEFFFecha;Cargo;Abono;Concepto;Ref\r\n31/10/2026;1.234,50;;Papel;TEST-1\r\n01/11/2026;0;0,10;Abono;TEST-2\r\n31/02/2026;1,23;4,56;;',
@@ -214,4 +314,52 @@ it('reads raw XLSX numbers as exact decimal strings and keeps the worksheet and 
       kind: 'expense',
     },
   ]);
+});
+
+async function workbookFiles() {
+  const bytes = await readFile(new URL('../../fixtures/synthetic-statement.xlsx', import.meta.url));
+
+  return unzipSync(bytes);
+}
+
+it.each(['BM3', 'B102'])('rejects a sparse XLSX whose actual cell %s exceeds the preflight limits', async (cell) => {
+  const files = await workbookFiles();
+
+  files['xl/worksheets/sheet1.xml'] = strToU8(
+    `<worksheet><dimension ref="A1:B3"/><sheetData><row r="3"><c r="${cell}"><v>1</v></c></row></sheetData></worksheet>`,
+  );
+
+  await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer)).rejects.toThrow('file_table_invalid');
+});
+
+it.each([0, 6])('rejects false ZIP expansion sizes at compression level %s', async (level) => {
+  const files = await workbookFiles();
+  const zip = Uint8Array.from(zipSync(files, { level: level as 0 | 6 }));
+  const view = new DataView(zip.buffer);
+  const directory = view.getUint32(zip.length - 22 + 16, true);
+
+  view.setUint32(directory + 24, 1, true);
+
+  await expect(readImportWorkbook(zip.buffer)).rejects.toThrow('file_table_invalid');
+});
+
+it('normalizes exact worksheet decimals and exponents before checking currency precision', async () => {
+  const files = await workbookFiles();
+
+  files['xl/worksheets/sheet1.xml'] = strToU8(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>
+    ${['1.2300', '1E-2', '123E-3', '1E+1000000']
+      .map(
+        (value, index) =>
+          `<row r="${index + 2}"><c r="A${index + 2}" t="inlineStr"><is><t>2026-11-10</t></is></c><c r="B${index + 2}"><v>${value}</v></c></row>`,
+      )
+      .join('')}
+    </sheetData></worksheet>`);
+  const [table] = await readImportWorkbook(Uint8Array.from(zipSync(files)).buffer);
+
+  expect(
+    mapImportTable(table, { date: 0, dateFormat: 'yyyy-mm-dd', amount: 1, fixedCurrency: 'MXN' }).map(
+      ({ amountMinor }) => amountMinor,
+    ),
+  ).toEqual(['123', '1', null, null]);
 });

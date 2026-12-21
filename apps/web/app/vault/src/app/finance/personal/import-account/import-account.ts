@@ -117,7 +117,7 @@ export class ImportAccount {
     computation: (rows, previous): ImportReconciliationRow[] => rows ?? previous?.value ?? [],
   });
   protected readonly preview = signal<ImportAccountPreview | null>(null);
-  protected readonly invalid = signal(false);
+  protected readonly invalid = signal<false | 'payment' | 'general'>(false);
   protected readonly repeatedReference = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
@@ -188,6 +188,7 @@ export class ImportAccount {
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
+    cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Save your RFC and import this file again.`,
     cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
     cfdi_payment: $localize`:@@importReasonInvoicePayment:Apply this payment to the matching invoice.`,
     cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoice first. Check its currency and balance.`,
@@ -328,7 +329,9 @@ export class ImportAccount {
           $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: and ${secondRow}:secondRow: share the same reference. Choose Skip row for one of them, then review again.`,
         );
       } else {
-        this.invalid.set(true);
+        this.invalid.set(
+          error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+        );
       }
     } finally {
       this.reviewing.set(false);

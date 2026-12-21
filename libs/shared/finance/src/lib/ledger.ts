@@ -189,9 +189,11 @@ const legacyLedger = z.strictObject({
   movements: z.array(legacyMovementRecord).max(1000),
   history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
 });
+// Version 3 is reserved for the Personal ledger changes in PR #66.
+const ledgerVersion = 4;
 const currentLedger = z.strictObject({
   ...ledgerFields,
-  version: z.literal(2),
+  version: z.literal([2, ledgerVersion]),
   accounts: z.array(accountRecord).max(100),
   ...cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
@@ -202,20 +204,18 @@ const currentLedger = z.strictObject({
 
 export const ledgerSchema = z
   .discriminatedUnion('version', [legacyLedger, currentLedger])
-  .transform((ledger): z.infer<typeof currentLedger> => (ledger.version === 1 ? { ...ledger, version: 2 } : ledger));
+  .transform((ledger): z.infer<typeof currentLedger> => ({ ...ledger, version: ledgerVersion }));
 export type Ledger = z.infer<typeof ledgerSchema>;
-export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
+export const emptyLedger = (): Ledger => currentLedger.parse({ version: ledgerVersion, accounts: [], movements: [] });
 
 export class LedgerUpgradeRequired extends Error {
-  constructor() {
-    super('ledger_upgrade_required');
-  }
+  override message = 'ledger_upgrade_required';
 }
 
 export function parseLedger(input: unknown): Ledger {
   const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-  if (Number.isInteger(version) && version !== 1 && version !== 2) {
+  if (Number.isInteger(version) && version !== 1 && version !== 2 && version !== ledgerVersion) {
     throw new LedgerUpgradeRequired();
   }
 

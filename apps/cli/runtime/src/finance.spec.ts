@@ -41,7 +41,7 @@ const request = { requestId: 4, signal };
 const changes = { amountMinor: '1200' };
 const plan: ChangePlan = { requestId, operations: [{ kind: 'edit_transaction', movementId, changes }] };
 
-it('round-trips a v2 ledger near the encrypted object limit and rejects the next oversized write', async () => {
+it('round-trips a v4 ledger near the encrypted object limit and rejects the next oversized write', async () => {
   const cipher = new WebCryptoCipher(crypto);
   const key = await cipher.importDataKey(new Uint8Array(32));
   const domain = { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 };
@@ -88,7 +88,7 @@ it('round-trips a v2 ledger near the encrypted object limit and rejects the next
   const plaintext = await cipher.open(key, context, envelope);
   const reopened = parseLedger(JSON.parse(new TextDecoder().decode(plaintext)));
 
-  expect(reopened.version).toBe(2);
+  expect(reopened.version).toBe(4);
   expect(reopened.accounts[0].profile).toHaveProperty('installments.length', count);
   expect(envelope.context.schemaVersion).toBe(1);
 
@@ -139,7 +139,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
   expect(stored.movements[0].householdLink).toEqual(householdLink);
-  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 2 }), 1);
+  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 4 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
 

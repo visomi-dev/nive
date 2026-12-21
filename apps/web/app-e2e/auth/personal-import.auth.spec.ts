@@ -491,15 +491,19 @@ test(
     await writeFile(
       overlap,
       [
-        'date,kind,amount,currency,note,reference',
-        '2026-10-06,expense,20,MXN,Synthetic evidence,TEST-LINK',
-        '2026-11-04,income,24.50,MXN,Refund of synthetic charge,TEST-PAPER-04',
-        '2026-10-06,expense,20,MXN,Synthetic skipped row,',
-        '2026-10-06,expense,20,MXN,Synthetic additional charge,',
+        'date,kind,amount,currency,note,reference,merchant;details',
+        '2026-10-06,expense,20,MXN,Synthetic evidence,TEST-LINK,Synthetic merchant;paper',
+        '2026-11-04,income,24.50,MXN,Refund of synthetic charge,TEST-PAPER-04,Synthetic merchant;refund',
+        '2026-10-06,expense,20,MXN,Synthetic skipped row,,Synthetic merchant;skip',
+        '2026-10-06,expense,20,MXN,Synthetic additional charge,,Synthetic merchant;post',
       ].join('\n'),
     );
 
     await input.setInputFiles(overlap);
+
+    await expect(importer.getByRole('alert')).toHaveText('Choose the separator your CSV uses.');
+
+    await importer.getByRole('combobox', { name: 'CSV separator' }).selectOption({ label: 'Comma' });
 
     await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 

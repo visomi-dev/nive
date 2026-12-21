@@ -251,5 +251,8 @@ export function readImportCfdi(
     throw new Error('file_rows_limit');
   }
 
-  return { rows, skipped: 0 };
+  return {
+    rows: ownerRfc.safeParse(configuredRfc).success ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
+    skipped: 0,
+  };
 }

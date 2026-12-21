@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 import { canonicalFinanceInput, sha256 } from './digest';
-import { cfdiSettlementReasons, classifyCfdiSettlement, pendingInvoiceRecorded } from './import-cfdi-settlement';
+import {
+  cfdiSettlementReasons,
+  classifyCfdiSettlement,
+  pendingInvoiceRecorded,
+  validateCfdiSelections,
+} from './import-cfdi-settlement';
 import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
 import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
 import {
@@ -60,6 +65,7 @@ const planRow = z.strictObject({
     'historical_match',
     'competing_match',
     'cfdi_evidence',
+    'cfdi_owner_rfc_required',
     ...cfdiSettlementReasons,
     'legacy_transfer_match',
     'transfer_account_invalid',
@@ -393,12 +399,11 @@ export async function classifyImportReconciliation(
   const classified = contexts.map((context, index): ImportReconciliationRow => {
     const { position, sourceIdentity } = context;
     const autoMatch = autoMatches[index];
-    const fromCfdi =
-      context.row.cfdi && !context.recordedOutcome ? classifyCfdiSettlement(ledger, context, contexts) : undefined;
-    const match: Classification =
+    const match =
       legacyReplay && !context.recordedOutcome
-        ? { reason: 'replay', allowedChoices: ['skip'], decision: { action: 'skip' } }
-        : (fromCfdi ?? classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch)));
+        ? { reason: 'replay' as const, allowedChoices: ['skip' as const], decision: { action: 'skip' as const } }
+        : (classifyCfdiSettlement(ledger, context, contexts) ??
+          classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch)));
 
     const transfer = transferReview(ledger, context);
 
@@ -587,7 +592,11 @@ export async function validateImportReconciliation(
     throw new Error('match_invalid');
   }
 
-  return { ...current, rows: finalized };
+  const approved = { ...current, rows: finalized };
+
+  validateCfdiSelections(ledger, approved);
+
+  return approved;
 }
 
 export function importReconciliationPlanDigest(plan: ImportReconciliationPlan): Promise<string> {

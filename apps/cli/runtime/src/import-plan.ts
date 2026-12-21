@@ -79,6 +79,7 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   possible_match: 'possible match',
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
+  cfdi_owner_rfc_required: 'save your RFC and import this file again',
   cfdi_pending: 'invoice awaiting payment',
   cfdi_payment: 'apply payment to the referenced invoice',
   cfdi_payment_unmatched: 'import the matching pending invoice first and check its currency and balance',

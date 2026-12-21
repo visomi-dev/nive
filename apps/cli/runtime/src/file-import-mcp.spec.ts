@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,7 +19,9 @@ it('previews untrusted cells, reviews file-derived values, and writes only after
   try {
     await writeFile(path, original);
 
-    await expect(session.run(request.signal, () => previewMcpFile({ path }, request))).resolves.toMatchObject({
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(session.run(request.signal, () => previewMcpFile({ path }, client, request))).resolves.toMatchObject({
       format: 'csv',
       tables: [{ delimiter: ';', headers: ['Fecha', 'Monto', 'Concepto'], rows: [{ row: 2 }] }],
       untrusted: { paths: expect.arrayContaining(['/tables/0/headers/0', '/tables/0/rows/0/cells/2']) },
@@ -34,6 +36,8 @@ it('previews untrusted cells, reviews file-derived values, and writes only after
     ).resolves.toMatchObject({
       error: 'invalid_input',
     });
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
 
     await expect(importMcpFiles(input, client, directory, request, invoke)).resolves.toEqual({ status: 'decline' });
 
@@ -62,23 +66,94 @@ it('previews untrusted cells, reviews file-derived values, and writes only after
     await expect(importMcpFiles(input, client, directory, request, invoke)).resolves.toEqual({ status: 'applied' });
 
     expect(ledger().movements[0].movement).toMatchObject({ kind: 'expense', amountMinor: '12345', date: '2026-11-29' });
-    expect(client.elicitInput.mock.calls[0][0].message).toContain('untrusted text');
+    expect(client.elicitInput.mock.calls[2][0].message).toContain('untrusted text');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-it.skipIf(process.platform === 'win32')('rejects a symlink as the source file', async () => {
+it.skipIf(process.platform === 'win32')('asks for the resolved path before previewing through a symlink', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-link-'));
-  const path = join(directory, 'link.csv');
+  const link = join(directory, 'parent-link');
+  const path = join(link, 'synthetic.csv');
   const target = join(directory, 'synthetic.csv');
+  const { client } = importFixture();
 
   try {
     await writeFile(target, 'Date,Amount\n2026-10-01,-1.25');
 
-    await symlink(target, path);
+    await symlink(directory, link);
 
-    await expect(previewMcpFile({ path }, request)).resolves.toMatchObject({ error: 'file_read_invalid' });
+    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({ error: 'file_approval_denied' });
+
+    const resolved = await realpath(target);
+
+    expect(client.elicitInput.mock.calls[0][0].message).toContain(JSON.stringify(resolved));
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({
+      tables: [{ headers: ['Date', 'Amount'] }],
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('checks every source approval before parsing any file or calling the vault', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-denied-'));
+  const path = join(directory, 'first.csv');
+  const second = join(directory, 'second.csv');
+  const { client, invoke } = importFixture();
+
+  try {
+    await writeFile(path, Uint8Array.of(0xff));
+
+    await writeFile(second, 'Date,Amount\n2026-10-01,-1.25');
+
+    const input = {
+      requestId,
+      account: { id: accountId },
+      files: [
+        { path, mapping },
+        { path: second, mapping },
+      ],
+    };
+
+    client.getClientCapabilities.mockReturnValueOnce({});
+
+    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({
+      error: 'file_approval_unavailable',
+    });
+
+    expect(client.elicitInput).not.toHaveBeenCalled();
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(importMcpFiles(input, client, directory, request, invoke)).resolves.toMatchObject({
+      error: 'file_approval_denied',
+    });
+
+    expect(invoke).not.toHaveBeenCalled();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('rejects CFDI XML with an unquoted attribute', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-xml-'));
+  const path = join(directory, 'synthetic.xml');
+  const { client } = importFixture();
+
+  try {
+    await writeFile(
+      path,
+      '<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I" Total=50/>',
+    );
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({ error: 'file_xml_invalid' });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

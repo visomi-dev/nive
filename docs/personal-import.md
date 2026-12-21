@@ -2,8 +2,8 @@
 
 ## Upgrading
 
-Update the web app and the `nive` runtime together. After the first import made by the new
-version, a device still running the previous version cannot read the ledger.
+Update the web app and the `nive` runtime together. This release reads Personal ledger versions 1
+and 2 and writes version 4. Older linked clients will ask for an update after the first save.
 
 ## Import through the signed vault runtime
 
@@ -21,7 +21,9 @@ each row's `file.digest` as the SHA-256 of the original bytes and `file.position
   field spanning several lines is still part of one record.
 - XLSX uses the sheet name and one-based sheet row.
 - PDF uses the one-based page and the one-based transaction ordinal on that page.
-- A CFDI XML file contains one invoice, with position `{"row":1}`.
+- A CFDI invoice uses `{"row":1}`. A payment complement uses one row per related document.
+  Number the `DoctoRelacionado` elements starting at 1 in XML order across all payments in the file.
+  Give every row the same file digest and its own one-based `file.position.row`.
 
 Use the same file identity even when splitting a file across account groups. Without file
 identity, the runtime uses the exact structured batch and the row's position in it. Keep original
@@ -70,8 +72,8 @@ Correct those values and prepare the batch again to post or link the row.
 
 The runtime presents a draft with the rows, account and budget effects, and a SHA-256 digest.
 Accept the MCP client's human approval form to approve the selected actions.
-If the client lacks form elicitation, the tool exports an owner-only plan file and returns the
-terminal command. `exportPlan: true` requests the same handoff explicitly.
+If the client lacks form elicitation, structured import can export an owner-only plan file and return the
+terminal command. File preview and import require MCP form approval of the resolved source paths before reading. `exportPlan: true` requests the same handoff explicitly.
 
 To prepare the same structured batch directly from a terminal:
 
@@ -128,13 +130,16 @@ source rows can add a request receipt while the original row outcomes stay final
 ## Import a file in the browser
 
 Open **Personal finances**, unlock the vault, and choose **Import a file on this device**.
-For a CSV or XLSX statement, map the header columns by position. Choose the destination
+For a CSV or XLSX statement, map the header columns by position. Use **CSV separator** if the
+file uses a different separator or automatic detection finds more than one. Choose the destination
 account and review the row values. To import a card or loan payment, choose **Transfer**,
 select whether money left or entered the statement account, and select the other account. The
 review shows both accounts and labels the statement date and movement date for a transfer link.
 Save your RFC to identify invoices you issued or received. CFDI 4.0 and 3.3 use the
-invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending and uses
-the amount and date from each approved payment complement to record the movement.
+invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending. An approved
+payment complement can link to a movement with the same account, direction, amount and date,
+or add a new movement. Voiding the movement makes its amount available on the pending invoice
+again. If a row needs your RFC, save it and import the file again.
 Check uncertain statement values against the source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
 it to the encrypted vault. If the ledger changes before saving, review the refreshed plan.

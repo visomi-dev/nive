@@ -33,7 +33,11 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         />
       }
 
-      @if (invalid()) {
+      @if (invalid() === 'payment') {
+        <p role="alert" i18n="@@importPaymentSelectionInvalid">
+          Select the matching invoices and keep payments within each invoice balance.
+        </p>
+      } @else if (invalid()) {
         <p role="alert" i18n="@@importBatchInvalid">
           Check the row choices across the batch. Use one group per statement account and one link per movement or
           transfer side.
@@ -70,7 +74,7 @@ export class ImportReview {
 
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
-  protected readonly invalid = signal(false);
+  protected readonly invalid = signal<false | 'payment' | 'general'>(false);
   protected readonly validating = signal(false);
 
   protected readonly classification = resource({
@@ -165,8 +169,10 @@ export class ImportReview {
 
         this.approved.emit({ plan, accountIds });
       }
-    } catch {
-      this.invalid.set(true);
+    } catch (error) {
+      this.invalid.set(
+        error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+      );
     } finally {
       this.validating.set(false);
     }

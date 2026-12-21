@@ -373,6 +373,10 @@
 
       @if (repeatedReference(); as message) {
         <p role="alert">{{ message }}</p>
+      } @else if (invalid() === 'payment') {
+        <p role="alert" i18n="@@importPaymentSelectionInvalid">
+          Select the matching invoices and keep payments within each invoice balance.
+        </p>
       } @else if (invalid() || classification.error() || batch()?.invalid) {
         <p role="alert" i18n="@@importAccountInvalid">
           Check the account details and choose an available action for each row.

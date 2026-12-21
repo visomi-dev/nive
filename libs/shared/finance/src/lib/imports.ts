@@ -33,6 +33,7 @@ export const importRow = z.strictObject({
   category: z.string().trim().min(1).max(80).nullable(),
   needsReview: z.boolean(),
   cfdi: cfdiEvidence.optional(),
+  cfdiNeedsOwnerRfc: z.literal(true).optional(),
   transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
 });
 export type ImportRow = z.infer<typeof importRow>;

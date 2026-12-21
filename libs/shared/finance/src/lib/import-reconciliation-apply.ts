@@ -1,4 +1,4 @@
-import { postCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
+import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   classifyImportReconciliation,
@@ -114,37 +114,48 @@ function postImportRows(
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
     const { group, row } = entry.position;
     const input = batch.groups[group - 1].rows[row - 1];
-    const { kind, date, amountMinor, note, transfer, cfdi } = input;
+    const { transfer, cfdi } = input;
+    const action = entry.decision?.action;
 
-    if (entry.decision?.action === 'post' && cfdi?.type === 'pending') {
+    if (action === 'post' && cfdi?.type === 'pending') {
       return { sourceIdentity: entry.sourceIdentity, outcome: 'pending' };
     }
 
     const outcome = reconciliationOutcome(entry, rowOptions, transfer?.side);
 
-    if (entry.decision?.action === 'post' && 'movementId' in outcome) {
-      const accountId = accountIds[group - 1];
+    if (!action || action === 'skip' || !('movementId' in outcome)) {
+      return outcome;
+    }
 
-      if (cfdi?.type === 'payment' && accountId) {
-        next = postCfdiPayment(next, input, accountId, outcome.movementId);
+    const accountId = accountIds[group - 1];
 
-        return outcome;
-      }
-
-      const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
-      const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
-
-      if (!movement.success) {
-        throw new Error('import_decision_invalid');
-      }
-
-      next = postMovement(next, outcome.movementId, movement.data);
+    if (cfdi?.type === 'payment' && accountId) {
+      next = applyCfdiPayment(next, input, accountId, outcome.movementId, action);
+    } else if (action === 'post') {
+      next = postStatementRow(next, input, accountId, outcome.movementId);
     }
 
     return outcome;
   });
 
   return { ledger: next, rowOutcomes };
+}
+
+function postStatementRow(
+  ledger: Ledger,
+  input: ImportBatch['groups'][number]['rows'][number],
+  accountId: string | null,
+  movementId: string,
+) {
+  const { kind, date, amountMinor, note, transfer } = input;
+  const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
+  const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
+
+  if (!movement.success) {
+    throw new Error('import_decision_invalid');
+  }
+
+  return postMovement(ledger, movementId, movement.data);
 }
 
 function attachReviewedSources(
@@ -287,7 +298,7 @@ function reconciliationOutcome(
   }
 
   if (decision.action === 'skip') {
-    if (entry.reason === 'cfdi_payment_unmatched') {
+    if (entry.reason === 'cfdi_payment_unmatched' || entry.reason === 'cfdi_owner_rfc_required') {
       return { sourceIdentity, outcome: 'deferred' };
     }
 

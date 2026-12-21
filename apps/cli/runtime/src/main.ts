@@ -100,7 +100,7 @@ async function runTool(
   }
 
   if (name === 'nive_preview_file') {
-    return previewMcpFile(input, request);
+    return previewMcpFile(input, server, request);
   }
 
   if (name === 'nive_import_file') {

@@ -81,12 +81,12 @@ describe('personal ledger', () => {
     };
     const read = parseLedger(JSON.parse(JSON.stringify(legacy)));
 
-    expect(read).toEqual({ ...legacy, version: 2 });
+    expect(read).toEqual({ ...legacy, version: 4 });
 
     const written = renameAccount(read, first, 'Renamed account');
     const reopened = parseLedger(JSON.parse(JSON.stringify(written)));
 
-    expect(reopened).toEqual({ ...legacy, version: 2, accounts: [{ ...legacy.accounts[0], name: 'Renamed account' }] });
+    expect(reopened).toEqual({ ...legacy, version: 4, accounts: [{ ...legacy.accounts[0], name: 'Renamed account' }] });
     const oldVersionGate = z.object({ version: z.literal(1) });
 
     expect(oldVersionGate.safeParse(legacy).success).toBe(true);

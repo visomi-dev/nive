@@ -1,10 +1,10 @@
 import { parse } from 'csv-parse/browser/esm/sync';
-import { unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { z } from 'zod';
 
 import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
 import { importSource } from './import-evidence';
+import { checkedWorkbookArchive, maxWorkbookColumns } from './import-xlsx-archive';
 import type { ImportRow } from './imports';
 
 export const maxImportFileBytes = 5 * 1024 * 1024;
@@ -12,7 +12,11 @@ export const maxImportFileRows = 50;
 export const csvDelimiter = z.enum([',', ';', '\t']);
 export const importDateFormat = z.enum(['yyyy-mm-dd', 'dd/mm/yyyy', 'dd-mm-yyyy', 'd/m/yy']);
 export const importThousands = z.enum([',', '.', ' ']);
-const column = z.number().int().min(0).max(63);
+const column = z
+  .number()
+  .int()
+  .min(0)
+  .max(maxWorkbookColumns - 1);
 
 export const fileColumnMapping = z
   .strictObject({
@@ -73,7 +77,7 @@ function cellText(cell: Cell | undefined): string {
 }
 
 function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>): ImportTable {
-  if (!records.length || records.some((cells) => cells.length > 64)) {
+  if (!records.length || records.some((cells) => cells.length > maxWorkbookColumns)) {
     throw new Error('file_table_invalid');
   }
 
@@ -117,28 +121,9 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
 }
 
 export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTable[]> {
-  // Inspect ZIP directory metadata with decompression disabled before opening the workbook.
-  let expanded = 0;
-  let entries = 0;
-
-  unzipSync(new Uint8Array(bytes), {
-    filter: ({ originalSize }) => {
-      expanded += originalSize;
-      entries++;
-
-      if (expanded > 20 * 1024 * 1024 || entries > 256) {
-        throw new Error('file_table_invalid');
-      }
-
-      return false;
-    },
+  const sheets = await readXlsxFile<NumericCell>(checkedWorkbookArchive(bytes), {
+    parseNumber: (decimal) => ({ decimal }),
   });
-
-  const sheets = await readXlsxFile<NumericCell>(bytes, { parseNumber: (decimal) => ({ decimal }) });
-
-  if (sheets.length > 16) {
-    throw new Error('file_table_invalid');
-  }
 
   return sheets
     .filter(({ data }) => data.length)
@@ -197,13 +182,48 @@ function normalizeStatementDecimal(raw: string, { decimal = '.', thousands }: Fi
   return groups.join('') + (fraction === undefined ? '' : `.${fraction}`);
 }
 
+// Keep the spreadsheet value exact through exponent shifts and removal of insignificant zeros.
+function normalizeSpreadsheetDecimal(raw: string): string | null {
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, sign, whole, fraction = '', exponent = '0'] = match;
+  const digits = whole + fraction;
+  const significant = digits.replace(/^0+/, '').replace(/0+$/, '');
+
+  if (!digits.length || !significant.length) {
+    return digits.length ? '0' : null;
+  }
+
+  const point = whole.length + Number(exponent) - (digits.length - digits.replace(/^0+/, '').length);
+
+  // parseMoney accepts at most 18 whole digits and 3 fractional digits.
+  if (!Number.isSafeInteger(point) || point > 18 || significant.length - point > 3) {
+    return null;
+  }
+
+  const absolute =
+    point <= 0
+      ? `0.${'0'.repeat(-point)}${significant}`
+      : significant.padEnd(point, '0').slice(0, point) +
+        (point < significant.length ? `.${significant.slice(point)}` : '');
+
+  return (sign === '-' ? sign : '') + absolute;
+}
+
 // Numeric XLSX cells already have a locale-independent decimal representation.
 function statementMinor(cell: Cell | undefined, code: Currency, mapping: FileColumnMapping): string | null {
   if (cell instanceof Date || typeof cell === 'boolean' || cell == null) {
     return null;
   }
 
-  const raw = typeof cell === 'string' ? normalizeStatementDecimal(cellText(cell), mapping) : cell.decimal;
+  const raw =
+    typeof cell === 'string'
+      ? normalizeStatementDecimal(cellText(cell), mapping)
+      : normalizeSpreadsheetDecimal(cell.decimal);
 
   if (raw === null) {
     return null;

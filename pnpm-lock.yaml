@@ -346,6 +346,9 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+      saxen:
+        specifier: 12.1.0
+        version: 12.1.0
       socket.io:
         specifier: 4.8.4
         version: 4.8.4(supports-color@7.2.0)

@@ -3,6 +3,7 @@ import { Component, DestroyRef, inject, input, model, output, signal } from '@an
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
+  csvDelimiter,
   currency,
   fileColumnMapping,
   importDateFormat,
@@ -141,6 +142,26 @@ type Proposal = {
             }
           </div>
 
+          @if (csvText() !== null) {
+            <label>
+              <span i18n="@@importCsvDelimiter">CSV separator</span>
+
+              <select appUI #separator [disabled]="busy()" (change)="readCsv(separator.value)">
+                <option value="" i18n="@@importDelimiterAuto">Detect automatically</option>
+
+                <option value="," i18n="@@importDelimiterComma">Comma</option>
+
+                <option value=";" i18n="@@importDelimiterSemicolon">Semicolon</option>
+
+                <option [value]="'	'" i18n="@@importDelimiterTab">Tab</option>
+              </select>
+            </label>
+
+            @if (ambiguousDelimiter()) {
+              <p role="alert" i18n="@@importDelimiterAmbiguous">Choose the separator your CSV uses.</p>
+            }
+          }
+
           @if (tables(); as available) {
             @if (available.length > 1) {
               <label>
@@ -257,6 +278,8 @@ export class LocalImport {
 
   private fileDigest: string | null = null;
 
+  protected readonly csvText = signal<string | null>(null);
+  protected readonly ambiguousDelimiter = signal(false);
   protected readonly tables = signal<ImportTable[] | null>(null);
   protected readonly sheet = signal(0);
   protected readonly skipped = signal(false);
@@ -322,6 +345,28 @@ export class LocalImport {
     }
   }
 
+  protected readCsv(value: string): void {
+    const text = this.csvText();
+
+    if (text === null) {
+      return;
+    }
+
+    this.tables.set(null);
+    this.ambiguousDelimiter.set(false);
+    this.error.set(false);
+
+    try {
+      this.tables.set([readImportCsv(text, csvDelimiter.safeParse(value).data)]);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
+        this.ambiguousDelimiter.set(true);
+      } else {
+        this.error.set(true);
+      }
+    }
+  }
+
   protected async map(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
     const table = this.tables()?.[this.sheet()];
@@ -361,6 +406,8 @@ export class LocalImport {
 
   protected clear(): void {
     this.proposal.set(null);
+    this.csvText.set(null);
+    this.ambiguousDelimiter.set(false);
     this.sheet.set(0);
     this.skipped.set(false);
     this.tables.set(null);
@@ -476,8 +523,16 @@ export class LocalImport {
     const format = importFileFormat(file.name);
     const decode = () => new TextDecoder('utf-8', { fatal: true }).decode(buffer);
 
-    if (format !== 'cfdi') {
-      const tables = await (format === 'csv' ? Promise.resolve([readImportCsv(decode())]) : readImportWorkbook(buffer));
+    if (format === 'csv') {
+      this.fileDigest = digest;
+      this.csvText.set(decode());
+      this.readCsv('');
+
+      return this.tables() !== null;
+    }
+
+    if (format === 'xlsx') {
+      const tables = await readImportWorkbook(buffer);
 
       if (!tables.length) {
         throw new Error('file_table_invalid');
@@ -516,6 +571,7 @@ export class LocalImport {
     }
 
     this.tables.set(null);
+    this.csvText.set(null);
     this.fileDigest = null;
     const duplicate =
       this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes) ?? false;
