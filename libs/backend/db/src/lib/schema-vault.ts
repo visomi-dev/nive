@@ -262,6 +262,10 @@ export const backupStaging = pgTable(
     scopeId: uuid('scope_id').primaryKey(),
     tenantId: uuid('tenant_id').notNull(),
     id: uuid('id').notNull(),
+    additionalIds: uuid('additional_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
     ownerId: uuid('owner_id').notNull(),
     operationId: uuid('operation_id').notNull(),
     fingerprint: text('fingerprint').notNull(),

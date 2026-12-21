@@ -1,0 +1,1 @@
+ALTER TABLE "vault_backup_staging" ADD COLUMN "additional_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

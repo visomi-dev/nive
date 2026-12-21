@@ -36,6 +36,10 @@ import {
 import { householdLedgerObjectId } from '@nive/household/access';
 import {
   syncPageSchema,
+  syncProtocol,
+  syncPushReceiptSchema,
+  syncWriteMembers,
+  type DataContext,
   syncReadBody,
   syncStateBody,
   VaultError,
@@ -44,9 +48,10 @@ import {
 } from '@visomi-stack/shared-db';
 import {
   membershipCrypto,
+  prepareSyncWrites,
+  type SyncObjectWrite,
   replicaId,
   signSyncRequest,
-  signSyncWrite,
   SyncReplica,
   validateVaultEnvelope,
   webCryptoDigest,
@@ -130,7 +135,7 @@ export class VaultLedger {
       transport: {
         pull: async (position, lifetime) => {
           const body = {
-            protocol: 1 as const,
+            protocols: syncProtocol.supported,
             head: position,
             limit: 100,
             writerState: true as const,
@@ -158,7 +163,22 @@ export class VaultLedger {
 
           return response;
         },
-        push: (value, lifetime) => api.request(`${path}/sync/push`, AbortSignal.any([signal, lifetime]), value),
+        push: async (value, lifetime) => {
+          const requestSignal = AbortSignal.any([signal, lifetime]);
+
+          if (value.protocol === 1) {
+            return api.request(`${path}/sync/push`, requestSignal, value);
+          }
+
+          const response = await api.request(`${path}/sync/push`, requestSignal, { ...value, protocols: [2] });
+          const receipt = syncPushReceiptSchema.safeParse(response);
+
+          if (!receipt.success || receipt.data.protocol !== 2) {
+            throw new VaultError('unsupported-version');
+          }
+
+          return receipt.data;
+        },
       },
     });
   }
@@ -430,37 +450,51 @@ export class VaultLedger {
     return { status: effects ? 'applied' : 'already_applied' };
   }
 
-  async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
-    const { storage, custody, signal, id, objectId } = this;
+  async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number): Promise<void> {
+    const value = this.objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
+
+    return this.writeObjects(head, [{ objectId: this.objectId, text: JSON.stringify(value), expectedRevision }]);
+  }
+
+  async writeObjects(
+    head: MembershipHead,
+    objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
+  ): Promise<void> {
+    const { storage, custody, signal, id } = this;
     const pin = await this.replica.requireWriter();
-    const revision = await storage.revision(id, objectId);
+    const writes: SyncObjectWrite[] = [];
+
+    for (const object of objects) {
+      const revision = await storage.revision(id, object.objectId);
+
+      if (
+        object.expectedRevision !== undefined &&
+        (revision !== object.expectedRevision || pin.epoch !== head.pin.epoch)
+      ) {
+        throw new Error('sync_conflict');
+      }
+
+      writes.push({ ...object, expectedRevision: revision });
+    }
 
     await this.replica.requireWriter(pin);
 
-    if (expectedRevision !== undefined && (revision !== expectedRevision || pin.epoch !== head.pin.epoch)) {
-      throw new Error('sync_conflict');
-    }
-
     const binding = { ...custody.binding, key: head.key };
     const current = () => signal.throwIfAborted();
-    const valueToWrite = objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
-    const plaintext = new TextEncoder().encode(JSON.stringify(valueToWrite));
+    const seal = async (context: DataContext, text: string) => {
+      const plaintext = new TextEncoder().encode(text);
+
+      try {
+        const envelope = await custody.vault.encrypt(context, plaintext);
+
+        return envelope;
+      } finally {
+        plaintext.fill(0);
+      }
+    };
 
     try {
-      current();
-      const envelope = await custody.vault.encrypt(
-        {
-          key: head.key,
-          target: head.key.scope,
-          objectId,
-          schemaVersion: 1,
-          revision: revision + 1,
-          kind: 'record',
-          previousCheckpoint: pin.checkpoint,
-        },
-        plaintext,
-      );
-      const value = await signSyncWrite(crypto, binding, custody.device, pin, { envelope, current });
+      const value = await prepareSyncWrites({ crypto, binding, custody: custody.device, pin, current }, writes, seal);
 
       await this.replica.enqueue(value, current);
 
@@ -470,14 +504,12 @@ export class VaultLedger {
         error instanceof VaultHttpError &&
         error.status === 409 &&
         error.code !== 'nonce_budget_exhausted' &&
-        (objectId === personalLedgerObjectId || error.code === 'revision_conflict' || error.code === 'sync_conflict')
+        (!storage.household || error.code === 'revision_conflict' || error.code === 'sync_conflict')
       ) {
         throw new Error('sync_conflict', { cause: error });
       }
 
       throw error;
-    } finally {
-      plaintext.fill(0);
     }
   }
 
@@ -547,24 +579,26 @@ export class VaultLedger {
     }
 
     if (
-      pin.cursor !== pending.head.cursor ||
-      pin.epoch !== pending.authorization.epoch ||
-      pin.generation !== pending.envelope.context.key.generation
+      pin.cursor === pending.head.cursor &&
+      pin.epoch === pending.authorization.epoch &&
+      pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
     ) {
-      // The verified stream has moved beyond an uncommitted write. A new write needs a fresh review.
-      await this.replica.resolve(operationId, null);
+      try {
+        await this.replica.flush(true);
 
-      return;
-    }
-
-    try {
-      await this.replica.flush(true);
-    } catch (error) {
-      if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
-        throw error;
+        return;
+      } catch (error) {
+        if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
+          throw error;
+        }
       }
-
-      await this.replica.resolve(operationId, null);
     }
+
+    if (pending.protocol === 2) {
+      throw new Error('sync_conflict');
+    }
+
+    // The stream moved or the receipt expired. A new ledger write needs a fresh review.
+    await this.replica.resolve(operationId, null);
   }
 }

@@ -259,7 +259,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const outbox = syncWriteSchema.parse(JSON.parse(JSON.stringify(push(device, proof))));
     const { authorization: _authorization, ...signedBody } = outbox;
 
-    await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [2], head: outbox.head })).resolves.toMatchObject({
+    await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [3], head: outbox.head })).resolves.toMatchObject({
       status: 400,
       body: { error: 'sync_protocol_unsupported' },
     });
@@ -284,7 +284,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     });
 
     await expect(
-      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [1, 2], authorization: differentVersionProof }),
+      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [1], authorization: differentVersionProof }),
     ).resolves.toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
 
     const first = await f.owner.call(`${path}/push`, 'POST', outbox);
@@ -306,7 +306,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
 
     expect(page.status).toBe(200);
     expect(page.body).toMatchObject({
-      protocol: 1,
+      protocol: 2,
       head,
       events: [{ ...head, previousCheckpoint: null, envelope: outbox.envelope }],
       more: false,

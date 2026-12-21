@@ -445,7 +445,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     await expect(f.owner.call(`${path}/pull`, 'POST', negotiated)).resolves.toMatchObject({
       status: 200,
-      body: { protocol: 1, events: [{ envelope: value.envelope }] },
+      body: { protocol: 2, events: [{ envelope: value.envelope }] },
     });
 
     await expect(f.owner.call(`${path}/pull`, 'POST', { ...negotiated, protocols: [1] })).resolves.toMatchObject({
@@ -631,7 +631,11 @@ it('stores ciphertext privately and publishes only verified references for the c
     const payloads = new BackupPayloads(backupObjects);
 
     await expect(
-      payloads.upload(scoped.target.scopeId, { id: abandoned.id, expiresAt: new Date(0) }, interrupted.envelope, '', 1),
+      payloads.upload(scoped.target.scopeId, { id: abandoned.id, additionalIds: [], expiresAt: new Date(0) }, 0, {
+        envelope: interrupted.envelope,
+        wire: '',
+        bytes: 1,
+      }),
     ).rejects.toMatchObject({ status: 503 });
 
     await expect(f.outsider.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 403 });

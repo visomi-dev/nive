@@ -7,6 +7,7 @@ import {
   syncReadBody,
   syncWatchBody,
   syncStateBody,
+  syncWriteMembers,
   type DataEnvelope,
   type SyncHead,
   VaultError,
@@ -20,6 +21,7 @@ import {
   SyncReplica,
   webCryptoDigest,
   type DeviceCustody,
+  type PendingWrite,
   type ReplicaStorage,
   type ReplicaTransport,
 } from '@visomi-stack/web-frontend-db';
@@ -303,18 +305,18 @@ async function signedSyncAction(
 
 export async function readLocalObject(storage: IndexedDbReplicaStorage, id: string, objectId: string) {
   const pending = await storage.pendingEntry(id);
-  const staged = pending?.value.envelope.context.objectId === objectId ? pending : undefined;
-  const envelope = await (staged ? staged.value.envelope : storage.unit(id, objectId));
+  const staged = pending && pendingObject(pending.value, objectId);
+  const envelope = await (staged ?? storage.unit(id, objectId));
 
   return {
     envelope,
     pending: Boolean(pending),
-    draft: editableDraft(staged),
+    draft: staged ? editableDraft(pending) : undefined,
   };
 }
 
 function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendingEntry']>>) {
-  return entry?.draft && !entry.seen && !entry.needsRebase ? entry.value : undefined;
+  return entry?.draft && entry.value.protocol === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
 export type VaultObject = { text: string | null; revision: number; draft?: string };
@@ -364,15 +366,15 @@ export async function synchronizeVaultReplica({
   const pending = entry?.value;
 
   current();
-  onPending(pending?.envelope);
+  onPending(pending && syncWriteMembers(pending)[0].envelope);
 
   if (pending && !flush) {
-    const staged = pending.envelope.context.objectId === objectId;
+    const envelope = pendingObject(pending, objectId);
 
     return {
       synced: false as const,
-      envelope: staged ? pending.envelope : undefined,
-      draft: staged ? editableDraft(entry)?.operationId : undefined,
+      envelope,
+      draft: envelope ? editableDraft(entry)?.operationId : undefined,
     };
   }
 
@@ -454,7 +456,7 @@ export async function acceptSynchronizedReplica(
 
   current();
 
-  if (pending?.envelope.context.objectId !== objectId || pending.operationId !== operationId) {
+  if (!pending || !pendingObject(pending, objectId) || pending.operationId !== operationId) {
     throw new VaultError('revision-conflict');
   }
 
@@ -474,6 +476,10 @@ export async function acceptSynchronizedReplica(
   current();
 
   return object;
+}
+
+function pendingObject(pending: PendingWrite, objectId: string) {
+  return syncWriteMembers(pending).find(({ envelope }) => envelope.context.objectId === objectId)?.envelope;
 }
 
 export type OpenMode = 'sync' | 'verify' | 'local';

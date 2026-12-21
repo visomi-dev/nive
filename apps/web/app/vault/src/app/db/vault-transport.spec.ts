@@ -131,20 +131,22 @@ async function fixture(objectBackup?: true, signedState = false) {
   return { replica, storage, vault, sign, readEnvelope, pending, page, head };
 }
 
-it('offers v1 on a backed pull and binds the offer to the device proof', async () => {
+it('offers v1 and v2 on a backed pull and binds the offer to the device proof', async () => {
   const f = await fixture(true);
 
   f.vault.mockResolvedValue(f.page);
 
   await f.replica.pull();
 
-  const bytes = new TextEncoder().encode(JSON.stringify(['pull', [1], 0, null, 100, 'synthetic-csrf', 'writer-state']));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(['pull', [1, 2], 0, null, 100, 'synthetic-csrf', 'writer-state']),
+  );
   const digest = await crypto.subtle.digest('SHA-256', bytes);
 
   expect(f.vault).toHaveBeenCalledExactlyOnceWith(
     '/fixture/sync/pull',
     {
-      protocols: [1],
+      protocols: [1, 2],
       head: f.head,
       limit: 100,
       writerState: true,
@@ -156,7 +158,7 @@ it('offers v1 on a backed pull and binds the offer to the device proof', async (
   expect(f.storage.commit).toHaveBeenCalledOnce();
 });
 
-it.each([undefined, 0, 2])('rejects a pull with selected protocol %s before using its page', async (protocol) => {
+it.each([undefined, 0, 3])('rejects a pull with selected protocol %s before using its page', async (protocol) => {
   const f = await fixture();
 
   f.vault.mockResolvedValue({ ...f.page, protocol });
@@ -216,7 +218,7 @@ it('retries the stored v1 outbox as signed and checks the receipt before pulling
     [
       '/fixture/sync/pull',
       {
-        protocols: [1],
+        protocols: [1, 2],
         head: f.head,
         limit: 25,
         writerState: true,
