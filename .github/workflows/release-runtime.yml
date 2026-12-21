@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths: [apps/cli/runtime/package.json]
   workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
 
 concurrency:
   group: release-runtime
@@ -70,15 +72,16 @@ jobs:
             echo "npm-exists=$npm_exists"
           } >> "$GITHUB_OUTPUT"
 
-  release:
+  stage:
     needs: check
     if: >-
       github.ref == 'refs/heads/main' &&
-      (needs.check.outputs.npm-exists == 'false' || needs.check.outputs.tag-exists == 'false')
+      github.event_name != 'schedule' &&
+      needs.check.outputs.npm-exists == 'false'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
-      contents: write
+      contents: read
       id-token: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
@@ -97,20 +100,102 @@ jobs:
       - run: pnpm nx mcpb cli-runtime
       - name: Smoke test the unpacked runtime
         run: pnpm exec tsx apps/cli/runtime/smoke-runtime.mts dist/apps/cli/runtime-release/nive.mcpb
-      - name: Publish to npm
-        if: needs.check.outputs.npm-exists == 'false'
+      - name: Stage on npm
         working-directory: apps/cli/runtime
         run: |
           npm_version=$(npm --version)
-          if dpkg --compare-versions "$npm_version" lt 11.5.1; then
+          if dpkg --compare-versions "$npm_version" lt 11.15.0; then
             npm install --global npm@11
           fi
-          npm publish "$NPM_TARBALL" --access public --provenance
+          npm stage publish "$NPM_TARBALL" --access public --provenance
+          printf 'Approve **@gonive/mcp %s** in [Staged Packages on npmjs.com](https://www.npmjs.com/package/@gonive/mcp) with 2FA. The stage ID is in the step log.\n' \
+            "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.check.outputs.npm-exists == 'true' &&
+      needs.check.outputs.tag-exists == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PACKAGE: '@gonive/mcp'
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Resolve the published source commit
+        id: provenance
+        env:
+          SOURCE_REPOSITORY: https://github.com/visomi-dev/nive
+          SOURCE_WORKFLOW: .github/workflows/release-runtime.yml
+        run: |
+          dist=$(npm view "$PACKAGE@$VERSION" dist --json --registry=https://registry.npmjs.org)
+          if ! url=$(jq -er '
+            .attestations
+            | select(.provenance.predicateType == "https://slsa.dev/provenance/v1")
+            | .url | strings
+            | select(startswith("https://registry.npmjs.org/-/npm/v1/attestations/"))
+          ' <<< "$dist"); then
+            echo "::error::No npm SLSA provenance for $PACKAGE@$VERSION"
+            exit 1
+          fi
+
+          integrity=$(jq -er '.integrity | strings | select(test("\\Asha512-[A-Za-z0-9+/]{86}==\\z"))' <<< "$dist")
+          digest=$(node -p 'Buffer.from(process.argv[1].slice("sha512-".length), "base64").toString("hex")' "$integrity")
+          if ! commit=$(
+            curl --fail --silent --show-error "$url" |
+              jq -er --arg repository "$SOURCE_REPOSITORY" --arg workflow "$SOURCE_WORKFLOW" --arg digest "$digest" '
+                [
+                  .attestations[]
+                  | select(.predicateType == "https://slsa.dev/provenance/v1")
+                  | .bundle.dsseEnvelope
+                  | select(.payloadType == "application/vnd.in-toto+json")
+                  | .payload | @base64d | fromjson
+                  | select(.predicateType == "https://slsa.dev/provenance/v1" and any(.subject[]; .digest.sha512 == $digest))
+                  | .predicate.buildDefinition
+                  | select(.externalParameters.workflow.repository == $repository and .externalParameters.workflow.path == $workflow)
+                  | .resolvedDependencies[]
+                  | select(.uri | startswith("git+\($repository)@"))
+                  | .digest.gitCommit | strings | select(test("\\A[0-9a-f]{40}\\z"))
+                ]
+                | select(length == 1) | .[0]
+              '
+          ); then
+            echo "::error::Expected npm provenance for $PACKAGE@$VERSION from $SOURCE_REPOSITORY ($SOURCE_WORKFLOW) with one source commit"
+            exit 1
+          fi
+          printf 'commit=%s\nintegrity=%s\n' "$commit" "$integrity" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.provenance.outputs.commit }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm nx mcpb cli-runtime
+      - name: Smoke test the unpacked runtime
+        run: pnpm exec tsx apps/cli/runtime/smoke-runtime.mts dist/apps/cli/runtime-release/nive.mcpb
+      - name: Verify rebuilt tarball integrity
+        env:
+          REGISTRY_INTEGRITY: ${{ steps.provenance.outputs.integrity }}
+        run: |
+          pnpm nx pack cli-runtime --skip-nx-cache
+          rebuilt=$(node -p '"sha512-" + require("node:crypto").createHash("sha512").update(require("node:fs").readFileSync(process.argv[1])).digest("base64")' \
+            "dist/apps/cli/runtime-release/gonive-mcp-$VERSION.tgz")
+          if [[ "$rebuilt" != "$REGISTRY_INTEGRITY" ]]; then
+            echo "::error::Rebuilt tarball integrity $rebuilt differs from npm dist.integrity $REGISTRY_INTEGRITY"
+            exit 1
+          fi
       - name: Create the GitHub release
-        if: needs.check.outputs.tag-exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.check.outputs.tag }}
+          SOURCE_COMMIT: ${{ steps.provenance.outputs.commit }}
         run: |
-          gh release create "$TAG" "$NPM_TARBALL" dist/apps/cli/runtime-release/nive.mcpb \
-            --target "$GITHUB_SHA" --title "@gonive/mcp $VERSION" --generate-notes
+          download=$(mktemp -d "$RUNNER_TEMP/runtime-release.XXXXXX")
+          (cd "$download" && npm pack "$PACKAGE@$VERSION" --registry=https://registry.npmjs.org)
+          gh release create "$TAG" "$download/gonive-mcp-$VERSION.tgz" dist/apps/cli/runtime-release/nive.mcpb \
+            --target "$SOURCE_COMMIT" --title "$PACKAGE $VERSION" --generate-notes
