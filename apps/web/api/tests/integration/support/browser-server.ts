@@ -72,14 +72,20 @@ async function compileBrowserClient(): Promise<string> {
 }
 
 async function navigateToFixture(page: Page, url: string): Promise<void> {
-  // CI container startup can change host network interfaces and abort Chromium navigation.
+  // A network change during CI container startup can surface as ERR_NETWORK_CHANGED
+  // or as an interruption by Chromium's error page.
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       await page.goto(url);
 
       return;
     } catch (error) {
-      if (attempt === 3 || !(error instanceof Error && /\bnet::ERR_NETWORK_CHANGED\b/.test(error.message))) {
+      const retryable =
+        error instanceof Error &&
+        (/\bnet::ERR_NETWORK_CHANGED\b/.test(error.message) ||
+          error.message.includes('is interrupted by another navigation to "chrome-error://chromewebdata/"'));
+
+      if (attempt === 3 || !retryable) {
         throw error;
       }
 
