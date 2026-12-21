@@ -39,9 +39,7 @@ a trusted terminal before calling tools that read or write the ledger.
   the system `zip` command on macOS and Linux or `tar.exe` on Windows, with the same build. The manifest uses the provisional
   MCPB 0.3 format. Verify the manifest with the official MCPB tools and install
   the bundle in a supported Claude Desktop release with Node 24 before distributing it.
-- TODO: choose the download host and configure a static `/downloads/nive.mcpb`
-  route with the MCPB content type and an explicit cache policy. Enable the
-  provisional URL in `agent-client-setup.ts` after the file is available.
+- Download the latest [Nive bundle for Claude Desktop](https://gonive.com/download/nive.mcpb) from GitHub Releases.
 
 Use this example for clients that accept the JSON `mcpServers` format.
 
