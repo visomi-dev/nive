@@ -48,6 +48,57 @@ it('keeps the expanded state in sync when the summary is toggled', async () => {
   expect(details.open).toBe(false);
 });
 
+it('reports a missing CFDI invoice type and reviews the corrected XML with no MIME type', async () => {
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: LedgerStore,
+        useValue: { ready, ledger: signal(emptyLedger()), revision: () => 0, guardReady: () => ready },
+      },
+    ],
+  });
+
+  const fixture = TestBed.createComponent(LocalImport);
+
+  using log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  await fixture.whenStable();
+
+  const picker = fixture.debugElement.query(By.css('input[type=file]'));
+  const select = (file: File) => picker.triggerEventHandler('change', { isTrusted: true, target: { files: [file] } });
+  const alert = () => fixture.debugElement.query(By.css('[role=alert]'));
+  const invoice = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
+    MetodoPago="PUE" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00"/>`;
+
+  select(new File([invoice.replace(' TipoDeComprobante="I"', '')], 'invoice.xml'));
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(alert()).not.toBeNull();
+  });
+
+  expect(fixture.debugElement.query(By.directive(ImportReview))).toBeNull();
+  expect(log).toHaveBeenCalledExactlyOnceWith('app.local_import_failed', 'file_cfdi_invalid');
+
+  select(new File([invoice], 'invoice.xml'));
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    const review = fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as
+      ImportReview | undefined;
+
+    expect(review?.batch().groups[0].rows[0]).toMatchObject({
+      source: { format: 'cfdi', row: 1 },
+      amountMinor: '25000',
+      kind: null,
+      needsReview: true,
+    });
+  });
+
+  expect(alert()).toBeNull();
+  expect(log).toHaveBeenCalledTimes(1);
+});
+
 it('hashes the original file bytes and requires a new review when the vault revision changes', async () => {
   const ledger = signal(emptyLedger());
   const revision = signal(4);

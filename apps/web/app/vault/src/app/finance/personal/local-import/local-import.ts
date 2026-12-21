@@ -31,6 +31,15 @@ import { ImportReview, type ApprovedImport } from '../import-review/import-revie
 import { LedgerStore } from '../ledger-store';
 
 const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
+const fileReadErrorCodes = new Set([
+  'size_limit',
+  'file_format_invalid',
+  'file_table_invalid',
+  'file_delimiter_ambiguous',
+  'file_xml_invalid',
+  'file_cfdi_invalid',
+  'file_rows_limit',
+]);
 
 type Proposal = {
   batch: ImportBatch;
@@ -302,8 +311,11 @@ export class LocalImport {
 
     try {
       await this.readFile(file);
-    } catch {
+    } catch (error) {
       this.error.set(true);
+      const code = error instanceof Error && fileReadErrorCodes.has(error.message) ? error.message : 'unexpected';
+
+      console.error('app.local_import_failed', code);
     } finally {
       this.fileReading.set(false);
       this.busy.set(false);
