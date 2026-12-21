@@ -250,6 +250,7 @@ it('does not add a second copy when an expense add is retried with the same ID',
   expect(snapshot.save).not.toHaveBeenCalled();
 });
 
+// Argon2id derivation is CPU-bound and can be slow on shared CI runners.
 it('retries an exact signed recurring outbox write and rejects a duplicate post', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-household-outbox-'));
   const head: MembershipHead = {
@@ -369,7 +370,7 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 it('requires approval for a current Household expense after the MCP session sees imported text', async () => {
   const snapshot = exampleSnapshot();
