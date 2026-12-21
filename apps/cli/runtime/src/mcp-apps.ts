@@ -1,5 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+import packageJson from '../package.json' with { type: 'json' };
+
 import { startMcpApp } from './mcp-app-view';
 
 const mimeType = 'text/html;profile=mcp-app';
@@ -72,7 +74,7 @@ function appHtml(name: string, view: Parameters<typeof startMcpApp>[0]) {
     <p id="status" role="status"></p>
     <div id="details"></div>
   </main>
-  <script>(${startMcpApp.toString()})(${JSON.stringify(view)});</script>
+  <script>(${startMcpApp.toString()})(${JSON.stringify(view)}, ${JSON.stringify(packageJson.version)});</script>
 </body>
 </html>`;
 }

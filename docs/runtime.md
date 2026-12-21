@@ -31,7 +31,7 @@ a trusted terminal before calling tools that read or write the ledger.
 
 ## Prepare release artifacts
 
-- `pnpm nx pack cli-runtime` writes `dist/apps/cli/runtime-release/gonive-mcp-0.1.0.tgz`.
+- `pnpm nx pack cli-runtime` writes `dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz`.
   It checks the packed file list, runs the installed bin with `--help`, and initializes
   the local stdio server through the same bin. The checks use an empty npm cache,
   the local tarball, and npm's offline mode.
@@ -67,6 +67,31 @@ args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 The runtime asks the vault API for a local-agent approval. You approve the
 request from your signed-in vault browser. Browser sign-in and device approval
 requests for browser sessions start on the public auth host.
+
+## Releasing
+
+Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manifest.json` in a
+normal pull request. The build reads the package version, and MCPB packaging checks that the
+manifest matches. After the PR merges to `main`, approve the `npm` deployment to publish
+`@gonive/mcp` to npm and attach the tarball and MCPB bundle to the `mcp-v<version>` GitHub release.
+The release job runs only on `main`, including for manual dispatches. Run **Release runtime**
+from `main` to retry a release.
+
+### One-time setup
+
+1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root.
+   npm requires an existing package to configure a trusted publisher. Use `--prefix apps/cli/runtime`
+   so npm skips the workspace root's pnpm requirement.
+
+   ```sh
+   pnpm nx pack cli-runtime
+   version=$(node -p "require('./apps/cli/runtime/package.json').version")
+   npm publish "dist/apps/cli/runtime-release/gonive-mcp-${version}.tgz" --access public --prefix apps/cli/runtime
+   ```
+
+2. In the repository's GitHub settings, create the `npm` environment and set a required reviewer.
+3. In the package settings on npmjs.com, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+   for `visomi-dev/nive`, workflow `release-runtime.yml`, and environment `npm`. Enable the `npm publish` action.
 
 ## Windows and Claude Desktop
 

@@ -4,6 +4,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ErrorCode, TextResourceContentsSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it } from 'vitest';
 
+import packageJson from '../package.json' with { type: 'json' };
+
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 
 const views = [
@@ -48,6 +50,7 @@ it('serves static HTML resources with a CSP that grants no origins', async () =>
 
       expect(text).toContain(`<title>${name}</title>`);
       expect(text).toContain("connect-src 'none'");
+      expect(text).toContain(`, ${JSON.stringify(packageJson.version)});</script>`);
       expect(text).not.toMatch(/(?:<script[^>]+src|<link|<img|\bfetch\(|\binnerHTML\b)/);
     }
 
