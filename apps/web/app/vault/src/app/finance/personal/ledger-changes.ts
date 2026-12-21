@@ -5,9 +5,11 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
   classifyFinanceChange,
+  LedgerMovementLimit,
   LedgerUpgradeRequired,
   maxShoppingItems,
   maxShoppingLists,
+  remainingLedgerMovements,
   type FinanceOperation,
   type Ledger,
 } from '@nive/finance';
@@ -31,6 +33,10 @@ export function personalConnectionError(error: unknown): string {
 }
 
 export function ledgerChangeError(error: unknown): string {
+  if (error instanceof LedgerMovementLimit) {
+    return $localize`:@@personalMovementLimitSave:We couldn’t add the transaction because you’ve reached your limit. You can still edit existing transactions.`;
+  }
+
   if (error instanceof LedgerUpgradeRequired) {
     return ledgerUpgradeMessage();
   }
@@ -79,6 +85,10 @@ function personalSaveFailure(error: unknown): string {
 
 export function ledgerUpgradeMessage(): string {
   return $localize`:@@personalLedgerUpgradeRequired:Update Nive on the web and on your device to open your accounts.`;
+}
+
+export function importCapacityMessage(ledger: Ledger): string {
+  return $localize`:@@importMovementLimit:You can add at most ${remainingLedgerMovements(ledger)}:remaining: of these rows. Choose Skip row for the extras, then review again.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];

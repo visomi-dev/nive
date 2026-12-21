@@ -20,6 +20,7 @@ import {
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
+import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
 export {
@@ -173,7 +174,7 @@ export const shoppingList = z.strictObject({
 const ledgerFields = {
   bootstrapDigest: z.hash('sha256').optional(),
   history: z.array(writeReceipt).optional(),
-  movements: z.array(movementRecord).max(1000),
+  movements: z.array(movementRecord).max(maxLedgerMovements),
   budgets: z.array(periodBudget).max(1200).default([]),
   carryovers: z.array(carryoverProposal).optional(),
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
@@ -183,7 +184,7 @@ const legacyLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(1),
   accounts: z.array(legacyAccount).max(100),
-  movements: z.array(legacyMovementRecord).max(1000),
+  movements: z.array(legacyMovementRecord).max(maxLedgerMovements),
   history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
 });
 const currentLedger = z.strictObject({
@@ -314,6 +315,10 @@ export function postMovement(ledger: Ledger, id: string, input: MovementInput, c
   }
 
   validateMovement(ledger, movement);
+
+  if (remainingLedgerMovements(ledger) <= 0) {
+    throw new LedgerMovementLimit();
+  }
 
   return ledgerSchema.parse({
     ...ledger,
