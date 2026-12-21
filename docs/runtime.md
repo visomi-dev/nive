@@ -80,13 +80,17 @@ from `main` to retry a release.
 ### One-time setup
 
 1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root.
-   npm requires an existing package to configure a trusted publisher. Use `--prefix apps/cli/runtime`
-   so npm skips the workspace root's pnpm requirement.
+   npm requires an existing package to configure a trusted publisher. The `pnpm publish` Git checks
+   require a clean working tree on `main`. Replace `<version>` with the version in
+   `apps/cli/runtime/package.json`. Add `--otp <code>` if npm prompts for a two-factor code.
 
    ```sh
+   git switch main && git pull --ff-only
+   pnpm install --frozen-lockfile
    pnpm nx pack cli-runtime
-   version=$(node -p "require('./apps/cli/runtime/package.json').version")
-   npm publish "dist/apps/cli/runtime-release/gonive-mcp-${version}.tgz" --access public --prefix apps/cli/runtime
+   pnpm login
+   pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public --dry-run
+   pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public
    ```
 
 2. In the repository's GitHub settings, create the `npm` environment and set a required reviewer.
