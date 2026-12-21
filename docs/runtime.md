@@ -31,7 +31,7 @@ a trusted terminal before calling tools that read or write the ledger.
 
 ## Prepare release artifacts
 
-- `pnpm nx pack cli-runtime` writes `dist/apps/cli/runtime-release/gonive-mcp-0.1.0.tgz`.
+- `pnpm nx pack cli-runtime` writes `dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz`.
   It checks the packed file list, runs the installed bin with `--help`, and initializes
   the local stdio server through the same bin. The checks use an empty npm cache,
   the local tarball, and npm's offline mode.
@@ -39,9 +39,7 @@ a trusted terminal before calling tools that read or write the ledger.
   the system `zip` command on macOS and Linux or `tar.exe` on Windows, with the same build. The manifest uses the provisional
   MCPB 0.3 format. Verify the manifest with the official MCPB tools and install
   the bundle in a supported Claude Desktop release with Node 24 before distributing it.
-- TODO: choose the download host and configure a static `/downloads/nive.mcpb`
-  route with the MCPB content type and an explicit cache policy. Enable the
-  provisional URL in `agent-client-setup.ts` after the file is available.
+- Download the latest [Nive bundle for Claude Desktop](https://gonive.com/download/nive.mcpb) from GitHub Releases.
 
 Use this example for clients that accept the JSON `mcpServers` format.
 
@@ -67,6 +65,35 @@ args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 The runtime asks the vault API for a local-agent approval. You approve the
 request from your signed-in vault browser. Browser sign-in and device approval
 requests for browser sessions start on the public auth host.
+
+## Releasing
+
+Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manifest.json` in a
+normal pull request. The build reads the package version, and MCPB packaging checks that the
+manifest matches. After the PR merges to `main`, approve the `npm` deployment to publish
+`@gonive/mcp` to npm and attach the tarball and MCPB bundle to the `mcp-v<version>` GitHub release.
+The release job runs only on `main`, including for manual dispatches. Run **Release runtime**
+from `main` to retry a release.
+
+### One-time setup
+
+1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root.
+   npm requires an existing package to configure a trusted publisher. The `pnpm publish` Git checks
+   require a clean working tree on `main`. Replace `<version>` with the version in
+   `apps/cli/runtime/package.json`. Add `--otp <code>` if npm prompts for a two-factor code.
+
+   ```sh
+   git switch main && git pull --ff-only
+   pnpm install --frozen-lockfile
+   pnpm nx pack cli-runtime
+   pnpm login
+   pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public --dry-run
+   pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public
+   ```
+
+2. In the repository's GitHub settings, create the `npm` environment and set a required reviewer.
+3. In the package settings on npmjs.com, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+   for `visomi-dev/nive`, workflow `release-runtime.yml`, and environment `npm`. Enable the `npm publish` action.
 
 ## Windows and Claude Desktop
 

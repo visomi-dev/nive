@@ -198,6 +198,12 @@ export function createGatewayApp(options: GatewayOptions) {
 
   registerAngular(auth, account, vault, options);
 
+  site.get('/download/nive.mcpb', markHttpOperation('site.asset'), (_request, response) =>
+    response
+      .set('cache-control', 'no-store')
+      .redirect(302, 'https://github.com/visomi-dev/nive/releases/latest/download/nive.mcpb'),
+  );
+
   if (options.site) {
     site.use(
       markHttpOperation('site.asset'),

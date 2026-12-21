@@ -105,9 +105,9 @@ const siteHost = 'www.nive.example.test';
 const vaultHost = 'vault.nive.example.test';
 const entryDirectory = fileURLToPath(new URL('../../../../dist/apps/web/gateway/entries/', import.meta.url));
 
-function hostRequest(port: number, host: string, path: string) {
+function hostRequest(port: number, host: string, path: string, method = 'GET') {
   return new Promise<{ status?: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
-    httpRequest({ hostname: '127.0.0.1', port, path, headers: { host } }, (response) => {
+    httpRequest({ hostname: '127.0.0.1', port, method, path, headers: { host } }, (response) => {
       let body = '';
 
       response.setEncoding('utf8');
@@ -119,6 +119,43 @@ function hostRequest(port: number, host: string, path: string) {
       .end();
   });
 }
+
+it('redirects Claude Desktop bundle downloads on the site host', async () => {
+  const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  const { port } = server.address() as AddressInfo;
+  const path = '/download/nive.mcpb';
+
+  try {
+    const download = await hostRequest(port, siteHost, path);
+    const head = await hostRequest(port, siteHost, path, 'HEAD');
+    const redirect = {
+      status: 302,
+      headers: {
+        location: 'https://github.com/visomi-dev/nive/releases/latest/download/nive.mcpb',
+        'cache-control': 'no-store',
+      },
+    };
+
+    expect(download).toMatchObject(redirect);
+    expect(head).toMatchObject({ ...redirect, body: '' });
+
+    await expect(hostRequest(port, new URL(origins.apex).host, path)).resolves.toMatchObject({
+      status: 301,
+      headers: { location: origins.site + path },
+    });
+
+    await expect(hostRequest(port, siteHost, path, 'POST')).resolves.toMatchObject({ status: 404 });
+
+    for (const host of [authHost, appHost, vaultHost]) {
+      await expect(hostRequest(port, host, path)).resolves.toMatchObject({ status: 404 });
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 it.each([true, false])('routes hosted paths with Google enabled %s', async (googleEnabled) => {
   const server = createGatewayApp({

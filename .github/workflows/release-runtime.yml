@@ -1,0 +1,116 @@
+name: Release runtime
+
+on:
+  push:
+    branches: [main]
+    paths: [apps/cli/runtime/package.json]
+  workflow_dispatch:
+
+concurrency:
+  group: release-runtime
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NX_DAEMON: 'false'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      tag-exists: ${{ steps.version.outputs.tag-exists }}
+      npm-exists: ${{ steps.version.outputs.npm-exists }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Check the npm version and Git tag
+        id: version
+        working-directory: apps/cli/runtime
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="mcp-v$version"
+
+          if git ls-remote --exit-code --refs origin "refs/tags/$tag" >/dev/null; then
+            tag_exists=true
+          elif [ "$?" -eq 2 ]; then
+            tag_exists=false
+          else
+            exit 1
+          fi
+
+          npm_errors="$RUNNER_TEMP/runtime-npm-view.stderr"
+          if result=$(npm view "@gonive/mcp@$version" version --registry=https://registry.npmjs.org 2>"$npm_errors"); then
+            case "$result" in
+              "$version") npm_exists=true ;;
+              '') npm_exists=false ;;
+              *) echo "::error::npm view returned an unexpected version"; exit 1 ;;
+            esac
+          elif grep -qw E404 "$npm_errors"; then
+            npm_exists=false
+          else
+            cat "$npm_errors" >&2
+            exit 1
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "tag-exists=$tag_exists"
+            echo "npm-exists=$npm_exists"
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (needs.check.outputs.npm-exists == 'false' || needs.check.outputs.tag-exists == 'false')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      NPM_TARBALL: ${{ github.workspace }}/dist/apps/cli/runtime-release/gonive-mcp-${{ needs.check.outputs.version }}.tgz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm nx run-many -t lint,typecheck,test -p cli-runtime
+      - run: pnpm nx pack cli-runtime
+      - run: pnpm nx mcpb cli-runtime
+      - name: Smoke test the unpacked runtime
+        run: pnpm exec tsx apps/cli/runtime/smoke-runtime.mts dist/apps/cli/runtime-release/nive.mcpb
+      - name: Publish to npm
+        if: needs.check.outputs.npm-exists == 'false'
+        working-directory: apps/cli/runtime
+        run: |
+          npm_version=$(npm --version)
+          if dpkg --compare-versions "$npm_version" lt 11.5.1; then
+            npm install --global npm@11
+          fi
+          npm publish "$NPM_TARBALL" --access public --provenance
+      - name: Create the GitHub release
+        if: needs.check.outputs.tag-exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          gh release create "$TAG" "$NPM_TARBALL" dist/apps/cli/runtime-release/nive.mcpb \
+            --target "$GITHUB_SHA" --title "@gonive/mcp $VERSION" --generate-notes
