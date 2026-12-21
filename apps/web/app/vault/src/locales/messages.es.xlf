@@ -8686,6 +8686,54 @@
           <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalMovementLimitSave" datatype="html">
+        <source>We couldn’t add the transaction because you’ve reached your limit. You can still edit existing transactions.</source>
+        <target>No pudimos agregar el movimiento porque llegaste al límite. Puedes seguir editando los que ya tienes.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importMovementLimit" datatype="html">
+        <source>You can add at most <x id="remaining" equiv-text="remainingLedgerMovements(ledger)"/> of these rows. Choose Skip row for the extras, then review again.</source>
+        <target>Puedes agregar como máximo <x id="remaining" equiv-text="remainingLedgerMovements(ledger)"/> de estas filas. Elige Omitir fila para las demás y vuelve a revisar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMovementCapacityFull" datatype="html">
+        <source> You’ve reached your transaction limit. You can still edit existing transactions. </source>
+        <target>Llegaste al límite de movimientos. Puedes seguir editando los que ya tienes.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">50,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMovementCapacityWarning" datatype="html">
+        <source> You can add only <x id="REMAINING" equiv-text="{{
+              capacity.remaining // i18n(ph=&quot;remaining&quot;)
+            }}"/> more before you reach your transaction limit. </source>
+        <target>Solo puedes agregar <x id="REMAINING" equiv-text="{{
+              capacity.remaining // i18n(ph=&quot;remaining&quot;)
+            }}"/> más antes de llegar al límite de movimientos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">54,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMovementCapacityNotice" datatype="html">
+        <source> You’re nearing your transaction limit. You can add <x id="REMAINING" equiv-text="{{
+              capacity.remaining // i18n(ph=&quot;remaining&quot;)
+            }}"/> more. </source>
+        <target>Te acercas al límite de movimientos. Puedes agregar <x id="REMAINING" equiv-text="{{
+              capacity.remaining // i18n(ph=&quot;remaining&quot;)
+            }}"/> más.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">62,67</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

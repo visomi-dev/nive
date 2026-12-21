@@ -6,6 +6,7 @@ import {
   importDigest,
   importInput,
   importReconciliationPlanDigest,
+  LedgerMovementLimit,
   sha256,
   type ImportBatch,
   type ImportReconciliationRowOptions,
@@ -16,6 +17,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Loader, Disclosure, Field, Select, Text } from '@nive/web-angular/ui';
 
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
+import { importCapacityMessage } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
 import { columns, mapCsv, readCfdi, readCsv, type Mapping } from './import-files';
@@ -109,7 +111,9 @@ type Proposal = {
           }
         }
 
-        @if (error()) {
+        @if (capacityError(); as message) {
+          <p role="alert">{{ message }}</p>
+        } @else if (error()) {
           <p role="alert" i18n="@@importLocalError">
             Check the format and the 50-row limit. Unlock your vault before trying again.
           </p>
@@ -139,6 +143,7 @@ export class LocalImport {
   protected readonly records = signal<string[][] | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
   protected readonly error = signal(false);
+  protected readonly capacityError = signal('');
   protected readonly duplicate = signal(false);
   protected readonly stale = signal(false);
   protected readonly saved = signal(false);
@@ -216,6 +221,7 @@ export class LocalImport {
     this.records.set(null);
     this.fileDigest = null;
     this.error.set(false);
+    this.capacityError.set('');
     this.saved.set(false);
     this.duplicate.set(false);
     this.stale.set(false);
@@ -231,6 +237,7 @@ export class LocalImport {
     this.busy.set(true);
     this.saving.set(true);
     this.error.set(false);
+    this.capacityError.set('');
     this.stale.set(false);
 
     try {
@@ -269,6 +276,8 @@ export class LocalImport {
 
         this.setProposal(refreshed, rowOptions);
         this.stale.set(true);
+      } else if (error instanceof LedgerMovementLimit) {
+        this.capacityError.set(importCapacityMessage(active.before));
       } else {
         this.error.set(true);
       }
