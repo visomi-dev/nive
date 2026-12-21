@@ -603,6 +603,7 @@ it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: tr
     const operationId = crypto.randomUUID();
 
     f.storage.pendingEntry.mockResolvedValue({
+      version: 2,
       ...state,
       value: {
         protocol: 1,

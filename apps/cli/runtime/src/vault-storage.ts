@@ -12,7 +12,10 @@ import {
   membershipRecordSchema,
   deviceProofSchema,
   signingPinSchema,
+  maxSyncBatchWrites,
   serializeDataEnvelope,
+  syncPendingWriteSchema,
+  syncWriteMembers,
   syncHeadSchema,
   syncStateUnit,
   syncStateUnitSchema,
@@ -26,7 +29,16 @@ import {
   type VaultStorage,
   type WrappedKey,
 } from '@visomi-stack/shared-db';
-import { replicaId, type PendingWrite, type ReplicaPin, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
+import {
+  observePendingWrite,
+  outboxVersion,
+  replicaId,
+  requirePendingWriteHead,
+  requireSameWriteTargets,
+  type PendingWrite,
+  type ReplicaPin,
+  type ReplicaStorage,
+} from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
@@ -44,16 +56,22 @@ const enrollment = z.strictObject({
   initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
   joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
 });
-const runtimeOutbox = z.strictObject({
+const singleOutbox = z.strictObject({
   write: syncWriteSchema,
   seen: z.boolean(),
   needsRebase: z.literal(true).optional(),
 });
-const legacyOutbox = runtimeOutbox
+const runtimeOutbox = singleOutbox.extend({
+  version: z.literal(outboxVersion),
+  write: syncPendingWriteSchema,
+  observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
+});
+const legacyOutbox = singleOutbox
   .extend({
     write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
   })
-  .transform(({ write, seen }) => ({
+  .transform(({ write, seen }): z.output<typeof runtimeOutbox> => ({
+    version: outboxVersion,
     write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
     seen,
     needsRebase: true as const,
@@ -75,7 +93,13 @@ const snapshot = z.strictObject({
   units: z.record(z.string(), dataEnvelopeSchema),
   objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
   pin: pinSchema,
-  outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
+  outbox: z
+    .union([
+      runtimeOutbox,
+      singleOutbox.transform((entry): z.output<typeof runtimeOutbox> => ({ ...entry, version: outboxVersion })),
+      legacyOutbox,
+    ])
+    .optional(),
 });
 
 type Snapshot = z.infer<typeof snapshot>;
@@ -362,7 +386,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('writer-sync-required');
       }
 
-      const write = syncWriteSchema.parse(value);
+      const write = syncPendingWriteSchema.parse(value);
       const existing = state.outbox;
 
       if (existing && JSON.stringify(existing.write) !== JSON.stringify(write)) {
@@ -370,7 +394,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       }
 
       requireWriteHead(state, write);
-      state.outbox = { write, seen: existing?.seen ?? false };
+      state.outbox = existing ?? { version: outboxVersion, write, seen: false };
     });
   }
 
@@ -386,13 +410,13 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     });
   }
 
-  resolve(id: string, operationId: string, replacement: PendingWrite | null): Promise<void> {
+  resolve(id: string, operationId: string, replacement: PendingWrite | null, automatic = false): Promise<void> {
     this.requireReplica(id);
 
     return this.change((state) => {
       const pending = state.outbox?.write;
 
-      if (pending?.operationId !== operationId) {
+      if (pending?.operationId !== operationId || (automatic && state.outbox?.needsRebase)) {
         throw new VaultError('revision-conflict');
       }
 
@@ -402,14 +426,11 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         return;
       }
 
-      const write = syncWriteSchema.parse(replacement);
+      const write = syncPendingWriteSchema.parse(replacement);
 
-      if (write.operationId === operationId || write.envelope.context.objectId !== pending.envelope.context.objectId) {
-        throw new VaultError('revision-conflict');
-      }
-
+      requireSameWriteTargets(pending, write);
       requireWriteHead(state, write);
-      state.outbox = { write, seen: false };
+      state.outbox = { version: outboxVersion, write, seen: false };
     });
   }
 
@@ -432,6 +453,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         installSnapshot(state, replacement.units);
 
         if (pending) {
+          pending.observed = 0;
           pending.seen = false;
           pending.needsRebase = true;
         }
@@ -447,13 +469,14 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         }
 
         state.objects[objectId] = envelope;
+      }
 
-        if (
-          !replacement &&
-          pending &&
-          serializeDataEnvelope(pending.write.envelope) === serializeDataEnvelope(envelope)
-        ) {
-          pending.seen = true;
+      if (!replacement && pending && !pending.seen) {
+        const progress = observePendingWrite(pending.write, events, pending.observed);
+
+        Object.assign(pending, progress);
+
+        if (progress.seen) {
           delete pending.needsRebase;
         }
       }
@@ -570,18 +593,11 @@ function storeUnit(units: Record<string, DataEnvelope>, id: string, input: DataE
 }
 
 function requireWriteHead(state: Snapshot, write: PendingWrite) {
-  const { pin, objects } = state;
-  const { context } = write.envelope;
+  requirePendingWriteHead(write, state.pin);
 
-  if (
-    pin.cursor !== write.head.cursor ||
-    pin.checkpoint !== write.head.checkpoint ||
-    pin.checkpoint !== context.previousCheckpoint ||
-    pin.generation !== context.key.generation ||
-    pin.epoch !== write.authorization.epoch ||
-    (objectState(objects[context.objectId])?.revision ?? 0) !== write.expectedRevision ||
-    context.revision !== write.expectedRevision + 1
-  ) {
-    throw new VaultError('revision-conflict');
+  for (const { envelope, expectedRevision } of syncWriteMembers(write)) {
+    if ((objectState(state.objects[envelope.context.objectId])?.revision ?? 0) !== expectedRevision) {
+      throw new VaultError('revision-conflict');
+    }
   }
 }

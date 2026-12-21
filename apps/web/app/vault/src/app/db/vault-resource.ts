@@ -4,7 +4,13 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { DestroyRef, InjectionToken, Service, computed, effect, inject, signal } from '@angular/core';
-import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
+import {
+  type SyncReplica,
+  replicaId,
+  prepareSyncWrites,
+  type DeviceCustody,
+  type SyncObjectWrite,
+} from '@visomi-stack/web-frontend-db';
 import { VaultError, wrappingAad, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
@@ -208,6 +214,7 @@ export class VaultResource {
       if (
         pending &&
         (!pending.draft ||
+          pending.value.protocol !== 1 ||
           pending.seen ||
           pending.needsRebase ||
           pending.value.operationId !== replaceDraft ||
@@ -216,7 +223,7 @@ export class VaultResource {
         throw new PendingUploadError();
       }
 
-      return pending?.value;
+      return pending?.value.protocol === 1 ? pending.value : undefined;
     };
     const pending = await readPending();
 
@@ -252,6 +259,55 @@ export class VaultResource {
     await this.show(prepared.envelope, target, undefined, prepared.operationId);
 
     this.current(abortSignal);
+
+    this.pendingState.set(true);
+    this.synchronizedState.set(false);
+  }
+
+  async saveObjects(target: VaultTarget, objects: readonly SyncObjectWrite[], authorize: () => void) {
+    if (this.membershipState()?.registry.phase === 'rotating') {
+      throw new VaultError('unavailable');
+    }
+
+    const access = this.active(target);
+    const { storage, replica, id, signal: abortSignal, binding, custody, view } = access;
+    const current = () => this.current(abortSignal);
+    const pin = await replica.requireWriter();
+
+    const pending = await storage.pending(id);
+    const draft = await this.personalDraft(target, access)?.read();
+
+    if (pending || draft) {
+      throw new PendingUploadError();
+    }
+
+    for (const { objectId, expectedRevision } of objects) {
+      const revision = await storage.revision(id, objectId);
+
+      if (revision !== expectedRevision) {
+        throw new VaultError('revision-conflict');
+      }
+    }
+
+    await replica.requireWriter(pin);
+
+    const prepared = await prepareSyncWrites(
+      { crypto: view.crypto, binding, custody, pin, current },
+      objects,
+      (context, text) => this.vault.prepare(context, text),
+    );
+
+    await replica.requireWriter(pin);
+
+    current();
+
+    if (!this.ready()) {
+      throw new VaultError('stale-operation');
+    }
+
+    await replica.enqueue(prepared, authorize);
+
+    current();
 
     this.pendingState.set(true);
     this.synchronizedState.set(false);
@@ -562,6 +618,7 @@ export class VaultResource {
 
     if (
       !pending ||
+      pending.protocol !== 1 ||
       pending.envelope.context.objectId !== target.objectId ||
       !membership ||
       pending.envelope.context.key.generation >= binding.key.generation ||

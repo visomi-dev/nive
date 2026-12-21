@@ -21,4 +21,10 @@ export { PinUnlock, createPinMethodId, isVaultPin, pinMethod } from './lib/vault
 export { vaultFailureState } from './lib/vault/vault-failure';
 export { effLargeWordlist } from './lib/vault/eff-large-wordlist';
 export * from './lib/vault/recovery-text';
-export { signSyncRequest, signSyncWrite } from './lib/sync/sign';
+export { prepareSyncWrites, signSyncRequest, signSyncWrite, type SyncObjectWrite } from './lib/sync/sign';
+export {
+  observePendingWrite,
+  outboxVersion,
+  requirePendingWriteHead,
+  requireSameWriteTargets,
+} from './lib/sync/pending-write';

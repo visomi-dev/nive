@@ -11,14 +11,16 @@ import {
   syncReadSchema,
   syncReadBody,
   syncCheckpointMessage,
+  syncBatchBody,
   syncWriteBody,
+  syncWriteMembers,
+  type SyncWriteMember,
   type SyncHead,
   type DomainPolicy,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { z } from 'zod';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 
@@ -31,8 +33,11 @@ import { syncStreamPosition, SyncStateCheckpoints } from './sync-state';
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 const generationInvocationLimit = 2 ** 30;
 
-function negotiateSyncProtocol(offered: readonly number[]) {
-  const protocol = selectSyncProtocol(offered, syncProtocol);
+function negotiateSyncProtocol(
+  offered: readonly number[],
+  supported: readonly (typeof syncProtocol.supported)[number][] = syncProtocol.supported,
+) {
+  const protocol = selectSyncProtocol(offered, { ...syncProtocol, supported });
 
   if (protocol === undefined) {
     throw new HttpError(400, 'sync_protocol_unsupported');
@@ -180,24 +185,27 @@ export class OpaqueSync {
 
   async write(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
     const value = input(syncPushRequestSchema, raw);
-    const protocol = negotiateSyncProtocol(value.protocols ?? [value.protocol]);
+    const protocol = negotiateSyncProtocol(value.protocols ?? [value.protocol], 'writes' in value ? [2] : [1]);
 
     if (protocol !== value.protocol) {
       throw new HttpError(400, 'sync_protocol_mismatch');
     }
 
     const policy = this.vault.policy(domain);
-    const wire = serializeDataEnvelope(value.envelope);
-    const bytes = Buffer.byteLength(wire);
+    const members = syncWriteMembers(value).map((member) => {
+      if (Buffer.from(member.envelope.ciphertext, 'base64url').byteLength > policy.quotas.maxUnitBytes + 16) {
+        throw new HttpError(413, 'quota_exceeded');
+      }
 
-    if (Buffer.from(value.envelope.ciphertext, 'base64url').byteLength > policy.quotas.maxUnitBytes + 16) {
-      throw new HttpError(413, 'quota_exceeded');
-    }
+      const wire = serializeDataEnvelope(member.envelope);
 
-    const action = value.envelope.context.kind === 'tombstone' ? 'delete' : 'write';
-    const body = syncWriteBody(value);
+      return { ...member, wire, bytes: Buffer.byteLength(wire) };
+    });
+    const totalBytes = members.reduce((total, member) => total + member.bytes, 0);
+    const action = members.some(({ envelope }) => envelope.context.kind === 'tombstone') ? 'delete' : 'write';
+    const body = 'writes' in value ? syncBatchBody(value) : syncWriteBody(value);
     const fingerprint = publicHash(JSON.stringify(body));
-    const write = (uploaded?: BackupReference, reclaimedId?: string) =>
+    const write = (uploaded?: { reservationId: string; references: BackupReference[] }, reclaimedId?: string) =>
       this.access.withScope(actor, target, action, async (context) => {
         const {
           key,
@@ -210,12 +218,16 @@ export class OpaqueSync {
           body,
         });
 
-        requireWritableLedger(context, value.envelope.context.objectId, action);
+        for (const { envelope } of members) {
+          requireWritableLedger(
+            context,
+            envelope.context.objectId,
+            envelope.context.kind === 'tombstone' ? 'delete' : 'write',
+          );
 
-        const expected = { ...value.envelope.context, key, target: authorizedTarget };
-
-        if (dataAad(expected) !== dataAad(value.envelope.context)) {
-          throw new HttpError(409, 'envelope_context_invalid');
+          if (dataAad({ ...envelope.context, key, target: authorizedTarget }) !== dataAad(envelope.context)) {
+            throw new HttpError(409, 'envelope_context_invalid');
+          }
         }
 
         if (registry.phase !== 'ready') {
@@ -241,77 +253,88 @@ export class OpaqueSync {
           return { cursor: previous.cursor, checkpoint: previous.checkpoint };
         }
 
-        if (registry.nonceRotationRequired || registry.acceptedWrites >= this.invocationLimit) {
+        const acceptedWrites = registry.acceptedWrites + members.length;
+
+        if (registry.nonceRotationRequired || acceptedWrites > this.invocationLimit) {
           throw new HttpError(409, syncNonceBudgetExhausted);
         }
 
-        const { head, current } = await this.writePosition(context, domain, value);
+        const { positions, current } = await this.writePositions(context, domain, value.head, members);
+        const { cursor, checkpoint } = positions.at(-1)!;
 
-        await this.requireWriteQuota(context, domain, policy, current, bytes);
-
-        const cursor = head.cursor + 1;
-        const checkpoint = publicHash(syncCheckpointMessage(cursor, head.checkpoint, value.envelope));
+        await this.requireWriteQuota(context, domain, policy, current, { count: members.length, bytes: totalBytes });
 
         if (context.scope.objectBackup && !uploaded) {
           if (reclaimedId) {
             await this.payloads.clear(context, reclaimedId);
           }
 
-          const reservation = await this.payloads.reserve(context, value.operationId, fingerprint, bytes);
+          const reservation = await this.payloads.reserve(
+            context,
+            value.operationId,
+            fingerprint,
+            totalBytes,
+            members.length,
+          );
 
           return { cursor, checkpoint, staging: { scopeId: context.scope.id, reservation } };
         }
 
         if (uploaded) {
-          await this.payloads.requireReservation(context, uploaded.id);
+          await this.payloads.requireReservation(context, uploaded.reservationId);
         }
 
-        const envelope = uploaded ?? value.envelope;
-        const row = {
-          tenantId: context.target.tenantId,
-          scopeId: context.scope.id,
-          domain,
-          id: value.envelope.context.objectId,
-          revision: value.envelope.context.revision,
+        const stream = { tenantId: context.target.tenantId, scopeId: context.scope.id, domain };
+        const rows = members.map(({ envelope, bytes }, index) => ({
+          ...stream,
+          id: envelope.context.objectId,
+          revision: envelope.context.revision,
           generation: key.generation,
-          cursor,
-          checkpoint,
-          envelope,
+          cursor: positions[index].cursor,
+          checkpoint: positions[index].checkpoint,
+          envelope: uploaded?.references[index] ?? envelope,
           bytes,
-          tombstone: value.envelope.context.kind === 'tombstone',
-        };
+          tombstone: envelope.context.kind === 'tombstone',
+        }));
 
         await context.tx
           .insert(units)
-          .values(row)
+          .values(rows)
           .onConflictDoUpdate({
             target: [units.tenantId, units.scopeId, units.domain, units.id],
-            set: { ...row, updatedAt: new Date() },
+            set: {
+              revision: sql`excluded.revision`,
+              generation: sql`excluded.generation`,
+              cursor: sql`excluded.cursor`,
+              checkpoint: sql`excluded.checkpoint`,
+              envelope: sql`excluded.envelope`,
+              bytes: sql`excluded.bytes`,
+              tombstone: sql`excluded.tombstone`,
+              updatedAt: new Date(),
+            },
           });
 
-        await context.tx.insert(events).values({
-          tenantId: row.tenantId,
-          scopeId: row.scopeId,
-          domain,
-          cursor,
-          checkpoint,
-          previousCheckpoint: head.checkpoint,
-          envelope,
-          bytes,
-        });
+        await context.tx.insert(events).values(
+          rows.map((row, index) => ({
+            ...stream,
+            cursor: row.cursor,
+            checkpoint: row.checkpoint,
+            previousCheckpoint: positions[index].previousCheckpoint,
+            envelope: row.envelope,
+            bytes: row.bytes,
+          })),
+        );
 
         await context.tx
           .insert(streams)
-          .values({ tenantId: row.tenantId, scopeId: row.scopeId, domain, cursor, checkpoint })
+          .values({ ...stream, cursor, checkpoint })
           .onConflictDoUpdate({
             target: [streams.tenantId, streams.scopeId, streams.domain],
             set: { cursor, checkpoint },
           });
 
         await context.tx.insert(commands).values({
-          tenantId: row.tenantId,
-          scopeId: row.scopeId,
-          domain,
+          ...stream,
           userId: actor.principal.id,
           operationId: value.operationId,
           fingerprint,
@@ -320,8 +343,6 @@ export class OpaqueSync {
         });
 
         // The tenant lock covers every target using this key, including final object publication.
-        const acceptedWrites = registry.acceptedWrites + 1;
-
         await context.tx
           .update(vaultSchema.keyScopes)
           .set({ acceptedWrites, nonceRotationRequired: acceptedWrites >= this.invocationLimit })
@@ -329,11 +350,11 @@ export class OpaqueSync {
 
         await context.tx
           .update(vaultSchema.keyDevices)
-          .set({ writeGeneration: key.generation, acceptedWrites: writer.accepted + 1 })
+          .set({ writeGeneration: key.generation, acceptedWrites: writer.accepted + members.length })
           .where(keyDevicePredicate(key, writer.id));
 
         if (uploaded) {
-          await this.payloads.clear(context, uploaded.id);
+          await this.payloads.clear(context, uploaded.reservationId);
         }
 
         return { cursor, checkpoint, publishedScope: context.scope.id };
@@ -345,15 +366,22 @@ export class OpaqueSync {
     while (result.staging) {
       const { scopeId, reservation } = result.staging;
 
-      if ('expiredId' in reservation) {
-        await this.payloads.deleteObject(scopeId, reservation.expiredId);
+      if ('expired' in reservation) {
+        await this.payloads.deleteStaged(scopeId, reservation.expired);
 
-        const reserved = await write(undefined, reservation.expiredId);
+        const reserved = await write(undefined, reservation.expired.id);
 
         result = reserved;
       } else {
-        const uploaded = await this.payloads.upload(scopeId, reservation, value.envelope, wire, bytes);
-        const published = await write(uploaded);
+        const references: BackupReference[] = [];
+
+        for (const [index, member] of members.entries()) {
+          const reference = await this.payloads.upload(scopeId, reservation, index, member);
+
+          references.push(reference);
+        }
+
+        const published = await write({ reservationId: reservation.id, references });
 
         result = published;
       }
@@ -365,45 +393,67 @@ export class OpaqueSync {
 
     const receipt = { cursor: result.cursor, checkpoint: result.checkpoint };
 
-    return value.protocols ? { ...receipt, protocol } : receipt;
+    return value.protocols || protocol === 2 ? { ...receipt, protocol } : receipt;
   }
 
-  private async writePosition(context: ScopeAccess, domain: string, value: z.output<typeof syncPushRequestSchema>) {
+  private async writePositions(
+    context: ScopeAccess,
+    domain: string,
+    requested: SyncHead,
+    members: readonly SyncWriteMember[],
+  ) {
     const head = await this.head(context, domain);
 
-    if (
-      head.cursor !== value.head.cursor ||
-      head.checkpoint !== value.head.checkpoint ||
-      value.envelope.context.previousCheckpoint !== head.checkpoint
-    ) {
+    if (head.cursor !== requested.cursor || head.checkpoint !== requested.checkpoint) {
       throw new HttpError(409, 'sync_conflict');
     }
 
-    const [current] = await context.tx
-      .select()
-      .from(units)
-      .where(and(this.predicate(units, context, domain), eq(units.id, value.envelope.context.objectId)));
-
-    if (
-      (current?.revision ?? 0) !== value.expectedRevision ||
-      value.envelope.context.revision !== value.expectedRevision + 1
-    ) {
-      throw new HttpError(409, 'revision_conflict');
-    }
-
-    if (head.cursor >= 2_147_483_647) {
+    if (head.cursor + members.length > 2_147_483_647) {
       throw new HttpError(409, 'cursor_exhausted');
     }
 
-    return { head, current };
+    const current = await context.tx
+      .select({ id: units.id, revision: units.revision, bytes: units.bytes })
+      .from(units)
+      .where(
+        and(
+          this.predicate(units, context, domain),
+          inArray(
+            units.id,
+            members.map(({ envelope }) => envelope.context.objectId),
+          ),
+        ),
+      );
+    const revisions = new Map(current.map(({ id, revision }) => [id, revision]));
+    let { cursor, checkpoint } = head;
+    const positions = members.map(({ envelope, expectedRevision }) => {
+      if (envelope.context.previousCheckpoint !== checkpoint) {
+        throw new HttpError(409, 'sync_conflict');
+      }
+
+      if (
+        (revisions.get(envelope.context.objectId) ?? 0) !== expectedRevision ||
+        envelope.context.revision !== expectedRevision + 1
+      ) {
+        throw new HttpError(409, 'revision_conflict');
+      }
+
+      const previousCheckpoint = checkpoint;
+
+      checkpoint = publicHash(syncCheckpointMessage(++cursor, previousCheckpoint, envelope));
+
+      return { cursor, checkpoint, previousCheckpoint };
+    });
+
+    return { positions, current };
   }
 
   private async requireWriteQuota(
     context: ScopeAccess,
     domain: string,
     policy: DomainPolicy,
-    current: typeof units.$inferSelect | undefined,
-    bytes: number,
+    current: { bytes: number }[],
+    { count, bytes }: { count: number; bytes: number },
   ): Promise<void> {
     const [usage] = await context.tx
       .select({
@@ -418,8 +468,9 @@ export class OpaqueSync {
       .where(this.predicate(events, context, domain));
 
     if (
-      usage.count + (current ? 0 : 1) > policy.quotas.maxUnits ||
-      usage.bytes - (current?.bytes ?? 0) + history.bytes + bytes * 2 > policy.quotas.maxScopeBytes
+      usage.count + count - current.length > policy.quotas.maxUnits ||
+      usage.bytes - current.reduce((total, unit) => total + unit.bytes, 0) + history.bytes + bytes * 2 >
+        policy.quotas.maxScopeBytes
     ) {
       throw new HttpError(413, 'quota_exceeded');
     }

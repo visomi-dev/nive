@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "19a5d1f3-5492-479b-bc64-19275316cec4",
+  "prevIds": ["dd6836d0-6000-418a-863a-3152a00d8fd1"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_backup_staging", "additional_ids"],
+      "writes": [
+        "s|col|public.vault_backup_staging.additional_ids",
+        "n|col|public.vault_backup_staging.additional_ids",
+        "e|col|public.vault_backup_staging.additional_ids"
+      ],
+      "reads": ["n|tbl|public.vault_backup_staging", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_staging",
+        "name": "additional_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -72,19 +72,19 @@ export class PersistenceMaintenance {
 
     invalidate?.(changedScope);
 
-    const { ids, stagedId } = await deleting((context) => this.backups.scopeObjects(context));
+    const { ids, staged } = await deleting((context) => this.backups.scopeObjects(context));
 
     for (const id of ids) {
       await this.backups.deleteObject(changedScope, id);
     }
 
-    if (stagedId) {
-      await this.backups.deleteObject(changedScope, stagedId);
+    if (staged) {
+      await this.backups.deleteStaged(changedScope, staged);
     }
 
     return deleting(async (context) => {
-      if (stagedId) {
-        await this.backups.clear(context, stagedId);
+      if (staged) {
+        await this.backups.clear(context, staged.id);
       }
 
       await context.tx
@@ -147,28 +147,28 @@ export class PersistenceMaintenance {
       }
 
       this.backups.requireObjects();
-      const stagedId = await this.backups.expiredId(context);
-      const remaining = limit - (stagedId ? 1 : 0);
+      const staged = await this.backups.expired(context);
+      const remaining = limit - (staged ? 1 : 0);
       const publishedIds = await (remaining ? this.backups.reclaimable(context, domain, remaining) : []);
 
-      return { counts, cleanup: { scope: context.scope.id, stagedId, publishedIds } };
+      return { counts, cleanup: { scope: context.scope.id, staged, publishedIds } };
     });
 
     if (!result.cleanup) {
       return result.counts;
     }
 
-    const { scope, stagedId, publishedIds } = result.cleanup;
+    const { scope, staged, publishedIds } = result.cleanup;
 
     // The floor and reclamation records are durable before any S3 DELETE. A failed or interrupted batch can repeat.
     await Promise.all([
-      ...(stagedId ? [this.backups.deleteObject(scope, stagedId)] : []),
+      ...(staged ? [this.backups.deleteStaged(scope, staged)] : []),
       ...publishedIds.map((id) => this.backups.deleteObject(scope, id)),
     ]);
 
-    const counts = await (stagedId || publishedIds.length
+    const counts = await (staged || publishedIds.length
       ? owned(async (context) => {
-          const abandonedObjects = await (stagedId ? this.backups.clear(context, stagedId) : 0);
+          const abandonedObjects = await (staged ? this.backups.clear(context, staged.id) : 0);
           const publishedObjects = await (publishedIds.length
             ? this.backups.acknowledge(context, domain, publishedIds)
             : 0);

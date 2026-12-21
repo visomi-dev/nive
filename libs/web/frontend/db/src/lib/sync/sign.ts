@@ -1,5 +1,12 @@
 import {
   createOperationId,
+  maxSyncBatchWrites,
+  syncBatchBody,
+  syncBatchSchema,
+  syncCheckpointMessage,
+  VaultError,
+  type DataContext,
+  type SyncWriteMember,
   syncWriteBody,
   syncWriteSchema,
   type DataEnvelope,
@@ -9,6 +16,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 import { encodeBytes } from '../crypto/cipher';
+import { webCryptoDigest } from '../crypto/digest';
 import type { DeviceCustody } from '../vault/device-custody';
 
 export async function signSyncWrite(
@@ -35,6 +43,89 @@ export async function signSyncWrite(
   );
 
   return syncWriteSchema.parse({ ...body, authorization });
+}
+
+async function signSyncBatch(
+  crypto: Crypto,
+  binding: WrappingContext,
+  custody: DeviceCustody,
+  { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
+  { writes, current }: { writes: SyncWriteMember[]; current: () => void },
+) {
+  const operationId = createOperationId(crypto);
+  const body = { protocol: 2 as const, operationId, head: { cursor, checkpoint }, writes };
+  const authorization = await signSyncRequest(
+    { crypto, binding, custody, target: binding.key.scope },
+    epoch,
+    syncBatchBody(body),
+    current,
+    operationId,
+  );
+
+  return syncBatchSchema.parse({ ...body, authorization });
+}
+
+export type SyncObjectWrite = { objectId: string; text: string; expectedRevision: number };
+
+export async function prepareSyncWrites(
+  {
+    crypto,
+    binding,
+    custody,
+    pin,
+    current,
+  }: {
+    crypto: Crypto;
+    binding: WrappingContext;
+    custody: DeviceCustody;
+    pin: SyncHead & { epoch: number };
+    current: () => void;
+  },
+  objects: readonly SyncObjectWrite[],
+  seal: (context: DataContext, text: string) => Promise<DataEnvelope>,
+) {
+  if (
+    objects.length < 1 ||
+    objects.length > maxSyncBatchWrites ||
+    new Set(objects.map(({ objectId }) => objectId)).size !== objects.length
+  ) {
+    throw new VaultError('corrupt');
+  }
+
+  let { cursor, checkpoint } = pin;
+  const digest = webCryptoDigest(crypto);
+  const writes: SyncWriteMember[] = [];
+
+  for (const { objectId, text, expectedRevision } of objects) {
+    current();
+    const envelope = await seal(
+      {
+        key: binding.key,
+        target: binding.key.scope,
+        objectId,
+        schemaVersion: 1,
+        revision: expectedRevision + 1,
+        kind: 'record',
+        previousCheckpoint: checkpoint,
+      },
+      text,
+    );
+
+    writes.push({ expectedRevision, envelope });
+
+    if (objects.length > 1) {
+      const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
+      const next = await digest(message);
+
+      checkpoint = next;
+    }
+  }
+
+  if (writes.length === 1) {
+    return signSyncWrite(crypto, binding, custody, pin, { envelope: writes[0].envelope, current });
+  }
+
+  return signSyncBatch(crypto, binding, custody, pin, { writes, current });
 }
 
 export async function signSyncRequest(

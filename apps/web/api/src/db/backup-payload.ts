@@ -19,7 +19,8 @@ export const backupReferenceSchema = z.strictObject({
 });
 
 type StoredEnvelope = typeof vaultSchema.opaqueEvents.$inferSelect.envelope;
-type BackupReservation = { id: string; expiresAt: Date };
+type StagedObjects = { id: string; additionalIds: string[] };
+type BackupReservation = StagedObjects & { expiresAt: Date };
 export type BackupReference = z.output<typeof backupReferenceSchema>;
 const { backupStaging, backupReclamation, opaqueEvents, opaqueUnits, opaqueStreams } = vaultSchema;
 
@@ -31,7 +32,8 @@ export class BackupPayloads {
     operationId: string,
     fingerprint: string,
     bytes: number,
-  ): Promise<BackupReservation | { expiredId: string }> {
+    count: number,
+  ): Promise<BackupReservation | { expired: StagedObjects }> {
     this.requireObjects();
     const prior = await this.staged(context);
     const now = Date.now();
@@ -42,20 +44,21 @@ export class BackupPayloads {
         throw new HttpError(503, 'vault_backup_unavailable');
       }
 
-      if (prior.fingerprint !== fingerprint || prior.bytes !== bytes) {
+      if (prior.fingerprint !== fingerprint || prior.bytes !== bytes || prior.additionalIds.length + 1 !== count) {
         throw new HttpError(409, 'idempotency_conflict');
       }
 
       await context.tx.update(backupStaging).set({ expiresAt }).where(eq(backupStaging.scopeId, context.scope.id));
 
-      return { id: prior.id, expiresAt };
+      return { id: prior.id, additionalIds: prior.additionalIds, expiresAt };
     }
 
     if (prior) {
-      return { expiredId: prior.id };
+      return { expired: prior };
     }
 
     const id = randomUUID();
+    const additionalIds = Array.from({ length: count - 1 }, () => randomUUID());
 
     await context.tx.insert(backupStaging).values({
       tenantId: context.scope.tenantId,
@@ -66,15 +69,16 @@ export class BackupPayloads {
       bytes,
       expiresAt,
       id,
+      additionalIds,
     });
 
-    return { id, expiresAt };
+    return { id, additionalIds, expiresAt };
   }
 
-  async expiredId(context: ScopeAccess): Promise<string | undefined> {
+  async expired(context: ScopeAccess): Promise<StagedObjects | undefined> {
     const staged = await this.staged(context);
 
-    return staged && staged.expiresAt.getTime() <= Date.now() ? staged.id : undefined;
+    return staged && staged.expiresAt.getTime() <= Date.now() ? staged : undefined;
   }
 
   async deleteObject(scopeId: string, id: string): Promise<void> {
@@ -85,14 +89,20 @@ export class BackupPayloads {
     }
   }
 
+  async deleteStaged(scopeId: string, { id, additionalIds }: StagedObjects): Promise<void> {
+    for (const objectId of [id, ...additionalIds]) {
+      await this.deleteObject(scopeId, objectId);
+    }
+  }
+
   async upload(
     scopeId: string,
     reservation: BackupReservation,
-    envelope: DataEnvelope,
-    wire: string,
-    bytes: number,
+    index: number,
+    { envelope, wire, bytes }: { envelope: DataEnvelope; wire: string; bytes: number },
   ): Promise<BackupReference> {
-    const { id, expiresAt } = reservation;
+    const { expiresAt } = reservation;
+    const id = index === 0 ? reservation.id : reservation.additionalIds[index - 1];
 
     // Leave more than the signed request lifetime for a PUT before allowing reclamation.
     if (expiresAt.getTime() <= Date.now() + 20_000) {
@@ -265,7 +275,7 @@ export class BackupPayloads {
       ids.add(row.id);
     }
 
-    return { ids, stagedId: staged?.id };
+    return { ids, staged };
   }
 
   requireObjects(): BackupObjects {
