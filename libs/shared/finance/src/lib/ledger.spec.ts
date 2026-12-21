@@ -7,6 +7,7 @@ import {
   editMovement,
   emptyLedger,
   formatMoney,
+  ledgerSchema,
   parseMoney,
   parseLedger,
   postMovement,
@@ -17,6 +18,7 @@ import {
   type AccountProfile,
   type MovementInput,
 } from './ledger';
+import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
 
 const first = '8010c7b7-d62f-4471-8163-c208e75666d1';
 const second = '8010c7b7-d62f-4471-8163-c208e75666d2';
@@ -34,6 +36,33 @@ const movement = {
 } satisfies MovementInput;
 
 describe('personal ledger', () => {
+  it('counts voided records toward the movement limit and still allows edits and retries at capacity', () => {
+    const account = addAccount(emptyLedger(), first, opening);
+    const movements = Array.from({ length: maxLedgerMovements - 1 }, (_, index) => ({
+      id: `8010c7b7-d62f-4471-8163-${String(index).padStart(12, '0')}`,
+      movement,
+      voided: true,
+    }));
+    const almostFull = { ...account, movements };
+
+    expect(remainingLedgerMovements(almostFull)).toBe(1);
+
+    const full = postMovement(almostFull, movementId, movement);
+
+    expect(remainingLedgerMovements(full)).toBe(0);
+    expect(postMovement(full, movementId, movement)).toBe(full);
+    expect(editMovement(full, movementId, { note: 'Synthetic edit' }).movements).toHaveLength(maxLedgerMovements);
+    expect(() => postMovement(full, incomeId, movement)).toThrow(LedgerMovementLimit);
+
+    for (const version of [1, 2]) {
+      expect(ledgerSchema.safeParse({ ...full, version }).success).toBe(true);
+      expect(
+        ledgerSchema.safeParse({ ...full, version, movements: [...full.movements, { id: incomeId, movement }] })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it('upgrades a strict v1 snapshot while preserving its existing records and replay evidence', () => {
     const digest = '1'.repeat(64);
     const finalPlanDigest = '2'.repeat(64);

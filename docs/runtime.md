@@ -70,15 +70,26 @@ requests for browser sessions start on the public auth host.
 
 Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manifest.json` in a
 normal pull request. The build reads the package version, and MCPB packaging checks that the
-manifest matches. After the PR merges to `main`, approve the `npm` deployment to publish
-`@gonive/mcp` to npm and attach the tarball and MCPB bundle to the `mcp-v<version>` GitHub release.
-The release job runs only on `main`, including for manual dispatches. Run **Release runtime**
-from `main` to retry a release.
+manifest matches.
+
+1. Merge the version bump to `main` and approve the workflow's `npm` environment. The workflow
+   stages `@gonive/mcp` with provenance and prints the stage ID.
+2. As the package owner, approve the version with 2FA in **Staged Packages** on
+   [npmjs.com](https://www.npmjs.com/package/@gonive/mcp). From a signed-in terminal with npm
+   11.15.0 or newer, run `npm stage list @gonive/mcp`, then `npm stage approve <stage-id>`.
+   Use `npm stage reject <stage-id>` to discard a staged version.
+3. The next hourly run creates the `mcp-v<version>` tag and GitHub release at the commit
+   recorded in npm provenance. It attaches the published `.tgz` and `nive.mcpb` built
+   from that commit. To run this step immediately after approval, dispatch **Release runtime**
+   from `main`.
+
+A staged version reserves its version number. Approve it to finish the release, or reject it
+before retrying the staging job.
 
 ### One-time setup
 
-1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root.
-   npm requires an existing package to configure a trusted publisher. The `pnpm publish` Git checks
+1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root
+   to make the package available for trusted publisher setup. The `pnpm publish` Git checks
    require a clean working tree on `main`. Replace `<version>` with the version in
    `apps/cli/runtime/package.json`. Add `--otp <code>` if npm prompts for a two-factor code.
 
@@ -91,9 +102,14 @@ from `main` to retry a release.
    pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public
    ```
 
+   If the first version needs a GitHub release, create it manually from the same commit.
+   The automated release requires provenance from `release-runtime.yml`.
+
 2. In the repository's GitHub settings, create the `npm` environment and set a required reviewer.
-3. In the package settings on npmjs.com, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/)
-   for `visomi-dev/nive`, workflow `release-runtime.yml`, and environment `npm`. Enable the `npm publish` action.
+3. In the [trusted publisher settings](https://docs.npmjs.com/trusted-publishers/) on npmjs.com,
+   select **GitHub Actions** and enter owner `visomi-dev`, repository `nive`, workflow
+   `release-runtime.yml`, and environment `npm`. Enable staged publishing and leave
+   **Allow npm publish** unchecked.
 
 ## Windows and Claude Desktop
 

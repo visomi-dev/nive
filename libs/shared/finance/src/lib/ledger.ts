@@ -21,6 +21,7 @@ import { cfdiLedgerFields, ownerRfcWriteReference } from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
+import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
 export {
@@ -176,7 +177,7 @@ export const shoppingList = z.strictObject({
 const ledgerFields = {
   bootstrapDigest: z.hash('sha256').optional(),
   history: z.array(writeReceipt).optional(),
-  movements: z.array(movementRecord).max(1000),
+  movements: z.array(movementRecord).max(maxLedgerMovements),
   budgets: z.array(periodBudget).max(1200).default([]),
   carryovers: z.array(carryoverProposal).optional(),
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
@@ -186,7 +187,7 @@ const legacyLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(1),
   accounts: z.array(legacyAccount).max(100),
-  movements: z.array(legacyMovementRecord).max(1000),
+  movements: z.array(legacyMovementRecord).max(maxLedgerMovements),
   history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
 });
 // Version 3 is reserved for the Personal ledger changes in PR #66.
@@ -303,12 +304,11 @@ function sameMovement(left: MovementInput, right: MovementInput): boolean {
 
 export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
   const record = movementRecord.parse({ id, movement: input, category });
-  const { movement } = record;
   const existing = ledger.movements.find((entry) => entry.id === id);
 
   if (existing) {
     if (
-      !sameMovement(existing.movement, movement) ||
+      !sameMovement(existing.movement, record.movement) ||
       (record.category !== undefined && record.category !== existing.category)
     ) {
       throw new Error('movement_conflict');
@@ -317,7 +317,8 @@ export function postMovement(ledger: Ledger, id: string, input: MovementInput, c
     return ledger;
   }
 
-  validateMovement(ledger, movement);
+  validateMovement(ledger, record.movement);
+  requireLedgerMovementCapacity(ledger);
 
   return ledgerSchema.parse({
     ...ledger,

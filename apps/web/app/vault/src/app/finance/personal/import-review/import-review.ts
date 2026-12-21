@@ -2,6 +2,7 @@ import { Component, computed, input, linkedSignal, output, resource, signal, vie
 import {
   applyImportDecisions,
   classifyImportReconciliation,
+  LedgerMovementLimit,
   validateImportReconciliation,
   type FinalizedImportReconciliationPlan,
   type ImportBatch,
@@ -11,6 +12,7 @@ import {
 import { Button, Heading } from '@nive/web-angular/ui';
 
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
+import { importCapacityMessage } from '../ledger-changes';
 
 export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
 
@@ -33,7 +35,9 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         />
       }
 
-      @if (invalid() === 'payment') {
+      @if (capacityError(); as message) {
+        <p role="alert">{{ message }}</p>
+      } @else if (invalid() === 'payment') {
         <p role="alert" i18n="@@importPaymentSelectionInvalid">
           Select the matching invoices and keep payments within each invoice balance.
         </p>
@@ -75,6 +79,7 @@ export class ImportReview {
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
   protected readonly invalid = signal<false | 'payment' | 'general'>(false);
+  protected readonly capacityError = signal('');
   protected readonly validating = signal(false);
 
   protected readonly classification = resource({
@@ -127,6 +132,7 @@ export class ImportReview {
   protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
     this.invalid.set(false);
+    this.capacityError.set('');
   }
 
   protected reject(event: Event): void {
@@ -143,6 +149,8 @@ export class ImportReview {
     const pending = this.plans();
     const plans = pending.filter((plan) => plan !== null);
 
+    this.invalid.set(false);
+    this.capacityError.set('');
     this.validating.set(true);
 
     try {
@@ -170,9 +178,13 @@ export class ImportReview {
         this.approved.emit({ plan, accountIds });
       }
     } catch (error) {
-      this.invalid.set(
-        error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
-      );
+      if (error instanceof LedgerMovementLimit) {
+        this.capacityError.set(importCapacityMessage(this.before()));
+      } else {
+        this.invalid.set(
+          error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+        );
+      }
     } finally {
       this.validating.set(false);
     }

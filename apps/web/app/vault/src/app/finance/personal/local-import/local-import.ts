@@ -19,6 +19,7 @@ import {
   importDigest,
   importInput,
   importReconciliationPlanDigest,
+  LedgerMovementLimit,
   sha256,
   type ImportBatch,
   type ImportReconciliationRowOptions,
@@ -29,9 +30,11 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
 
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
+import { importCapacityMessage } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
 const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
+const fileImportError = $localize`:@@importLocalError:Check the format and the 50-row limit. Unlock your vault before trying again.`;
 const fileReadErrorCodes = new Set([
   'size_limit',
   'file_format_invalid',
@@ -247,10 +250,8 @@ type Proposal = {
           }
         }
 
-        @if (error()) {
-          <p role="alert" i18n="@@importLocalError">
-            Check the format and the 50-row limit. Unlock your vault before trying again.
-          </p>
+        @if (error(); as message) {
+          <p role="alert">{{ message }}</p>
         }
 
         @if (stale()) {
@@ -285,7 +286,7 @@ export class LocalImport {
   protected readonly skipped = signal(false);
   protected readonly rfcStatus = signal<'saved' | 'invalid' | 'error' | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
-  protected readonly error = signal(false);
+  protected readonly error = signal<string | null>(null);
   protected readonly duplicate = signal(false);
   protected readonly stale = signal(false);
   protected readonly saved = signal(false);
@@ -335,7 +336,7 @@ export class LocalImport {
     try {
       await this.readFile(file);
     } catch (error) {
-      this.error.set(true);
+      this.error.set(fileImportError);
       const code = error instanceof Error && fileReadErrorCodes.has(error.message) ? error.message : 'unexpected';
 
       console.error('app.local_import_failed', code);
@@ -354,7 +355,7 @@ export class LocalImport {
 
     this.tables.set(null);
     this.ambiguousDelimiter.set(false);
-    this.error.set(false);
+    this.error.set(null);
 
     try {
       this.tables.set([readImportCsv(text, csvDelimiter.safeParse(value).data)]);
@@ -362,7 +363,7 @@ export class LocalImport {
       if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
         this.ambiguousDelimiter.set(true);
       } else {
-        this.error.set(true);
+        this.error.set(fileImportError);
       }
     }
   }
@@ -398,7 +399,7 @@ export class LocalImport {
     try {
       await this.prepare(mapImportTable(table, fileColumnMapping.parse(mapping)), digest);
     } catch {
-      this.error.set(true);
+      this.error.set(fileImportError);
     } finally {
       this.busy.set(false);
     }
@@ -412,7 +413,7 @@ export class LocalImport {
     this.skipped.set(false);
     this.tables.set(null);
     this.fileDigest = null;
-    this.error.set(false);
+    this.error.set(null);
     this.saved.set(false);
     this.duplicate.set(false);
     this.stale.set(false);
@@ -460,7 +461,7 @@ export class LocalImport {
 
     this.busy.set(true);
     this.saving.set(true);
-    this.error.set(false);
+    this.error.set(null);
     this.stale.set(false);
 
     try {
@@ -500,7 +501,7 @@ export class LocalImport {
         this.setProposal(refreshed, rowOptions);
         this.stale.set(true);
       } else {
-        this.error.set(true);
+        this.error.set(error instanceof LedgerMovementLimit ? importCapacityMessage(active.before) : fileImportError);
       }
     } finally {
       this.saving.set(false);
@@ -508,7 +509,7 @@ export class LocalImport {
     }
   }
 
-  private async readFile(file: File): Promise<boolean> {
+  private async readFile(file: File): Promise<void> {
     if (file.size > maxImportFileBytes) {
       throw new Error('size_limit');
     }
@@ -517,7 +518,7 @@ export class LocalImport {
     const digest = await sha256(buffer);
 
     if (this.destroyRef.destroyed || !this.store.ready()) {
-      return false;
+      return;
     }
 
     const format = importFileFormat(file.name);
@@ -528,7 +529,7 @@ export class LocalImport {
       this.csvText.set(decode());
       this.readCsv('');
 
-      return this.tables() !== null;
+      return;
     }
 
     if (format === 'xlsx') {
@@ -541,7 +542,7 @@ export class LocalImport {
       this.fileDigest = digest;
       this.tables.set(tables);
 
-      return true;
+      return;
     }
 
     const { rows, skipped } = readImportCfdi(
@@ -555,8 +556,6 @@ export class LocalImport {
     if (rows.length) {
       await this.prepare(rows, digest);
     }
-
-    return this.proposal() !== null || this.duplicate();
   }
 
   private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
