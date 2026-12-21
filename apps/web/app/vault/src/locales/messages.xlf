@@ -734,7 +734,7 @@
         <source>Your recovery key is ready to use.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
-          <context context-type="linenumber">306</context>
+          <context context-type="linenumber">311</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanTitle" datatype="html">
@@ -1494,7 +1494,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">278</context>
+          <context context-type="linenumber">279</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountOpening" datatype="html">
@@ -1527,7 +1527,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">243,246</context>
+          <context context-type="linenumber">244,247</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
@@ -2293,7 +2293,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">273</context>
+          <context context-type="linenumber">274</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2316,7 +2316,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">277</context>
+          <context context-type="linenumber">278</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2335,7 +2335,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">274</context>
+          <context context-type="linenumber">275</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2389,7 +2389,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">279</context>
+          <context context-type="linenumber">280</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2719,32 +2719,46 @@
           <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalLedgerStorageLimit" datatype="html">
+        <source>Your accounts and saved plans are out of space. Review your saved data and try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">80</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalLedgerBlockLimit" datatype="html">
+        <source>This transaction and its saved history are out of space.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">84</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="personalActionInvalid" datatype="html">
         <source>Check the details you entered and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">80</context>
+          <context context-type="linenumber">88</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionError" datatype="html">
         <source>We couldn&apos;t save this. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">83</context>
+          <context context-type="linenumber">91</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
-        <source>Update Nive on the web and on your device to open your accounts.</source>
+        <source>Reload Nive to open your accounts.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">87</context>
+          <context context-type="linenumber">95</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importMovementLimit" datatype="html">
         <source>You can add at most <x id="remaining" equiv-text="remainingLedgerMovements(ledger)"/> of these rows. Choose Skip row for the extras, then review again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">91</context>
+          <context context-type="linenumber">99</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalKindIncome" datatype="html">
@@ -2772,196 +2786,196 @@
         <source>Import a file on this device</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">53,55</context>
+          <context context-type="linenumber">54,56</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalHelp" datatype="html">
-        <source> Review up to 50 rows before saving. The file is processed on this device. </source>
+        <source> Review up to 2,000 rows before saving. The file is processed on this device. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">62,65</context>
+          <context context-type="linenumber">63,66</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importOwnerRfc" datatype="html">
         <source>Your RFC</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">69,70</context>
+          <context context-type="linenumber">70,71</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importOwnerRfcHelp" datatype="html">
         <source>Save your RFC to identify invoices you issued or received.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">71,72</context>
+          <context context-type="linenumber">72,73</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSaveRfc" datatype="html">
         <source>Save RFC</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">88,90</context>
+          <context context-type="linenumber">89,91</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRfcSaved" datatype="html">
         <source>Your RFC setting was saved.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">91,92</context>
+          <context context-type="linenumber">92,93</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRfcInvalid" datatype="html">
         <source>Check that your RFC has 12 or 13 characters.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">93,94</context>
+          <context context-type="linenumber">94,95</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRfcError" datatype="html">
         <source>We couldn’t save your RFC. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">95,97</context>
+          <context context-type="linenumber">96,98</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportFileLabel" datatype="html">
         <source>Local file</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">112,113</context>
+          <context context-type="linenumber">113,114</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportFileHelp" datatype="html">
         <source>Bank statement (CSV or XLSX) or invoice (XML)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">114,115</context>
+          <context context-type="linenumber">115,116</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReadingFile" datatype="html">
         <source>Reading your file…</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">133,135</context>
+          <context context-type="linenumber">134,136</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSheet" datatype="html">
         <source>Worksheet</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">140,142</context>
+          <context context-type="linenumber">141,143</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importUnmapped" datatype="html">
         <source>Unmapped</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">157,159</context>
+          <context context-type="linenumber">158,160</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importDateFormat" datatype="html">
         <source>Date format</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">169,171</context>
+          <context context-type="linenumber">170,172</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importFixedCurrency" datatype="html">
         <source>Currency for all rows</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">179,181</context>
+          <context context-type="linenumber">180,182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importCurrencyColumn" datatype="html">
         <source>Use mapped column</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">182,184</context>
+          <context context-type="linenumber">183,185</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importDecimal" datatype="html">
         <source>Decimal separator</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">191,193</context>
+          <context context-type="linenumber">192,194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importThousands" datatype="html">
         <source>Thousands separator</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">201,203</context>
+          <context context-type="linenumber">202,204</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importNoThousands" datatype="html">
         <source>None</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">204,206</context>
+          <context context-type="linenumber">205,207</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSpaceThousands" datatype="html">
         <source>Space</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">210,211</context>
+          <context context-type="linenumber">211,212</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importMap" datatype="html">
         <source> Review assigned rows </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">215,216</context>
+          <context context-type="linenumber">216,217</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalError" datatype="html">
-        <source> Check the format and the 50-row limit. Unlock your vault before trying again. </source>
+        <source> Check the format and the 2,000-row limit. Unlock your vault before trying again. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">226,228</context>
+          <context context-type="linenumber">227,229</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReviewChanged" datatype="html">
         <source>Your data changed. Review the rows again before saving.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">231,234</context>
+          <context context-type="linenumber">232,235</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSkippedTransferInvoice" datatype="html">
         <source>This transfer invoice has no movement to add.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">235,238</context>
+          <context context-type="linenumber">236,239</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importAlreadyApplied" datatype="html">
         <source>These transactions are already in your data.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">239,242</context>
+          <context context-type="linenumber">240,243</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importDebitColumn" datatype="html">
         <source>Debit column</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">275</context>
+          <context context-type="linenumber">276</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importCreditColumn" datatype="html">
         <source>Credit column</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">276</context>
+          <context context-type="linenumber">277</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingReference" datatype="html">
         <source>Reference</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">280</context>
+          <context context-type="linenumber">281</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalCurrentRevision" datatype="html">

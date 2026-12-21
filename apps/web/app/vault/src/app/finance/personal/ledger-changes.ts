@@ -76,6 +76,14 @@ export function ledgerChangeError(error: unknown): string {
 }
 
 function personalSaveFailure(error: unknown): string {
+  if (error instanceof Error && error.message === 'ledger_quota_exceeded') {
+    return $localize`:@@personalLedgerStorageLimit:Your accounts and saved plans are out of space. Review your saved data and try again.`;
+  }
+
+  if (error instanceof Error && error.message === 'ledger_block_limit') {
+    return $localize`:@@personalLedgerBlockLimit:This transaction and its saved history are out of space.`;
+  }
+
   if (error instanceof ZodError) {
     return $localize`:@@personalActionInvalid:Check the details you entered and try again.`;
   }
@@ -84,7 +92,7 @@ function personalSaveFailure(error: unknown): string {
 }
 
 export function ledgerUpgradeMessage(): string {
-  return $localize`:@@personalLedgerUpgradeRequired:Update Nive on the web and on your device to open your accounts.`;
+  return $localize`:@@personalLedgerUpgradeRequired:Reload Nive to open your accounts.`;
 }
 
 export function importCapacityMessage(ledger: Ledger): string {

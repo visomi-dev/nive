@@ -13,7 +13,10 @@ const draftSchema = z.strictObject({
   text: z.string(),
 });
 
-type Draft = Omit<z.infer<typeof draftSchema>, 'scope'> & { envelope: DataEnvelope };
+const partSchema = draftSchema.extend({ position: z.number().int().nonnegative(), count: z.number().int().positive() });
+const maxPartCharacters = 128 * 1024;
+
+type Draft = Omit<z.infer<typeof draftSchema>, 'scope'> & { envelope: DataEnvelope | DataEnvelope[] };
 
 export class PersonalVaultDraft {
   readonly key: string;
@@ -37,20 +40,99 @@ export class PersonalVaultDraft {
       return;
     }
 
+    if (!Array.isArray(envelope)) {
+      const { scope: _scope, ...draft } = await this.openPart(envelope, draftSchema);
+
+      return { ...draft, envelope };
+    }
+
+    const parts = [];
+
+    for (const [position, part] of envelope.entries()) {
+      const decoded = await this.openPart(part, partSchema);
+      const first = parts[0];
+
+      const mismatched = first && (first.id !== decoded.id || first.baseRevision !== decoded.baseRevision);
+
+      if (decoded.position !== position || decoded.count !== envelope.length || mismatched) {
+        throw new VaultError('corrupt');
+      }
+
+      parts.push(decoded);
+    }
+
+    const { id, baseRevision } = parts[0];
+
+    return { id, baseRevision, text: parts.map(({ text }) => text).join(''), envelope };
+  }
+
+  async save(text: string, revision: number, previous?: Draft, authorize = this.lifetime.current): Promise<Draft> {
+    const draft = { id: this.lifetime.crypto.randomUUID(), baseRevision: previous?.baseRevision ?? revision, text };
+    const count = Math.ceil(text.length / maxPartCharacters);
+    let envelope: Draft['envelope'];
+
+    if (count <= 1) {
+      const part = await this.sealPart({ ...draft, scope: this.key });
+
+      envelope = part;
+    } else {
+      const parts = [];
+
+      for (let position = 0; position < count; position++) {
+        authorize();
+        const start = position * maxPartCharacters;
+        const part = await this.sealPart({
+          ...draft,
+          scope: this.key,
+          position,
+          count,
+          text: text.slice(start, start + maxPartCharacters),
+        });
+
+        parts.push(part);
+      }
+
+      envelope = parts;
+    }
+
+    await this.storage.saveLocalDraft(this.key, previous?.envelope, envelope, authorize, this.replicaId);
+
+    return { ...draft, envelope };
+  }
+
+  async promote(
+    draft: Draft,
+    replica: Pick<SyncReplica, 'requireWriter'>,
+    prepare: (draft: Draft) => Promise<PendingWrite>,
+  ): Promise<void> {
+    await replica.requireWriter();
+
+    const text = JSON.stringify(parseLedger(JSON.parse(draft.text)));
+    const write = await prepare({ ...draft, text });
+    const pin = await replica.requireWriter();
+
+    await this.storage.enqueue(this.replicaId, write, pin, {
+      current: this.lifetime.current,
+      localDraft: { key: this.key, envelope: draft.envelope },
+    });
+  }
+
+  async discard(draft: Draft): Promise<void> {
+    await this.storage.saveLocalDraft(this.key, draft.envelope, undefined, this.lifetime.current, this.replicaId);
+  }
+
+  private async openPart<T>(envelope: DataEnvelope, schema: z.ZodType<T & { scope: string }>) {
     const bytes = await this.device.decryptLocalDraft(personalLedgerObjectId, envelope);
 
     try {
       this.lifetime.current();
+      const draft = schema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
 
-      const { scope, ...draft } = draftSchema.parse(
-        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
-      );
-
-      if (scope !== this.key) {
+      if (draft.scope !== this.key) {
         throw new VaultError('corrupt');
       }
 
-      return { ...draft, envelope };
+      return draft;
     } catch (error) {
       if (error instanceof VaultError) {
         throw error;
@@ -62,37 +144,15 @@ export class PersonalVaultDraft {
     }
   }
 
-  async save(text: string, revision: number, previous?: Draft, authorize = this.lifetime.current): Promise<Draft> {
-    const draft = { text, id: this.lifetime.crypto.randomUUID(), baseRevision: previous?.baseRevision ?? revision };
-    const bytes = new TextEncoder().encode(JSON.stringify({ ...draft, scope: this.key }));
+  private async sealPart(part: z.infer<typeof draftSchema> | z.infer<typeof partSchema>) {
+    const bytes = new TextEncoder().encode(JSON.stringify(part));
 
     try {
       const envelope = await this.device.encryptLocalDraft(personalLedgerObjectId, bytes);
 
-      await this.storage.saveLocalDraft(this.key, previous?.envelope, envelope, authorize, this.replicaId);
-
-      return { ...draft, envelope };
+      return envelope;
     } finally {
       bytes.fill(0);
     }
-  }
-
-  async promote(
-    draft: Draft,
-    replica: Pick<SyncReplica, 'requireWriter'>,
-    prepare: (draft: Draft) => Promise<PendingWrite>,
-  ): Promise<void> {
-    const pin = await replica.requireWriter();
-    const text = JSON.stringify(parseLedger(JSON.parse(draft.text)));
-    const write = await prepare({ ...draft, text });
-
-    await this.storage.enqueue(this.replicaId, write, pin, {
-      current: this.lifetime.current,
-      localDraft: { key: this.key, envelope: draft.envelope },
-    });
-  }
-
-  async discard(draft: Draft): Promise<void> {
-    await this.storage.saveLocalDraft(this.key, draft.envelope, undefined, this.lifetime.current, this.replicaId);
   }
 }

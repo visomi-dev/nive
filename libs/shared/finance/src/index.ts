@@ -25,3 +25,6 @@ export { movementKind, type HouseholdCopy } from './lib/household-movements';
 export * from './lib/import-file-table';
 export * from './lib/import-file-cfdi';
 export { ownerRfc } from './lib/cfdi-evidence';
+export * from './lib/personal-ledger-codec';
+export * from './lib/personal-ledger-writes';
+export * from './lib/import-limits';

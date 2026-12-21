@@ -1,3 +1,4 @@
+import type { PersonalLedgerLayout } from '@nive/finance';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
@@ -319,7 +320,7 @@ function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendin
   return entry?.draft && entry.value.protocol === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
-export type VaultObject = { text: string | null; revision: number; draft?: string };
+export type VaultObject = { text: string | null; revision: number; draft?: string; layout?: PersonalLedgerLayout };
 
 export async function openReplicaObject(
   binding: WrappingContext,
@@ -341,7 +342,12 @@ export async function openReplicaObject(
 }
 
 export function sameReplicaObject(previous: VaultObject | null, next: VaultObject): boolean {
-  return previous?.text === next.text && previous.revision === next.revision && previous.draft === next.draft;
+  return (
+    previous?.text === next.text &&
+    previous.revision === next.revision &&
+    previous.draft === next.draft &&
+    JSON.stringify(previous.layout?.index.blocks) === JSON.stringify(next.layout?.index.blocks)
+  );
 }
 
 export async function synchronizeVaultReplica({
@@ -446,17 +452,19 @@ export async function acceptSynchronizedReplica(
     current,
     open,
     operationId,
+    allowRelatedWrite = false,
   }: {
     current: () => void;
     open: (envelope?: DataEnvelope) => Promise<VaultObject>;
     operationId: string | null;
+    allowRelatedWrite?: boolean;
   },
 ): Promise<VaultObject> {
   const pending = await storage.pending(id);
 
   current();
 
-  if (!pending || !pendingObject(pending, objectId) || pending.operationId !== operationId) {
+  if (!pending || (!allowRelatedWrite && !pendingObject(pending, objectId)) || pending.operationId !== operationId) {
     throw new VaultError('revision-conflict');
   }
 

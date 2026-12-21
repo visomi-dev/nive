@@ -3051,12 +3051,28 @@
           <context context-type="linenumber">77</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
-        <source>Update Nive on the web and on your device to open your accounts.</source>
-        <target>Actualiza Nive en la web y en tu equipo para abrir tus cuentas.</target>
+      <trans-unit id="personalLedgerStorageLimit" datatype="html">
+        <source>Your accounts and saved plans are out of space. Review your saved data and try again.</source>
+        <target>Ya no hay espacio para tus cuentas y planes guardados. Revisa tus datos e inténtalo de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">81</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalLedgerBlockLimit" datatype="html">
+        <source>This transaction and its saved history are out of space.</source>
+        <target>Este movimiento y su historial superan el espacio disponible.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
+        <source>Reload Nive to open your accounts.</source>
+        <target>Vuelve a cargar Nive para abrir tus cuentas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">91</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalKindIncome" datatype="html">
@@ -3092,11 +3108,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalHelp" datatype="html">
-        <source> Review up to 50 rows before saving. The file is processed on this device. </source>
-        <target>Revisa hasta 50 filas antes de guardar. El archivo se procesa en este dispositivo.</target>
+        <source> Review up to 2,000 rows before saving. The file is processed on this device. </source>
+        <target>Revisa hasta 2,000 filas antes de guardar. El archivo se procesa en este dispositivo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">48,51</context>
+          <context context-type="linenumber">62,65</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportFileLabel" datatype="html">
@@ -3140,11 +3156,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalError" datatype="html">
-        <source> Check the format and the 50-row limit. Unlock your vault before trying again. </source>
-        <target>Revisa el formato y el límite de 50 filas. Desbloquea tu bóveda antes de intentarlo de nuevo.</target>
+        <source> Check the format and the 2,000-row limit. Unlock your vault before trying again. </source>
+        <target>Revisa el formato y el límite de 2,000 filas. Desbloquea tu bóveda antes de intentarlo de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">113,116</context>
+          <context context-type="linenumber">226,228</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReviewChanged" datatype="html">
@@ -8773,6 +8789,7 @@
       <trans-unit id="importApplyInvoicePayment" datatype="html">
         <source>Apply invoice payment</source>
         <target>Aplicar pago a la factura</target>
+      </trans-unit>
       <trans-unit id="personalMovementLimitSave" datatype="html">
         <source>We couldn’t add the transaction because you’ve reached your limit. You can still edit existing transactions.</source>
         <target>No pudimos agregar el movimiento porque llegaste al límite. Puedes seguir editando los que ya tienes.</target>

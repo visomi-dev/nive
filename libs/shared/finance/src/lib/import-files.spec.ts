@@ -197,7 +197,7 @@ it('maps BOM, semicolon, date formats, debit and credit columns and exact decima
     amountMinor: '9',
     kind: 'expense',
   });
-  expect(() => mapImportTable(readImportCsv(`date,amount\n${'5/2/26,-0.09\n'.repeat(51)}`), mapping)).toThrow(
+  expect(() => mapImportTable(readImportCsv(`date,amount\n${'5/2/26,-0.09\n'.repeat(2001)}`), mapping)).toThrow(
     'file_rows_limit',
   );
 });

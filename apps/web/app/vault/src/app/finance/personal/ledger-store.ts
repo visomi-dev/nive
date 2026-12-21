@@ -113,7 +113,7 @@ export class LedgerStore {
     }
 
     try {
-      await this.workspace.saveObject(JSON.stringify(parseLedger(updated)), revision, () => {
+      await this.workspace.savePersonalLedger(updated, revision, () => {
         allowed();
 
         if (this.resource.object() !== object) {

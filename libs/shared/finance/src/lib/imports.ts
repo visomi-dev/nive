@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { maxPersonalImportRows } from './import-limits';
 import { budgetLinePeriod } from './budget-period';
 import { cfdiEvidence } from './cfdi-evidence';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
@@ -57,7 +58,7 @@ export const importGroup = z.strictObject({
       }),
     ])
     .nullable(),
-  rows: z.array(importRow).min(1).max(50),
+  rows: z.array(importRow).min(1).max(maxPersonalImportRows),
   budgets: z.array(budgetLine).max(36),
 });
 export type ImportGroup = z.infer<typeof importGroup>;
@@ -66,13 +67,13 @@ export const importInput = z
     requestId: z.uuid(),
     groups: z.array(importGroup).min(1).max(8),
   })
-  .refine((batch) => batch.groups.reduce((sum, group) => sum + group.rows.length, 0) <= 50);
+  .refine((batch) => batch.groups.reduce((sum, group) => sum + group.rows.length, 0) <= maxPersonalImportRows);
 export type ImportBatch = z.infer<typeof importInput>;
 
 export const importPlanSchema = z.strictObject({
   batch: importInput,
   baseDigest: z.hash('sha256'),
-  skipped: z.array(z.array(z.number().int().min(1).max(50)).max(50)).max(8),
+  skipped: z.array(z.array(z.number().int().min(1).max(maxPersonalImportRows)).max(maxPersonalImportRows)).max(8),
   receiptOnly: z.boolean(),
 });
 export type ImportPlan = z.infer<typeof importPlanSchema>;

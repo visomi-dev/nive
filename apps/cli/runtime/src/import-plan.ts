@@ -10,6 +10,8 @@ import {
   importReconciliationPlanSchema,
   importReconciliationTarget,
   importRow,
+  maxPersonalImportRows,
+  maxPersonalImportTargets,
   safeTerminalText,
   sha256,
   type FinalizedImportReconciliationPlan,
@@ -25,7 +27,7 @@ export const importBatchInput = importInput.safeExtend({
         rows: z
           .array(importRow.extend({ file: fileImportIdentity.omit({ kind: true }).optional() }))
           .min(1)
-          .max(50),
+          .max(maxPersonalImportRows),
       }),
     )
     .min(1)
@@ -39,12 +41,16 @@ export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
     .array(z.strictObject({ id: z.uuid(), name: importAccountReviewLabel }).nullable())
     .min(1)
     .max(8),
-  targets: z.array(importReconciliationTarget).max(1050),
+  targets: z.array(importReconciliationTarget).max(maxPersonalImportTargets),
 });
 export type RuntimeImportPlan = z.infer<typeof runtimeImportPlanSchema>;
 
 export const importSelectionsSchema = z.record(
-  z.string().regex(/^group_[1-8]_row_(?:[1-9]|[1-4][0-9]|50)$/),
+  z.string().refine((value) => {
+    const row = /^group_[1-8]_row_([1-9][0-9]{0,3})$/.exec(value);
+
+    return Boolean(row && Number(row[1]) <= maxPersonalImportRows);
+  }),
   z.string().max(9),
 );
 export type ImportSelections = z.infer<typeof importSelectionsSchema>;

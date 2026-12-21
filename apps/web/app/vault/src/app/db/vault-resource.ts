@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- The resource owns vault opening, replica synchronization, and cleanup. */
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
+import { diffPersonalLedger, parseLedger, splitPersonalLedger, type Ledger } from '@nive/finance';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
@@ -38,6 +39,12 @@ import {
   type OpenMode,
   type VaultObject,
 } from './vault-transport';
+import {
+  openPersonalLedgerBlocks,
+  preparePersonalBatch,
+  preparePersonalLedgerBatches,
+} from './personal-ledger-replica';
+import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { ExampleRecoverySetup } from './example-recovery-setup';
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
@@ -313,6 +320,70 @@ export class VaultResource {
     this.synchronizedState.set(false);
   }
 
+  async savePersonalLedger(
+    target: VaultTarget,
+    after: Ledger,
+    revision: number,
+    authorize: () => void,
+    online: boolean,
+  ) {
+    const access = this.active(target);
+    const { storage, id, view, signal: abortSignal } = access;
+
+    if (!online) {
+      const local = this.personalDraft(target, access);
+
+      if (!local) {
+        throw new VaultError('unavailable');
+      }
+
+      const previous = await local.read();
+      const base = await (previous ? previous.baseRevision + 1 : storage.revision(id, target.objectId));
+
+      if (base !== revision || previous?.id !== this.localDraftId) {
+        throw new VaultError('revision-conflict');
+      }
+
+      const envelope = await storage.unit(id, target.objectId);
+      const original = await this.show(envelope, target, () => false);
+
+      if (original.revision !== (previous?.baseRevision ?? revision)) {
+        throw new VaultError('revision-conflict');
+      }
+
+      splitPersonalLedger(after, () => view.crypto.randomUUID(), original.layout);
+
+      const draft = await local.save(JSON.stringify(after), revision, previous, authorize);
+
+      this.current(abortSignal);
+      this.showDraft(draft);
+
+      return;
+    }
+
+    const plan = diffPersonalLedger(this.objectState()?.layout, after, revision, () => view.crypto.randomUUID());
+
+    for (const writes of plan.stage) {
+      const latestRevision = await storage.revision(id, target.objectId);
+
+      if (latestRevision !== revision) {
+        throw new VaultError('revision-conflict');
+      }
+
+      await this.saveObjects(target, writes, authorize);
+
+      await access.replica.flush(true);
+
+      this.pendingState.set(false);
+    }
+
+    await this.saveObjects(target, plan.publish, authorize);
+
+    await this.readObject(target);
+
+    await this.retirePersonalBlocks(target, plan.retire);
+  }
+
   async useSynchronized(target: VaultTarget): Promise<void> {
     await this.refreshMembership(target);
 
@@ -324,10 +395,16 @@ export class VaultResource {
     if (draft?.id === this.conflictState()) {
       const current = () => this.current(access.signal);
 
-      await pullVaultPages(access.replica, this.backupPage, current);
+      await pullVaultPages(access.replica, this.completePull(target), current);
 
       const envelope = await access.storage.unit(access.id, target.objectId);
       const object = await this.show(envelope, target, () => false);
+
+      const pending = await access.storage.pending(access.id);
+
+      if (pending) {
+        await access.replica.resolve(pending.operationId, null);
+      }
 
       await local?.discard(draft);
 
@@ -341,7 +418,8 @@ export class VaultResource {
       return;
     }
 
-    const object = await acceptSynchronizedReplica(access, target.objectId, this.backupPage, {
+    const object = await acceptSynchronizedReplica(access, target.objectId, this.completePull(target), {
+      allowRelatedWrite: target.objectId === personalLedgerObjectId,
       current: () => this.current(access.signal),
       open: (value) => this.show(value, target, () => false),
       operationId: this.conflictState(),
@@ -469,6 +547,36 @@ export class VaultResource {
     this.openingRegistry = this.ready() ? registry : undefined;
   }
 
+  private async flushPersonalBatch(target: VaultTarget, access: ReturnType<VaultResource['active']>) {
+    await synchronizeVaultReplica({
+      access,
+      objectId: target.objectId,
+      flush: true,
+      backed: true,
+      current: () => this.current(access.signal),
+      onPending: () => undefined,
+      onConflict: (operationId) => this.conflictState.set(operationId),
+    });
+
+    this.pendingState.set(false);
+  }
+
+  private async retirePersonalBlocks(target: VaultTarget, batches: ReturnType<typeof diffPersonalLedger>['retire']) {
+    if (!batches.length) {
+      return;
+    }
+
+    const access = this.active(target);
+
+    await this.flushPersonalBatch(target, access);
+
+    for (const writes of batches) {
+      await this.saveObjects(target, writes, () => this.current(access.signal));
+
+      await this.flushPersonalBatch(target, access);
+    }
+  }
+
   private async syncReplica(target: VaultTarget, flush: boolean): Promise<void> {
     const access = this.active(target);
     const local = this.personalDraft(target, access);
@@ -481,22 +589,54 @@ export class VaultResource {
 
       const current = () => this.current(access.signal);
 
-      await pullVaultPages(access.replica, this.backupPage, current);
-
       try {
-        await local.promote(draft, access.replica, ({ text, baseRevision }) =>
-          prepareSyncWrite(
+        await synchronizeVaultReplica({
+          access,
+          objectId: target.objectId,
+          flush: true,
+          backed: true,
+          current,
+          onPending: () => undefined,
+          onConflict: () => this.conflictState.set(draft.id),
+        });
+
+        const envelope = await access.storage.unit(access.id, target.objectId);
+        const base = await this.show(envelope, target, () => false);
+
+        if (base.revision !== draft.baseRevision) {
+          throw new VaultError('revision-conflict');
+        }
+
+        let retire: ReturnType<typeof diffPersonalLedger>['retire'] = [];
+
+        await local.promote(draft, access.replica, async ({ text, baseRevision }) => {
+          const plan = await preparePersonalLedgerBatches({
             access,
-            this.vault,
-            { objectId: target.objectId, value: text, expectedRevision: baseRevision },
+            vault: this.vault,
             current,
-          ),
-        );
+            revision: baseRevision,
+            after: parseLedger(JSON.parse(text)),
+            previous: base.layout,
+            stage: async (writes) => {
+              const { value } = await preparePersonalBatch(access, this.vault, writes, current);
+
+              await access.replica.enqueue(value, current);
+
+              await access.replica.flush(true);
+            },
+          });
+
+          retire = plan.retire;
+
+          return plan.value;
+        });
 
         current();
         this.localDraftId = undefined;
+
+        await this.retirePersonalBlocks(target, retire);
       } catch (error) {
-        if (error instanceof VaultError && error.code === 'revision-conflict') {
+        if (isSyncConflict(error) && this.localDraftId === draft.id) {
           this.conflictState.set(draft.id);
         }
 
@@ -510,7 +650,7 @@ export class VaultResource {
       access,
       objectId: target.objectId,
       flush,
-      backed: this.backupPage,
+      backed: this.completePull(target),
       current: () => this.current(access.signal),
       onPending: (envelope) => this.observePending(access.binding, flush, envelope),
       onConflict: (operationId) => this.conflictState.set(operationId),
@@ -524,7 +664,7 @@ export class VaultResource {
       return;
     }
 
-    this.verifiedCursorState.set(result.cursor);
+    this.verifiedCursorState.set(this.backupPage ? result.cursor : null);
 
     await this.show(result.envelope, target);
 
@@ -629,7 +769,7 @@ export class VaultResource {
 
     const current = () => this.current(abortSignal);
 
-    await pullVaultPages(replica, this.backupPage, current);
+    await pullVaultPages(replica, this.completePull(target), current);
 
     const alreadyPublished = await storage.pendingSeen(id, pending.operationId);
 
@@ -787,7 +927,7 @@ export class VaultResource {
     const object = this.objectState();
 
     if (flush && envelope && object?.draft) {
-      this.objectState.set({ text: object.text, revision: object.revision });
+      this.objectState.set({ ...object, draft: undefined });
     }
 
     if (envelope && envelope.context.key.generation < binding.key.generation) {
@@ -1026,16 +1166,24 @@ export class VaultResource {
     });
   }
 
+  private completePull(target: VaultTarget): boolean {
+    return this.backupPage || target.objectId === personalLedgerObjectId;
+  }
+
   private async show(
     envelope: DataEnvelope | undefined,
     target: VaultTarget,
     publish = () => true,
     draft?: string,
   ): Promise<VaultObject> {
-    const { binding, signal: abortSignal } = this.active(target);
+    const access = this.active(target);
+    const { binding, signal: abortSignal } = access;
 
     try {
-      const next = await openReplicaObject(binding, this.vault, target.objectId, envelope, draft);
+      const object = await openReplicaObject(binding, this.vault, target.objectId, envelope, draft);
+      const next = await (target.objectId === personalLedgerObjectId
+        ? openPersonalLedgerBlocks(object, access, this.vault, envelope)
+        : object);
 
       this.current(abortSignal);
 

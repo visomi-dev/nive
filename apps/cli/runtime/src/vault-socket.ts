@@ -33,7 +33,7 @@ type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rot
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
 
-// A 50-row import may list the same 1,000 eligible movement IDs for every row.
+// Bound the size of local requests and replies, including import plans with match candidates.
 const maxLine = 4_000_000;
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),

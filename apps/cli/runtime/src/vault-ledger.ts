@@ -1,32 +1,19 @@
 import {
-  accountBalances,
-  accountSavings,
   applyBootstrap,
   applyChangePlan,
-  budgetPeriodContaining,
-  budgetViewForPeriod,
-  carryoverExplanation,
   changePlanDigest,
   changePlanSummary,
   classifyFinanceChange,
-  dailySummary,
   hasImportEffects,
   importDigest,
   importReplayDigest,
-  isSavingsDestination,
-  listGoals,
-  listMovements,
   localCalendarDate,
   previousFinanceWrite,
   previousValuationMinor,
-  proposeCarryovers,
-  proposeGoalContributions,
   recordImportReplay,
-  shoppingListsView,
-  shoppingSuggestions,
-  summarize,
   emptyLedger,
   ledgerSchema,
+  diffPersonalLedger,
   parseLedger,
   personalLedgerObjectId,
   type BootstrapPlan,
@@ -66,7 +53,9 @@ import {
   type RuntimeImportPlan,
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
-import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
+import { previewDebtPlan, requireDebtPlanCapacity } from './vault-debt-plan';
+import { readLedgerUnit, readPersonalLedgerLayout } from './vault-ledger-objects';
+import { queryPersonal } from './vault-ledger-queries';
 import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import type { FileVaultStorage } from './vault-storage';
@@ -204,24 +193,19 @@ export class VaultLedger {
   async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
     await this.sync();
 
-    const envelope = await this.storage.unit(this.id, this.objectId);
+    const saved = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
 
-    if (!envelope || envelope.context.kind === 'tombstone') {
+    if (!saved) {
       return undefined;
     }
 
-    const bytes = await this.custody.vault.decrypt(envelope.context, envelope);
-
-    try {
-      this.signal.throwIfAborted();
-
-      return {
-        revision: envelope.context.revision,
-        value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
-      };
-    } finally {
-      bytes.fill(0);
+    if (this.storage.household) {
+      return { revision: saved.revision, value: JSON.parse(saved.text) as unknown };
     }
+
+    const { ledger } = await readPersonalLedgerLayout(saved.text, this.storage, this.custody, this.signal, this.id);
+
+    return { revision: saved.revision, value: ledger };
   }
 
   async initialize(head: MembershipHead): Promise<void> {
@@ -252,7 +236,7 @@ export class VaultLedger {
 
     return query.query === 'import-profile'
       ? financeReply.parse({ status: 'import_profile', ownerRfc: ledger.ownerRfc ?? null })
-      : this.queryPersonal(ledger, query);
+      : queryPersonal(ledger, query);
   }
 
   async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string, requireApproval = false) {
@@ -397,9 +381,32 @@ export class VaultLedger {
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number): Promise<void> {
-    const value = this.objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
+    if (this.storage.household) {
+      return this.writeObjects(head, [{ objectId: this.objectId, text: JSON.stringify(ledger), expectedRevision }]);
+    }
 
-    return this.writeObjects(head, [{ objectId: this.objectId, text: JSON.stringify(value), expectedRevision }]);
+    const before = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
+    const revision = await this.storage.revision(this.id, this.objectId);
+
+    if (expectedRevision !== undefined && revision !== expectedRevision) {
+      throw new Error('sync_conflict');
+    }
+
+    const previous = await (before &&
+      readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
+    const { stage, publish, retire } = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () =>
+      crypto.randomUUID(),
+    );
+
+    for (const batch of stage) {
+      await this.writeObjects(head, batch);
+    }
+
+    await this.writeObjects(head, publish);
+
+    for (const batch of retire) {
+      await this.writeObjects(head, batch);
+    }
   }
 
   async writeObjects(
@@ -459,102 +466,6 @@ export class VaultLedger {
     }
   }
 
-  private async queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' }>) {
-    switch (query.query) {
-      case 'accounts': {
-        const balances = accountBalances(ledger, query.asOf);
-
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            accounts: ledger.accounts.map((account, index) => ({
-              ...account,
-              balanceMinor: balances[index].balanceMinor,
-              ...(isSavingsDestination(account.profile) && { savings: accountSavings(ledger, account.id, query.asOf) }),
-            })),
-          },
-        });
-      }
-      case 'debts':
-      case 'debt-plan':
-      case 'debt-plan-cancellation':
-        return queryDebt(ledger, query);
-      case 'goals':
-      case 'goal-contributions':
-        return this.queryGoals(ledger, query);
-      case 'transactions':
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
-          },
-        });
-      case 'budgets':
-        return this.queryBudgets(ledger, query);
-      case 'carryovers': {
-        const proposals = await proposeCarryovers(ledger, localCalendarDate(new Date()));
-        const plan = proposals.length
-          ? {
-              requestId: crypto.randomUUID(),
-              operations: proposals.map((proposal) => ({ kind: 'apply_carryover', proposal })),
-            }
-          : null;
-
-        return financeReply.parse({
-          status: 'ok',
-          data: { proposals: proposals.map((line) => ({ ...line, explanation: carryoverExplanation(line) })), plan },
-        });
-      }
-      case 'summary':
-        return financeReply.parse({
-          status: 'ok',
-          data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
-        });
-      case 'daily-summary': {
-        const summary = await dailySummary(ledger, localCalendarDate(new Date()));
-
-        return financeReply.parse({
-          status: 'ok',
-          data: { dailySummary: summary },
-        });
-      }
-      case 'shopping':
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            shoppingLists: shoppingListsView(ledger, localCalendarDate(new Date())),
-            suggestions: shoppingSuggestions(ledger, query.prefix),
-          },
-        });
-    }
-  }
-
-  private async queryGoals(ledger: Ledger, query: Extract<FinanceQuery, { query: 'goals' | 'goal-contributions' }>) {
-    const today = localCalendarDate();
-
-    if (query.query === 'goals') {
-      const asOf = query.asOf ?? today;
-
-      return financeReply.parse({ status: 'ok', data: { asOf, goals: listGoals(ledger, asOf, query.currency) } });
-    }
-
-    const { query: _kind, ...goalTerms } = query;
-    const { estimate, proposal } = await proposeGoalContributions(ledger, goalTerms, today);
-    const plan = proposal
-      ? { requestId: crypto.randomUUID(), operations: [{ kind: 'approve_goal_contributions', proposal }] }
-      : null;
-
-    return financeReply.parse({ status: 'ok', data: { goalTerms, estimate, plan } });
-  }
-
-  private queryBudgets(ledger: Ledger, query: Extract<FinanceQuery, { query: 'budgets' }>) {
-    const today = localCalendarDate();
-    const date = query.month ? `${query.month}-01` : (query.date ?? today);
-    const period = budgetPeriodContaining(query.periodKind ?? 'monthly', date);
-
-    return financeReply.parse({ status: 'ok', data: budgetViewForPeriod(ledger, period, today) });
-  }
-
   private async readPersonalSnapshot(): Promise<ImportSnapshot> {
     const saved = await this.readObject();
 
@@ -590,31 +501,45 @@ export class VaultLedger {
 
     const needsRebase = await this.storage.requiresRebase(this.id, operationId);
 
-    if (needsRebase) {
-      throw new Error('sync_conflict');
-    }
+    const batch = pending.protocol === 2;
 
     if (
+      !needsRebase &&
       pin.cursor === pending.head.cursor &&
       pin.epoch === pending.authorization.epoch &&
       pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
     ) {
-      try {
-        await this.replica.flush(true);
+      const flushed = await this.retryPending();
 
+      if (flushed) {
         return;
-      } catch (error) {
-        if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
-          throw error;
-        }
       }
     }
 
-    if (pending.protocol === 2) {
+    if (this.storage.household && (batch || needsRebase)) {
       throw new Error('sync_conflict');
     }
 
-    // The stream moved or the receipt expired. A new ledger write needs a fresh review.
+    // The authenticated head supersedes the pending write. The index's receipts
+    // still identify any work already applied before a snapshot or lost response.
     await this.replica.resolve(operationId, null);
+
+    if (batch || needsRebase) {
+      throw new Error('sync_conflict');
+    }
+  }
+
+  private async retryPending(): Promise<boolean> {
+    try {
+      await this.replica.flush(true);
+
+      return true;
+    } catch (error) {
+      if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
+        throw error;
+      }
+
+      return false;
+    }
   }
 }

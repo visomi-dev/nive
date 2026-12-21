@@ -124,6 +124,56 @@ it('appends contiguous authenticated history with one receipt and preserves v1 w
   expect(page.events[1].previousCheckpoint).toBe(page.events[0].checkpoint);
 });
 
+it('publishes a personal index revision with its new block and retires the old block atomically', async () => {
+  const f = await fixture();
+  const device = identity();
+  const proof = await boot(f, device);
+  const path = `${vaultBase(f.target)}/sync/push`;
+  const index = crypto.randomUUID();
+  const initial = batch(device, proof, [{}, { id: index }]);
+  const oldBlock = initial.writes[0].envelope.context.objectId;
+  const written = await f.owner.call(path, 'POST', { ...initial, protocols: [2] });
+
+  expect(written.status).toBe(200);
+
+  const { cursor, checkpoint } = syncPushReceiptSchema.parse(written.body);
+  const head = { cursor, checkpoint };
+  const stale = batch(
+    device,
+    proof,
+    [{}, { id: index, revision: 3 }, { id: oldBlock, revision: 2, kind: 'tombstone' }],
+    head,
+  );
+
+  await expect(f.owner.call(path, 'POST', { ...stale, protocols: [2] })).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'revision_conflict' },
+  });
+
+  const [before] = await persisted(f.target.scopeId);
+
+  expect(before.find(({ id }) => id === oldBlock)?.tombstone).toBe(false);
+
+  const updated = batch(
+    device,
+    proof,
+    [{}, { id: index, revision: 2 }, { id: oldBlock, revision: 2, kind: 'tombstone' }],
+    head,
+  );
+
+  await expect(f.owner.call(path, 'POST', { ...updated, protocols: [2] })).resolves.toMatchObject({ status: 200 });
+
+  const [units] = await persisted(f.target.scopeId);
+
+  expect(units.find(({ id }) => id === index)?.revision).toBe(2);
+  expect(units.find(({ id }) => id === oldBlock)?.tombstone).toBe(true);
+  const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1, 2], head, writerState: true });
+  const pulled = await f.owner.call(`${vaultBase(f.target)}/sync/pull`, 'POST', read);
+  const page = syncPageSchema.parse(pulled.body);
+
+  expect(page.events.map(({ envelope }) => envelope)).toEqual(updated.writes.map(({ envelope }) => envelope));
+});
+
 it('rejects the entire batch for a stale head, invalid chain, or one conflicting revision', async () => {
   const f = await fixture();
   const device = identity();

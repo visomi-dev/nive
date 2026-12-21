@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { maxPersonalImportRows, maxPersonalImportTargets } from './import-limits';
 import { canonicalFinanceInput, sha256 } from './digest';
 import { cfdiSettlementReasons, classifyCfdiSettlement, pendingInvoiceRecorded } from './import-cfdi-settlement';
 import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
@@ -69,8 +70,8 @@ const planRow = z.strictObject({
     'replay',
   ]),
   allowedChoices: z.array(z.enum(['post', 'skip', 'link'])).max(3),
-  candidateIds: z.array(z.uuid()).max(1050),
-  competingPositions: z.array(importPlanPosition).max(49),
+  candidateIds: z.array(z.uuid()).max(maxPersonalImportTargets),
+  competingPositions: z.array(importPlanPosition).max(maxPersonalImportRows - 1),
   decision: importDecision.optional(),
   transferReferenceTargetId: z.uuid().optional(),
   recordedOutcome: importRowOutcome.optional(),
@@ -83,8 +84,8 @@ export const importReconciliationPlanSchema = z.strictObject({
   version: z.literal(1),
   batch: importInput,
   batchEffectsRecorded: z.literal(true).optional(),
-  rowOptions: z.array(rowOptionsSchema).max(50),
-  rows: z.array(planRow).min(1).max(50),
+  rowOptions: z.array(rowOptionsSchema).max(maxPersonalImportRows),
+  rows: z.array(planRow).min(1).max(maxPersonalImportRows),
 });
 export type ImportReconciliationPlan = z.infer<typeof importReconciliationPlanSchema>;
 
@@ -287,7 +288,7 @@ export async function classifyImportReconciliation(
   options: readonly ImportReconciliationRowOptions[] = [],
 ): Promise<ImportReconciliationPlan> {
   const batch = importInput.parse(input);
-  const configuredRows = z.array(rowOptionsSchema).max(50).parse(options);
+  const configuredRows = z.array(rowOptionsSchema).max(maxPersonalImportRows).parse(options);
   const optionsByPosition = new Map(configuredRows.map((item) => [positionKey(item.position), item]));
 
   if (optionsByPosition.size !== configuredRows.length) {

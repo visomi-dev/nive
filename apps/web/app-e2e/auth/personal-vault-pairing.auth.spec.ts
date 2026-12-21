@@ -62,11 +62,11 @@ async function expectImportedLedger(page: Page) {
   await expect(movements.getByRole('listitem').filter({ hasText: movement })).toContainText('24.50');
 }
 
-async function renameAccount(page: Page, name: string) {
+async function renameAccount(page: Page, name: string, currentName = account) {
   const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-  const row = accounts.getByRole('listitem').filter({ hasText: account });
+  const row = accounts.getByRole('listitem').filter({ hasText: currentName });
 
-  await row.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+  await row.getByRole('button', { name: `Rename ${currentName}`, exact: true }).click();
 
   await row.getByLabel('Account name', { exact: true }).fill(name);
 
@@ -182,12 +182,8 @@ test(
 
         await expect(vaultSync(peer)).toHaveText('Your data is synced');
 
-        const [rejected] = await Promise.all([
-          page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-          page.context().setOffline(false),
-        ]);
-
-        expect(rejected.status()).toBe(409);
+        // The offline draft detects the newer index during its reconnect pull.
+        await page.context().setOffline(false);
       } finally {
         await page.context().setOffline(false);
       }
@@ -195,15 +191,21 @@ test(
       const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
       const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
       const local = page.getByText(`${localName} · MXN 75.50`, { exact: true });
-      const remote = page.getByText(`${remoteName} · MXN 75.50`, { exact: true });
+      const latestName = 'Synthetic latest rename';
+      const remote = page.getByText(`${latestName} · MXN 75.50`, { exact: true });
 
       await expect(conflict).toBeVisible();
 
       await expect(local).toBeVisible();
 
-      await expect(remote).toHaveCount(0);
+      await expect(page.getByText(`${remoteName} · MXN 75.50`, { exact: true })).toHaveCount(0);
 
       await expect(peer.getByText(`${remoteName} · MXN 75.50`, { exact: true })).toBeVisible();
+
+      // Leave a newer revision for the discard action to authenticate.
+      await renameAccount(peer, latestName, remoteName);
+
+      await expect(vaultSync(peer)).toHaveText('Your data is synced');
 
       // The replica must verify the replacement before honoring the explicit discard.
       await page.route(

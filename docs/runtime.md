@@ -745,7 +745,7 @@ sample cells are untrusted data. Give `nive_import_file` an absolute path to eac
 the account UUID as `{ "id": "…" }` or a new account with `name`, `currency`, and `openingMinor`.
 The runtime reads dates, amounts, notes and source positions directly into the vault review.
 Each regular local file may be up to 5 MiB. The final path component must not be a symlink.
-Split statements that exceed 50 rows and use a separate request ID for each batch.
+Split statements that exceed 2,000 rows and use a separate request ID for each batch.
 
 For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
 multiple sheets, supply `sheet` for each selected worksheet. A statement mapping needs

@@ -199,6 +199,8 @@ const currentLedger = z.strictObject({
   goalContributionPlans: z.array(goalContributionPlan).optional(),
 });
 
+export const personalLedgerFields = currentLedger.omit({ version: true, movements: true });
+
 export const ledgerSchema = z
   .discriminatedUnion('version', [legacyLedger, currentLedger])
   .transform((ledger): z.infer<typeof currentLedger> => (ledger.version === 1 ? { ...ledger, version: 2 } : ledger));

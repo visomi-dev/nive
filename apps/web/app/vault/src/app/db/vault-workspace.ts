@@ -1,3 +1,4 @@
+import type { Ledger } from '@nive/finance';
 /* eslint-disable max-lines -- The route workspace owns access, sync and cancellation together. */
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
@@ -273,6 +274,10 @@ export class VaultWorkspace {
     return this.saveWrites(objects, authorize);
   }
 
+  savePersonalLedger(ledger: Ledger, expectedRevision: number, authorize: () => void): Promise<void> {
+    return this.saveWrites({ ledger, expectedRevision }, authorize);
+  }
+
   openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
     return this.run((cancel) => this.workspaceDirectory.openWorkspace(workspace, () => this.current(cancel)));
   }
@@ -374,7 +379,9 @@ export class VaultWorkspace {
   };
 
   private async saveWrites(
-    objects: readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[],
+    objects:
+      | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
+      | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
   ): Promise<void> {
     if (this.busyState() === 'background') {
@@ -403,42 +410,66 @@ export class VaultWorkspace {
           authorize();
         };
 
-        const [object] = objects;
+        try {
+          await this.enqueueWrites(target, objects, current);
 
-        if (objects.length === 1 && (object.objectId === undefined || object.objectId === target.objectId)) {
-          await this.privateResource.save(
-            target,
-            object.text,
-            object.expectedRevision,
-            current,
-            !this.networkAuthorized(),
-          );
-        } else {
-          if (!this.networkAuthorized() || !this.syncAvailable()) {
-            throw new VaultError('unavailable');
+          if (!this.syncAvailable()) {
+            return;
           }
 
-          await this.privateResource.saveObjects(
-            target,
-            objects.map((entry) => ({ ...entry, objectId: entry.objectId ?? target.objectId })),
-            current,
-          );
-        }
-
-        if (!this.syncAvailable()) {
-          return;
-        }
-
-        try {
           await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
         } catch (error) {
           // The encrypted outbox retains the write across a failed backup and retries the same operation.
-          if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
+          if (
+            !(error instanceof HttpErrorResponse) ||
+            error.status !== 0 ||
+            ('ledger' in objects && this.privateResource.object()?.revision === objects.expectedRevision)
+          ) {
             throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
           }
         }
       },
       { propagate: true },
+    );
+  }
+
+  private async enqueueWrites(
+    target: VaultTarget,
+    objects:
+      | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
+      | { ledger: Ledger; expectedRevision: number },
+    authorize: () => void,
+  ) {
+    if ('ledger' in objects) {
+      return this.privateResource.savePersonalLedger(
+        target,
+        objects.ledger,
+        objects.expectedRevision,
+        authorize,
+        this.syncAvailable(),
+      );
+    }
+
+    const [object] = objects;
+
+    if (objects.length === 1 && (object.objectId === undefined || object.objectId === target.objectId)) {
+      return this.privateResource.save(
+        target,
+        object.text,
+        object.expectedRevision,
+        authorize,
+        !this.networkAuthorized(),
+      );
+    }
+
+    if (!this.networkAuthorized() || !this.syncAvailable()) {
+      throw new VaultError('unavailable');
+    }
+
+    return this.privateResource.saveObjects(
+      target,
+      objects.map((entry) => ({ ...entry, objectId: entry.objectId ?? target.objectId })),
+      authorize,
     );
   }
 

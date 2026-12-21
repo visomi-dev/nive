@@ -3,12 +3,13 @@ import { unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { z } from 'zod';
 
+import { maxPersonalImportRows } from './import-limits';
 import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
 import { importSource } from './import-evidence';
 import type { ImportRow } from './imports';
 
 export const maxImportFileBytes = 5 * 1024 * 1024;
-export const maxImportFileRows = 50;
+export const maxImportFileRows = maxPersonalImportRows;
 export const csvDelimiter = z.enum([',', ';', '\t']);
 export const importDateFormat = z.enum(['yyyy-mm-dd', 'dd/mm/yyyy', 'dd-mm-yyyy', 'd/m/yy']);
 export const importThousands = z.enum([',', '.', ' ']);
@@ -94,16 +95,14 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
         delimiter: candidate,
         relax_column_count: true,
         max_record_size: 8192,
-        to: 102,
+        to: maxImportFileRows + 2,
       });
-
-      if (records.length >= 102) {
-        return [];
-      }
 
       const result = table(records, { format: 'csv', delimiter: candidate });
 
-      return result.headers.length > 1 && result.rows.length ? [result] : [];
+      return result.headers.length > 1 && result.rows.length
+        ? [{ result, overLimit: records.length > maxImportFileRows + 1 }]
+        : [];
     } catch {
       return [];
     }
@@ -113,7 +112,13 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
     throw new Error(candidates.length ? 'file_delimiter_ambiguous' : 'file_table_invalid');
   }
 
-  return candidates[0];
+  const [{ result, overLimit }] = candidates;
+
+  if (overLimit) {
+    throw new Error('file_rows_limit');
+  }
+
+  return result;
 }
 
 export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTable[]> {
