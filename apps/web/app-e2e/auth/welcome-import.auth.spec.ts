@@ -229,7 +229,8 @@ test(
     const file = await writeImportFixture(
       info,
       'invoice.xml',
-      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I" MetodoPago="PUE"
+        Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
       <c:Conceptos><c:Concepto Descripcion="Synthetic settled invoice"/></c:Conceptos>
       <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
     </c:Comprobante>`,
