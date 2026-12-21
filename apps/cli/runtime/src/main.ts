@@ -3,6 +3,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import packageJson from '../package.json' with { type: 'json' };
+
 import { accountOrigin } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { runtimeDirectory } from './private-path';
@@ -109,7 +111,7 @@ async function main(): Promise<void> {
   const credentials = await AccountCredentials.open(directory);
 
   const app = new McpServer(
-    { name: 'nive-personal', version: '0.1.0' },
+    { name: 'nive-personal', version: packageJson.version },
     {
       capabilities: { tools: {} },
       instructions:

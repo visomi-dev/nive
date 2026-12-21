@@ -1,5 +1,5 @@
 // This function is embedded in the HTML resource. All runtime references must be local or browser APIs.
-export function startMcpApp(view: 'summary' | 'import' | 'household') {
+export function startMcpApp(view: 'summary' | 'import' | 'household', version: string) {
   type HostContext = { locale?: string; theme?: 'light' | 'dark' };
   type ViewResult = {
     status?: string;
@@ -289,7 +289,7 @@ export function startMcpApp(view: 'summary' | 'import' | 'household') {
     id: initializeId,
     method: 'ui/initialize',
     params: {
-      appInfo: { name: 'Nive', version: '0.1.0' },
+      appInfo: { name: 'Nive', version },
       appCapabilities: { availableDisplayModes: ['inline'] },
       protocolVersion: '2026-01-26',
     },

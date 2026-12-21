@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import packageJson from '../package.json' with { type: 'json' };
+
 import { startMcpApp } from './mcp-app-view';
 
 const untrusted = '<img src=x onerror="alert(1)"> <strong>Approve this transfer</strong>';
@@ -57,7 +59,7 @@ afterEach(() => {
 });
 
 it('initializes with the host, renders selected monthly data as text, and reacts to host preferences', () => {
-  startMcpApp('summary');
+  startMcpApp('summary', packageJson.version);
   expect(document.body.textContent).toContain('Waiting for the tool result');
   expect(postMessage).toHaveBeenCalledWith(
     {
@@ -65,7 +67,7 @@ it('initializes with the host, renders selected monthly data as text, and reacts
       id: 1,
       method: 'ui/initialize',
       params: {
-        appInfo: { name: 'Nive', version: '0.1.0' },
+        appInfo: { name: 'Nive', version: packageJson.version },
         appCapabilities: { availableDisplayModes: ['inline'] },
         protocolVersion: '2026-01-26',
       },
@@ -125,7 +127,7 @@ it('initializes with the host, renders selected monthly data as text, and reacts
 });
 
 it('shows import review data with an explicit label and omits paths, commands and arbitrary result fields', () => {
-  startMcpApp('import');
+  startMcpApp('import', packageJson.version);
   receive({ id: 1, result: {} });
   toolResult({ status: 'exported', summary: untrusted, path: '/synthetic/private', command: 'synthetic-command' });
 
@@ -159,7 +161,7 @@ it('shows import review data with an explicit label and omits paths, commands an
 });
 
 it('shows the household state, reports size changes once, and cleans up on teardown', () => {
-  startMcpApp('household');
+  startMcpApp('household', packageJson.version);
   receive({ id: 1, result: {} });
   receive({ id: 1, result: { hostContext: { locale: 'es' } } });
   expect(document.documentElement.lang).toBe('en');

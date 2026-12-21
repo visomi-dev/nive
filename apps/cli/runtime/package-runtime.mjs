@@ -112,8 +112,10 @@ function verifyNpmPackage(staging, documents, files) {
     params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'pack-check', version: '1' } },
   };
   const response = execFileSync('npm', launch, { ...options, input: `${JSON.stringify(request)}\n` });
+  const { serverInfo } = JSON.parse(response).result;
 
-  assert.equal(JSON.parse(response).result.serverInfo.name, 'nive-personal');
+  assert.equal(serverInfo.name, 'nive-personal');
+  assert.equal(serverInfo.version, packed.version);
   console.log(`${packed.filename}\n${expected.join('\n')}`);
 
   return packed.filename;
