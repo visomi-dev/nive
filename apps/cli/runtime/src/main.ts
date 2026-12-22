@@ -1,10 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import {
-  CallToolRequestSchema,
-  isJSONRPCResultResponse,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import packageJson from '../package.json' with { type: 'json' };
@@ -130,39 +126,6 @@ async function main(): Promise<void> {
 
   registerMcpApps(app);
 
-  const transport = new StdioServerTransport();
-  const batchAcknowledgments = new Map<string | number, (() => Promise<void>)[]>();
-  const send = transport.send.bind(transport);
-  let acknowledging: Promise<void> | undefined;
-
-  transport.send = async (message) => {
-    if (!isJSONRPCResultResponse(message)) {
-      return send(message);
-    }
-
-    const callbacks = batchAcknowledgments.get(message.id);
-
-    if (!callbacks) {
-      return send(message);
-    }
-
-    batchAcknowledgments.delete(message.id);
-    // Keep the notice on disk if writing the response fails.
-    const delivery = send(message);
-    const acknowledgment = delivery
-      .then(() => Promise.allSettled(callbacks.map((acknowledge) => acknowledge())))
-      .then(
-        () => undefined,
-        () => undefined,
-      );
-
-    acknowledging = acknowledgment;
-
-    await delivery;
-
-    await acknowledgment;
-  };
-
   const session = new McpSession();
   const lifetime = new AbortController();
   let stopping = false;
@@ -192,33 +155,40 @@ async function main(): Promise<void> {
     const finish = toolActivity(directory, params.name);
 
     try {
-      await acknowledging;
-
-      const notices = new Map<BatchNoticeCode, () => Promise<void>>();
-      const result = await session.run(request.signal, (requiresApproval, markImportedText) =>
-        runTool(params, server, directory, {
+      const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
+        const notices = new Map<BatchNoticeCode, () => Promise<void>>();
+        const value = await runTool(params, server, directory, {
           ...request,
           requiresApproval,
           markImportedText,
           reportBatch: async (code, acknowledge) => {
             notices.set(code, acknowledge);
           },
-        }),
-      );
-      const response = toolResult(
-        notices.size
-          ? { ...result, notices: [...notices.keys()].map((code) => ({ code, message: financeErrors.get(code) })) }
-          : result,
-      );
+        });
+
+        if (!notices.size) {
+          return value;
+        }
+
+        request.signal.throwIfAborted();
+
+        const acknowledgments = await Promise.allSettled(
+          [...notices].map(async ([code, acknowledge]) => {
+            await acknowledge();
+
+            return { code, message: financeErrors.get(code) };
+          }),
+        );
+        const taken = acknowledgments.flatMap((acknowledgment) =>
+          acknowledgment.status === 'fulfilled' ? [acknowledgment.value] : [],
+        );
+
+        return taken.length ? { ...value, notices: taken } : value;
+      });
 
       finish?.(runtimeResultOutcome(result, request.signal));
 
-      if (notices.size && !request.signal.aborted) {
-        batchAcknowledgments.set(request.requestId, [...notices.values()]);
-        request.signal.addEventListener('abort', () => batchAcknowledgments.delete(request.requestId), { once: true });
-      }
-
-      return response;
+      return toolResult(result);
     } catch (error) {
       finish?.(runtimeErrorOutcome(error, request.signal));
 
@@ -226,7 +196,7 @@ async function main(): Promise<void> {
     }
   });
 
-  await server.connect(transport).catch(() => {
+  await server.connect(new StdioServerTransport()).catch(() => {
     close();
 
     throw new Error('stdio_unavailable');

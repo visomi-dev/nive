@@ -262,7 +262,16 @@ export async function runHouseholdCommand(
 }
 
 function showDiscardResult(status: string, output: VaultTerminal['output']) {
-  output(status === 'pending_batch_discarded' ? 'Pending changes discarded from this device.' : 'No pending batch.');
+  switch (status) {
+    case 'pending_batch_saved':
+      output('Your pending changes were already saved.');
+      break;
+    case 'pending_batch_discarded':
+      output('Pending changes discarded from this device.');
+      break;
+    default:
+      output('No pending batch.');
+  }
 
   return 0;
 }

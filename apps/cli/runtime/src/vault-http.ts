@@ -32,6 +32,12 @@ export class VaultHttpError extends Error {
   }
 }
 
+export class RetryablePushError extends Error {
+  constructor(override readonly cause: Error) {
+    super(cause.message, { cause });
+  }
+}
+
 export class VaultHttp {
   private constructor(
     private readonly account: AccountClient,
@@ -272,19 +278,32 @@ export async function pushRuntimeWrite(
   signal: AbortSignal,
   value: SyncWrite | SyncBatch,
 ) {
+  const request =
+    value.protocol === 1
+      ? api.request(`${path}/sync/push`, signal, value)
+      : api.request(`${path}/sync/push`, signal, { ...value, protocols: [2] }, 'POST', syncBatchPushTimeoutMs);
+  const response = await request.catch((error: unknown) => {
+    signal.throwIfAborted();
+
+    if (
+      (error instanceof VaultHttpError && error.status >= 500) ||
+      (error instanceof TypeError && error.message === 'fetch failed') ||
+      (error instanceof DOMException && error.name === 'TimeoutError')
+    ) {
+      throw new RetryablePushError(error);
+    }
+
+    if (value.protocol === 2 && error instanceof VaultHttpError && isTerminalSyncBatchRejection(error.status)) {
+      throw new SyncBatchRejected(error);
+    }
+
+    throw error;
+  });
+
   if (value.protocol === 1) {
-    return api.request(`${path}/sync/push`, signal, value);
+    return response;
   }
 
-  const response = await api
-    .request(`${path}/sync/push`, signal, { ...value, protocols: [2] }, 'POST', syncBatchPushTimeoutMs)
-    .catch((error: unknown) => {
-      if (error instanceof VaultHttpError && isTerminalSyncBatchRejection(error.status)) {
-        throw new SyncBatchRejected(error);
-      }
-
-      throw error;
-    });
   const receipt = syncPushReceiptSchema.safeParse(response);
 
   if (!receipt.success || receipt.data.protocol !== 2) {

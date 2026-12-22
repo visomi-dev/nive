@@ -11,16 +11,17 @@ import {
   batchProvenUnpublished,
   outboxVersion,
   type PendingWrite,
+  type ReplicaPin,
   type SyncReplica,
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
-import { VaultHttpError } from './vault-http';
+import { RetryablePushError, VaultHttpError } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
 
 export const batchNotice = z.strictObject({
   operationId: z.uuid(),
-  code: z.enum(['sync_batch_discarded', 'sync_batch_unknown', 'sync_batch_pending']),
+  code: z.enum(['sync_batch_discarded', 'sync_batch_unknown', 'sync_batch_pending', 'sync_push_deferred']),
 });
 
 export type BatchNotice = z.infer<typeof batchNotice>;
@@ -41,6 +42,7 @@ const runtimeOutbox = singleOutbox.extend({
   write: syncPendingWriteSchema,
   observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
   outcomeUnknown: z.literal(true).optional(),
+  pushDeferred: z.literal(true).optional(),
 });
 const legacyOutbox = singleOutbox
   .extend({
@@ -59,16 +61,31 @@ export const persistedRuntimeOutbox = z.union([
   legacyOutbox,
 ]);
 
-export function clearPendingBatchNotice(state: { discardedBatch?: BatchNotice }, operationId: string) {
-  if (state.discardedBatch?.operationId === operationId && state.discardedBatch.code === 'sync_batch_pending') {
+export function clearPendingNotice(state: { discardedBatch?: BatchNotice }, operationId: string) {
+  const notice = state.discardedBatch;
+
+  if (
+    notice?.operationId === operationId &&
+    (notice.code === 'sync_batch_pending' || notice.code === 'sync_push_deferred')
+  ) {
     delete state.discardedBatch;
   }
 }
 
-export function recordRejectedBatch(
-  state: { outbox?: z.infer<typeof runtimeOutbox>; discardedBatch?: BatchNotice; pin: { cursor: number } },
-  operationId: string,
-) {
+type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; discardedBatch?: BatchNotice };
+
+export function deferPendingPush(state: OutboxState, operationId: string) {
+  const entry = state.outbox;
+
+  if (entry?.write.operationId !== operationId || entry.pushDeferred) {
+    return;
+  }
+
+  entry.pushDeferred = true;
+  state.discardedBatch = { operationId, code: 'sync_push_deferred' };
+}
+
+export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number } }, operationId: string) {
   const entry = state.outbox;
 
   if (entry?.write.protocol !== 2 || entry.write.operationId !== operationId || entry.seen) {
@@ -94,7 +111,7 @@ export async function requireNoPendingBatch(storage: FileVaultStorage, id: strin
 
 type Outbox = { storage: FileVaultStorage; replica: SyncReplica; id: string; signal: AbortSignal };
 
-async function acknowledgePending({ storage, id }: Outbox, operationId: string): Promise<boolean> {
+export async function acknowledgePending(storage: FileVaultStorage, id: string, operationId: string): Promise<boolean> {
   try {
     await storage.acknowledged(id, operationId);
 
@@ -128,7 +145,7 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
     // A previous push may have committed. Check authenticated history before giving up the outbox.
     await replica.pull(true);
 
-    const accepted = await acknowledgePending(outbox, operationId);
+    const accepted = await acknowledgePending(storage, id, operationId);
 
     if (!accepted) {
       return settleBatch(outbox, operationId);
@@ -144,10 +161,19 @@ async function settleBatch({ storage, id, signal }: Outbox, operationId: string)
   return storage.batchOutcomeUnknown(id, operationId) ? 'sync_batch_pending' : 'sync_batch_discarded';
 }
 
+function matchesPendingHead(pin: ReplicaPin, pending: PendingWrite) {
+  return (
+    pin.cursor === pending.head.cursor &&
+    pin.checkpoint === pending.head.checkpoint &&
+    pin.epoch === pending.authorization.epoch &&
+    pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
+  );
+}
+
 export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite) {
-  const { storage, replica, id } = outbox;
+  const { storage, replica, id, signal } = outbox;
   const { operationId } = pending;
-  const accepted = await acknowledgePending(outbox, operationId);
+  const accepted = await acknowledgePending(storage, id, operationId);
 
   if (accepted || storage.batchOutcomeUnknown(id, operationId)) {
     return;
@@ -159,18 +185,20 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
     throw new Error('sync_conflict');
   }
 
-  if (
-    !needsRebase &&
-    pin.cursor === pending.head.cursor &&
-    pin.checkpoint === pending.head.checkpoint &&
-    pin.epoch === pending.authorization.epoch &&
-    pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
-  ) {
+  if (!needsRebase && matchesPendingHead(pin, pending)) {
     try {
       await flushPendingWrite(outbox, operationId);
 
       return;
     } catch (error) {
+      if (error instanceof RetryablePushError) {
+        signal.throwIfAborted();
+
+        await storage.recordDeferredPush(id, operationId);
+
+        return;
+      }
+
       if (pending.protocol !== 1 || !(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
         throw error;
       }

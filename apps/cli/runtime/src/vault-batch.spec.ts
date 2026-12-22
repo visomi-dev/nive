@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -19,17 +20,21 @@ import {
   type SyncEvent,
 } from '@visomi-stack/shared-db';
 import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { connectAgent } from './ipc-transport';
-import { VaultHttpError, type VaultHttp } from './vault-http';
+import { runHouseholdCommand } from './vault-cli';
+import { VaultHttpError, VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
+import * as membership from './vault-membership';
 import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
-it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch', async (rejection) => {
+const scenarios = ['quota', 'rollback', 'push outage', 'already saved'];
+
+it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
   const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const head: MembershipHead = {
@@ -47,7 +52,7 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
   let loseResponse = false;
   let protocol: 1 | 2 = 2;
   let remoteWrite: DataEnvelope | undefined;
-  let pushFailure: VaultHttpError | undefined;
+  let pushFailure: Error | undefined;
   const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
   const installRecovery = async (storage: FileVaultStorage, id: string) => {
     const units = new Map(events.map(({ envelope }) => [envelope.context.objectId, syncStateUnit(envelope)]));
@@ -70,10 +75,19 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
 
     events.push({ cursor, checkpoint, previousCheckpoint: before.checkpoint, envelope });
   };
+  const roster = {
+    key: head.key,
+    epoch: 1,
+    phase: 'ready',
+    household: true,
+    membership: { ownerId: head.ownerId, records: [] },
+    devices: [],
+  } satisfies membership.Roster;
   const api = {
     ownerId: head.ownerId,
     origin: 'http://localhost:8080',
     csrf: 'synthetic-csrf',
+    roster: async () => roster,
     async request(path: string, _signal: AbortSignal, body: unknown, _method?: string, timeoutMs?: number) {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
@@ -132,6 +146,63 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
     },
   } as unknown as VaultHttp;
 
+  async function discardFromCli(beforeDiscard?: () => void) {
+    const open = vi.spyOn(VaultHttp, 'open').mockResolvedValue(api);
+    const initialRoster = vi.spyOn(membership, 'initialRoster').mockResolvedValue(roster);
+    const installGrants = vi.spyOn(membership, 'installGrants').mockResolvedValue({ head, records: [] });
+    const stop = await startVaultSocket(directory, api.origin);
+    const scopeId = scope.scopeId;
+
+    try {
+      const notices: string[] = [];
+      const report = async (code: string, acknowledge: () => Promise<void>) => {
+        notices.push(code);
+
+        await acknowledge();
+      };
+
+      await expect(
+        callVault(
+          directory,
+          { kind: 'household', scopeId, command: { kind: 'unlock', pin: '024681', milliseconds: 60_000 } },
+          signal,
+          undefined,
+          report,
+        ),
+      ).resolves.toMatchObject({ status: 'unlocked' });
+
+      await expect(
+        callVault(
+          directory,
+          { kind: 'household', scopeId, command: { kind: 'vault-status' } },
+          signal,
+          undefined,
+          report,
+        ),
+      ).resolves.toMatchObject({ status: 'unlocked' });
+
+      expect(notices).toEqual(['sync_push_deferred']);
+
+      beforeDiscard?.();
+      const output = vi.fn();
+
+      await expect(
+        runHouseholdCommand(
+          'discard-pending-batch',
+          { scope: scopeId },
+          { directory, origin: api.origin, signal, output },
+        ),
+      ).resolves.toBe(0);
+
+      return output;
+    } finally {
+      stop();
+      open.mockRestore();
+      initialRoster.mockRestore();
+      installGrants.mockRestore();
+    }
+  }
+
   try {
     const storage = await FileVaultStorage.open(directory, scope.scopeId);
     const binding = newBinding(api, head.key);
@@ -181,11 +252,24 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
 
       offline = false;
 
+      pushFailure = new TypeError('fetch failed');
+
+      await expect(ledger.readObject()).resolves.toBeUndefined();
+
+      await expect(reopened.pending(id)).resolves.toEqual(requests[0]);
+
+      expect(reopened.batchNotice).toEqual({ code: 'sync_push_deferred', operationId: requests[0].operationId });
+
+      pushFailure = undefined;
+
       await ledger.sync();
 
       expect(requests[1]).toEqual(requests[0]);
+      expect(requests[2]).toEqual(requests[0]);
 
       await expect(reopened.pending(id)).resolves.toBeUndefined();
+
+      expect(reopened.batchNotice).toBeUndefined();
 
       const objects = ['Synthetic index', 'Synthetic movement block'].map((text) => ({
         objectId: crypto.randomUUID(),
@@ -193,11 +277,56 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
         text,
       }));
 
+      const outage = new VaultHttpError(503, 'vault_backup_unavailable');
+
+      if (scenario === 'push outage') {
+        pushFailure = outage;
+
+        await expect(ledger.writeObjects(head, objects)).rejects.toBe(outage);
+
+        const queued = await reopened.pending(id);
+
+        await expect(ledger.readObject()).resolves.toMatchObject({ revision: 1, value: { synthetic: true } });
+
+        await expect(reopened.pending(id)).resolves.toEqual(queued);
+
+        expect(requests.at(-1)).toEqual(queued);
+
+        const output = await discardFromCli();
+
+        expect(output).toHaveBeenCalledExactlyOnceWith('Pending changes discarded from this device.');
+
+        const discarded = await FileVaultStorage.open(directory, scope.scopeId);
+
+        await expect(discarded.pending(id)).resolves.toBeUndefined();
+
+        return;
+      }
+
       loseResponse = true;
 
       await expect(ledger.writeObjects(head, objects)).rejects.toThrow('synthetic_lost_response');
 
       await expect(reopened.pending(id)).resolves.toMatchObject({ protocol: 2 });
+
+      if (scenario === 'already saved') {
+        // Make the accepted events visible to the discard pull after the runtime unlocks.
+        const accepted = events.splice(-objects.length);
+
+        pushFailure = outage;
+
+        const output = await discardFromCli(() => events.push(...accepted));
+
+        expect(output).toHaveBeenCalledExactlyOnceWith('Your pending changes were already saved.');
+
+        const saved = await FileVaultStorage.open(directory, scope.scopeId);
+
+        await expect(saved.pending(id)).resolves.toBeUndefined();
+
+        expect(saved.batchNotice).toBeUndefined();
+
+        return;
+      }
 
       const afterInterruption = await FileVaultStorage.open(directory, scope.scopeId);
       const resumedCustody = await RuntimeCustody.open(
@@ -218,7 +347,7 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
 
         await resumed.sync();
 
-        expect(requests).toHaveLength(3);
+        expect(requests).toHaveLength(4);
 
         await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
@@ -262,19 +391,17 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
 
         await resumed.sync();
 
-        const outage = new VaultHttpError(503, 'vault_backup_unavailable');
-
         pushFailure = outage;
 
         await expect(resumed.writeObjects(head, next)).rejects.toBe(outage);
 
         const queued = await afterInterruption.pending(id);
 
-        protocol = rejection === 'quota' ? 2 : 1;
+        protocol = scenario === 'rollback' ? 1 : 2;
         pushFailure =
-          rejection === 'quota'
-            ? new VaultHttpError(413, 'quota_exceeded')
-            : new VaultHttpError(400, 'sync_protocol_unsupported');
+          scenario === 'rollback'
+            ? new VaultHttpError(400, 'sync_protocol_unsupported')
+            : new VaultHttpError(413, 'quota_exceeded');
 
         await expect(resumed.readObject()).resolves.toMatchObject({
           revision: 3,
@@ -331,7 +458,7 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
         await expect(afterInterruption.revision(id, objectId)).resolves.toBe(1);
       }
 
-      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal);
+      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, scenario === 'rollback');
     } finally {
       reopenedCustody.close();
     }
@@ -340,7 +467,13 @@ it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch',
   }
 });
 
-async function verifyDiscardDelivery(directory: string, origin: string, scopeId: string, signal: AbortSignal) {
+async function verifyDiscardDelivery(
+  directory: string,
+  origin: string,
+  scopeId: string,
+  signal: AbortSignal,
+  failFirstAcknowledgment: boolean,
+) {
   const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } } as const;
   const stop = await startVaultSocket(directory, origin);
 
@@ -363,6 +496,14 @@ async function verifyDiscardDelivery(directory: string, origin: string, scopeId:
 
   const restart = await startVaultSocket(directory, origin);
   const client = new Client({ name: 'nive-test', version: '1.0.0' });
+  const acknowledge = FileVaultStorage.prototype.acknowledgeBatchNotice;
+  const acknowledgments = vi
+    .spyOn(FileVaultStorage.prototype, 'acknowledgeBatchNotice')
+    .mockImplementation(async function (this: FileVaultStorage, notice) {
+      await delay(100);
+
+      await acknowledge.call(this, notice);
+    });
 
   try {
     const interrupted = new AbortController();
@@ -390,17 +531,26 @@ async function verifyDiscardDelivery(directory: string, origin: string, scopeId:
 
     const tool = { name: 'nive_household_status', arguments: { scopeId } };
 
-    await expect(client.callTool(tool)).resolves.toMatchObject({
+    if (failFirstAcknowledgment) {
+      acknowledgments.mockRejectedValueOnce(new Error('synthetic_ack_failure'));
+    }
+
+    const [first, next] = await Promise.all([client.callTool(tool), client.callTool(tool)]);
+    const [withNotice, withoutNotice] = failFirstAcknowledgment ? [next, first] : [first, next];
+
+    expect(withNotice).toMatchObject({
       isError: false,
       structuredContent: { status: 'locked', notices: [{ code: 'sync_batch_unknown', message: expect.any(String) }] },
     });
 
-    const next = await client.callTool(tool);
     const storage = await FileVaultStorage.open(directory, scopeId);
 
-    expect(next.structuredContent).toEqual({ status: 'locked' });
+    expect(withoutNotice.structuredContent).toEqual({ status: 'locked' });
+    expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1);
     expect(storage.batchNotice).toBeUndefined();
   } finally {
+    acknowledgments.mockRestore();
+
     await client.close();
 
     restart();

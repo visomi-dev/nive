@@ -64,9 +64,9 @@ import {
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
-import { pushRuntimeWrite, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
-import { flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
+import { acknowledgePending, flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 export class VaultLedger {
@@ -209,6 +209,12 @@ export class VaultLedger {
       return { status: 'no_pending_batch' };
     }
 
+    const saved = await acknowledgePending(storage, id, pending.operationId);
+
+    if (saved) {
+      return { status: 'pending_batch_saved' };
+    }
+
     await replica.resolve(pending.operationId, null);
 
     return { status: 'pending_batch_discarded' };
@@ -240,9 +246,12 @@ export class VaultLedger {
   async initialize(head: MembershipHead): Promise<void> {
     await this.read();
 
-    const current = await this.storage.unit(this.id, personalLedgerObjectId);
+    const [current, pending] = await Promise.all([
+      this.storage.unit(this.id, personalLedgerObjectId),
+      this.storage.pending(this.id),
+    ]);
 
-    if (!current) {
+    if (!current && !pending) {
       await this.writeObject(head, emptyLedger(), 0);
     }
   }
@@ -518,6 +527,10 @@ export class VaultLedger {
         throw new Error(failure);
       }
     } catch (error) {
+      if (error instanceof RetryablePushError) {
+        throw error.cause;
+      }
+
       if (
         error instanceof VaultHttpError &&
         error.status === 409 &&

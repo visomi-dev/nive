@@ -42,7 +42,8 @@ import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
 import {
-  clearPendingBatchNotice,
+  clearPendingNotice,
+  deferPendingPush,
   persistedBatchNotice,
   persistedRuntimeOutbox,
   recordRejectedBatch,
@@ -349,6 +350,14 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return this.change((state) => recordRejectedBatch(state, operationId));
   }
 
+  recordDeferredPush(id: string, operationId: string): Promise<void> {
+    this.requireReplica(id);
+
+    return this.state.outbox?.pushDeferred
+      ? Promise.resolve()
+      : this.change((state) => deferPendingPush(state, operationId));
+  }
+
   async revision(id: string, objectId: string): Promise<number> {
     this.requireReplica(id);
 
@@ -413,7 +422,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      clearPendingBatchNotice(state, operationId);
+      clearPendingNotice(state, operationId);
       delete state.outbox;
     });
   }
@@ -431,14 +440,12 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       const pending = entry.write;
 
       if (!replacement) {
-        if (pending.protocol === 2) {
-          if (entry.seen) {
-            clearPendingBatchNotice(state, operationId);
-          } else {
-            const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
+        clearPendingNotice(state, operationId);
 
-            state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
-          }
+        if (pending.protocol === 2 && !entry.seen) {
+          const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
+
+          state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
         }
 
         delete state.outbox;
