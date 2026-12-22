@@ -7,7 +7,8 @@ import { backupS3Client } from '@visomi-stack/dev-testing/s3';
 import {
   deviceProofSchema,
   serializeDataEnvelope,
-  syncPushRequestSchema,
+  syncProtocolOfferSchema,
+  syncWriteSchema,
   type DataEnvelope,
 } from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
@@ -220,7 +221,7 @@ test(
       page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
       context.setOffline(false),
     ]);
-    const uploaded = syncPushRequestSchema.parse(request.postDataJSON());
+    const uploaded = syncWriteSchema.extend({ protocols: syncProtocolOfferSchema }).parse(request.postDataJSON());
 
     expect(uploaded.protocols).toEqual([uploaded.protocol]);
     expect(uploaded.envelope).toEqual(source.pending);

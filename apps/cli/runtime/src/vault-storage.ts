@@ -4,90 +4,64 @@ import { dirname, join } from 'node:path';
 
 import {
   dataEnvelopeSchema,
-  deviceActionSchema,
   localEncryptionLimit,
   type EncryptionReservation,
   keyDomainId,
-  membershipPinSchema,
-  membershipRecordSchema,
-  deviceProofSchema,
-  signingPinSchema,
   serializeDataEnvelope,
-  syncHeadSchema,
+  syncPendingWriteSchema,
+  syncWriteMembers,
   syncStateUnit,
-  syncStateUnitSchema,
-  syncWriteSchema,
   VaultError,
   wrappedKeySchema,
-  wrappingContextSchema,
   type DataEnvelope,
   type SyncEvent,
   type SyncStateUnit,
   type VaultStorage,
   type WrappedKey,
 } from '@visomi-stack/shared-db';
-import { replicaId, type PendingWrite, type ReplicaPin, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
+import {
+  batchProvenUnpublished,
+  observePendingWrite,
+  outboxVersion,
+  recoverPendingWrite,
+  replicaId,
+  requirePendingWriteHead,
+  requireSameWriteTargets,
+  type PendingWrite,
+  type ReplicaPin,
+  type ReplicaStorage,
+} from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
+import {
+  activeNotices,
+  addBatchNotice,
+  batchNotices,
+  deferPendingPush,
+  recordRejectedBatch,
+  reserveBatchNoticeSlots,
+  type BatchNotice,
+} from './vault-outbox';
+import {
+  enrollment,
+  initialSnapshot,
+  objectFence,
+  pinSchema,
+  snapshot,
+  type Enrollment,
+  type PinWrapping,
+  type Snapshot,
+} from './vault-snapshot';
+
+export { pinWrappingSchema, type Enrollment, type PinWrapping } from './vault-snapshot';
 
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
+type VaultState = Snapshot & { notices: BatchNotice[] };
 
-const pinSchema = syncHeadSchema.extend({
-  generation: z.number().int().positive(),
-  epoch: z.number().int().positive(),
-});
-const enrollment = z.strictObject({
-  binding: wrappingContextSchema,
-  anchor: membershipPinSchema,
-  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
-  joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
-});
-const runtimeOutbox = z.strictObject({
-  write: syncWriteSchema,
-  seen: z.boolean(),
-  needsRebase: z.literal(true).optional(),
-});
-const legacyOutbox = runtimeOutbox
-  .extend({
-    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
-  })
-  .transform(({ write, seen }) => ({
-    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
-    seen,
-    needsRebase: true as const,
-  }));
-const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
-
-export const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
-export type PinWrapping = z.infer<typeof pinWrappingSchema>;
-
-const snapshot = z.strictObject({
-  pinWrapping: pinWrappingSchema.optional(),
-  version: z.literal(1),
-  revoked: z.boolean(),
-  enrollment: enrollment.optional(),
-  keys: z.record(
-    z.string(),
-    z.strictObject({ envelope: wrappedKeySchema, used: z.number().int().min(0).max(1_048_576) }),
-  ),
-  units: z.record(z.string(), dataEnvelopeSchema),
-  objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
-  pin: pinSchema,
-  outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
-});
-
-type Snapshot = z.infer<typeof snapshot>;
-export type Enrollment = z.infer<typeof enrollment>;
-const initial = (): Snapshot => ({
-  version: 1,
-  revoked: false,
-  keys: {},
-  units: {},
-  objects: {},
-  pin: { cursor: 0, checkpoint: null, generation: 1, epoch: 1 },
-});
+const maxSnapshotBytes = 70_000_000;
+const maxNoticeBytes = 4_096;
 
 export async function localHouseholdScope(directory: string, requested?: string) {
   if (requested) {
@@ -113,7 +87,7 @@ export async function localHouseholdScope(directory: string, requested?: string)
   return scopes.values().next().value;
 }
 
-async function readSnapshot(path: string): Promise<Snapshot> {
+async function readPrivateJson<T>(path: string, schema: z.ZodType<T>, maxBytes: number): Promise<T | undefined> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
@@ -125,7 +99,7 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   );
 
   if (!file) {
-    return initial();
+    return undefined;
   }
 
   try {
@@ -133,13 +107,13 @@ async function readSnapshot(path: string): Promise<Snapshot> {
 
     const privateFile = await isPrivateFile(path, info);
 
-    if (!privateFile || info.size > 70_000_000) {
+    if (!privateFile || info.size > maxBytes) {
       throw new VaultError('corrupt');
     }
 
     const contents = await file.readFile('utf8');
 
-    return snapshot.parse(JSON.parse(contents));
+    return schema.parse(JSON.parse(contents));
   } catch {
     throw new VaultError('corrupt');
   } finally {
@@ -147,27 +121,54 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   }
 }
 
-/** A single socket owner writes one atomically replaced ciphertext snapshot. */
+async function replacePrivateFile(
+  path: string,
+  contents: string,
+  afterRename?: () => void,
+  beforeRename?: () => Promise<void>,
+) {
+  const directory = dirname(path);
+  const temp = join(directory, `.${crypto.randomUUID()}.vault`);
+
+  try {
+    await writePrivateFile(temp, contents);
+
+    await beforeRename?.();
+
+    await rename(temp, path);
+
+    afterRename?.();
+
+    await syncDirectory(directory);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+/** A single socket owner writes the ciphertext snapshot and its notice sidecar. */
 export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   private tail = Promise.resolve();
 
   private constructor(
     private readonly path: string,
-    private state: Snapshot,
+    private state: VaultState,
     readonly household: boolean,
   ) {}
 
   static async open(directory: string, householdScope?: string): Promise<FileVaultStorage> {
     const scopeId = householdScope === undefined ? undefined : z.uuid().parse(householdScope);
     const path = join(directory, scopeId ? `household-${scopeId}.json` : 'vault.json');
-    const state = await readSnapshot(path);
+    const saved = await readPrivateJson(path, snapshot, maxSnapshotBytes);
+    const state = saved ?? initialSnapshot();
     const scope = state.enrollment?.binding.key.scope;
 
     if (scopeId && scope && (scope.kind !== 'resource' || scope.resourceId !== scopeId || scope.groupId !== null)) {
       throw new VaultError('corrupt');
     }
 
-    return new FileVaultStorage(path, state, Boolean(scopeId));
+    const notices = await readPrivateJson(`${path}.notices`, batchNotices, maxNoticeBytes);
+
+    return new FileVaultStorage(path, { ...state, notices: notices ?? [] }, Boolean(scopeId));
   }
 
   get revoked(): boolean {
@@ -209,7 +210,12 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
 
   reset(revoked = false): Promise<void> {
     return this.change((state) => {
-      Object.assign(state, initial(), { revoked, enrollment: undefined, outbox: undefined, pinWrapping: undefined });
+      Object.assign(state, initialSnapshot(), {
+        revoked,
+        enrollment: undefined,
+        outbox: undefined,
+        pinWrapping: undefined,
+      });
     });
   }
 
@@ -318,6 +324,36 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
+  get batchNotices(): readonly BatchNotice[] {
+    return activeNotices(this.state);
+  }
+
+  acknowledgeBatchNotices(ids: readonly string[]): Promise<void> {
+    return this.queueChange(() => this.saveNotices(this.state.notices.filter(({ id }) => !ids.includes(id))));
+  }
+
+  batchOutcomeUnknown(id: string, operationId: string): boolean {
+    this.requireReplica(id);
+
+    const entry = this.state.outbox;
+
+    return entry?.write.operationId === operationId && entry.outcomeUnknown === true;
+  }
+
+  settleRejectedBatch(id: string, operationId: string): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => recordRejectedBatch(state, operationId));
+  }
+
+  recordDeferredPush(id: string, operationId: string): Promise<void> {
+    this.requireReplica(id);
+
+    return this.state.outbox?.pushDeferred
+      ? Promise.resolve()
+      : this.change((state) => deferPendingPush(state, operationId));
+  }
+
   async revision(id: string, objectId: string): Promise<number> {
     this.requireReplica(id);
 
@@ -362,15 +398,20 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('writer-sync-required');
       }
 
-      const write = syncWriteSchema.parse(value);
+      const write = syncPendingWriteSchema.parse(value);
       const existing = state.outbox;
 
       if (existing && JSON.stringify(existing.write) !== JSON.stringify(write)) {
         throw new VaultError('revision-conflict');
       }
 
+      // Reserve room for a deferral, an uncertain outcome and a later discard.
+      if (!existing) {
+        reserveBatchNoticeSlots(state.notices, 3);
+      }
+
       requireWriteHead(state, write);
-      state.outbox = { write, seen: existing?.seen ?? false };
+      state.outbox = existing ?? { version: outboxVersion, write, seen: false };
     });
   }
 
@@ -386,30 +427,35 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     });
   }
 
-  resolve(id: string, operationId: string, replacement: PendingWrite | null): Promise<void> {
+  resolve(id: string, operationId: string, replacement: PendingWrite | null, automatic = false): Promise<void> {
     this.requireReplica(id);
 
     return this.change((state) => {
-      const pending = state.outbox?.write;
+      const entry = state.outbox;
 
-      if (pending?.operationId !== operationId) {
+      if (entry?.write.operationId !== operationId || (automatic && entry.needsRebase)) {
         throw new VaultError('revision-conflict');
       }
 
+      const pending = entry.write;
+
       if (!replacement) {
+        if (pending.protocol === 2 && !entry.seen) {
+          const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
+
+          addBatchNotice(state.notices, operationId, unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown');
+        }
+
         delete state.outbox;
 
         return;
       }
 
-      const write = syncWriteSchema.parse(replacement);
+      const write = syncPendingWriteSchema.parse(replacement);
 
-      if (write.operationId === operationId || write.envelope.context.objectId !== pending.envelope.context.objectId) {
-        throw new VaultError('revision-conflict');
-      }
-
+      requireSameWriteTargets(pending, write);
       requireWriteHead(state, write);
-      state.outbox = { write, seen: false };
+      state.outbox = { version: outboxVersion, write, seen: false };
     });
   }
 
@@ -432,8 +478,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         installSnapshot(state, replacement.units);
 
         if (pending) {
-          pending.seen = false;
-          pending.needsRebase = true;
+          Object.assign(pending, recoverPendingWrite(pending.write, pending, replacement.units, events));
         }
       }
 
@@ -447,13 +492,14 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         }
 
         state.objects[objectId] = envelope;
+      }
 
-        if (
-          !replacement &&
-          pending &&
-          serializeDataEnvelope(pending.write.envelope) === serializeDataEnvelope(envelope)
-        ) {
-          pending.seen = true;
+      if (!replacement && pending && !pending.seen) {
+        const progress = observePendingWrite(pending.write, events, pending.observed);
+
+        Object.assign(pending, progress);
+
+        if (progress.seen) {
           delete pending.needsRebase;
         }
       }
@@ -475,33 +521,57 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     }
   }
 
-  private change(update: (draft: Snapshot) => void | Promise<void>): Promise<void> {
-    const result = this.tail.then(async () => {
+  private change(update: (draft: VaultState) => void | Promise<void>): Promise<void> {
+    return this.queueChange(async () => {
       const next = structuredClone(this.state);
+
+      next.notices = activeNotices(next);
 
       await update(next);
 
-      const contents = JSON.stringify(next);
+      const { notices, outbox, ...state } = next;
+      const contents = JSON.stringify({
+        ...state,
+        outbox:
+          outbox?.write.protocol === 1
+            ? { write: outbox.write, seen: outbox.seen, needsRebase: outbox.needsRebase }
+            : outbox,
+      });
 
-      if (Buffer.byteLength(contents) > 70_000_000) {
+      if (Buffer.byteLength(contents) > maxSnapshotBytes) {
         throw new VaultError('quota');
       }
 
-      const directory = dirname(this.path);
-      const temp = join(directory, `.${crypto.randomUUID()}.vault`);
+      await replacePrivateFile(
+        this.path,
+        contents,
+        () => {
+          this.state = next;
+        },
+        // Persist notices before a snapshot can drop the outbox that produced them.
+        () => this.saveNotices(notices),
+      );
 
-      try {
-        await writePrivateFile(temp, contents);
-
-        await rename(temp, this.path);
-
-        this.state = next;
-
-        await syncDirectory(directory);
-      } finally {
-        await rm(temp, { force: true });
-      }
+      // Clear progress notices after the snapshot durably resolves their operation.
+      // An interrupted cleanup is retried by the next snapshot write.
+      await this.saveNotices(activeNotices(next)).catch(() => undefined);
     });
+  }
+
+  private async saveNotices(notices: BatchNotice[]): Promise<void> {
+    const contents = JSON.stringify(notices);
+
+    if (contents === JSON.stringify(this.state.notices)) {
+      return;
+    }
+
+    await replacePrivateFile(`${this.path}.notices`, contents);
+
+    this.state.notices = notices;
+  }
+
+  private queueChange(update: () => Promise<void>): Promise<void> {
+    const result = this.tail.then(update);
 
     this.tail = result.catch(() => undefined);
 
@@ -570,18 +640,11 @@ function storeUnit(units: Record<string, DataEnvelope>, id: string, input: DataE
 }
 
 function requireWriteHead(state: Snapshot, write: PendingWrite) {
-  const { pin, objects } = state;
-  const { context } = write.envelope;
+  requirePendingWriteHead(write, state.pin);
 
-  if (
-    pin.cursor !== write.head.cursor ||
-    pin.checkpoint !== write.head.checkpoint ||
-    pin.checkpoint !== context.previousCheckpoint ||
-    pin.generation !== context.key.generation ||
-    pin.epoch !== write.authorization.epoch ||
-    (objectState(objects[context.objectId])?.revision ?? 0) !== write.expectedRevision ||
-    context.revision !== write.expectedRevision + 1
-  ) {
-    throw new VaultError('revision-conflict');
+  for (const { envelope, expectedRevision } of syncWriteMembers(write)) {
+    if ((objectState(state.objects[envelope.context.objectId])?.revision ?? 0) !== expectedRevision) {
+      throw new VaultError('revision-conflict');
+    }
   }
 }

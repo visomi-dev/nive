@@ -251,7 +251,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
           const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
           const envelope = await (sharedAccount
             ? client.storage.unit(id, targetObjectId)
-            : client.storage.pending(id).then((pending) => pending?.envelope));
+            : client.storage.pending(id).then((pending) => (pending?.protocol === 1 ? pending.envelope : undefined)));
 
           if (!envelope) {
             throw new Error('synthetic_ciphertext_missing');

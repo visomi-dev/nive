@@ -28,11 +28,16 @@ Expired enrollment challenges can be removed before any key registry is initiali
 Cleanup derives only their authorized scope and never bootstraps a key to permit deletion.
 
 Object-backed Vault workspaces also accept the owner operation in normal
-composition. They report two additional counts for confirmed object cleanup.
-`abandonedObjects` is zero or one for the expired upload reservation.
-`publishedObjects` counts reclaimed published objects. Both share the request's
-object deletion limit. A storage failure leaves the cleanup records available
-for a subsequent run.
+composition. Backup uploads verify members in groups of up to 16 during the
+60-second reservation. Publication waits for every member to pass verification.
+
+Maintenance reports two additional counts for confirmed object cleanup.
+`abandonedObjects` counts reclaimed objects from the expired upload reservation.
+`publishedObjects` counts objects reclaimed from the reclamation queue, including
+abandoned uploads moved there. Both share the request's object deletion limit.
+If the limit is reached, the reservation retains the remaining object IDs for
+the next run. A storage failure leaves the cleanup records available for a
+subsequent run.
 
 ## Receipt expiry without executing an old request again
 

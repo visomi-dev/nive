@@ -8,12 +8,14 @@ import { encodeBytes, membershipCrypto } from '@visomi-stack/web-frontend-db';
 import { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import {
   VaultError,
+  createOperationId,
   dataEnvelopeSchema,
   deviceProofMessage,
   membershipMessage,
   membershipRecipient,
   nextMembership,
   syncCheckpointMessage,
+  type SyncBatch,
   type DeviceChallenge,
   type DeviceAction,
   type DeviceDelivery,
@@ -36,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function fixtureMembership(binding: WrappingContext) {
+async function fixtureMembership(binding: WrappingContext, budgetRotation: boolean) {
   const runtime = membershipCrypto(crypto);
   const sign = async (key: CryptoKey, message: string) => {
     const bytes = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(message));
@@ -101,6 +103,17 @@ async function fixtureMembership(binding: WrappingContext) {
   );
   const removed = await signRecord({ kind: 'revoke', deviceIds: [peer.challenge.deviceId] }, joined.head);
   const rotatedDelivery = await delivery(primary.challenge, 2);
+
+  if (budgetRotation) {
+    const rotated = await signRecord({ kind: 'rotate', deliveries: [rotatedDelivery] }, genesis.head);
+
+    return {
+      pin: genesis.head.pin,
+      keys: primary.challenge.keys,
+      log: { ownerId: binding.ownerId, records: [genesis.record, rotated.record] },
+    };
+  }
+
   const rotated = await signRecord({ kind: 'rotate', deliveries: [rotatedDelivery] }, removed.head);
 
   return {
@@ -115,7 +128,11 @@ async function fixture(
   schemaVersion = 1,
   backedSample = false,
   lostBootstrapReply = false,
-  routeData: { householdVault?: boolean; offlinePersonal?: boolean } = {},
+  {
+    budgetRotation = false,
+    protocol = 1,
+    ...routeData
+  }: { householdVault?: boolean; offlinePersonal?: boolean; budgetRotation?: boolean; protocol?: 1 | 2 } = {},
 ) {
   const target = {
     tenantId: '11111111-1111-4111-8111-111111111111',
@@ -156,11 +173,15 @@ async function fixture(
     new TextEncoder().encode(syncCheckpointMessage(1, null, envelope)),
   );
   const checkpoint = encodeBytes(new Uint8Array(digest));
-  const { keys, log, pin: genesisPin } = await fixtureMembership(binding);
-  const epoch = lostBootstrapReply ? 1 : 4;
+  const { keys, log, pin: genesisPin } = await fixtureMembership(binding, budgetRotation);
+  const epoch = lostBootstrapReply ? 1 : log.records.length;
   let pin = lostBootstrapReply ? undefined : genesisPin;
   const initial = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
-  const commit = vi.fn(async () => undefined);
+  const commit = vi.fn<IndexedDbReplicaStorage['commit']>(async (_id, _before, next) => {
+    if (budgetRotation) {
+      Object.assign(initial, next);
+    }
+  });
   const storage = {
     pin: vi.fn(async () => initial),
     hasVerifiedControl: vi.fn(async () => !lostBootstrapReply),
@@ -178,7 +199,12 @@ async function fixture(
       !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
     ),
     revision: vi.fn(async () => 1),
-    pending: vi.fn(async () => undefined),
+    pending: vi.fn<IndexedDbReplicaStorage['pending']>(async () => undefined),
+    pendingSeen: vi.fn(async () => false),
+    acknowledged: vi.fn<IndexedDbReplicaStorage['acknowledged']>(),
+    requiresRebase: vi.fn(async () => false),
+    enqueue: vi.fn<IndexedDbReplicaStorage['enqueue']>(),
+    resolve: vi.fn<IndexedDbReplicaStorage['resolve']>(),
     localDraft: vi.fn(async () => undefined),
     pendingEntry: vi.fn<IndexedDbReplicaStorage['pendingEntry']>(async () => undefined),
     close: vi.fn(),
@@ -204,6 +230,7 @@ async function fixture(
       lock: vi.fn(),
     })),
     ready: signal(true),
+    prepare: vi.fn<VaultSession['prepare']>(async (context) => ({ ...envelope, context })),
     writer: () => ({ begin: vi.fn(), reconcile: vi.fn(async () => undefined) }),
     readEnvelope: vi.fn(async () => undefined),
     readTextEnvelope: vi.fn(async () => 'Synthetic object'),
@@ -226,15 +253,16 @@ async function fixture(
       }
 
       return {
-        protocol: 1,
+        protocol,
         generation: Math.max(binding.key.generation, generation),
         epoch,
         phase: 'ready',
         writerAccepted: 0,
         head: lostBootstrapReply ? { cursor: 0, checkpoint: null } : { cursor: 1, checkpoint },
-        events: lostBootstrapReply
-          ? []
-          : [{ cursor: 1, checkpoint, previousCheckpoint: envelope.context.previousCheckpoint, envelope }],
+        events:
+          lostBootstrapReply || (budgetRotation && _body?.head.cursor === 1)
+            ? []
+            : [{ cursor: 1, checkpoint, previousCheckpoint: envelope.context.previousCheckpoint, envelope }],
         more: false,
       };
     }),
@@ -603,6 +631,7 @@ it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: tr
     const operationId = crypto.randomUUID();
 
     f.storage.pendingEntry.mockResolvedValue({
+      version: 2,
       ...state,
       value: {
         protocol: 1,
@@ -647,6 +676,174 @@ it('reports a revision conflict when the synchronized object revision moved', as
   f.storage.pin.mockResolvedValue(pin);
 
   await expect(f.resource.save(f.target, 'Stale edit', 0)).rejects.toMatchObject({ code: 'revision-conflict' });
+});
+
+function pendingBatch(f: Awaited<ReturnType<typeof fixture>>): SyncBatch {
+  const operationId = createOperationId(crypto);
+  const key = f.envelope.context.key;
+
+  return {
+    protocol: 2,
+    operationId,
+    head: { cursor: 0, checkpoint: null },
+    writes: Array.from({ length: 2 }, () => ({
+      expectedRevision: 1,
+      envelope: { ...f.envelope, context: { ...f.envelope.context, objectId: crypto.randomUUID(), revision: 2 } },
+    })),
+    authorization: {
+      key,
+      target: key.scope,
+      deviceId: f.binding.deviceId,
+      operationId,
+      epoch: 1,
+      action: 'sync',
+      bodyHash: encodeBytes(new Uint8Array(32)),
+      signature: encodeBytes(new Uint8Array(64)),
+    },
+  };
+}
+
+it('rejects a new batch when the pull selects protocol 1', async () => {
+  const f = await fixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const objects = pendingBatch(f).writes.map(({ envelope, expectedRevision }) => ({
+    objectId: envelope.context.objectId,
+    expectedRevision,
+    text: 'Synthetic change',
+  }));
+
+  await expect(f.resource.saveObjects(f.target, objects, vi.fn())).rejects.toMatchObject({
+    code: 'unsupported-version',
+  });
+
+  expect(f.storage.enqueue).not.toHaveBeenCalled();
+  expect(f.vault.prepare).not.toHaveBeenCalled();
+});
+
+it.each([
+  { status: 409, serverCode: 'sync_conflict', expectedError: { status: 409 } },
+  { status: 400, serverCode: 'request_invalid', expectedError: { code: 'unsupported-version' } },
+  { status: 400, serverCode: 'device_proof_invalid', expectedError: { status: 400 } },
+  { status: 413, serverCode: 'quota_exceeded', expectedError: { status: 413 } },
+  { status: 409, serverCode: 'nonce_budget_exhausted', expectedError: { code: 'primary-required' } },
+])(
+  'discards a batch rejected with $serverCode when the open object is outside the batch',
+  async ({ status, serverCode, expectedError }) => {
+    const f = await fixture(2);
+
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+    const pending = pendingBatch(f);
+    const serve = f.api.vault.getMockImplementation()!;
+
+    f.storage.pending.mockResolvedValue(pending);
+    f.storage.pendingEntry.mockResolvedValue({ version: 2, seen: false, value: pending });
+    f.vault.requirePrimary.mockImplementation(() => {
+      throw new VaultError('primary-required');
+    });
+
+    f.api.vault.mockImplementation(async (path, body) => {
+      if (path.endsWith('/sync/push')) {
+        return Promise.reject(new HttpErrorResponse({ status, error: { error: serverCode } }));
+      }
+
+      return serve(path, body);
+    });
+
+    await expect(f.resource.synchronize(f.target)).rejects.toMatchObject(expectedError);
+
+    expect(f.resource.conflict()).toBe(true);
+    expect(f.resource.batchOutcomeUnknown()).toBe(true);
+    expect(f.api.vault).toHaveBeenCalledWith(
+      expect.stringMatching(/\/sync\/push$/),
+      expect.objectContaining({ protocol: 2 }),
+      expect.any(AbortSignal),
+      'POST',
+      45_000,
+    );
+
+    await f.resource.useSynchronized(f.target);
+
+    expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending.operationId, null, false);
+    expect(f.resource.object()).toMatchObject({ text: 'Synthetic object', revision: 1 });
+    expect(f.resource.conflict()).toBe(false);
+    expect(f.resource.pending()).toBe(false);
+  },
+);
+
+it.each(['retry', 'discard'] as const)(
+  'acknowledges a published batch after a protocol-1 rejection on %s',
+  async (action) => {
+    const f = await fixture(2);
+
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+    const pending = pendingBatch(f);
+    const serve = f.api.vault.getMockImplementation()!;
+    let seen = false;
+
+    f.storage.pending.mockResolvedValue(pending);
+    f.storage.pendingEntry.mockResolvedValue({ version: 2, seen: false, value: pending });
+    f.storage.pendingSeen.mockImplementation(async () => seen);
+    f.api.vault.mockImplementation(async (path, body) => {
+      if (path.endsWith('/sync/push')) {
+        seen = action === 'retry';
+
+        return Promise.reject(new HttpErrorResponse({ status: 400, error: { error: 'request_invalid' } }));
+      }
+
+      return serve(path, body);
+    });
+
+    if (action === 'retry') {
+      await f.resource.synchronize(f.target);
+    } else {
+      await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+      expect(f.resource.batchOutcomeUnknown()).toBe(true);
+
+      seen = true;
+
+      await f.resource.useSynchronized(f.target);
+    }
+
+    expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending.operationId);
+    expect(f.storage.resolve).not.toHaveBeenCalled();
+    expect(f.resource.conflict()).toBe(false);
+    expect(f.resource.pending()).toBe(false);
+  },
+);
+
+it('replaces all pending batch members after a nonce-budget rotation', async () => {
+  const f = await fixture(1, 1, false, false, { budgetRotation: true, protocol: 2 });
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const pending = pendingBatch(f);
+
+  f.storage.pending.mockResolvedValue(pending);
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.synchronize(f.target);
+
+  const [, operationId, replacement, automatic] = f.storage.resolve.mock.lastCall!;
+
+  expect(operationId).toBe(pending.operationId);
+  expect(automatic).toBe(true);
+  expect(replacement?.protocol).toBe(2);
+  expect(replacement?.operationId).not.toBe(pending.operationId);
+  expect(f.vault.readTextEnvelope).toHaveBeenNthCalledWith(1, pending.writes[0].envelope);
+  expect(f.vault.readTextEnvelope).toHaveBeenNthCalledWith(2, pending.writes[1].envelope);
+  expect(replacement).toMatchObject({
+    protocol: 2,
+    authorization: { epoch: 2 },
+    writes: pending.writes.map(({ envelope, expectedRevision }) => ({
+      expectedRevision,
+      envelope: { context: { objectId: envelope.context.objectId, key: { generation: 2 }, revision: 2 } },
+    })),
+  });
 });
 
 it('restores an already opened local scope for its new view with a membership refresh before synchronization', async () => {
