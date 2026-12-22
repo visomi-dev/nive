@@ -4,7 +4,13 @@ import {
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
   rosterSchema,
+  SyncBatchRejected,
+  syncBatchPushTimeoutMs,
+  syncPushReceiptSchema,
+  VaultError,
   type KeyDomain,
+  type SyncBatch,
+  type SyncWrite,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -22,6 +28,12 @@ export class VaultHttpError extends Error {
     readonly code?: string,
   ) {
     super('vault_request_failed');
+  }
+}
+
+export class RetryablePushError extends Error {
+  constructor(override readonly cause: unknown) {
+    super('sync_push_deferred', { cause });
   }
 }
 
@@ -68,7 +80,13 @@ export class VaultHttp {
     return this.account.sessionCsrf;
   }
 
-  async request(path: string, signal: AbortSignal, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
+  async request(
+    path: string,
+    signal: AbortSignal,
+    body?: unknown,
+    method = body === undefined ? 'GET' : 'POST',
+    timeoutMs = 15_000,
+  ) {
     const response = await fetch(new URL(`/api/vault${path}`, this.origin), {
       method,
       headers: {
@@ -79,7 +97,7 @@ export class VaultHttp {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     });
     const value: unknown = await (response.status === 204 ? undefined : response.json().catch(() => undefined));
 
@@ -251,4 +269,44 @@ export function signedOut(error: unknown) {
     (error instanceof VaultHttpError && error.status === 401) ||
     (error instanceof Error && error.message === 'login_required')
   );
+}
+
+// These statuses explicitly reject a vault push. Other failures leave its outcome open.
+const terminalPushStatuses = new Set([400, 403, 409, 413]);
+
+export async function pushRuntimeWrite(
+  api: VaultHttp,
+  path: string,
+  signal: AbortSignal,
+  value: SyncWrite | SyncBatch,
+) {
+  const request =
+    value.protocol === 1
+      ? api.request(`${path}/sync/push`, signal, value)
+      : api.request(`${path}/sync/push`, signal, { ...value, protocols: [2] }, 'POST', syncBatchPushTimeoutMs);
+  const response = await request.catch((error: unknown) => {
+    signal.throwIfAborted();
+
+    if (error instanceof VaultHttpError && terminalPushStatuses.has(error.status)) {
+      if (value.protocol === 2) {
+        throw new SyncBatchRejected(error);
+      }
+
+      throw error;
+    }
+
+    throw new RetryablePushError(error);
+  });
+
+  if (value.protocol === 1) {
+    return response;
+  }
+
+  const receipt = syncPushReceiptSchema.safeParse(response);
+
+  if (!receipt.success || receipt.data.protocol !== 2) {
+    throw new RetryablePushError(new VaultError('unsupported-version'));
+  }
+
+  return receipt.data;
 }

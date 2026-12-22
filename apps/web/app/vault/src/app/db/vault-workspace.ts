@@ -4,6 +4,7 @@ import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal,
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { VaultError } from '@visomi-stack/shared-db';
+import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
@@ -264,50 +265,12 @@ export class VaultWorkspace {
     );
   }
 
-  async saveObject(value: string, revision: number, authorize: () => void): Promise<void> {
-    if (this.busyState() === 'background') {
-      await this.reconciling;
-    }
+  saveObject(text: string, expectedRevision: number, authorize: () => void): Promise<void> {
+    return this.saveWrites([{ text, expectedRevision }], authorize);
+  }
 
-    await this.run(
-      async (abortSignal) => {
-        const target = this.requiredTarget(true);
-
-        if (!this.canWriteObject()) {
-          if (this.privateResource.pending() && !this.privateResource.conflict()) {
-            throw new PendingUploadError();
-          }
-
-          throw new VaultError(this.privateResource.conflict() ? 'revision-conflict' : 'unavailable');
-        }
-
-        const current = () => {
-          this.current(abortSignal);
-
-          if (this.household && !this.networkAuthorized()) {
-            throw new VaultError('unavailable');
-          }
-
-          authorize();
-        };
-
-        await this.privateResource.save(target, value, revision, current, !this.networkAuthorized());
-
-        if (!this.syncAvailable()) {
-          return;
-        }
-
-        try {
-          await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
-        } catch (error) {
-          // The encrypted outbox retains the write across a failed backup and retries the same operation.
-          if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
-            throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
-          }
-        }
-      },
-      { propagate: true },
-    );
+  saveObjects(objects: readonly SyncObjectWrite[], authorize: () => void): Promise<void> {
+    return this.saveWrites(objects, authorize);
   }
 
   openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
@@ -409,6 +372,75 @@ export class VaultWorkspace {
     this.syncStatus.refreshNetworkState();
     this.watchCursor.set(this.canSync() ? 0 : null);
   };
+
+  private async saveWrites(
+    objects: readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[],
+    authorize: () => void,
+  ): Promise<void> {
+    if (this.busyState() === 'background') {
+      await this.reconciling;
+    }
+
+    await this.run(
+      async (abortSignal) => {
+        const target = this.requiredTarget(true);
+
+        if (!this.canWriteObject()) {
+          if (this.privateResource.pending() && !this.privateResource.conflict()) {
+            throw new PendingUploadError();
+          }
+
+          throw new VaultError(this.privateResource.conflict() ? 'revision-conflict' : 'unavailable');
+        }
+
+        const current = () => {
+          this.current(abortSignal);
+
+          if (this.household && !this.networkAuthorized()) {
+            throw new VaultError('unavailable');
+          }
+
+          authorize();
+        };
+
+        const [object] = objects;
+
+        if (objects.length === 1 && (object.objectId === undefined || object.objectId === target.objectId)) {
+          await this.privateResource.save(
+            target,
+            object.text,
+            object.expectedRevision,
+            current,
+            !this.networkAuthorized(),
+          );
+        } else {
+          if (!this.networkAuthorized() || !this.syncAvailable()) {
+            throw new VaultError('unavailable');
+          }
+
+          await this.privateResource.saveObjects(
+            target,
+            objects.map((entry) => ({ ...entry, objectId: entry.objectId ?? target.objectId })),
+            current,
+          );
+        }
+
+        if (!this.syncAvailable()) {
+          return;
+        }
+
+        try {
+          await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
+        } catch (error) {
+          // The encrypted outbox retains the write across a failed backup and retries the same operation.
+          if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
+            throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+          }
+        }
+      },
+      { propagate: true },
+    );
+  }
 
   private clearPinInputs(): void {
     this.pinDraft.set('');

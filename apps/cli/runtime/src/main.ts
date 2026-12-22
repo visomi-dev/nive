@@ -1,5 +1,4 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
@@ -19,11 +18,14 @@ import {
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
+import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { importedTextGuidance, McpSession } from './mcp-session';
+import { NoticeTransport } from './notice-transport';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
-import { callVault } from './vault-socket';
+import type { BatchNoticeCode } from './vault-outbox';
+import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 const tools = [
   ...financeToolDefinitions,
@@ -59,9 +61,17 @@ async function runTool(
   directory: string,
   request: McpRequest,
 ) {
+  const invoke: CallPersonalVault = (path, command, signal, onNotice) => {
+    if (request.requiresApproval && command.kind === 'finance-write') {
+      command.requireApproval = true;
+    }
+
+    return callVault(path, command, signal, onNotice, request.reportBatch);
+  };
+
   if (name === 'nive_bootstrap') {
     try {
-      const result = await reviewMcpBootstrap(input, server, directory, request);
+      const result = await reviewMcpBootstrap(input, server, directory, request, invoke);
 
       return result;
     } catch {
@@ -70,17 +80,11 @@ async function runTool(
   }
 
   if (name === 'nive_apply_plan') {
-    return reviewMcpChanges(input, server, directory, request);
+    return reviewMcpChanges(input, server, directory, request, invoke);
   }
 
   if (isFinanceTool(name)) {
-    const result = await runFinanceTool(name, input, directory, request.signal, (path, command, signal) => {
-      if (request.requiresApproval && command.kind === 'finance-write') {
-        command.requireApproval = true;
-      }
-
-      return callVault(path, command, signal);
-    });
+    const result = await runFinanceTool(name, input, directory, request.signal, invoke);
 
     if (
       request.requiresApproval &&
@@ -89,7 +93,7 @@ async function runTool(
       'plan' in result &&
       result.plan
     ) {
-      return reviewMcpChanges({ plan: result.plan }, server, directory, request);
+      return reviewMcpChanges({ plan: result.plan }, server, directory, request, invoke);
     }
 
     return result;
@@ -112,7 +116,7 @@ async function runTool(
   }
 
   if (name === 'nive_prepare_import') {
-    return reviewMcpImport(input, server, directory, request);
+    return reviewMcpImport(input, server, directory, request, invoke);
   }
 
   return { error: 'invalid' };
@@ -136,8 +140,8 @@ async function main(): Promise<void> {
 
   registerMcpApps(app);
 
-  const transport = new StdioServerTransport();
   const session = new McpSession();
+  const transport = new NoticeTransport();
   const lifetime = new AbortController();
   let stopping = false;
   const close = () => {
@@ -164,12 +168,41 @@ async function main(): Promise<void> {
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, request) => {
     const finish = toolActivity(directory, params.name);
+    const notices = new Map<string, BatchNoticeCode>();
+    const acknowledgments: (() => Promise<void>)[] = [];
+    const reportBatch: ReportBatch = async (pending, acknowledge) => {
+      const ids: string[] = [];
+
+      for (const { id, code } of pending) {
+        if (!notices.has(id)) {
+          notices.set(id, code);
+          ids.push(id);
+        }
+      }
+
+      if (ids.length) {
+        acknowledgments.push(() => acknowledge(ids, lifetime.signal));
+      }
+    };
 
     try {
-      const result = await session.run(request.signal, (requiresApproval, markImportedText) =>
-        runTool(params, server, directory, { ...request, requiresApproval, markImportedText }),
-      );
+      await transport.waitForAcknowledgments();
+
+      const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
+        const value = await runTool(params, server, directory, {
+          ...request,
+          requiresApproval,
+          markImportedText,
+          reportBatch,
+        });
+
+        return notices.size
+          ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }
+          : value;
+      });
       const response = toolResult(result);
+
+      transport.trackReply(request.requestId, acknowledgments);
 
       finish?.(runtimeResultOutcome(result, request.signal));
 

@@ -26,7 +26,7 @@ import {
   type RuntimeImportPlan,
 } from './import-plan';
 import { writeExportedPlan } from './exported-plan';
-import { approveReviewedPlan, callVault, type CallPersonalVault } from './vault-socket';
+import { approveReviewedPlan, callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
 export const applyPlanInput = z.strictObject({ plan: changePlanSchema, exportPlan: z.boolean().optional() });
@@ -39,6 +39,7 @@ export type McpRequest = {
   requiresApproval?: boolean;
   markImportedText?: () => void;
   expectedOwnerRfc?: string | null;
+  reportBatch?: ReportBatch;
 };
 type McpReview = Exclude<ReviewPlan, { kind: 'import' }> | { kind: 'import'; plan: RuntimeImportPlan };
 

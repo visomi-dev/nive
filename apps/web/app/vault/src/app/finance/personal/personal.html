@@ -160,10 +160,18 @@
       </button>
     }
 
-    @if (store.ready() && workspace.privateResource.conflict()) {
-      <p appUI role="alert" i18n="@@personalVaultSyncConflict">
-        Your change conflicts with a newer version. Load the synced version and try again.
-      </p>
+    @let conflict = store.ready() && workspace.privateResource.conflict();
+    @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
+    @if (conflict) {
+      @if (unknownBatch) {
+        <p appUI role="alert" i18n="@@vaultBatchOutcomeUnknown">
+          We couldn’t confirm whether your changes synced. Check your synced data before trying again.
+        </p>
+      } @else {
+        <p appUI role="alert" i18n="@@personalVaultSyncConflict">
+          Your change couldn’t sync. Load the synced version before editing again.
+        </p>
+      }
 
       <button
         appUI
@@ -173,9 +181,12 @@
         variant="secondary"
         [disabled]="!discard.pending() && workspace.busy()"
         (click)="discard.track(workspace.discardConflict())"
-        i18n="@@personalDiscardPending"
       >
-        Discard change and load synced version
+        @if (unknownBatch) {
+          <ng-container i18n="@@vaultDiscardLocalBatch">Discard local copy and load synced version</ng-container>
+        } @else {
+          <ng-container i18n="@@personalDiscardPending">Discard change and load synced version</ng-container>
+        }
       </button>
     } @else if (store.ready() && workspace.privateResource.pending()) {
       <p appUI role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
@@ -183,7 +194,7 @@
 
     @if (store.upgradeRequired()) {
       <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>
-    } @else if (vaultNotice() || workspace.notice(); as notice) {
+    } @else if (vaultNotice() || (!unknownBatch && workspace.notice()); as notice) {
       <p appUI role="alert">{{ notice }}</p>
     }
   </section>

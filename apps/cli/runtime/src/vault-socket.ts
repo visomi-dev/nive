@@ -7,20 +7,23 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { financeErrors, financeInput, householdOperationErrors, InvalidFinanceInput } from './finance-errors';
-import { financeReply, isFinanceCommand } from './finance-protocol';
-import { householdReply, householdReview, householdScopeSelection } from './household-protocol';
+import { isFinanceCommand, type financeReply } from './finance-protocol';
+import { householdScopeSelection, type householdReply } from './household-protocol';
 import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
-import { householdActions, type Notice, type VaultCommand } from './vault-protocol';
+import { householdActions, vaultReply, type Notice, type VaultCommand, type vaultStatusReply } from './vault-protocol';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
-import { connectAgent, listen, listenForAgent, socketPath } from './ipc-transport';
+import { connectAgent, frames, listen, listenForAgent, send, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
-import { FileVaultStorage, localHouseholdScope, pinWrappingSchema } from './vault-storage';
+import type { BatchNotice } from './vault-outbox';
+import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 
 export { agentAvailable, socketPath } from './ipc-transport';
+
+export class ReportedBatchNotice extends Error {}
 
 const householdCommand = householdScopeSelection.extend({
   kind: z.literal('household'),
@@ -32,28 +35,10 @@ export type HouseholdCommand = z.input<typeof householdCommand>;
 type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
+const batchNoticeRequest = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
+// Runtime 0.1.1 rejects the envelope at the root kind discriminator, before dispatch.
+const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
 
-// A 50-row import may list the same 1,000 eligible movement IDs for every row.
-const maxLine = 4_000_000;
-const noticeSchema = z.union([
-  z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
-  z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){5}$/) }),
-  z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
-]);
-const statusReply = z.strictObject({
-  status: z.string(),
-  accounts: z.number().optional(),
-  transactions: z.number().optional(),
-  budgets: z.number().optional(),
-  pinWrapping: pinWrappingSchema.optional(),
-});
-const reply = z.union([
-  z.strictObject({ notice: noticeSchema }),
-  z.strictObject({ error: z.string(), field: z.string().optional() }),
-  financeReply,
-  householdReply,
-  statusReply,
-]);
 const confirmation = z.strictObject({ saved: z.literal(true) });
 const approval = z.strictObject({ digest: z.hash('sha256') });
 const publicCodes = new Set([
@@ -121,40 +106,13 @@ const vaultHttpCodes = new Map([
   ['device_state_conflict', 'sync_conflict'],
 ]);
 
-async function* frames(socket: Duplex): AsyncGenerator<unknown> {
-  let text = '';
-
-  socket.setEncoding('utf8');
-
-  for await (const data of socket.iterator({ destroyOnReturn: false })) {
-    text += String(data);
-
-    if (text.length > maxLine) {
-      throw new Error('invalid');
-    }
-
-    let newline = text.indexOf('\n');
-
-    while (newline >= 0) {
-      const value: unknown = JSON.parse(text.slice(0, newline));
-
-      text = text.slice(newline + 1);
-
-      yield value;
-      newline = text.indexOf('\n');
-    }
-  }
-}
-
-function send(socket: Duplex, value: unknown) {
-  if (!socket.destroyed && !socket.writableEnded) {
-    socket.write(`${JSON.stringify(value)}\n`);
-  }
-}
-
 type OnNotice = (value: Notice) => Promise<boolean | string | void>;
+export type ReportBatch = (
+  notices: readonly BatchNotice[],
+  acknowledge: (ids: readonly string[], signal?: AbortSignal) => Promise<void>,
+) => Promise<void>;
 
-async function unavailableVault(directory: string, command: SocketCommand): Promise<z.infer<typeof statusReply>> {
+async function unavailableVault(directory: string, command: SocketCommand): Promise<z.infer<typeof vaultStatusReply>> {
   if (command.kind === 'household') {
     await AccountCredentials.open(directory);
 
@@ -200,7 +158,7 @@ function householdLockState(storage?: FileVaultStorage) {
 }
 
 function decodeReply(frame: unknown) {
-  const result = reply.parse(frame);
+  const result = vaultReply.parse(frame);
 
   if ('error' in result) {
     if (result.error === 'invalid_input' && result.field) {
@@ -240,35 +198,105 @@ export function callVault(
   command: HouseholdCommand,
   signal: AbortSignal,
   onNotice?: OnNotice,
-): Promise<z.infer<typeof householdReply | typeof statusReply>>;
+  reportBatch?: ReportBatch,
+): Promise<z.infer<typeof householdReply | typeof vaultStatusReply>>;
 export function callVault(
   directory: string,
   command: Exclude<SocketCommand, HouseholdCommand>,
   signal: AbortSignal,
   onNotice?: OnNotice,
-): Promise<z.infer<typeof financeReply | typeof statusReply>>;
+  reportBatch?: ReportBatch,
+): Promise<z.infer<typeof financeReply | typeof vaultStatusReply>>;
 
-export async function callVault(directory: string, command: SocketCommand, signal: AbortSignal, onNotice?: OnNotice) {
+export async function callVault(
+  directory: string,
+  command: SocketCommand,
+  signal: AbortSignal,
+  onNotice?: OnNotice,
+  reportBatch?: ReportBatch,
+) {
+  try {
+    const result = await requestVault(directory, command, signal, onNotice, reportBatch);
+
+    if (result) {
+      return result;
+    }
+
+    // The first connection has closed. The legacy request gets a fresh connection.
+    const response = await requestVault(directory, command, signal, onNotice);
+
+    if (!response) {
+      throw new Error('unavailable');
+    }
+
+    return response;
+  } finally {
+    clearCommandPin(command);
+  }
+}
+
+function clearCommandPin(command: SocketCommand) {
+  const action = command.kind === 'household' ? command.command : command;
+
+  if ('pin' in action) {
+    action.pin = '';
+  }
+}
+
+async function requestVault(
+  directory: string,
+  command: SocketCommand,
+  signal: AbortSignal,
+  onNotice?: OnNotice,
+  reportBatch?: ReportBatch,
+) {
   const socket = await connectAgent(directory, signal);
 
   if (!socket) {
     return unavailableVault(directory, command);
   }
 
+  let reportedNotices: readonly BatchNotice[] = [];
+
   try {
     const iterator = frames(socket);
 
-    send(socket, command);
+    send(socket, reportBatch ? { acceptBatchNotices: true, command } : command);
 
-    const action = command.kind === 'household' ? command.command : command;
-
-    if ('pin' in action) {
-      action.pin = '';
+    if (!reportBatch) {
+      clearCommandPin(command);
     }
+
+    let canRetry = reportBatch !== undefined;
 
     for await (const frame of iterator) {
       signal.throwIfAborted();
+
+      if (canRetry && legacyRequestRejection.safeParse(frame).success) {
+        return undefined;
+      }
+
+      canRetry = false;
+      clearCommandPin(command);
+
       const result = decodeReply(frame);
+
+      if ('batchNotices' in result) {
+        await reportBatch?.(result.batchNotices, async (ids, lifetime = signal) => {
+          const ack = { kind: 'acknowledge-batch-notices' as const, ids: [...ids] };
+          const response = await (command.kind === 'household'
+            ? callVault(directory, { ...command, command: ack }, lifetime)
+            : callVault(directory, ack, lifetime));
+
+          if (response.status !== 'acknowledged') {
+            throw new Error('unavailable');
+          }
+        });
+
+        reportedNotices = reportBatch ? result.batchNotices : [];
+
+        continue;
+      }
 
       if ('status' in result) {
         return result;
@@ -282,6 +310,12 @@ export async function callVault(directory: string, command: SocketCommand, signa
     }
 
     throw new Error('unavailable');
+  } catch (error) {
+    if (error instanceof Error && reportedNotices.some(({ code }) => code === error.message)) {
+      throw new ReportedBatchNotice(error.message);
+    }
+
+    throw error;
   } finally {
     socket.destroy();
   }
@@ -290,6 +324,8 @@ export async function callVault(directory: string, command: SocketCommand, signa
 async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   const controller = new AbortController();
   const iterator = frames(socket);
+  let notices: readonly BatchNotice[] = [];
+  let response: object | undefined;
 
   socket.on('error', () => controller.abort());
   socket.once('close', () => controller.abort());
@@ -301,8 +337,10 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       return;
     }
 
+    const request = batchNoticeRequest.safeParse(first.value);
+
     const result = await invoke(
-      first.value,
+      request.success ? request.data.command : first.value,
       (value) => send(socket, { notice: value }),
       async (signal, passphrase?: string) => {
         const abort = () => socket.destroy();
@@ -325,6 +363,11 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       },
       controller.signal,
       {
+        onBatchNotices: request.success
+          ? (value) => {
+              notices = value;
+            }
+          : undefined,
         approve: async (digest, signal, review) => {
           const abort = () => socket.destroy();
 
@@ -345,15 +388,21 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       },
     );
 
-    send(socket, result);
+    response = result;
   } catch (error) {
-    const failure =
+    response =
       error instanceof InvalidFinanceInput
         ? { error: 'invalid_input', field: error.field }
         : { error: safeError(error) };
-
-    send(socket, failure);
   } finally {
+    if (notices.length) {
+      send(socket, { batchNotices: notices });
+    }
+
+    if (response) {
+      send(socket, response);
+    }
+
     socket.end();
 
     await iterator.return(undefined);

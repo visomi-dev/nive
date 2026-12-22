@@ -236,6 +236,20 @@ applied database migrations. An image rollback leaves the database schema and
 volume in place. On the first release there is no prior Nive deployment to
 restore. Restore the saved Nive DNS records if the cutover must be undone.
 
+Before deploying protocol 2, apply the batch staging and rollback cleanup
+migrations. Keep both migrations in place when rolling back the gateway image.
+If the older gateway clears an expired reservation, the database moves its
+additional object IDs into the reclamation queue. When the older gateway freezes
+a vault for deletion, it queues those IDs before the gateway collects what to
+delete. An active reservation can still delay cleanup until it expires. Both
+paths work with the older image during an emergency rollback, without a manual drain.
+
+Protocol-2 pushes use a 45-second HTTP deadline per attempt in the browser and
+runtime. A 64-member backup can use four rounds of 16 uploads, each with a
+4-second PUT and a 4-second verification GET. The deadline allows 32 seconds for
+object requests and 13 seconds for validation, reservation, and publication.
+Protocol-1 pushes and ordinary vault requests keep their 15-second deadline.
+
 #### Railway service credentials
 
 The initial IaC bootstrap sent the generator expression as a literal value

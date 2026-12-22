@@ -445,7 +445,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     await expect(f.owner.call(`${path}/pull`, 'POST', negotiated)).resolves.toMatchObject({
       status: 200,
-      body: { protocol: 1, events: [{ envelope: value.envelope }] },
+      body: { protocol: 2, events: [{ envelope: value.envelope }] },
     });
 
     await expect(f.owner.call(`${path}/pull`, 'POST', { ...negotiated, protocols: [1] })).resolves.toMatchObject({
@@ -631,7 +631,9 @@ it('stores ciphertext privately and publishes only verified references for the c
     const payloads = new BackupPayloads(backupObjects);
 
     await expect(
-      payloads.upload(scoped.target.scopeId, { id: abandoned.id, expiresAt: new Date(0) }, interrupted.envelope, '', 1),
+      payloads.uploadBatch(scoped.target.scopeId, { id: abandoned.id, additionalIds: [], expiresAt: new Date(0) }, [
+        { envelope: interrupted.envelope, wire: '', bytes: 1 },
+      ]),
     ).rejects.toMatchObject({ status: 503 });
 
     await expect(f.outsider.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 403 });
@@ -642,26 +644,22 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     fault = 'delete';
 
-    await expect(f.owner.call(`${path}/push`, 'POST', interrupted)).resolves.toMatchObject({
-      status: 503,
-      body: { error: 'vault_backup_unavailable' },
-    });
+    const limited = new OpaqueSync(access, backupObjects, undefined, 3);
+    const finalReceipt = await limited.write(f.owner.actor, scoped.target, 'private-resources', interrupted);
 
     await expect(f.owner.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 503 });
 
-    await expect(stages()).resolves.toMatchObject([{ id: abandoned.id }]);
+    await expect(stages()).resolves.toEqual([]);
 
     fault = undefined;
 
     await expect(f.owner.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({
-      body: { abandonedObjects: 1 },
+      body: { publishedObjects: 1 },
     });
 
     await expect(s3('GET', abandonedKey)).rejects.toThrow('isolated_s3_request_failed');
 
-    await expect(stages()).resolves.toEqual([]);
-
-    await expect(stored()).resolves.toEqual([second]);
+    await expect(stored()).resolves.toMatchObject([{ id: second.id, revision: 3 }]);
 
     await expect(backupObjects!.get(key, Buffer.byteLength(wire))).resolves.toBe(wire);
 
@@ -669,9 +667,7 @@ it('stores ciphertext privately and publishes only verified references for the c
       new PersistenceMaintenance(access).run(f.owner.actor, f.target, 'private-resources', { limit: 1 }, true),
     ).rejects.toMatchObject({ status: 409, code: 'capability_unavailable' });
 
-    const limited = new OpaqueSync(access, backupObjects, undefined, 3);
     const csrf = f.owner.browserAuth.csrf;
-    const finalReceipt = await limited.write(f.owner.actor, scoped.target, 'private-resources', interrupted);
     const readWriter = signedPull(csrf, device, proof.key, { protocols: [1], head: finalReceipt, writerState: true });
 
     await expect(f.owner.call(`${path}/push`, 'POST', interrupted)).resolves.toMatchObject({

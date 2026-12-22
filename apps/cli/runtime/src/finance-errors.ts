@@ -34,6 +34,17 @@ export const financeErrors = new Map([
   ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  [
+    'sync_batch_discarded',
+    'A group of changes could not sync and was discarded. Review your synced data before trying again.',
+  ],
+  ['sync_batch_unknown', 'We couldn’t confirm whether your changes synced. Check your data before trying again.'],
+  [
+    'sync_batch_pending',
+    'We couldn’t confirm whether your changes synced. Review your synced data before using nive discard-pending-batch or nive household discard-pending-batch.',
+  ],
+  ['sync_push_deferred', 'This device couldn’t sync your changes. It will retry any changes that are still pending.'],
+  ['sync_notices_full', 'Review the pending sync notices, then try again.'],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
   ['account_archived', 'This operation requires an active account.'],

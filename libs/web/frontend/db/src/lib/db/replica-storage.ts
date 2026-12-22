@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Pin, snapshot, and outbox changes share the same atomic IndexedDB transaction. */
 import { z } from 'zod';
 import {
   dataEnvelopeSchema,
@@ -7,7 +6,8 @@ import {
   syncHeadSchema,
   syncStateUnit,
   syncStateUnitSchema,
-  syncWriteSchema,
+  syncPendingWriteSchema,
+  syncWriteMembers,
   VaultError,
   type DataEnvelope,
   type MembershipPin,
@@ -15,10 +15,17 @@ import {
   type SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
+import {
+  observePendingWrite,
+  outboxVersion,
+  recoverPendingWrite,
+  requirePendingWriteHead,
+  requireSameWriteTargets,
+} from '../sync/pending-write';
 import type { PendingWrite, ReplicaPin, ReplicaStorage } from '../sync/replica';
 
 import { ReplicaDatabase, openDatabase, storageError } from './database';
-import { outboxSchema } from './replica-outbox';
+import { outboxSchema, type StoredOutbox } from './replica-outbox';
 
 const pinSchema = syncHeadSchema.safeExtend({
   generation: z.number().int().min(1).max(2_147_483_647),
@@ -179,7 +186,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       const pending = await this.pendingEntry(id);
 
       if (pending?.draft) {
-        await this.database.outbox.put({ ...pending, draft: false }, id);
+        await this.putOutbox(id, { ...pending, draft: false });
       }
 
       value = pending?.value;
@@ -262,7 +269,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       throw new VaultError('writer-sync-required');
     }
 
-    const parsed = syncWriteSchema.safeParse(value);
+    const parsed = syncPendingWriteSchema.safeParse(value);
 
     if (!parsed.success) {
       throw new VaultError('corrupt');
@@ -276,7 +283,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
           throw new VaultError('writer-sync-required');
         }
 
-        requireWriteHead(parsed.data, expected);
+        requirePendingWriteHead(parsed.data, expected);
       }
 
       const raw = await this.database.outbox.get(id);
@@ -291,26 +298,25 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      if (authorize || replaceDraft !== undefined) {
-        const { envelope, expectedRevision } = parsed.data;
-        const [pin, revision] = await Promise.all([this.pin(id), this.revision(id, envelope.context.objectId)]);
+      if (authorize || replaceDraft !== undefined || parsed.data.protocol === 2) {
+        const pin = await this.pin(id);
 
         authorize?.();
-        requireWriteHead(parsed.data, pin);
+        requirePendingWriteHead(parsed.data, pin);
 
-        if (revision !== expectedRevision) {
-          throw new VaultError('revision-conflict');
-        }
+        await this.requireRevisions(id, parsed.data);
       }
 
-      const entry =
-        current.success && replaceDraft === undefined ? current.data : { value: parsed.data, seen: false, draft: true };
+      const entry: StoredOutbox =
+        current.success && replaceDraft === undefined
+          ? current.data
+          : { version: outboxVersion, value: parsed.data, seen: false, draft: parsed.data.protocol === 1 };
 
       if (localDraft) {
         await this.consumeLocalDraft(localDraft, raw, authorize);
       }
 
-      await this.database.outbox.put(entry, id);
+      await this.putOutbox(id, entry);
 
       authorize?.();
     });
@@ -335,7 +341,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 
   async resolve(id: string, operationId: string, replacement: PendingWrite | null, automatic = false): Promise<void> {
-    const parsed = replacement === null ? null : syncWriteSchema.safeParse(replacement);
+    const parsed = replacement === null ? null : syncPendingWriteSchema.safeParse(replacement);
 
     if (parsed && !parsed.success) {
       throw new VaultError('corrupt');
@@ -365,19 +371,16 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
       const value = parsed.data;
 
-      requireSameOperationTarget(pending.data.value, value, operationId);
+      requireSameWriteTargets(pending.data.value, value);
 
       const pinned = await this.database.pins.get(id);
       const pin = pinned === undefined ? initial() : pinSchema.safeParse(pinned).data;
 
-      requireWriteHead(value, pin);
-      const revision = await this.revision(id, value.envelope.context.objectId);
+      requirePendingWriteHead(value, pin);
 
-      if (value.expectedRevision !== revision) {
-        throw new VaultError('revision-conflict');
-      }
+      await this.requireRevisions(id, value);
 
-      await this.database.outbox.put({ value, seen: false }, id);
+      await this.putOutbox(id, { version: outboxVersion, value, seen: false });
     });
   }
 
@@ -439,17 +442,17 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.installSnapshot(id, replacement.units);
 
         if (pending.success) {
-          await this.database.outbox.put({ ...pending.data, seen: false, needsRebase: true }, id);
-        }
-      } else if (
-        pending.success &&
-        events.some(
-          (event) => serializeDataEnvelope(event.envelope) === serializeDataEnvelope(pending.data.value.envelope),
-        )
-      ) {
-        const { needsRebase: _needsRebase, ...entry } = pending.data;
+          const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
 
-        await this.database.outbox.put({ ...entry, seen: true }, id);
+          await this.putOutbox(id, { ...pending.data, ...progress });
+        }
+      } else if (pending.success && !pending.data.seen) {
+        const { needsRebase, ...entry } = pending.data;
+        const progress = observePendingWrite(entry.value, events, entry.observed);
+
+        if (progress.observed > 0) {
+          await this.putOutbox(id, { ...entry, ...progress, needsRebase: progress.seen ? undefined : needsRebase });
+        }
       }
 
       await this.storeEvents(id, events);
@@ -462,6 +465,23 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   close(): void {
     this.database.close();
+  }
+
+  private async putOutbox(id: string, entry: StoredOutbox): Promise<void> {
+    const { value, seen, draft, needsRebase } = entry;
+    const stored = value.protocol === 1 ? { value, seen, draft, needsRebase } : entry;
+
+    await this.database.outbox.put(stored, id);
+  }
+
+  private async requireRevisions(id: string, value: PendingWrite): Promise<void> {
+    for (const { envelope, expectedRevision } of syncWriteMembers(value)) {
+      const revision = await this.revision(id, envelope.context.objectId);
+
+      if (revision !== expectedRevision) {
+        throw new VaultError('revision-conflict');
+      }
+    }
   }
 
   private async consumeLocalDraft(
@@ -585,14 +605,12 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 }
 
-function requireEditableDraft(
-  pending: z.infer<typeof outboxSchema> | undefined,
-  replacement: PendingWrite,
-  operationId: string,
-): void {
+function requireEditableDraft(pending: StoredOutbox | undefined, replacement: PendingWrite, operationId: string): void {
   // Legacy and claimed operations may already have reached the server.
   if (
     !pending?.draft ||
+    pending.value.protocol !== 1 ||
+    replacement.protocol !== 1 ||
     pending.seen ||
     pending.needsRebase ||
     pending.value.operationId !== operationId ||
@@ -601,7 +619,7 @@ function requireEditableDraft(
     throw new VaultError('revision-conflict');
   }
 
-  requireSameOperationTarget(pending.value, replacement, operationId);
+  requireSameWriteTargets(pending.value, replacement);
 }
 
 function readUnit(raw: unknown, objectId: string): SyncStateUnit | undefined {
@@ -627,33 +645,4 @@ function sameUnit(left: SyncStateUnit, right: SyncStateUnit): boolean {
     (left.envelope && serializeDataEnvelope(left.envelope)) ===
       (right.envelope && serializeDataEnvelope(right.envelope))
   );
-}
-
-function requireSameOperationTarget(pending: PendingWrite, value: PendingWrite, operationId: string): void {
-  const before = pending.envelope.context;
-  const after = value.envelope.context;
-
-  if (
-    value.operationId === operationId ||
-    before.objectId !== after.objectId ||
-    JSON.stringify(before.target) !== JSON.stringify(after.target) ||
-    before.key.product !== after.key.product ||
-    before.key.domain !== after.key.domain ||
-    JSON.stringify(before.key.scope) !== JSON.stringify(after.key.scope)
-  ) {
-    throw new VaultError('revision-conflict');
-  }
-}
-
-function requireWriteHead(value: PendingWrite, pin: ReplicaPin | undefined): void {
-  if (
-    value.head.cursor !== pin?.cursor ||
-    value.head.checkpoint !== pin.checkpoint ||
-    value.envelope.context.previousCheckpoint !== pin.checkpoint ||
-    value.envelope.context.key.generation !== pin.generation ||
-    value.authorization.epoch !== pin.epoch ||
-    value.envelope.context.revision !== value.expectedRevision + 1
-  ) {
-    throw new VaultError('revision-conflict');
-  }
 }

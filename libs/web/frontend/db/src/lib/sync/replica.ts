@@ -4,7 +4,9 @@ import {
   scopeTuple,
   serializeDataEnvelope,
   syncStateDigest,
-  syncWriteSchema,
+  syncCheckpointMessage,
+  syncPendingWriteSchema,
+  syncWriteMembers,
   verifySyncRecovery,
   verifySyncPage,
   VaultError,
@@ -22,7 +24,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 export type ReplicaPin = SyncPin;
-export type PendingWrite = ReturnType<typeof syncWriteSchema.parse>;
+export type PendingWrite = ReturnType<typeof syncPendingWriteSchema.parse>;
 export type ReplicaStorage = {
   pin: (id: string) => Promise<ReplicaPin>;
   commit: (
@@ -45,7 +47,7 @@ export type ReplicaStorage = {
   /** Storage with editable drafts must freeze a write before returning it for transport. */
   claimPending?: (id: string) => Promise<PendingWrite | undefined>;
   requiresRebase: (id: string, operationId: string) => Promise<boolean>;
-  /** Delete only after commit observed the exact pending envelope in authenticated history. */
+  /** Delete only after commit observed the exact pending envelopes in authenticated history. */
   acknowledged: (id: string, operationId: string) => Promise<void>;
   /** Explicit domain/user decision: replace or discard this exact operation. Retry logic never calls this. */
   resolve: (id: string, operationId: string, replacement: PendingWrite | null, automatic?: boolean) => Promise<void>;
@@ -75,6 +77,7 @@ export class SyncReplica {
   private controller = new AbortController();
   private writerPin?: ReplicaPin;
   private writerReconciled = false;
+  private protocol?: SyncPage['protocol'];
 
   constructor(
     private readonly id: string,
@@ -122,6 +125,8 @@ export class SyncReplica {
 
     await this.reconcileAtHead(page, next, epoch);
 
+    this.protocol = page.protocol;
+
     const checkpoints = this.checkpoints;
 
     if (
@@ -158,25 +163,21 @@ export class SyncReplica {
   }
 
   async enqueue(input: PendingWrite, current?: () => void, replaceDraft?: string): Promise<void> {
-    const value = syncWriteSchema.safeParse(input);
+    const epoch = this.epoch;
+    const value = await this.validateWrite(input);
 
-    if (!value.success) {
-      throw new CryptoContractError('malformed');
-    }
-
-    const expected = {
-      ...value.data.envelope.context,
-      key: { ...this.key, generation: value.data.envelope.context.key.generation },
-      target: this.target,
-    };
-
-    if (dataAad(expected) !== dataAad(value.data.envelope.context)) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
+    this.current(epoch);
     const pin = await (this.reconcileWriter ? this.requireWriter() : undefined);
 
-    await this.store.enqueue(this.id, value.data, pin, { current, replaceDraft });
+    this.requireWriteProtocol(value.protocol);
+
+    await this.store.enqueue(this.id, value, pin, { current, replaceDraft });
+  }
+
+  requireWriteProtocol(protocol: PendingWrite['protocol']): void {
+    if (protocol === 2 && this.protocol === 1) {
+      throw new VaultError('unsupported-version');
+    }
   }
 
   async flush(complete = false): Promise<void> {
@@ -214,27 +215,18 @@ export class SyncReplica {
 
   async resolve(operationId: string, replacement: PendingWrite | null, automatic = false): Promise<void> {
     if (replacement) {
+      const epoch = this.epoch;
+
       if (this.reconcileWriter) {
         await this.requireWriter();
       }
 
-      const value = syncWriteSchema.safeParse(replacement);
+      const value = await this.validateWrite(replacement);
 
-      if (!value.success) {
-        throw new CryptoContractError('malformed');
-      }
+      this.current(epoch);
+      this.requireWriteProtocol(value.protocol);
 
-      const expected = {
-        ...value.data.envelope.context,
-        key: { ...this.key, generation: value.data.envelope.context.key.generation },
-        target: this.target,
-      };
-
-      if (dataAad(expected) !== dataAad(value.data.envelope.context)) {
-        throw new CryptoContractError('context-mismatch');
-      }
-
-      await this.store.resolve(this.id, operationId, value.data, automatic);
+      await this.store.resolve(this.id, operationId, value, automatic);
     } else {
       await this.store.resolve(this.id, operationId, null, automatic);
     }
@@ -246,6 +238,39 @@ export class SyncReplica {
     this.epoch++;
     this.controller.abort();
     this.controller = new AbortController();
+  }
+
+  private async validateWrite(input: PendingWrite): Promise<PendingWrite> {
+    const value = syncPendingWriteSchema.safeParse(input);
+
+    if (!value.success) {
+      throw new CryptoContractError('malformed');
+    }
+
+    let { cursor, checkpoint } = value.data.head;
+
+    for (const {
+      envelope: { context },
+      envelope,
+    } of syncWriteMembers(value.data)) {
+      const expected = { ...context, key: { ...this.key, generation: context.key.generation }, target: this.target };
+
+      if (
+        dataAad(expected) !== dataAad(context) ||
+        (value.data.protocol === 2 && context.previousCheckpoint !== checkpoint)
+      ) {
+        throw new CryptoContractError('context-mismatch');
+      }
+
+      if (value.data.protocol === 2) {
+        const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
+        const next = await this.digest(message);
+
+        checkpoint = next;
+      }
+    }
+
+    return value.data;
   }
 
   private async requireRetryable(pending: PendingWrite, epoch: number) {

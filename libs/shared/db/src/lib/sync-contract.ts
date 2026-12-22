@@ -16,8 +16,24 @@ import type { MembershipCrypto, MembershipHead, MembershipRecord } from './membe
 import { operationIdSchema } from './operations';
 import { keyDomainId } from './vault-contract';
 
-export const syncProtocol = { supported: [1], minimum: 1 } as const;
+export const syncProtocol = { supported: [1, 2], minimum: 1 } as const;
+export const maxSyncBatchWrites = 64;
+// Leave room for request metadata within the vault router's 2 MiB limit.
+export const maxSyncBatchBytes = 2_000_000;
 export const syncNonceBudgetExhausted = 'nonce_budget_exhausted';
+// Four rounds of 16 members, with up to 4s each for PUT and GET, plus publication time.
+export const syncBatchPushTimeoutMs = 45_000;
+
+/** Only classify responses to a push. Ambiguous failures keep the original outbox entry retryable. */
+export function isTerminalSyncBatchRejection(status: number): boolean {
+  return status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
+}
+
+export class SyncBatchRejected extends Error {
+  constructor(override readonly cause: unknown) {
+    super('sync_batch_rejected', { cause });
+  }
+}
 
 const protocolVersionSchema = z.number().int().positive();
 
@@ -95,22 +111,64 @@ export const syncWriteSchema = z.strictObject({
   envelope: dataEnvelopeSchema,
   authorization: deviceActionSchema,
 });
-export const syncPushRequestSchema = syncWriteSchema.extend({
+const singlePushRequest = syncWriteSchema.extend({
   protocol: protocolVersionSchema,
   protocols: syncProtocolOfferSchema.optional(),
   authorization: deviceActionSchema.optional(),
 });
-export const syncPushReceiptSchema = syncHeadSchema.safeExtend({ protocol: z.literal(1) });
+const batchFields = z.strictObject({
+  protocol: z.literal(2),
+  operationId: operationIdSchema,
+  head: syncHeadSchema,
+  writes: z
+    .array(syncWriteSchema.pick({ expectedRevision: true, envelope: true }))
+    .min(1)
+    .max(maxSyncBatchWrites)
+    .refine((writes) => new Set(writes.map(({ envelope }) => envelope.context.objectId)).size === writes.length)
+    .refine(
+      (writes) =>
+        writes.reduce((bytes, { envelope }) => bytes + JSON.stringify(envelope).length, 0) <= maxSyncBatchBytes,
+    ),
+});
 
-/** Authorization and idempotency hash the same ordered body for both legacy and negotiated writes. */
+export const syncBatchSchema = batchFields.extend({ authorization: deviceActionSchema });
+export const syncPendingWriteSchema = z.discriminatedUnion('protocol', [syncWriteSchema, syncBatchSchema]);
+export const syncPushRequestSchema = z.union([
+  singlePushRequest,
+  batchFields.extend({ protocols: syncProtocolOfferSchema.optional(), authorization: deviceActionSchema.optional() }),
+]);
+const syncVersion = z.union([z.literal(1), z.literal(2)]);
+
+export const syncPushReceiptSchema = syncHeadSchema.safeExtend({ protocol: syncVersion });
+
+export type SyncWrite = z.infer<typeof syncWriteSchema>;
+export type SyncBatch = z.infer<typeof syncBatchSchema>;
+export type SyncWriteMember = Pick<SyncWrite, 'expectedRevision' | 'envelope'>;
+
+export function syncWriteMembers(value: SyncWriteMember | Pick<SyncBatch, 'writes'>): readonly SyncWriteMember[] {
+  return 'writes' in value ? value.writes : [value];
+}
+
+/** Authorization and idempotency use the same ordered body for v1 writes. */
 export function syncWriteBody({
   protocol,
   operationId,
   expectedRevision,
   head,
   envelope,
-}: Omit<z.infer<typeof syncPushRequestSchema>, 'authorization' | 'protocols'>) {
+}: Omit<z.infer<typeof singlePushRequest>, 'authorization' | 'protocols'>) {
   return { protocol, operationId, expectedRevision, head, envelope };
+}
+
+export function syncBatchBody({ protocol, operationId, head, writes }: Omit<SyncBatch, 'authorization'>) {
+  return [
+    'visomi.sync-batch',
+    protocol,
+    operationId,
+    head.cursor,
+    head.checkpoint,
+    writes.map(({ expectedRevision, envelope }) => [expectedRevision, serializeDataEnvelope(envelope)]),
+  ];
 }
 
 export const syncEventSchema = z.strictObject({
@@ -121,7 +179,7 @@ export const syncEventSchema = z.strictObject({
 });
 export type SyncEvent = z.infer<typeof syncEventSchema>;
 export const syncPageSchema = z.strictObject({
-  protocol: z.literal(1),
+  protocol: syncVersion,
   generation: z.number().int().positive(),
   epoch: z.number().int().positive(),
   phase: z.enum(['ready', 'rotating']),
@@ -160,7 +218,7 @@ export const syncStateProofSchema = z.strictObject({
 });
 export type SyncStateProof = z.infer<typeof syncStateProofSchema>;
 export const syncRecoverySchema = z.strictObject({
-  protocol: z.literal(1),
+  protocol: syncVersion,
   floor: syncHeadSchema,
   proof: syncStateProofSchema,
   units: syncStateUnitsSchema,

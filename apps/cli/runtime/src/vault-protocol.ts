@@ -3,9 +3,45 @@ import { isAbsolute } from 'node:path';
 import { bootstrapPlanSchema } from '@nive/finance';
 import { z } from 'zod';
 
-import { applyFinanceCommand, prepareImportCommand, readFinanceCommand, writeFinanceCommand } from './finance-protocol';
-import { readHouseholdCommand, writeHouseholdCommand, type HouseholdReview } from './household-protocol';
+import {
+  applyFinanceCommand,
+  financeReply,
+  prepareImportCommand,
+  readFinanceCommand,
+  writeFinanceCommand,
+} from './finance-protocol';
+import {
+  householdReply,
+  householdReview,
+  readHouseholdCommand,
+  writeHouseholdCommand,
+  type HouseholdReview,
+} from './household-protocol';
 import type { PairingNotice } from './vault-membership';
+import { batchNotices, maxBatchNotices } from './vault-outbox';
+import { pinWrappingSchema } from './vault-snapshot';
+
+const noticeSchema = z.union([
+  z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
+  z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){5}$/) }),
+  z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
+]);
+
+export const vaultStatusReply = z.strictObject({
+  status: z.string(),
+  accounts: z.number().optional(),
+  transactions: z.number().optional(),
+  budgets: z.number().optional(),
+  pinWrapping: pinWrappingSchema.optional(),
+});
+export const vaultReply = z.union([
+  z.strictObject({ notice: noticeSchema }),
+  z.strictObject({ batchNotices }),
+  z.strictObject({ error: z.string(), field: z.string().optional() }),
+  financeReply,
+  householdReply,
+  vaultStatusReply,
+]);
 
 export const defaultUnlockIdle = 15 * 60_000;
 export const maxUnlockDuration = 60 * 60_000;
@@ -19,12 +55,19 @@ const unlockCommand = z.strictObject({
 });
 const lockCommand = z.strictObject({ kind: z.literal('lock') });
 const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
+const discardBatchCommand = z.strictObject({ kind: z.literal('discard-pending-batch') });
+const acknowledgeBatchCommand = z.strictObject({
+  kind: z.literal('acknowledge-batch-notices'),
+  ids: z.array(z.uuid()).min(1).max(maxBatchNotices),
+});
 
 export const householdActions = [
   joinCommand,
   unlockCommand,
   lockCommand,
   statusCommand,
+  discardBatchCommand,
+  acknowledgeBatchCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
 ] as const;
@@ -37,6 +80,8 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   unlockCommand,
   lockCommand,
   statusCommand,
+  discardBatchCommand,
+  acknowledgeBatchCommand,
   z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
   readFinanceCommand,
   writeFinanceCommand,

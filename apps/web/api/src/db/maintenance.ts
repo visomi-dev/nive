@@ -147,28 +147,27 @@ export class PersistenceMaintenance {
       }
 
       this.backups.requireObjects();
-      const stagedId = await this.backups.expiredId(context);
-      const remaining = limit - (stagedId ? 1 : 0);
+      const staged = await this.backups.expired(context);
+      // Keep the reservation ID stable until the final delete so partial cleanup can resume.
+      const stagedIds = staged ? [...staged.additionalIds, staged.id].slice(0, limit) : [];
+      const remaining = limit - stagedIds.length;
       const publishedIds = await (remaining ? this.backups.reclaimable(context, domain, remaining) : []);
 
-      return { counts, cleanup: { scope: context.scope.id, stagedId, publishedIds } };
+      return { counts, cleanup: { scope: context.scope.id, staged, stagedIds, publishedIds } };
     });
 
     if (!result.cleanup) {
       return result.counts;
     }
 
-    const { scope, stagedId, publishedIds } = result.cleanup;
+    const { scope, staged, stagedIds, publishedIds } = result.cleanup;
 
     // The floor and reclamation records are durable before any S3 DELETE. A failed or interrupted batch can repeat.
-    await Promise.all([
-      ...(stagedId ? [this.backups.deleteObject(scope, stagedId)] : []),
-      ...publishedIds.map((id) => this.backups.deleteObject(scope, id)),
-    ]);
+    await Promise.all([...stagedIds, ...publishedIds].map((id) => this.backups.deleteObject(scope, id)));
 
-    const counts = await (stagedId || publishedIds.length
+    const counts = await (staged || publishedIds.length
       ? owned(async (context) => {
-          const abandonedObjects = await (stagedId ? this.backups.clear(context, stagedId) : 0);
+          const abandonedObjects = await (staged ? this.backups.acknowledgeStaged(context, staged, stagedIds) : 0);
           const publishedObjects = await (publishedIds.length
             ? this.backups.acknowledge(context, domain, publishedIds)
             : 0);

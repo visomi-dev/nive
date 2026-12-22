@@ -232,6 +232,10 @@ function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: str
       const unit = await client.storage.unit(id, targetObjectId);
       const pending = await client.storage.pending(id);
 
+      if (pending?.protocol === 2) {
+        throw new Error('Expected a v1 outbox');
+      }
+
       if (content === undefined ? pending?.envelope.context.objectId !== targetObjectId : pending !== undefined) {
         throw new Error('synthetic_pending_write_mismatch');
       }

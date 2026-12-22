@@ -270,6 +270,24 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
+`nive vault-status` shows pending sync notices for your personal vault. For a
+household, use `nive household status --scope <id>`. Both commands can show
+pending notices even when the vault agent is stopped. In MCP, a notice stays
+pending until stdout finishes writing the tool reply and the client makes
+another tool call in the same session. An MCP client that discards a reply
+after its own timeout can miss a notice. Check the vault status in the terminal
+for notices that are still pending.
+
+If the runtime cannot read a notice file or reports it as corrupt, close your
+MCP client and stop the detached vault agent for that runtime directory. In the
+same private directory, rename `vault.json.notices` to
+`vault.json.notices.quarantine`. For a household, rename
+`household-<scope-id>.json.notices` to `household-<scope-id>.json.notices.quarantine`.
+Keep the quarantined file and leave the corresponding `.json` snapshot in place.
+Restart the runtime and check your synced data before retrying changes. The
+quarantined file may contain an unread notice about a discarded batch or an
+unknown sync outcome.
+
 One process owns the unlocked vaults per runtime directory. The CLI and MCP
 connect through an authenticated Unix socket or Windows named pipe. On macOS
 and Linux, the directory has mode `0700` and the socket and snapshot have mode
