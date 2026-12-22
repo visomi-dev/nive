@@ -21,6 +21,7 @@ import {
   importDigest,
   importTransferEndpoints,
   type ImportBatch,
+  type ImportRow,
 } from './imports';
 import {
   accountInput,
@@ -178,14 +179,14 @@ function postImportRows(
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
     const { group, row } = entry.position;
     const input = batch.groups[group - 1].rows[row - 1];
-    const { transfer, cfdi } = input;
+    const { cfdi } = input;
     const action = entry.decision?.action;
 
     if (action === 'post' && cfdi?.type === 'pending') {
       return { sourceIdentity: entry.sourceIdentity, outcome: 'pending' };
     }
 
-    const outcome = reconciliationOutcome(entry, rowOptions, transfer?.side);
+    const outcome = reconciliationOutcome(entry, rowOptions, input);
 
     if (!action || action === 'skip' || !('movementId' in outcome)) {
       return outcome;
@@ -377,25 +378,21 @@ function missingImportAliases(ledger: Ledger, { batch, rows, rowOptions }: Impor
 function reconciliationOutcome(
   entry: FinalizedImportReconciliationPlan['rows'][number],
   rowOptions: readonly ImportReconciliationRowOptions[],
-  transferSide: Extract<ImportRowOutcome, { movementId: string }>['transferSide'],
+  { source, transfer }: ImportRow,
 ): ImportRowOutcome {
   if (entry.recordedOutcome) {
     return { ...entry.recordedOutcome, sourceIdentity: entry.sourceIdentity };
   }
 
   const { position, sourceIdentity, decision } = entry;
+  const transferSide = transfer?.side;
 
   if (!decision) {
     throw new Error('import_decision_required');
   }
 
   if (decision.action === 'skip') {
-    if (
-      entry.reason === 'cfdi_payment_unmatched' ||
-      entry.reason === 'cfdi_invoice_posted' ||
-      entry.reason === 'cfdi_payment_currency_mismatch' ||
-      entry.reason === 'cfdi_owner_rfc_required'
-    ) {
+    if (source.format === 'cfdi') {
       return { sourceIdentity, outcome: 'deferred' };
     }
 

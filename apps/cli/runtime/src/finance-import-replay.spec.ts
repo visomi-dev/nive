@@ -317,6 +317,59 @@ it('blocks another new destination after an import created one for replayed rows
   expect(ledger().movements).toHaveLength(1);
 });
 
+function worksheetImportGroup(sheet: string, name: string) {
+  return {
+    account: { name, currency: 'MXN', openingMinor: '0' },
+    rows: [
+      {
+        ...importRow,
+        source: { ...importRow.source, format: 'xlsx', sheet },
+        file: { digest: file.digest, position: { sheet, row: 2 } },
+      },
+    ],
+    budgets: [],
+  } satisfies RuntimeImportBatch['groups'][number];
+}
+
+it('allows separate accounts for worksheets of one workbook and names the account on a worksheet retry', async () => {
+  const { ledger, prepare, apply, invoke, write } = importFixture();
+  const checking = worksheetImportGroup('Checking', 'Synthetic checking import');
+  const savings = worksheetImportGroup('Savings', 'Synthetic savings import');
+
+  for (const destination of [checking, savings]) {
+    const plan = await prepare({ requestId: randomUUID(), groups: [destination] });
+
+    expect(plan.rows[0]).toMatchObject({ reason: 'new', decision: { action: 'post' } });
+
+    await expect(apply(plan)).resolves.toEqual({ status: 'applied' });
+
+    expect(ledger().movements.at(-1)?.movement.accountId).toBe(plan.accounts[0]?.id);
+  }
+
+  const before = ledger();
+
+  expect(before.accounts.slice(1).map(({ name }) => name)).toEqual([checking.account.name, savings.account.name]);
+  expect(before.version).toBe(2);
+  write.mockClear();
+
+  const retry = worksheetImportGroup('Savings', 'Another synthetic account');
+
+  await expect(
+    invoke(
+      '/synthetic',
+      { kind: 'prepare-import', batch: { requestId: randomUUID(), groups: [retry] } },
+      request.signal,
+    ),
+  ).resolves.toMatchObject({
+    status: 'needs_review',
+    message:
+      'You already created an account with this import. Choose “Synthetic savings import” and review the plan again.',
+  });
+
+  expect(write).not.toHaveBeenCalled();
+  expect(ledger()).toEqual(before);
+});
+
 it('settles deferred complements into the selected account and keeps the new budget', async () => {
   const { ledger, save, prepare, apply } = importFixture();
   const invoice = randomUUID();

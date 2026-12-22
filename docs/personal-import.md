@@ -129,9 +129,10 @@ The vault stores the request UUID and digest in the same encrypted write as the 
 It also stores the approved plan digest with new row outcomes and newly learned file identities.
 Retrying the identical approved plan returns `already_applied`. When preparing an import
 again, choose the account created by the earlier import. Nive names that account when you
-choose to create another one. A recorded request
+choose to create another one for the same source rows. When retrying an import saved before
+this version, select the existing account. A recorded request
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
-source rows can add a request receipt while the original row outcomes stay final.
+source rows can add a request receipt. Skipped CFDI rows can be reviewed again.
 
 ## Import a file in the browser
 
@@ -179,7 +180,7 @@ statement plan or select the XML file again to check it against your current RFC
 
 The browser hashes the original file locally and records each outcome with its source position.
 Uploading the same file again shows **Already imported** for recorded rows, including bank movements
-you skipped, edited, or voided. You can retry a skipped payment complement after correcting the issue.
+you skipped, edited, or voided. You can retry a skipped CFDI invoice or payment complement after correcting the issue.
 If you void an invoice movement from an older import and register the invoice as pending, import
 its complement again to settle the newly pending allocation. Replay choices are locked, and a browser
 batch containing only replays leaves the vault unchanged. A paired browser and runtime recognize

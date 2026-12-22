@@ -123,13 +123,17 @@ export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity):
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-// A file can be imported in pieces. Structured imports without files use the
-// group in the full batch receipt as their source.
+// Match file rows by their full locator. Structured imports without files use
+// the group in the full batch receipt as their source.
 export function importAccountSourceKey(identity: ImportSourceIdentity) {
+  if (identity.kind === 'file') {
+    return occurrenceKey(identity);
+  }
+
   return canonicalFinanceInput({
     kind: identity.kind,
     digest: identity.digest.toLowerCase(),
-    ...(identity.kind === 'batch' && { group: identity.position.group }),
+    group: identity.position.group,
   });
 }
 
@@ -220,12 +224,11 @@ function cfdiRowsByKey(
   batch: ImportBatch,
   batchKeys: readonly string[],
   rowOptions: readonly ImportReconciliationRowOptions[],
-  type: 'pending' | 'payment',
 ) {
   const entries = new Map<string, ImportRow>(
     batch.groups
       .flatMap(({ rows }) => rows)
-      .flatMap((row, index) => (row.cfdi?.type === type ? [[batchKeys[index], row]] : [])),
+      .flatMap((row, index) => (row.source.format === 'cfdi' ? [[batchKeys[index], row]] : [])),
   );
 
   for (const {
@@ -234,7 +237,7 @@ function cfdiRowsByKey(
   } of rowOptions) {
     const input = batch.groups[group - 1]?.rows[row - 1];
 
-    if (file && input?.cfdi?.type === type) {
+    if (file && input?.source.format === 'cfdi') {
       entries.set(occurrenceKey(file), input);
     }
   }
@@ -270,8 +273,7 @@ export function readRecordedOutcomes(
   const batchKeys = batch.groups.flatMap(({ rows }, group) =>
     rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
   );
-  const pendingKeys = cfdiRowsByKey(batch, batchKeys, rowOptions, 'pending');
-  const paymentRows = cfdiRowsByKey(batch, batchKeys, rowOptions, 'payment');
+  const cfdiRows = cfdiRowsByKey(batch, batchKeys, rowOptions);
   const invoices = new Map(ledger.pendingCfdi?.map((invoice) => [invoice.uuid, invoice]));
   const voidedIds = new Set(ledger.movements.filter(({ voided }) => voided).map(({ id }) => id));
   const canRetry = (outcome: ImportRowOutcome, key: string, alias = key) => {
@@ -279,29 +281,23 @@ export function readRecordedOutcomes(
       return true;
     }
 
-    const payment = paymentRows.get(key) ?? paymentRows.get(alias);
+    const row = cfdiRows.get(key) ?? cfdiRows.get(alias);
 
-    if (payment?.cfdi?.type === 'payment') {
-      if (outcome.outcome === 'skip') {
-        return true;
-      }
+    if (row && outcome.outcome === 'skip') {
+      return true;
+    }
 
-      if (outcome.outcome === 'settled' || outcome.outcome === 'link') {
-        // A receipt may cover only the allocations that were pending when the payment was saved.
-        return payment.cfdi.allocations.some(({ invoice }) => {
-          const uuid = invoice?.toLowerCase();
+    if (row?.cfdi?.type === 'payment' && (outcome.outcome === 'settled' || outcome.outcome === 'link')) {
+      // A receipt may cover only the allocations that were pending when the payment was saved.
+      return row.cfdi.allocations.some(({ invoice }) => {
+        const uuid = invoice?.toLowerCase();
 
-          return (
-            uuid && !invoiceHasCfdiPayment(invoices.get(uuid), payment.source) && !invoiceOnActiveMovement(ledger, uuid)
-          );
-        });
-      }
+        return uuid && !invoiceHasCfdiPayment(invoices.get(uuid), row.source) && !invoiceOnActiveMovement(ledger, uuid);
+      });
     }
 
     // Released imports can have a file receipt for a PPD invoice recorded as cash.
-    const pending = pendingKeys.has(key) || pendingKeys.has(alias);
-
-    return pending && 'movementId' in outcome && voidedIds.has(outcome.movementId);
+    return row?.cfdi?.type === 'pending' && 'movementId' in outcome && voidedIds.has(outcome.movementId);
   };
   let batchEffectsRecorded = false;
   let legacyReplay = false;

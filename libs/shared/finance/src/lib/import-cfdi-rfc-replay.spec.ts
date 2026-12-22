@@ -7,7 +7,7 @@ import { mapImportTable, readImportCsv } from './import-file-table';
 import { applyImportReconciliation } from './import-reconciliation-apply';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
 import { importDigest } from './imports';
-import { emptyLedger, ledgerSchema, renameAccount } from './ledger';
+import { addAccount, emptyLedger, ledgerSchema, renameAccount } from './ledger';
 
 const owner = 'ZZZ010101Z90';
 const invoiceId = '10000000-0000-4000-8000-000000000001';
@@ -142,3 +142,91 @@ it('asks for the renamed account and keeps a newly requested budget after select
     },
   ]);
 });
+
+it.each(['deferred', 'skip'] as const)(
+  'retries a USD PPD invoice in the correct account after a %s receipt',
+  async (outcome) => {
+    const usdAccountId = crypto.randomUUID();
+    const usdInvoiceId = crypto.randomUUID();
+    const attributes = 'TipoDeComprobante="I" MetodoPago="PPD" Moneda="MXN" Total="62.47" Fecha="2026-10-12T10:41:00"';
+    const mxnXml = cfdi(invoiceId, attributes);
+    const usdXml = cfdi(usdInvoiceId, attributes.replace('Moneda="MXN"', 'Moneda="USD"'));
+    const [mxnInvoice] = parse(mxnXml, owner).rows;
+    const [usdInvoice] = parse(usdXml, owner).rows;
+    const [mxnDigest, usdDigest] = await Promise.all([sha256(mxnXml), sha256(usdXml)]);
+    const mxnAccount = addAccount(emptyLedger(), accountId, {
+      name: 'Synthetic MXN',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+    const ledger = addAccount(mxnAccount, usdAccountId, { name: 'Synthetic USD', currency: 'USD', openingMinor: '0' });
+    const review = await classifyImportReconciliation(
+      ledger,
+      {
+        requestId: crypto.randomUUID(),
+        groups: [{ account: { id: accountId }, rows: [mxnInvoice, usdInvoice], budgets: [] }],
+      },
+      [mxnDigest, usdDigest].map((digest, index) => ({
+        position: { group: 1, row: index + 1 },
+        file: { kind: 'file', digest, position: { row: 1 } },
+      })),
+    );
+
+    expect(review.rows).toMatchObject([
+      { reason: 'cfdi_pending', allowedChoices: ['post', 'skip'] },
+      { reason: 'currency_mismatch', allowedChoices: ['skip'] },
+    ]);
+
+    const plan = await validateImportReconciliation(ledger, {
+      ...review,
+      rows: [
+        { ...review.rows[0], decision: { action: 'post' } },
+        { ...review.rows[1], decision: { action: 'skip' } },
+      ],
+    });
+    const saved = await applyImportReconciliation(ledger, plan, [accountId]);
+    const [receipt] = saved.imports;
+
+    expect(receipt.rowOutcomes).toMatchObject([{ outcome: 'pending' }, { outcome: 'deferred' }]);
+    expect(saved.pendingCfdi?.map(({ uuid }) => uuid)).toEqual([invoiceId]);
+
+    const beforeRetry = ledgerSchema.parse({
+      ...saved,
+      imports: [
+        {
+          ...receipt,
+          rowOutcomes: [receipt.rowOutcomes![0], { sourceIdentity: review.rows[1].sourceIdentity, outcome }],
+        },
+      ],
+    });
+    const retryBatch = {
+      requestId: crypto.randomUUID(),
+      groups: [{ account: { id: usdAccountId }, rows: [usdInvoice], budgets: [] }],
+    };
+    const retryOptions = [{ ...review.rowOptions[1], position: { group: 1, row: 1 } }];
+    const retry = await classifyImportReconciliation(beforeRetry, retryBatch, retryOptions);
+
+    expect(retry.rows[0]).toMatchObject({ reason: 'cfdi_pending', allowedChoices: ['post', 'skip'] });
+
+    const approved = await validateImportReconciliation(beforeRetry, {
+      ...retry,
+      rows: [{ ...retry.rows[0], decision: { action: 'post' } }],
+    });
+    const posted = await applyImportReconciliation(beforeRetry, approved, [usdAccountId]);
+    const replay = await classifyImportReconciliation(
+      posted,
+      { ...retryBatch, requestId: crypto.randomUUID() },
+      retryOptions,
+    );
+
+    expect(posted.movements).toEqual([]);
+    expect(posted.pendingCfdi).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ uuid: invoiceId, accountId, currency: 'MXN' }),
+        expect.objectContaining({ uuid: usdInvoiceId, accountId: usdAccountId, currency: 'USD' }),
+      ]),
+    );
+    expect(posted.imports.at(-1)?.rowOutcomes).toMatchObject([{ outcome: 'pending' }]);
+    expect(replay.rows[0].reason).toBe('replay');
+  },
+);
