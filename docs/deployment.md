@@ -58,6 +58,9 @@ Manual `workflow_dispatch` runs use `run-many` for a full workspace check and
 select every E2E project and the container. Actions are pinned to verified
 upstream commit SHAs; update those SHAs deliberately with their version comments.
 
+The runtime bundle runs on Windows for pull requests, pushes to `main`, and manual runs.
+It also runs on macOS for pull requests. Both platforms use Node `24.22.x` and `24.x`.
+
 The `required` job always runs. It accepts a skipped E2E/container job only when
 selection explicitly said there was no work for that job. Missing selection,
 failed verification, failed jobs, and cancelled jobs fail the gate. A docs-only
