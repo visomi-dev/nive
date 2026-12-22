@@ -1,5 +1,6 @@
 @let draft = this.draft();
 @let state = this.state();
+@let advanceBusy = workspace.busy() || !!operation();
 
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
@@ -27,7 +28,16 @@
       <div class="decision-actions">
         <ng-container *ngTemplateOutlet="backAction" />
 
-        <button appUI type="button" (click)="advance()" i18n="@@guidedAgentReviewPlan">Check for your plan</button>
+        <button
+          appUI
+          type="button"
+          uiBusyDelay="300"
+          [uiBusy]="advanceBusy"
+          (click)="advance()"
+          i18n="@@guidedAgentReviewPlan"
+        >
+          Check for your plan
+        </button>
       </div>
     </section>
   }
@@ -459,7 +469,7 @@
       type="button"
       variant="ghost"
       class="back"
-      [disabled]="busy || workspace.busy() || !!operation()"
+      [disabled]="busy || advanceBusy"
       (click)="back()"
       i18n="@@guidedBack"
     >
@@ -533,7 +543,9 @@
     appUI
     type="submit"
     class="primary-action"
-    [disabled]="(draft?.step === 'household-question' && !draft?.household) || !!operation()"
+    uiBusyDelay="300"
+    [uiBusy]="advanceBusy"
+    [disabled]="draft?.step === 'household-question' && !draft?.household"
   >
     @if (draft?.step === 'household-question') {
       @if (draft?.household === 'later') {

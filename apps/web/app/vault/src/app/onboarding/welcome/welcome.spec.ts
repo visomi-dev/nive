@@ -22,8 +22,9 @@ afterEach(() => localStorage.clear());
 async function welcome(initialState = 'new', initialLedger: ReturnType<typeof emptyLedger> | null = null) {
   const state = signal(initialState);
   const ledger = signal(initialLedger);
+  const busy = signal(false);
   const workspace = {
-    busy: () => false,
+    busy,
     pinDraft: signal(''),
     pinConfirmation: signal(''),
     target: () => null,
@@ -51,7 +52,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
 
   await fixture.whenStable();
 
-  return { fixture, state, ledger, host: fixture.nativeElement as HTMLElement };
+  return { fixture, state, ledger, busy, host: fixture.nativeElement as HTMLElement };
 }
 
 function savedBudget(step: WelcomeCheckpoint['step']) {
@@ -113,6 +114,35 @@ it('preselects the spending, web and MXN 12,000 choices and discloses the scope'
 
   expect(choice()).toBe('12000');
   expect(host.textContent).toContain('Main account (MXN, starts at zero) · My spending');
+});
+
+it('keeps Continue focusable and marks it unavailable while the vault is busy', async () => {
+  writeCheckpoint(window, account, defaultCheckpoint(crypto.randomUUID()));
+
+  const { fixture, host, busy } = await welcome();
+  const next = host.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+  next.focus();
+  busy.set(true);
+
+  await fixture.whenStable();
+
+  next.click();
+
+  expect(readCheckpoint(window, account)?.step).toBe('goal');
+  expect(document.activeElement).toBe(next);
+  expect(next.disabled).toBe(false);
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+
+  busy.set(false);
+
+  await fixture.whenStable();
+
+  next.click();
+
+  await fixture.whenStable();
+
+  expect(readCheckpoint(window, account)?.step).toBe('period');
 });
 
 it('resumes a saved choice and hides the decision cards while the vault is locked', async () => {
