@@ -8,10 +8,10 @@ import {
   emptyLedger,
   parseLedger,
   postMovement,
-  summarize,
   voidMovement,
   type Ledger,
 } from './ledger';
+import { summarize } from './ledger-queries';
 import { accountSavings, addSavingsGoal, recordValuation } from './savings-goals';
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, '0')}`;

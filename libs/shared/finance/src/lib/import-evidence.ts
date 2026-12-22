@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { distinctLedgerLabel, positiveMinor, type Currency } from './accounts';
 import { canonicalFinanceInput, sha256 } from './digest';
+import { maxPersonalImportRows } from './import-limits';
 import type { ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger } from './ledger';
@@ -50,7 +51,7 @@ export type MovementImportSource = z.infer<typeof movementImportSource>;
 
 export const importPlanPosition = z.strictObject({
   group: z.number().int().min(1).max(8),
-  row: z.number().int().min(1).max(50),
+  row: z.number().int().min(1).max(maxPersonalImportRows),
 });
 
 export const fileImportIdentity = z.strictObject({
@@ -85,7 +86,7 @@ export const importReceipt = z.strictObject({
   id: z.uuid(),
   digest: z.hash('sha256'),
   finalPlanDigest: z.hash('sha256').optional(),
-  rowOutcomes: z.array(importRowOutcome).max(50).optional(),
+  rowOutcomes: z.array(importRowOutcome).max(maxPersonalImportRows).optional(),
 });
 export type ImportReceipt = z.infer<typeof importReceipt>;
 

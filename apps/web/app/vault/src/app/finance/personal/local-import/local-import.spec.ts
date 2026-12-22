@@ -110,7 +110,7 @@ it.each([
   ],
   [
     'statement.csv',
-    `date,amount\n${'2026-12-14,-0.09\n'.repeat(51)}`,
+    `date,amount\n${'2026-12-14,-0.09\n'.repeat(2001)}`,
     'Split the file and keep the column headers in each part.',
   ],
 ])('gives file-specific advice for the row limit in %s', async (name, contents, message) => {

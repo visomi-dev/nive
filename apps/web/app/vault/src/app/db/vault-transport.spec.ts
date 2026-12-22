@@ -1,3 +1,4 @@
+import { emptyLedger, splitPersonalLedger } from '@nive/finance';
 import {
   createOperationId,
   dataEnvelopeSchema,
@@ -14,7 +15,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 
 import { vaultLocalKey } from './vault-contracts';
 import type { VaultRoster } from './example-membership';
-import { vaultReplica } from './vault-transport';
+import { sameReplicaObject, vaultReplica } from './vault-transport';
 
 async function fixture(objectBackup?: true, signedState = false) {
   const tenantId = crypto.randomUUID();
@@ -229,4 +230,13 @@ it('retries the stored v1 outbox as signed and checks the receipt before pulling
 
   expect(f.sign).toHaveBeenCalledTimes(1);
   expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), f.pending.operationId);
+});
+
+it('installs the block layout when a synchronized index has the same contents as the local draft', () => {
+  const ledger = emptyLedger();
+  const local = { text: JSON.stringify(ledger), revision: 3 };
+  const synced = { ...local, layout: splitPersonalLedger(ledger, () => crypto.randomUUID()) };
+
+  expect(sameReplicaObject(local, synced)).toBe(false);
+  expect(sameReplicaObject(synced, structuredClone(synced))).toBe(true);
 });

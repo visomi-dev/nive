@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { addAccount, emptyLedger, LedgerUpgradeRequired } from '@nive/finance';
+import { addAccount, emptyLedger, LedgerUpgradeRequired, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { personalLedgerObjectId } from '../../db/vault-contracts';
@@ -18,14 +18,14 @@ function setup() {
   const object = signal<{ text: string | null; revision: number } | null>(null);
   let stored = { text: null as string | null, revision: 0 };
   const readObject = vi.fn(async () => object.set(stored));
-  const saveObject = vi.fn(async (text: string, revision: number, authorized: () => void) => {
+  const savePersonalLedger = vi.fn(async (ledger: Ledger, revision: number, authorized: () => void) => {
     authorized();
 
     if (stored.revision !== revision) {
       throw new VaultError('revision-conflict');
     }
 
-    stored = { text, revision: revision + 1 };
+    stored = { text: JSON.stringify(ledger), revision: revision + 1 };
     object.set(stored);
   });
   const workspace = {
@@ -42,7 +42,7 @@ function setup() {
       vaultReady.set(false);
       object.set(null);
     },
-    saveObject,
+    savePersonalLedger,
     privateResource: { object, readObject, guard: () => vaultReady },
   };
 
@@ -52,7 +52,7 @@ function setup() {
     store: TestBed.inject(LedgerStore),
     workspace,
     readObject,
-    saveObject,
+    savePersonalLedger,
     replacePayload: (payload: unknown, revision: number) => {
       stored = { text: JSON.stringify(payload), revision };
     },
@@ -66,8 +66,8 @@ function setup() {
   };
 }
 
-it('keeps the legacy schema version and revision through an ordinary edit', async () => {
-  const { store, saveObject, replacePayload } = setup();
+it('keeps the legacy revision on read and passes the full ledger to personal storage on edit', async () => {
+  const { store, savePersonalLedger, replacePayload } = setup();
   const legacy = { ...emptyLedger(), version: 1 as const };
 
   replacePayload({ version: 1, accounts: [], movements: [] }, 4);
@@ -76,16 +76,16 @@ it('keeps the legacy schema version and revision through an ordinary edit', asyn
 
   await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: legacy, revision: 4 });
 
-  expect(saveObject).not.toHaveBeenCalled();
+  expect(savePersonalLedger).not.toHaveBeenCalled();
 
   await store.update(add);
 
-  expect(saveObject).toHaveBeenCalledWith(JSON.stringify(add(legacy)), 4, expect.any(Function));
+  expect(savePersonalLedger).toHaveBeenCalledWith(add({ ...emptyLedger(), version: 1 }), 4, expect.any(Function));
   expect(store.revision()).toBe(5);
 });
 
 it('rejects a write reviewed against v1 after a v2 revision syncs', async () => {
-  const { store, saveObject, replacePayload } = setup();
+  const { store, savePersonalLedger, replacePayload } = setup();
 
   replacePayload({ version: 1, accounts: [], movements: [] }, 4);
 
@@ -98,12 +98,12 @@ it('rejects a write reviewed against v1 after a v2 revision syncs', async () => 
 
   await expect(store.update(add, () => true, revision)).rejects.toMatchObject({ code: 'revision-conflict' });
 
-  expect(saveObject).not.toHaveBeenCalled();
+  expect(savePersonalLedger).not.toHaveBeenCalled();
   expect(store.ledger()).toEqual(updated);
 });
 
 it('reports an unsupported payload separately from malformed data and refuses to write either', async () => {
-  const { store, replacePayload, syncHint, saveObject } = setup();
+  const { store, replacePayload, syncHint, savePersonalLedger } = setup();
 
   replacePayload({ version: 3, syntheticField: [] }, 5);
 
@@ -119,11 +119,11 @@ it('reports an unsupported payload separately from malformed data and refuses to
 
   expect(store.upgradeRequired()).toBe(false);
   expect(() => store.requireReady()).toThrow(expect.objectContaining({ code: 'corrupt' }));
-  expect(saveObject).not.toHaveBeenCalled();
+  expect(savePersonalLedger).not.toHaveBeenCalled();
 });
 
 it('detects and opens the shared vault, creates the ledger on the first update, and reopens it', async () => {
-  const { store, workspace, readObject, saveObject } = setup();
+  const { store, workspace, readObject, savePersonalLedger } = setup();
   const pin = new Uint8Array(6);
 
   await store.detect();
@@ -139,7 +139,7 @@ it('detects and opens the shared vault, creates the ledger on the first update, 
 
   await store.update(add);
 
-  expect(saveObject).toHaveBeenCalledWith(JSON.stringify(add(emptyLedger())), 0, expect.any(Function));
+  expect(savePersonalLedger).toHaveBeenCalledWith(add(emptyLedger()), 0, expect.any(Function));
   expect(store.ledger()).toEqual(add(emptyLedger()));
 
   store.lock();
@@ -200,13 +200,13 @@ it('rejects a stale edit when another local snapshot replaces it at the same ser
 });
 
 it('keeps a rejected runtime review from enqueueing a write', async () => {
-  const { store, saveObject } = setup();
+  const { store, savePersonalLedger } = setup();
 
   await store.open();
 
   await expect(store.update(add, () => false)).rejects.toMatchObject({ code: 'stale-operation' });
 
-  expect(saveObject).not.toHaveBeenCalled();
+  expect(savePersonalLedger).not.toHaveBeenCalled();
   expect(store.ledger()).toEqual(emptyLedger());
 });
 
@@ -244,7 +244,7 @@ it('publishes a remote ledger applied by the shared vault sync hint', async () =
 });
 
 it('rejects an approved import revision before transforming the refreshed ledger', async () => {
-  const { store, replace, saveObject } = setup();
+  const { store, replace, savePersonalLedger } = setup();
 
   await store.open();
 
@@ -256,6 +256,6 @@ it('rejects an approved import revision before transforming the refreshed ledger
   await expect(store.update(transform, () => true, revision)).rejects.toMatchObject({ code: 'revision-conflict' });
 
   expect(transform).not.toHaveBeenCalled();
-  expect(saveObject).not.toHaveBeenCalled();
+  expect(savePersonalLedger).not.toHaveBeenCalled();
   expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Concurrent account']);
 });

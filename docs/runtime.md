@@ -462,17 +462,14 @@ history, and void transactions contribute zero to balances and spending.
 
 ### Personal ledger payload upgrade
 
-Use runtime 0.2.0 or later to import CFDI files through the runtime or access a Personal
-vault with a version `4` ledger. Update the web app alongside the runtime. Both clients
-read encrypted Personal ledger payloads with versions `1`, `2`, and `4`. Opening the vault
-leaves the saved payload as it is. Saving CFDI settlement data, CFDI receipt outcomes,
-or your RFC can write a version `4` payload. Worksheet locators remain supported in
-version `2`. The object ID and ciphertext envelope stay the same.
+Use runtime 0.3.0 or later and update the web app to access an indexed Personal ledger.
+The current clients read versions `1`, `2`, `4`, and `5`. The first save publishes version
+`5` as an encrypted index and encrypted movement blocks. Opening the vault leaves the saved
+payload as it is. [Personal ledger version policy](personal-import.md#upgrading).
 
-If runtime 0.1.1 opens a version `4` ledger, it reports `ledger_upgrade_required` with
-the message “This Personal ledger version requires an update. Update the Nive web app and
-runtime together.” The browser shows an update message in the current language. If a new
-revision has synced, review any pending write based on an older revision again.
+Runtime 0.2.0 reports `ledger_upgrade_required` for version `5`. Runtime 0.1.1 reports the
+same error for versions `4` and `5`. If a newer revision has synced, review any pending
+write that was based on an older revision.
 
 | Approval                              | Operations                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -782,7 +779,7 @@ The runtime reads dates, amounts, notes and source positions directly into the v
 Each regular local file may be up to 5 MiB. Before reading a file, the runtime resolves its
 absolute path through any symlinks and asks the owner to approve that path in an MCP form.
 File access requires this approval even if the vault is locked or the import plan will be exported.
-Split statements that exceed 50 rows and use a separate request ID for each batch.
+Split statements that exceed 2,000 rows and use a separate request ID for each batch.
 
 For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
 multiple sheets, supply `sheet` for each selected worksheet. A statement mapping needs

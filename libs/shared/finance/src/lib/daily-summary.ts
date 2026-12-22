@@ -4,7 +4,6 @@ import { budgetPeriodContaining, budgetPeriodKind, budgetPeriodSchema, type Budg
 import { budgetsForPeriod, proposeCarryovers } from './budgets';
 import { movementKind } from './household-movements';
 import {
-  accountBalances,
   currency as currencySchema,
   ledgerLabel,
   listMovements,
@@ -13,6 +12,7 @@ import {
   type Currency,
   type Ledger,
 } from './ledger';
+import { accountBalances } from './ledger-queries';
 
 const nonNegativeTotal = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const signedTotal = z.string().regex(/^(0|-?[1-9][0-9]*)$/);

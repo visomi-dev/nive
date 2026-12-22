@@ -4,22 +4,18 @@ import { budgetPeriodContaining, localCalendarDate } from './budget-period';
 import { budgetsForPeriod } from './budgets';
 import { classifyFinanceChange } from './change-plan';
 import {
-  accountBalances,
   addAccount,
-  categorySpending,
-  closingBalances,
   editMovement,
   emptyLedger,
   formatMoney,
-  movementBalances,
   parseMoney,
   postMovement,
   setBudget,
-  summarize,
   voidMovement,
   type Currency,
   type Ledger,
 } from './ledger';
+import { accountBalances, categorySpending, closingBalances, movementBalances, summarize } from './ledger-queries';
 
 const id = (n: number) => `f1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const currencies = ['MXN', 'MXN', 'USD', 'EUR', 'JPY', 'KWD'] as const;

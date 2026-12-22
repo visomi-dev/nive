@@ -12,7 +12,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { budgetLinePeriod, remainingLedgerMovements, type BudgetPeriod, type Ledger } from '@nive/finance';
+import { budgetLinePeriod, ledgerMovementCapacity, type BudgetPeriod, type Ledger } from '@nive/finance';
 import { Alert, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
@@ -84,15 +84,9 @@ export class PersonalFinance {
   protected readonly month = signal('');
 
   protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
-  protected readonly movementCapacity = computed(() => {
-    const ledger = this.store.ledger();
-
-    if (!ledger || ledger.movements.length < 800) {
-      return null;
-    }
-
-    return { remaining: remainingLedgerMovements(ledger), nearLimit: ledger.movements.length >= 950 };
-  });
+  protected readonly movementCapacity = computed(() =>
+    ledgerMovementCapacity(this.store.ledger()?.movements.length ?? 0),
+  );
   protected readonly usePin = computed(() => this.store.unlockMethod() === 'pin-argon2id');
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');

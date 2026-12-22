@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { personalLedgerObjectId } from '@nive/finance';
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
 import {
+  dataEnvelopeSchema,
   deviceProofSchema,
   serializeDataEnvelope,
+  syncBatchSchema,
   syncProtocolOfferSchema,
-  syncWriteSchema,
+  syncPushReceiptSchema,
   type DataEnvelope,
 } from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
@@ -39,13 +42,13 @@ function persistenceRequestBody(request: Request): string {
   return request.url().includes('/api/vault/') ? (request.postData() ?? '') : '';
 }
 
-async function replicaLedger(page: Page, objectId: string): Promise<{ pending?: DataEnvelope; stored?: DataEnvelope }> {
-  return page.evaluate(async (id) => {
+async function replicaLedger(page: Page) {
+  return page.evaluate(async () => {
     const databases = await indexedDB.databases();
     const name = databases.find((database) => database.name?.startsWith('visomi-sync:'))?.name;
 
     if (!name) {
-      return {};
+      return { outbox: [], units: [] };
     }
 
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -63,61 +66,65 @@ async function replicaLedger(page: Page, objectId: string): Promise<{ pending?: 
       });
 
     try {
-      const [outbox, records] = await Promise.all([
-        read<{ value: { envelope: DataEnvelope } }>('outbox'),
-        read<DataEnvelope>('units'),
-      ]);
+      const [outbox, units] = await Promise.all([read<unknown>('outbox'), read<DataEnvelope>('units')]);
 
-      return {
-        pending: outbox.map((row) => row.value.envelope).find((envelope) => envelope.context.objectId === id),
-        stored: records.find((envelope) => envelope.context.objectId === id),
-      };
+      return { outbox, units };
     } finally {
       database.close();
     }
-  }, objectId);
+  });
 }
 
-async function objectFor(scopeId: string, objectId: string, envelope: DataEnvelope) {
+async function backupObjects(scopeId: string, envelopes: DataEnvelope[]) {
   const directory = process.env['E2E_TELEMETRY_DIR']!;
   const [database, storage] = await Promise.all([
     readFile(join(directory, 'database.json'), 'utf8'),
     readFile(join(directory, 's3.json'), 'utf8'),
   ]);
   const pool = new Pool({ connectionString: JSON.parse(database).url as string });
-  const wire = serializeDataEnvelope(envelope);
-  const digest = createHash('sha256').update(wire).digest('base64url');
-  const endpoint = JSON.parse(storage).endpoint as string;
-  const s3 = backupS3Client(endpoint);
+  const s3 = backupS3Client(JSON.parse(storage).endpoint as string);
 
   try {
-    const results = await pool.query<{ envelope: { id: string }; bytes: number }>(
+    const { rows } = await pool.query<{ id: string | null; cursor: number; envelope: { id: string }; bytes: number }>(
       `
-      select envelope, bytes from vault_opaque_units where scope_id = $1 and id = $2
-      union all select envelope, bytes from vault_opaque_events where scope_id = $1
+      select id, cursor, envelope, bytes from vault_opaque_units where scope_id = $1
+      union all select null, cursor, envelope, bytes from vault_opaque_events where scope_id = $1
     `,
-      [scopeId, objectId],
+      [scopeId],
     );
 
-    expect(results.rows).toHaveLength(2);
-    const reference = {
-      format: 'vault-object',
-      version: 1,
-      id: results.rows[0].envelope.id,
-      digest,
-      generation: envelope.context.key.generation,
-    };
+    expect(rows).toHaveLength(2 * envelopes.length);
+    const objects = await Promise.all(
+      envelopes.map(async (envelope) => {
+        const { objectId } = envelope.context;
+        const unit = rows.find(({ id }) => id === objectId);
 
-    expect(results.rows).toEqual(
-      Array.from({ length: 2 }, () => ({ envelope: reference, bytes: Buffer.byteLength(wire) })),
+        expect(unit, `Current backup reference for ${objectId}`).toBeDefined();
+        const wire = serializeDataEnvelope(envelope);
+        const reference = {
+          format: 'vault-object',
+          version: 1,
+          id: unit!.envelope.id,
+          digest: createHash('sha256').update(wire).digest('base64url'),
+          generation: envelope.context.key.generation,
+        };
+        const stored = { cursor: unit!.cursor, envelope: reference, bytes: Buffer.byteLength(wire) };
+
+        expect(unit).toEqual({ id: objectId, ...stored });
+        expect(rows.filter(({ id, cursor }) => id === null && cursor === stored.cursor)).toEqual([
+          { id: null, ...stored },
+        ]);
+        const key = `vault-backups/${scopeId}/${reference.id}`;
+        const result = await s3('GET', key);
+        const body = await result.text();
+
+        expect(body).toBe(wire);
+
+        return { objectId, key, wire };
+      }),
     );
-    const key = `vault-backups/${scopeId}/${reference.id}`;
-    const result = await s3('GET', key);
-    const stored = await result.text();
 
-    expect(stored).toBe(wire);
-
-    return { key, wire, endpoint };
+    return { objects, s3 };
   } finally {
     await pool.end();
   }
@@ -165,6 +172,13 @@ test(
     const note = 'SYNTHETIC_VAULT_BACKUP_SAME_NOTE';
     const nextNote = `${note}_SECOND`;
     const offlineNote = `${note}_WHILE_LOCKED`;
+    const movementAccount = `${note}_CASH`;
+    const movementNote = `${note}_EXPENSE`;
+    const movement = (p: Page) =>
+      p
+        .getByRole('list', { name: 'Movement list' })
+        .getByRole('listitem')
+        .filter({ has: p.getByText(movementNote, { exact: true }) });
     const pin = '048261';
     let exposedSecret = false;
     let uploads = 0;
@@ -197,7 +211,6 @@ test(
     await saveRecoveryKey(page);
 
     const workspace = new URL(page.url());
-    const objectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
     await openPersonal(page).click();
 
@@ -209,32 +222,71 @@ test(
 
     await createLedgerAccount(page, note);
 
+    await createLedgerAccount(page, movementAccount);
+
+    const movements = page.getByRole('region', { name: 'Movements' });
+
+    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+
+    await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${movementAccount} (MXN)` });
+
+    await movements.getByLabel('Amount', { exact: true }).fill('12.34');
+
+    await movements.getByRole('textbox', { name: 'Note', exact: true }).fill(movementNote);
+
+    await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+    await expect(movement(page)).toContainText('MXN 12.34');
+
     await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
 
-    const source = await replicaLedger(page, objectId);
+    const source = await replicaLedger(page);
 
-    expect(source.stored).toBeUndefined();
-    expect(source.pending).toBeDefined();
-    const [request] = await Promise.all([
-      page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
+    expect(source.units).toEqual([]);
+    expect(source.outbox).toHaveLength(1);
+    const draft = dataEnvelopeSchema.parse(source.outbox[0]);
+
+    expect(draft.context.objectId).toBe(personalLedgerObjectId);
+    expect(draft.algorithm).toBe('A256GCM');
+    expect(JSON.stringify(draft)).not.toContain(note);
+
+    const [push] = await Promise.all([
+      page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
       context.setOffline(false),
     ]);
-    const uploaded = syncWriteSchema.extend({ protocols: syncProtocolOfferSchema }).parse(request.postDataJSON());
+    const request = push.request();
+    const uploaded = syncBatchSchema.extend({ protocols: syncProtocolOfferSchema }).parse(request.postDataJSON());
 
-    expect(uploaded.protocols).toEqual([uploaded.protocol]);
-    expect(uploaded.envelope).toEqual(source.pending);
+    expect(uploaded.protocols).toEqual([2]);
+    const envelopes = uploaded.writes.map(({ envelope }) => envelope);
+
+    expect(envelopes).toHaveLength(2);
+    const index = envelopes.find((envelope) => envelope.context.objectId === personalLedgerObjectId);
+
+    expect(index?.context.revision).toBe(draft.context.revision);
+    for (const envelope of envelopes) {
+      expect(envelope.algorithm).toBe('A256GCM');
+      expect(serializeDataEnvelope(envelope)).not.toContain(note);
+    }
+
+    expect(push.ok()).toBe(true);
+    const receiptBody: unknown = await push.json();
+    const receipt = syncPushReceiptSchema.parse(receiptBody);
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
     const attemptsBeforePairing = uploads;
 
-    const committed = await replicaLedger(page, objectId);
+    const committed = await replicaLedger(page);
 
-    expect(committed.stored).toEqual(uploaded.envelope);
-    expect(committed.pending).toBeUndefined();
-    const object = await objectFor(workspace.searchParams.get('scopeId')!, objectId, uploaded.envelope);
+    expect(committed.units).toHaveLength(envelopes.length);
+    expect(committed.units).toEqual(expect.arrayContaining(envelopes));
+    expect(committed.outbox).toEqual([]);
+    const { objects, s3 } = await backupObjects(workspace.searchParams.get('scopeId')!, envelopes);
+    const block = objects.find(({ objectId }) => objectId !== personalLedgerObjectId)!;
+    const emptyReplica = { outbox: [], units: [] };
 
     await page.goBack();
 
@@ -251,7 +303,6 @@ test(
       baseURL: info.project.use.baseURL,
       extraHTTPHeaders: authClientHeaders(),
     });
-    const s3 = backupS3Client(object.endpoint);
 
     try {
       const recipient = await recipientContext.newPage();
@@ -339,7 +390,7 @@ test(
 
       await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
 
-      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+      await expect(replicaLedger(recipient)).resolves.toEqual(emptyReplica);
 
       const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
       const loginOnlyPull = await recipient.evaluate(async (path) => {
@@ -349,7 +400,7 @@ test(
         const response = await fetch(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-          body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
+          body: JSON.stringify({ protocols: [2], head: { cursor: 0, checkpoint: null } }),
         });
 
         const body = await response.json();
@@ -444,7 +495,7 @@ test(
 
       await expect(recipient.getByRole('link', { name: 'Unlock your vault' })).toHaveCount(0);
 
-      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+      await expect(replicaLedger(recipient)).resolves.toEqual(emptyReplica);
 
       await page
         .getByRole('link', { name: 'Review request', exact: true })
@@ -466,12 +517,12 @@ test(
       await expect(recipient.getByRole('link', { name: 'Unlock your vault' })).toBeVisible({ timeout: 25_000 });
 
       const replace = async (body: string) => {
-        const result = await s3('PUT', object.key, body);
+        const result = await s3('PUT', block.key, body);
 
         await result.body?.cancel();
       };
 
-      await replace(object.wire.slice(1));
+      await replace(block.wire.slice(1));
 
       const [failed] = await Promise.all([
         recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
@@ -488,9 +539,9 @@ test(
         ),
       ).toBeVisible();
 
-      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+      await expect(replicaLedger(recipient)).resolves.toEqual(emptyReplica);
 
-      await replace(object.wire);
+      await replace(block.wire);
 
       const retry = recipient.getByRole('button', { name: 'Sync data again' });
 
@@ -507,10 +558,13 @@ test(
 
       await expect(ledgerAccount(recipient, note)).toBeVisible();
 
-      const restored = await replicaLedger(recipient, objectId);
+      await expect(movement(recipient)).toContainText('MXN 12.34');
 
-      expect(restored.stored).toEqual(uploaded.envelope);
-      expect(restored.pending).toBeUndefined();
+      await expect(movement(recipient)).toContainText(movementAccount);
+
+      const restored = await replicaLedger(recipient);
+
+      expect(restored).toEqual(committed);
 
       await expect.poll(() => vaultConnections).toBeGreaterThan(0);
 
@@ -527,6 +581,7 @@ test(
       const indicator = recipient.locator('app-vault-sync-indicator');
       const indicatorStatus = indicator.getByRole('status');
       const recipientUrl = recipient.url();
+      const nextHint = ['vault:changed', receipt.cursor + 1];
 
       await expect(indicatorStatus).toHaveText('Your data is synced');
 
@@ -545,13 +600,13 @@ test(
       try {
         await publishLedgerAccount(page, nextNote);
 
-        await expect.poll(() => hints).toEqual([['vault:changed', 2]]);
+        await expect.poll(() => hints).toEqual([nextHint]);
 
         await expect(ledgerAccount(recipient, note)).toBeVisible();
 
         await expect(ledgerAccount(recipient, nextNote)).toHaveCount(0);
 
-        await expect(replicaLedger(recipient, objectId)).resolves.toEqual(restored);
+        await expect(replicaLedger(recipient)).resolves.toEqual(restored);
 
         await expect(indicatorStatus).toHaveText('Syncing your data…');
 
@@ -570,9 +625,11 @@ test(
 
       await recipient.unroute('**/sync/pull');
 
-      const prior = await replicaLedger(recipient, objectId);
+      const prior = await replicaLedger(recipient);
 
-      expect(prior.stored?.context.revision).toBe(2);
+      expect(
+        prior.units.find((envelope) => envelope.context.objectId === personalLedgerObjectId)?.context.revision,
+      ).toBe(2);
 
       const connectionsBeforeLock = vaultConnections;
 
@@ -584,9 +641,9 @@ test(
 
       await expect(ledgerAccount(recipient, note)).toHaveCount(0);
 
-      await expect(replicaLedger(recipient, objectId)).resolves.toEqual(prior);
+      await expect(replicaLedger(recipient)).resolves.toEqual(prior);
 
-      expect(hints).toEqual([['vault:changed', 2]]);
+      expect(hints).toEqual([nextHint]);
 
       await recipient.getByRole('button', { name: 'Unlock your vault' }).click();
 

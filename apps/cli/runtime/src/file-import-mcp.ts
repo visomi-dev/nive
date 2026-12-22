@@ -63,7 +63,7 @@ export const fileImportToolDefinitions = [
   {
     name: 'nive_import_file',
     description:
-      'Ask the owner to approve each exact file path before reading local CFDI XML, CSV or XLSX files and prepare up to 50 rows for human review. Preview statements to choose zero-based column indices. Provide a mapping for each CSV or XLSX. Use an absolute local path and one destination account.',
+      'Ask the owner to approve each exact file path before reading local CFDI XML, CSV or XLSX files and prepare up to 2,000 rows for human review. Preview statements to choose zero-based column indices. Provide a mapping for each CSV or XLSX. Use an absolute local path and one destination account.',
     inputSchema: z.toJSONSchema(importFileInput),
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },

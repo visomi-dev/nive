@@ -2,9 +2,18 @@
 
 ## Upgrading
 
-Update the web app and the `nive` runtime together. This release reads Personal ledger versions 1,
-2 and 4. Saves keep a compatible version when possible and use version 4 for new CFDI data.
-Older linked clients will ask for an update when opening a version 4 ledger.
+Update the web app and the `nive` runtime together. Both read Personal ledger versions 1,
+2, 4 and 5. For single-object payloads, compatible legacy edits keep version 1. New ordinary
+ledgers and edits that need newer ordinary fields use version 2. CFDI settings, pending invoices,
+settlements, and CFDI receipt outcomes require version 4.
+Version 3 was reserved during development. The first save in this release publishes the indexed
+layout as version 5. The index points to encrypted monthly movement blocks with their totals
+and separate encrypted import receipt blocks. It retains ordinary and CFDI data, including
+pending invoices and settlement links. For a save that needs multiple sync batches, Nive checks
+scope capacity before writing any block and keeps the previous ledger readable until the new
+index commits.
+Opening the vault leaves its version intact. Runtime 0.2.0 and 0.1.1 report
+`ledger_upgrade_required` when opening version 5.
 
 ## Import through the signed vault runtime
 
@@ -12,8 +21,10 @@ Sign in, enroll and unlock the [Nive runtime](runtime.md) before importing. The
 runtime reads CSV, XLSX and CFDI XML directly with [`nive_import_file`](runtime.md#mcp-tool-reference).
 Use `nive_preview_file` to choose statement columns, then review the import plan.
 
-For structured data, use `nive_prepare_import`. Nive accepts up to 50 rows across up to eight account groups. Name each destination by its
-existing account UUID or provide the name, currency and opening amount for a new account. Use
+For structured data, use `nive_prepare_import`. Nive accepts up to 2,000 rows across up to eight
+account groups. Blank CSV records do not count toward the limit. When more than ten transactions
+match a row, that row offers Skip so you can review the earlier transactions before importing it. Name each
+destination by its existing account UUID or provide the name, currency and opening amount for a new account. Use
 exact minor-unit strings, such as `"725"` for MXN 7.25. Source locators can include an attachment
 position, sheet, row, page or transaction reference. For file-based CLI and MCP imports, provide
 each row's `file.digest` as the SHA-256 of the original bytes and `file.position` as follows.

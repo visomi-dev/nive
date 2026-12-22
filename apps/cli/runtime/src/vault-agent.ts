@@ -426,7 +426,7 @@ export class VaultAgent {
 
       // A process can stop after membership reaches the server and before the empty ledger write.
       if (this.household) {
-        await new VaultLedger(this.storage, custody, { head, records }, api, signal).sync();
+        await new VaultLedger(this.storage, custody, { head, records }, api, signal).sync(true);
       } else if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
         await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
       }

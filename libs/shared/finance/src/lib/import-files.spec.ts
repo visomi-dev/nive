@@ -43,17 +43,17 @@ it('maps BOM, semicolon, date formats, debit and credit columns and exact decima
   });
 });
 
-it.each([51, 120])('reports the row limit when reading a CSV with %i data rows', (count) => {
+it.each([2001, 2100])('reports the row limit when reading a CSV with %i data rows', (count) => {
   expect(() => readImportCsv(`date,amount\n${'2026-02-05,-0.09\n'.repeat(count)}`)).toThrow('file_rows_limit');
 });
 
 it('counts data rows and keeps logical record numbers for a CSV with blank records', () => {
-  const text = `date,amount,note\n${'\n'.repeat(102)}${'2026-02-05,-0.09,"one\ntwo"\n'.repeat(50)}`;
+  const text = `date,amount,note\n${'\n'.repeat(2102)}${'2026-02-05,-0.09,"one\ntwo"\n'.repeat(2000)}`;
   const table = readImportCsv(text, ',');
 
-  expect(table.rows).toHaveLength(50);
-  expect(table.rows[0]).toMatchObject({ row: 104, cells: ['2026-02-05', '-0.09', 'one\ntwo'] });
-  expect(table.rows.at(-1)?.row).toBe(153);
+  expect(table.rows).toHaveLength(2000);
+  expect(table.rows[0]).toMatchObject({ row: 2104, cells: ['2026-02-05', '-0.09', 'one\ntwo'] });
+  expect(table.rows.at(-1)?.row).toBe(4103);
   expect(() => readImportCsv(`${text}2026-02-06,-0.09,synthetic`, ',')).toThrow('file_rows_limit');
 });
 

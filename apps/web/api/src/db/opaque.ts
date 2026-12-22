@@ -89,6 +89,14 @@ export class OpaqueSync {
         .where(this.predicate(streams, context, domain));
       const head = stream ? { cursor: stream.cursor, checkpoint: stream.checkpoint } : { cursor: 0, checkpoint: null };
 
+      if (value.capacity) {
+        if (value.head.cursor !== head.cursor || value.head.checkpoint !== head.checkpoint) {
+          throw new HttpError(409, 'revision_conflict');
+        }
+
+        await this.requireWriteQuota(context, domain, policy, [], value.capacity);
+      }
+
       if (value.signedState && stream && value.head.cursor < stream.floorCursor) {
         const recovery = await this.checkpoints.read(context, key, authorizedTarget, stream, writer.id);
 

@@ -65,7 +65,7 @@ async function signSyncBatch(
   return syncBatchSchema.parse({ ...body, authorization });
 }
 
-export type SyncObjectWrite = { objectId: string; text: string; expectedRevision: number };
+export type SyncObjectWrite = { objectId: string; text: string; expectedRevision: number; kind?: 'tombstone' };
 
 export async function prepareSyncWrites(
   {
@@ -96,7 +96,7 @@ export async function prepareSyncWrites(
   const digest = webCryptoDigest(crypto);
   const writes: SyncWriteMember[] = [];
 
-  for (const { objectId, text, expectedRevision } of objects) {
+  for (const { objectId, text, expectedRevision, kind = 'record' } of objects) {
     current();
     const envelope = await seal(
       {
@@ -105,7 +105,7 @@ export async function prepareSyncWrites(
         objectId,
         schemaVersion: 1,
         revision: expectedRevision + 1,
-        kind: 'record',
+        kind,
         previousCheckpoint: checkpoint,
       },
       text,

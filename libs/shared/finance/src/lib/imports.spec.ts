@@ -12,7 +12,8 @@ import {
   type ImportRow,
   type ReviewedGroup,
 } from './imports';
-import { addAccount, categorySpending, emptyLedger, ledgerSchema, postMovement, summarize } from './ledger';
+import { addAccount, emptyLedger, ledgerSchema, postMovement } from './ledger';
+import { categorySpending, summarize } from './ledger-queries';
 
 function fixture() {
   const account = { name: 'Test account', currency: 'MXN' as const, openingMinor: '0' };
@@ -178,9 +179,13 @@ describe('reviewed import plans', () => {
         }).success,
       ).toBe(false);
     }
-    expect(
-      importInput.safeParse({ ...batch, groups: [{ ...batch.groups[0], rows: Array(51).fill(bank) }] }).success,
-    ).toBe(false);
+    const group = { ...batch.groups[0], rows: Array.from({ length: 2000 }, () => bank) };
+
+    expect(importInput.safeParse({ ...batch, groups: [group] }).success).toBe(true);
+    expect(importInput.safeParse({ ...batch, groups: [group, batch.groups[0]] }).success).toBe(false);
+    expect(importInput.safeParse({ ...batch, groups: [{ ...group, rows: [...group.rows, bank] }] }).success).toBe(
+      false,
+    );
   });
 
   it('reviews multiple accounts as one unit and permits transaction-only imports', async () => {

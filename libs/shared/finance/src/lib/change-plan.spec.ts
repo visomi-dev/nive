@@ -11,11 +11,9 @@ import {
   type FinanceOperation,
 } from './change-plan';
 import {
-  accountBalances,
   addAccount,
   archiveAccount,
   categorizeMovement,
-  categorySpending,
   editMovement,
   emptyLedger,
   ledgerSchema,
@@ -23,10 +21,10 @@ import {
   postMovement,
   renameAccount,
   setBudget,
-  summarize,
   voidMovement,
   type AccountProfile,
 } from './ledger';
+import { accountBalances, categorySpending, summarize } from './ledger-queries';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const savingsId = '10000000-0000-4000-8000-000000000002';

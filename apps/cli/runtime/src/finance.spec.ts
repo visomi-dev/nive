@@ -182,7 +182,10 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   read.mockResolvedValueOnce({ value: { version: 3 }, revision: 3 });
   const failure = await vault.query({ query: 'accounts' }).catch(financeFailure);
 
-  expect(failure).toMatchObject({ error: 'ledger_upgrade_required', message: expect.stringContaining('update') });
+  expect(failure).toMatchObject({
+    error: 'ledger_upgrade_required',
+    message: expect.stringMatching(/update.*runtime/i),
+  });
 });
 
 it('parses defaults, filters, exact amounts, exports and multi-month budgets', () => {

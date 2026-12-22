@@ -190,6 +190,7 @@ export class ImportAccount {
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
     voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
+    too_many_matches: $localize`:@@importReasonManyMatches:Too many transactions match. Skip this row and review the earlier transactions.`,
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,

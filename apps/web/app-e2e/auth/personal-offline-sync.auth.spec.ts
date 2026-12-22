@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { syncPushRequestSchema, syncWriteSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
+import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
 import { expect, signup, test } from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
@@ -83,10 +83,10 @@ test(
 
       expect(entries).toHaveLength(1);
 
-      const write = syncWriteSchema.parse((entries[0] as { value: unknown }).value);
+      const draft = dataEnvelopeSchema.parse(entries[0]);
 
-      expect(write.envelope.context.objectId).toBe(personalLedgerObjectId);
-      expect(write.envelope.algorithm).toBe('A256GCM');
+      expect(draft.context.objectId).toBe(personalLedgerObjectId);
+      expect(draft.algorithm).toBe('A256GCM');
 
       const persisted = JSON.stringify(rows);
       const storedKeys = rows.flatMap(({ store, values }) => (store === 'keys' ? values : []));
@@ -101,7 +101,7 @@ test(
         storedKeys.every((key) => wrappedKeySchema.safeParse((key as { envelope: unknown }).envelope).success),
       ).toBe(true);
 
-      return write;
+      return draft;
     };
 
     await context.setOffline(true);
@@ -145,10 +145,9 @@ test(
 
       const combined = await pending();
 
-      expect(combined.head).toEqual(budgetOnly.head);
-      expect(combined.envelope.context.revision).toBe(budgetOnly.envelope.context.revision);
-      expect(combined.envelope.ciphertext).not.toBe(budgetOnly.envelope.ciphertext);
-      expect(combined.envelope.nonce).not.toBe(budgetOnly.envelope.nonce);
+      expect(combined.context.revision).toBe(budgetOnly.context.revision);
+      expect(combined.ciphertext).not.toBe(budgetOnly.ciphertext);
+      expect(combined.nonce).not.toBe(budgetOnly.nonce);
 
       const [uploaded] = await Promise.all([
         page.waitForRequest((request) => request.url().endsWith('/sync/push')),
@@ -157,17 +156,24 @@ test(
 
       const { protocols, ...write } = syncPushRequestSchema.parse(uploaded.postDataJSON());
 
-      expect(protocols).toEqual([combined.protocol]);
-      expect(write).toEqual(combined);
+      expect(protocols).toEqual([2]);
+      const { writes } = syncBatchSchema.parse(write);
+
+      expect(writes).toHaveLength(2);
+      const [block, index] = writes.map(({ envelope }) => envelope);
+
+      expect(block.context.objectId).not.toBe(personalLedgerObjectId);
+      expect(index.context.objectId).toBe(personalLedgerObjectId);
+      expect(index.context.revision).toBe(2);
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const stored = await encryptedLedger(page);
 
       expect(stored.find(({ store }) => store === 'outbox')?.values).toEqual([]);
-      expect(stored.flatMap(({ store, values }) => (store === 'units' ? values : []))).toContainEqual(
-        combined.envelope,
-      );
+      const units = stored.flatMap(({ store, values }) => (store === 'units' ? values : []));
+
+      expect(units).toEqual(expect.arrayContaining([block, index]));
     } finally {
       await context.setOffline(false);
     }
@@ -191,5 +197,71 @@ test(
     await expect(line).toContainText('873.42');
 
     await expect(expense).toContainText('873.42');
+  },
+);
+
+test(
+  'discards a quota-rejected account rename and resumes editing',
+  { tag: ['@personal', '@sync'] },
+  async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await signup(page);
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await createLedgerAccount(page, account);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await page.route('**/sync/push', (route) => {
+      expect(syncPushRequestSchema.parse(route.request().postDataJSON()).protocol).toBe(1);
+
+      return route.fulfill({ status: 413, json: { error: 'quota_exceeded' } });
+    });
+
+    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    const name = 'Synthetic renamed cash';
+
+    await accounts.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+
+    await accounts.getByRole('list').getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
+
+    await accounts.getByRole('button', { name: 'Save name', exact: true }).click();
+
+    await expect(
+      page.getByText('You’ve reached your storage limit. Discard your pending changes to keep editing.'),
+    ).toBeVisible();
+
+    const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
+
+    await expect(discard).toBeEnabled();
+
+    await page.unroute('**/sync/push');
+
+    await discard.click();
+
+    await expect(discard).toHaveCount(0);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await expect(accounts.getByText(account, { exact: true })).toBeVisible();
+
+    const saveName = accounts.getByRole('button', { name: 'Save name', exact: true });
+
+    await expect(saveName).toBeEnabled();
+
+    await accounts.getByRole('list').getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
+
+    const [saved] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
+      saveName.click(),
+    ]);
+
+    expect(saved.ok()).toBe(true);
+
+    await expect(accounts.getByText(name, { exact: true })).toBeVisible();
   },
 );

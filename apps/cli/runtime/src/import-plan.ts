@@ -11,6 +11,8 @@ import {
   importReconciliationPlanSchema,
   importReconciliationTarget,
   importRow,
+  maxPersonalImportRows,
+  maxPersonalImportTargets,
   safeTerminalText,
   sha256,
   type Currency,
@@ -28,7 +30,7 @@ export const importBatchInput = importInput.safeExtend({
         rows: z
           .array(importRow.extend({ file: fileImportIdentity.omit({ kind: true }).optional() }))
           .min(1)
-          .max(50),
+          .max(maxPersonalImportRows),
       }),
     )
     .min(1)
@@ -42,12 +44,16 @@ export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
     .array(z.strictObject({ id: z.uuid(), name: importAccountReviewLabel }).nullable())
     .min(1)
     .max(8),
-  targets: z.array(importReconciliationTarget).max(1050),
+  targets: z.array(importReconciliationTarget).max(maxPersonalImportTargets),
 });
 export type RuntimeImportPlan = z.infer<typeof runtimeImportPlanSchema>;
 
 export const importSelectionsSchema = z.record(
-  z.string().regex(/^group_[1-8]_row_(?:[1-9]|[1-4][0-9]|50)$/),
+  z.string().refine((value) => {
+    const row = /^group_[1-8]_row_([1-9][0-9]{0,3})$/.exec(value);
+
+    return Boolean(row && Number(row[1]) <= maxPersonalImportRows);
+  }),
   z.string().max(9),
 );
 export type ImportSelections = z.infer<typeof importSelectionsSchema>;
@@ -80,6 +86,7 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   voided_cfdi_reference: 'invoice reference found only on voided movements',
   repeated_reference: 'reference repeated in this batch',
   possible_match: 'possible match',
+  too_many_matches: 'too many possible matches. Skip this row and review the earlier transactions',
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
   cfdi_owner_rfc_required: 'check that your RFC matches the sender or recipient, then import the file again',

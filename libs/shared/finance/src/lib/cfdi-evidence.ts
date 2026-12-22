@@ -10,6 +10,8 @@ export const ownerRfc = z
   .toUpperCase()
   .regex(/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/);
 
+export const maxCfdiAllocations = 50;
+
 export const cfdiEvidence = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('standalone') }),
   z.strictObject({ type: z.literal('pending') }),
@@ -28,7 +30,7 @@ export const cfdiEvidence = z.discriminatedUnion('type', [
         }),
       )
       .min(1)
-      .max(50),
+      .max(maxCfdiAllocations),
   }),
 ]);
 
@@ -60,7 +62,6 @@ export const cfdiLedgerFields = {
 
 export const ownerRfcWriteReference = z.strictObject({ setting: z.literal('owner_rfc') });
 
-// Version 3 is reserved for the Personal ledger changes in PR #66.
 export const cfdiLedgerVersion = 4;
 
 export function hasCfdiData({ ownerRfc: savedRfc, pendingCfdi, history, imports }: Ledger): boolean {

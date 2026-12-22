@@ -13,13 +13,13 @@ import { canonicalFinanceInput, sha256 } from './digest';
 import { movementKind } from './household-movements';
 import {
   carryoverProposal,
-  categoryExpenses,
   formatMoney,
   type BudgetLine,
   type CarryoverProposal,
   type Currency,
   type Ledger,
 } from './ledger';
+import { categoryExpenses } from './ledger-queries';
 import { goalContributionsForPeriod } from './goal-contributions';
 
 type BudgetSlot = {

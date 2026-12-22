@@ -14,6 +14,7 @@ import {
   type DataEnvelope,
   type KeyDomain,
   type MembershipCrypto,
+  type SyncCapacity,
   type SyncCheckpointDigest,
   type SyncEvent,
   type SyncHead,
@@ -53,7 +54,7 @@ export type ReplicaStorage = {
   resolve: (id: string, operationId: string, replacement: PendingWrite | null, automatic?: boolean) => Promise<void>;
 };
 export type ReplicaTransport = {
-  pull: (head: SyncHead, signal: AbortSignal) => Promise<unknown>;
+  pull: (head: SyncHead, signal: AbortSignal, capacity?: SyncCapacity) => Promise<unknown>;
   push: (value: PendingWrite, signal: AbortSignal) => Promise<unknown>;
 };
 type ReplicaCheckpoints = {
@@ -144,6 +145,19 @@ export class SyncReplica {
     return page;
   }
 
+  async checkWriteCapacity(capacity: SyncCapacity): Promise<number> {
+    const pin = await this.requireWriter();
+    const { cursor, checkpoint } = pin;
+
+    this.requireWriteProtocol(2);
+
+    await this.transport.pull({ cursor, checkpoint }, this.controller.signal, capacity);
+
+    await this.requireWriter(pin);
+
+    return cursor;
+  }
+
   async requireWriter(expected?: ReplicaPin): Promise<ReplicaPin> {
     const epoch = this.epoch;
     const pin = await this.store.pin(this.id);
@@ -157,6 +171,16 @@ export class SyncReplica {
       this.writerReconciled = false;
 
       throw new VaultError('writer-sync-required');
+    }
+
+    return pin;
+  }
+
+  async requireWriterAt(cursor?: number): Promise<ReplicaPin> {
+    const pin = await this.requireWriter();
+
+    if (cursor !== undefined && pin.cursor !== cursor) {
+      throw new VaultError('revision-conflict');
     }
 
     return pin;

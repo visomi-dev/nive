@@ -42,11 +42,11 @@ async function fixture() {
   const unlock = { secret: async () => new Uint8Array(32).fill(7), cancel: () => undefined };
   const device = new DeviceCustody(storage, binding, unlock, crypto);
   const vault = new BrowserVault(binding.ownerId, storage, unlock, new WebCryptoCipher(crypto));
-  const rows = new Map<string, DataEnvelope>();
+  const rows = new Map<string, DataEnvelope | DataEnvelope[]>();
   const enqueue = vi.fn(async () => undefined);
   const drafts = {
     localDraft: async (key: string) => rows.get(key),
-    saveLocalDraft: async (key: string, _before: unknown, next: DataEnvelope | undefined) => {
+    saveLocalDraft: async (key: string, _before: unknown, next: DataEnvelope | DataEnvelope[] | undefined) => {
       if (next) {
         rows.set(key, next);
       } else {
@@ -186,6 +186,26 @@ it('normalizes an unsigned v1 draft only for promotion and keeps its original ba
     });
 
     expect(f.enqueue).toHaveBeenCalledOnce();
+  } finally {
+    f.vault.close();
+    f.device.close();
+  }
+});
+
+it('keeps large drafts encrypted across reload and rejects swapped parts', async () => {
+  const f = await fixture();
+
+  try {
+    const draft = await f.create().save('Synthetic 🧾'.repeat(150_000), 7);
+
+    expect(Array.isArray(draft.envelope)).toBe(true);
+    expect(JSON.stringify(draft.envelope)).not.toContain('Synthetic');
+
+    await expect(f.create().read()).resolves.toEqual(draft);
+
+    f.rows.set(f.create().key, [...(draft.envelope as DataEnvelope[])].reverse());
+
+    await expect(f.create().read()).rejects.toMatchObject({ code: 'corrupt' });
   } finally {
     f.vault.close();
     f.device.close();

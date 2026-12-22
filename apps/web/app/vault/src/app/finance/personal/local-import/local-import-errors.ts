@@ -4,7 +4,7 @@ import { vaultMessage } from '../../../shared/vault/vault-messages';
 
 const fileImportError = $localize`:@@importLocalError:We couldn’t read this file. Choose a CSV, XLSX, or invoice XML file and try again.`;
 const fileSizeError = $localize`:@@importLocalFileSize:This file is too large. Choose a file up to 5 MB.`;
-const fileRowsError = $localize`:@@importLocalFileRows:You can import up to 50 data rows at a time. Split the file and keep the column headers in each part.`;
+const fileRowsError = $localize`:@@importLocalFileRows:You can import up to 2,000 data rows at a time. Split the file and keep the column headers in each part.`;
 const cfdiAllocationsError = $localize`:@@importLocalCfdiAllocations:This payment complement covers more than 50 invoice allocations. Choose a payment complement with 50 or fewer allocations.`;
 const fileMappingError = $localize`:@@importLocalMapping:We couldn’t review these rows. Check which columns you assigned and try again.`;
 const fileSaveError = () => $localize`:@@importLocalSave:We couldn’t save this import. Try saving again.`;

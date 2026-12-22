@@ -83,7 +83,11 @@
             }
           </h2>
 
-          @if (unknownBatch) {
+          @if (workspace.privateResource.syncQuotaRejected()) {
+            <p appUI i18n="@@vaultDiscardAfterQuota">
+              You’ve reached your storage limit. Discard your pending changes to keep editing.
+            </p>
+          } @else if (unknownBatch) {
             <p appUI i18n="@@vaultBatchOutcomeUnknown">
               We couldn’t confirm whether your changes synced. Check your synced data before trying again.
             </p>

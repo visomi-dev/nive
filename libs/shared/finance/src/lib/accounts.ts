@@ -8,6 +8,7 @@ const precision: Record<Currency, number> = { MXN: 2, USD: 2, EUR: 2, JPY: 0, KW
 export const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);
 
 export const positiveMinor = z.string().regex(/^[1-9][0-9]{0,17}$/);
+export const signedTotalMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,22})$/);
 export const ledgerLabel = z.string().trim().min(1).max(80);
 
 const installmentMonth = z.string().regex(/^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/);

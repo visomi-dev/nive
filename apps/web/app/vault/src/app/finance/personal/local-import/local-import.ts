@@ -20,6 +20,7 @@ import {
   importInput,
   importReconciliationPlanDigest,
   LedgerMovementLimit,
+  LedgerStorageLimit,
   sha256,
   type ImportBatch,
   type ImportReconciliationRowOptions,
@@ -30,7 +31,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
 
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
-import { importCapacityMessage } from '../ledger-changes';
+import { importCapacityMessage, ledgerChangeError } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
 import { mapImportError, readImportError, saveImportError } from './local-import-errors';
@@ -65,7 +66,7 @@ type Proposal = {
     <ng-template #importer>
       <div class="grid gap-3">
         <p appUI tone="muted" i18n="@@importLocalHelp">
-          Review up to 50 rows before saving. The file is processed on this device.
+          Review up to 2,000 rows before saving. The file is processed on this device.
         </p>
 
         @if (ready() && !proposal() && !tables()) {
@@ -499,6 +500,8 @@ export class LocalImport {
         }
       } else if (error instanceof LedgerMovementLimit) {
         this.error.set(importCapacityMessage(active.before));
+      } else if (error instanceof LedgerStorageLimit) {
+        this.error.set(ledgerChangeError(error));
       } else {
         this.error.set(saveImportError(error));
       }

@@ -1,22 +1,19 @@
 import {
   applyChangePlan,
   changePlanDigest,
-  ledgerSchema,
   listDebts,
   localCalendarDate,
+  splitPersonalLedger,
   proposeDebtPlan,
   proposeDebtPlanCancellation,
   type ChangePlan,
   type Ledger,
 } from '@nive/finance';
-import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
 
 export function requireDebtPlanCapacity(ledger: Ledger): void {
-  if (Buffer.byteLength(JSON.stringify(ledgerSchema.parse(ledger))) > maxVaultPlaintextBytes) {
-    throw new Error('ledger_quota_exceeded');
-  }
+  splitPersonalLedger(ledger, () => crypto.randomUUID());
 }
 
 export async function previewDebtPlan(ledger: Ledger, plan: ChangePlan, today: string) {

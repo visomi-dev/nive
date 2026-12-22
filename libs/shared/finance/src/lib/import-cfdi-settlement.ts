@@ -352,6 +352,10 @@ function classifyPayment(
   });
   const exact = matches.length === 1 && matches[0].exact ? matches[0].id : undefined;
 
+  if (paymentLink.partial && matches.length > 1) {
+    return { ...paymentChoices([]), ...settlement };
+  }
+
   return {
     ...paymentChoices(
       matches.map(({ id }) => id),

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
   dataEnvelopeSchema,
-  membershipPinSchema,
   serializeDataEnvelope,
+  membershipPinSchema,
   syncHeadSchema,
   syncStateUnit,
   syncStateUnitSchema,
@@ -25,7 +25,7 @@ import {
 import type { PendingWrite, ReplicaPin, ReplicaStorage } from '../sync/replica';
 
 import { ReplicaDatabase, openDatabase, storageError } from './database';
-import { outboxSchema, type StoredOutbox } from './replica-outbox';
+import { localDraftSchema, outboxSchema, sameDraft, type StoredDraft, type StoredOutbox } from './replica-outbox';
 
 const pinSchema = syncHeadSchema.safeExtend({
   generation: z.number().int().min(1).max(2_147_483_647),
@@ -211,9 +211,9 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     return result.success && result.data.value.operationId === operationId && result.data.needsRebase === true;
   }
 
-  async localDraft(key: string): Promise<DataEnvelope | undefined> {
+  async localDraft(key: string): Promise<StoredDraft | undefined> {
     const value = await this.read('outbox', this.draftKey(key));
-    const draft = dataEnvelopeSchema.safeParse(value);
+    const draft = localDraftSchema.safeParse(value);
 
     if (value !== undefined && !draft.success) {
       throw new VaultError('corrupt');
@@ -224,8 +224,8 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   async saveLocalDraft(
     key: string,
-    expected: DataEnvelope | undefined,
-    next: DataEnvelope | undefined,
+    expected: StoredDraft | undefined,
+    next: StoredDraft | undefined,
     current: () => void,
     replicaId: string,
   ): Promise<void> {
@@ -235,14 +235,14 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
       current();
 
-      if (!this.sameDraft(previous, expected) || (next && pending !== undefined)) {
+      if (!sameDraft(previous, expected) || (next && pending !== undefined)) {
         throw new VaultError('revision-conflict');
       }
 
       const id = this.draftKey(key);
 
       if (next) {
-        await this.database.table<DataEnvelope, string>('outbox').put(dataEnvelopeSchema.parse(next), id);
+        await this.database.table<StoredDraft, string>('outbox').put(localDraftSchema.parse(next), id);
       } else {
         await this.database.outbox.delete(id);
       }
@@ -262,7 +262,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     }: {
       current?: () => void;
       replaceDraft?: string;
-      localDraft?: { key: string; envelope: DataEnvelope };
+      localDraft?: { key: string; envelope: StoredDraft };
     } = {},
   ): Promise<void> {
     if (localDraft && !expected) {
@@ -485,7 +485,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 
   private async consumeLocalDraft(
-    draft: { key: string; envelope: DataEnvelope },
+    draft: { key: string; envelope: StoredDraft },
     pending: unknown,
     current?: () => void,
   ): Promise<void> {
@@ -493,7 +493,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
     current?.();
 
-    if (pending !== undefined || !this.sameDraft(stored, draft.envelope)) {
+    if (pending !== undefined || !sameDraft(stored, draft.envelope)) {
       throw new VaultError('revision-conflict');
     }
 
@@ -502,10 +502,6 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   private draftKey(key: string): string {
     return JSON.stringify(['local-draft', key]);
-  }
-
-  private sameDraft(left?: DataEnvelope, right?: DataEnvelope): boolean {
-    return (left && serializeDataEnvelope(left)) === (right && serializeDataEnvelope(right));
   }
 
   private async storeEvents(id: string, events: readonly SyncEvent[]): Promise<void> {

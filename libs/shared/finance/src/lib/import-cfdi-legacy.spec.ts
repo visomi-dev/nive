@@ -143,6 +143,7 @@ it.each([
   ['exact', [bankReference]],
   ['confirm', [undefined]],
   ['ambiguous', [bankReference, bankReference]],
+  ['over the candidate limit', Array.from({ length: 11 }, () => bankReference)],
   ['whole payment only', []],
 ] as const)('settles only the pending allocation with a %s bank match', async (match, references) => {
   const pendingLedger = recordPendingInvoice(legacyLedger('post'), newInvoice, accountId);
@@ -159,7 +160,13 @@ it.each([
     candidateIds: canLink ? [targetId] : [],
     settlementAmountMinor: '1250',
   });
-  const decisions = { exact: link, confirm: undefined, ambiguous: settle, 'whole payment only': settle };
+  const decisions = {
+    exact: link,
+    confirm: undefined,
+    ambiguous: settle,
+    'over the candidate limit': settle,
+    'whole payment only': settle,
+  };
 
   expect(draft.rows[0].decision).toEqual(decisions[match]);
 

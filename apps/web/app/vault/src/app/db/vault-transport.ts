@@ -1,3 +1,4 @@
+import type { PersonalLedgerLayout } from '@nive/finance';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
@@ -197,7 +198,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
   const supported = syncProtocol.supported.filter((version) => version >= syncProtocol.minimum);
 
   return {
-    async pull(head, signal) {
+    async pull(head, signal, capacity) {
       const registry = options.registry();
 
       if (!registry) {
@@ -209,6 +210,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
         head,
         limit: registry.objectBackup ? 100 : 25,
         writerState: true as const,
+        ...(capacity && { capacity }),
         ...(options.membership && { signedState: true as const }),
       };
       const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
@@ -253,7 +255,10 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
           rejection = new VaultError('unsupported-version');
         }
 
-        if (value.protocol === 2 && error instanceof HttpErrorResponse && isTerminalSyncBatchRejection(error.status)) {
+        const terminalBatch =
+          value.protocol === 2 && error instanceof HttpErrorResponse && isTerminalSyncBatchRejection(error.status);
+
+        if (error instanceof HttpErrorResponse && (error.status === 413 || terminalBatch)) {
           throw new SyncBatchRejected(rejection);
         }
 
@@ -342,7 +347,8 @@ function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendin
   return entry?.draft && entry.value.protocol === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
-export type VaultObject = { text: string | null; revision: number; draft?: string };
+export type VaultObject = { text: string | null; revision: number; draft?: string; layout?: PersonalLedgerLayout };
+export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean };
 
 export async function openReplicaObject(
   binding: WrappingContext,
@@ -364,7 +370,12 @@ export async function openReplicaObject(
 }
 
 export function sameReplicaObject(previous: VaultObject | null, next: VaultObject): boolean {
-  return previous?.text === next.text && previous.revision === next.revision && previous.draft === next.draft;
+  return (
+    previous?.text === next.text &&
+    previous.revision === next.revision &&
+    previous.draft === next.draft &&
+    JSON.stringify(previous.layout?.index.blocks) === JSON.stringify(next.layout?.index.blocks)
+  );
 }
 
 export async function synchronizeVaultReplica({
@@ -382,7 +393,7 @@ export async function synchronizeVaultReplica({
   backed: boolean;
   current: () => void;
   onPending: (envelope?: DataEnvelope) => void;
-  onConflict: (conflict: { operationId: string; outcomeUnknown?: boolean }) => void;
+  onConflict: (conflict: VaultWriteConflict) => void;
 }) {
   const { storage, replica, id } = access;
   const entry = await storage.pendingEntry(id);
@@ -412,7 +423,7 @@ export async function synchronizeVaultReplica({
       const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
 
       current();
-      onConflict({ operationId: pending.operationId, outcomeUnknown });
+      onConflict({ operationId: pending.operationId, outcomeUnknown, quota: isQuotaRejection(error) });
     }
 
     throw error instanceof SyncBatchRejected ? error.cause : error;
@@ -436,7 +447,11 @@ function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean 
     return true;
   }
 
-  return isSyncConflict(error);
+  return isQuotaRejection(error) || isSyncConflict(error);
+}
+
+function isQuotaRejection(error: unknown): boolean {
+  return error instanceof SyncBatchRejected && error.cause instanceof HttpErrorResponse && error.cause.status === 413;
 }
 
 export async function batchOutcomeUnknown(storage: IndexedDbReplicaStorage, id: string, pending: PendingWrite) {
@@ -473,7 +488,7 @@ async function flushVaultWrite(
 
       return;
     } catch (error) {
-      if (pending.protocol !== 2 || !isPendingWriteConflict(pending, error)) {
+      if (!isQuotaRejection(error) && (pending.protocol !== 2 || !isPendingWriteConflict(pending, error))) {
         throw error;
       }
 
@@ -535,7 +550,7 @@ export async function acceptSynchronizedReplica(
 
   current();
 
-  const seen = await (pending.protocol === 2 && storage.pendingSeen(id, pending.operationId));
+  const seen = await storage.pendingSeen(id, pending.operationId);
 
   if (seen) {
     await storage.acknowledged(id, pending.operationId);

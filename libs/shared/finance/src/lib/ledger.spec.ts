@@ -13,13 +13,13 @@ import {
   postMovement,
   renameAccount,
   setBudget,
-  summarize,
   LedgerUpgradeRequired,
   type AccountProfile,
   type Ledger,
   type MovementInput,
 } from './ledger';
 import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
+import { summarize } from './ledger-queries';
 
 const first = '8010c7b7-d62f-4471-8163-c208e75666d1';
 const second = '8010c7b7-d62f-4471-8163-c208e75666d2';

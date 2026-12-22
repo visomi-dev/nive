@@ -1,5 +1,6 @@
 export * from './lib/ledger';
-export { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './lib/ledger-capacity';
+export * from './lib/ledger-capacity';
+export * from './lib/ledger-queries';
 export * from './lib/account-profile';
 export * from './lib/budget-period';
 export * from './lib/budgets';
@@ -25,3 +26,6 @@ export { movementKind, type HouseholdCopy } from './lib/household-movements';
 export * from './lib/import-file-table';
 export * from './lib/import-file-cfdi';
 export { ownerRfc } from './lib/cfdi-evidence';
+export * from './lib/personal-ledger-codec';
+export * from './lib/personal-ledger-writes';
+export * from './lib/import-limits';

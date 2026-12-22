@@ -7,6 +7,7 @@ import {
   classifyFinanceChange,
   ImportAccountAlreadyCreated,
   LedgerMovementLimit,
+  LedgerStorageLimit,
   LedgerUpgradeRequired,
   maxShoppingItems,
   maxShoppingLists,
@@ -89,6 +90,14 @@ export function ledgerChangeError(error: unknown): string {
 }
 
 function personalSaveFailure(error: unknown): string {
+  if (error instanceof LedgerStorageLimit && error.unit === 'index') {
+    return $localize`:@@personalLedgerStorageLimit:Your accounts and saved plans are out of space. Review your saved data and try again.`;
+  }
+
+  if (error instanceof LedgerStorageLimit && error.unit === 'movement') {
+    return $localize`:@@personalLedgerBlockLimit:This transaction and its saved history are out of space.`;
+  }
+
   if (error instanceof ZodError) {
     return $localize`:@@personalActionInvalid:Check the details you entered and try again.`;
   }

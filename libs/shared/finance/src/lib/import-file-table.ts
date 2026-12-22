@@ -2,13 +2,14 @@ import { parse } from 'csv-parse/browser/esm/sync';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { z } from 'zod';
 
+import { maxPersonalImportRows } from './import-limits';
 import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
 import { importSource } from './import-evidence';
 import { checkedWorkbookArchive, maxWorkbookColumns } from './import-xlsx-archive';
 import type { ImportRow } from './imports';
 
 export const maxImportFileBytes = 5 * 1024 * 1024;
-export const maxImportFileRows = 50;
+export const maxImportFileRows = maxPersonalImportRows;
 export const csvDelimiter = z.enum([',', ';', '\t']);
 export const importDateFormat = z.enum(['yyyy-mm-dd', 'dd/mm/yyyy', 'dd-mm-yyyy', 'd/m/yy']);
 export const importThousands = z.enum([',', '.', ' ']);

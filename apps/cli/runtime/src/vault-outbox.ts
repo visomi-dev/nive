@@ -128,6 +128,12 @@ export async function requireNoPendingBatch(storage: FileVaultStorage, id: strin
 
 type Outbox = { storage: FileVaultStorage; replica: SyncReplica; id: string; signal: AbortSignal };
 
+export class PendingWriteQuotaError extends Error {
+  constructor(cause: VaultHttpError) {
+    super('sync_write_quota_exceeded', { cause });
+  }
+}
+
 export async function acknowledgePending(storage: FileVaultStorage, id: string, operationId: string): Promise<boolean> {
   try {
     await storage.acknowledged(id, operationId);
@@ -150,6 +156,15 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
   } catch (error) {
     const pending = await storage.pending(id);
     const needsRebase = await storage.requiresRebase(id, operationId);
+
+    if (
+      pending?.protocol === 1 &&
+      pending.operationId === operationId &&
+      error instanceof VaultHttpError &&
+      error.status === 413
+    ) {
+      throw new PendingWriteQuotaError(error);
+    }
 
     if (
       pending?.protocol !== 2 ||
