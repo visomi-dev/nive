@@ -16,11 +16,11 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
-import { cfdiLedgerFields, ownerRfcWriteReference } from './cfdi-evidence';
+import * as cfdi from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
-import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
+import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
 export {
@@ -145,7 +145,7 @@ const legacyWriteReference = z.union([
 
 export const writeReference = z
   .union([...legacyWriteReference.options, ...savingsWriteReferences])
-  .or(ownerRfcWriteReference);
+  .or(cfdi.ownerRfcWriteReference);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
@@ -190,9 +190,9 @@ const legacyLedger = z.strictObject({
 });
 const currentLedger = z.strictObject({
   ...ledgerFields,
-  version: z.literal(2),
+  version: z.literal([1, 2, cfdi.cfdiLedgerVersion]),
   accounts: z.array(accountRecord).max(100),
-  ...cfdiLedgerFields,
+  ...cfdi.cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),
@@ -201,26 +201,26 @@ const currentLedger = z.strictObject({
 
 export const personalLedgerFields = currentLedger.omit({ version: true, movements: true });
 
-export const ledgerSchema = z
-  .discriminatedUnion('version', [legacyLedger, currentLedger])
-  .transform((ledger): z.infer<typeof currentLedger> => (ledger.version === 1 ? { ...ledger, version: 2 } : ledger));
+export const ledgerSchema = currentLedger.overwrite((ledger) => {
+  const upgrade = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : undefined;
+
+  return { ...ledger, version: upgrade ?? (ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2) };
+});
 export type Ledger = z.infer<typeof ledgerSchema>;
 export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
 
 export class LedgerUpgradeRequired extends Error {
-  constructor() {
-    super('ledger_upgrade_required');
-  }
+  override message = 'ledger_upgrade_required';
 }
 
 export function parseLedger(input: unknown): Ledger {
   const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-  if (Number.isInteger(version) && version !== 1 && version !== 2) {
+  if (Number.isInteger(version) && version !== 1 && version !== 2 && version !== cfdi.cfdiLedgerVersion) {
     throw new LedgerUpgradeRequired();
   }
 
-  return ledgerSchema.parse(input);
+  return ledgerSchema.parse(version === 1 ? legacyLedger.parse(input) : input);
 }
 
 export function addAccount(ledger: Ledger, id: string, input: z.infer<typeof accountInput>): Ledger {
@@ -304,12 +304,11 @@ function sameMovement(left: MovementInput, right: MovementInput): boolean {
 
 export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
   const record = movementRecord.parse({ id, movement: input, category });
-  const { movement } = record;
   const existing = ledger.movements.find((entry) => entry.id === id);
 
   if (existing) {
     if (
-      !sameMovement(existing.movement, movement) ||
+      !sameMovement(existing.movement, record.movement) ||
       (record.category !== undefined && record.category !== existing.category)
     ) {
       throw new Error('movement_conflict');
@@ -318,11 +317,8 @@ export function postMovement(ledger: Ledger, id: string, input: MovementInput, c
     return ledger;
   }
 
-  validateMovement(ledger, movement);
-
-  if (remainingLedgerMovements(ledger) <= 0) {
-    throw new LedgerMovementLimit();
-  }
+  validateMovement(ledger, record.movement);
+  requireLedgerMovementCapacity(ledger);
 
   return ledgerSchema.parse({
     ...ledger,
@@ -350,15 +346,16 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
   }
 
   const revision = current.revision ?? 0;
-  const previous = { revision, movement: current.movement, category: current.category };
   const updated = movementRecord.parse({
     ...current,
     ...changes,
     revision: revision + 1,
-    revisions: [...(current.revisions ?? []), previous],
+    revisions: [...(current.revisions ?? []), { revision, movement: current.movement, category: current.category }],
   });
 
-  return { ...ledger, movements: ledger.movements.map((entry) => (entry.id === id ? updated : entry)) };
+  const movements = ledger.movements.map((entry) => (entry.id === id ? updated : entry));
+
+  return { ...ledger, ...cfdi.releaseCfdiPaymentLink(ledger, current, updated), movements };
 }
 
 export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {

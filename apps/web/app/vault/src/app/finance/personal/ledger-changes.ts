@@ -5,7 +5,9 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
   classifyFinanceChange,
+  ImportAccountAlreadyCreated,
   LedgerMovementLimit,
+  LedgerStorageLimit,
   LedgerUpgradeRequired,
   maxShoppingItems,
   maxShoppingLists,
@@ -23,6 +25,18 @@ import { vaultErrorCode } from '../../shared/vault/vault-messages';
 
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
+
+export function importAccountRetryMessage(error: unknown): string {
+  if (!(error instanceof ImportAccountAlreadyCreated)) {
+    return '';
+  }
+
+  const accounts = error.accounts.join('”, “');
+
+  return error.accounts.length === 1
+    ? $localize`:@@importAccountAlreadyCreated:You already created an account with this import. Choose “${accounts}:accountName:” and review the plan again.`
+    : $localize`:@@importAccountsAlreadyCreated:You already created accounts with this import. Choose the matching account from “${accounts}:accountNames:” and review the plan again.`;
+}
 
 export function personalConnectionError(error: unknown): string {
   if (error instanceof HttpErrorResponse && error.status === 0) {
@@ -76,11 +90,11 @@ export function ledgerChangeError(error: unknown): string {
 }
 
 function personalSaveFailure(error: unknown): string {
-  if (error instanceof Error && error.message === 'ledger_quota_exceeded') {
+  if (error instanceof LedgerStorageLimit && error.unit === 'index') {
     return $localize`:@@personalLedgerStorageLimit:Your accounts and saved plans are out of space. Review your saved data and try again.`;
   }
 
-  if (error instanceof Error && error.message === 'ledger_block_limit') {
+  if (error instanceof LedgerStorageLimit && error.unit === 'movement') {
     return $localize`:@@personalLedgerBlockLimit:This transaction and its saved history are out of space.`;
   }
 
@@ -92,7 +106,7 @@ function personalSaveFailure(error: unknown): string {
 }
 
 export function ledgerUpgradeMessage(): string {
-  return $localize`:@@personalLedgerUpgradeRequired:Reload Nive to open your accounts.`;
+  return $localize`:@@personalLedgerUpgradeRequired:Update Nive on the web and on your device to open your accounts.`;
 }
 
 export function importCapacityMessage(ledger: Ledger): string {

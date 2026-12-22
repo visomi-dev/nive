@@ -36,3 +36,5 @@ export const outboxSchema = z.union([
     ...(entry.seen ? {} : { needsRebase: true as const }),
   })),
 ]);
+
+export type PersistedOutbox = z.input<typeof outboxSchema>;

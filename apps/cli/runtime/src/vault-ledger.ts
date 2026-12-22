@@ -24,12 +24,9 @@ import { householdLedgerObjectId } from '@nive/household/access';
 import {
   syncPageSchema,
   syncProtocol,
-  syncPushReceiptSchema,
-  syncWriteMembers,
   type DataContext,
   syncReadBody,
   syncStateBody,
-  VaultError,
   type MembershipHead,
   type SyncStateMembership,
 } from '@visomi-stack/shared-db';
@@ -56,8 +53,9 @@ import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, requireDebtPlanCapacity } from './vault-debt-plan';
 import { readLedgerUnit, readPersonalLedgerLayout } from './vault-ledger-objects';
 import { queryPersonal } from './vault-ledger-queries';
-import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
-import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
+import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
+import { acknowledgePending, flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 export class VaultLedger {
@@ -152,22 +150,7 @@ export class VaultLedger {
 
           return response;
         },
-        push: async (value, lifetime) => {
-          const requestSignal = AbortSignal.any([signal, lifetime]);
-
-          if (value.protocol === 1) {
-            return api.request(`${path}/sync/push`, requestSignal, value);
-          }
-
-          const response = await api.request(`${path}/sync/push`, requestSignal, { ...value, protocols: [2] });
-          const receipt = syncPushReceiptSchema.safeParse(response);
-
-          if (!receipt.success || receipt.data.protocol !== 2) {
-            throw new VaultError('unsupported-version');
-          }
-
-          return receipt.data;
-        },
+        push: (value, lifetime) => pushRuntimeWrite(api, path, AbortSignal.any([signal, lifetime]), value),
       },
     });
   }
@@ -175,12 +158,14 @@ export class VaultLedger {
   async sync(): Promise<void> {
     this.signal.throwIfAborted();
 
-    await this.replica.pull(true);
+    const { storage, replica, id, signal } = this;
 
-    const pending = await this.storage.pending(this.id);
+    await replica.pull(true);
+
+    const pending = await storage.pending(id);
 
     if (pending) {
-      await this.reconcilePending(pending.operationId);
+      await reconcilePendingWrite({ storage, replica, id, signal }, pending);
     }
   }
 
@@ -188,6 +173,40 @@ export class VaultLedger {
     const saved = await this.readObject();
 
     return saved && parseLedger(saved.value);
+  }
+
+  async counts() {
+    const saved = await this.read();
+
+    return {
+      accounts: saved?.accounts.length ?? 0,
+      transactions: saved?.movements.length ?? 0,
+      budgets: saved?.budgets.length ?? 0,
+    };
+  }
+
+  async discardPendingBatch() {
+    const { storage, replica, id, signal } = this;
+
+    await replica.pull(true);
+
+    const pending = await storage.pending(id);
+
+    signal.throwIfAborted();
+
+    if (pending?.protocol !== 2) {
+      return { status: 'no_pending_batch' };
+    }
+
+    const saved = await acknowledgePending(storage, id, pending.operationId);
+
+    if (saved) {
+      return { status: 'pending_batch_saved' };
+    }
+
+    await replica.resolve(pending.operationId, null);
+
+    return { status: 'pending_batch_discarded' };
   }
 
   async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
@@ -211,9 +230,12 @@ export class VaultLedger {
   async initialize(head: MembershipHead): Promise<void> {
     await this.read();
 
-    const current = await this.storage.unit(this.id, personalLedgerObjectId);
+    const [current, pending] = await Promise.all([
+      this.storage.unit(this.id, personalLedgerObjectId),
+      this.storage.pending(this.id),
+    ]);
 
-    if (!current) {
+    if (!current && !pending) {
       await this.writeObject(head, emptyLedger(), 0);
     }
   }
@@ -306,7 +328,7 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const prepared = await prepareVaultImport(snapshot, batch);
+    const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
 
     if (prepared.status !== 'already_applied') {
       return prepared;
@@ -361,7 +383,12 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest).catch(importAccountReview);
+
+    if ('status' in updated) {
+      return updated;
+    }
+
     const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
 
     if (updated === ledger) {
@@ -413,8 +440,13 @@ export class VaultLedger {
     head: MembershipHead,
     objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
   ): Promise<void> {
-    const { storage, custody, signal, id } = this;
+    const { storage, custody, signal, id, replica } = this;
+
+    await requireNoPendingBatch(storage, id);
+
     const pin = await this.replica.requireWriter();
+
+    this.replica.requireWriteProtocol(objects.length > 1 ? 2 : 1);
     const writes: SyncObjectWrite[] = [];
 
     for (const object of objects) {
@@ -434,16 +466,12 @@ export class VaultLedger {
 
     const binding = { ...custody.binding, key: head.key };
     const current = () => signal.throwIfAborted();
-    const seal = async (context: DataContext, text: string) => {
+    const seal = (context: DataContext, text: string) => {
       const plaintext = new TextEncoder().encode(text);
 
-      try {
-        const envelope = await custody.vault.encrypt(context, plaintext);
-
-        return envelope;
-      } finally {
+      return custody.vault.encrypt(context, plaintext).finally(() => {
         plaintext.fill(0);
-      }
+      });
     };
 
     try {
@@ -451,8 +479,16 @@ export class VaultLedger {
 
       await this.replica.enqueue(value, current);
 
-      await this.replica.flush(true);
+      const failure = await flushPendingWrite({ storage, replica, id, signal }, value.operationId);
+
+      if (failure) {
+        throw new Error(failure);
+      }
     } catch (error) {
+      if (error instanceof RetryablePushError) {
+        throw error.cause;
+      }
+
       if (
         error instanceof VaultHttpError &&
         error.status === 409 &&
@@ -480,66 +516,5 @@ export class VaultLedger {
     }
 
     return { ledger: emptyLedger(), revision: 0 };
-  }
-
-  private async reconcilePending(operationId: string) {
-    try {
-      await this.storage.acknowledged(this.id, operationId);
-
-      return;
-    } catch (error) {
-      if (!(error instanceof VaultError) || error.code !== 'revision-conflict') {
-        throw error;
-      }
-    }
-
-    const [pending, pin] = await Promise.all([this.storage.pending(this.id), this.storage.pin(this.id)]);
-
-    if (!pending) {
-      return;
-    }
-
-    const needsRebase = await this.storage.requiresRebase(this.id, operationId);
-
-    const batch = pending.protocol === 2;
-
-    if (
-      !needsRebase &&
-      pin.cursor === pending.head.cursor &&
-      pin.epoch === pending.authorization.epoch &&
-      pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
-    ) {
-      const flushed = await this.retryPending();
-
-      if (flushed) {
-        return;
-      }
-    }
-
-    if (this.storage.household && (batch || needsRebase)) {
-      throw new Error('sync_conflict');
-    }
-
-    // The authenticated head supersedes the pending write. The index's receipts
-    // still identify any work already applied before a snapshot or lost response.
-    await this.replica.resolve(operationId, null);
-
-    if (batch || needsRebase) {
-      throw new Error('sync_conflict');
-    }
-  }
-
-  private async retryPending(): Promise<boolean> {
-    try {
-      await this.replica.flush(true);
-
-      return true;
-    } catch (error) {
-      if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
-        throw error;
-      }
-
-      return false;
-    }
   }
 }

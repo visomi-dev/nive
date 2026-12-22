@@ -23,8 +23,10 @@ export { effLargeWordlist } from './lib/vault/eff-large-wordlist';
 export * from './lib/vault/recovery-text';
 export { prepareSyncWrites, signSyncRequest, signSyncWrite, type SyncObjectWrite } from './lib/sync/sign';
 export {
+  batchProvenUnpublished,
   observePendingWrite,
   outboxVersion,
+  recoverPendingWrite,
   requirePendingWriteHead,
   requireSameWriteTargets,
 } from './lib/sync/pending-write';

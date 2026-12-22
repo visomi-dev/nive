@@ -77,6 +77,7 @@ export class SyncReplica {
   private controller = new AbortController();
   private writerPin?: ReplicaPin;
   private writerReconciled = false;
+  private protocol?: SyncPage['protocol'];
 
   constructor(
     private readonly id: string,
@@ -124,6 +125,8 @@ export class SyncReplica {
 
     await this.reconcileAtHead(page, next, epoch);
 
+    this.protocol = page.protocol;
+
     const checkpoints = this.checkpoints;
 
     if (
@@ -166,7 +169,15 @@ export class SyncReplica {
     this.current(epoch);
     const pin = await (this.reconcileWriter ? this.requireWriter() : undefined);
 
+    this.requireWriteProtocol(value.protocol);
+
     await this.store.enqueue(this.id, value, pin, { current, replaceDraft });
+  }
+
+  requireWriteProtocol(protocol: PendingWrite['protocol']): void {
+    if (protocol === 2 && this.protocol === 1) {
+      throw new VaultError('unsupported-version');
+    }
   }
 
   async flush(complete = false): Promise<void> {
@@ -213,6 +224,7 @@ export class SyncReplica {
       const value = await this.validateWrite(replacement);
 
       this.current(epoch);
+      this.requireWriteProtocol(value.protocol);
 
       await this.store.resolve(this.id, operationId, value, automatic);
     } else {

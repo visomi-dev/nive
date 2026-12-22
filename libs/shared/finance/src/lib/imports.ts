@@ -34,9 +34,14 @@ export const importRow = z.strictObject({
   category: z.string().trim().min(1).max(80).nullable(),
   needsReview: z.boolean(),
   cfdi: cfdiEvidence.optional(),
+  cfdiNeedsOwnerRfc: z.literal(true).optional(),
   transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
 });
 export type ImportRow = z.infer<typeof importRow>;
+
+export function canPostImportMovement({ source, cfdi }: ImportRow): boolean {
+  return source.format === 'cfdi' ? cfdi?.type === 'standalone' : !cfdi;
+}
 
 export function importTransferEndpoints<T extends string | number>(
   statementAccountId: T,
@@ -62,6 +67,10 @@ export const importGroup = z.strictObject({
   budgets: z.array(budgetLine).max(36),
 });
 export type ImportGroup = z.infer<typeof importGroup>;
+
+export function isCfdiPaymentGroup({ rows, budgets }: Pick<ImportGroup, 'rows' | 'budgets'>): boolean {
+  return !budgets.length && rows.every(({ cfdi, source }) => cfdi?.type === 'payment' && source.format === 'cfdi');
+}
 export const importInput = z
   .strictObject({
     requestId: z.uuid(),
@@ -279,7 +288,7 @@ function stageImportGroup(
     const reviewed: ReviewedRow = { id: newId(), row, decision: { action: duplicate || invoice ? 'skip' : 'post' } };
 
     if (reviewed.decision.action === 'post') {
-      staged = applyImportRow(staged, destination, reviewed, row.source);
+      staged = applyImportRow(staged, destination, reviewed, row);
     }
 
     return reviewed;
@@ -307,7 +316,7 @@ export function reviewGroup(ledger: Ledger, batch: ImportGroup, group: ReviewedG
 
   for (const [index, reviewed] of ordered) {
     if (reviewed.decision.action !== 'skip') {
-      next = applyImportRow(next, destination, reviewed, batch.rows[index].source);
+      next = applyImportRow(next, destination, reviewed, batch.rows[index]);
     }
   }
 
@@ -332,11 +341,12 @@ function applyImportRow(
   ledger: Ledger,
   { id: accountId, currency: accountCurrency }: Ledger['accounts'][number],
   { id, row, decision }: ReviewedRow,
-  source: ImportSource,
+  original: ImportRow,
 ): Ledger {
   let next = ledger;
+  const { source } = original;
 
-  if (row.cfdi || row.kind === 'transfer') {
+  if (!canPostImportMovement(row) || !canPostImportMovement(original) || row.kind === 'transfer') {
     throw new Error('import_decision_invalid');
   }
 

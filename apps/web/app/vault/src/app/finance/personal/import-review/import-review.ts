@@ -12,7 +12,7 @@ import {
 import { Button, Heading } from '@nive/web-angular/ui';
 
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
-import { importCapacityMessage } from '../ledger-changes';
+import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 
 export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
 
@@ -35,8 +35,12 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         />
       }
 
-      @if (capacityError(); as message) {
+      @if (reviewError(); as message) {
         <p role="alert">{{ message }}</p>
+      } @else if (invalid() === 'payment') {
+        <p role="alert" i18n="@@importPaymentSelectionInvalid">
+          Select the matching invoices and keep payments within each invoice balance.
+        </p>
       } @else if (invalid()) {
         <p role="alert" i18n="@@importBatchInvalid">
           Check the row choices across the batch. Use one group per statement account and one link per movement or
@@ -74,8 +78,8 @@ export class ImportReview {
 
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
-  protected readonly invalid = signal(false);
-  protected readonly capacityError = signal('');
+  protected readonly invalid = signal<false | 'payment' | 'general'>(false);
+  protected readonly reviewError = signal('');
   protected readonly validating = signal(false);
 
   protected readonly classification = resource({
@@ -103,9 +107,9 @@ export class ImportReview {
     }
 
     const plan = this.classification.hasValue() ? this.classification.value() : null;
-    const invalid = this.classification.error() !== undefined;
+    const error = this.classification.error();
 
-    return groups.map((_, i) => ({ groupNumber: i + 1, plan, invalid }));
+    return groups.map((_, i) => ({ groupNumber: i + 1, plan, error }));
   });
 
   readonly options = input.required<ImportReconciliationRowOptions[]>();
@@ -128,7 +132,7 @@ export class ImportReview {
   protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
     this.invalid.set(false);
-    this.capacityError.set('');
+    this.reviewError.set('');
   }
 
   protected reject(event: Event): void {
@@ -145,6 +149,8 @@ export class ImportReview {
     const pending = this.plans();
     const plans = pending.filter((plan) => plan !== null);
 
+    this.invalid.set(false);
+    this.reviewError.set('');
     this.validating.set(true);
 
     try {
@@ -172,10 +178,15 @@ export class ImportReview {
         this.approved.emit({ plan, accountIds });
       }
     } catch (error) {
-      if (error instanceof LedgerMovementLimit) {
-        this.capacityError.set(importCapacityMessage(this.before()));
+      const message =
+        error instanceof LedgerMovementLimit ? importCapacityMessage(this.before()) : importAccountRetryMessage(error);
+
+      if (message) {
+        this.reviewError.set(message);
       } else {
-        this.invalid.set(true);
+        this.invalid.set(
+          error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+        );
       }
     } finally {
       this.validating.set(false);

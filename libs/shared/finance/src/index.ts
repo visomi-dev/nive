@@ -14,6 +14,7 @@ export * from './lib/shopping';
 export * from './lib/imports';
 export * from './lib/import-reconciliation';
 export * from './lib/import-reconciliation-apply';
+export { ImportAccountAlreadyCreated, occurrenceKey, readRecordedOutcomes } from './lib/import-evidence';
 export * from './lib/import-reconciliation-targets';
 
 export * from './lib/bootstrap';

@@ -1,6 +1,6 @@
 {
   "name": "@gonive/mcp",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "description": "Connect an MCP client to your Nive vault over local stdio.",
   "license": "MIT",
   "repository": {

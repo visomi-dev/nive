@@ -15,6 +15,7 @@ import {
   setBudget,
   LedgerUpgradeRequired,
   type AccountProfile,
+  type Ledger,
   type MovementInput,
 } from './ledger';
 import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
@@ -34,6 +35,10 @@ const movement = {
   date: '2024-02-29',
   note: 'Synthetic record',
 } satisfies MovementInput;
+
+const payload = (input: Ledger) => JSON.parse(JSON.stringify(ledgerSchema.parse(input))) as unknown;
+// Runtime 0.1.1 checks the version before validating the ledger fields.
+const releasedLedgerVersion = z.object({ version: z.literal([1, 2]) });
 
 describe('personal ledger', () => {
   it('counts voided records toward the movement limit and still allows edits and retries at capacity', () => {
@@ -63,7 +68,7 @@ describe('personal ledger', () => {
     }
   });
 
-  it('upgrades a strict v1 snapshot while preserving its existing records and replay evidence', () => {
+  it('keeps a strict v1 snapshot readable after a rename and upgrades it when using a v2 feature', () => {
     const digest = '1'.repeat(64);
     const finalPlanDigest = '2'.repeat(64);
     const account = addAccount(emptyLedger(), first, opening);
@@ -110,21 +115,50 @@ describe('personal ledger', () => {
     };
     const read = parseLedger(JSON.parse(JSON.stringify(legacy)));
 
-    expect(read).toEqual({ ...legacy, version: 2 });
+    expect(read).toEqual(legacy);
 
     const written = renameAccount(read, first, 'Renamed account');
     const reopened = parseLedger(JSON.parse(JSON.stringify(written)));
 
-    expect(reopened).toEqual({ ...legacy, version: 2, accounts: [{ ...legacy.accounts[0], name: 'Renamed account' }] });
-    const oldVersionGate = z.object({ version: z.literal(1) });
-
-    expect(oldVersionGate.safeParse(legacy).success).toBe(true);
-    expect(oldVersionGate.safeParse(reopened).success).toBe(false);
+    expect(reopened).toEqual({ ...legacy, accounts: [{ ...legacy.accounts[0], name: 'Renamed account' }] });
+    expect(addAccount(reopened, second, { ...opening, profile: { kind: 'savings' } }).version).toBe(2);
     expect(() => parseLedger({ ...legacy, version: 3 })).toThrow(LedgerUpgradeRequired);
     expect(() => parseLedger({ ...legacy, version: '3' })).toThrow(z.ZodError);
     expect(() =>
       parseLedger({ ...legacy, accounts: [{ ...legacy.accounts[0], profile: { kind: 'savings' } }] }),
     ).toThrow();
+  });
+
+  it('keeps a v2 rename readable by 0.1.1 and gates RFC data and new receipt outcomes behind v4', () => {
+    const ledger = addAccount(emptyLedger(), first, opening);
+    const renamed = renameAccount(ledger, first, 'Renamed account');
+    const digest = '1'.repeat(64);
+    const deferred = {
+      ...renamed,
+      imports: [
+        {
+          id: second,
+          digest,
+          rowOutcomes: [
+            {
+              sourceIdentity: { kind: 'batch' as const, digest, position: { group: 1, row: 1 } },
+              outcome: 'deferred' as const,
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(releasedLedgerVersion.parse(payload(renamed))).toEqual({ version: 2 });
+    expect(payload(renamed)).toEqual({ ...renamed, version: 2 });
+    expect(payload({ ...renamed, version: 4 })).toEqual({ ...renamed, version: 2 });
+
+    for (const updated of [{ ...renamed, ownerRfc: 'ZZZ010101Z90' }, deferred]) {
+      const serialized = payload(updated);
+
+      expect(parseLedger(serialized)).toMatchObject({ ...updated, version: 4 });
+      expect(releasedLedgerVersion.safeParse(serialized).success).toBe(false);
+    }
   });
 
   it('parses and formats exact amounts with currency precision', () => {

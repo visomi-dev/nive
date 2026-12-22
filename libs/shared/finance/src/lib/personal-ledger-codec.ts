@@ -33,8 +33,10 @@ const unsignedTotal = z.string().regex(/^\d+$/);
 const signedTotal = z.string().regex(/^-?\d+$/);
 // Month, account, category, income, expenses, and net transfers in minor units.
 const totalsRow = z.tuple([period, z.uuid(), z.string().nullable(), unsignedTotal, unsignedTotal, signedTotal]);
+export const indexedPersonalLedgerVersion = 5;
+
 const indexSchema = personalLedgerFields.extend({
-  version: z.literal(3),
+  version: z.literal(indexedPersonalLedgerVersion),
   blocks: z.array(blockReference).max(9999),
   totals: z.array(totalsRow),
 });
@@ -56,7 +58,7 @@ export class LedgerStorageLimit extends Error {
 export function parsePersonalLedgerIndex(text: string): PersonalLedgerIndex | undefined {
   const value: unknown = JSON.parse(text);
 
-  if (value && typeof value === 'object' && 'version' in value && value.version === 3) {
+  if (value && typeof value === 'object' && 'version' in value && value.version === indexedPersonalLedgerVersion) {
     return indexSchema.parse(value);
   }
 
@@ -283,9 +285,9 @@ export function splitPersonalLedger(
 
   const { movements, ...fields } = parseLedger(input);
   const blocks = partition({ ...fields, movements }, previous, newId);
-  const index = {
+  const index: PersonalLedgerIndex = {
     ...fields,
-    version: 3 as const,
+    version: indexedPersonalLedgerVersion,
     blocks: blocks.map(({ reference }) => reference),
     totals: ledgerTotals(movements),
   };

@@ -68,18 +68,19 @@ function setup() {
 
 it('keeps the legacy revision on read and passes the full ledger to personal storage on edit', async () => {
   const { store, savePersonalLedger, replacePayload } = setup();
+  const legacy = { ...emptyLedger(), version: 1 as const };
 
   replacePayload({ version: 1, accounts: [], movements: [] }, 4);
 
   await store.open();
 
-  await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: emptyLedger(), revision: 4 });
+  await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: legacy, revision: 4 });
 
   expect(savePersonalLedger).not.toHaveBeenCalled();
 
   await store.update(add);
 
-  expect(savePersonalLedger).toHaveBeenCalledWith(add(emptyLedger()), 4, expect.any(Function));
+  expect(savePersonalLedger).toHaveBeenCalledWith(add({ ...emptyLedger(), version: 1 }), 4, expect.any(Function));
   expect(store.revision()).toBe(5);
 });
 

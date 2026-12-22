@@ -16,13 +16,14 @@ import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
-import { agentAvailable, callVault } from './vault-socket';
+import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
   'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
   'nive household status|link|lock [--scope <id>]',
   'nive household unlock [--scope <id>] [--for <duration>]',
+  'nive discard-pending-batch | nive household discard-pending-batch [--scope <id>]',
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
@@ -253,7 +254,16 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     allowPositionals: true,
   });
   const [command] = positionals;
-  const vault = ['init', 'join', 'unlock', 'lock', 'vault-status', 'bootstrap', 'pair'].includes(command);
+  const vault = [
+    'init',
+    'join',
+    'unlock',
+    'lock',
+    'vault-status',
+    'bootstrap',
+    'pair',
+    'discard-pending-batch',
+  ].includes(command);
   const account = ['login', 'status', 'logout'].includes(command);
   const { email, ...options } = values;
   const { signal } = cancel;
@@ -356,6 +366,11 @@ const messages = new Map([
   ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  [
+    'sync_batch_discarded',
+    'A group of changes could not sync and was discarded. Review your synced data before trying again.',
+  ],
+  ['sync_batch_unknown', 'We couldn’t confirm whether your changes synced. Check your data before trying again.'],
   ['terminal_required', 'This command requires an interactive terminal.'],
   ['unlock_existing', 'This runtime has a vault enrollment. Run nive unlock.'],
   ['vault_exists', 'This account already has a vault. Run nive join.'],
@@ -386,6 +401,12 @@ void run(cancel)
     process.exitCode = code;
   })
   .catch((error: unknown) => {
+    if (error instanceof ReportedBatchNotice) {
+      process.exitCode = cancel.signal.aborted ? 130 : 1;
+
+      return;
+    }
+
     if (cancel.signal.aborted) {
       output('Sign-in cancelled.');
       process.exitCode = 130;

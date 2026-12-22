@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
+import { distinctLedgerLabel, positiveMinor, type Currency } from './accounts';
+import { canonicalFinanceInput, sha256 } from './digest';
 import { maxPersonalImportRows } from './import-limits';
-import { positiveMinor } from './accounts';
-import { canonicalFinanceInput } from './digest';
+import type { ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger } from './ledger';
 
@@ -14,8 +15,15 @@ export const importSource = z.strictObject({
   sheet: z
     .string()
     .min(1)
-    .max(31)
-    .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+    // Runtime 0.1.1 trims worksheet names and accepts only this character set.
+    .overwrite(
+      (sheet) =>
+        sheet
+          .trim()
+          .slice(0, 31)
+          .replaceAll(/[^\p{L}\p{N} _.-]/gu, '_')
+          .trim() || '_',
+    )
     .optional(),
   page: z.number().int().min(1).max(10000).optional(),
   reference: z
@@ -59,7 +67,7 @@ export const importSourceIdentity = z.discriminatedUnion('kind', [
 export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
 
 export const importRowOutcome = z.discriminatedUnion('outcome', [
-  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.enum(['pending', 'deferred']) }),
+  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.enum(['pending', 'settled', 'deferred']) }),
   z.strictObject({
     sourceIdentity: importSourceIdentity,
     outcome: z.literal('skip'),
@@ -98,16 +106,276 @@ export function referenceKey({ row, account }: { row: ImportRow; account: string
   return row.kind ? JSON.stringify([account, row.kind, reference, row.transfer?.side]) : undefined;
 }
 
+export function movementsWithReference(ledger: Ledger, account: string | number, row: ImportRow, reference: string) {
+  const invoice = row.source.format === 'cfdi';
+
+  return ledger.movements.filter(
+    ({ movement, sources }) =>
+      movement.accountId === account &&
+      movement.kind === row.kind &&
+      sources?.some(
+        (source) =>
+          !source.transfer && (source.format === 'cfdi') === invoice && source.reference?.toLowerCase() === reference,
+      ),
+  );
+}
+
 export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest: string) {
+// Match file rows by their full locator. Structured imports without files use
+// the group in the full batch receipt as their source.
+export function importAccountSourceKey(identity: ImportSourceIdentity) {
+  if (identity.kind === 'file') {
+    return occurrenceKey(identity);
+  }
+
+  return canonicalFinanceInput({
+    kind: identity.kind,
+    digest: identity.digest.toLowerCase(),
+    group: identity.position.group,
+  });
+}
+
+export function importAccountSourceDigest(source: string) {
+  return sha256(canonicalFinanceInput({ importAccountSource: source }));
+}
+
+function importRowRecordedInAccount(
+  ledger: Ledger,
+  accountId: string,
+  outcome: ImportRowOutcome,
+  source: ImportSource | undefined,
+) {
+  if ('movementId' in outcome) {
+    const saved = ledger.movements.find(({ id }) => id === outcome.movementId);
+    const movement = saved?.revisions?.[0]?.movement ?? saved?.movement;
+
+    return movement?.kind === 'transfer' && outcome.transferSide === 'credit'
+      ? movement.destinationId === accountId
+      : movement?.accountId === accountId;
+  }
+
+  if (!source || outcome.outcome === 'skip' || outcome.outcome === 'deferred') {
+    return false;
+  }
+
+  return ledger.pendingCfdi?.some(
+    (invoice) =>
+      invoice.accountId === accountId &&
+      (outcome.outcome === 'pending'
+        ? invoice.uuid === source.reference?.toLowerCase()
+        : invoiceHasCfdiPayment(invoice, source)),
+  );
+}
+
+async function recordedImportAccounts(
+  ledger: Ledger,
+  rows: readonly { identity: ImportSourceIdentity; source: ImportSource }[],
+  proposedCurrency: Currency | null,
+): Promise<Ledger['accounts']> {
+  if (!ledger.history?.length) {
+    return [];
+  }
+
+  const sources = new Set(rows.map(({ identity }) => importAccountSourceKey(identity)));
+  const sourceByIdentity = new Map(rows.map(({ identity, source }) => [occurrenceKey(identity), source]));
+  const sourceEntries = await Promise.all(
+    [...sources].map(async (source) => {
+      const digest = await importAccountSourceDigest(source);
+
+      return [source, digest] as const;
+    }),
+  );
+  const sourceDigests = new Map(sourceEntries);
+  const outcomesByDigest = new Map<string, ImportRowOutcome[]>(
+    [...sourceDigests.values()].map((digest) => [digest, []]),
+  );
+
+  // Earlier file imports stored account creation against the whole plan.
+  for (const { finalPlanDigest, rowOutcomes } of ledger.imports) {
+    for (const outcome of rowOutcomes ?? []) {
+      const digest = sourceDigests.get(importAccountSourceKey(outcome.sourceIdentity));
+
+      if (!digest) {
+        continue;
+      }
+
+      outcomesByDigest.get(digest)?.push(outcome);
+
+      if (finalPlanDigest) {
+        const outcomes = outcomesByDigest.get(finalPlanDigest) ?? [];
+
+        outcomes.push(outcome);
+        outcomesByDigest.set(finalPlanDigest, outcomes);
+      }
+    }
+  }
+
+  const accounts = new Map(ledger.accounts.map((account) => [account.id, account]));
+  const ids = new Set(
+    ledger.history.flatMap(({ digest, results }) => {
+      const outcomes = outcomesByDigest.get(digest);
+
+      if (!outcomes) {
+        return [];
+      }
+
+      return results.flatMap((result) => {
+        const account = 'accountId' in result && accounts.get(result.accountId);
+
+        // Skipped rows still protect the opening balance of a same-currency destination.
+        if (
+          account &&
+          (account.currency === proposedCurrency ||
+            outcomes.some((outcome) =>
+              importRowRecordedInAccount(
+                ledger,
+                account.id,
+                outcome,
+                sourceByIdentity.get(occurrenceKey(outcome.sourceIdentity)),
+              ),
+            ))
+        ) {
+          return [account.id];
+        }
+
+        return [];
+      });
+    }),
+  );
+
+  return ledger.accounts.filter(({ id }) => ids.has(id));
+}
+
+export class ImportAccountAlreadyCreated extends Error {
+  constructor(
+    readonly group: number,
+    readonly accounts: string[],
+  ) {
+    super('import_account_already_created');
+  }
+}
+
+export async function checkImportAccountCreation(
+  ledger: Ledger,
+  batch: ImportBatch,
+  digest: string,
+  optionsByPosition: ReadonlyMap<string, ImportReconciliationRowOptions>,
+) {
+  const receipt = ledger.imports.find((item) => item.digest === digest);
+  let offset = 0;
+
+  for (const [index, { account, rows }] of batch.groups.entries()) {
+    const group = index + 1;
+
+    if (account && 'name' in account) {
+      const sources = rows.flatMap(({ source }, i) => {
+        const position = { group, row: i + 1 };
+        const file = optionsByPosition.get(`${group}:${i + 1}`)?.file;
+        const saved = receipt?.rowOutcomes?.[offset + i]?.sourceIdentity;
+        const batchIdentity = { kind: 'batch' as const, digest, position };
+
+        if (!file) {
+          return [{ identity: saved ?? batchIdentity, source }];
+        }
+
+        return (saved?.kind === 'batch' ? [file, batchIdentity] : [file]).map((identity) => ({ identity, source }));
+      });
+      const existing = await recordedImportAccounts(ledger, sources, account.currency);
+
+      if (existing.length) {
+        throw new ImportAccountAlreadyCreated(
+          group,
+          existing.map((item) => distinctLedgerLabel(ledger.accounts, item)),
+        );
+      }
+    }
+
+    offset += rows.length;
+  }
+}
+
+function cfdiRowsByKey(
+  batch: ImportBatch,
+  batchKeys: readonly string[],
+  rowOptions: readonly ImportReconciliationRowOptions[],
+) {
+  const entries = new Map<string, ImportRow>(
+    batch.groups
+      .flatMap(({ rows }) => rows)
+      .flatMap((row, index) => (row.source.format === 'cfdi' ? [[batchKeys[index], row]] : [])),
+  );
+
+  for (const {
+    position: { group, row },
+    file,
+  } of rowOptions) {
+    const input = batch.groups[group - 1]?.rows[row - 1];
+
+    if (file && input?.source.format === 'cfdi') {
+      entries.set(occurrenceKey(file), input);
+    }
+  }
+
+  return entries;
+}
+
+export function invoiceOnActiveMovement(ledger: Ledger, uuid?: string) {
+  return (
+    uuid !== undefined &&
+    ledger.movements.some(
+      ({ voided, sources }) =>
+        !voided && sources?.some((source) => source.format === 'cfdi' && source.reference?.toLowerCase() === uuid),
+    )
+  );
+}
+
+export function invoiceHasCfdiPayment(
+  invoice: Pick<NonNullable<Ledger['pendingCfdi']>[number], 'payments'> | undefined,
+  source: ImportSource,
+) {
+  return invoice?.payments.some(({ uuid, row }) => uuid === source.reference?.toLowerCase() && row === source.row);
+}
+
+export function readRecordedOutcomes(
+  ledger: Ledger,
+  batch: ImportBatch,
+  digest: string,
+  rowOptions: readonly ImportReconciliationRowOptions[],
+) {
   const outcomes = new Map<string, ImportRowOutcome>();
   const batchFileFallbacks = new Map<string, ImportRowOutcome>();
   const batchKeys = batch.groups.flatMap(({ rows }, group) =>
     rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
   );
+  const cfdiRows = cfdiRowsByKey(batch, batchKeys, rowOptions);
+  const invoices = new Map(ledger.pendingCfdi?.map((invoice) => [invoice.uuid, invoice]));
+  const voidedIds = new Set(ledger.movements.filter(({ voided }) => voided).map(({ id }) => id));
+  const canRetry = (outcome: ImportRowOutcome, key: string, alias = key) => {
+    if (outcome.outcome === 'deferred') {
+      return true;
+    }
+
+    const row = cfdiRows.get(key) ?? cfdiRows.get(alias);
+
+    if (row && outcome.outcome === 'skip') {
+      return true;
+    }
+
+    if (row?.cfdi?.type === 'payment' && (outcome.outcome === 'settled' || outcome.outcome === 'link')) {
+      // A receipt may cover only the allocations that were pending when the payment was saved.
+      return row.cfdi.allocations.some(({ invoice }) => {
+        const uuid = invoice?.toLowerCase();
+
+        return uuid && !invoiceHasCfdiPayment(invoices.get(uuid), row.source) && !invoiceOnActiveMovement(ledger, uuid);
+      });
+    }
+
+    // Released imports can have a file receipt for a PPD invoice recorded as cash.
+    return row?.cfdi?.type === 'pending' && 'movementId' in outcome && voidedIds.has(outcome.movementId);
+  };
   let batchEffectsRecorded = false;
   let legacyReplay = false;
 
@@ -120,11 +388,12 @@ export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest:
     }
 
     for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
-      if (outcome.outcome === 'deferred') {
+      const key = occurrenceKey(outcome.sourceIdentity);
+      const batchKey = fullBatch ? batchKeys[index] : undefined;
+
+      if (canRetry(outcome, key, batchKey)) {
         continue;
       }
-
-      const key = occurrenceKey(outcome.sourceIdentity);
 
       if (!outcomes.has(key)) {
         outcomes.set(key, outcome);
@@ -135,8 +404,6 @@ export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest:
       }
 
       // Full receipts also record the batch identity through the row's position.
-      const batchKey = batchKeys[index];
-
       if (batchKey && !outcomes.has(batchKey)) {
         outcomes.set(batchKey, outcome);
       }

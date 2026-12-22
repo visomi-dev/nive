@@ -205,7 +205,7 @@ export class OpaqueSync {
     const action = members.some(({ envelope }) => envelope.context.kind === 'tombstone') ? 'delete' : 'write';
     const body = 'writes' in value ? syncBatchBody(value) : syncWriteBody(value);
     const fingerprint = publicHash(JSON.stringify(body));
-    const write = (uploaded?: { reservationId: string; references: BackupReference[] }, reclaimedId?: string) =>
+    const write = (uploaded?: { reservationId: string; references: BackupReference[] }) =>
       this.access.withScope(actor, target, action, async (context) => {
         const {
           key,
@@ -255,8 +255,8 @@ export class OpaqueSync {
 
         const acceptedWrites = registry.acceptedWrites + members.length;
 
-        if (registry.nonceRotationRequired || acceptedWrites > this.invocationLimit) {
-          throw new HttpError(409, syncNonceBudgetExhausted);
+        if (registry.nonceRotationRequired) {
+          return undefined;
         }
 
         const { positions, current } = await this.writePositions(context, domain, value.head, members);
@@ -264,18 +264,20 @@ export class OpaqueSync {
 
         await this.requireWriteQuota(context, domain, policy, current, { count: members.length, bytes: totalBytes });
 
-        if (context.scope.objectBackup && !uploaded) {
-          if (reclaimedId) {
-            await this.payloads.clear(context, reclaimedId);
-          }
+        if (acceptedWrites > this.invocationLimit) {
+          // Commit the rotation requirement without publishing any member or consuming the remaining budget.
+          await context.tx.update(vaultSchema.keyScopes).set({ nonceRotationRequired: true }).where(keyPredicate(key));
 
-          const reservation = await this.payloads.reserve(
-            context,
-            value.operationId,
+          return undefined;
+        }
+
+        if (context.scope.objectBackup && !uploaded) {
+          const reservation = await this.payloads.reserve(context, domain, {
+            operationId: value.operationId,
             fingerprint,
-            totalBytes,
-            members.length,
-          );
+            bytes: totalBytes,
+            count: members.length,
+          });
 
           return { cursor, checkpoint, staging: { scopeId: context.scope.id, reservation } };
         }
@@ -363,28 +365,17 @@ export class OpaqueSync {
     // Record the slot before anything can reach S3. Publication then rechecks authority and head under the tenant lock.
     let result = await write();
 
-    while (result.staging) {
+    if (result?.staging) {
       const { scopeId, reservation } = result.staging;
+      const references = await this.payloads.uploadBatch(scopeId, reservation, members);
 
-      if ('expired' in reservation) {
-        await this.payloads.deleteStaged(scopeId, reservation.expired);
+      const published = await write({ reservationId: reservation.id, references });
 
-        const reserved = await write(undefined, reservation.expired.id);
+      result = published;
+    }
 
-        result = reserved;
-      } else {
-        const references: BackupReference[] = [];
-
-        for (const [index, member] of members.entries()) {
-          const reference = await this.payloads.upload(scopeId, reservation, index, member);
-
-          references.push(reference);
-        }
-
-        const published = await write({ reservationId: reservation.id, references });
-
-        result = published;
-      }
+    if (!result) {
+      throw new HttpError(409, syncNonceBudgetExhausted);
     }
 
     if (result.publishedScope) {

@@ -5,13 +5,46 @@ import { resolve } from 'node:path';
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
+import { financeErrors } from './finance-errors';
 import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
 import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
 import { excludeRuntimeBackup } from './vault-keychain';
+import type { BatchNotice } from './vault-outbox';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
-import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
+import {
+  agentAvailable,
+  approveReviewedPlan,
+  callVault,
+  type HouseholdCommand,
+  type ReportBatch,
+} from './vault-socket';
+
+export function reportCliBatchNotice(json = false): ReportBatch {
+  return async (notices, acknowledge) => {
+    await writeCliBatchNotices(notices, json);
+
+    // The command has already run. An unacknowledged notice can be delivered again.
+    await acknowledge(notices.map(({ id }) => id)).catch(() => undefined);
+  };
+}
+
+async function writeCliBatchNotices(notices: readonly BatchNotice[], json = false) {
+  if (!notices.length) {
+    return;
+  }
+
+  const lines = notices.map(({ code }) => {
+    const message = financeErrors.get(code);
+
+    return json ? JSON.stringify({ notice: { code, message } }) : message;
+  });
+
+  await new Promise<void>((written, reject) => {
+    process.stderr.write(`${lines.join('\n')}\n`, (failure) => (failure ? reject(failure) : written()));
+  });
+}
 
 export async function readPlan(path: string): Promise<unknown> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
@@ -63,10 +96,16 @@ export async function runVaultCommand(
   }
 
   const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | string | void>) =>
-    callVault(directory, value, signal, notice);
+    callVault(directory, value, signal, notice, reportCliBatchNotice());
 
   if (command === 'lock' || command === 'vault-status') {
     return localStatus(command, directory, invoke, output);
+  }
+
+  if (command === 'discard-pending-batch') {
+    const result = await invoke({ kind: command });
+
+    return showDiscardResult(result.status, output);
   }
 
   requireTerminal();
@@ -155,24 +194,34 @@ function pairingNotice(output: VaultTerminal['output']) {
   };
 }
 
-export async function runHouseholdCommand(
-  action: string,
-  options: { scope?: string; for?: string },
-  { directory, origin, signal, output }: VaultTerminal,
-) {
+function householdCommandScope(action: string, options: { scope?: string; for?: string }) {
   const parsedScope = z.uuid().optional().safeParse(options.scope);
 
   if (
     !parsedScope.success ||
-    !['status', 'link', 'unlock', 'lock'].includes(action) ||
+    !['status', 'link', 'unlock', 'lock', 'discard-pending-batch'].includes(action) ||
     (options.for !== undefined && action !== 'unlock')
   ) {
     throw new Error('usage');
   }
 
-  const scopeId = parsedScope.data;
+  return parsedScope.data;
+}
+
+export async function runHouseholdCommand(
+  action: string,
+  options: { scope?: string; for?: string },
+  { directory, origin, signal, output }: VaultTerminal,
+) {
+  const scopeId = householdCommandScope(action, options);
   const invoke = (command: HouseholdCommand['command'], notice?: ReturnType<typeof pairingNotice>) =>
-    callVault(directory, { kind: 'household', scopeId, command }, signal, notice);
+    callVault(directory, { kind: 'household', scopeId, command }, signal, notice, reportCliBatchNotice());
+
+  if (action === 'discard-pending-batch') {
+    const result = await invoke({ kind: action });
+
+    return showDiscardResult(result.status, output);
+  }
 
   if (action === 'status' || action === 'lock') {
     const kind = action === 'lock' ? 'lock' : 'vault-status';
@@ -225,6 +274,21 @@ export async function runHouseholdCommand(
   return 0;
 }
 
+function showDiscardResult(status: string, output: VaultTerminal['output']) {
+  switch (status) {
+    case 'pending_batch_saved':
+      output('Your pending changes were already saved.');
+      break;
+    case 'pending_batch_discarded':
+      output('Pending changes discarded from this device.');
+      break;
+    default:
+      output('No pending batch.');
+  }
+
+  return 0;
+}
+
 async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: string, requested?: string) {
   const scope = await localHouseholdScope(directory, requested);
 
@@ -233,6 +297,10 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
   }
 
   const saved = await (scope && FileVaultStorage.open(directory, scope));
+
+  if (saved) {
+    await writeCliBatchNotices(saved.batchNotices);
+  }
 
   if (!saved || !saved.enrollment) {
     return { status: saved && saved.revoked ? 'revoked' : 'not_enrolled' };
@@ -255,8 +323,12 @@ async function localStatus(
 
     output(revoked ? 'Vault revoked.' : 'Vault locked.');
 
-    if (kind === 'vault-status' && storage.enrollment) {
-      showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+    if (kind === 'vault-status') {
+      if (storage.enrollment) {
+        showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+      }
+
+      await writeCliBatchNotices(storage.batchNotices);
     }
 
     return revoked ? 1 : 0;

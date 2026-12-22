@@ -1,172 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { DOMParser, onErrorStopParsing } from '@xmldom/xmldom';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { tsImport } from 'tsx/esm/api';
 
-import { readImportCfdi } from './import-file-cfdi';
 import { mapImportTable, readImportCsv, readImportWorkbook } from './import-file-table';
-import { applyImportReconciliation } from './import-reconciliation-apply';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
-import { addAccount, emptyLedger, ledgerSchema, type Ledger } from './ledger';
-import { applyChangePlan, changePlanDigest, changePlanSchema } from './change-plan';
-import type { ImportRow } from './imports';
-
-const owner = 'ZZZ010101Z90';
-const other = 'QQQ010101Q90';
-const invoiceId = '10000000-0000-4000-8000-000000000001';
-const paymentId = '10000000-0000-4000-8000-000000000002';
-const accountId = '10000000-0000-4000-8000-000000000003';
-
-function parse(xml: string, rfc: string | null = owner) {
-  return readImportCfdi(
-    xml,
-    (text) => new DOMParser({ onError: onErrorStopParsing }).parseFromString(text, 'application/xml'),
-    rfc,
-  );
-}
-
-function stamp(id: string) {
-  return `<t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="${id}"/>`;
-}
-
-function invoice(type = 'I', method = 'PUE', version = '4.0', received = false) {
-  const methodName = version === '4.0' ? 'MetodoPago' : 'metodoDePago';
-
-  return `<a:Comprobante xmlns:a="http://www.sat.gob.mx/cfd/${version[0]}" Version="${version}"
-    TipoDeComprobante="${type}" ${methodName}="${method}" Moneda="MXN" Total="62.4700" Fecha="2026-10-12T10:41:00">
-    <a:Emisor Rfc="${received ? other : owner}"/><a:Receptor Rfc="${received ? owner : other}"/>
-    <a:Conceptos><a:Concepto Descripcion="Synthetic paper"/><a:Concepto Descripcion="Synthetic pens"/></a:Conceptos>
-    <a:Complemento>${stamp(invoiceId)}</a:Complemento></a:Comprobante>`;
-}
-
-function payment(version = '4.0', amount = '62.47', id = paymentId) {
-  const pagos = version === '4.0' ? 'Pagos20' : 'Pagos';
-  const pagosVersion = version === '4.0' ? '2.0' : '1.0';
-
-  return `<a:Comprobante xmlns:a="http://www.sat.gob.mx/cfd/${version[0]}" Version="${version}" TipoDeComprobante="P">
-    <a:Emisor Rfc="${owner}"/><a:Receptor Rfc="${other}"/>
-    <a:Complemento>${stamp(id)}
-      <p:Pagos xmlns:p="http://www.sat.gob.mx/${pagos}" Version="${pagosVersion}">
-        <p:Pago FechaPago="2026-11-10T16:05:00"><p:DoctoRelacionado IdDocumento="${invoiceId}"
-          MonedaDR="MXN" ImpPagado="${amount}"/></p:Pago>
-      </p:Pagos>
-    </a:Complemento></a:Comprobante>`;
-}
-
-it('saves and clears a normalized RFC through a reviewed finance plan', async () => {
-  const ledger = emptyLedger();
-  const plan = changePlanSchema.parse({
-    requestId: crypto.randomUUID(),
-    operations: [{ kind: 'set_owner_rfc', rfc: owner.toLowerCase() }],
-  });
-  const digest = await changePlanDigest(plan);
-  const saved = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID());
-  const reopened = ledgerSchema.parse(JSON.parse(JSON.stringify(saved.ledger)));
-
-  expect(reopened.ownerRfc).toBe(owner);
-
-  const clear = changePlanSchema.parse({
-    requestId: crypto.randomUUID(),
-    operations: [{ kind: 'set_owner_rfc', rfc: null }],
-  });
-  const clearDigest = await changePlanDigest(clear);
-  const cleared = await applyChangePlan(reopened, clear, clearDigest, () => crypto.randomUUID());
-
-  expect(cleared.ledger.ownerRfc).toBeUndefined();
-});
-
-it('derives invoice, credit note and payroll direction from the owner and keeps the invoice total', () => {
-  expect(parse(invoice()).rows[0]).toMatchObject({
-    kind: 'income',
-    date: '2026-10-12',
-    amountMinor: '6247',
-    needsReview: false,
-    note: 'Synthetic paper · Synthetic pens',
-  });
-  expect(parse(invoice('I', 'PUE', '4.0', true)).rows[0].kind).toBe('expense');
-  expect(parse(invoice('E')).rows[0].kind).toBe('expense');
-  expect(parse(invoice('E', 'PUE', '4.0', true)).rows[0].kind).toBe('income');
-  expect(parse(invoice('N', 'PUE', '4.0', true)).rows[0].kind).toBe('income');
-  expect(parse(invoice('N')).rows[0]).toMatchObject({ kind: null, needsReview: true });
-  expect(parse(invoice(), null).rows[0]).toMatchObject({ kind: null, needsReview: true });
-  expect(parse(invoice(), 'CCC010101C99').rows[0]).toMatchObject({ kind: null, needsReview: true });
-  expect(parse(invoice('T'))).toEqual({ rows: [], skipped: 1 });
-});
-
-it('rejects malformed XML, DTDs, entity declarations, and incorrect SAT namespaces', () => {
-  for (const xml of [
-    invoice().replace('</a:Comprobante>', ''),
-    `<!DOCTYPE a:Comprobante [<!ENTITY n "Synthetic">]>${invoice()}`,
-    `<!ENTITY n "Synthetic">${invoice()}`,
-    invoice().replace('/cfd/4', '/cfd/3'),
-    payment().replace('/Pagos20', '/Pagos'),
-  ]) {
-    expect(() => parse(xml)).toThrow();
-  }
-});
-
-async function approve(ledger: Ledger, rows: ImportRow[], action: 'post' | 'skip' = 'post') {
-  const batch = { requestId: crypto.randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
-  const options = rows.map((row, index) => ({
-    position: { group: 1, row: index + 1 },
-    movementId: crypto.randomUUID(),
-    file: {
-      kind: 'file' as const,
-      digest: (row.source.reference ?? '').replaceAll('-', '').padEnd(64, '0'),
-      position: { row: 1 },
-    },
-  }));
-  const draft = await classifyImportReconciliation(ledger, batch, options);
-  const plan = await validateImportReconciliation(ledger, {
-    ...draft,
-    rows: draft.rows.map((row) => (row.recordedOutcome ? row : { ...row, decision: { action } })),
-  });
-
-  return applyImportReconciliation(ledger, plan, [accountId]);
-}
-
-const empty = () =>
-  addAccount(emptyLedger(), accountId, { name: 'Synthetic statement', currency: 'MXN', openingMinor: '0' });
-
-it.each(['4.0', '3.3'])('settles PPD at the Pagos payment date for CFDI %s', async (version) => {
-  const [pending] = parse(invoice('I', 'PPD', version)).rows;
-  const [paid] = parse(payment(version)).rows;
-  const before = await approve(empty(), [pending]);
-
-  expect(before.movements).toHaveLength(0);
-  expect(before.pendingCfdi?.[0]).toMatchObject({ uuid: invoiceId, amountMinor: '6247', payments: [] });
-  expect(paid).toMatchObject({ cfdi: { type: 'payment', invoice: invoiceId }, kind: null, needsReview: false });
-
-  const settled = await approve(before, [paid]);
-
-  expect(settled.movements).toMatchObject([
-    {
-      movement: { kind: 'income', date: '2026-11-10', amountMinor: '6247' },
-      sources: [{ reference: invoiceId }, { reference: paymentId }],
-    },
-  ]);
-  const replay = await approve(settled, [paid]);
-  const combined = await approve(empty(), [paid, pending]);
-
-  expect(replay.movements).toHaveLength(1);
-  expect(combined.movements).toHaveLength(1);
-});
-
-it('lets an unmatched payment be imported again after its invoice and rejects amounts above the balance', async () => {
-  const [paid] = parse(payment('4.0', '12.47')).rows;
-  const [pending] = parse(invoice('I', 'PPD')).rows;
-  const deferred = await approve(empty(), [paid], 'skip');
-
-  expect(deferred.movements).toHaveLength(0);
-  expect(deferred.imports[0].rowOutcomes?.[0].outcome).toBe('deferred');
-
-  const open = await approve(deferred, [pending]);
-  const partial = await approve(open, [paid]);
-
-  expect(partial.movements[0].movement.amountMinor).toBe('1247');
-  const [excess] = parse(payment('4.0', '50.01', '10000000-0000-4000-8000-000000000004')).rows;
-
-  await expect(approve(partial, [excess])).rejects.toThrow('import_decision_invalid');
-});
+import { applyImportReconciliation } from './import-reconciliation-apply';
+import { addAccount, emptyLedger, ledgerSchema, parseLedger, renameAccount, type Ledger } from './ledger';
 
 it('maps BOM, semicolon, date formats, debit and credit columns and exact decimal comma amounts', () => {
   const table = readImportCsv(
@@ -197,9 +41,20 @@ it('maps BOM, semicolon, date formats, debit and credit columns and exact decima
     amountMinor: '9',
     kind: 'expense',
   });
-  expect(() => mapImportTable(readImportCsv(`date,amount\n${'5/2/26,-0.09\n'.repeat(2001)}`), mapping)).toThrow(
-    'file_rows_limit',
-  );
+});
+
+it.each([2001, 2100])('reports the row limit when reading a CSV with %i data rows', (count) => {
+  expect(() => readImportCsv(`date,amount\n${'2026-02-05,-0.09\n'.repeat(count)}`)).toThrow('file_rows_limit');
+});
+
+it('counts data rows and keeps logical record numbers for a CSV with blank records', () => {
+  const text = `date,amount,note\n${'\n'.repeat(2102)}${'2026-02-05,-0.09,"one\ntwo"\n'.repeat(2000)}`;
+  const table = readImportCsv(text, ',');
+
+  expect(table.rows).toHaveLength(2000);
+  expect(table.rows[0]).toMatchObject({ row: 2104, cells: ['2026-02-05', '-0.09', 'one\ntwo'] });
+  expect(table.rows.at(-1)?.row).toBe(4103);
+  expect(() => readImportCsv(`${text}2026-02-06,-0.09,synthetic`, ',')).toThrow('file_rows_limit');
 });
 
 it('reads raw XLSX numbers as exact decimal strings and keeps the worksheet and row index', async () => {
@@ -214,4 +69,188 @@ it('reads raw XLSX numbers as exact decimal strings and keeps the worksheet and 
       kind: 'expense',
     },
   ]);
+});
+
+async function workbookFiles() {
+  const bytes = await readFile(new URL('../../fixtures/synthetic-statement.xlsx', import.meta.url));
+
+  return unzipSync(bytes);
+}
+
+it('keeps worksheets distinct when their names normalize to the same locator', async () => {
+  const files = await workbookFiles();
+  const workbook = 'xl/workbook.xml';
+  const relationships = 'xl/_rels/workbook.xml.rels';
+
+  files[workbook] = strToU8(
+    strFromU8(files[workbook])
+      .replace('Synthetic bank', 'Movimientos (MXN)')
+      .replace('</sheets>', '<sheet name="Movimientos _MXN_" sheetId="2" r:id="rId2"/></sheets>'),
+  );
+  files[relationships] = strToU8(
+    strFromU8(files[relationships]).replace(
+      '</Relationships>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+    ),
+  );
+  files['xl/worksheets/sheet2.xml'] = files['xl/worksheets/sheet1.xml'];
+
+  const tables = await readImportWorkbook(Uint8Array.from(zipSync(files)).buffer);
+  const sources = tables.map(
+    (table) => mapImportTable(table, { date: 0, dateFormat: 'dd-mm-yyyy', amount: 1, fixedCurrency: 'MXN' })[0].source,
+  );
+
+  expect(tables.map(({ sheet }) => sheet)).toEqual(['Movimientos (MXN)', 'Movimientos _MXN_']);
+  expect(sources).toEqual([
+    { format: 'xlsx', sheet: 'Movimientos _MXN_-2', row: 3 },
+    { format: 'xlsx', sheet: 'Movimientos _MXN_', row: 3 },
+  ]);
+});
+
+const serialize = (ledger: Ledger): unknown => JSON.parse(JSON.stringify(ledgerSchema.parse(ledger)));
+
+describe('Personal ledger compatibility with runtime 0.1.1', () => {
+  const source = 'libs/shared/finance/src/lib';
+  // The pre-PR ledger parser shipped with @gonive/mcp 0.1.1.
+  const baseline = '8c274cafddd63ca7f1f4c8d7a194e4fdb0a7a282';
+  const root = new URL('../../../../../', import.meta.url);
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  let directory: string;
+  let released: { parseLedger: (input: unknown) => Ledger };
+
+  beforeAll(async () => {
+    const archive = execFileSync('git', ['archive', '--format=zip', baseline, source], { cwd: root });
+    const temporary = fileURLToPath(new URL('tmp/', root));
+
+    await mkdir(temporary, { recursive: true });
+
+    const created = await mkdtemp(join(temporary, 'ledger-0.1.1-'));
+    const files = unzipSync(archive, { filter: ({ name }) => name.endsWith('.ts') && !name.endsWith('.spec.ts') });
+
+    directory = created;
+
+    await Promise.all(
+      Object.entries(files).map(([name, contents]) => writeFile(join(directory, name.split('/').at(-1)!), contents)),
+    );
+
+    const parser = await tsImport(join(directory, 'ledger.ts'), import.meta.url);
+
+    released = parser;
+  });
+
+  afterAll(async () => {
+    if (directory) {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([1, 2] as const)('keeps an ordinary version %i save readable by the released parser', (version) => {
+    const ledger = addAccount({ ...emptyLedger(), version }, accountId, {
+      name: 'Synthetic account',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+    const saved = serialize(renameAccount(ledger, accountId, 'Renamed synthetic account'));
+
+    expect(saved).toMatchObject({ version });
+    expect(released.parseLedger(saved)).toEqual({ ...parseLedger(saved), version: 2 });
+  });
+
+  it.each([
+    ['Synthetic bank', 'post', 'Synthetic bank'],
+    ['Movimientos (MXN)', 'post', 'Movimientos _MXN_'],
+    ['Movimientos (MXN)', 'skip', 'Movimientos _MXN_'],
+    ['  Dépôts_2.1- A  ', 'post', 'Dépôts_2.1- A'],
+    ['(ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW)', 'post', '_ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW'],
+  ] as const)('writes worksheet %j with action %s in the released schema', async (sheet, action, storedSheet) => {
+    const files = await workbookFiles();
+    const workbook = 'xl/workbook.xml';
+
+    files[workbook] = strToU8(strFromU8(files[workbook]).replace('Synthetic bank', sheet));
+
+    const bytes = Uint8Array.from(zipSync(files));
+    const [table] = await readImportWorkbook(bytes.buffer);
+    const rows = mapImportTable(table, { date: 0, dateFormat: 'dd-mm-yyyy', amount: 1, fixedCurrency: 'MXN' });
+    const ledger = addAccount(emptyLedger(), accountId, {
+      name: 'Synthetic account',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+    const batch = { requestId: crypto.randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
+    const draft = await classifyImportReconciliation(ledger, batch, [
+      {
+        position: { group: 1, row: 1 },
+        movementId: crypto.randomUUID(),
+        file: {
+          kind: 'file',
+          digest: createHash('sha256').update(bytes).digest('hex'),
+          position: { sheet, row: 3 },
+        },
+      },
+    ]);
+    const approved = await validateImportReconciliation(ledger, {
+      ...draft,
+      rows: draft.rows.map((row) => ({ ...row, decision: { action } })),
+    });
+    const imported = await applyImportReconciliation(ledger, approved, [accountId]);
+    const saved = serialize(imported);
+    const reopened = released.parseLedger(saved);
+
+    expect(reopened).toEqual(parseLedger(saved));
+    expect(reopened.version).toBe(2);
+    expect(reopened.imports[0].rowOutcomes).toMatchObject([
+      { sourceIdentity: { position: { sheet: storedSheet, row: 3 } } },
+    ]);
+    expect(reopened.movements).toMatchObject(action === 'post' ? [{ sources: [{ sheet: storedSheet, row: 3 }] }] : []);
+
+    const replay = await classifyImportReconciliation(
+      reopened,
+      { ...batch, requestId: crypto.randomUUID() },
+      draft.rowOptions,
+    );
+
+    expect(replay.rows[0].recordedOutcome?.outcome).toBe(action);
+  });
+});
+
+it.each(['BM3', 'B102'])('rejects a sparse XLSX whose actual cell %s exceeds the preflight limits', async (cell) => {
+  const files = await workbookFiles();
+
+  files['xl/worksheets/sheet1.xml'] = strToU8(
+    `<worksheet><dimension ref="A1:B3"/><sheetData><row r="3"><c r="${cell}"><v>1</v></c></row></sheetData></worksheet>`,
+  );
+
+  await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer)).rejects.toThrow('file_table_invalid');
+});
+
+it.each([0, 6])('rejects false ZIP expansion sizes at compression level %s', async (level) => {
+  const files = await workbookFiles();
+  const zip = Uint8Array.from(zipSync(files, { level: level as 0 | 6 }));
+  const view = new DataView(zip.buffer);
+  const directory = view.getUint32(zip.length - 22 + 16, true);
+
+  view.setUint32(directory + 24, 1, true);
+
+  await expect(readImportWorkbook(zip.buffer)).rejects.toThrow('file_table_invalid');
+});
+
+it('normalizes exact worksheet decimals and exponents before checking currency precision', async () => {
+  const files = await workbookFiles();
+
+  files['xl/worksheets/sheet1.xml'] = strToU8(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>
+    ${['1.2300', '1E-2', '123E-3', '1E+1000000']
+      .map(
+        (value, index) =>
+          `<row r="${index + 2}"><c r="A${index + 2}" t="inlineStr"><is><t>2026-11-10</t></is></c><c r="B${index + 2}"><v>${value}</v></c></row>`,
+      )
+      .join('')}
+    </sheetData></worksheet>`);
+  const [table] = await readImportWorkbook(Uint8Array.from(zipSync(files)).buffer);
+
+  expect(
+    mapImportTable(table, { date: 0, dateFormat: 'yyyy-mm-dd', amount: 1, fixedCurrency: 'MXN' }).map(
+      ({ amountMinor }) => amountMinor,
+    ),
+  ).toEqual(['123', '1', null, null]);
 });

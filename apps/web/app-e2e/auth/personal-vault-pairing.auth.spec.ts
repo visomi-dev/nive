@@ -188,7 +188,9 @@ test(
         await page.context().setOffline(false);
       }
 
-      const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
+      const conflict = page.getByRole('alert').filter({
+        hasText: 'Your change couldn’t sync. Load the synced version before editing again.',
+      });
       const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
       const local = page.getByText(`${localName} · MXN 75.50`, { exact: true });
       const latestName = 'Synthetic latest rename';

@@ -30,6 +30,7 @@ function fixture() {
   const invoice: ImportRow = {
     ...bank,
     source: { format: 'cfdi', reference: randomUUID() },
+    cfdi: { type: 'standalone' },
     kind: null,
     needsReview: true,
   };
@@ -168,7 +169,7 @@ describe('reviewed import plans', () => {
   it('requires bounded structured payloads and reads existing version-one vaults', () => {
     const { batch, bank } = fixture();
 
-    expect(ledgerSchema.parse({ version: 1, accounts: [], movements: [] })).toEqual(emptyLedger());
+    expect(ledgerSchema.parse({ version: 1, accounts: [], movements: [] })).toEqual({ ...emptyLedger(), version: 1 });
     for (const field of ['path', 'url', 'file', 'apiKey', 'ownerId', 'approved']) {
       expect(importInput.safeParse({ ...batch, [field]: 'synthetic' }).success).toBe(false);
       expect(

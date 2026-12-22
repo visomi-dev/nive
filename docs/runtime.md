@@ -70,15 +70,26 @@ requests for browser sessions start on the public auth host.
 
 Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manifest.json` in a
 normal pull request. The build reads the package version, and MCPB packaging checks that the
-manifest matches. After the PR merges to `main`, approve the `npm` deployment to publish
-`@gonive/mcp` to npm and attach the tarball and MCPB bundle to the `mcp-v<version>` GitHub release.
-The release job runs only on `main`, including for manual dispatches. Run **Release runtime**
-from `main` to retry a release.
+manifest matches.
+
+1. Merge the version bump to `main` and approve the workflow's `npm` environment. The workflow
+   stages `@gonive/mcp` with provenance and prints the stage ID.
+2. As the package owner, approve the version with 2FA in **Staged Packages** on
+   [npmjs.com](https://www.npmjs.com/package/@gonive/mcp). From a signed-in terminal with npm
+   11.15.0 or newer, run `npm stage list @gonive/mcp`, then `npm stage approve <stage-id>`.
+   Use `npm stage reject <stage-id>` to discard a staged version.
+3. The next hourly run creates the `mcp-v<version>` tag and GitHub release at the commit
+   recorded in npm provenance. It attaches the published `.tgz` and `nive.mcpb` built
+   from that commit. To run this step immediately after approval, dispatch **Release runtime**
+   from `main`.
+
+A staged version reserves its version number. Approve it to finish the release, or reject it
+before retrying the staging job.
 
 ### One-time setup
 
-1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root.
-   npm requires an existing package to configure a trusted publisher. The `pnpm publish` Git checks
+1. If `@gonive/mcp` is new, build and publish the first tarball manually from the workspace root
+   to make the package available for trusted publisher setup. The `pnpm publish` Git checks
    require a clean working tree on `main`. Replace `<version>` with the version in
    `apps/cli/runtime/package.json`. Add `--otp <code>` if npm prompts for a two-factor code.
 
@@ -91,9 +102,14 @@ from `main` to retry a release.
    pnpm publish "dist/apps/cli/runtime-release/gonive-mcp-<version>.tgz" --access public
    ```
 
+   If the first version needs a GitHub release, create it manually from the same commit.
+   The automated release requires provenance from `release-runtime.yml`.
+
 2. In the repository's GitHub settings, create the `npm` environment and set a required reviewer.
-3. In the package settings on npmjs.com, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/)
-   for `visomi-dev/nive`, workflow `release-runtime.yml`, and environment `npm`. Enable the `npm publish` action.
+3. In the [trusted publisher settings](https://docs.npmjs.com/trusted-publishers/) on npmjs.com,
+   select **GitHub Actions** and enter owner `visomi-dev`, repository `nive`, workflow
+   `release-runtime.yml`, and environment `npm`. Enable staged publishing and leave
+   **Allow npm publish** unchecked.
 
 ## Windows and Claude Desktop
 
@@ -253,6 +269,24 @@ from `1m` through `60m`, or `1h`. Vault use renews the idle window. Realtime eve
 unchanged. The runtime locks one hour after unlock even while you use it, limiting how long
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
+
+`nive vault-status` shows pending sync notices for your personal vault. For a
+household, use `nive household status --scope <id>`. Both commands can show
+pending notices even when the vault agent is stopped. In MCP, a notice stays
+pending until stdout finishes writing the tool reply and the client makes
+another tool call in the same session. An MCP client that discards a reply
+after its own timeout can miss a notice. Check the vault status in the terminal
+for notices that are still pending.
+
+If the runtime cannot read a notice file or reports it as corrupt, close your
+MCP client and stop the detached vault agent for that runtime directory. In the
+same private directory, rename `vault.json.notices` to
+`vault.json.notices.quarantine`. For a household, rename
+`household-<scope-id>.json.notices` to `household-<scope-id>.json.notices.quarantine`.
+Keep the quarantined file and leave the corresponding `.json` snapshot in place.
+Restart the runtime and check your synced data before retrying changes. The
+quarantined file may contain an unread notice about a discarded batch or an
+unknown sync outcome.
 
 One process owns the unlocked vaults per runtime directory. The CLI and MCP
 connect through an authenticated Unix socket or Windows named pipe. On macOS
@@ -428,17 +462,14 @@ history, and void transactions contribute zero to balances and spending.
 
 ### Personal ledger payload upgrade
 
-Release the web app and runtime together. Both read encrypted Personal ledger payloads with
-version `1` or `2`. Opening or reading a v1 ledger leaves the saved object as it is. The next
-write created by an updated client, including an edit to an ordinary account, saves version `2` at the next vault
-revision. The upgrade retains account and movement IDs, movement revisions, budgets,
-carryovers, shopping lists, write and import receipts, and learned import aliases. The object
-ID and ciphertext envelope schema stay the same.
+Use runtime 0.3.0 or later and update the web app to access an indexed Personal ledger.
+The current clients read versions `1`, `2`, `4`, and `5`. The first save publishes version
+`5` as an encrypted index and encrypted movement blocks. Opening the vault leaves the saved
+payload as it is. [Personal ledger version policy](personal-import.md#upgrading).
 
-An older app or runtime cannot read the v2 payload. Update both before editing the vault.
-A pending write based on an older revision must be reviewed again if a new revision has synced.
-Updated clients report `ledger_upgrade_required` for unsupported ledger versions. The browser
-shows an update message in the current language.
+Runtime 0.2.0 reports `ledger_upgrade_required` for version `5`. Runtime 0.1.1 reports the
+same error for versions `4` and `5`. If a newer revision has synced, review any pending
+write that was based on an older revision.
 
 | Approval                              | Operations                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -740,11 +771,14 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 
-Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Its headers and
-sample cells are untrusted data. Give `nive_import_file` an absolute path to each original file,
+Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Approving the
+preview shares headers and sample cells with your AI assistant as untrusted data. An
+XML preview shares row counts. Give `nive_import_file` an absolute path to each original file,
 the account UUID as `{ "id": "…" }` or a new account with `name`, `currency`, and `openingMinor`.
 The runtime reads dates, amounts, notes and source positions directly into the vault review.
-Each regular local file may be up to 5 MiB. The final path component must not be a symlink.
+Each regular local file may be up to 5 MiB. Before reading a file, the runtime resolves its
+absolute path through any symlinks and asks the owner to approve that path in an MCP form.
+File access requires this approval even if the vault is locked or the import plan will be exported.
 Split statements that exceed 2,000 rows and use a separate request ID for each batch.
 
 For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
@@ -775,10 +809,21 @@ column. Text dates support `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yyyy`, and `d/m/yy
 CFDI XML needs no column mapping. Save your RFC once in the web importer or through
 `nive_set_owner_rfc` so Nive can identify your role. PUE movements use the invoice date.
 Review PPD invoices to save them as pending, then review the corresponding payment
-complement. You can include both in one batch. Each approved payment that matches the
-invoice UUID, account, currency and remaining balance posts the exact `ImpPagado` amount
-on `FechaPago`. If a payment has no eligible invoice, import the invoice and retry the
-same payment file with a new request ID. Use the destination account in the invoice currency.
+complement. You can include both in one batch. Each `Pago` uses `Monto` in `MonedaP`
+on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and fit within the
+pending invoice balances. A payment complement settles invoices and never creates a cash
+movement. Each allocation settles the invoice in its recorded account. Nive offers links
+only when all the invoices belong to the selected account. A unique exact match to an
+existing movement links automatically when you approve the plan. For any proposed match,
+choose to link the movement or save the payment without a link. See [the matching rules](personal-import.md#import-a-file-in-the-browser).
+Editing the linked movement’s amount, date, account or direction, or voiding it, clears
+the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
+the destination account must share a supported currency. Nive defers skips for currency mismatches, missing
+eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
+new request ID to review the file again. If the import created an account, select that
+account in the next review. You can save deferred rows and set new budgets for that account. When you void an older invoice movement
+and save its invoice as pending, reimport the complement to settle that allocation.
+The review shows the amount to settle alongside the full payment amount for a mixed payment.
 Nive reports CFDI transfer documents as skipped.
 
 If a daily Personal tool returns `approval_required`, send the same UUID and operation

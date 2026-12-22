@@ -1,11 +1,11 @@
 import { parse } from 'csv-parse/browser/esm/sync';
-import { unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { z } from 'zod';
 
 import { maxPersonalImportRows } from './import-limits';
 import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
 import { importSource } from './import-evidence';
+import { checkedWorkbookArchive, maxWorkbookColumns } from './import-xlsx-archive';
 import type { ImportRow } from './imports';
 
 export const maxImportFileBytes = 5 * 1024 * 1024;
@@ -13,7 +13,11 @@ export const maxImportFileRows = maxPersonalImportRows;
 export const csvDelimiter = z.enum([',', ';', '\t']);
 export const importDateFormat = z.enum(['yyyy-mm-dd', 'dd/mm/yyyy', 'dd-mm-yyyy', 'd/m/yy']);
 export const importThousands = z.enum([',', '.', ' ']);
-const column = z.number().int().min(0).max(63);
+const column = z
+  .number()
+  .int()
+  .min(0)
+  .max(maxWorkbookColumns - 1);
 
 export const fileColumnMapping = z
   .strictObject({
@@ -48,6 +52,7 @@ export type ImportTable = {
   format: 'csv' | 'xlsx';
   delimiter?: z.infer<typeof csvDelimiter>;
   sheet?: string;
+  sourceSheet?: string;
   headers: string[];
   rows: { row: number; cells: Cell[] }[];
 };
@@ -74,7 +79,7 @@ function cellText(cell: Cell | undefined): string {
 }
 
 function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>): ImportTable {
-  if (!records.length || records.some((cells) => cells.length > 64)) {
+  if (!records.length || records.some((cells) => cells.length > maxWorkbookColumns)) {
     throw new Error('file_table_invalid');
   }
 
@@ -89,74 +94,93 @@ function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>)
 
 export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimiter>): ImportTable {
   const candidates = (delimiter ? [delimiter] : csvDelimiter.options).flatMap((candidate) => {
+    let headers: string[] = [];
+    const rows: ImportTable['rows'] = [];
+
     try {
-      const records: string[][] = parse(text, {
+      parse(text, {
         bom: true,
         delimiter: candidate,
         relax_column_count: true,
         max_record_size: 8192,
-        to: maxImportFileRows + 2,
+        on_record(cells: string[], { records: row }) {
+          if (cells.length > maxWorkbookColumns || (row === 1 && cells.length < 2)) {
+            throw new Error('file_table_invalid');
+          }
+
+          if (row === 1) {
+            headers = cells.map(cellText);
+          } else if (cells.some((cell) => cell.trim())) {
+            rows.push({ row, cells });
+
+            if (rows.length > maxImportFileRows) {
+              throw new Error('file_rows_limit');
+            }
+          }
+
+          return null;
+        },
       });
-
-      const result = table(records, { format: 'csv', delimiter: candidate });
-
-      return result.headers.length > 1 && result.rows.length
-        ? [{ result, overLimit: records.length > maxImportFileRows + 1 }]
-        : [];
-    } catch {
-      return [];
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'file_rows_limit') {
+        return [];
+      }
     }
+
+    return rows.length ? [{ format: 'csv' as const, delimiter: candidate, headers, rows }] : [];
   });
+
+  if (candidates.length && candidates.every(({ rows }) => rows.length > maxImportFileRows)) {
+    throw new Error('file_rows_limit');
+  }
 
   if (candidates.length !== 1) {
     throw new Error(candidates.length ? 'file_delimiter_ambiguous' : 'file_table_invalid');
   }
 
-  const [{ result, overLimit }] = candidates;
-
-  if (overLimit) {
-    throw new Error('file_rows_limit');
-  }
-
-  return result;
+  return candidates[0];
 }
 
 export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTable[]> {
-  // Inspect ZIP directory metadata with decompression disabled before opening the workbook.
-  let expanded = 0;
-  let entries = 0;
-
-  unzipSync(new Uint8Array(bytes), {
-    filter: ({ originalSize }) => {
-      expanded += originalSize;
-      entries++;
-
-      if (expanded > 20 * 1024 * 1024 || entries > 256) {
-        throw new Error('file_table_invalid');
-      }
-
-      return false;
-    },
+  const sheets = await readXlsxFile<NumericCell>(checkedWorkbookArchive(bytes), {
+    parseNumber: (decimal) => ({ decimal }),
   });
-
-  const sheets = await readXlsxFile<NumericCell>(bytes, { parseNumber: (decimal) => ({ decimal }) });
-
-  if (sheets.length > 16) {
-    throw new Error('file_table_invalid');
-  }
+  const names = new Set(sheets.map(({ sheet }) => sheet));
+  const used = new Set<string>();
+  const sheetName = importSource.shape.sheet.unwrap();
+  const worksheetLabel = z.string().regex(/^[^\p{Cc}\p{Cf}]+$/u);
 
   return sheets
     .filter(({ data }) => data.length)
-    .map(({ sheet, data }) => table(data, { format: 'xlsx', sheet: importSource.shape.sheet.unwrap().parse(sheet) }));
+    .map(({ sheet, data }) => {
+      const normalized = sheetName.parse(sheet);
+      let name = normalized;
+
+      // Keep worksheet occurrences distinct when normalization produces the same name.
+      for (let index = 2; used.has(name) || (name !== sheet && names.has(name)); index++) {
+        const suffix = `-${index}`;
+
+        name = sheetName.parse(`${normalized.slice(0, 31 - suffix.length)}${suffix}`);
+      }
+
+      used.add(name);
+
+      return table(data, {
+        format: 'xlsx',
+        sheet: worksheetLabel.parse(sheet),
+        ...(name !== sheet && { sourceSheet: name }),
+      });
+    });
 }
 
 const sample = (cells: Cell[]) => cells.map((cell) => cellText(cell).slice(0, 240));
 
-export function previewImportTable({ format, delimiter, sheet, headers, rows }: ImportTable) {
+export function previewImportTable({ format, delimiter, sheet, sourceSheet, headers, rows }: ImportTable) {
   return {
     format,
     delimiter,
     sheet,
+    ...(sourceSheet && { sourceSheet }),
     headers: sample(headers),
     rows: rows.slice(0, 5).map(({ row, cells }) => ({ row, cells: sample(cells) })),
   };
@@ -202,13 +226,48 @@ function normalizeStatementDecimal(raw: string, { decimal = '.', thousands }: Fi
   return groups.join('') + (fraction === undefined ? '' : `.${fraction}`);
 }
 
+// Keep the spreadsheet value exact through exponent shifts and removal of insignificant zeros.
+function normalizeSpreadsheetDecimal(raw: string): string | null {
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, sign, whole, fraction = '', exponent = '0'] = match;
+  const digits = whole + fraction;
+  const significant = digits.replace(/^0+/, '').replace(/0+$/, '');
+
+  if (!digits.length || !significant.length) {
+    return digits.length ? '0' : null;
+  }
+
+  const point = whole.length + Number(exponent) - (digits.length - digits.replace(/^0+/, '').length);
+
+  // parseMoney accepts at most 18 whole digits and 3 fractional digits.
+  if (!Number.isSafeInteger(point) || point > 18 || significant.length - point > 3) {
+    return null;
+  }
+
+  const absolute =
+    point <= 0
+      ? `0.${'0'.repeat(-point)}${significant}`
+      : significant.padEnd(point, '0').slice(0, point) +
+        (point < significant.length ? `.${significant.slice(point)}` : '');
+
+  return (sign === '-' ? sign : '') + absolute;
+}
+
 // Numeric XLSX cells already have a locale-independent decimal representation.
 function statementMinor(cell: Cell | undefined, code: Currency, mapping: FileColumnMapping): string | null {
   if (cell instanceof Date || typeof cell === 'boolean' || cell == null) {
     return null;
   }
 
-  const raw = typeof cell === 'string' ? normalizeStatementDecimal(cellText(cell), mapping) : cell.decimal;
+  const raw =
+    typeof cell === 'string'
+      ? normalizeStatementDecimal(cellText(cell), mapping)
+      : normalizeSpreadsheetDecimal(cell.decimal);
 
   if (raw === null) {
     return null;
@@ -288,6 +347,8 @@ export function mapImportTable(input: ImportTable, columns: FileColumnMapping): 
     throw new Error('file_rows_limit');
   }
 
+  const sheet = importSource.shape.sheet.parse(input.sourceSheet ?? input.sheet);
+
   return input.rows.map(({ row, cells }) => {
     const cell = (index?: number) => (index === undefined ? undefined : cells[index]);
     const code =
@@ -303,7 +364,7 @@ export function mapImportTable(input: ImportTable, columns: FileColumnMapping): 
       source: {
         format: input.format,
         row,
-        ...(input.sheet && { sheet: input.sheet }),
+        ...(sheet && { sheet }),
         ...(reference && { reference }),
       },
       date,

@@ -5,6 +5,7 @@ import {
   VaultError,
   type SyncEvent,
   type SyncPin,
+  type SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
 import type { PendingWrite } from './replica';
@@ -27,6 +28,49 @@ export function observePendingWrite(value: PendingWrite, events: readonly SyncEv
   }
 
   return { observed, seen: observed === members.length };
+}
+
+function observeRecoveredBatch(
+  value: Extract<PendingWrite, { protocol: 2 }>,
+  units: readonly SyncStateUnit[],
+): boolean {
+  const byId = new Map(units.map((unit) => [unit.objectId, unit]));
+
+  return value.writes.every(({ envelope }) => {
+    const { objectId, revision, key } = envelope.context;
+    const unit = byId.get(objectId);
+
+    if (unit?.revision !== revision || unit.generation !== key.generation) {
+      return false;
+    }
+
+    return unit.envelope !== null && serializeDataEnvelope(unit.envelope) === serializeDataEnvelope(envelope);
+  });
+}
+
+export function recoverPendingWrite(
+  value: PendingWrite,
+  entry: { seen: boolean; observed?: number },
+  units: readonly SyncStateUnit[],
+  events: readonly SyncEvent[],
+) {
+  if (value.protocol === 1) {
+    return { observed: 0, seen: false, needsRebase: true as const };
+  }
+
+  const progress = observePendingWrite(value, events, entry.observed);
+  const seen = entry.seen || progress.seen || observeRecoveredBatch(value, units);
+
+  return { ...progress, seen, needsRebase: seen ? undefined : (true as const) };
+}
+
+export function batchProvenUnpublished(
+  value: PendingWrite,
+  entry: { seen: boolean; needsRebase?: true; observed?: number },
+  cursor: number,
+): boolean {
+  // With uninterrupted history, passing the next required position without a match rules out the batch.
+  return !entry.seen && !entry.needsRebase && cursor > value.head.cursor + (entry.observed ?? 0);
 }
 
 export function requireSameWriteTargets(prior: PendingWrite, next: PendingWrite): void {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { currency as currencyCode, parseMoney, positiveMinor, type Currency } from './accounts';
-import { ownerRfc } from './cfdi-evidence';
+import { ownerRfc, type cfdiEvidence } from './cfdi-evidence';
+import { importSource } from './import-evidence';
 import { maxImportFileRows } from './import-file-table';
 import type { ImportRow } from './imports';
 
@@ -112,32 +113,48 @@ function parseInvoice(text: string, parseXml: (text: string) => XmlDocument) {
   return { root, version } as const;
 }
 
-function direction(root: XmlElement, namespace: string, configuredRfc?: string | null) {
-  const party = (name: string) => {
-    const nodes = children(root, namespace, name);
+function parties(root: XmlElement, namespace: string, configuredRfc?: string | null) {
+  const party = (tag: string) => {
+    const nodes = children(root, namespace, tag);
+    const rfc = nodes.length === 1 ? ownerRfc.safeParse(attribute(nodes[0], 'Rfc', 'rfc')).data : undefined;
+    const name = attribute(nodes[0], 'Nombre', 'nombre').trim();
 
-    return nodes.length === 1 ? ownerRfc.safeParse(attribute(nodes[0], 'Rfc', 'rfc')).data : undefined;
+    return rfc ? { rfc, ...(name && name.length <= 140 && { name }) } : undefined;
   };
   const owner = ownerRfc.safeParse(configuredRfc).data;
   const emisor = party('Emisor');
   const receptor = party('Receptor');
 
-  if (!owner || !emisor || !receptor || emisor === receptor) {
-    return null;
+  if (!owner || !emisor || !receptor || emisor.rfc === receptor.rfc) {
+    return;
   }
 
-  if (owner === emisor) {
-    return 'issued';
+  if (owner === emisor.rfc) {
+    return { side: 'issued', counterparty: receptor } as const;
   }
 
-  return owner === receptor ? 'received' : null;
+  return owner === receptor.rfc ? ({ side: 'received', counterparty: emisor } as const) : undefined;
+}
+
+type PaymentEvidence = Extract<z.infer<typeof cfdiEvidence>, { type: 'payment' }>;
+
+function paymentReference(payment: XmlElement, folio: string, singlePayment: boolean) {
+  const raw = attribute(payment, 'NumOperacion') || (singlePayment ? folio : '');
+  const operationReference = importSource.shape.reference.safeParse(raw).data;
+
+  if (operationReference) {
+    return { operationReference };
+  }
+
+  return raw || folio ? { unmatchableReference: true as const } : {};
 }
 
 function paymentRows(
   complements: XmlElement[],
   version: keyof typeof versions,
   source: ImportRow['source'],
-  belongsToOwner: boolean,
+  counterparty: PaymentEvidence['counterparty'],
+  folio: string,
 ): ImportRow[] {
   const { payments, paymentVersion } = versions[version];
   const groups = complements.flatMap((node) => children(node, payments, 'Pagos'));
@@ -146,35 +163,75 @@ function paymentRows(
     throw new Error('file_cfdi_invalid');
   }
 
-  const entries = children(groups[0], payments, 'Pago').flatMap((payment) =>
-    children(payment, payments, 'DoctoRelacionado').map((related) => ({ payment, related })),
-  );
+  const entries = children(groups[0], payments, 'Pago');
 
   if (!entries.length) {
     throw new Error('file_cfdi_invalid');
   }
 
-  return entries.map(({ payment, related }, index) => {
-    const invoice = paymentFields.invoice(related);
-    const currency = paymentFields.currency(related);
-    const amountMinor = minor(paymentFields.paid(related), currency);
+  let allocationCount = 0;
+
+  return entries.map((payment) => {
+    const related = children(payment, payments, 'DoctoRelacionado');
+    // Keep the original file locator at the first allocation of each payment.
+    const row = allocationCount + 1;
+
+    allocationCount += related.length;
+
+    if (!related.length) {
+      throw new Error('file_cfdi_invalid');
+    }
+
+    if (allocationCount > maxImportFileRows) {
+      throw new Error('file_cfdi_allocations_limit');
+    }
+
+    const allocations = related.map((document) => {
+      const currency = paymentFields.currency(document);
+
+      return {
+        invoice: paymentFields.invoice(document),
+        currency,
+        amountMinor: minor(paymentFields.paid(document), currency),
+      };
+    });
+    const paymentCurrency = attribute(payment, 'MonedaP');
+    const currency = code(paymentCurrency);
+    const unsupportedCurrency =
+      (paymentCurrency && !currency) ||
+      related.some((document, index) => attribute(document, 'MonedaDR') && !allocations[index].currency);
+    const amountMinor = minor(attribute(payment, 'Monto'), currency);
     const paidOn = paymentFields.date(payment);
 
     return {
-      source: { ...source, row: index + 1 },
-      cfdi: { type: 'payment', invoice },
+      source: { ...source, row },
+      cfdi: {
+        type: 'payment',
+        allocations,
+        ...(counterparty && { counterparty }),
+        ...paymentReference(payment, folio, entries.length === 1),
+        ...(unsupportedCurrency && { unsupportedCurrency: true }),
+      },
       date: paidOn,
       kind: null,
       currency,
       amountMinor,
       category: null,
       note: '',
-      needsReview: !source.reference || !invoice || !currency || !amountMinor || !paidOn || !belongsToOwner,
+      needsReview:
+        !source.reference ||
+        !currency ||
+        !amountMinor ||
+        !paidOn ||
+        !counterparty ||
+        allocations.some((allocation) => !allocation.invoice || !allocation.currency || !allocation.amountMinor),
     };
   });
 }
 
-function invoiceKind(type: string, side: ReturnType<typeof direction>): ImportRow['kind'] {
+type InvoiceSide = NonNullable<ReturnType<typeof parties>>['side'];
+
+function invoiceKind(type: string, side?: InvoiceSide): ImportRow['kind'] {
   if (!side || (type === 'N' && side !== 'received')) {
     return null;
   }
@@ -190,7 +247,7 @@ function invoiceRow(
   root: XmlElement,
   namespace: string,
   type: string,
-  side: ReturnType<typeof direction>,
+  side: InvoiceSide | undefined,
   source: ImportRow['source'],
 ): ImportRow {
   const kind = invoiceKind(type, side);
@@ -208,7 +265,7 @@ function invoiceRow(
 
   return {
     source: { ...source, row: 1 },
-    ...(method === 'PPD' && { cfdi: { type: 'pending' } }),
+    ...(paymentMethodKnown && { cfdi: { type: method === 'PPD' ? 'pending' : 'standalone' } }),
     kind,
     date: invoiceDate,
     currency,
@@ -236,7 +293,7 @@ export function readImportCfdi(
     throw new Error('file_cfdi_invalid');
   }
 
-  const side = direction(root, namespace, configuredRfc);
+  const owner = parties(root, namespace, configuredRfc);
   const complements = children(root, namespace, 'Complemento');
   const stamps = complements.flatMap((node) => children(node, stampNamespace, 'TimbreFiscalDigital'));
   const reference = stamps.length === 1 ? uuid(attribute(stamps[0], 'UUID')) : undefined;
@@ -244,12 +301,11 @@ export function readImportCfdi(
 
   const rows =
     type === 'P'
-      ? paymentRows(complements, version, source, Boolean(side))
-      : [invoiceRow(root, namespace, type, side, source)];
+      ? paymentRows(complements, version, source, owner?.counterparty, attribute(root, 'Folio', 'folio'))
+      : [invoiceRow(root, namespace, type, owner?.side, source)];
 
-  if (rows.length > maxImportFileRows) {
-    throw new Error('file_rows_limit');
-  }
-
-  return { rows, skipped: 0 };
+  return {
+    rows: owner ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
+    skipped: 0,
+  };
 }

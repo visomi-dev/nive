@@ -103,6 +103,10 @@ const messages = new Map<string, () => string>([
   ['device_approval_required', vaultRecovery],
   ['unlock-to-update', vaultUnlockToUpdate],
   ['unsupported-prf', vaultNoPrf],
+  [
+    'unsupported-version',
+    () => $localize`:@@vaultSyncUnsupportedVersion:This version can’t sync your changes. Try again after an update.`,
+  ],
   ['passkey-not-registered', vaultPasskeyNotRegistered],
   ['cancelled', vaultCancelled],
   ['origin-mismatch', vaultOrigin],

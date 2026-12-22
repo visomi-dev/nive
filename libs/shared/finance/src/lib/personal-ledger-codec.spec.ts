@@ -46,7 +46,7 @@ it('preserves movement order, Unicode, other ledger fields and totals through pa
   const { index, blocks } = splitPersonalLedger(value, ids());
 
   expect(index).toMatchObject({
-    version: 3,
+    version: 5,
     totals: [
       ['2026-02', cash, 'Books', '0', '200', '0'],
       ['2026-01', cash, 'Books', '0', '100', '0'],

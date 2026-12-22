@@ -14,7 +14,10 @@ it.each([
   expect(prompt).toContain(purpose);
   expect(prompt).toContain(tool);
   expect(prompt).toContain('statements');
-  expect(prompt).toContain('nive_prepare_import');
+  expect(prompt).toContain(
+    'If the file tools aren’t available, read my bank statements and send the rows to nive_prepare_import.',
+  );
+
   expect(prompt).toContain('nive_apply_plan');
   expect(prompt).toContain('my approval');
   expect(prompt).not.toMatch(/[0-9$]|nive_approve_import|nive_apply_import/);

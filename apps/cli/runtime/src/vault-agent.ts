@@ -1,5 +1,5 @@
 import { bootstrapDigest } from '@nive/finance';
-import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
+import { keyDomainId, vaultLocalKey, VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
@@ -10,6 +10,7 @@ import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
+import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
 import {
   approvePairing,
@@ -33,8 +34,6 @@ import {
   type VaultCommand,
 } from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
-
-const reconciliationTimeout = 15_000;
 
 export class VaultAgent {
   private custody?: RuntimeCustody;
@@ -74,9 +73,15 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
-    { approve, target }: { approve?: Approve; target?: Target } = {},
+    options: { approve?: Approve; target?: Target; onBatchNotices?: (notices: readonly BatchNotice[]) => void } = {},
   ) {
     const value = financeInput(vaultCommand, input);
+
+    if (value.kind === 'acknowledge-batch-notices') {
+      signal.throwIfAborted();
+
+      return this.storage.acknowledgeBatchNotices(value.ids).then(() => ({ status: 'acknowledged' }));
+    }
 
     if (value.kind === 'lock') {
       this.lock();
@@ -95,31 +100,26 @@ export class VaultAgent {
 
     try {
       // Finish the in-flight refresh while reserving the next operation for this command.
-      if (this.reconciliation) {
-        await this.reconciliation;
+      await this.reconciliation;
 
-        lifetime.throwIfAborted();
-      }
+      lifetime.throwIfAborted();
 
       if (value.kind === 'vault-status' && !this.custody) {
         return { status: this.lockedState(), ...this.pinWrapping() };
       }
 
       if (isHouseholdLedgerCommand(value)) {
-        const result = await this.runHouseholdLedger(value, lifetime, approve);
+        const result = await this.runHouseholdLedger(value, lifetime, options.approve);
 
         return result;
       }
 
       const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
-
-      if ('pin' in value) {
-        const result = await this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target });
-
-        return result;
-      }
-
-      const result = await this.runCommand(value, api, lifetime, approve);
+      const execution =
+        'pin' in value
+          ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
+          : this.runCommand(value, api, lifetime, options.approve);
+      const result = await execution;
 
       return result;
     } catch (error) {
@@ -135,6 +135,7 @@ export class VaultAgent {
 
       throw error;
     } finally {
+      options.onBatchNotices?.(this.storage.batchNotices);
       this.opening = undefined;
       this.operation = undefined;
     }
@@ -203,6 +204,10 @@ export class VaultAgent {
 
     this.touch();
 
+    if (value.kind === 'discard-pending-batch') {
+      return ledger.discardPendingBatch();
+    }
+
     if (this.household) {
       await ledger.sync();
 
@@ -232,15 +237,9 @@ export class VaultAgent {
       return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
     }
 
-    const saved = await ledger.read();
+    const counts = await ledger.counts();
 
-    return {
-      status: 'unlocked',
-      ...this.pinWrapping(),
-      accounts: saved?.accounts.length ?? 0,
-      transactions: saved?.movements.length ?? 0,
-      budgets: saved?.budgets.length ?? 0,
-    };
+    return { status: 'unlocked', ...this.pinWrapping(), ...counts };
   }
 
   private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
@@ -580,7 +579,8 @@ export class VaultAgent {
       }, delay);
     };
     const reconcile = async () => {
-      const deadline = AbortSignal.timeout(reconciliationTimeout);
+      // Allow time for the batch push and the pulls that verify its outcome.
+      const deadline = AbortSignal.timeout(syncBatchPushTimeoutMs + 30_000);
       const lifetime = AbortSignal.any([signal, deadline]);
 
       try {

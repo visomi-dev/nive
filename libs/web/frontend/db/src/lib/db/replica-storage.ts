@@ -18,6 +18,7 @@ import {
 import {
   observePendingWrite,
   outboxVersion,
+  recoverPendingWrite,
   requirePendingWriteHead,
   requireSameWriteTargets,
 } from '../sync/pending-write';
@@ -189,7 +190,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       const pending = await this.pendingEntry(id);
 
       if (pending?.draft) {
-        await this.database.outbox.put({ ...pending, draft: false }, id);
+        await this.putOutbox(id, { ...pending, draft: false });
       }
 
       value = pending?.value;
@@ -319,7 +320,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.consumeLocalDraft(localDraft, raw, authorize);
       }
 
-      await this.database.outbox.put(entry, id);
+      await this.putOutbox(id, entry);
 
       authorize?.();
     });
@@ -383,7 +384,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
       await this.requireRevisions(id, value);
 
-      await this.database.outbox.put({ version: outboxVersion, value, seen: false }, id);
+      await this.putOutbox(id, { version: outboxVersion, value, seen: false });
     });
   }
 
@@ -445,17 +446,16 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.installSnapshot(id, replacement.units);
 
         if (pending.success) {
-          await this.database.outbox.put({ ...pending.data, observed: 0, seen: false, needsRebase: true }, id);
+          const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
+
+          await this.putOutbox(id, { ...pending.data, ...progress });
         }
       } else if (pending.success && !pending.data.seen) {
         const { needsRebase, ...entry } = pending.data;
         const progress = observePendingWrite(entry.value, events, entry.observed);
 
         if (progress.observed > 0) {
-          await this.database.outbox.put(
-            { ...entry, ...progress, needsRebase: progress.seen ? undefined : needsRebase },
-            id,
-          );
+          await this.putOutbox(id, { ...entry, ...progress, needsRebase: progress.seen ? undefined : needsRebase });
         }
       }
 
@@ -469,6 +469,13 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   close(): void {
     this.database.close();
+  }
+
+  private async putOutbox(id: string, entry: StoredOutbox): Promise<void> {
+    const { value, seen, draft, needsRebase } = entry;
+    const stored = value.protocol === 1 ? { value, seen, draft, needsRebase } : entry;
+
+    await this.database.outbox.put(stored, id);
   }
 
   private async requireRevisions(id: string, value: PendingWrite): Promise<void> {

@@ -1,10 +1,16 @@
-import { postCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
+import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { canonicalFinanceInput, sha256 } from './digest';
+import {
+  ImportAccountAlreadyCreated,
+  importAccountSourceDigest,
+  importAccountSourceKey,
+  invoiceHasCfdiPayment,
+  occurrenceKey,
+  readRecordedOutcomes,
+} from './import-evidence';
 import {
   classifyImportReconciliation,
   importReconciliationPlanDigest,
-  occurrenceKey,
-  readRecordedOutcomes,
   type FinalizedImportReconciliationPlan,
   type ImportReconciliationPlan,
   type ImportReconciliationRowOptions,
@@ -12,13 +18,16 @@ import {
 import {
   applyImportBudgets,
   attachImportSource,
+  canPostImportMovement,
   importDigest,
   importTransferEndpoints,
   type ImportBatch,
+  type ImportRow,
 } from './imports';
 import {
   accountInput,
   addAccount,
+  ledgerAccount,
   ledgerMovement,
   ledgerSchema,
   movementInput,
@@ -47,6 +56,23 @@ export function hasImportEffects(plan: ImportReconciliationPlan, group: number) 
   );
 }
 
+export function needsImportDestination(plan: ImportReconciliationPlan, group: number) {
+  const { account } = plan.batch.groups[group - 1];
+
+  if (plan.batchEffectsRecorded && account && 'name' in account) {
+    // An unlinked payment settles invoices in their own accounts. The proposal supplies the currency.
+    return plan.rows.some(
+      ({ position, decision, allowedChoices }) =>
+        position.group === group &&
+        (decision
+          ? decision.action === 'post' || decision.action === 'link'
+          : allowedChoices.includes('post') || allowedChoices.includes('link')),
+    );
+  }
+
+  return hasImportEffects(plan, group);
+}
+
 export function applyImportDecisions(
   ledger: Ledger,
   approved: FinalizedImportReconciliationPlan,
@@ -54,13 +80,13 @@ export function applyImportDecisions(
 ) {
   const { batch } = approved;
   const activeGroups = batch.groups.flatMap((group, index) => {
-    if (!hasImportEffects(approved, index + 1)) {
+    if (!needsImportDestination(approved, index + 1)) {
       return [];
     }
 
     const destination = accountIds[index];
 
-    if (!destination) {
+    if (!destination || (approved.batchEffectsRecorded && group.account && 'name' in group.account)) {
       throw new Error('account_missing');
     }
 
@@ -68,7 +94,7 @@ export function applyImportDecisions(
       throw new Error('account_conflict');
     }
 
-    return [{ ...group, accountId: destination }];
+    return [{ ...group, accountId: destination, group: index + 1 }];
   });
 
   if (new Set(activeGroups.map(({ accountId }) => accountId)).size !== activeGroups.length) {
@@ -77,21 +103,61 @@ export function applyImportDecisions(
 
   let next = ledger;
 
-  for (const { account, accountId } of activeGroups) {
+  const createdAccounts = [];
+
+  for (const { account, accountId, group } of activeGroups) {
     if (account && 'name' in account) {
       next = addAccount(next, accountId, accountInput.parse(account));
+      createdAccounts.push({ accountId, group });
     }
   }
 
   const posted = postImportRows(next, approved, accountIds);
 
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
+  next = settleImportRows(next, approved, accountIds);
 
   for (const { accountId, budgets } of activeGroups) {
-    next = applyImportBudgets(next, accountId, budgets);
+    if (!approved.batchEffectsRecorded) {
+      next = applyImportBudgets(next, accountId, budgets);
+    }
   }
 
-  return { ledger: next, rowOutcomes: posted.rowOutcomes };
+  return { ledger: next, rowOutcomes: posted.rowOutcomes, createdAccounts };
+}
+
+function settleImportRows(
+  ledger: Ledger,
+  { batch, rows }: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+) {
+  let next = ledger;
+
+  for (const {
+    position: { group, row },
+    decision,
+  } of rows) {
+    const { account, rows: inputs } = batch.groups[group - 1];
+    const input = inputs[row - 1];
+
+    if (input.cfdi?.type !== 'payment' || !decision || (decision.action !== 'settle' && decision.action !== 'link')) {
+      continue;
+    }
+
+    const accountId = accountIds[group - 1];
+    const currency = accountId
+      ? ledgerAccount(next, accountId).currency
+      : account && 'name' in account && account.currency;
+    const link = decision.action === 'link' && accountId ? { accountId, movementId: decision.targetId } : undefined;
+
+    if (!currency || (decision.action === 'link' && !link)) {
+      throw new Error('account_missing');
+    }
+
+    next = applyCfdiPayment(next, input, currency, link);
+  }
+
+  return next;
 }
 
 function postImportRows(
@@ -114,37 +180,50 @@ function postImportRows(
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
     const { group, row } = entry.position;
     const input = batch.groups[group - 1].rows[row - 1];
-    const { kind, date, amountMinor, note, transfer, cfdi } = input;
+    const { cfdi } = input;
+    const action = entry.decision?.action;
 
-    if (entry.decision?.action === 'post' && cfdi?.type === 'pending') {
+    if (action === 'post' && cfdi?.type === 'pending') {
       return { sourceIdentity: entry.sourceIdentity, outcome: 'pending' };
     }
 
-    const outcome = reconciliationOutcome(entry, rowOptions, transfer?.side);
+    const outcome = reconciliationOutcome(entry, rowOptions, input);
 
-    if (entry.decision?.action === 'post' && 'movementId' in outcome) {
-      const accountId = accountIds[group - 1];
+    if (!action || action === 'skip' || !('movementId' in outcome)) {
+      return outcome;
+    }
 
-      if (cfdi?.type === 'payment' && accountId) {
-        next = postCfdiPayment(next, input, accountId, outcome.movementId);
+    const accountId = accountIds[group - 1];
 
-        return outcome;
-      }
-
-      const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
-      const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
-
-      if (!movement.success) {
+    if (action === 'post') {
+      if (!canPostImportMovement(input)) {
         throw new Error('import_decision_invalid');
       }
 
-      next = postMovement(next, outcome.movementId, movement.data);
+      next = postStatementRow(next, input, accountId, outcome.movementId);
     }
 
     return outcome;
   });
 
   return { ledger: next, rowOutcomes };
+}
+
+function postStatementRow(
+  ledger: Ledger,
+  input: ImportBatch['groups'][number]['rows'][number],
+  accountId: string | null,
+  movementId: string,
+) {
+  const { kind, date, amountMinor, note, transfer } = input;
+  const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
+  const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
+
+  if (!movement.success) {
+    throw new Error('import_decision_invalid');
+  }
+
+  return postMovement(ledger, movementId, movement.data);
 }
 
 function attachReviewedSources(
@@ -168,7 +247,7 @@ function attachReviewedSources(
 
       const input = batch.groups[group - 1].rows[row - 1];
 
-      if (!input.cfdi && decision?.action === action && 'movementId' in outcome) {
+      if (canPostImportMovement(input) && decision?.action === action && 'movementId' in outcome) {
         const accountId = accountIds[group - 1];
         const source =
           input.transfer && input.date && input.amountMinor && accountId
@@ -178,7 +257,7 @@ function attachReviewedSources(
               }
             : input.source;
 
-        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, source);
+        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, { action }, source);
       }
     }
   }
@@ -200,9 +279,11 @@ export async function applyImportReconciliation(
 
   const effects = approved.batch.groups.some((_, index) => hasImportEffects(approved, index + 1));
   const fullBatch = effects && !approved.batchEffectsRecorded;
-  const { ledger: next, rowOutcomes } = effects
-    ? applyImportDecisions(ledger, approved, accountIds)
-    : { ledger, rowOutcomes: [] };
+  const {
+    ledger: next,
+    rowOutcomes,
+    createdAccounts,
+  } = effects ? applyImportDecisions(ledger, approved, accountIds) : { ledger, rowOutcomes: [], createdAccounts: [] };
   // Full receipts already represent batch identities through their ordered rows.
   const outcomes = fullBatch
     ? rowOutcomes
@@ -218,8 +299,42 @@ export async function applyImportReconciliation(
   const planDigest = await (finalPlanDigest ?? importReconciliationPlanDigest(approved));
   const receiptDigest = await (fullBatch ? digest : importReplayDigest(digest, approved.rowOptions));
 
+  const accountSources = await Promise.all(
+    createdAccounts.flatMap(({ accountId, group }) => {
+      const sources = new Set(
+        approved.rows.flatMap(({ position, sourceIdentity, decision }) => {
+          if (position.group !== group || !decision) {
+            return [];
+          }
+
+          if (decision.action === 'settle') {
+            const { source } = approved.batch.groups[group - 1].rows[position.row - 1];
+
+            // An unlinked payment settles invoices in their own accounts.
+            if (
+              !next.pendingCfdi?.some(
+                (invoice) => invoice.accountId === accountId && invoiceHasCfdiPayment(invoice, source),
+              )
+            ) {
+              return [];
+            }
+          }
+
+          return [importAccountSourceKey(sourceIdentity)];
+        }),
+      );
+
+      return [...sources].map(async (source) => {
+        const sourceDigest = await importAccountSourceDigest(source);
+
+        return { requestId: crypto.randomUUID(), digest: sourceDigest, results: [{ accountId }] };
+      });
+    }),
+  );
+
   return ledgerSchema.parse({
     ...next,
+    ...(accountSources.length && { history: [...(next.history ?? []), ...accountSources] }),
     imports: [
       ...next.imports,
       { id: approved.batch.requestId, digest: receiptDigest, finalPlanDigest: planDigest, rowOutcomes: outcomes },
@@ -237,8 +352,15 @@ export async function recordImportReplay(
     ledger,
     batch,
     rowOptions.map(({ position, file }) => ({ position, file })),
-  );
-  const aliases = missingImportAliases(ledger, replay, digest);
+  ).catch((error: unknown) => {
+    // The caller already verified the approval for this saved request.
+    if (error instanceof ImportAccountAlreadyCreated) {
+      return null;
+    }
+
+    throw error;
+  });
+  const aliases = replay ? missingImportAliases(ledger, replay, digest) : [];
 
   if (!aliases.length) {
     return ledger;
@@ -253,8 +375,8 @@ export async function recordImportReplay(
   });
 }
 
-function missingImportAliases(ledger: Ledger, { batch, rows }: ImportReconciliationPlan, digest: string) {
-  const { outcomes } = readRecordedOutcomes(ledger, batch, digest);
+function missingImportAliases(ledger: Ledger, { batch, rows, rowOptions }: ImportReconciliationPlan, digest: string) {
+  const { outcomes } = readRecordedOutcomes(ledger, batch, digest, rowOptions);
 
   return rows.flatMap(({ position, sourceIdentity, recordedOutcome }): ImportRowOutcome[] => {
     if (!recordedOutcome) {
@@ -274,20 +396,21 @@ function missingImportAliases(ledger: Ledger, { batch, rows }: ImportReconciliat
 function reconciliationOutcome(
   entry: FinalizedImportReconciliationPlan['rows'][number],
   rowOptions: readonly ImportReconciliationRowOptions[],
-  transferSide: Extract<ImportRowOutcome, { movementId: string }>['transferSide'],
+  { source, transfer }: ImportRow,
 ): ImportRowOutcome {
   if (entry.recordedOutcome) {
     return { ...entry.recordedOutcome, sourceIdentity: entry.sourceIdentity };
   }
 
   const { position, sourceIdentity, decision } = entry;
+  const transferSide = transfer?.side;
 
   if (!decision) {
     throw new Error('import_decision_required');
   }
 
   if (decision.action === 'skip') {
-    if (entry.reason === 'cfdi_payment_unmatched') {
+    if (source.format === 'cfdi') {
       return { sourceIdentity, outcome: 'deferred' };
     }
 
@@ -298,6 +421,10 @@ function reconciliationOutcome(
       outcome: 'skip',
       ...(movementId && transferSide && { transferClaim: { movementId, side: transferSide } }),
     };
+  }
+
+  if (decision.action === 'settle') {
+    return { sourceIdentity, outcome: 'settled' };
   }
 
   const movementId =

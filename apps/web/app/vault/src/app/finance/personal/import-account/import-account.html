@@ -3,7 +3,7 @@
     @if (previewAccount(); as destination) {
       <p>
         {{ destination.name }} · {{ destination.currency }}
-        @if (account() === 'new') {
+        @if (review.applyEffects && account() === 'new') {
           ·
           <span i18n="@@personalAccountOpening">Opening amount</span>
           {{ format(destination.openingMinor, destination.currency) }}
@@ -11,7 +11,7 @@
       </p>
     }
 
-    @for (line of review.plan.group.budgets; track $index) {
+    @for (line of review.applyEffects ? review.plan.group.budgets : []; track $index) {
       <p>
         <span i18n="@@budgetPlanned">Planned</span>
         · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
@@ -28,6 +28,7 @@
     <ul class="space-y-2">
       @for (entry of review.plan.rows; track entry.position.row; let i = $index) {
         @let row = review.plan.group.rows[i];
+        @let kind = entry.paymentKind ?? row.kind;
         <li>
           {{ sourceLabel(row) }} · {{ reasons[entry.reason] }}
           @if (entry.transfer; as transfer) {
@@ -45,13 +46,14 @@
               @case ('post') {
                 @if (row.cfdi?.type === 'pending') {
                   <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                } @else if (row.cfdi?.type === 'payment') {
-                  <span i18n="@@importApplyInvoicePayment">Apply invoice payment</span>
                 } @else if (row.source.format === 'cfdi') {
                   <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                 } @else {
                   <span i18n="@@importPost">Add movement</span>
                 }
+              }
+              @case ('settle') {
+                <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
               }
               @case ('link') {
                 <span i18n="@@importLink">Link to transaction</span>
@@ -63,17 +65,17 @@
                 }
 
                 @if (targets().get(decision.targetId); as target) {
-                  · {{ targetLabel(target, row.kind === 'transfer') }}
+                  · {{ targetLabel(target, row.kind === 'transfer', !!entry.paymentKind) }}
                 }
               }
             }
 
             @if (decision.action !== 'skip') {
-              @if (row.kind !== 'transfer') {
+              @if (kind !== 'transfer') {
                 · {{ row.date }} ·
-                @if (row.kind === 'expense') {
+                @if (kind === 'expense') {
                   <span i18n="@@personalMovementExpense">Expense</span>
-                } @else {
+                } @else if (kind === 'income') {
                   <span i18n="@@personalMovementIncome">Income</span>
                 }
               } @else if (decision.action === 'post') {
@@ -83,7 +85,7 @@
               @if (row.category) {
                 · {{ row.category }}
               }
-              · {{ displayMinor(row.amountMinor!) }} · {{ row.note }}
+              · {{ paymentAmount(displayMinor(row.amountMinor!), entry.settlementAmountMinor) }} · {{ row.note }}
             }
           }
         </li>
@@ -104,7 +106,13 @@
             <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
             @for (item of accounts(); track item.id) {
-              <option [value]="item.id">{{ accountLabel(item) }} ({{ item.currency }})</option>
+              <option [value]="item.id">
+                {{ accountLabel(item) }} ({{ item.currency }})
+                @if (item.archived) {
+                  ·
+                  <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+                }
+              </option>
             }
 
             <option value="new" i18n="@@importNewAccount">Create account</option>
@@ -207,9 +215,22 @@
 
           @if (entry?.recordedOutcome) {
             <p class="sm:col-span-3">{{ row.date }} · {{ row.note }}</p>
-          } @else if (entry || classification.error() || batch()?.invalid) {
+          } @else if (entry || classificationError()) {
             @if (row.original.cfdi) {
-              <p class="sm:col-span-3">{{ row.date }} · {{ row.code }} {{ row.amount }} · {{ row.note }}</p>
+              <p class="sm:col-span-3">
+                @switch (entry?.paymentKind) {
+                  @case ('expense') {
+                    <span i18n="@@personalMovementExpense">Expense</span>
+                    ·
+                  }
+                  @case ('income') {
+                    <span i18n="@@personalMovementIncome">Income</span>
+                    ·
+                  }
+                }
+                {{ row.date }} · {{ paymentAmount(row.code + ' ' + row.amount, entry?.settlementAmountMinor) }} ·
+                {{ row.note }}
+              </p>
             } @else {
               <label>
                 <span i18n="@@personalMovementDate">Date</span>
@@ -329,13 +350,25 @@
 
                     @if (row.original.cfdi?.type === 'pending') {
                       <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                    } @else if (row.original.cfdi?.type === 'payment') {
-                      <span i18n="@@importApplyInvoicePayment">Apply invoice payment</span>
                     } @else if (row.original.source.format === 'cfdi') {
                       <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                     } @else {
                       <span i18n="@@importPost">Add movement</span>
                     }
+                  </label>
+                }
+
+                @if (entry.allowedChoices.includes('settle')) {
+                  <label>
+                    <input
+                      type="radio"
+                      [name]="row.id"
+                      [checked]="choice(row, entry) === 'settle'"
+                      (change)="row.choice = 'settle'"
+                      required
+                    />
+
+                    <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
                   </label>
                 }
 
@@ -362,7 +395,7 @@
                     />
 
                     <span i18n="@@importLink">Link to transaction</span>
-                    {{ number + 1 }} · {{ targetLabel(target) }}
+                    {{ number + 1 }} · {{ targetLabel(target, false, !!entry.paymentKind) }}
                   </label>
                 }
               </fieldset>
@@ -371,9 +404,13 @@
         </fieldset>
       }
 
-      @if (reviewError(); as message) {
+      @if (reviewError() || accountRetryMessage(); as message) {
         <p role="alert">{{ message }}</p>
-      } @else if (invalid() || classification.error() || batch()?.invalid) {
+      } @else if (invalid() === 'payment') {
+        <p role="alert" i18n="@@importPaymentSelectionInvalid">
+          Select the matching invoices and keep payments within each invoice balance.
+        </p>
+      } @else if (invalid() || classificationError()) {
         <p role="alert" i18n="@@importAccountInvalid">
           Check the account details and choose an available action for each row.
         </p>

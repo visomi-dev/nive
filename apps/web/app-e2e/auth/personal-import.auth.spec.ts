@@ -366,15 +366,24 @@ test(
 
     const statement = await readFile(join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv'), 'utf8');
     const file = info.outputPath('statement.csv');
+    const oversized = info.outputPath('too-many-rows.csv');
 
     await mkdir(info.outputDir, { recursive: true });
 
     await writeFile(file, statement.replace('Synthetic notebooks,TEST-PAPER-10', 'Synthetic pens,'));
 
+    await writeFile(oversized, `date,amount\n${'2026-10-28,-10.00\n'.repeat(2001)}`);
+
     const importer = page.locator('app-local-import');
     const input = importer.getByLabel('Local file', { exact: true });
 
     await expect(input).toHaveAccessibleDescription('Bank statement (CSV or XLSX) or invoice (XML)');
+
+    await input.setInputFiles(oversized);
+
+    await expect(importer.getByRole('alert')).toHaveText(
+      'You can import up to 2,000 data rows at a time. Split the file and keep the column headers in each part.',
+    );
 
     await input.setInputFiles(file);
 
@@ -491,15 +500,19 @@ test(
     await writeFile(
       overlap,
       [
-        'date,kind,amount,currency,note,reference',
-        '2026-10-06,expense,20,MXN,Synthetic evidence,TEST-LINK',
-        '2026-11-04,income,24.50,MXN,Refund of synthetic charge,TEST-PAPER-04',
-        '2026-10-06,expense,20,MXN,Synthetic skipped row,',
-        '2026-10-06,expense,20,MXN,Synthetic additional charge,',
+        'date,kind,amount,currency,note,reference,merchant;details',
+        '2026-10-06,expense,20,MXN,Synthetic evidence,TEST-LINK,Synthetic merchant;paper',
+        '2026-11-04,income,24.50,MXN,Refund of synthetic charge,TEST-PAPER-04,Synthetic merchant;refund',
+        '2026-10-06,expense,20,MXN,Synthetic skipped row,,Synthetic merchant;skip',
+        '2026-10-06,expense,20,MXN,Synthetic additional charge,,Synthetic merchant;post',
       ].join('\n'),
     );
 
     await input.setInputFiles(overlap);
+
+    await expect(importer.getByRole('alert')).toHaveText('Choose the separator your CSV uses.');
+
+    await importer.getByRole('combobox', { name: 'CSV separator' }).selectOption({ label: 'Comma' });
 
     await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 

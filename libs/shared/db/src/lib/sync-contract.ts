@@ -21,6 +21,19 @@ export const maxSyncBatchWrites = 64;
 // Leave room for request metadata within the vault router's 2 MiB limit.
 export const maxSyncBatchBytes = 2_000_000;
 export const syncNonceBudgetExhausted = 'nonce_budget_exhausted';
+// Four rounds of 16 members, with up to 4s each for PUT and GET, plus publication time.
+export const syncBatchPushTimeoutMs = 45_000;
+
+/** Only classify responses to a push. Ambiguous failures keep the original outbox entry retryable. */
+export function isTerminalSyncBatchRejection(status: number): boolean {
+  return status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
+}
+
+export class SyncBatchRejected extends Error {
+  constructor(override readonly cause: unknown) {
+    super('sync_batch_rejected', { cause });
+  }
+}
 
 const protocolVersionSchema = z.number().int().positive();
 

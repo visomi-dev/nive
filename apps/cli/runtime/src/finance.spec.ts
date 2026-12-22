@@ -8,6 +8,7 @@ import {
   carryoverExplanation,
   changePlanDigest,
   emptyLedger,
+  ledgerSchema,
   localCalendarDate,
   parseLedger,
   personalLedgerObjectId,
@@ -127,7 +128,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   const write = vi.spyOn(vault, 'writeObject');
 
   write.mockImplementation(async (_head, ledger) => {
-    stored = parseLedger(ledger);
+    stored = ledgerSchema.parse(ledger);
   });
 
   const noOp: ChangePlan = { requestId, operations: [{ kind: 'add_transaction', movementId, movement }] };
@@ -139,7 +140,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
   expect(stored.movements[0].householdLink).toEqual(householdLink);
-  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 2 }), 1);
+  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 1 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
 
@@ -168,7 +169,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
     status: 'applied',
   });
 
-  expect(stored).toMatchObject({ accounts: [{ id: accountId, profile }] });
+  expect(stored).toMatchObject({ version: 2, accounts: [{ id: accountId, profile }] });
 
   const reply = await vault.query({ query: 'accounts' });
   const invoke = vi.fn<typeof callVault>().mockResolvedValue(reply);

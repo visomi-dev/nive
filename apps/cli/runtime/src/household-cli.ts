@@ -13,8 +13,8 @@ import {
   type householdReply,
 } from './household-protocol';
 import { requireTerminal, reviewLinesInTerminal, terminalQuestion } from './terminal';
-import { readPlan } from './vault-cli';
-import { callVault, type HouseholdCommand } from './vault-socket';
+import { readPlan, reportCliBatchNotice } from './vault-cli';
+import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-socket';
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
@@ -212,25 +212,33 @@ export async function runHouseholdLedgerCommand(
   signal: AbortSignal,
   finish?: (outcome: RuntimeOutcome) => void,
 ) {
+  const jsonOutput = args.includes('--json');
+
   try {
     const { json, command } = await parseHouseholdArgs(args);
     const output = json ? process.stderr : process.stdout;
-    const result = await callVault(directory, command, signal, async (notice) => {
-      if (!('approvalDigest' in notice) || !notice.householdReview) {
-        throw new Error('plan_changed');
-      }
+    const result = await callVault(
+      directory,
+      command,
+      signal,
+      async (notice) => {
+        if (!('approvalDigest' in notice) || !notice.householdReview) {
+          throw new Error('plan_changed');
+        }
 
-      requireTerminal();
+        requireTerminal();
 
-      const { scopeId, revision, lines } = notice.householdReview;
+        const { scopeId, revision, lines } = notice.householdReview;
 
-      return reviewLinesInTerminal(`Household ${scopeId} · Revision ${revision}`, notice.approvalDigest, lines, {
-        isTTY: output.isTTY,
-        rows: output.rows,
-        write: (line) => output.write(line),
-        question: (prompt) => terminalQuestion(prompt, signal, false, output),
-      });
-    });
+        return reviewLinesInTerminal(`Household ${scopeId} · Revision ${revision}`, notice.approvalDigest, lines, {
+          isTTY: output.isTTY,
+          rows: output.rows,
+          write: (line) => output.write(line),
+          question: (prompt) => terminalQuestion(prompt, signal, false, output),
+        });
+      },
+      reportCliBatchNotice(json),
+    );
 
     process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
 
@@ -242,7 +250,11 @@ export async function runHouseholdLedgerCommand(
 
     finish?.(runtimeErrorOutcome(result.error, signal));
 
-    if (args.includes('--json')) {
+    if (error instanceof ReportedBatchNotice && !jsonOutput) {
+      return signal.aborted ? 130 : 1;
+    }
+
+    if (jsonOutput) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);
     } else {
       process.stderr.write(`${result.message} (${result.error})\n`);
