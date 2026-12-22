@@ -795,11 +795,14 @@ CFDI XML needs no column mapping. Save your RFC once in the web importer or thro
 `nive_set_owner_rfc` so Nive can identify your role. PUE movements use the invoice date.
 Review PPD invoices to save them as pending, then review the corresponding payment
 complement. You can include both in one batch. Each `Pago` uses `Monto` in `MonedaP`
-on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and match the pending
-invoice balances. Link the payment to one matching existing transaction or a matching
-statement row approved for posting in the same batch. You can explicitly add cash only
-when neither has a match. The payment, each related invoice (`MonedaDR`), and the destination
-account must share a supported currency. Nive defers skips for currency mismatches, missing
+on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and fit within the
+pending invoice balances. A payment complement settles invoices and never creates a cash
+movement. A unique exact match to an existing movement links automatically when you approve
+the plan. For any proposed match, choose to link the movement or save the payment without
+a link. See [the matching rules](personal-import.md#import-a-file-in-the-browser).
+Editing the linked movement’s amount, date, account or direction, or voiding it, clears
+the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
+the destination account must share a supported currency. Nive defers skips for currency mismatches, missing
 eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
 new request ID to review the file again. Nive reports CFDI transfer documents as skipped.
 

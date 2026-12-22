@@ -46,13 +46,14 @@
               @case ('post') {
                 @if (row.cfdi?.type === 'pending') {
                   <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                } @else if (row.cfdi?.type === 'payment') {
-                  <span i18n="@@importApplyInvoicePayment">Add invoice payment as a transaction</span>
                 } @else if (row.source.format === 'cfdi') {
                   <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                 } @else {
                   <span i18n="@@importPost">Add movement</span>
                 }
+              }
+              @case ('settle') {
+                <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
               }
               @case ('link') {
                 <span i18n="@@importLink">Link to transaction</span>
@@ -64,7 +65,7 @@
                 }
 
                 @if (targets().get(decision.targetId); as target) {
-                  · {{ targetLabel(target, row.kind === 'transfer') }}
+                  · {{ targetLabel(target, row.kind === 'transfer', !!entry.paymentKind) }}
                 }
               }
             }
@@ -342,13 +343,25 @@
 
                     @if (row.original.cfdi?.type === 'pending') {
                       <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                    } @else if (row.original.cfdi?.type === 'payment') {
-                      <span i18n="@@importApplyInvoicePayment">Add invoice payment as a transaction</span>
                     } @else if (row.original.source.format === 'cfdi') {
                       <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                     } @else {
                       <span i18n="@@importPost">Add movement</span>
                     }
+                  </label>
+                }
+
+                @if (entry.allowedChoices.includes('settle')) {
+                  <label>
+                    <input
+                      type="radio"
+                      [name]="row.id"
+                      [checked]="choice(row, entry) === 'settle'"
+                      (change)="row.choice = 'settle'"
+                      required
+                    />
+
+                    <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
                   </label>
                 }
 
@@ -375,7 +388,7 @@
                     />
 
                     <span i18n="@@importLink">Link to transaction</span>
-                    {{ number + 1 }} · {{ targetLabel(target) }}
+                    {{ number + 1 }} · {{ targetLabel(target, false, !!entry.paymentKind) }}
                   </label>
                 }
               </fieldset>

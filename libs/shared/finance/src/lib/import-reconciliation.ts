@@ -38,7 +38,7 @@ import {
 export { occurrenceKey, readRecordedOutcomes } from './import-evidence';
 
 const importDecision = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.enum(['post', 'skip']) }),
+  z.strictObject({ action: z.enum(['post', 'settle', 'skip']) }),
   z.strictObject({ action: z.literal('link'), targetId: z.uuid() }),
 ]);
 
@@ -76,7 +76,7 @@ const planRow = z.strictObject({
     'incomplete',
     'replay',
   ]),
-  allowedChoices: z.array(z.enum(['post', 'skip', 'link'])).max(3),
+  allowedChoices: z.array(z.enum(['post', 'settle', 'skip', 'link'])).max(3),
   candidateIds: z.array(z.uuid()).max(1050),
   competingPositions: z.array(importPlanPosition).max(49),
   decision: importDecision.optional(),
@@ -123,6 +123,10 @@ export class DuplicateImportReferenceError extends Error {
 }
 
 function claimKey(id: string, row: ImportRow): string {
+  if (row.cfdi?.type === 'payment') {
+    return `payment:${id}`;
+  }
+
   return row.kind === 'transfer' ? transferClaim(id, row.transfer?.side) : id;
 }
 
@@ -424,7 +428,9 @@ export async function classifyImportReconciliation(
       : entry;
   });
   const references = contexts.map((context, index) =>
-    rows[index].allowedChoices.includes('post') ? referenceKey(context) : undefined,
+    rows[index].allowedChoices.some((action) => action === 'post' || action === 'settle')
+      ? referenceKey(context)
+      : undefined,
   );
 
   return {
@@ -449,7 +455,10 @@ export async function classifyImportReconciliation(
         const offersOther = otherId !== undefined && candidates.has(otherId);
         const offersOwn = ownId !== undefined && candidateIds.includes(ownId);
         const plannedPair = opposite && (offersOther || offersOwn);
-        const sharedTarget = candidateIds.some((id) => candidates.has(id)) && !opposite;
+        const sharedTarget =
+          Boolean(entry.paymentKind) === Boolean(rows[other].paymentKind) &&
+          candidateIds.some((id) => candidates.has(id)) &&
+          !opposite;
 
         return sameReference || sharedTarget || plannedPair ? [position] : [];
       });
@@ -468,6 +477,8 @@ export async function classifyImportReconciliation(
         reason = entry.reason;
       } else if (repeated) {
         reason = 'repeated_reference';
+      } else if (entry.paymentKind) {
+        reason = 'cfdi_payment_proposals';
       }
 
       return { ...entry, reason, competingPositions, decision: undefined };

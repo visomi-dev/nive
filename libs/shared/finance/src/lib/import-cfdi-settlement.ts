@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { pendingCfdiInvoice } from './cfdi-evidence';
 import type { FinalizedImportReconciliationPlan, ImportReconciliationRow } from './import-reconciliation';
-import { attachImportSource, type ImportRow } from './imports';
-import { ledgerAccount, ledgerMovement, postMovement, type Ledger, type MovementInput } from './ledger';
+import type { ImportRow } from './imports';
+import { ledgerAccount, ledgerMovement, type Ledger } from './ledger';
 
 export const cfdiSettlementReasons = [
   'cfdi_pending',
@@ -11,11 +11,12 @@ export const cfdiSettlementReasons = [
   'cfdi_payment_unmatched',
   'cfdi_payment_currency_mismatch',
   'cfdi_payment_total_mismatch',
-  'cfdi_payment_cash_unavailable',
+  'cfdi_payment_exact',
+  'cfdi_payment_proposals',
 ] as const;
 
-const reference = (row: ImportRow) => z.uuid().safeParse(row.source.reference?.toLowerCase()).data;
-const skip = ['skip'] as const;
+const cfdiUuid = (row: ImportRow) => z.uuid().safeParse(row.source.reference?.toLowerCase()).data;
+const skip: ['skip'] = ['skip'];
 
 type Invoice = z.infer<typeof pendingCfdiInvoice>;
 type CashKind = Invoice['kind'];
@@ -23,7 +24,7 @@ type Payment = Extract<NonNullable<ImportRow['cfdi']>, { type: 'payment' }>;
 
 function pendingInvoice(row: ImportRow, account: string | number) {
   return pendingCfdiInvoice.safeParse({
-    uuid: reference(row),
+    uuid: cfdiUuid(row),
     accountId: account,
     kind: row.kind,
     date: row.date,
@@ -59,7 +60,7 @@ function settlementIssue(row: ImportRow, currency: string) {
     row.needsReview ||
     row.source.format !== 'cfdi' ||
     row.transfer ||
-    !reference(row) ||
+    !cfdiUuid(row) ||
     !row.date ||
     !row.amountMinor ||
     !row.currency ||
@@ -106,11 +107,11 @@ function allocationAmounts({ allocations }: Payment) {
 }
 
 export function pendingInvoiceRecorded(ledger: Ledger, row: ImportRow): boolean {
-  return ledger.pendingCfdi?.some(({ uuid }) => uuid === reference(row)) ?? false;
+  return ledger.pendingCfdi?.some(({ uuid }) => uuid === cfdiUuid(row)) ?? false;
 }
 
 function invoiceAlreadyRecorded(ledger: Ledger, row: ImportRow) {
-  const uuid = reference(row);
+  const uuid = cfdiUuid(row);
 
   return (
     pendingInvoiceRecorded(ledger, row) ||
@@ -121,55 +122,16 @@ function invoiceAlreadyRecorded(ledger: Ledger, row: ImportRow) {
 }
 
 function paymentAlreadyRecorded(ledger: Ledger, row: ImportRow) {
-  const uuid = reference(row);
+  const uuid = cfdiUuid(row);
   const start = row.source.row;
 
   if (!start || row.cfdi?.type !== 'payment') {
     return false;
   }
 
-  const end = start + row.cfdi.allocations.length;
-
-  // Older imports used each allocation's file row as its payment identity.
   return ledger.pendingCfdi?.some(({ payments }) =>
-    payments.some((payment) => payment.uuid === uuid && payment.row >= start && payment.row < end),
+    payments.some((payment) => payment.uuid === uuid && payment.row === start),
   );
-}
-
-function sameCash(left: MovementInput, right: MovementInput) {
-  return (
-    left.amountMinor === right.amountMinor &&
-    left.date === right.date &&
-    left.accountId === right.accountId &&
-    left.kind === right.kind
-  );
-}
-
-function activePaid(ledger: Ledger, invoice: Invoice) {
-  return invoice.payments.reduce((sum, { movementId, amountMinor, movementRevision }) => {
-    const entry = ledger.movements.find(({ id }) => id === movementId);
-
-    if (
-      !entry ||
-      entry.voided ||
-      entry.movement.accountId !== invoice.accountId ||
-      entry.movement.kind !== invoice.kind
-    ) {
-      return sum;
-    }
-
-    // Older allocations have no link revision. Check their original single-allocation amount
-    // and require the available history to agree with the movement's current cash details.
-    if (movementRevision === undefined && amountMinor !== entry.movement.amountMinor) {
-      return sum;
-    }
-
-    const changed = entry.revisions?.some(
-      ({ revision, movement }) => revision >= (movementRevision ?? 0) && !sameCash(movement, entry.movement),
-    );
-
-    return changed ? sum : sum + BigInt(amountMinor);
-  }, 0n);
 }
 
 type SettlementContext = {
@@ -182,7 +144,7 @@ type SettlementContext = {
 
 type InvoiceBalance = {
   account: string | number;
-  invoice: Pick<Invoice, 'kind' | 'currency' | 'date' | 'note' | 'category'>;
+  invoice: Pick<Invoice, 'kind' | 'currency' | 'date'>;
   remaining: bigint;
 };
 
@@ -190,19 +152,26 @@ function invoiceBalances(ledger: Ledger) {
   return new Map<string, InvoiceBalance>(
     (ledger.pendingCfdi ?? []).map((invoice) => [
       invoice.uuid,
-      { account: invoice.accountId, invoice, remaining: BigInt(invoice.amountMinor) - activePaid(ledger, invoice) },
+      {
+        account: invoice.accountId,
+        invoice,
+        remaining: invoice.payments.reduce(
+          (remaining, { amountMinor }) => remaining - BigInt(amountMinor),
+          BigInt(invoice.amountMinor),
+        ),
+      },
     ]),
   );
 }
 
 function includePendingInvoice(balances: Map<string, InvoiceBalance>, { row, account }: SettlementContext) {
-  const uuid = reference(row);
+  const uuid = cfdiUuid(row);
 
   if (uuid && row.amountMinor && row.date && row.currency && (row.kind === 'income' || row.kind === 'expense')) {
     balances.set(uuid, {
       account,
       remaining: BigInt(row.amountMinor),
-      invoice: { kind: row.kind, currency: row.currency, date: row.date, note: row.note, category: row.category },
+      invoice: { kind: row.kind, currency: row.currency, date: row.date },
     });
   }
 }
@@ -241,8 +210,8 @@ function resolvePayment(row: ImportRow, account: string | number, balances: Read
   return kind ? { kind, allocations } : undefined;
 }
 
-type SettlementClassification = Pick<ImportReconciliationRow, 'reason' | 'paymentKind'> & {
-  allowedChoices: readonly ('post' | 'skip' | 'link')[];
+type SettlementClassification = Pick<ImportReconciliationRow, 'reason' | 'paymentKind' | 'decision'> & {
+  allowedChoices: ImportReconciliationRow['allowedChoices'];
   candidateIds?: string[];
 };
 
@@ -314,23 +283,56 @@ function classifyPayment(
     return { reason: 'cfdi_payment_unmatched', allowedChoices: skip };
   }
 
-  const matches = ledger.movements.filter((entry) => paymentMatchesMovement(entry, row, account, payment.kind));
-  const candidateIds = matches.filter(canLinkPayment).map(({ id }) => id);
+  const linked = linkedMovements(ledger);
+  const matches = ledger.movements.flatMap(({ id, movement, sources, voided }) => {
+    if (voided || linked.has(id) || movement.accountId !== account || movement.kind !== payment.kind) {
+      return [];
+    }
+
+    const match = paymentMovementMatch(
+      row,
+      movement,
+      (sources ?? []).flatMap(({ format, reference }) => (format !== 'cfdi' && reference ? [reference] : [])),
+    );
+
+    return match.proposal ? [{ id, exact: match.exact }] : [];
+  });
+  const exact = matches.length === 1 && matches[0].exact ? matches[0].id : undefined;
 
   return {
-    reason: matches.length && !candidateIds.length ? 'cfdi_payment_cash_unavailable' : 'cfdi_payment',
-    allowedChoices: paymentChoices(matches.length > 0, candidateIds),
+    ...paymentChoices(
+      matches.map(({ id }) => id),
+      exact,
+    ),
     paymentKind: payment.kind,
-    candidateIds,
   };
 }
 
-function paymentChoices(hasMatchingCash: boolean, candidateIds: string[]): ImportReconciliationRow['allowedChoices'] {
-  if (candidateIds.length) {
-    return ['skip', 'link'];
+function paymentChoices(candidateIds: string[], exact?: string): Omit<SettlementClassification, 'paymentKind'> {
+  if (exact) {
+    return {
+      reason: 'cfdi_payment_exact',
+      allowedChoices: ['settle', 'skip', 'link'],
+      candidateIds,
+      decision: { action: 'link', targetId: exact },
+    };
   }
 
-  return hasMatchingCash ? ['skip'] : ['post', 'skip'];
+  if (candidateIds.length) {
+    return {
+      reason: 'cfdi_payment_proposals',
+      allowedChoices: ['settle', 'skip', 'link'],
+      candidateIds,
+      decision: undefined,
+    };
+  }
+
+  return {
+    reason: 'cfdi_payment',
+    allowedChoices: ['settle', 'skip'],
+    candidateIds,
+    decision: { action: 'settle' },
+  };
 }
 
 export function includePlannedCfdiPayment(
@@ -343,28 +345,20 @@ export function includePlannedCfdiPayment(
     return entry;
   }
 
-  const matching = contexts.filter(
-    ({ account, row }, index) =>
-      row.source.format !== 'cfdi' &&
-      rows[index].allowedChoices.includes('post') &&
-      account === context.account &&
-      row.currency === context.row.currency &&
-      row.kind === entry.paymentKind &&
-      row.amountMinor === context.row.amountMinor &&
-      row.date === context.row.date,
+  const planned = contexts.flatMap(({ account, row, movementId }, index) =>
+    movementId &&
+    row.source.format !== 'cfdi' &&
+    rows[index].allowedChoices.includes('post') &&
+    account === context.account &&
+    row.currency === context.row.currency &&
+    row.kind === entry.paymentKind &&
+    paymentMovementMatch(context.row, row, row.source.reference ? [row.source.reference] : []).proposal
+      ? [movementId]
+      : [],
   );
-  const candidateIds = [
-    ...entry.candidateIds,
-    ...matching.flatMap(({ movementId }) => (movementId ? [movementId] : [])),
-  ];
-  const hasMatchingCash = matching.length > 0 || !entry.allowedChoices.includes('post');
 
-  return {
-    ...entry,
-    reason: hasMatchingCash && !candidateIds.length ? 'cfdi_payment_cash_unavailable' : 'cfdi_payment',
-    allowedChoices: paymentChoices(hasMatchingCash, candidateIds),
-    candidateIds,
-  };
+  // A statement row becomes cash only when the owner approves posting it.
+  return planned.length ? { ...entry, ...paymentChoices([...entry.candidateIds, ...planned]) } : entry;
 }
 
 export function plannedInvoiceCandidates(
@@ -400,23 +394,42 @@ export function recordPendingInvoice(ledger: Ledger, row: ImportRow, accountId: 
   return { ...ledger, pendingCfdi: [...(ledger.pendingCfdi ?? []), invoice] };
 }
 
-function paymentMatchesMovement(
-  { movement, voided }: Ledger['movements'][number],
-  row: ImportRow,
-  account: string | number,
-  kind: CashKind,
-) {
-  return (
-    !voided &&
-    movement.accountId === account &&
-    movement.kind === kind &&
-    movement.amountMinor === row.amountMinor &&
-    movement.date === row.date
-  );
+function linkedMovements(ledger: Ledger) {
+  return new Set(ledger.pendingCfdi?.flatMap(({ payments }) => payments.map(({ movementId }) => movementId)));
 }
 
-function canLinkPayment({ sources }: Ledger['movements'][number]) {
-  return (sources?.length ?? 0) < 32 && !sources?.some((source) => source.format === 'cfdi');
+function partyName(value: string) {
+  return value.normalize('NFC').trim().replaceAll(/\s+/g, ' ').toUpperCase();
+}
+
+function matchesCounterparty(note: string, party: Payment['counterparty']) {
+  if (!party) {
+    return false;
+  }
+
+  const wholeNote = partyName(note);
+  const specificRfc = party.rfc !== 'XAXX010101000' && party.rfc !== 'XEXX010101000';
+
+  return (specificRfc && wholeNote === party.rfc) || (party.name !== undefined && wholeNote === partyName(party.name));
+}
+
+function paymentMovementMatch(
+  row: ImportRow,
+  movement: Pick<ImportRow, 'amountMinor' | 'date' | 'note'>,
+  references: readonly string[],
+) {
+  const payment = row.cfdi?.type === 'payment' ? row.cfdi : undefined;
+  const sameParty = matchesCounterparty(movement.note, payment?.counterparty);
+  const sameAmount = movement.amountMinor === row.amountMinor;
+  const sameDate = movement.date === row.date;
+  const reference = payment?.operationReference;
+  const sameReference = Boolean(reference && references.includes(reference));
+  const referenceAgrees = !reference || references.every((value) => value === reference);
+
+  return {
+    exact: sameAmount && sameDate && sameParty && referenceAgrees,
+    proposal: sameReference || Number(sameAmount) + Number(sameDate) + Number(sameParty) >= 2,
+  };
 }
 
 export function validateCfdiSelections(ledger: Ledger, plan: FinalizedImportReconciliationPlan) {
@@ -454,21 +467,14 @@ export function validateCfdiSelections(ledger: Ledger, plan: FinalizedImportReco
   }
 }
 
-export function applyCfdiPayment(
-  ledger: Ledger,
-  row: ImportRow,
-  accountId: string,
-  movementId: string,
-  action: 'post' | 'link',
-): Ledger {
-  const uuid = reference(row);
+export function applyCfdiPayment(ledger: Ledger, row: ImportRow, accountId: string, movementId?: string): Ledger {
+  const uuid = cfdiUuid(row);
   const payment = resolvePayment(row, accountId, invoiceBalances(ledger));
 
   if (
     !uuid ||
     !row.source.row ||
     !row.date ||
-    !row.amountMinor ||
     !payment ||
     settlementIssue(row, ledgerAccount(ledger, accountId).currency) ||
     paymentAlreadyRecorded(ledger, row)
@@ -476,54 +482,28 @@ export function applyCfdiPayment(
     throw new Error('import_decision_invalid');
   }
 
-  let next = ledger;
+  if (movementId) {
+    const { movement, voided } = ledgerMovement(ledger, movementId);
 
-  if (action === 'link') {
-    const target = ledgerMovement(ledger, movementId);
-
-    if (!paymentMatchesMovement(target, row, accountId, payment.kind) || !canLinkPayment(target)) {
+    if (
+      voided ||
+      movement.accountId !== accountId ||
+      movement.kind !== payment.kind ||
+      linkedMovements(ledger).has(movementId)
+    ) {
       throw new Error('match_invalid');
     }
-  } else {
-    const { note, category } = paymentCashDetails(payment.allocations);
-
-    next = postMovement(
-      ledger,
-      movementId,
-      {
-        kind: payment.kind,
-        accountId,
-        amountMinor: row.amountMinor,
-        date: row.date,
-        note,
-      },
-      category,
-    );
   }
 
-  const movement = ledgerMovement(next, movementId);
-
-  next = attachImportSource(next, movement, { ...row, category: null }, { action }, row.source);
-
   const allocations = new Map(payment.allocations.map((item) => [item.uuid, item.amount.toString()]));
-  const evidence = { uuid, row: row.source.row, movementId, movementRevision: movement.revision ?? 0 };
+  const evidence = { uuid, row: row.source.row, date: row.date, ...(movementId && { movementId }) };
 
   return {
-    ...next,
+    ...ledger,
     pendingCfdi: ledger.pendingCfdi?.map((invoice) => {
       const amountMinor = allocations.get(invoice.uuid);
 
       return amountMinor ? { ...invoice, payments: [...invoice.payments, { ...evidence, amountMinor }] } : invoice;
     }),
   };
-}
-
-function paymentCashDetails(allocations: { balance: InvoiceBalance }[]) {
-  const first = allocations[0].balance.invoice;
-  const note = allocations.length === 1 ? first.note : '';
-  const category = allocations.every(({ balance }) => balance.invoice.category === first.category)
-    ? (first.category ?? undefined)
-    : undefined;
-
-  return { note, category };
 }

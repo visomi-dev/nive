@@ -42,8 +42,8 @@ income and charges as expenses, both with positive amounts. The owner chooses wh
 skip, or link ambiguous rows. A bank link requires an active movement in the destination account
 with matching currency, direction, amount and booked date, and a compatible reference and category.
 A bank reference found only on voided movements requires an explicit post or skip. Each target
-can receive one link per batch for income and expenses. CFDI evidence can link across dates, including to a bank payment
-posted by the same batch. Posting a standalone CFDI requires settlement confirmation.
+can receive one link per batch for income and expenses. Standalone CFDI invoices can link across dates, including to a
+bank payment posted by the same batch. Posting a standalone CFDI invoice requires settlement confirmation.
 
 ### Debt payments as transfers
 
@@ -137,20 +137,30 @@ account and review the row values. To import a card or loan payment, choose **Tr
 select whether money left or entered the statement account, and select the other account. The
 review shows both accounts and labels the statement date and movement date for a transfer link.
 Save your RFC to identify invoices you issued or received. CFDI 4.0 and 3.3 use the
-invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending. Each
-`Pago` in a payment complement represents one transaction, even when it pays several
-invoices. Nive uses `MonedaP` and `Monto` for the payment and checks that its allocations
-add up to that amount. The payment, its invoices, and the destination account must use
-the same supported currency. Skip a payment that needs currency conversion. You can
-review the file again after a skip for a currency mismatch.
+invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending.
+Each `Pago` in a Tipo P payment complement settles the referenced invoices up to their
+remaining balances. The allocations must add up to `Monto`, and the payment, invoices
+and destination account must share the same supported currency. A payment complement
+never adds a cash movement. Cash movements come from bank statements and other existing
+movement sources.
 
-Link the whole payment to a transaction with the same account, direction, amount and
-date. You can link to an existing transaction or a statement row you add in the same
-batch. You can explicitly add a new transaction when no matching transaction or
-statement row exists. The payment reference is attached to that transaction, and each
-allocation is recorded on its pending invoice. Voiding the transaction or changing its
-amount, date, account, or direction releases its invoice allocations. If your RFC is
-missing or doesn't match either party, check the saved RFC and import the file again.
+Nive automatically links a settlement when there is exactly one eligible candidate and
+it is an exact match. The existing movement must be active and unlinked, use the selected
+account and invoice direction, and match `Monto` in `MonedaP` and the calendar date in
+`FechaPago`. The entire movement note must match the other party’s RFC or name, ignoring
+case, extra whitespace and equivalent Unicode spelling. Generic RFCs cannot establish
+identity. When both sides have a reference, the movement’s bank references must agree
+with `NumOperacion` or with the complement’s `Folio` as a fallback for a single `Pago`.
+
+You can confirm a proposed link or save the payment on its own. Among active, unlinked
+movements in the same account and direction, Nive proposes a movement when the reference
+matches or at least two of the amount, date and counterparty match. Multiple candidates,
+competing payments and statement rows awaiting approval require a choice to link. A
+movement can link to one payment, even when that payment settles several invoices.
+Voiding the movement or changing its amount, date, account or direction clears the link
+and keeps the invoice settlement. An RFC correction keeps each recorded invoice’s
+direction. If your RFC is missing or doesn’t match either party, check it and import
+the file again.
 Check uncertain statement values against the source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
 it to the encrypted vault. If the ledger changes before saving, review the refreshed

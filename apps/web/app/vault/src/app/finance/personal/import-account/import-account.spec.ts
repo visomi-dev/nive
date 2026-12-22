@@ -202,35 +202,51 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
   );
 });
 
-it('shows the invoice expense direction in the final payment review', async () => {
+it.each([false, true])('shows the expense settlement with link confirmation = %s', async (confirmLink) => {
   const invoice = crypto.randomUUID();
   const payment: ImportRow = {
     ...bank,
     source: { format: 'cfdi', reference: crypto.randomUUID(), row: 1 },
     kind: null,
     date: '2026-11-05',
-    cfdi: { type: 'payment', allocations: [{ invoice, currency: 'MXN', amountMinor: bank.amountMinor }] },
+    cfdi: {
+      type: 'payment',
+      counterparty: { rfc: 'QQQ010101Q90', name: 'Synthetic vendor' },
+      allocations: [{ invoice, currency: 'MXN', amountMinor: bank.amountMinor }],
+    },
   };
   const pending: ImportRow = {
     ...bank,
     source: { format: 'cfdi', reference: invoice, row: 1 },
     cfdi: { type: 'pending' },
   };
-  const { fixture, host, labels, reviewed } = setup(
-    accountLedger(),
-    [payment, pending],
-    [{ position: { group: 1, row: 1 }, movementId: bankId }],
-  );
+  const ledger = postMovement(accountLedger(), bankId, {
+    accountId,
+    kind: 'expense',
+    date: '2026-11-05',
+    amountMinor: '2550',
+    note: 'Synthetic vendor',
+  });
+  const { fixture, host, labels, reviewed } = setup(ledger, [payment, pending], []);
 
   await fixture.whenStable();
 
-  for (const label of ['Add invoice payment as a transaction', 'Save pending invoice']) {
+  const radio = (label: string) =>
     labels()
       .find((item) => item.textContent?.includes(label))!
-      .querySelector('input')!
-      .click();
+      .querySelector('input')!;
+  const link = radio('Link to transaction');
+
+  expect(link.labels?.[0].textContent).toContain('MXN 25.50');
+  expect(link.checked).toBe(false);
+  expect(radio('Save payment without a link').checked).toBe(true);
+  expect(host.textContent).not.toContain('Add invoice payment as a transaction');
+
+  if (confirmLink) {
+    link.click();
   }
 
+  radio('Save pending invoice').click();
   fixture.debugElement
     .query(By.css('form'))
     .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
@@ -241,6 +257,9 @@ it('shows the invoice expense direction in the final payment review', async () =
 
   expect(host.querySelector('li')?.textContent).toContain('Expense');
   expect(host.querySelector('li')?.textContent).not.toContain('Income');
+  expect(reviewed.mock.calls[0][0]?.rows[0].decision).toEqual(
+    confirmLink ? { action: 'link', targetId: bankId } : { action: 'settle' },
+  );
 });
 
 it('names each link radio with its bank and CFDI references and shows the selected reference in the preview', async () => {

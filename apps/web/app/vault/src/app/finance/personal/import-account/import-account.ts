@@ -193,11 +193,12 @@ export class ImportAccount {
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
     cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Check that your RFC matches the sender or recipient, then import the file again.`,
     cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
-    cfdi_payment: $localize`:@@importReasonInvoicePayment:Apply this payment to the matching invoices.`,
+    cfdi_payment: $localize`:@@importReasonInvoicePayment:This payment updates your invoices.`,
+    cfdi_payment_exact: $localize`:@@importReasonPaymentExact:One transaction matches this payment.`,
+    cfdi_payment_proposals: $localize`:@@importReasonPaymentProposals:Choose a transaction to link, or save the payment on its own.`,
     cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoices first. Check their currency, balance, and direction.`,
     cfdi_payment_currency_mismatch: $localize`:@@importReasonPaymentCurrency:Skip this payment. The payment, invoices, and account must use the same supported currency.`,
     cfdi_payment_total_mismatch: $localize`:@@importReasonPaymentTotal:The amounts applied to the invoices don’t add up to the payment total.`,
-    cfdi_payment_cash_unavailable: $localize`:@@importReasonPaymentCashUnavailable:A matching transaction exists but can’t be linked. Skip this payment and check the transaction.`,
     cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
@@ -224,6 +225,7 @@ export class ImportAccount {
 
   protected sourceLabel(row: ImportRow): string {
     const source = row.source;
+    const payment = row.cfdi?.type === 'payment' ? row.cfdi : undefined;
 
     return [
       source.format.toUpperCase(),
@@ -232,7 +234,10 @@ export class ImportAccount {
       source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
       source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
       source.reference,
-      ...(row.cfdi?.type === 'payment' ? row.cfdi.allocations.map(({ invoice }) => invoice) : []),
+      payment?.counterparty?.name,
+      payment?.counterparty?.rfc,
+      payment?.operationReference,
+      ...(payment?.allocations.map(({ invoice }) => invoice) ?? []),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -267,14 +272,16 @@ export class ImportAccount {
   }
 
   protected targetLabel(
-    { date, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
+    { date, amountMinor, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
     labelDate = false,
+    showAmount = false,
   ): string {
     const bank = $localize`:@@importBankReference:Bank reference`;
     const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
 
     return [
       labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${date}` : date,
+      showAmount && this.displayMinor(amountMinor),
       note,
       transfer && `${transfer.from} → ${transfer.to}`,
       ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
@@ -285,16 +292,20 @@ export class ImportAccount {
   }
 
   protected choice(row: DraftRow, entry: ImportReconciliationRow): string {
-    const postOrSkip = row.choice === 'post' || row.choice === 'skip';
-    const allowed = postOrSkip
-      ? entry.allowedChoices.some((action) => action === row.choice)
-      : entry.candidateIds.includes(row.choice);
-
-    if (allowed) {
+    if (
+      entry.allowedChoices.some((action) => action !== 'link' && action === row.choice) ||
+      entry.candidateIds.includes(row.choice)
+    ) {
       return row.choice;
     }
 
-    return entry.decision?.action ?? '';
+    const decision = entry.decision;
+
+    if (decision) {
+      return decision.action === 'link' ? decision.targetId : decision.action;
+    }
+
+    return entry.reason === 'cfdi_payment_proposals' ? 'settle' : '';
   }
 
   protected displayMinor(amount: string): string {
@@ -421,7 +432,9 @@ export class ImportAccount {
       return undefined;
     }
 
-    return value === 'post' || value === 'skip' ? { action: value } : { action: 'link', targetId: value };
+    return value === 'post' || value === 'settle' || value === 'skip'
+      ? { action: value }
+      : { action: 'link', targetId: value };
   }
 
   private groupValue(): ImportGroup {

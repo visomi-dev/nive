@@ -17,7 +17,7 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
-import { cfdiLedgerFields, ownerRfcWriteReference } from './cfdi-evidence';
+import { cfdiLedgerFields, ownerRfcWriteReference, releaseCfdiPaymentLink } from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
@@ -346,15 +346,16 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
   }
 
   const revision = current.revision ?? 0;
-  const previous = { revision, movement: current.movement, category: current.category };
   const updated = movementRecord.parse({
     ...current,
     ...changes,
     revision: revision + 1,
-    revisions: [...(current.revisions ?? []), previous],
+    revisions: [...(current.revisions ?? []), { revision, movement: current.movement, category: current.category }],
   });
 
-  return { ...ledger, movements: ledger.movements.map((entry) => (entry.id === id ? updated : entry)) };
+  const movements = ledger.movements.map((entry) => (entry.id === id ? updated : entry));
+
+  return { ...ledger, ...releaseCfdiPaymentLink(ledger, current, updated), movements };
 }
 
 export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {

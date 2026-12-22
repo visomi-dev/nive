@@ -58,7 +58,7 @@ export const importSourceIdentity = z.discriminatedUnion('kind', [
 export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
 
 export const importRowOutcome = z.discriminatedUnion('outcome', [
-  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.enum(['pending', 'deferred']) }),
+  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.enum(['pending', 'settled', 'deferred']) }),
   z.strictObject({
     sourceIdentity: importSourceIdentity,
     outcome: z.literal('skip'),

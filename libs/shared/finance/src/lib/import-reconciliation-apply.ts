@@ -98,14 +98,8 @@ export function applyImportDecisions(
     const outcome = posted.rowOutcomes[index];
     const accountId = accountIds[group - 1];
 
-    if (
-      input.cfdi?.type === 'payment' &&
-      accountId &&
-      decision &&
-      decision.action !== 'skip' &&
-      'movementId' in outcome
-    ) {
-      next = applyCfdiPayment(next, input, accountId, outcome.movementId, decision.action);
+    if (input.cfdi?.type === 'payment' && accountId && (decision?.action === 'settle' || decision?.action === 'link')) {
+      next = applyCfdiPayment(next, input, accountId, 'movementId' in outcome ? outcome.movementId : undefined);
     }
   }
 
@@ -209,7 +203,7 @@ function attachReviewedSources(
               }
             : input.source;
 
-        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, source);
+        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, { action }, source);
       }
     }
   }
@@ -321,7 +315,6 @@ function reconciliationOutcome(
     if (
       entry.reason === 'cfdi_payment_unmatched' ||
       entry.reason === 'cfdi_payment_currency_mismatch' ||
-      entry.reason === 'cfdi_payment_cash_unavailable' ||
       entry.reason === 'cfdi_owner_rfc_required'
     ) {
       return { sourceIdentity, outcome: 'deferred' };
@@ -334,6 +327,10 @@ function reconciliationOutcome(
       outcome: 'skip',
       ...(movementId && transferSide && { transferClaim: { movementId, side: transferSide } }),
     };
+  }
+
+  if (decision.action === 'settle') {
+    return { sourceIdentity, outcome: 'settled' };
   }
 
   const movementId =

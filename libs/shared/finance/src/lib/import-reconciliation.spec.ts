@@ -335,6 +335,7 @@ describe('import reconciliation', () => {
       {
         id: chargeId,
         date: bank.date,
+        amountMinor: bank.amountMinor,
         note: bank.note,
         bankReferences: ['SYNTHETIC-1'],
         cfdiReferences: ['INVOICE-1'],

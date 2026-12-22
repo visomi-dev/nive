@@ -12,9 +12,11 @@ import {
   importRow,
   safeTerminalText,
   sha256,
+  type Currency,
   type FinalizedImportReconciliationPlan,
   type ImportReconciliationDecision,
   type ImportReconciliationRow,
+  type ImportReconciliationTarget,
 } from '@nive/finance';
 import { z } from 'zod';
 
@@ -81,13 +83,13 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   competing_match: 'another row may claim the same movement',
   cfdi_owner_rfc_required: 'check that your RFC matches the sender or recipient, then import the file again',
   cfdi_pending: 'invoice awaiting payment',
-  cfdi_payment: 'apply payment to the referenced invoices',
+  cfdi_payment: 'this payment updates your invoices',
+  cfdi_payment_exact: 'one transaction matches this payment',
+  cfdi_payment_proposals: 'choose a transaction to link, or save the payment on its own',
   cfdi_payment_unmatched: 'import the matching pending invoices first and check their currency, balance, and direction',
   cfdi_payment_currency_mismatch:
     'skip this payment. The payment, invoices, and account must use the same supported currency',
   cfdi_payment_total_mismatch: 'the amounts applied to the invoices don’t add up to the payment total',
-  cfdi_payment_cash_unavailable:
-    'a matching transaction exists but can’t be linked. Skip this payment and check the transaction',
   cfdi_evidence: 'invoice evidence requires a matching payment or confirmed settlement',
   legacy_transfer_match:
     'possible payment recorded as income or expense. Check the earlier movement before adding a transfer',
@@ -98,37 +100,35 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   replay: 'source row already imported',
 };
 
-const actions = { post: 'Post', skip: 'Skip', link: 'Link' };
+const actions = { post: 'Post', skip: 'Skip', settle: 'Save payment without a link' };
 
 type ImportChoice = { value: string; label: string; decision: ImportReconciliationDecision };
 
-function targetLabel(targets: Map<string, string>, id: string) {
-  const label = targets.get(id);
+function targetLabel(targets: Map<string, ImportReconciliationTarget>, id: string, currency?: Currency | null) {
+  const target = targets.get(id);
 
-  if (!label) {
+  if (!target) {
     throw new Error('import_plan_invalid');
   }
 
-  return label;
+  const { date, amountMinor, note, bankReferences, cfdiReferences, transfer } = target;
+
+  return safeTerminalText(
+    [
+      date,
+      currency && `${currency} ${formatMoney(amountMinor, currency)}`,
+      note,
+      transfer && `${transfer.from} → ${transfer.to}`,
+      ...(bankReferences ?? []).map((reference) => `Bank reference ${reference}`),
+      ...(cfdiReferences ?? []).map((reference) => `CFDI UUID ${reference}`),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
 }
 
 export function importReview(plan: RuntimeImportPlan) {
-  const targets = new Map(
-    plan.targets.map(({ id, date, note, bankReferences, cfdiReferences, transfer }) => [
-      id,
-      safeTerminalText(
-        [
-          date,
-          note,
-          transfer && `${transfer.from} → ${transfer.to}`,
-          ...(bankReferences ?? []).map((reference) => `Bank reference ${reference}`),
-          ...(cfdiReferences ?? []).map((reference) => `CFDI UUID ${reference}`),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      ),
-    ]),
-  );
+  const targets = new Map(plan.targets.map((target) => [target.id, target]));
   const selections = plan.rows.flatMap((entry) => {
     if (isResolved(entry)) {
       return [];
@@ -136,11 +136,12 @@ export function importReview(plan: RuntimeImportPlan) {
 
     const { position, allowedChoices, candidateIds } = entry;
     const { group, row } = position;
+    const currency = entry.paymentKind ? plan.batch.groups[group - 1].rows[row - 1].currency : undefined;
     const choices = allowedChoices.flatMap((action): ImportChoice[] => {
       if (action === 'link') {
         return candidateIds.map((targetId, index) => ({
           value: `link_${index + 1}`,
-          label: `Link ${index + 1} · ${targetLabel(targets, targetId)}`,
+          label: `Link ${index + 1} · ${targetLabel(targets, targetId, currency)}`,
           decision: { action, targetId },
         }));
       }
@@ -154,6 +155,7 @@ export function importReview(plan: RuntimeImportPlan) {
   const posted = plan.rows.filter((row) => row.decision?.action === 'post').length;
   const skipped = plan.rows.filter((row) => row.decision?.action === 'skip').length;
   const linked = plan.rows.filter((row) => row.decision?.action === 'link').length;
+  const settled = plan.rows.filter((row) => row.decision?.action === 'settle').length;
   const replayed = plan.rows.filter((row) => row.recordedOutcome).length;
   let created = 0;
   let budgets = 0;
@@ -176,12 +178,15 @@ export function importReview(plan: RuntimeImportPlan) {
         .filter((row) => row.position.group === group)
         .map((row) => {
           const selected = row.decision;
+          const currency = row.paymentKind
+            ? plan.batch.groups[group - 1].rows[row.position.row - 1].currency
+            : undefined;
           let action = 'Choose an action';
 
           if (selected) {
             action =
               selected.action === 'link'
-                ? `Link · ${targetLabel(targets, selected.targetId)}`
+                ? `Link · ${targetLabel(targets, selected.targetId, currency)}`
                 : actionLabel(plan, row.position, selected.action);
           } else if (row.recordedOutcome) {
             action = `Replay · recorded ${row.recordedOutcome.outcome}`;
@@ -192,7 +197,7 @@ export function importReview(plan: RuntimeImportPlan) {
       ...(effects ? lines.map((line) => `Set budget · ${safeTerminalText(JSON.stringify(line))}`) : []),
     ];
   });
-  const summary = `Post ${posted} · Link ${linked} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
+  const summary = `Post ${posted} · Link ${linked}${settled ? ` · Save ${settled} payments` : ''} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
 
   return { listing, selections, summary };
 }
@@ -200,19 +205,12 @@ export function importReview(plan: RuntimeImportPlan) {
 function actionLabel(
   plan: RuntimeImportPlan,
   { group, row }: ImportReconciliationRow['position'],
-  action: 'post' | 'skip',
+  action: 'post' | 'settle' | 'skip',
 ) {
   const input = plan.batch.groups[group - 1].rows[row - 1];
 
   if (action === 'post' && input.source.format === 'cfdi') {
-    switch (input.cfdi?.type) {
-      case 'pending':
-        return 'Save pending invoice';
-      case 'payment':
-        return 'Add invoice payment as a transaction';
-      default:
-        return 'Post and confirm settlement';
-    }
+    return input.cfdi?.type === 'pending' ? 'Save pending invoice' : 'Post and confirm settlement';
   }
 
   return actions[action];
@@ -236,7 +234,12 @@ function rowLabel(
       date ?? 'Unknown date',
       paymentKind ?? kind ?? 'Unknown direction',
       ...(cfdi?.type === 'payment'
-        ? cfdi.allocations.flatMap(({ invoice }) => (invoice ? [`Invoice ${invoice}`] : []))
+        ? [
+            cfdi.counterparty?.name,
+            cfdi.counterparty?.rfc,
+            cfdi.operationReference,
+            ...cfdi.allocations.flatMap(({ invoice }) => (invoice ? [`Invoice ${invoice}`] : [])),
+          ]
         : []),
       transfer && `${transfer.from} → ${transfer.to}`,
       currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
