@@ -3168,7 +3168,7 @@
         <target>No pudimos leer el archivo. Elige un archivo CSV, XLSX o una factura en XML y vuelve a intentarlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">5</context>
+          <context context-type="linenumber">6</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalFileSize" datatype="html">
@@ -3176,7 +3176,7 @@
         <target>El archivo supera el límite de 5 MB. Elige uno de hasta 5 MB.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">6</context>
+          <context context-type="linenumber">7</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalFileRows" datatype="html">
@@ -3184,7 +3184,15 @@
         <target>Puedes importar hasta 50 filas de datos a la vez. Divide el archivo y conserva los encabezados de las columnas en cada parte.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">7</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importLocalCfdiAllocations" datatype="html">
+        <source>This payment complement covers more than 50 invoice allocations. Choose a payment complement with 50 or fewer allocations.</source>
+        <target>Este complemento de pago supera el límite de 50 abonos a facturas. Elige un complemento con hasta 50 abonos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">9</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalMapping" datatype="html">
@@ -3192,7 +3200,7 @@
         <target>No pudimos revisar las filas. Revisa qué columnas asignaste y vuelve a intentarlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">8</context>
+          <context context-type="linenumber">10</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalSave" datatype="html">
@@ -3200,7 +3208,7 @@
         <target>No pudimos guardar la importación. Intenta guardarla de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">9</context>
+          <context context-type="linenumber">11</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalSaveLocked" datatype="html">
@@ -3208,7 +3216,7 @@
         <target>Desbloquea tu bóveda para guardar la importación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
-          <context context-type="linenumber">10</context>
+          <context context-type="linenumber">12</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReviewChanged" datatype="html">

@@ -462,17 +462,17 @@ history, and void transactions contribute zero to balances and spending.
 
 ### Personal ledger payload upgrade
 
-Release the web app and runtime together. Both read encrypted Personal ledger payloads with
-version `1` or `2`. Opening or reading a v1 ledger leaves the saved object as it is. The next
-write created by an updated client, including an edit to an ordinary account, saves version `2` at the next vault
-revision. The upgrade retains account and movement IDs, movement revisions, budgets,
-carryovers, shopping lists, write and import receipts, and learned import aliases. The object
-ID and ciphertext envelope schema stay the same.
+Use runtime 0.2.0 or later to import CFDI files through the runtime or access a Personal
+vault with a version `4` ledger. Update the web app alongside the runtime. Both clients
+read encrypted Personal ledger payloads with versions `1`, `2`, and `4`. Opening the vault
+leaves the saved payload as it is. Saving CFDI settlement data, your RFC, or worksheet
+names that older clients cannot read can write a version `4` payload. The object ID and
+ciphertext envelope stay the same.
 
-An older app or runtime cannot read the v2 payload. Update both before editing the vault.
-A pending write based on an older revision must be reviewed again if a new revision has synced.
-Updated clients report `ledger_upgrade_required` for unsupported ledger versions. The browser
-shows an update message in the current language.
+If runtime 0.1.1 opens a version `4` ledger, it reports `ledger_upgrade_required` with
+the message “This Personal ledger version requires an update. Update the Nive web app and
+runtime together.” The browser shows an update message in the current language. If a new
+revision has synced, review any pending write based on an older revision again.
 
 | Approval                              | Operations                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -815,9 +815,10 @@ Review PPD invoices to save them as pending, then review the corresponding payme
 complement. You can include both in one batch. Each `Pago` uses `Monto` in `MonedaP`
 on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and fit within the
 pending invoice balances. A payment complement settles invoices and never creates a cash
-movement. A unique exact match to an existing movement links automatically when you approve
-the plan. For any proposed match, choose to link the movement or save the payment without
-a link. See [the matching rules](personal-import.md#import-a-file-in-the-browser).
+movement. Each allocation settles the invoice in its recorded account. Nive offers links
+only when all the invoices belong to the selected account. A unique exact match to an
+existing movement links automatically when you approve the plan. For any proposed match,
+choose to link the movement or save the payment without a link. See [the matching rules](personal-import.md#import-a-file-in-the-browser).
 Editing the linked movement’s amount, date, account or direction, or voiding it, clears
 the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
 the destination account must share a supported currency. Nive defers skips for currency mismatches, missing

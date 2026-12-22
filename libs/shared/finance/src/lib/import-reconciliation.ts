@@ -385,7 +385,7 @@ export async function classifyImportReconciliation(
 
     return match?.id;
   });
-  const classified = contexts.map((context, index): ImportReconciliationRow => {
+  const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLinkEligible?: boolean } => {
     const { position, sourceIdentity } = context;
     const autoMatch = autoMatches[index];
     const match =
@@ -407,14 +407,14 @@ export async function classifyImportReconciliation(
       ...(autoMatch && context.row.kind === 'transfer' && { transferReferenceTargetId: autoMatch }),
     };
   });
-  const rows = classified.map((entry, index): ImportReconciliationRow => {
+  const rows = classified.map(({ paymentLinkEligible, ...entry }, index): ImportReconciliationRow => {
     const context = contexts[index];
 
     if (context.row.kind === 'transfer') {
       return includePlannedTransfers(entry, context, contexts, classified);
     }
 
-    if (context.row.cfdi?.type === 'payment') {
+    if (paymentLinkEligible) {
       return includePlannedCfdiPayment(entry, context, contexts, classified);
     }
 

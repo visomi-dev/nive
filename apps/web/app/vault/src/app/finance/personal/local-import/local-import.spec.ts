@@ -99,6 +99,38 @@ it('reports a missing CFDI invoice type and reviews the corrected XML with no MI
   expect(log).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  [
+    'payment.xml',
+    `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" xmlns:p="http://www.sat.gob.mx/Pagos20"
+      Version="4.0" TipoDeComprobante="P"><c:Complemento><p:Pagos Version="2.0">
+        <p:Pago>${'<p:DoctoRelacionado/>'.repeat(51)}</p:Pago>
+      </p:Pagos></c:Complemento></c:Comprobante>`,
+    'This payment complement covers more than 50 invoice allocations.',
+  ],
+  [
+    'statement.csv',
+    `date,amount\n${'2026-12-14,-0.09\n'.repeat(51)}`,
+    'Split the file and keep the column headers in each part.',
+  ],
+])('gives file-specific advice for the row limit in %s', async (name, contents, message) => {
+  TestBed.configureTestingModule({ providers: [{ provide: LedgerStore, useValue: { ready, ledger: emptyLedger } }] });
+
+  const fixture = TestBed.createComponent(LocalImport);
+
+  await fixture.whenStable();
+
+  fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
+    isTrusted: true,
+    target: { files: [new File([contents], name)] },
+  });
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[role=alert]'))?.nativeElement.textContent).toContain(message);
+  });
+});
+
 it('hashes the original file bytes and requires a new review when the vault revision changes', async () => {
   const ledger = signal(emptyLedger());
   const revision = signal(4);

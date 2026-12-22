@@ -322,11 +322,18 @@ export class LocalImport {
     this.clear();
     this.busy.set(true);
     this.fileReading.set(true);
+    let format: ReturnType<typeof importFileFormat> | undefined;
 
     try {
-      await this.readFile(file);
+      if (file.size > maxImportFileBytes) {
+        throw new Error('size_limit');
+      }
+
+      format = importFileFormat(file.name);
+
+      await this.readFile(file, format);
     } catch (error) {
-      const { code, message } = readImportError(error);
+      const { code, message } = readImportError(error, format);
 
       this.error.set(message);
 
@@ -504,11 +511,7 @@ export class LocalImport {
     }
   }
 
-  private async readFile(file: File): Promise<void> {
-    if (file.size > maxImportFileBytes) {
-      throw new Error('size_limit');
-    }
-
+  private async readFile(file: File, format: ReturnType<typeof importFileFormat>): Promise<void> {
     const buffer = await file.arrayBuffer();
     const digest = await sha256(buffer);
 
@@ -516,7 +519,6 @@ export class LocalImport {
       return;
     }
 
-    const format = importFileFormat(file.name);
     const decode = () => new TextDecoder('utf-8', { fatal: true }).decode(buffer);
 
     if (format === 'csv') {

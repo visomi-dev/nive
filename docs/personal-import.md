@@ -144,10 +144,12 @@ Each `Pago` in a Tipo P payment complement settles the referenced invoices up to
 remaining balances. The allocations must add up to `Monto`, and the payment, invoices
 and destination account must share the same supported currency. A payment complement
 never adds a cash movement. Cash movements come from bank statements and other existing
-movement sources.
+movement sources. Each allocation settles the invoice in its recorded account. A payment
+that spans accounts settles without a movement link.
 
-Nive automatically links a settlement when there is exactly one eligible candidate and
-it is an exact match. The existing movement must be active and unlinked, use the selected
+Nive offers links when all the invoices belong to the selected account. Nive automatically
+links a settlement when there is exactly one eligible candidate and it is an exact match.
+The existing movement must be active and unlinked, use the selected
 account and invoice direction, and match `Monto` in `MonedaP` and the calendar date in
 `FechaPago`. The entire movement note must match the other party’s RFC or name, ignoring
 case, extra whitespace and equivalent Unicode spelling. Generic RFCs cannot establish

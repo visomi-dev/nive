@@ -108,7 +108,7 @@ async function runTool(
   }
 
   if (name === 'nive_import_file') {
-    return importMcpFiles(input, server, directory, request);
+    return importMcpFiles(input, server, directory, request, invoke);
   }
 
   if (name === 'nive_set_owner_rfc') {
