@@ -435,11 +435,11 @@ function paymentMovementMatch(
   const sameDate = movement.date === row.date;
   const reference = payment?.operationReference;
   const sameReference = Boolean(reference && references.includes(reference));
-  const matchingReferences = sameReference && references.every((value) => value === reference);
-  const referenceAgrees = !payment?.unmatchableReference && (!reference || matchingReferences);
+  const matchingReferences =
+    !payment?.unmatchableReference && sameReference && references.every((value) => value === reference);
 
   return {
-    exact: sameAmount && sameDate && sameParty && referenceAgrees,
+    exact: sameAmount && sameDate && sameParty && matchingReferences,
     proposal: sameReference || Number(sameAmount) + Number(sameDate) + Number(sameParty) >= 2,
   };
 }

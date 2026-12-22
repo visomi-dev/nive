@@ -2,8 +2,10 @@
 
 ## Upgrading
 
-Update the web app and the `nive` runtime together. This release reads Personal ledger versions 1
-and 2 and writes version 4. Older linked clients will ask for an update after the first save.
+Update the web app and the `nive` runtime together. This release reads Personal ledger versions 1,
+2 and 4. Saves keep a compatible version when possible and use version 4 for new CFDI data or
+worksheet names that older clients cannot preserve. Older linked clients will ask for an update
+when opening a version 4 ledger.
 
 ## Import through the signed vault runtime
 
@@ -149,14 +151,15 @@ it is an exact match. The existing movement must be active and unlinked, use the
 account and invoice direction, and match `Monto` in `MonedaP` and the calendar date in
 `FechaPago`. The entire movement note must match the other party’s RFC or name, ignoring
 case, extra whitespace and equivalent Unicode spelling. Generic RFCs cannot establish
-identity. When both sides have a reference, the movement’s bank references must agree
+identity. Both sides need a matching reference. The movement’s bank references must agree
 with `NumOperacion` or with the complement’s `Folio` as a fallback for a single `Pago`.
 
 You can confirm a proposed link or save the payment on its own. Among active, unlinked
 movements in the same account and direction, Nive proposes a movement when the reference
-matches or at least two of the amount, date and counterparty match. Multiple candidates,
-competing payments and statement rows awaiting approval require a choice to link. A
-movement can link to one payment, even when that payment settles several invoices.
+matches or at least two of the amount, date and counterparty match. A missing or conflicting
+reference, multiple candidates, competing payments and statement rows awaiting approval require
+confirmation to link. A movement can link to one payment, even when that payment settles several
+invoices.
 Voiding the movement or changing its amount, date, account or direction clears the link
 and keeps the invoice settlement. An RFC correction keeps each recorded invoice’s
 direction. If your RFC is missing or doesn’t match either party, check it and import

@@ -259,11 +259,8 @@ async function paymentReview(
   return { before, movementId, paid, proposed };
 }
 
-it.each([
-  [other, undefined, null],
-  [' synthetic    customer ', 'OP-1', 'OP-1'],
-] as const)('automatically links a single exact match with counterparty %s', async (note, reference, operation) => {
-  const { before, movementId, paid, proposed } = await paymentReview({ note }, false, reference, operation);
+it.each([other, ' synthetic    customer '])('auto-links an exact match for %s', async (note) => {
+  const { before, movementId, paid, proposed } = await paymentReview({ note }, false, 'OP-1');
 
   expect(proposed.rows[0]).toMatchObject({
     reason: 'cfdi_payment_exact',
@@ -277,19 +274,22 @@ it.each([
   expect(settled.imports.at(-1)?.rowOutcomes).toMatchObject([{ movementId, outcome: 'link' }]);
 });
 
-it.each(['OP-1', 'reference with spaces'])(
-  'keeps a Folio without a matching bank reference as a proposal',
-  async (folio) => {
-    const { before, movementId } = await paymentReview();
-    const [paid] = parse(
-      payment('4.0', '50.00').replace('TipoDeComprobante="P"', `TipoDeComprobante="P" Folio="${folio}"`),
-    ).rows;
-    const proposal = await draft(before, [paid]);
+it.each([
+  ['OP-1', 'OP-1', true],
+  ['OP-1', undefined, false],
+  ['reference with spaces', undefined, false],
+] as const)('matches a single payment Folio %j against bank reference %j', async (folio, reference, exact) => {
+  const { before, movementId } = await paymentReview({}, false, reference);
+  const [paid] = parse(
+    payment('4.0', '50.00').replace('TipoDeComprobante="P"', `TipoDeComprobante="P" Folio="${folio}"`),
+  ).rows;
+  const proposal = await draft(before, [paid]);
 
-    expect(proposal.rows[0]).toMatchObject({ reason: 'cfdi_payment_proposals', candidateIds: [movementId] });
-    expect(proposal.rows[0].decision).toBeUndefined();
-  },
-);
+  expect(proposal.rows[0]).toMatchObject({
+    reason: exact ? 'cfdi_payment_exact' : 'cfdi_payment_proposals',
+    decision: exact ? { action: 'link', targetId: movementId } : undefined,
+  });
+});
 
 it.each([
   ['different date', { date: '2026-11-11' }, false, undefined],
@@ -297,27 +297,32 @@ it.each([
   ['different counterparty', { note: 'Another synthetic customer' }, false, undefined],
   ['missing counterparty', { note: '' }, false, undefined],
   ['missing bank reference', {}, false, undefined],
+  ['missing payment reference', {}, false, 'OP-1', null],
+  ['both references missing', {}, false, undefined, null],
   ['conflicting reference', {}, false, 'OP-2'],
   ['two exact candidates', {}, true, 'OP-1'],
   ['one exact and one near candidate', { date: '2026-11-11' }, true, 'OP-1'],
-] as const)('requires explicit confirmation for a proposal with %s', async (_label, details, second, reference) => {
-  const { before, movementId, paid, proposed } = await paymentReview(details, second, reference);
+] as const)(
+  'requires explicit confirmation for a proposal with %s',
+  async (_label, details, second, reference, operation?: string | null) => {
+    const { before, movementId, paid, proposed } = await paymentReview(details, second, reference, operation);
 
-  expect(proposed.rows[0]).toMatchObject({
-    reason: 'cfdi_payment_proposals',
-    allowedChoices: ['settle', 'skip', 'link'],
-    candidateIds: before.movements.map(({ id }) => id),
-  });
-  expect(proposed.rows[0].decision).toBeUndefined();
+    expect(proposed.rows[0]).toMatchObject({
+      reason: 'cfdi_payment_proposals',
+      allowedChoices: ['settle', 'skip', 'link'],
+      candidateIds: before.movements.map(({ id }) => id),
+    });
+    expect(proposed.rows[0].decision).toBeUndefined();
 
-  const unlinked = await approve(before, [paid], 'settle');
-  const linked = await approve(before, [paid], { action: 'link', targetId: movementId });
+    const unlinked = await approve(before, [paid], 'settle');
+    const linked = await approve(before, [paid], { action: 'link', targetId: movementId });
 
-  expect(unlinked.pendingCfdi?.[0].payments[0].movementId).toBeUndefined();
-  expect(linked.pendingCfdi?.[0].payments[0].movementId).toBe(movementId);
-  expect(unlinked.movements).toEqual(before.movements);
-  expect(linked.movements).toEqual(before.movements);
-});
+    expect(unlinked.pendingCfdi?.[0].payments[0].movementId).toBeUndefined();
+    expect(linked.pendingCfdi?.[0].payments[0].movementId).toBe(movementId);
+    expect(unlinked.movements).toEqual(before.movements);
+    expect(linked.movements).toEqual(before.movements);
+  },
+);
 
 it.each(['amount', 'date', 'account', 'note', 'void'] as const)(
   'releases the link after changing the movement %s',

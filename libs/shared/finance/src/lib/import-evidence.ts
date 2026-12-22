@@ -81,6 +81,22 @@ export const importReceipt = z.strictObject({
 });
 export type ImportReceipt = z.infer<typeof importReceipt>;
 
+function needsNewSheetFormat(sheet?: string): boolean {
+  // Runtime 0.1.1 restricts sheet characters and trims the name when reading it.
+  return sheet !== undefined && (sheet !== sheet.trim() || !/^[\p{L}\p{N} _.-]+$/u.test(sheet));
+}
+
+export function hasIncompatibleImportSheets({ movements, imports }: Ledger): boolean {
+  return (
+    movements.some(({ sources }) => sources?.some(({ sheet }) => needsNewSheetFormat(sheet))) ||
+    imports.some(({ rowOutcomes }) =>
+      rowOutcomes?.some(
+        ({ sourceIdentity }) => sourceIdentity.kind === 'file' && needsNewSheetFormat(sourceIdentity.position.sheet),
+      ),
+    )
+  );
+}
+
 export function referenceKey({ row, account }: { row: ImportRow; account: string | number }): string | undefined {
   const reference = row.source.reference?.toLowerCase();
 

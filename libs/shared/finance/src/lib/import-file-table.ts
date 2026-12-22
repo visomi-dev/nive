@@ -92,26 +92,45 @@ function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>)
 
 export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimiter>): ImportTable {
   const candidates = (delimiter ? [delimiter] : csvDelimiter.options).flatMap((candidate) => {
+    let headers: string[] = [];
+    const rows: ImportTable['rows'] = [];
+
     try {
-      const records: string[][] = parse(text, {
+      parse(text, {
         bom: true,
         delimiter: candidate,
         relax_column_count: true,
         max_record_size: 8192,
-        to: 102,
-      });
+        on_record(cells: string[], { records: row }) {
+          if (cells.length > maxWorkbookColumns || (row === 1 && cells.length < 2)) {
+            throw new Error('file_table_invalid');
+          }
 
-      if (records.length >= 102) {
+          if (row === 1) {
+            headers = cells.map(cellText);
+          } else if (cells.some((cell) => cell.trim())) {
+            rows.push({ row, cells });
+
+            if (rows.length > maxImportFileRows) {
+              throw new Error('file_rows_limit');
+            }
+          }
+
+          return null;
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'file_rows_limit') {
         return [];
       }
-
-      const result = table(records, { format: 'csv', delimiter: candidate });
-
-      return result.headers.length > 1 && result.rows.length ? [result] : [];
-    } catch {
-      return [];
     }
+
+    return rows.length ? [{ format: 'csv' as const, delimiter: candidate, headers, rows }] : [];
   });
+
+  if (candidates.length && candidates.every(({ rows }) => rows.length > maxImportFileRows)) {
+    throw new Error('file_rows_limit');
+  }
 
   if (candidates.length !== 1) {
     throw new Error(candidates.length ? 'file_delimiter_ambiguous' : 'file_table_invalid');

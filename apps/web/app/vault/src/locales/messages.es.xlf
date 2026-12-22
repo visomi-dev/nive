@@ -3180,8 +3180,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalFileRows" datatype="html">
-        <source>This import exceeds 50 rows. Choose a file with 50 rows or fewer.</source>
-        <target>La importación supera las 50 filas. Elige un archivo con 50 filas o menos.</target>
+        <source>You can import up to 50 data rows at a time. Split the file and keep the column headers in each part.</source>
+        <target>Puedes importar hasta 50 filas de datos a la vez. Divide el archivo y conserva los encabezados de las columnas en cada parte.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
           <context context-type="linenumber">7</context>

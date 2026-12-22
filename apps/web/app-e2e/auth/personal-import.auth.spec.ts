@@ -366,15 +366,24 @@ test(
 
     const statement = await readFile(join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv'), 'utf8');
     const file = info.outputPath('statement.csv');
+    const oversized = info.outputPath('too-many-rows.csv');
 
     await mkdir(info.outputDir, { recursive: true });
 
     await writeFile(file, statement.replace('Synthetic notebooks,TEST-PAPER-10', 'Synthetic pens,'));
 
+    await writeFile(oversized, `date,amount\n${'2026-10-28,-10.00\n'.repeat(120)}`);
+
     const importer = page.locator('app-local-import');
     const input = importer.getByLabel('Local file', { exact: true });
 
     await expect(input).toHaveAccessibleDescription('Bank statement (CSV or XLSX) or invoice (XML)');
+
+    await input.setInputFiles(oversized);
+
+    await expect(importer.getByRole('alert')).toHaveText(
+      'You can import up to 50 data rows at a time. Split the file and keep the column headers in each part.',
+    );
 
     await input.setInputFiles(file);
 

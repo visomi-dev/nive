@@ -1,8 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { tsImport } from 'tsx/esm/api';
 
 import { mapImportTable, readImportCsv, readImportWorkbook } from './import-file-table';
+import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
+import { applyImportReconciliation } from './import-reconciliation-apply';
+import { addAccount, emptyLedger, ledgerSchema, parseLedger, renameAccount, type Ledger } from './ledger';
 
 it('maps BOM, semicolon, date formats, debit and credit columns and exact decimal comma amounts', () => {
   const table = readImportCsv(
@@ -33,9 +41,20 @@ it('maps BOM, semicolon, date formats, debit and credit columns and exact decima
     amountMinor: '9',
     kind: 'expense',
   });
-  expect(() => mapImportTable(readImportCsv(`date,amount\n${'5/2/26,-0.09\n'.repeat(51)}`), mapping)).toThrow(
-    'file_rows_limit',
-  );
+});
+
+it.each([51, 120])('reports the row limit when reading a CSV with %i data rows', (count) => {
+  expect(() => readImportCsv(`date,amount\n${'2026-02-05,-0.09\n'.repeat(count)}`)).toThrow('file_rows_limit');
+});
+
+it('counts data rows and keeps logical record numbers for a CSV with blank records', () => {
+  const text = `date,amount,note\n${'\n'.repeat(102)}${'2026-02-05,-0.09,"one\ntwo"\n'.repeat(50)}`;
+  const table = readImportCsv(text, ',');
+
+  expect(table.rows).toHaveLength(50);
+  expect(table.rows[0]).toMatchObject({ row: 104, cells: ['2026-02-05', '-0.09', 'one\ntwo'] });
+  expect(table.rows.at(-1)?.row).toBe(153);
+  expect(() => readImportCsv(`${text}2026-02-06,-0.09,synthetic`, ',')).toThrow('file_rows_limit');
 });
 
 it('reads raw XLSX numbers as exact decimal strings and keeps the worksheet and row index', async () => {
@@ -57,6 +76,110 @@ async function workbookFiles() {
 
   return unzipSync(bytes);
 }
+
+const serialize = (ledger: Ledger): unknown => JSON.parse(JSON.stringify(ledgerSchema.parse(ledger)));
+
+describe('Personal ledger compatibility with runtime 0.1.1', () => {
+  const source = 'libs/shared/finance/src/lib';
+  // The pre-PR main revision is the compatibility reference for the runtime and web app.
+  const baseline = '2701c0a174c355dff17966c7ea831690db9210f0';
+  const root = new URL('../../../../../', import.meta.url);
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  let directory: string;
+  let released: { parseLedger: (input: unknown) => Ledger };
+
+  beforeAll(async () => {
+    const archive = execFileSync('git', ['archive', '--format=zip', baseline, source], { cwd: root });
+    const temporary = fileURLToPath(new URL('tmp/', root));
+
+    await mkdir(temporary, { recursive: true });
+
+    const created = await mkdtemp(join(temporary, 'ledger-0.1.1-'));
+    const files = unzipSync(archive, { filter: ({ name }) => name.endsWith('.ts') && !name.endsWith('.spec.ts') });
+
+    directory = created;
+
+    await Promise.all(
+      Object.entries(files).map(([name, contents]) => writeFile(join(directory, name.split('/').at(-1)!), contents)),
+    );
+
+    const parser = await tsImport(join(directory, 'ledger.ts'), import.meta.url);
+
+    released = parser;
+  });
+
+  afterAll(async () => {
+    if (directory) {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([1, 2] as const)('keeps an ordinary version %i save readable by the released parser', (version) => {
+    const ledger = addAccount({ ...emptyLedger(), version }, accountId, {
+      name: 'Synthetic account',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+    const saved = serialize(renameAccount(ledger, accountId, 'Renamed synthetic account'));
+
+    expect(saved).toMatchObject({ version });
+    expect(released.parseLedger(saved)).toEqual({ ...parseLedger(saved), version: 2 });
+  });
+
+  it.each([
+    ['Synthetic bank', 'post', 2],
+    ['Checking (MXN)', 'post', 4],
+    ['Checking (MXN)', 'skip', 4],
+    [' Checking ', 'post', 4],
+  ] as const)('writes worksheet %j with action %s as version %i', async (sheet, action, version) => {
+    const files = await workbookFiles();
+    const workbook = 'xl/workbook.xml';
+
+    files[workbook] = strToU8(strFromU8(files[workbook]).replace('Synthetic bank', sheet));
+
+    const bytes = Uint8Array.from(zipSync(files));
+    const [table] = await readImportWorkbook(bytes.buffer);
+    const rows = mapImportTable(table, { date: 0, dateFormat: 'dd-mm-yyyy', amount: 1, fixedCurrency: 'MXN' });
+    const ledger = addAccount(emptyLedger(), accountId, {
+      name: 'Synthetic account',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+    const batch = { requestId: crypto.randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
+    const draft = await classifyImportReconciliation(ledger, batch, [
+      {
+        position: { group: 1, row: 1 },
+        movementId: crypto.randomUUID(),
+        file: {
+          kind: 'file',
+          digest: createHash('sha256').update(bytes).digest('hex'),
+          position: { sheet, row: 3 },
+        },
+      },
+    ]);
+    const approved = await validateImportReconciliation(ledger, {
+      ...draft,
+      rows: draft.rows.map((row) => ({ ...row, decision: { action } })),
+    });
+    const imported = await applyImportReconciliation(ledger, approved, [accountId]);
+    const saved = serialize(imported);
+    const reopened = parseLedger(saved);
+
+    expect(reopened.version).toBe(version);
+    expect(reopened.imports[0].rowOutcomes).toMatchObject([{ sourceIdentity: { position: { sheet, row: 3 } } }]);
+    expect(reopened.movements).toMatchObject(action === 'post' ? [{ sources: [{ sheet, row: 3 }] }] : []);
+
+    if (version === 2) {
+      expect(released.parseLedger(saved)).toEqual(reopened);
+    } else {
+      expect(() => released.parseLedger(saved)).toThrow('ledger_upgrade_required');
+
+      if (action === 'post') {
+        expect(serialize({ ...reopened, imports: [] })).toMatchObject({ version: 4 });
+      }
+    }
+  });
+});
 
 it.each(['BM3', 'B102'])('rejects a sparse XLSX whose actual cell %s exceeds the preflight limits', async (cell) => {
   const files = await workbookFiles();

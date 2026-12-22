@@ -20,7 +20,7 @@ import {
 import * as cfdi from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
-import { importReceipt, movementImportSource } from './import-evidence';
+import { hasIncompatibleImportSheets, importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
@@ -202,9 +202,9 @@ const currentLedger = z.strictObject({
 });
 
 export const ledgerSchema = currentLedger.overwrite((ledger) => {
-  const compatibleVersion = ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2;
+  const upgrade = cfdi.hasCfdiData(ledger) || hasIncompatibleImportSheets(ledger) ? cfdi.cfdiLedgerVersion : undefined;
 
-  return { ...ledger, version: cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : compatibleVersion };
+  return { ...ledger, version: upgrade ?? (ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2) };
 });
 export type Ledger = z.infer<typeof ledgerSchema>;
 export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
