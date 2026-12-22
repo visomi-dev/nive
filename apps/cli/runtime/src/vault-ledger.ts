@@ -65,7 +65,7 @@ import {
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
 import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
-import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
+import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import { acknowledgePending, flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
@@ -344,7 +344,7 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const prepared = await prepareVaultImport(snapshot, batch);
+    const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
 
     if (prepared.status !== 'already_applied') {
       return prepared;
@@ -399,7 +399,12 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest).catch(importAccountReview);
+
+    if ('status' in updated) {
+      return updated;
+    }
+
     const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
 
     if (updated === ledger) {

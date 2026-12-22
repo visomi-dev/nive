@@ -32,7 +32,7 @@ function cfdi(uuid: string, attributes: string, payment = '') {
   </c:Comprobante>`;
 }
 
-it('reuses the statement account when the same files are retried after saving the RFC', async () => {
+it('asks for the renamed account and keeps a newly requested budget after selection', async () => {
   const statement =
     'Date,Amount,Note,Reference\n2026-10-15,-12.00,Synthetic paper,EXP-1\n2026-11-10,62.47,Synthetic Customer,OP-1';
   const pending = cfdi(
@@ -101,7 +101,22 @@ it('reuses the statement account when the same files are retried after saving th
     budgets: ledger.budgets.map((line) => ({ ...line, limitMinor: '15000' })),
   });
   const retry = makeBatch(current.ownerRfc ?? null);
-  const draft = await classifyImportReconciliation(current, retry, options);
+
+  await expect(classifyImportReconciliation(current, retry, options)).rejects.toMatchObject({
+    message: 'import_account_already_created',
+    group: 1,
+    accounts: ['Renamed synthetic checking'],
+  });
+
+  const newBudget = { ...budgets[0], month: '2026-12' };
+  const draft = await classifyImportReconciliation(
+    current,
+    {
+      ...retry,
+      groups: [{ ...retry.groups[0], account: { id: accountId }, budgets: [newBudget] }],
+    },
+    options,
+  );
 
   const initialDigest = await importDigest(first.batch);
   const retryDigest = await importDigest(retry);
@@ -117,7 +132,7 @@ it('reuses the statement account when the same files are retried after saving th
 
   expect(after.accounts).toEqual(current.accounts);
   expect(after.accounts).toMatchObject([{ id: accountId, openingMinor: '100000' }]);
-  expect(after.budgets).toEqual(current.budgets);
+  expect(after.budgets).toEqual([...current.budgets, expect.objectContaining(newBudget)]);
   expect(after.movements).toEqual(saved.movements);
   expect(after.pendingCfdi).toMatchObject([
     {

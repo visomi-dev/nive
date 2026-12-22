@@ -127,8 +127,9 @@ details and are created with owner-only permissions.
 
 The vault stores the request UUID and digest in the same encrypted write as the approved changes.
 It also stores the approved plan digest with new row outcomes and newly learned file identities.
-Retrying the identical approved plan or
-preparing the same input with the same request ID returns `already_applied`. A recorded request
+Retrying the identical approved plan returns `already_applied`. When preparing an import
+again, choose the account created by the earlier import. Nive names that account when you
+choose to create another one. A recorded request
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
 source rows can add a request receipt while the original row outcomes stay final.
 

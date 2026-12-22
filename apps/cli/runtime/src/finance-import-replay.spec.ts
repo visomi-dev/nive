@@ -284,8 +284,8 @@ it.each([false, true])('applies new budgets from replayed rows (mixed batch: %s)
   expect(ledger().movements).toHaveLength(mixed ? 2 : 1);
 });
 
-it('creates a new destination for replayed rows once per batch', async () => {
-  const { ledger, prepare, apply } = importFixture();
+it('blocks another new destination after an import created one for replayed rows', async () => {
+  const { ledger, prepare, apply, invoke, write } = importFixture();
   const group = { ...batch.groups[0], rows: [{ ...importRow, file }], budgets: [] };
   const initial = await prepare({ ...batch, groups: [group] });
 
@@ -301,15 +301,23 @@ it('creates a new destination for replayed rows once per batch', async () => {
 
   expect(ledger().accounts[1]).toEqual({ ...account, id: replay.accounts[0]?.id });
 
-  const duplicate = await prepare({ requestId: randomUUID(), groups });
+  write.mockClear();
 
-  await expect(apply(duplicate)).resolves.toEqual({ status: 'already_applied' });
+  await expect(
+    invoke('/synthetic', { kind: 'prepare-import', batch: { requestId: randomUUID(), groups } }, request.signal),
+  ).resolves.toMatchObject({
+    status: 'needs_review',
+    message: expect.stringContaining('Choose “Synthetic empty account”'),
+  });
 
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(write).not.toHaveBeenCalled();
   expect(ledger().accounts).toHaveLength(2);
   expect(ledger().movements).toHaveLength(1);
 });
 
-it('only settles the deferred complement when retrying a batch that created an account', async () => {
+it('settles deferred complements into the selected account and keeps the new budget', async () => {
   const { ledger, save, prepare, apply } = importFixture();
   const invoice = randomUUID();
   const payment = randomUUID();
@@ -357,11 +365,12 @@ it('only settles the deferred complement when retrying a batch that created an a
 
   save({ ...current, budgets: current.budgets.map((line) => ({ ...line, limitMinor: '2000' })) });
   const before = ledger();
-  const retry = await prepare({ requestId: randomUUID(), groups });
+  const newBudget = { ...groups[0].budgets[0], month: '2026-12' };
+  const retryGroups = [{ ...groups[0], account: { id: before.accounts[1].id }, budgets: [newBudget] }];
+  const retry = await prepare({ requestId: randomUUID(), groups: retryGroups });
 
-  expect(retry.batchEffectsRecorded).toBe(true);
   expect(retry.rows.map(({ reason }) => reason)).toEqual(['replay', 'cfdi_payment']);
-  expect(importReview(retry).summary).toContain('Create 0 accounts · Set 0 budgets');
+  expect(importReview(retry).summary).toContain('Create 0 accounts · Set 1 budgets');
 
   await expect(apply(retry)).resolves.toEqual({ status: 'applied' });
 
@@ -369,12 +378,12 @@ it('only settles the deferred complement when retrying a batch that created an a
 
   expect(after.accounts).toEqual(before.accounts);
   expect(after.movements).toEqual(before.movements);
-  expect(after.budgets).toEqual(before.budgets);
+  expect(after.budgets).toEqual([...before.budgets, expect.objectContaining(newBudget)]);
   expect(after.pendingCfdi).toMatchObject([
     { uuid: invoice, accountId, payments: [{ uuid: payment, amountMinor: importRow.amountMinor }] },
   ]);
 
-  const replay = await prepare({ requestId: randomUUID(), groups });
+  const replay = await prepare({ requestId: randomUUID(), groups: retryGroups });
 
   await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
 

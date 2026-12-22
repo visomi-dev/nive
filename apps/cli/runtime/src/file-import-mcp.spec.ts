@@ -11,10 +11,10 @@ import { McpSession } from './mcp-session';
 
 const mapping = { date: 0, dateFormat: 'dd/mm/yyyy', amount: 1, fixedCurrency: 'MXN', decimal: ',', note: 2 };
 
-it('reuses the new statement account when the same files are retried after setting the RFC', async () => {
+it.each(['statement', 'invoice-only'])('requires choosing the saved account for a %s file retry', async (source) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-rfc-'));
   const paths = ['statement.csv', 'invoice.xml', 'payment.xml'].map((name) => join(directory, name));
-  const { client, invoke, ledger, restart } = importFixture();
+  const { client, invoke, ledger, restart, write } = importFixture();
   const owner = 'ZZZ010101Z90';
   const invoice = randomUUID();
   const payment = randomUUID();
@@ -27,9 +27,12 @@ it('reuses the new statement account when the same files are retried after setti
       </c:Complemento>
     </c:Comprobante>`;
   const account = { name: 'Synthetic checking', currency: 'MXN', openingMinor: '100000' };
-  const files = [{ path: paths[0], mapping: { ...mapping, reference: 3 } }, { path: paths[1] }, { path: paths[2] }];
-  const importFiles = () =>
-    importMcpFiles({ account, files, requestId: randomUUID() }, client, directory, request, invoke);
+  const statement = source === 'statement';
+  const files = statement
+    ? [{ path: paths[0], mapping: { ...mapping, reference: 3 } }, { path: paths[1] }, { path: paths[2] }]
+    : [{ path: paths[1] }];
+  const importFiles = (destination: typeof account | { id: string } = account) =>
+    importMcpFiles({ account: destination, files, requestId: randomUUID() }, client, directory, request, invoke);
 
   try {
     await Promise.all([
@@ -58,7 +61,7 @@ it('reuses the new statement account when the same files are retried after setti
     }
     client.elicitInput.mockResolvedValueOnce({
       action: 'accept',
-      content: { group_1_row_2: 'skip', group_1_row_3: 'skip' },
+      content: statement ? { group_1_row_2: 'skip', group_1_row_3: 'skip' } : { group_1_row_1: 'skip' },
     });
 
     await expect(importFiles()).resolves.toEqual({ status: 'applied' });
@@ -67,8 +70,10 @@ it('reuses the new statement account when the same files are retried after setti
     const savedAccount = first.accounts[1];
 
     expect(savedAccount).toMatchObject(account);
-    expect(first.imports[0].rowOutcomes?.map(({ outcome }) => outcome)).toEqual(['post', 'deferred', 'deferred']);
-    expect(first.movements).toHaveLength(1);
+    expect(first.imports[0].rowOutcomes?.map(({ outcome }) => outcome)).toEqual(
+      statement ? ['post', 'deferred', 'deferred'] : ['deferred'],
+    );
+    expect(first.movements).toHaveLength(statement ? 1 : 0);
 
     client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
 
@@ -79,12 +84,36 @@ it('reuses the new statement account when the same files are retried after setti
     expect(ledger().ownerRfc).toBe(owner);
     restart();
 
+    const beforeRetry = ledger();
+
+    write.mockClear();
+
     for (const _file of files) {
       client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
     }
-    client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: { group_1_row_2: 'post' } });
 
-    await expect(importFiles()).resolves.toEqual({ status: 'applied' });
+    const session = new McpSession();
+
+    await expect(session.run(request.signal, () => importFiles())).resolves.toEqual({
+      status: 'needs_review',
+      unresolved: [{ group: 1, account: true, rows: [] }],
+      message:
+        'You already created an account with this import. Choose “Synthetic checking” and review the plan again.',
+      untrusted: { provenance: 'possibly-imported-file', paths: ['/message'] },
+    });
+
+    expect(write).not.toHaveBeenCalled();
+    expect(ledger()).toEqual(beforeRetry);
+
+    for (const _file of files) {
+      client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+    }
+    client.elicitInput.mockResolvedValueOnce({
+      action: 'accept',
+      content: statement ? { group_1_row_2: 'post' } : { group_1_row_1: 'post' },
+    });
+
+    await expect(importFiles({ id: savedAccount.id })).resolves.toEqual({ status: 'applied' });
 
     const prepared = invoke.mock.calls.flatMap(([, command]) =>
       command.kind === 'prepare-import' ? [command.batch] : [],
@@ -104,7 +133,9 @@ it('reuses the new statement account when the same files are retried after setti
     );
 
     expect(parsedDigests[0]).not.toBe(parsedDigests[1]);
-    expect(client.elicitInput.mock.lastCall?.[0].message).toContain('Replay 1 · Review 1 · Create 0 accounts');
+    expect(client.elicitInput.mock.lastCall?.[0].message).toContain(
+      `Replay ${statement ? 1 : 0} · Review 1 · Create 0 accounts`,
+    );
 
     const after = ledger();
 
@@ -114,7 +145,7 @@ it('reuses the new statement account when the same files are retried after setti
       {
         uuid: invoice,
         accountId: savedAccount.id,
-        payments: [{ uuid: payment, movementId: first.movements[0].id, amountMinor: '6247' }],
+        payments: statement ? [{ uuid: payment, movementId: first.movements[0].id, amountMinor: '6247' }] : [],
       },
     ]);
   } finally {

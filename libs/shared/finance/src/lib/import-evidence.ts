@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { positiveMinor } from './accounts';
-import { canonicalFinanceInput } from './digest';
+import { distinctLedgerLabel, positiveMinor } from './accounts';
+import { canonicalFinanceInput, sha256 } from './digest';
 import type { ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger } from './ledger';
@@ -123,99 +123,97 @@ export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity):
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-export function recordedImportAccounts(
+// A file can be imported in pieces. Structured imports without files use the
+// group in the full batch receipt as their source.
+export function importAccountSourceKey(identity: ImportSourceIdentity) {
+  return canonicalFinanceInput({
+    kind: identity.kind,
+    digest: identity.digest.toLowerCase(),
+    ...(identity.kind === 'batch' && { group: identity.position.group }),
+  });
+}
+
+export function importAccountSourceDigest(source: string) {
+  return sha256(canonicalFinanceInput({ importAccountSource: source }));
+}
+
+async function recordedImportAccounts(
   ledger: Ledger,
-  rows: readonly ImportRow[],
-  identities: readonly (ImportSourceIdentity | undefined)[],
-): Set<string> {
-  const inputs = new Map(
-    identities.flatMap((identity, index) => (identity ? [[occurrenceKey(identity), rows[index]]] : [])),
-  );
-  const accounts = new Set<string>();
-
-  if (!inputs.size || !ledger.history?.length) {
-    return accounts;
+  identities: readonly ImportSourceIdentity[],
+): Promise<Ledger['accounts']> {
+  if (!ledger.history?.length) {
+    return [];
   }
 
-  const writes = new Map(ledger.history.map((write) => [write.digest, write.results]));
-  const movements = new Map(ledger.movements.map((record) => [record.id, record]));
-  const invoices = new Map(ledger.pendingCfdi?.map(({ uuid, accountId }) => [uuid, accountId]));
-  const accountFor = (outcome: ImportRowOutcome, row: ImportRow) =>
-    outcome.outcome === 'pending'
-      ? invoices.get(row.source.reference?.toLowerCase() ?? '')
-      : postedImportAccount(outcome, movements);
+  const sources = new Set(identities.map(importAccountSourceKey));
+  const sourceDigests = await Promise.all([...sources].map(importAccountSourceDigest));
+  const digests = new Set(sourceDigests);
 
+  // Earlier file imports stored account creation against the whole plan.
   for (const { finalPlanDigest, rowOutcomes } of ledger.imports) {
-    const created = finalPlanDigest && writes.get(finalPlanDigest);
-
-    if (!created || !rowOutcomes) {
-      continue;
-    }
-
-    for (const outcome of rowOutcomes) {
-      const row = inputs.get(occurrenceKey(outcome.sourceIdentity));
-
-      if (!row) {
-        continue;
-      }
-
-      const accountId = accountFor(outcome, row);
-
-      if (accountId && created.some((result) => 'accountId' in result && result.accountId === accountId)) {
-        accounts.add(accountId);
-      }
+    if (
+      finalPlanDigest &&
+      rowOutcomes?.some(({ sourceIdentity }) => sources.has(importAccountSourceKey(sourceIdentity)))
+    ) {
+      digests.add(finalPlanDigest);
     }
   }
 
-  return accounts;
+  const ids = new Set(
+    ledger.history.flatMap(({ digest, results }) =>
+      digests.has(digest) ? results.flatMap((result) => ('accountId' in result ? [result.accountId] : [])) : [],
+    ),
+  );
+
+  return ledger.accounts.filter(({ id }) => ids.has(id));
 }
 
-function postedImportAccount(outcome: ImportRowOutcome, movements: ReadonlyMap<string, Ledger['movements'][number]>) {
-  if (outcome.outcome !== 'post' || !('movementId' in outcome)) {
-    return;
+export class ImportAccountAlreadyCreated extends Error {
+  constructor(
+    readonly group: number,
+    readonly accounts: string[],
+  ) {
+    super('import_account_already_created');
   }
-
-  const record = movements.get(outcome.movementId);
-  const original = record?.revisions?.[0]?.movement ?? record?.movement;
-
-  return outcome.transferSide === 'credit' && original?.kind === 'transfer'
-    ? original.destinationId
-    : original?.accountId;
 }
 
-export function reusedImportAccounts(
+export async function checkImportAccountCreation(
   ledger: Ledger,
   batch: ImportBatch,
   digest: string,
-  rowOptions: readonly ImportReconciliationRowOptions[],
-  outcomes: ReadonlyMap<string, ImportRowOutcome>,
+  optionsByPosition: ReadonlyMap<string, ImportReconciliationRowOptions>,
 ) {
-  return batch.groups.map(({ account, rows }, index) => {
-    if (!account) {
-      return null;
+  const receipt = ledger.imports.find((item) => item.digest === digest);
+  let offset = 0;
+
+  for (const [index, { account, rows }] of batch.groups.entries()) {
+    const group = index + 1;
+
+    if (account && 'name' in account) {
+      const identities = rows.flatMap((_, i): ImportSourceIdentity[] => {
+        const position = { group, row: i + 1 };
+        const file = optionsByPosition.get(`${group}:${i + 1}`)?.file;
+        const saved = receipt?.rowOutcomes?.[offset + i]?.sourceIdentity;
+        const batchIdentity = { kind: 'batch' as const, digest, position };
+
+        if (!file) {
+          return [saved ?? batchIdentity];
+        }
+
+        return saved?.kind === 'batch' ? [file, batchIdentity] : [file];
+      });
+      const existing = await recordedImportAccounts(ledger, identities);
+
+      if (existing.length) {
+        throw new ImportAccountAlreadyCreated(
+          group,
+          existing.map((item) => distinctLedgerLabel(ledger.accounts, item)),
+        );
+      }
     }
 
-    const identities = rows.map((_, i) => {
-      const position = { group: index + 1, row: i + 1 };
-      const option = rowOptions.find(
-        (item) => item.position.group === position.group && item.position.row === position.row,
-      );
-      const batchKey = occurrenceKey({ kind: 'batch', digest, position });
-
-      return option?.file ?? outcomes.get(batchKey)?.sourceIdentity;
-    });
-    const recorded = recordedImportAccounts(ledger, rows, identities);
-
-    if ('id' in account) {
-      return recorded.has(account.id) ? account.id : null;
-    }
-
-    if (recorded.size > 1) {
-      throw new Error('account_conflict');
-    }
-
-    return recorded.values().next().value ?? null;
-  });
+    offset += rows.length;
+  }
 }
 
 function cfdiRowsByKey(

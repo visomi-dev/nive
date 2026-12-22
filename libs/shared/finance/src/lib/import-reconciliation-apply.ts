@@ -1,6 +1,12 @@
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { canonicalFinanceInput, sha256 } from './digest';
-import { occurrenceKey, readRecordedOutcomes } from './import-evidence';
+import {
+  ImportAccountAlreadyCreated,
+  importAccountSourceDigest,
+  importAccountSourceKey,
+  occurrenceKey,
+  readRecordedOutcomes,
+} from './import-evidence';
 import {
   classifyImportReconciliation,
   importReconciliationPlanDigest,
@@ -44,18 +50,14 @@ export function hasImportEffects(plan: ImportReconciliationPlan, group: number) 
 
   return (
     plan.rows.some((row) => row.position.group === group && row.reason !== 'replay') ||
-    (hasImportGroupEffects(plan, group) && Boolean(budgets.length || (account && 'name' in account)))
+    (!plan.batchEffectsRecorded && Boolean(budgets.length || (account && 'name' in account)))
   );
-}
-
-export function hasImportGroupEffects(plan: ImportReconciliationPlan, group: number) {
-  return !plan.batchEffectsRecorded && !plan.reusedAccounts?.[group - 1];
 }
 
 export function needsImportDestination(plan: ImportReconciliationPlan, group: number) {
   const { account } = plan.batch.groups[group - 1];
 
-  if (plan.batchEffectsRecorded && !plan.reusedAccounts?.[group - 1] && account && 'name' in account) {
+  if (plan.batchEffectsRecorded && account && 'name' in account) {
     // An unlinked payment settles invoices in their own accounts. The proposal supplies the currency.
     return plan.rows.some(
       ({ position, decision, allowedChoices }) =>
@@ -82,20 +84,15 @@ export function applyImportDecisions(
 
     const destination = accountIds[index];
 
-    const reused = approved.reusedAccounts?.[index];
-
-    if (!destination || (approved.batchEffectsRecorded && !reused && group.account && 'name' in group.account)) {
+    if (!destination || (approved.batchEffectsRecorded && group.account && 'name' in group.account)) {
       throw new Error('account_missing');
     }
 
-    if (
-      (reused && reused !== destination) ||
-      (group.account && 'id' in group.account && group.account.id !== destination)
-    ) {
+    if (group.account && 'id' in group.account && group.account.id !== destination) {
       throw new Error('account_conflict');
     }
 
-    return [{ ...group, accountId: destination, applyEffects: hasImportGroupEffects(approved, index + 1) }];
+    return [{ ...group, accountId: destination, group: index + 1 }];
   });
 
   if (new Set(activeGroups.map(({ accountId }) => accountId)).size !== activeGroups.length) {
@@ -106,10 +103,10 @@ export function applyImportDecisions(
 
   const createdAccounts = [];
 
-  for (const { account, accountId, applyEffects } of activeGroups) {
-    if (applyEffects && account && 'name' in account) {
+  for (const { account, accountId, group } of activeGroups) {
+    if (account && 'name' in account) {
       next = addAccount(next, accountId, accountInput.parse(account));
-      createdAccounts.push({ accountId });
+      createdAccounts.push({ accountId, group });
     }
   }
 
@@ -118,8 +115,8 @@ export function applyImportDecisions(
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
   next = settleImportRows(next, approved, accountIds);
 
-  for (const { accountId, budgets, applyEffects } of activeGroups) {
-    if (applyEffects) {
+  for (const { accountId, budgets } of activeGroups) {
+    if (!approved.batchEffectsRecorded) {
       next = applyImportBudgets(next, accountId, budgets);
     }
   }
@@ -300,15 +297,25 @@ export async function applyImportReconciliation(
   const planDigest = await (finalPlanDigest ?? importReconciliationPlanDigest(approved));
   const receiptDigest = await (fullBatch ? digest : importReplayDigest(digest, approved.rowOptions));
 
+  const accountSources = await Promise.all(
+    createdAccounts.flatMap(({ accountId, group }) => {
+      const sources = new Set(
+        approved.rows.flatMap(({ position, sourceIdentity }) =>
+          position.group === group ? [importAccountSourceKey(sourceIdentity)] : [],
+        ),
+      );
+
+      return [...sources].map(async (source) => {
+        const sourceDigest = await importAccountSourceDigest(source);
+
+        return { requestId: crypto.randomUUID(), digest: sourceDigest, results: [{ accountId }] };
+      });
+    }),
+  );
+
   return ledgerSchema.parse({
     ...next,
-    // Bind account creation to the row receipt using the existing write history format.
-    ...(createdAccounts.length && {
-      history: [
-        ...(next.history ?? []),
-        { requestId: crypto.randomUUID(), digest: planDigest, results: createdAccounts },
-      ],
-    }),
+    ...(accountSources.length && { history: [...(next.history ?? []), ...accountSources] }),
     imports: [
       ...next.imports,
       { id: approved.batch.requestId, digest: receiptDigest, finalPlanDigest: planDigest, rowOutcomes: outcomes },
@@ -326,8 +333,15 @@ export async function recordImportReplay(
     ledger,
     batch,
     rowOptions.map(({ position, file }) => ({ position, file })),
-  );
-  const aliases = missingImportAliases(ledger, replay, digest);
+  ).catch((error: unknown) => {
+    // The caller already verified the approval for this saved request.
+    if (error instanceof ImportAccountAlreadyCreated) {
+      return null;
+    }
+
+    throw error;
+  });
+  const aliases = replay ? missingImportAliases(ledger, replay, digest) : [];
 
   if (!aliases.length) {
     return ledger;

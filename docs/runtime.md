@@ -823,8 +823,8 @@ Editing the linked movement’s amount, date, account or direction, or voiding i
 the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
 the destination account must share a supported currency. Nive defers skips for currency mismatches, missing
 eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
-new request ID to review the file again. A retry keeps accounts, opening balances, budgets,
-and movements already saved by the original batch. When you void an older invoice movement
+new request ID to review the file again. If the import created an account, select that
+account in the next review. You can save deferred rows and set new budgets for that account. When you void an older invoice movement
 and save its invoice as pending, reimport the complement to settle that allocation.
 The review shows the amount to settle alongside the full payment amount for a mixed payment.
 Nive reports CFDI transfer documents as skipped.

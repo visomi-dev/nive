@@ -4,7 +4,6 @@ import {
   fileImportIdentity,
   formatMoney,
   hasImportEffects,
-  hasImportGroupEffects,
   importAccountReviewLabel,
   importGroup,
   importInput,
@@ -177,7 +176,7 @@ export function importReview(plan: RuntimeImportPlan) {
   const listing = plan.batch.groups.flatMap(({ account, budgets: lines }, index) => {
     const group = index + 1;
     const name = safeTerminalText(reviewAccountName(plan, index));
-    const effects = hasImportGroupEffects(plan, group) && hasImportEffects(plan, group);
+    const effects = !plan.batchEffectsRecorded && hasImportEffects(plan, group);
     const create = account && 'name' in account && effects;
     const accountLine = create
       ? `Create account ${name} · ${account.currency} · opening minor units ${account.openingMinor}`

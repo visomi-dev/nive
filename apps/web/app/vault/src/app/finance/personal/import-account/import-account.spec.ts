@@ -2,11 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
   addAccount,
+  applyImportReconciliation,
   archiveAccount,
+  classifyImportReconciliation,
   emptyLedger,
   importDigest,
   maxLedgerMovements,
   postMovement,
+  validateImportReconciliation,
   type ImportGroup,
   type ImportReconciliationRowOptions,
   type ImportRow,
@@ -57,6 +60,63 @@ const debit: ImportRow = {
   category: null,
   transfer: { side: 'debit', counterpartyAccountId: cardId },
 };
+
+it('names the existing account when a deferred invoice is retried with a new account', async () => {
+  const account = { name: 'Synthetic invoice account', currency: 'MXN', openingMinor: '1500' } as const;
+  const invoice: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', row: 1, reference: crypto.randomUUID() },
+    cfdi: { type: 'pending' },
+  };
+  const options: ImportReconciliationRowOptions[] = [
+    {
+      position: { group: 1, row: 1 },
+      file: { kind: 'file', digest: 'a'.repeat(64), position: { row: 1 } },
+    },
+  ];
+  const ledger = emptyLedger();
+  const original = await classifyImportReconciliation(
+    ledger,
+    {
+      requestId,
+      groups: [{ account, rows: [{ ...invoice, cfdi: undefined, cfdiNeedsOwnerRfc: true }], budgets: [] }],
+    },
+    options,
+  );
+  const approved = await validateImportReconciliation(ledger, {
+    ...original,
+    rows: original.rows.map((row) => ({ ...row, decision: { action: 'skip' } })),
+  });
+  const saved = await applyImportReconciliation(ledger, approved, [accountId]);
+  const { fixture, host, labels, reviewed } = setup(saved, [invoice], options);
+
+  fixture.componentRef.setInput('group', { account, rows: [invoice], budgets: [] });
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Choose “Synthetic invoice account”');
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+
+  const select = host.querySelector('select')!;
+
+  select.value = accountId;
+  select.dispatchEvent(new Event('change'));
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+
+  labels()
+    .find((label) => label.textContent?.includes('Save pending invoice'))!
+    .querySelector('input')!
+    .click();
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenLastCalledWith(expect.objectContaining({ accountId })));
+});
 
 it('reports how many new rows fit and previews the import after skipping an excess row', async () => {
   const ledger = accountLedger();

@@ -12,11 +12,11 @@ import {
   type PaymentLink,
 } from './import-cfdi-settlement';
 import {
+  checkImportAccountCreation,
   movementsWithReference,
   occurrenceKey,
   readRecordedOutcomes,
   referenceKey,
-  reusedImportAccounts,
 } from './import-evidence';
 import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
 import {
@@ -100,7 +100,6 @@ export const importReconciliationPlanSchema = z.strictObject({
   version: z.literal(1),
   batch: importInput,
   batchEffectsRecorded: z.literal(true).optional(),
-  reusedAccounts: z.array(z.uuid().nullable()).max(8).optional(),
   rowOptions: z.array(rowOptionsSchema).max(50),
   rows: z.array(planRow).min(1).max(50),
 });
@@ -277,11 +276,12 @@ export async function classifyImportReconciliation(
   const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = recorded;
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
-  const reusedAccounts = reusedImportAccounts(ledger, batch, digest, configuredRows, outcomes);
+
+  await checkImportAccountCreation(ledger, batch, digest, optionsByPosition);
 
   const contexts = batch.groups.flatMap(({ account, budgets, rows }, index) => {
     const group = index + 1;
-    const accountId = reusedAccounts[index] ?? (account && 'id' in account ? account.id : undefined);
+    const accountId = account && 'id' in account ? account.id : undefined;
     const existing = ledger.accounts.find(({ id }) => id === accountId);
     const newAccount = accountInput.safeParse(account);
     const available = !existing?.archived || isCfdiPaymentGroup({ rows, budgets });
@@ -427,7 +427,6 @@ export async function classifyImportReconciliation(
     version: 1,
     batch,
     ...(batchEffectsRecorded && { batchEffectsRecorded: true }),
-    ...(reusedAccounts.some(Boolean) && { reusedAccounts }),
     rowOptions: configuredRows,
     rows: rows.map((entry, index) => {
       const reference = references[index];
@@ -546,8 +545,7 @@ export async function validateImportReconciliation(
     }
 
     const source = batch.groups[group - 1];
-    const account =
-      current.reusedAccounts?.[group - 1] ?? (source.account && 'id' in source.account ? source.account.id : group);
+    const account = source.account && 'id' in source.account ? source.account.id : group;
     const input = source.rows[row - 1];
     const reference = referenceKey({ row: input, account });
 

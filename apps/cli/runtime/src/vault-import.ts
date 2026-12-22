@@ -3,6 +3,7 @@ import {
   canonicalFinanceInput,
   applyImportReconciliation,
   classifyImportReconciliation,
+  ImportAccountAlreadyCreated,
   importAccountLabel,
   importDigest,
   importReconciliationTargets,
@@ -10,6 +11,7 @@ import {
   isCfdiPaymentGroup,
   needsImportDestination,
   recordImportReplay,
+  safeTerminalText,
   validateImportReconciliation,
   type ImportBatch,
   type ImportReconciliationPlan,
@@ -20,6 +22,21 @@ import {
 import type { RuntimeImportBatch, RuntimeImportPlan } from './import-plan';
 
 export type ImportSnapshot = { ledger: Ledger; revision: number };
+
+export function importAccountReview(error: unknown) {
+  if (!(error instanceof ImportAccountAlreadyCreated)) {
+    throw error;
+  }
+
+  const accounts = error.accounts.map((name) => `“${safeTerminalText(name)}”`).join(', ');
+  const destination = error.accounts.length === 1 ? accounts : `the matching account (${accounts})`;
+
+  return {
+    status: 'needs_review' as const,
+    unresolved: [{ group: error.group, account: true, rows: [] }],
+    message: `You already created an account with this import. Choose ${destination} and review the plan again.`,
+  };
+}
 
 export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, input: RuntimeImportBatch) {
   const rowOptions: ImportReconciliationRowOptions[] = [];
@@ -58,6 +75,10 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
       if (previous.digest !== replayDigest) {
         throw new Error('import_conflict');
       }
+    }
+
+    if (batch.groups.some(({ account }) => account && 'name' in account)) {
+      await classifyImportReconciliation(ledger, batch, rowOptions);
     }
 
     const updated = await recordImportReplay(ledger, batch, rowOptions);
@@ -135,7 +156,7 @@ function importAccounts(
   return plan.batch.groups.map((group, index) => {
     const { account } = group;
 
-    const destination = plan.reusedAccounts?.[index] ?? (account && 'id' in account ? account.id : undefined);
+    const destination = account && 'id' in account ? account.id : undefined;
 
     if (destination) {
       const saved = ledger.accounts.find(({ id }) => id === destination);
