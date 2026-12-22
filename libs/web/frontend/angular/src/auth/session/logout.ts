@@ -12,6 +12,7 @@ import { Session } from './session';
 type LogoutOptions = {
   clearFlowState?: () => void;
   checkSessionOnFailure?: boolean;
+  queueBeforeReady?: boolean;
 };
 
 @Service({ autoProvided: false })
@@ -23,7 +24,7 @@ export class Logout {
   private readonly links = inject(SurfaceLinks);
   private readonly session = inject(Session);
 
-  run({ clearFlowState, checkSessionOnFailure = false }: LogoutOptions = {}): Promise<void> {
+  run({ clearFlowState, checkSessionOnFailure = false, queueBeforeReady = false }: LogoutOptions = {}): Promise<void> {
     return this.action.run(
       async () => {
         try {
@@ -55,7 +56,7 @@ export class Logout {
 
         await this.router.navigate(['/auth/sign-in']);
       },
-      { name: 'logout' },
+      { name: 'logout', queueBeforeReady },
     );
   }
 }

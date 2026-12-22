@@ -1,11 +1,17 @@
-import { DOCUMENT, Location } from '@angular/common';
+import { DOCUMENT, Location, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, afterNextRender, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Service, afterNextRender, computed, inject, signal, PLATFORM_ID } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
 import { destination, safeReturnTo } from '../session/navigation';
+
+type ActionOptions = {
+  signal?: AbortSignal;
+  name?: string;
+  queueBeforeReady?: boolean;
+};
 
 @Service({ autoProvided: false })
 export class Action {
@@ -22,6 +28,10 @@ export class Action {
   private readonly errorFocusState = signal(0);
   private readonly noticeState = signal('');
   private readonly pendingState = signal<string | null>(null);
+
+  private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  private queuedWork: (() => void) | undefined;
 
   readonly busy = computed(() => !this.ready() || this.busyState());
 
@@ -64,10 +74,18 @@ export class Action {
     this.noticeState.set('');
   }
 
-  async run(work: () => Promise<void>, options: { signal?: AbortSignal; name?: string } = {}): Promise<void> {
-    const { signal: abortSignal, name } = options;
+  async run(work: () => Promise<void>, options: ActionOptions = {}): Promise<void> {
+    const { signal: abortSignal, name, queueBeforeReady } = options;
 
-    if (this.destroyRef.destroyed || this.busy() || abortSignal?.aborted) {
+    if (this.destroyRef.destroyed || abortSignal?.aborted) {
+      return;
+    }
+
+    if (this.busy()) {
+      if (queueBeforeReady) {
+        await this.queueUntilReady(work, options);
+      }
+
       return;
     }
 
@@ -90,6 +108,24 @@ export class Action {
         this.pendingState.set(null);
       }
     }
+  }
+
+  private async queueUntilReady(work: () => Promise<void>, options: ActionOptions): Promise<void> {
+    if (this.ready() || !this.browser || this.queuedWork) {
+      return;
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      const unregister = this.destroyRef.onDestroy(() => {
+        this.queuedWork = undefined;
+        resolve();
+      });
+
+      this.queuedWork = () => {
+        unregister();
+        void this.run(work, options).then(resolve, reject);
+      };
+    });
   }
 
   private async handleError(error: unknown): Promise<void> {
@@ -142,7 +178,13 @@ export class Action {
   }
 
   // Native controls remain disabled until their form bindings are hydrated.
-  private readonly initialize = afterNextRender(() => this.ready.set(true));
+  private readonly initialize = afterNextRender(() => {
+    const queuedWork = this.queuedWork;
+
+    this.queuedWork = undefined;
+    this.ready.set(true);
+    queuedWork?.();
+  });
 }
 
 export function errorMessage(error: unknown): string {

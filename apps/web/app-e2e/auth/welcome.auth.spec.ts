@@ -610,3 +610,119 @@ test(
     expect(retained).toEqual(keys);
   },
 );
+
+test('waits for workspace discovery before showing resumed debt details', { tag: '@welcome' }, async ({ page }) => {
+  await startHandoff(page);
+
+  await radio(page, 'Get out of debt').check();
+
+  for (let step = 0; step < 3; step++) {
+    await button(page, 'Continue').click();
+  }
+
+  await radio(page, 'Credit card').check();
+
+  await button(page, 'Continue').click();
+
+  await expect(heading(page, 'Enter your debt details')).toBeVisible();
+
+  let release!: () => void;
+  const discovery = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route('**/api/vault/workspaces?*', async (route) => {
+    await discovery;
+
+    await route.continue();
+  });
+
+  try {
+    await Promise.all([
+      page.waitForRequest((request) => new URL(request.url()).pathname === '/api/vault/workspaces'),
+      page.reload({ waitUntil: 'commit' }),
+    ]);
+
+    await expect(heading(page, 'Let’s make your first plan')).toBeVisible();
+
+    await expect(button(page, 'Continue')).toHaveCount(0);
+  } finally {
+    release();
+  }
+
+  await expect(heading(page, 'Enter your debt details')).toBeFocused();
+
+  await enterWelcomeDebtCard(page);
+
+  await button(page, 'Continue').click();
+
+  await expect(heading(page, 'Create your vault')).toBeFocused();
+});
+
+test('keeps Continue focused while a welcome vault refresh is pending', { tag: '@welcome' }, async ({ page }) => {
+  test.slow();
+
+  await startHandoff(page);
+
+  await page.goto('/en/personal');
+
+  await setupPersonalVault(page, 'pin', pin);
+
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+
+  await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
+
+  await radio(page, 'Get out of debt').check();
+
+  for (let step = 0; step < 3; step++) {
+    await button(page, 'Continue').click();
+  }
+
+  await radio(page, 'Credit card').check();
+
+  await button(page, 'Continue').click();
+
+  await enterWelcomeDebtCard(page);
+
+  const next = button(page, 'Continue');
+
+  await next.focus();
+
+  let release!: () => void;
+  const refresh = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route('**/sync/pull', async (route) => {
+    await refresh;
+
+    await route.continue();
+  });
+
+  try {
+    await Promise.all([
+      page.waitForRequest((request) => request.url().endsWith('/sync/pull')),
+      page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow'))),
+    ]);
+
+    await expect(button(page, 'Back')).toBeDisabled();
+
+    await expect(next).toBeFocused();
+
+    await next.press('Enter');
+
+    await expect(heading(page, 'Enter your debt details')).toBeVisible();
+
+    await expect(next).toBeDisabled();
+
+    await page.getByLabel('Statement cut day of month', { exact: true }).press('Enter');
+
+    await expect(heading(page, 'Enter your debt details')).toBeVisible();
+  } finally {
+    release();
+  }
+
+  await next.click();
+
+  await expect(heading(page, 'Do you organize expenses with family?')).toBeFocused();
+});

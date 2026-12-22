@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, PLATFORM_ID } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -74,6 +74,98 @@ it('isolates pending actions between screen instances and nested controls', asyn
   expect(action.busy()).toBe(false);
   expect(action.pending()).toBeNull();
   expect(child.notice()).toBe('Synthetic child notice');
+});
+
+it('runs the first opted-in action once after the owner renders', async () => {
+  const fixture = TestBed.createComponent(ActionOwner);
+  const action = fixture.componentInstance.action;
+  const first = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+  const duplicate = vi.fn();
+  const options = { name: 'logout', queueBeforeReady: true };
+
+  expect(action.busy()).toBe(true);
+
+  const completion = action.run(first, options);
+
+  await action.run(duplicate, options);
+
+  expect(first).not.toHaveBeenCalled();
+
+  await fixture.whenStable();
+
+  await completion;
+
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(duplicate).not.toHaveBeenCalled();
+});
+
+it('still drops an action that did not opt in before the owner renders', async () => {
+  const fixture = TestBed.createComponent(ActionOwner);
+  const work = vi.fn();
+
+  await fixture.componentInstance.action.run(work);
+
+  await fixture.whenStable();
+
+  expect(work).not.toHaveBeenCalled();
+});
+
+it('drops queued work when its owner is destroyed', async () => {
+  const fixture = TestBed.createComponent(ActionOwner);
+  const work = vi.fn();
+  const options = { name: 'logout', queueBeforeReady: true };
+  const completion = fixture.componentInstance.action.run(work, options);
+
+  fixture.destroy();
+
+  await completion;
+
+  expect(work).not.toHaveBeenCalled();
+});
+
+it('drops queued work when its signal is aborted before rendering', async () => {
+  const fixture = TestBed.createComponent(ActionOwner);
+  const controller = new AbortController();
+  const work = vi.fn();
+  const options = { signal: controller.signal, queueBeforeReady: true };
+  const completion = fixture.componentInstance.action.run(work, options);
+
+  controller.abort();
+
+  await fixture.whenStable();
+
+  await completion;
+
+  expect(work).not.toHaveBeenCalled();
+});
+
+it('does not queue work on the server', async () => {
+  TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' });
+
+  const fixture = TestBed.createComponent(ActionOwner);
+  const work = vi.fn();
+  const options = { name: 'logout', queueBeforeReady: true };
+
+  await fixture.componentInstance.action.run(work, options);
+
+  expect(work).not.toHaveBeenCalled();
+});
+
+it('reports errors from queued work through the existing feedback', async () => {
+  const fixture = TestBed.createComponent(ActionOwner);
+  const action = fixture.componentInstance.action;
+  const options = { name: 'logout', queueBeforeReady: true };
+  const completion = action.run(async () => {
+    throw new Error('synthetic-failure');
+  }, options);
+
+  await fixture.whenStable();
+
+  await completion;
+
+  expect(action.error()).toBe("That didn't work. Try again or sign in another way.");
+  expect(action.errorFocus()).toBe(1);
+  expect(action.busy()).toBe(false);
 });
 
 it('ignores late failures and external callbacks after the owning screen is destroyed', async () => {
