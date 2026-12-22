@@ -465,9 +465,9 @@ history, and void transactions contribute zero to balances and spending.
 Use runtime 0.2.0 or later to import CFDI files through the runtime or access a Personal
 vault with a version `4` ledger. Update the web app alongside the runtime. Both clients
 read encrypted Personal ledger payloads with versions `1`, `2`, and `4`. Opening the vault
-leaves the saved payload as it is. Saving CFDI settlement data, your RFC, or worksheet
-names that older clients cannot read can write a version `4` payload. The object ID and
-ciphertext envelope stay the same.
+leaves the saved payload as it is. Saving CFDI settlement data, CFDI receipt outcomes,
+or your RFC can write a version `4` payload. Worksheet locators remain supported in
+version `2`. The object ID and ciphertext envelope stay the same.
 
 If runtime 0.1.1 opens a version `4` ledger, it reports `ledger_upgrade_required` with
 the message “This Personal ledger version requires an update. Update the Nive web app and
@@ -823,7 +823,11 @@ Editing the linked movement’s amount, date, account or direction, or voiding i
 the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
 the destination account must share a supported currency. Nive defers skips for currency mismatches, missing
 eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
-new request ID to review the file again. Nive reports CFDI transfer documents as skipped.
+new request ID to review the file again. A retry keeps accounts, opening balances, budgets,
+and movements already saved by the original batch. When you void an older invoice movement
+and save its invoice as pending, reimport the complement to settle that allocation.
+The review shows the amount to settle alongside the full payment amount for a mixed payment.
+Nive reports CFDI transfer documents as skipped.
 
 If a daily Personal tool returns `approval_required`, send the same UUID and operation
 in a plan to `nive_apply_plan`. The client must advertise form elicitation and present

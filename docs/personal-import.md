@@ -163,8 +163,9 @@ You can confirm a proposed link or save the payment on its own. Among active, un
 movements in the same account and direction, Nive proposes a movement when the reference
 matches or at least two of the amount, date and counterparty match. A missing or conflicting
 reference, multiple candidates, competing payments and statement rows awaiting approval require
-confirmation to link. When some allocations are already recorded, Nive offers a link only if a
-single candidate matches the amount settled by this import. A movement can link to one payment,
+confirmation to link. When some allocations are already recorded, the review shows how much
+this import will settle out of the full payment amount. Nive offers a link only if a single
+candidate matches the amount to settle. A movement can link to one payment,
 even when that payment settles several invoices.
 Voiding the movement or changing its amount, date, account or direction clears the link
 and keeps the invoice settlement. An RFC correction keeps each recorded invoice’s
@@ -176,8 +177,10 @@ it to the encrypted vault. If the ledger changes before saving, review the refre
 statement plan or select the XML file again to check it against your current RFC.
 
 The browser hashes the original file locally and records each outcome with its source position.
-Uploading the same file again shows **Already imported** for each recorded row, including saved
-skips and rows whose movements were edited or voided later. Replay choices are locked, and a browser
+Uploading the same file again shows **Already imported** for recorded rows, including bank movements
+you skipped, edited, or voided. You can retry a skipped payment complement after correcting the issue.
+If you void an invoice movement from an older import and register the invoice as pending, import
+its complement again to settle the newly pending allocation. Replay choices are locked, and a browser
 batch containing only replays leaves the vault unchanged. A paired browser and runtime recognize
 each other's saved outcomes once the vault has synced and the runtime batch supplies the same
 file digest and positions. Imported receipts created before row outcomes were available retain

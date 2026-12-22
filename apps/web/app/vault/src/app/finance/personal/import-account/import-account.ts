@@ -9,11 +9,11 @@ import {
   currency,
   DuplicateImportReferenceError,
   formatMoney,
-  hasImportEffects,
   importAccountLabel,
   importReconciliationTargets,
   isCfdiPaymentGroup,
   LedgerMovementLimit,
+  needsImportDestination,
   parseMoney,
   positiveMinor,
   validateImportReconciliation,
@@ -320,6 +320,12 @@ export class ImportAccount {
     return code ? `${code} ${formatMoney(amount, code)}` : amount;
   }
 
+  protected paymentAmount(total: string, settlementAmountMinor?: string): string {
+    return settlementAmountMinor
+      ? $localize`:@@importPaymentSettlementAmount:Settle ${this.displayMinor(settlementAmountMinor)}:SETTLEMENT_AMOUNT: of ${total}:PAYMENT_TOTAL:`
+      : total;
+  }
+
   protected async review(event: Event): Promise<void> {
     event.preventDefault();
     const plan = this.matched();
@@ -412,7 +418,9 @@ export class ImportAccount {
       }
 
       // Cross-account links and budgets are validated together when the batch is approved.
-      const accountId = hasImportEffects({ ...plan, batch: withBudgets }, groupNumber) ? destination || null : null;
+      const accountId = needsImportDestination({ ...plan, batch: withBudgets }, groupNumber)
+        ? destination || null
+        : null;
       const reviewed = { group, rows: reviewedRows, accountId };
 
       return { plan: reviewed };
@@ -423,7 +431,7 @@ export class ImportAccount {
       batch: withBudgets,
       rows: reviewedRows,
     });
-    const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
+    const accountId = needsImportDestination(approved, 1) && group.account ? destination || null : null;
     const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
     const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
 

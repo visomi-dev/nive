@@ -175,8 +175,8 @@ export function importReview(plan: RuntimeImportPlan) {
 
   const listing = plan.batch.groups.flatMap(({ account, budgets: lines }, index) => {
     const group = index + 1;
-    const name = safeTerminalText(plan.accounts[index]?.name ?? 'Unavailable account');
-    const effects = hasImportEffects(plan, group);
+    const name = safeTerminalText(reviewAccountName(plan, index));
+    const effects = !plan.batchEffectsRecorded && hasImportEffects(plan, group);
     const create = account && 'name' in account && effects;
     const accountLine = create
       ? `Create account ${name} · ${account.currency} · opening minor units ${account.openingMinor}`
@@ -242,19 +242,24 @@ function actionLabel(
 
 function rowLabel(
   plan: RuntimeImportPlan,
-  { position, sourceIdentity, reason, transfer, paymentKind }: ImportReconciliationRow,
+  { position, sourceIdentity, reason, transfer, paymentKind, settlementAmountMinor }: ImportReconciliationRow,
 ) {
   const { group, row } = position;
-  const { source, currency, amountMinor, date, kind, note, category, cfdi } =
-    plan.batch.groups[group - 1].rows[row - 1];
+  const { rows } = plan.batch.groups[group - 1];
+  const { source, currency, amountMinor, date, kind, note, category, cfdi } = rows[row - 1];
   const locator = sourceIdentity.kind === 'file' ? sourceIdentity.position : source;
   const sourcePosition = formatImportLocator(source, locator);
+  const total = currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount';
+  const amount =
+    currency && settlementAmountMinor
+      ? `Settle ${currency} ${formatMoney(settlementAmountMinor, currency)} of ${total}`
+      : total;
 
   return safeTerminalText(
     [
       `Group ${group}, row ${row}`,
       sourcePosition,
-      plan.accounts[group - 1]?.name ?? 'Unavailable account',
+      reviewAccountName(plan, group - 1),
       date ?? 'Unknown date',
       paymentKind ?? kind ?? 'Unknown direction',
       ...(cfdi?.type === 'payment'
@@ -266,7 +271,7 @@ function rowLabel(
           ]
         : []),
       transfer && `${transfer.from} → ${transfer.to}`,
-      currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
+      amount,
       source.reference ? `Reference ${source.reference}` : 'No reference',
       reasons[reason],
       note,
@@ -275,6 +280,13 @@ function rowLabel(
       .filter(Boolean)
       .join(' · '),
   );
+}
+
+function reviewAccountName(plan: RuntimeImportPlan, index: number) {
+  const { account } = plan.batch.groups[index];
+  const proposedName = account && 'name' in account ? account.name : null;
+
+  return plan.accounts[index]?.name ?? proposedName ?? 'Unavailable account';
 }
 
 function formatImportLocator(

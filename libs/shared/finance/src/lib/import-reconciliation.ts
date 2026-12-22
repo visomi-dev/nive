@@ -32,12 +32,11 @@ import {
   importPlanPosition,
   importRowOutcome,
   importSourceIdentity,
+  positiveMinor,
   type ImportRowOutcome,
   type Ledger,
   type MovementInput,
 } from './ledger';
-
-export { occurrenceKey, readRecordedOutcomes } from './import-evidence';
 
 const importDecision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['post', 'settle', 'skip']) }),
@@ -86,6 +85,7 @@ const planRow = z.strictObject({
   recordedOutcome: importRowOutcome.optional(),
   transfer: importTransferReview.optional(),
   paymentKind: z.enum(['income', 'expense']).optional(),
+  settlementAmountMinor: positiveMinor.optional(),
 });
 
 export type ImportReconciliationRow = z.infer<typeof planRow>;
@@ -385,7 +385,6 @@ export async function classifyImportReconciliation(
     return match?.id;
   });
   const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLink?: PaymentLink } => {
-    const { position, sourceIdentity } = context;
     const autoMatch = autoMatches[index];
     const match =
       legacyReplay && !context.recordedOutcome
@@ -396,8 +395,8 @@ export async function classifyImportReconciliation(
     const transfer = transferReview(ledger, context);
 
     return {
-      position,
-      sourceIdentity,
+      position: context.position,
+      sourceIdentity: context.sourceIdentity,
       competingPositions: [],
       candidateIds: [],
       ...match,

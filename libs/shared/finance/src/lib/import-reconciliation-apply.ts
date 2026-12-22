@@ -1,10 +1,9 @@
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { canonicalFinanceInput, sha256 } from './digest';
+import { occurrenceKey, readRecordedOutcomes } from './import-evidence';
 import {
   classifyImportReconciliation,
   importReconciliationPlanDigest,
-  occurrenceKey,
-  readRecordedOutcomes,
   type FinalizedImportReconciliationPlan,
   type ImportReconciliationPlan,
   type ImportReconciliationRowOptions,
@@ -20,6 +19,7 @@ import {
 import {
   accountInput,
   addAccount,
+  ledgerAccount,
   ledgerMovement,
   ledgerSchema,
   movementInput,
@@ -48,6 +48,23 @@ export function hasImportEffects(plan: ImportReconciliationPlan, group: number) 
   );
 }
 
+export function needsImportDestination(plan: ImportReconciliationPlan, group: number) {
+  const { account } = plan.batch.groups[group - 1];
+
+  if (plan.batchEffectsRecorded && account && 'name' in account) {
+    // An unlinked payment settles invoices in their own accounts. The proposal supplies the currency.
+    return plan.rows.some(
+      ({ position, decision, allowedChoices }) =>
+        position.group === group &&
+        (decision
+          ? decision.action === 'post' || decision.action === 'link'
+          : allowedChoices.includes('post') || allowedChoices.includes('link')),
+    );
+  }
+
+  return hasImportEffects(plan, group);
+}
+
 export function applyImportDecisions(
   ledger: Ledger,
   approved: FinalizedImportReconciliationPlan,
@@ -55,13 +72,13 @@ export function applyImportDecisions(
 ) {
   const { batch } = approved;
   const activeGroups = batch.groups.flatMap((group, index) => {
-    if (!hasImportEffects(approved, index + 1)) {
+    if (!needsImportDestination(approved, index + 1)) {
       return [];
     }
 
     const destination = accountIds[index];
 
-    if (!destination) {
+    if (!destination || (approved.batchEffectsRecorded && group.account && 'name' in group.account)) {
       throw new Error('account_missing');
     }
 
@@ -78,37 +95,59 @@ export function applyImportDecisions(
 
   let next = ledger;
 
-  for (const { account, accountId } of activeGroups) {
-    if (account && 'name' in account) {
-      next = addAccount(next, accountId, accountInput.parse(account));
+  if (!approved.batchEffectsRecorded) {
+    for (const { account, accountId } of activeGroups) {
+      if (account && 'name' in account) {
+        next = addAccount(next, accountId, accountInput.parse(account));
+      }
     }
   }
 
   const posted = postImportRows(next, approved, accountIds);
 
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
+  next = settleImportRows(next, approved, accountIds);
 
-  for (const [
-    index,
-    {
-      position: { group, row },
-      decision,
-    },
-  ] of approved.rows.entries()) {
-    const input = batch.groups[group - 1].rows[row - 1];
-    const outcome = posted.rowOutcomes[index];
-    const accountId = accountIds[group - 1];
-
-    if (input.cfdi?.type === 'payment' && accountId && (decision?.action === 'settle' || decision?.action === 'link')) {
-      next = applyCfdiPayment(next, input, accountId, 'movementId' in outcome ? outcome.movementId : undefined);
+  if (!approved.batchEffectsRecorded) {
+    for (const { accountId, budgets } of activeGroups) {
+      next = applyImportBudgets(next, accountId, budgets);
     }
   }
 
-  for (const { accountId, budgets } of activeGroups) {
-    next = applyImportBudgets(next, accountId, budgets);
+  return { ledger: next, rowOutcomes: posted.rowOutcomes };
+}
+
+function settleImportRows(
+  ledger: Ledger,
+  { batch, rows }: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+) {
+  let next = ledger;
+
+  for (const {
+    position: { group, row },
+    decision,
+  } of rows) {
+    const { account, rows: inputs } = batch.groups[group - 1];
+    const input = inputs[row - 1];
+
+    if (input.cfdi?.type !== 'payment' || !decision || (decision.action !== 'settle' && decision.action !== 'link')) {
+      continue;
+    }
+
+    const accountId = accountIds[group - 1];
+    const currency =
+      account && 'name' in account ? account.currency : accountId && ledgerAccount(next, accountId).currency;
+    const link = decision.action === 'link' && accountId ? { accountId, movementId: decision.targetId } : undefined;
+
+    if (!currency || (decision.action === 'link' && !link)) {
+      throw new Error('account_missing');
+    }
+
+    next = applyCfdiPayment(next, input, currency, link);
   }
 
-  return { ledger: next, rowOutcomes: posted.rowOutcomes };
+  return next;
 }
 
 function postImportRows(

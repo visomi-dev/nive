@@ -33,13 +33,13 @@ const paid: ImportRow = {
   cfdi: { type: 'payment', allocations: [{ invoice: invoiceId, currency: 'MXN', amountMinor: '6247' }] },
 };
 
-function review(ledger: Ledger, row: ImportRow) {
+function review(ledger: Ledger, row: ImportRow, withFile = true) {
   const digest = row === pending ? 'a'.repeat(64) : 'b'.repeat(64);
 
   return classifyImportReconciliation(
     ledger,
     { requestId: crypto.randomUUID(), groups: [{ account: { id: accountId }, rows: [row], budgets: [] }] },
-    [{ position: { group: 1, row: 1 }, file: { kind: 'file', digest, position: { row: 1 } } }],
+    withFile ? [{ position: { group: 1, row: 1 }, file: { kind: 'file', digest, position: { row: 1 } } }] : [],
   );
 }
 
@@ -157,6 +157,7 @@ it.each([
   expect(draft.rows[0]).toMatchObject({
     allowedChoices: canLink ? ['settle', 'skip', 'link'] : ['settle', 'skip'],
     candidateIds: canLink ? [targetId] : [],
+    settlementAmountMinor: '1250',
   });
   const decisions = { exact: link, confirm: undefined, ambiguous: settle, 'whole payment only': settle };
 
@@ -177,6 +178,53 @@ it.each([
 
   expect(replay.rows[0].recordedOutcome?.outcome).toBe(canLink ? 'link' : 'settled');
 });
+
+it.each(['same file', 'fresh batch'] as const)(
+  'settles a newly pending legacy allocation from the %s',
+  async (source) => {
+    const ledger = addBankMovement(
+      recordPendingInvoice(legacyLedger('post'), newInvoice, accountId),
+      '1250',
+      bankReference,
+    );
+    const first = await review(ledger, mixedPayment);
+    const saved = await approve(ledger, first, { action: 'link', targetId: ledger.movements.at(-1)!.id });
+    const voided = voidMovement(saved, movementId);
+    const registration = await review(voided, pending);
+    const registered = await approve(voided, registration, { action: 'post' });
+    const before = addBankMovement(registered, '4997', bankReference);
+    const fresh = { ...mixedPayment, note: 'Synthetic complement from a new batch' };
+    const sameFile = source === 'same file';
+    const retry = await review(before, sameFile ? mixedPayment : fresh, sameFile);
+    const targetId = before.movements.at(-1)!.id;
+    const link = { action: 'link', targetId } as const;
+
+    expect(retry.rows[0]).toMatchObject({
+      reason: 'cfdi_payment_exact',
+      decision: link,
+      settlementAmountMinor: '4997',
+    });
+    const settled = await approve(before, retry, link);
+
+    expect(settled.pendingCfdi).toEqual([
+      saved.pendingCfdi![0],
+      {
+        ...before.pendingCfdi![1],
+        payments: [{ uuid: paymentId, row: 1, date: paid.date, amountMinor: '4997', movementId: targetId }],
+      },
+    ]);
+    expect(settled.movements).toEqual(before.movements);
+    const replay = await review(settled, mixedPayment);
+
+    expect(replay.rows[0].reason).toBe('replay');
+    const duplicate = await classifyImportReconciliation(settled, {
+      requestId: crypto.randomUUID(),
+      groups: [{ account: { id: accountId }, rows: [{ ...fresh, note: 'Another synthetic extraction' }], budgets: [] }],
+    });
+
+    expect(duplicate.rows[0]).toMatchObject({ reason: 'recorded_cfdi_reference', allowedChoices: ['skip'] });
+  },
+);
 
 it('offers no partial link when two payments match the same bank movement', async () => {
   const pendingLedger = recordPendingInvoice(legacyLedger('post'), newInvoice, accountId);

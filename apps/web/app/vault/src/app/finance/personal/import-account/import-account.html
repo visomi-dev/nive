@@ -85,7 +85,7 @@
               @if (row.category) {
                 · {{ row.category }}
               }
-              · {{ displayMinor(row.amountMinor!) }} · {{ row.note }}
+              · {{ paymentAmount(displayMinor(row.amountMinor!), entry.settlementAmountMinor) }} · {{ row.note }}
             }
           }
         </li>
@@ -228,7 +228,8 @@
                     ·
                   }
                 }
-                {{ row.date }} · {{ row.code }} {{ row.amount }} · {{ row.note }}
+                {{ row.date }} · {{ paymentAmount(row.code + ' ' + row.amount, entry?.settlementAmountMinor) }} ·
+                {{ row.note }}
               </p>
             } @else {
               <label>

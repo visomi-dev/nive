@@ -418,6 +418,63 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
   );
 });
 
+it('shows the amount to settle out of the full payment before and after reviewing the account', async () => {
+  const legacyInvoice = crypto.randomUUID();
+  const pendingInvoice = crypto.randomUUID();
+  const ledger = postMovement(accountLedger(), bankId, {
+    accountId,
+    kind: 'expense',
+    date: '2026-11-04',
+    amountMinor: '1200',
+    note: 'Synthetic legacy invoice',
+  });
+
+  ledger.movements[0].sources = [{ format: 'cfdi', reference: legacyInvoice }];
+  ledger.pendingCfdi = [
+    {
+      uuid: pendingInvoice,
+      accountId,
+      kind: 'expense',
+      date: '2026-11-04',
+      currency: 'MXN',
+      amountMinor: '1250',
+      note: 'Synthetic pending invoice',
+      category: null,
+      source: { format: 'cfdi', reference: pendingInvoice },
+      payments: [],
+    },
+  ];
+  const payment: ImportRow = {
+    ...bank,
+    kind: null,
+    date: '2026-11-05',
+    source: { format: 'cfdi', row: 1, reference: crypto.randomUUID() },
+    cfdi: {
+      type: 'payment',
+      allocations: [
+        { invoice: legacyInvoice, currency: 'MXN', amountMinor: '1200' },
+        { invoice: pendingInvoice, currency: 'MXN', amountMinor: '1250' },
+      ],
+    },
+  };
+  const { fixture, host, reviewed } = setup(ledger, [payment], []);
+  const amount = 'Settle MXN 12.50 of MXN 24.50';
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('fieldset')?.textContent).toContain(amount);
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('li')?.textContent).toContain(amount);
+});
+
 it('locks a saved file outcome when the same batch arrives without file metadata', async () => {
   const ledger = accountLedger();
   const group = { account: { id: accountId }, rows: [bank], budgets: [] };

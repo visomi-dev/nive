@@ -109,28 +109,47 @@ export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity):
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-function cfdiRowKeys(
+function cfdiRowsByKey(
   batch: ImportBatch,
   batchKeys: readonly string[],
   rowOptions: readonly ImportReconciliationRowOptions[],
   type: 'pending' | 'payment',
 ) {
-  const keys = new Set(
+  const entries = new Map<string, ImportRow>(
     batch.groups
       .flatMap(({ rows }) => rows)
-      .flatMap((row, index) => (row.cfdi?.type === type ? [batchKeys[index]] : [])),
+      .flatMap((row, index) => (row.cfdi?.type === type ? [[batchKeys[index], row]] : [])),
   );
 
   for (const {
     position: { group, row },
     file,
   } of rowOptions) {
-    if (file && batch.groups[group - 1]?.rows[row - 1]?.cfdi?.type === type) {
-      keys.add(occurrenceKey(file));
+    const input = batch.groups[group - 1]?.rows[row - 1];
+
+    if (file && input?.cfdi?.type === type) {
+      entries.set(occurrenceKey(file), input);
     }
   }
 
-  return keys;
+  return entries;
+}
+
+export function invoiceOnActiveMovement(ledger: Ledger, uuid?: string) {
+  return (
+    uuid !== undefined &&
+    ledger.movements.some(
+      ({ voided, sources }) =>
+        !voided && sources?.some((source) => source.format === 'cfdi' && source.reference?.toLowerCase() === uuid),
+    )
+  );
+}
+
+export function invoiceHasCfdiPayment(
+  invoice: Pick<NonNullable<Ledger['pendingCfdi']>[number], 'payments'> | undefined,
+  source: ImportSource,
+) {
+  return invoice?.payments.some(({ uuid, row }) => uuid === source.reference?.toLowerCase() && row === source.row);
 }
 
 export function readRecordedOutcomes(
@@ -144,16 +163,32 @@ export function readRecordedOutcomes(
   const batchKeys = batch.groups.flatMap(({ rows }, group) =>
     rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
   );
-  const pendingKeys = cfdiRowKeys(batch, batchKeys, rowOptions, 'pending');
-  const paymentKeys = cfdiRowKeys(batch, batchKeys, rowOptions, 'payment');
+  const pendingKeys = cfdiRowsByKey(batch, batchKeys, rowOptions, 'pending');
+  const paymentRows = cfdiRowsByKey(batch, batchKeys, rowOptions, 'payment');
+  const invoices = new Map(ledger.pendingCfdi?.map((invoice) => [invoice.uuid, invoice]));
   const voidedIds = new Set(ledger.movements.filter(({ voided }) => voided).map(({ id }) => id));
-  const canRetry = (outcome: ImportRowOutcome, key: string, alias: string) => {
+  const canRetry = (outcome: ImportRowOutcome, key: string, alias = key) => {
     if (outcome.outcome === 'deferred') {
       return true;
     }
 
-    if (outcome.outcome === 'skip') {
-      return paymentKeys.has(key) || paymentKeys.has(alias);
+    const payment = paymentRows.get(key) ?? paymentRows.get(alias);
+
+    if (payment?.cfdi?.type === 'payment') {
+      if (outcome.outcome === 'skip') {
+        return true;
+      }
+
+      if (outcome.outcome === 'settled' || outcome.outcome === 'link') {
+        // A receipt may cover only the allocations that were pending when the payment was saved.
+        return payment.cfdi.allocations.some(({ invoice }) => {
+          const uuid = invoice?.toLowerCase();
+
+          return (
+            uuid && !invoiceHasCfdiPayment(invoices.get(uuid), payment.source) && !invoiceOnActiveMovement(ledger, uuid)
+          );
+        });
+      }
     }
 
     // Released imports can have a file receipt for a PPD invoice recorded as cash.
@@ -176,7 +211,7 @@ export function readRecordedOutcomes(
       const key = occurrenceKey(outcome.sourceIdentity);
       const batchKey = fullBatch ? batchKeys[index] : undefined;
 
-      if (canRetry(outcome, key, batchKey ?? key)) {
+      if (canRetry(outcome, key, batchKey)) {
         continue;
       }
 

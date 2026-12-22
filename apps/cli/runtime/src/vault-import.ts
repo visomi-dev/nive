@@ -3,12 +3,12 @@ import {
   canonicalFinanceInput,
   applyImportReconciliation,
   classifyImportReconciliation,
-  hasImportEffects,
   importAccountLabel,
   importDigest,
   importReconciliationTargets,
   importReplayDigest,
   isCfdiPaymentGroup,
+  needsImportDestination,
   recordImportReplay,
   validateImportReconciliation,
   type ImportBatch,
@@ -68,7 +68,9 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
   const reconciliation = await classifyImportReconciliation(ledger, batch, rowOptions);
   const accounts = importAccounts(ledger, reconciliation, () => crypto.randomUUID());
   const unresolved = accounts.flatMap((account, index) =>
-    !account && hasImportEffects(reconciliation, index + 1) ? [{ group: index + 1, account: true, rows: [] }] : [],
+    !account && needsImportDestination(reconciliation, index + 1)
+      ? [{ group: index + 1, account: true, rows: [] }]
+      : [],
   );
 
   if (unresolved.length) {
@@ -116,7 +118,9 @@ export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPl
 }
 
 function checkDestinations(plan: ImportReconciliationPlan, accounts: RuntimeImportPlan['accounts']) {
-  const ids = accounts.flatMap((account, index) => (account && hasImportEffects(plan, index + 1) ? [account.id] : []));
+  const ids = accounts.flatMap((account, index) =>
+    account && needsImportDestination(plan, index + 1) ? [account.id] : [],
+  );
 
   if (new Set(ids).size !== ids.length) {
     throw new Error('account_conflict');
@@ -140,7 +144,10 @@ function importAccounts(
     }
 
     const proposed = accountInput.safeParse(account);
-    const id = proposed.success && hasImportEffects(plan, index + 1) ? newId(index) : undefined;
+    const id =
+      proposed.success && !plan.batchEffectsRecorded && needsImportDestination(plan, index + 1)
+        ? newId(index)
+        : undefined;
 
     return proposed.success && id ? { id, name: proposed.data.name } : null;
   });
