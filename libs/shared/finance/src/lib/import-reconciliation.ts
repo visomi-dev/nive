@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { maxPersonalImportRows, maxPersonalImportTargets } from './import-limits';
+import { limitImportCandidates, maxPersonalImportCandidates, maxPersonalImportRows } from './import-limits';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   cfdiSettlementReasons,
@@ -72,6 +72,7 @@ const planRow = z.strictObject({
     'voided_cfdi_reference',
     'repeated_reference',
     'possible_match',
+    'too_many_matches',
     'historical_match',
     'competing_match',
     'cfdi_evidence',
@@ -85,8 +86,8 @@ const planRow = z.strictObject({
     'replay',
   ]),
   allowedChoices: z.array(z.enum(['post', 'settle', 'skip', 'link'])).max(3),
-  candidateIds: z.array(z.uuid()).max(maxPersonalImportTargets),
-  competingPositions: z.array(importPlanPosition).max(maxPersonalImportRows - 1),
+  candidateIds: z.array(z.uuid()).max(maxPersonalImportCandidates),
+  competingPositions: z.array(importPlanPosition).max(1),
   decision: importDecision.optional(),
   transferReferenceTargetId: z.uuid().optional(),
   recordedOutcome: importRowOutcome.optional(),
@@ -386,7 +387,7 @@ export async function classifyImportReconciliation(
 
     const transfer = transferReview(ledger, context);
 
-    return {
+    const entry = {
       position: context.position,
       sourceIdentity: context.sourceIdentity,
       competingPositions: [],
@@ -396,9 +397,15 @@ export async function classifyImportReconciliation(
       ...(transfer && { transfer }),
       ...(autoMatch && context.row.kind === 'transfer' && { transferReferenceTargetId: autoMatch }),
     };
+
+    return limitImportCandidates(entry);
   });
-  const rows = classified.map(({ paymentLink, ...entry }, index): ImportReconciliationRow => {
+  const proposals = classified.map(({ paymentLink, ...entry }, index): ImportReconciliationRow => {
     const context = contexts[index];
+
+    if (entry.reason === 'too_many_matches') {
+      return entry;
+    }
 
     if (context.row.kind === 'transfer') {
       return includePlannedTransfers(entry, context, contexts, classified);
@@ -418,6 +425,7 @@ export async function classifyImportReconciliation(
       ? { ...entry, allowedChoices: ['post', 'skip', 'link'], candidateIds: [...entry.candidateIds, ...planned] }
       : entry;
   });
+  const rows = proposals.map(limitImportCandidates);
   const references = contexts.map((context, index) =>
     rows[index].allowedChoices.some((action) => action === 'post' || action === 'settle')
       ? referenceKey(context)
@@ -433,9 +441,9 @@ export async function classifyImportReconciliation(
       const reference = references[index];
       const repeated = Boolean(reference && references.some((key, other) => other !== index && reference === key));
       const candidates = new Set(entry.candidateIds);
-      const competingPositions = rows.flatMap(({ position, candidateIds }, other) => {
+      const competing = rows.find(({ candidateIds }, other) => {
         if (other === index) {
-          return [];
+          return false;
         }
 
         const sameReference = reference !== undefined && reference === references[other];
@@ -451,10 +459,10 @@ export async function classifyImportReconciliation(
           candidateIds.some((id) => candidates.has(id)) &&
           !opposite;
 
-        return sameReference || sharedTarget || plannedPair ? [position] : [];
+        return sameReference || sharedTarget || plannedPair;
       });
 
-      if (!competingPositions.length) {
+      if (!competing) {
         return entry;
       }
 
@@ -472,9 +480,9 @@ export async function classifyImportReconciliation(
         reason = 'cfdi_payment_proposals';
       }
 
-      const competing = { ...entry, reason, competingPositions, decision: undefined };
+      const challenged = { ...entry, reason, competingPositions: [competing.position], decision: undefined };
 
-      return competingCfdiPayment(competing, classified[index].paymentLink?.partial);
+      return competingCfdiPayment(challenged, classified[index].paymentLink?.partial);
     }),
   };
 }

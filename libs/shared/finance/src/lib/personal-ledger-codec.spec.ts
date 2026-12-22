@@ -11,6 +11,7 @@ import {
 import { LedgerMovementLimit, maxLedgerMovements } from './ledger-capacity';
 import {
   joinPersonalLedger,
+  LedgerBlockRevisionConflict,
   ledgerBlockPadding,
   LedgerStorageLimit,
   loadPersonalLedgerBlocks,
@@ -45,14 +46,12 @@ it('preserves movement order, Unicode, other ledger fields and totals through pa
   };
   const { index, blocks } = splitPersonalLedger(value, ids());
 
-  expect(index).toMatchObject({
-    version: 5,
-    totals: [
-      ['2026-02', cash, 'Books', '0', '200', '0'],
-      ['2026-01', cash, 'Books', '0', '100', '0'],
-    ],
-    imports: value.imports,
-  });
+  expect(index.version).toBe(5);
+  expect(index).not.toHaveProperty('imports');
+  expect(blocks.filter((block) => 'totals' in block).flatMap(({ totals }) => totals)).toEqual([
+    ['2026-01', cash, 'Books', '0', '100', '0'],
+    ['2026-02', cash, 'Books', '0', '200', '0'],
+  ]);
   expect(index).not.toHaveProperty('movements');
   const stored = new Map(blocks.map(({ reference, text }) => [reference.objectId, { text, revision: 1 }]));
   const decoded = await loadPersonalLedgerBlocks(parsePersonalLedgerIndex(JSON.stringify(index))!, async (objectId) =>
@@ -71,7 +70,7 @@ it('preserves movement order, Unicode, other ledger fields and totals through pa
       ...stored.get(objectId)!,
       revision: 2,
     })),
-  ).rejects.toThrow('ledger_block_invalid');
+  ).rejects.toThrow(LedgerBlockRevisionConflict);
 });
 
 it('splits a busy month by UTF-8 bytes and accepts the full personal movement cap', () => {
@@ -101,7 +100,7 @@ it('migrates a legacy movement that fills the last vault padding frame', () => {
   const [block] = layout.blocks;
 
   expect(block.text.length + 4).toBe(maxVaultPlaintextBytes);
-  expect(readPersonalLedgerBlock(block.reference, block.text).entries[0][1]).toEqual(record);
+  expect(readPersonalLedgerBlock(block.reference, block.text)).toMatchObject({ entries: [[0, record]] });
 });
 
 it('diffs only touched blocks, writes an empty block tombstone after the index, and keeps v2 readable', () => {
@@ -155,4 +154,80 @@ it('rejects an oversized encrypted index before preparing any writes', () => {
   ];
 
   expect(() => diffPersonalLedger(undefined, { ...ledger([]), history }, 0, ids())).toThrow(LedgerStorageLimit);
+});
+
+it('keeps import receipts and settlement outcomes off the index at the movement cap', () => {
+  const movements = Array.from({ length: maxLedgerMovements }, (_, n) => ({
+    ...movement(n + 1),
+    category: `Synthetic category ${n}`,
+  }));
+  const digest = 'a'.repeat(64);
+  const imports: Ledger['imports'] = Array.from({ length: maxLedgerMovements / 2000 }, (_, i) => ({
+    id: id(51_000 + i),
+    digest,
+    finalPlanDigest: digest,
+    rowOutcomes: movements.slice(i * 2000, (i + 1) * 2000).map(({ id: movementId }, row) => ({
+      sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: row + 1 } },
+      outcome: 'post',
+      movementId,
+    })),
+  }));
+
+  imports.push({
+    id: id(52_000),
+    digest,
+    rowOutcomes: [{ sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: 1 } }, outcome: 'settled' }],
+  });
+  const before: Ledger = {
+    ...ledger(movements),
+    version: 4,
+    ownerRfc: 'XAXX010101000',
+    pendingCfdi: [
+      {
+        uuid: id(53_000),
+        accountId: cash,
+        kind: 'expense',
+        date: '2026-01-01',
+        currency: 'MXN',
+        amountMinor: '100',
+        note: 'Synthetic invoice',
+        category: null,
+        source: { format: 'cfdi' },
+        payments: [{ uuid: id(53_001), row: 1, date: '2026-01-02', amountMinor: '100', movementId: id(1) }],
+      },
+    ],
+    imports,
+  };
+  const { index, blocks } = splitPersonalLedger(before, ids());
+
+  expect(JSON.stringify(imports).length).toBeGreaterThan(maxVaultPlaintextBytes);
+  expect(JSON.stringify(index).length).toBeLessThan(100_000);
+  expect(index).not.toHaveProperty('imports');
+  expect(index).not.toHaveProperty('totals');
+  expect(joinPersonalLedger(index, blocks)).toEqual(before);
+});
+
+it('records Household withdrawals and contributions as signed transfers and excludes voided movements', () => {
+  const expense = movement(1);
+  const withdrawal: Ledger['movements'][number] = {
+    ...movement(2),
+    householdLink: { kind: 'withdrawal' },
+    movement: { ...expense.movement, kind: 'income', amountMinor: '70' },
+  };
+  const contribution: Ledger['movements'][number] = {
+    ...movement(3),
+    householdLink: { kind: 'contribution', tenantId: id(13), scopeId: id(14), entryId: id(15) },
+    movement: { ...expense.movement, amountMinor: '30' },
+  };
+  const { blocks } = splitPersonalLedger(
+    ledger([expense, withdrawal, contribution, { ...movement(4), voided: true }]),
+    ids(),
+  );
+
+  expect(blocks[0]).toMatchObject({
+    totals: [
+      ['2026-01', cash, 'Books', '0', '100', '0'],
+      ['2026-01', cash, null, '0', '0', '40'],
+    ],
+  });
 });

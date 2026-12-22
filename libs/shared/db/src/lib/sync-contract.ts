@@ -61,12 +61,20 @@ export const syncHeadSchema = z
 export type SyncHead = z.infer<typeof syncHeadSchema>;
 export type SyncPin = SyncHead & { generation: number; epoch: number };
 
+const syncCapacitySchema = z.strictObject({
+  count: z.number().int().nonnegative(),
+  bytes: z.number().int().positive(),
+});
+
+export type SyncCapacity = z.infer<typeof syncCapacitySchema>;
+
 const syncReadFields = z.strictObject({
   head: syncHeadSchema,
   limit: z.number().int().min(1).max(100).default(25),
   authorization: deviceActionSchema.optional(),
   writerState: z.literal(true).optional(),
   signedState: z.literal(true).optional(),
+  capacity: syncCapacitySchema.optional(),
 });
 
 export const syncReadSchema = z.union([
@@ -81,6 +89,7 @@ export function syncReadBody(
     limit: number;
     writerState?: true;
     signedState?: true;
+    capacity?: SyncCapacity;
   },
   csrf: string,
 ) {
@@ -94,6 +103,10 @@ export function syncReadBody(
 
   if (input.signedState) {
     body.push('signed-state');
+  }
+
+  if (input.capacity) {
+    body.push('capacity', input.capacity.count, input.capacity.bytes);
   }
 
   return body;

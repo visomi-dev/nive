@@ -1,5 +1,5 @@
 import { Service, computed, inject } from '@angular/core';
-import { emptyLedger, ledgerSchema, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
+import { emptyLedger, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';

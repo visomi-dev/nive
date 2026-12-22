@@ -2831,12 +2831,20 @@
           <context context-type="linenumber">192</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="importReasonManyMatches" datatype="html">
+        <source>Too many transactions match. Skip this row and review the earlier transactions.</source>
+        <target>Coinciden demasiados movimientos. Omite esta fila y revisa los movimientos anteriores.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">193</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="importReasonMatch" datatype="html">
         <source>Possible match with an existing movement</source>
         <target>Posible coincidencia con un movimiento existente.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">193</context>
+          <context context-type="linenumber">194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonHistory" datatype="html">
@@ -2844,7 +2852,7 @@
         <target>Coincide con una versión anterior de un movimiento.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">194</context>
+          <context context-type="linenumber">195</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonCompeting" datatype="html">
@@ -2852,7 +2860,7 @@
         <target>Dos filas parecen el mismo movimiento. Elige una.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">195</context>
+          <context context-type="linenumber">196</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonOwnerRfcRequired" datatype="html">
@@ -2860,7 +2868,7 @@
         <target>Revisa que tu RFC coincida con el del emisor o receptor y vuelve a importar el archivo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">196</context>
+          <context context-type="linenumber">197</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonPendingInvoice" datatype="html">
@@ -2868,7 +2876,7 @@
         <target>Esta factura está pendiente de pago.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">197</context>
+          <context context-type="linenumber">198</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonInvoicePosted" datatype="html">
@@ -2876,7 +2884,7 @@
         <target>Una factura ya está registrada como movimiento.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">198</context>
+          <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonInvoicePayment" datatype="html">
@@ -2884,7 +2892,7 @@
         <target>Este pago se aplica a tus facturas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">199</context>
+          <context context-type="linenumber">200</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonPaymentExact" datatype="html">
@@ -2892,7 +2900,7 @@
         <target>Hay un movimiento que coincide con este pago.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">200</context>
+          <context context-type="linenumber">201</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonPaymentProposals" datatype="html">
@@ -2900,7 +2908,7 @@
         <target>Elige un movimiento para vincular o guarda el pago sin vincularlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">201</context>
+          <context context-type="linenumber">202</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonUnmatchedPayment" datatype="html">
@@ -2908,7 +2916,7 @@
         <target>Importa primero las facturas correspondientes. Revisa su moneda, su saldo y si son de ingreso o de gasto.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">202</context>
+          <context context-type="linenumber">203</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonPaymentCurrency" datatype="html">
@@ -2916,7 +2924,7 @@
         <target>Omite este pago. El pago, las facturas y la cuenta deben usar la misma moneda admitida.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">203</context>
+          <context context-type="linenumber">204</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonPaymentTotal" datatype="html">
@@ -2924,7 +2932,7 @@
         <target>Los montos aplicados a las facturas no suman el total del pago.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">204</context>
+          <context context-type="linenumber">205</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonInvoice" datatype="html">
@@ -2932,7 +2940,7 @@
         <target>Revisa la factura y los pagos que coincidan.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">205</context>
+          <context context-type="linenumber">206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonLegacyTransfer" datatype="html">
@@ -2940,7 +2948,7 @@
         <target>Puede que este pago ya esté registrado como ingreso o gasto. Revisa el movimiento anterior antes de agregar una transferencia.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">206</context>
+          <context context-type="linenumber">207</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonTransferAccount" datatype="html">
@@ -2948,7 +2956,7 @@
         <target>Elige dos cuentas activas distintas con la misma moneda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">207</context>
+          <context context-type="linenumber">208</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonAccount" datatype="html">
@@ -2956,7 +2964,7 @@
         <target>Elige una cuenta de destino activa o completa los datos de la cuenta nueva.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">208</context>
+          <context context-type="linenumber">209</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonCurrency" datatype="html">
@@ -2964,7 +2972,7 @@
         <target>La moneda de la fila es distinta de la moneda de la cuenta de destino.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">209</context>
+          <context context-type="linenumber">210</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonIncomplete" datatype="html">
@@ -2972,7 +2980,7 @@
         <target>Completa y confirma los datos de origen antes de agregar o vincular la fila.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">210</context>
+          <context context-type="linenumber">211</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReasonReplay" datatype="html">
@@ -2980,7 +2988,7 @@
         <target>Ya se importó</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">211</context>
+          <context context-type="linenumber">212</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRowLabel" datatype="html">
@@ -2988,7 +2996,7 @@
         <target>Fila</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">237</context>
+          <context context-type="linenumber">238</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importPageLabel" datatype="html">
@@ -2996,7 +3004,7 @@
         <target>Página</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">238</context>
+          <context context-type="linenumber">239</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importBankReference" datatype="html">
@@ -3004,7 +3012,7 @@
         <target>Referencia bancaria</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">282</context>
+          <context context-type="linenumber">283</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importCfdiUuid" datatype="html">
@@ -3012,7 +3020,7 @@
         <target>UUID del CFDI</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">283</context>
+          <context context-type="linenumber">284</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLinkMovementDate" datatype="html">
@@ -3020,7 +3028,7 @@
         <target>Fecha del movimiento</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">286</context>
+          <context context-type="linenumber">287</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importPaymentSettlementAmount" datatype="html">
@@ -3028,7 +3036,7 @@
         <target>Aplica <x id="SETTLEMENT_AMOUNT" equiv-text="this.displayMinor(settlementAmountMinor)"/> de un pago de <x id="PAYMENT_TOTAL" equiv-text="total"/> a tus facturas</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">323</context>
+          <context context-type="linenumber">324</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRepeatedReferenceError" datatype="html">
@@ -3036,7 +3044,7 @@
         <target>Las filas <x id="firstRow" equiv-text="firstRow" /> y <x id="secondRow" equiv-text="secondRow" /> comparten la misma referencia. Elige Omitir fila en una de ellas y vuelve a revisar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">357</context>
+          <context context-type="linenumber">358</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importHeading" datatype="html">

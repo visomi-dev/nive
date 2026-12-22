@@ -15,7 +15,7 @@ import { VaultAgent } from './vault-agent';
 import { householdActions, vaultReply, type Notice, type VaultCommand, type vaultStatusReply } from './vault-protocol';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
-import { connectAgent, frames, listen, listenForAgent, send, socketPath } from './ipc-transport';
+import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
 import type { BatchNotice } from './vault-outbox';
@@ -261,7 +261,7 @@ async function requestVault(
   try {
     const iterator = frames(socket);
 
-    send(socket, reportBatch ? { acceptBatchNotices: true, command } : command);
+    await sendMessage(socket, reportBatch ? { acceptBatchNotices: true, command } : command);
 
     if (!reportBatch) {
       clearCommandPin(command);
@@ -400,7 +400,7 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
     }
 
     if (response) {
-      send(socket, response);
+      await sendMessage(socket, response).catch(() => socket.destroy());
     }
 
     socket.end();

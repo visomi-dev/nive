@@ -199,7 +199,7 @@ const currentLedger = z.strictObject({
   goalContributionPlans: z.array(goalContributionPlan).optional(),
 });
 
-export const personalLedgerFields = currentLedger.omit({ version: true, movements: true });
+export const personalLedgerFields = currentLedger.omit({ version: true, movements: true, imports: true });
 
 export const ledgerSchema = currentLedger.overwrite((ledger) => {
   const upgrade = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : undefined;

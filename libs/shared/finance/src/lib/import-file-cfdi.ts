@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
 import { currency as currencyCode, parseMoney, positiveMinor, type Currency } from './accounts';
-import { ownerRfc, type cfdiEvidence } from './cfdi-evidence';
+import { maxCfdiAllocations, ownerRfc, type cfdiEvidence } from './cfdi-evidence';
 import { importSource } from './import-evidence';
-import { maxImportFileRows } from './import-file-table';
 import type { ImportRow } from './imports';
 
 // The browser Document and xmldom both implement this standard DOM subset.
@@ -182,7 +181,7 @@ function paymentRows(
       throw new Error('file_cfdi_invalid');
     }
 
-    if (allocationCount > maxImportFileRows) {
+    if (allocationCount > maxCfdiAllocations) {
       throw new Error('file_cfdi_allocations_limit');
     }
 

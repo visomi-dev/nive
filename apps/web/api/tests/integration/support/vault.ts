@@ -129,6 +129,7 @@ export function signedPull(
     limit?: number;
     writerState?: true;
     signedState?: true;
+    capacity?: { count: number; bytes: number };
   } = {
     protocol: 1,
     head: { cursor: 0, checkpoint: null },

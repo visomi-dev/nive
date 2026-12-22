@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  dataEnvelopeSchema,
   deviceActionSchema,
   maxSyncBatchWrites,
   syncPendingWriteSchema,
@@ -38,3 +39,13 @@ export const outboxSchema = z.union([
 ]);
 
 export type PersistedOutbox = z.input<typeof outboxSchema>;
+
+export const localDraftSchema = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
+
+export type StoredDraft = z.infer<typeof localDraftSchema>;
+
+export function sameDraft(left?: StoredDraft, right?: StoredDraft): boolean {
+  return (
+    JSON.stringify(left && localDraftSchema.parse(left)) === JSON.stringify(right && localDraftSchema.parse(right))
+  );
+}

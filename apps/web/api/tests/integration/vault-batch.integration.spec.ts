@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Batch scenarios share one signed vault and backup fixture. */
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { householdLedgerObjectId } from '@nive/household/access';
@@ -284,7 +285,30 @@ it('checks the aggregate nonce budget and scope quota before publishing', async 
     .where(eq(opaqueEvents.checkpoint, first.checkpoint));
 
   const before = await persisted(f.target.scopeId);
-  const response = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', quotaBatch);
+  const path = `${vaultBase(f.target)}/sync`;
+  const capacity = (checkHead: SyncHead, bytes: number) =>
+    signedPull(f.owner.browserAuth.csrf, device, proof.key, {
+      protocol: 2,
+      head: checkHead,
+      capacity: { count: 2, bytes },
+    });
+
+  await expect(f.owner.call(`${path}/pull`, 'POST', capacity(emptyHead, 1))).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'revision_conflict' },
+  });
+
+  await expect(f.owner.call(`${path}/pull`, 'POST', capacity(head, 1))).resolves.toMatchObject({
+    status: 200,
+    body: { head, events: [] },
+  });
+
+  await expect(f.owner.call(`${path}/pull`, 'POST', capacity(head, largest * 2))).resolves.toMatchObject({
+    status: 413,
+    body: { error: 'quota_exceeded' },
+  });
+
+  const response = await f.owner.call(`${path}/push`, 'POST', quotaBatch);
 
   expect(response).toMatchObject({ status: 413, body: { error: 'quota_exceeded' } });
 

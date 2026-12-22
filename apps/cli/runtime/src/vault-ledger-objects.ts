@@ -1,5 +1,10 @@
-import { joinPersonalLedger, loadPersonalLedgerBlocks, parseLedger, parsePersonalLedgerIndex } from '@nive/finance';
-import { VaultError } from '@visomi-stack/shared-db';
+import {
+  LedgerBlockRevisionConflict,
+  joinPersonalLedger,
+  loadPersonalLedgerBlocks,
+  parseLedger,
+  parsePersonalLedgerIndex,
+} from '@nive/finance';
 
 import type { RuntimeCustody } from './vault-custody';
 import type { FileVaultStorage } from './vault-storage';
@@ -47,11 +52,13 @@ export async function readPersonalLedgerLayout(
   const layout = await loadPersonalLedgerBlocks(index, async (objectId) => {
     const unit = await readLedgerUnit(storage, custody, signal, replicaId, objectId);
 
-    if (!unit) {
-      throw new VaultError('corrupt');
+    return unit ?? { text: null, revision: 0 };
+  }).catch((error: unknown) => {
+    if (error instanceof LedgerBlockRevisionConflict) {
+      throw new Error('sync_conflict', { cause: error });
     }
 
-    return unit;
+    throw error;
   });
 
   return { ledger: joinPersonalLedger(index, layout.blocks), layout };

@@ -198,7 +198,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
   const supported = syncProtocol.supported.filter((version) => version >= syncProtocol.minimum);
 
   return {
-    async pull(head, signal) {
+    async pull(head, signal, capacity) {
       const registry = options.registry();
 
       if (!registry) {
@@ -210,6 +210,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
         head,
         limit: registry.objectBackup ? 100 : 25,
         writerState: true as const,
+        ...(capacity && { capacity }),
         ...(options.membership && { signedState: true as const }),
       };
       const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
@@ -516,19 +517,17 @@ export async function acceptSynchronizedReplica(
     current,
     open,
     operationId,
-    allowRelatedWrite = false,
   }: {
     current: () => void;
     open: (envelope?: DataEnvelope) => Promise<VaultObject>;
     operationId: string | null;
-    allowRelatedWrite?: boolean;
   },
 ): Promise<VaultObject> {
   const pending = await storage.pending(id);
 
   current();
 
-  if (!pending || (!allowRelatedWrite && !pendingObject(pending, objectId)) || pending.operationId !== operationId) {
+  if (pending?.operationId !== operationId) {
     throw new VaultError('revision-conflict');
   }
 

@@ -13,6 +13,8 @@ import {
   recordImportReplay,
   emptyLedger,
   ledgerSchema,
+  LedgerStorageLimit,
+  personalLedgerWriteCapacity,
   diffPersonalLedger,
   parseLedger,
   personalLedgerObjectId,
@@ -120,12 +122,13 @@ export class VaultLedger {
         current();
       },
       transport: {
-        pull: async (position, lifetime) => {
+        pull: async (position, lifetime, capacity) => {
           const body = {
             protocols: syncProtocol.supported,
             head: position,
             limit: 100,
             writerState: true as const,
+            ...(capacity && { capacity }),
             signedState: true as const,
           };
           const authorization = await signSyncRequest(
@@ -421,17 +424,35 @@ export class VaultLedger {
 
     const previous = await (before &&
       readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
-    const { stage, publish, retire } = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () =>
-      crypto.randomUUID(),
-    );
+    const plan = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () => crypto.randomUUID());
 
-    for (const batch of stage) {
-      await this.writeObjects(head, batch);
+    let cursor: number | undefined;
+
+    if (plan.stage.length) {
+      const checked = await this.replica
+        .checkWriteCapacity(personalLedgerWriteCapacity(plan))
+        .catch((error: unknown) => {
+          if (error instanceof VaultHttpError && error.status === 413) {
+            throw new LedgerStorageLimit('index');
+          }
+
+          throw error;
+        });
+
+      cursor = checked;
     }
 
-    await this.writeObjects(head, publish);
+    for (const batch of plan.stage) {
+      await this.writeObjects(head, batch, cursor);
 
-    for (const batch of retire) {
+      if (cursor !== undefined) {
+        cursor += batch.length;
+      }
+    }
+
+    await this.writeObjects(head, plan.publish, cursor);
+
+    for (const batch of plan.retire) {
       await this.writeObjects(head, batch);
     }
   }
@@ -439,12 +460,13 @@ export class VaultLedger {
   async writeObjects(
     head: MembershipHead,
     objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
+    cursor?: number,
   ): Promise<void> {
     const { storage, custody, signal, id, replica } = this;
 
     await requireNoPendingBatch(storage, id);
 
-    const pin = await this.replica.requireWriter();
+    const pin = await this.replica.requireWriterAt(cursor);
 
     this.replica.requireWriteProtocol(objects.length > 1 ? 2 : 1);
     const writes: SyncObjectWrite[] = [];

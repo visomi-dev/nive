@@ -5,6 +5,7 @@ import {
   personalLedgerIndexText,
   splitPersonalLedger,
   type PersonalLedgerBlock,
+  type PersonalLedgerIndex,
   type PersonalLedgerLayout,
 } from './personal-ledger-codec';
 
@@ -57,12 +58,22 @@ function batches(writes: PersonalLedgerWrite[]) {
   return result;
 }
 
-function blockWrite({ reference, text }: PersonalLedgerBlock): PersonalLedgerWrite {
+export function personalLedgerWriteCapacity({ stage, publish, retire }: ReturnType<typeof diffPersonalLedger>) {
+  return [...stage.flat(), ...publish, ...retire.flat()].reduce(
+    ({ count, bytes }, write) => ({
+      count: count + Number(write.expectedRevision === 0),
+      bytes: bytes + envelopeBytes(write),
+    }),
+    { count: 0, bytes: 0 },
+  );
+}
+
+function blockWrite({ reference, text }: Pick<PersonalLedgerBlock, 'reference' | 'text'>): PersonalLedgerWrite {
   return { objectId: reference.objectId, text, expectedRevision: reference.revision - 1 };
 }
 
-function retirement(previous: PersonalLedgerLayout | undefined, next: PersonalLedgerLayout): PersonalLedgerWrite[] {
-  const retained = new Set(next.index.blocks.map(({ objectId }) => objectId));
+function retirement(previous: PersonalLedgerLayout | undefined, next: PersonalLedgerIndex): PersonalLedgerWrite[] {
+  const retained = new Set(next.blocks.map(({ objectId }) => objectId));
 
   return (previous?.index.blocks ?? [])
     .filter(({ objectId }) => !retained.has(objectId))
@@ -78,12 +89,12 @@ export function diffPersonalLedger(
   const next = splitPersonalLedger(after, newId, previous);
   const existing = new Set(previous?.blocks);
   const changed = next.blocks.filter((block) => !existing.has(block));
-  const indexWrite = (layout: PersonalLedgerLayout): PersonalLedgerWrite => ({
+  const indexWrite = (index: PersonalLedgerIndex): PersonalLedgerWrite => ({
     objectId: personalLedgerObjectId,
-    text: personalLedgerIndexText(layout.index),
+    text: personalLedgerIndexText(index),
     expectedRevision: indexRevision,
   });
-  const merged = [...changed.map(blockWrite), indexWrite(next), ...retirement(previous, next)];
+  const merged = [...changed.map(blockWrite), indexWrite(next.index), ...retirement(previous, next.index)];
 
   if (fits(merged)) {
     return { stage: [], publish: merged, retire: [] };
@@ -98,14 +109,14 @@ export function diffPersonalLedger(
 
     return { ...block, reference: { ...block.reference, objectId: newId(), revision: 1 } };
   });
-  const layout = { blocks, index: { ...next.index, blocks: blocks.map(({ reference }) => reference) } };
-  const stage = batches(blocks.filter((block) => !existing.has(block)).map(blockWrite));
-  const index = indexWrite(layout);
-  const retired = retirement(previous, layout);
+  const index = { ...next.index, blocks: blocks.map(({ reference }) => reference) };
+  const stage = batches(blocks.filter((_, position) => staged.has(next.blocks[position])).map(blockWrite));
+  const publish = indexWrite(index);
+  const retired = retirement(previous, index);
 
-  if (fits([index, ...retired])) {
-    return { stage, publish: [index, ...retired], retire: [] };
+  if (fits([publish, ...retired])) {
+    return { stage, publish: [publish, ...retired], retire: [] };
   }
 
-  return { stage, publish: [index], retire: batches(retired) };
+  return { stage, publish: [publish], retire: batches(retired) };
 }

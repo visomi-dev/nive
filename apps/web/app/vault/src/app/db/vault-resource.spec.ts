@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- The resource scenarios share a signed membership and replica fixture. */
+import { addAccount, emptyLedger, personalLedgerObjectId, postMovement, splitPersonalLedger } from '@nive/finance';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
@@ -131,13 +132,20 @@ async function fixture(
   {
     budgetRotation = false,
     protocol = 1,
+    personalLedger = false,
     ...routeData
-  }: { householdVault?: boolean; offlinePersonal?: boolean; budgetRotation?: boolean; protocol?: 1 | 2 } = {},
+  }: {
+    householdVault?: boolean;
+    offlinePersonal?: boolean;
+    budgetRotation?: boolean;
+    protocol?: 1 | 2;
+    personalLedger?: boolean;
+  } = {},
 ) {
   const target = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
-    objectId: '33333333-3333-4333-8333-333333333333',
+    objectId: personalLedger ? personalLedgerObjectId : '33333333-3333-4333-8333-333333333333',
   };
   const binding: WrappingContext = {
     key: {
@@ -233,7 +241,7 @@ async function fixture(
     prepare: vi.fn<VaultSession['prepare']>(async (context) => ({ ...envelope, context })),
     writer: () => ({ begin: vi.fn(), reconcile: vi.fn(async () => undefined) }),
     readEnvelope: vi.fn(async () => undefined),
-    readTextEnvelope: vi.fn(async () => 'Synthetic object'),
+    readTextEnvelope: vi.fn<VaultSession['readTextEnvelope']>(async () => 'Synthetic object'),
     clearDisplay: vi.fn(),
     lock: vi.fn(),
     lockContext: vi.fn(),
@@ -304,6 +312,51 @@ async function fixture(
     checkpoint,
   };
 }
+
+it('reopens the fresh index when another tab commits a block revision during a read', async () => {
+  const f = await fixture(2, 1, true, false, { protocol: 2, personalLedger: true });
+  const accountId = crypto.randomUUID();
+  const base = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+  const movementId = crypto.randomUUID();
+  const movement = { accountId, kind: 'expense', date: '2026-01-01', amountMinor: '100', note: 'Synthetic' } as const;
+  const saved = postMovement(base, movementId, movement);
+  const previous = splitPersonalLedger(saved, () => crypto.randomUUID());
+  const updated = postMovement(base, movementId, { ...movement, amountMinor: '200' });
+  const next = splitPersonalLedger(updated, () => crypto.randomUUID(), previous);
+  const changedIndex = { ...f.envelope, context: { ...f.envelope.context, revision: 2 } };
+  const [block] = next.blocks;
+  const blockEnvelope = {
+    ...f.envelope,
+    context: { ...f.envelope.context, objectId: block.reference.objectId, revision: 2 },
+  };
+  let readOldIndex = true;
+
+  f.storage.unit.mockImplementation(async (_id, objectId) => {
+    if (objectId === personalLedgerObjectId) {
+      const envelope = readOldIndex ? f.envelope : changedIndex;
+
+      readOldIndex = false;
+
+      return envelope;
+    }
+
+    return blockEnvelope;
+  });
+
+  f.vault.readTextEnvelope.mockImplementation(async (envelope) => {
+    if (envelope === blockEnvelope) {
+      return block.text;
+    }
+
+    return JSON.stringify(envelope === changedIndex ? next.index : previous.index);
+  });
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+  await f.resource.readObject(f.target);
+
+  expect(f.resource.object()).toMatchObject({ revision: 2, text: JSON.stringify(updated) });
+});
 
 it('promotes a staged bootstrap pin after a lost reply and reuses it for the opening pull', async () => {
   const f = await fixture(1, 1, true, true);

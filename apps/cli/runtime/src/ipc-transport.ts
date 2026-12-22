@@ -8,37 +8,131 @@ import { pipePath, readIpcIdentity, type IpcIdentity } from './ipc-identity';
 import { privateMode } from './private-path';
 import { openWindowsPipe } from './windows-pipe-client';
 
-// A 50-row import may list the same 1,000 eligible movement IDs for every row.
 const maxLine = 4_000_000;
+const chunkSize = 512 * 1024;
+// An import has up to 2,000 rows with up to ten target descriptions each.
+// A target occupies less than 8 KiB, including its references and escaped text.
+const maxMessage = 192 * 1024 * 1024;
 
-export async function* frames(socket: Duplex): AsyncGenerator<unknown> {
+type Chunk = { part: string; last: boolean };
+
+function readChunk(value: unknown): Chunk | undefined {
+  if (!value || typeof value !== 'object' || !('part' in value)) {
+    return undefined;
+  }
+
+  if (
+    typeof value.part !== 'string' ||
+    !value.part.length ||
+    value.part.length > chunkSize ||
+    !('last' in value) ||
+    typeof value.last !== 'boolean' ||
+    Object.keys(value).length !== 2
+  ) {
+    throw new Error('invalid');
+  }
+
+  return { part: value.part, last: value.last };
+}
+
+async function* lines(socket: Duplex): AsyncGenerator<string> {
   let text = '';
 
   socket.setEncoding('utf8');
 
   for await (const data of socket.iterator({ destroyOnReturn: false })) {
     text += String(data);
-
-    if (text.length > maxLine) {
-      throw new Error('invalid');
-    }
-
     let newline = text.indexOf('\n');
 
     while (newline >= 0) {
-      const value: unknown = JSON.parse(text.slice(0, newline));
+      const line = text.slice(0, newline);
 
       text = text.slice(newline + 1);
 
-      yield value;
+      if (Buffer.byteLength(line) > maxLine) {
+        throw new Error('invalid');
+      }
+
+      yield line;
       newline = text.indexOf('\n');
     }
+
+    if (Buffer.byteLength(text) > maxLine) {
+      throw new Error('invalid');
+    }
+  }
+
+  if (text.length) {
+    throw new Error('invalid');
+  }
+}
+
+export async function* frames(socket: Duplex): AsyncGenerator<unknown> {
+  let parts: string[] = [];
+  let bytes = 0;
+
+  for await (const line of lines(socket)) {
+    const value: unknown = JSON.parse(line);
+    const chunk = readChunk(value);
+
+    if (chunk) {
+      bytes += Buffer.byteLength(chunk.part);
+
+      if (bytes > maxMessage || (!chunk.last && chunk.part.length !== chunkSize)) {
+        throw new Error('invalid');
+      }
+
+      parts.push(chunk.part);
+
+      if (chunk.last) {
+        const message: unknown = JSON.parse(parts.join(''));
+
+        parts = [];
+        bytes = 0;
+        yield message;
+      }
+    } else {
+      if (parts.length) {
+        throw new Error('invalid');
+      }
+
+      yield value;
+    }
+  }
+
+  if (parts.length) {
+    throw new Error('invalid');
   }
 }
 
 export function send(socket: Duplex, value: unknown) {
   if (!socket.destroyed && !socket.writableEnded) {
     socket.write(`${JSON.stringify(value)}\n`);
+  }
+}
+
+export async function sendMessage(socket: Duplex, value: unknown) {
+  const text = JSON.stringify(value);
+  const bytes = Buffer.byteLength(text);
+
+  if (bytes <= maxLine) {
+    send(socket, value);
+
+    return;
+  }
+
+  if (bytes > maxMessage) {
+    throw new Error('invalid');
+  }
+
+  for (let offset = 0; offset < text.length; offset += chunkSize) {
+    const part = text.slice(offset, offset + chunkSize);
+    const last = offset + chunkSize >= text.length;
+    const line = `${JSON.stringify({ part, last })}\n`;
+
+    await new Promise<void>((resolve, reject) => {
+      socket.write(line, (error) => (error ? reject(error) : resolve()));
+    });
   }
 }
 

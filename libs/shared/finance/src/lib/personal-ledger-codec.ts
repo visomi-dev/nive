@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { maxLedgerMovements, LedgerMovementLimit } from './ledger-capacity';
 import {
+  importReceipt,
   movementRecord,
   parseLedger,
   period,
@@ -22,32 +23,44 @@ const maxIndexBytes = maxVaultPlaintextBytes - 4;
 const maxSingletonBytes = maxIndexBytes;
 const encoder = new TextEncoder();
 
-const blockReference = z.strictObject({
+const referenceFields = {
   objectId: z.uuid().refine((id) => id !== personalLedgerObjectId),
-  month: period,
   part: z.number().int().positive(),
   count: z.number().int().min(1).max(maxLedgerBlockMovements),
   revision: z.number().int().positive(),
-});
+};
+const movementReference = z.strictObject({ ...referenceFields, kind: z.literal('movements'), month: period });
+const receiptReference = z.strictObject({ ...referenceFields, kind: z.literal('receipts') });
+const blockReference = z.discriminatedUnion('kind', [movementReference, receiptReference]);
 const unsignedTotal = z.string().regex(/^\d+$/);
 const signedTotal = z.string().regex(/^-?\d+$/);
 // Month, account, category, income, expenses, and net transfers in minor units.
 const totalsRow = z.tuple([period, z.uuid(), z.string().nullable(), unsignedTotal, unsignedTotal, signedTotal]);
+
 export const indexedPersonalLedgerVersion = 5;
 
 const indexSchema = personalLedgerFields.extend({
   version: z.literal(indexedPersonalLedgerVersion),
   blocks: z.array(blockReference).max(9999),
-  totals: z.array(totalsRow),
 });
 const entrySchema = z.tuple([z.number().int().nonnegative(), movementRecord]);
-const blockSchema = z.strictObject({ entries: z.array(entrySchema).min(1).max(maxLedgerBlockMovements) });
+const blockSchema = z.strictObject({
+  entries: z.array(entrySchema).min(1).max(maxLedgerBlockMovements),
+  totals: z.array(totalsRow),
+});
+const receiptBlock = z.strictObject({ receipts: z.array(importReceipt).min(1).max(1000) });
 
 export type PersonalLedgerIndex = z.infer<typeof indexSchema>;
 type BlockReference = z.infer<typeof blockReference>;
 type Entry = z.infer<typeof entrySchema>;
-export type PersonalLedgerBlock = { reference: BlockReference; entries: Entry[]; text: string };
+type MovementBlock = { reference: z.infer<typeof movementReference>; text: string } & z.infer<typeof blockSchema>;
+type ReceiptBlock = { reference: z.infer<typeof receiptReference>; text: string } & z.infer<typeof receiptBlock>;
+export type PersonalLedgerBlock = MovementBlock | ReceiptBlock;
 export type PersonalLedgerLayout = { index: PersonalLedgerIndex; blocks: PersonalLedgerBlock[] };
+
+export class LedgerBlockRevisionConflict extends Error {
+  override message = 'ledger_block_revision_conflict';
+}
 
 export class LedgerStorageLimit extends Error {
   constructor(readonly unit: 'index' | 'movement') {
@@ -66,25 +79,43 @@ export function parsePersonalLedgerIndex(text: string): PersonalLedgerIndex | un
 }
 
 export function readPersonalLedgerBlock(reference: BlockReference, text: string): PersonalLedgerBlock {
-  const { entries } = blockSchema.parse(JSON.parse(text));
   const bytes = encoder.encode(text).length;
 
   if (
     (bytes % ledgerBlockPadding !== 0 && bytes !== maxSingletonBytes) ||
-    bytes > (entries.length === 1 ? maxSingletonBytes : maxLedgerBlockBytes) ||
-    entries.length !== reference.count ||
-    entries.some(([, { movement }]) => movement.date.slice(0, 7) !== reference.month)
+    bytes > (reference.count === 1 ? maxSingletonBytes : maxLedgerBlockBytes)
   ) {
     throw new Error('ledger_block_invalid');
   }
 
-  return { reference, entries, text };
+  if (reference.kind === 'receipts') {
+    const { receipts } = receiptBlock.parse(JSON.parse(text));
+
+    if (receipts.length !== reference.count) {
+      throw new Error('ledger_block_invalid');
+    }
+
+    return { reference, receipts, text };
+  }
+
+  const { entries, totals } = blockSchema.parse(JSON.parse(text));
+
+  if (
+    entries.length !== reference.count ||
+    entries.some(([, { movement }]) => movement.date.slice(0, 7) !== reference.month) ||
+    JSON.stringify(totals) !== JSON.stringify(ledgerTotals(entries.map(([, entry]) => entry)))
+  ) {
+    throw new Error('ledger_block_invalid');
+  }
+
+  return { reference, entries, totals, text };
 }
 
 export function joinPersonalLedger(index: PersonalLedgerIndex, blocks: readonly PersonalLedgerBlock[]): Ledger {
   const byId = new Map(blocks.map((block) => [block.reference.objectId, block]));
   const slots = new Set<string>();
   const entries: Entry[] = [];
+  const receiptPages: ReceiptBlock[] = [];
 
   if (byId.size !== blocks.length || blocks.length !== index.blocks.length) {
     throw new Error('ledger_block_invalid');
@@ -92,14 +123,23 @@ export function joinPersonalLedger(index: PersonalLedgerIndex, blocks: readonly 
 
   for (const reference of index.blocks) {
     const block = byId.get(reference.objectId);
-    const slot = JSON.stringify([reference.month, reference.part]);
+    const slot = JSON.stringify([reference.kind === 'movements' ? reference.month : null, reference.part]);
 
-    if (!block || JSON.stringify(block.reference) !== JSON.stringify(reference) || slots.has(slot)) {
+    if (
+      !block ||
+      JSON.stringify(blockReference.parse(block.reference)) !== JSON.stringify(blockReference.parse(reference)) ||
+      slots.has(slot)
+    ) {
       throw new Error('ledger_block_invalid');
     }
 
     slots.add(slot);
-    entries.push(...block.entries);
+
+    if ('entries' in block) {
+      entries.push(...block.entries);
+    } else {
+      receiptPages.push(block);
+    }
   }
 
   entries.sort(([left], [right]) => left - right);
@@ -108,18 +148,30 @@ export function joinPersonalLedger(index: PersonalLedgerIndex, blocks: readonly 
     throw new Error('ledger_block_invalid');
   }
 
-  const { blocks: _blocks, totals: _totals, ...fields } = index;
+  const { blocks: _blocks, ...fields } = index;
+  const imports = receiptPages.sort((a, b) => a.reference.part - b.reference.part).flatMap(({ receipts }) => receipts);
 
-  return parseLedger({ ...fields, version: 2, movements: entries.map(([, entry]) => entry) });
+  return parseLedger({ ...fields, version: 2, imports, movements: entries.map(([, entry]) => entry) });
 }
 
 type EncodedEntry = { entry: Entry; text: string; bytes: number };
-type Part = { previous?: PersonalLedgerBlock; part: number; entries: EncodedEntry[]; bytes: number };
-const blockWrapperBytes = '{"entries":[]}'.length;
+type Part = { previous?: MovementBlock; part: number; entries: EncodedEntry[]; bytes: number };
+const blockWrapperBytes = '{"entries":[],"totals":[]}'.length;
+const textBytes = (text: string) => encoder.encode(text).length;
+
+function padBlock(json: string, bytes = textBytes(json)) {
+  if (bytes > maxSingletonBytes) {
+    throw new LedgerStorageLimit('movement');
+  }
+
+  const padded = Math.min(maxSingletonBytes, Math.ceil(bytes / ledgerBlockPadding) * ledgerBlockPadding);
+
+  return json.padEnd(json.length + padded - bytes);
+}
 
 function add(part: Part, next: EncodedEntry): boolean {
   const bytes = part.bytes + next.bytes + Number(part.entries.length > 0);
-  const limit = part.entries.length === 0 ? maxSingletonBytes : maxLedgerBlockBytes;
+  const limit = part.entries.length === 0 ? Infinity : maxLedgerBlockBytes;
 
   if (part.entries.length === maxLedgerBlockMovements || bytes > limit) {
     return false;
@@ -142,18 +194,21 @@ function encodedEntries(movements: Ledger['movements']) {
       throw new Error('movement_conflict');
     }
 
-    entries.set(record.id, { entry, text, bytes: encoder.encode(text).length });
+    // A row contributes at most two totals. Budget the single-row totals and a comma per tuple.
+    const totalsBytes = textBytes(JSON.stringify(ledgerTotals([record]))) - 2;
+
+    entries.set(record.id, { entry, text, bytes: textBytes(text) + totalsBytes + 2 });
   }
 
   return entries;
 }
 
-function ledgerTotals(movements: Ledger['movements']): PersonalLedgerIndex['totals'] {
+function ledgerTotals(movements: Ledger['movements']): z.infer<typeof totalsRow>[] {
   type Totals = { income: bigint; expense: bigint; transfer: bigint };
   type Key = [string, string, string | null];
   const totals = new Map<string, { key: Key; amounts: Totals }>();
 
-  for (const { movement, category, voided } of movements) {
+  for (const { movement, category, voided, householdLink } of movements) {
     if (voided) {
       continue;
     }
@@ -172,6 +227,8 @@ function ledgerTotals(movements: Ledger['movements']): PersonalLedgerIndex['tota
     if (movement.kind === 'transfer') {
       addTotal(movement.accountId, null, 'transfer', -amount);
       addTotal(movement.destinationId, null, 'transfer', amount);
+    } else if (householdLink?.kind === 'withdrawal' || householdLink?.kind === 'contribution') {
+      addTotal(movement.accountId, null, 'transfer', movement.kind === 'income' ? amount : -amount);
     } else {
       addTotal(movement.accountId, category ?? null, movement.kind, amount);
     }
@@ -185,7 +242,7 @@ function ledgerTotals(movements: Ledger['movements']): PersonalLedgerIndex['tota
   ]);
 }
 
-function existingParts(blocks: readonly PersonalLedgerBlock[], remaining: Map<string, EncodedEntry>) {
+function existingParts(blocks: readonly MovementBlock[], remaining: Map<string, EncodedEntry>) {
   const months = new Map<string, Part[]>();
 
   for (const block of blocks) {
@@ -210,7 +267,7 @@ function existingParts(blocks: readonly PersonalLedgerBlock[], remaining: Map<st
 
 function partition(ledger: Ledger, previous: PersonalLedgerLayout | undefined, newId: () => string) {
   const remaining = encodedEntries(ledger.movements);
-  const months = existingParts(previous?.blocks ?? [], remaining);
+  const months = existingParts(previous?.blocks.filter((block) => 'entries' in block) ?? [], remaining);
 
   for (const entry of remaining.values()) {
     const month = entry.entry[1].movement.date.slice(0, 7);
@@ -223,10 +280,7 @@ function partition(ledger: Ledger, previous: PersonalLedgerLayout | undefined, n
 
     const part: Part = { part: (last?.part ?? 0) + 1, entries: [], bytes: blockWrapperBytes };
 
-    if (!add(part, entry)) {
-      throw new LedgerStorageLimit('movement');
-    }
-
+    add(part, entry);
     parts.push(part);
     months.set(month, parts);
   }
@@ -234,14 +288,16 @@ function partition(ledger: Ledger, previous: PersonalLedgerLayout | undefined, n
   return [...months]
     .sort(([left], [right]) => left.localeCompare(right))
     .flatMap(([month, parts]) =>
-      parts.flatMap(({ previous: old, part, entries, bytes }): PersonalLedgerBlock[] => {
+      parts.flatMap(({ previous: old, part, entries }): MovementBlock[] => {
         if (!entries.length) {
           return [];
         }
 
-        const json = `{"entries":[${entries.map(({ text }) => text).join(',')}]}`;
-        const padded = Math.min(maxSingletonBytes, Math.ceil(bytes / ledgerBlockPadding) * ledgerBlockPadding);
-        const text = json.padEnd(json.length + padded - bytes);
+        const records = entries.map(({ entry }) => entry);
+        const totals = ledgerTotals(records.map(([, record]) => record));
+        const text = padBlock(
+          `{"entries":[${entries.map((entry) => entry.text).join(',')}],"totals":${JSON.stringify(totals)}}`,
+        );
 
         if (old?.text === text) {
           return [old];
@@ -250,18 +306,74 @@ function partition(ledger: Ledger, previous: PersonalLedgerLayout | undefined, n
         return [
           {
             reference: {
+              kind: 'movements',
               objectId: old?.reference.objectId ?? newId(),
               month,
               part,
               count: entries.length,
               revision: (old?.reference.revision ?? 0) + 1,
             },
-            entries: entries.map(({ entry }) => entry),
+            entries: records,
+            totals,
             text,
           },
         ];
       }),
     );
+}
+
+function partitionReceipts(
+  imports: Ledger['imports'],
+  previous: PersonalLedgerLayout | undefined,
+  newId: () => string,
+) {
+  const prior = new Map(
+    previous?.blocks.filter((block) => 'receipts' in block).map((block) => [block.reference.part, block]),
+  );
+  const blocks: ReceiptBlock[] = [];
+  let receipts: Ledger['imports'] = [];
+  let bytes = '{"receipts":[]}'.length;
+
+  const finishPage = () => {
+    const part = blocks.length + 1;
+    const old = prior.get(part);
+    const text = padBlock(JSON.stringify({ receipts }));
+
+    blocks.push(
+      old?.text === text
+        ? old
+        : {
+            reference: {
+              kind: 'receipts',
+              part,
+              objectId: old?.reference.objectId ?? newId(),
+              count: receipts.length,
+              revision: (old?.reference.revision ?? 0) + 1,
+            },
+            receipts,
+            text,
+          },
+    );
+    receipts = [];
+    bytes = '{"receipts":[]}'.length;
+  };
+
+  for (const receipt of imports) {
+    const size = textBytes(JSON.stringify(receipt));
+
+    if (receipts.length && bytes + size + 1 > maxLedgerBlockBytes) {
+      finishPage();
+    }
+
+    bytes += size + Number(receipts.length > 0);
+    receipts.push(receipt);
+  }
+
+  if (receipts.length) {
+    finishPage();
+  }
+
+  return blocks;
 }
 
 export function personalLedgerIndexText(index: PersonalLedgerIndex): string {
@@ -283,13 +395,13 @@ export function splitPersonalLedger(
     throw new LedgerMovementLimit();
   }
 
-  const { movements, ...fields } = parseLedger(input);
-  const blocks = partition({ ...fields, movements }, previous, newId);
+  const parsed = parseLedger(input);
+  const { movements: _movements, imports, ...fields } = parsed;
+  const blocks = [...partition(parsed, previous, newId), ...partitionReceipts(imports, previous, newId)];
   const index: PersonalLedgerIndex = {
     ...fields,
     version: indexedPersonalLedgerVersion,
     blocks: blocks.map(({ reference }) => reference),
-    totals: ledgerTotals(movements),
   };
 
   personalLedgerIndexText(index);
@@ -299,15 +411,15 @@ export function splitPersonalLedger(
 
 export async function loadPersonalLedgerBlocks(
   index: PersonalLedgerIndex,
-  read: (objectId: string) => Promise<{ text: string | null; revision: number }>,
+  read: (objectId: string, revision: number) => Promise<{ text: string | null; revision: number }>,
 ): Promise<PersonalLedgerLayout> {
   const blocks: PersonalLedgerBlock[] = [];
 
   for (const reference of index.blocks) {
-    const { text, revision } = await read(reference.objectId);
+    const { text, revision } = await read(reference.objectId, reference.revision);
 
     if (text === null || revision !== reference.revision) {
-      throw new Error('ledger_block_invalid');
+      throw new LedgerBlockRevisionConflict();
     }
 
     blocks.push(readPersonalLedgerBlock(reference, text));

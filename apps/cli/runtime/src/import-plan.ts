@@ -86,6 +86,7 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   voided_cfdi_reference: 'invoice reference found only on voided movements',
   repeated_reference: 'reference repeated in this batch',
   possible_match: 'possible match',
+  too_many_matches: 'too many possible matches. Skip this row and review the earlier transactions',
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
   cfdi_owner_rfc_required: 'check that your RFC matches the sender or recipient, then import the file again',

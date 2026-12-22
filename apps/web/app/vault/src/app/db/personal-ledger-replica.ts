@@ -4,10 +4,14 @@ import {
   loadPersonalLedgerBlocks,
   parsePersonalLedgerIndex,
   personalLedgerObjectId,
+  personalLedgerWriteCapacity,
+  LedgerStorageLimit,
+  LedgerBlockRevisionConflict,
   type Ledger,
   type PersonalLedgerLayout,
   type PersonalLedgerWrite,
 } from '@nive/finance';
+import { HttpErrorResponse } from '@angular/common/http';
 import { syncWriteMembers, VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 import { prepareSyncWrites, type DeviceCustody, type SyncReplica } from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
@@ -49,15 +53,19 @@ export async function openPersonalLedgerBlocks(
         member.envelope.context.objectId === personalLedgerObjectId && member.envelope.nonce === indexEnvelope?.nonce,
     );
     const staged = new Map(matches ? members.map(({ envelope }) => [envelope.context.objectId, envelope]) : []);
-    const layout = await loadPersonalLedgerBlocks(index, async (id) => {
+    const layout = await loadPersonalLedgerBlocks(index, async (id, revision) => {
       const envelope = await (staged.get(id) ?? access.storage.unit(access.id, id));
+
+      if (envelope?.context.revision !== revision) {
+        throw new LedgerBlockRevisionConflict();
+      }
 
       return openReplicaObject(access.binding, vault, id, envelope);
     });
 
     return { ...object, draft: undefined, text: JSON.stringify(joinPersonalLedger(index, layout.blocks)), layout };
   } catch (error) {
-    if (error instanceof VaultError) {
+    if (error instanceof VaultError || error instanceof LedgerBlockRevisionConflict) {
       throw error;
     }
 
@@ -80,10 +88,12 @@ export async function preparePersonalLedgerBatches({
   previous?: PersonalLedgerLayout;
   revision: number;
   current: () => void;
-  stage: (writes: readonly PersonalLedgerWrite[]) => Promise<void>;
+  stage: (writes: readonly PersonalLedgerWrite[], cursor?: number) => Promise<void>;
 }) {
-  const { storage, id, view } = access;
+  const { storage, id, view, replica } = access;
   const plan = diffPersonalLedger(previous, after, revision, () => view.crypto.randomUUID());
+
+  let cursor = await checkPersonalLedgerCapacity(replica, plan);
 
   for (const writes of plan.stage) {
     current();
@@ -94,12 +104,34 @@ export async function preparePersonalLedgerBatches({
       throw new VaultError('revision-conflict');
     }
 
-    await stage(writes);
+    await stage(writes, cursor);
+
+    if (cursor !== undefined) {
+      cursor += writes.length;
+    }
   }
 
-  const prepared = await preparePersonalBatch(access, vault, plan.publish, current);
+  const prepared = await preparePersonalBatch(access, vault, plan.publish, current, cursor);
 
   return { ...prepared, retire: plan.retire };
+}
+
+export async function checkPersonalLedgerCapacity(replica: SyncReplica, plan: ReturnType<typeof diffPersonalLedger>) {
+  if (plan.stage.length) {
+    try {
+      const cursor = await replica.checkWriteCapacity(personalLedgerWriteCapacity(plan));
+
+      return cursor;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 413) {
+        throw new LedgerStorageLimit('index');
+      }
+
+      throw error;
+    }
+  }
+
+  return undefined;
 }
 
 export async function preparePersonalBatch(
@@ -107,8 +139,9 @@ export async function preparePersonalBatch(
   vault: VaultSession,
   writes: readonly PersonalLedgerWrite[],
   current: () => void,
+  cursor?: number,
 ) {
-  const pin = await replica.requireWriter();
+  const pin = await replica.requireWriterAt(cursor);
   const value = await prepareSyncWrites(
     { crypto: view.crypto, binding, custody, pin, current },
     writes,
