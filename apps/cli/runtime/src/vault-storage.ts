@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 
 import {
   dataEnvelopeSchema,
-  deviceActionSchema,
   localEncryptionLimit,
   type EncryptionReservation,
   keyDomainId,
@@ -12,14 +11,12 @@ import {
   membershipRecordSchema,
   deviceProofSchema,
   signingPinSchema,
-  maxSyncBatchWrites,
   serializeDataEnvelope,
   syncPendingWriteSchema,
   syncWriteMembers,
   syncHeadSchema,
   syncStateUnit,
   syncStateUnitSchema,
-  syncWriteSchema,
   VaultError,
   wrappedKeySchema,
   wrappingContextSchema,
@@ -44,7 +41,13 @@ import {
 import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
-import { persistedBatchNotice, type BatchNotice } from './vault-outbox';
+import {
+  clearPendingBatchNotice,
+  persistedBatchNotice,
+  persistedRuntimeOutbox,
+  recordRejectedBatch,
+  type BatchNotice,
+} from './vault-outbox';
 
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
@@ -59,26 +62,6 @@ const enrollment = z.strictObject({
   initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
   joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
 });
-const singleOutbox = z.strictObject({
-  write: syncWriteSchema,
-  seen: z.boolean(),
-  needsRebase: z.literal(true).optional(),
-});
-const runtimeOutbox = singleOutbox.extend({
-  version: z.literal(outboxVersion),
-  write: syncPendingWriteSchema,
-  observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
-});
-const legacyOutbox = singleOutbox
-  .extend({
-    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
-  })
-  .transform(({ write, seen }): z.output<typeof runtimeOutbox> => ({
-    version: outboxVersion,
-    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
-    seen,
-    needsRebase: true as const,
-  }));
 const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
 
 export const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
@@ -97,13 +80,7 @@ const snapshot = z.strictObject({
   objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
   pin: pinSchema,
   discardedBatch: persistedBatchNotice.optional(),
-  outbox: z
-    .union([
-      runtimeOutbox,
-      singleOutbox.transform((entry): z.output<typeof runtimeOutbox> => ({ ...entry, version: outboxVersion })),
-      legacyOutbox,
-    ])
-    .optional(),
+  outbox: persistedRuntimeOutbox.optional(),
 });
 
 type Snapshot = z.infer<typeof snapshot>;
@@ -350,10 +327,26 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return this.state.discardedBatch;
   }
 
-  acknowledgeDiscardedBatch(operationId: string): Promise<void> {
+  acknowledgeBatchNotice(notice: BatchNotice): Promise<void> {
     return this.change((state) => {
-      state.discardedBatch = state.discardedBatch?.operationId === operationId ? undefined : state.discardedBatch;
+      if (state.discardedBatch?.operationId === notice.operationId && state.discardedBatch.code === notice.code) {
+        delete state.discardedBatch;
+      }
     });
+  }
+
+  batchOutcomeUnknown(id: string, operationId: string): boolean {
+    this.requireReplica(id);
+
+    const entry = this.state.outbox;
+
+    return entry?.write.operationId === operationId && entry.outcomeUnknown === true;
+  }
+
+  settleRejectedBatch(id: string, operationId: string): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => recordRejectedBatch(state, operationId));
   }
 
   async revision(id: string, objectId: string): Promise<number> {
@@ -420,6 +413,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
+      clearPendingBatchNotice(state, operationId);
       delete state.outbox;
     });
   }
@@ -437,10 +431,14 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       const pending = entry.write;
 
       if (!replacement) {
-        if (pending.protocol === 2 && !entry.seen) {
-          const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
+        if (pending.protocol === 2) {
+          if (entry.seen) {
+            clearPendingBatchNotice(state, operationId);
+          } else {
+            const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
 
-          state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
+            state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
+          }
         }
 
         delete state.outbox;

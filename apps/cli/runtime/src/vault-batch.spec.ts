@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   syncCheckpointMessage,
   syncPendingWriteSchema,
@@ -24,10 +26,10 @@ import { newBinding, RuntimeCustody } from './vault-custody';
 import { connectAgent } from './ipc-transport';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
-import { callVault, ReportedBatchNotice, startVaultSocket } from './vault-socket';
+import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
-it('reconciles interrupted batches and reports unsettled outcomes after verified recovery', async () => {
+it.each(['quota', 'rollback'])('allows verified reads after %s rejects a batch', async (rejection) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
   const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const head: MembershipHead = {
@@ -242,7 +244,7 @@ it('reconciles interrupted batches and reports unsettled outcomes after verified
           value: { synthetic: 'another device' },
         });
 
-        await afterInterruption.acknowledgeDiscardedBatch(afterInterruption.batchNotice!.operationId);
+        await afterInterruption.acknowledgeBatchNotice(afterInterruption.batchNotice!);
 
         protocol = 1;
 
@@ -268,11 +270,33 @@ it('reconciles interrupted batches and reports unsettled outcomes after verified
 
         const queued = await afterInterruption.pending(id);
 
-        pushFailure = new VaultHttpError(400, 'sync_protocol_unsupported');
+        protocol = rejection === 'quota' ? 2 : 1;
+        pushFailure =
+          rejection === 'quota'
+            ? new VaultHttpError(413, 'quota_exceeded')
+            : new VaultHttpError(400, 'sync_protocol_unsupported');
 
-        await expect(resumed.readObject()).rejects.toThrow('sync_batch_unknown');
+        await expect(resumed.readObject()).resolves.toMatchObject({
+          revision: 3,
+          value: { synthetic: 'updated' },
+        });
 
         await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
+
+        const notice = afterInterruption.batchNotice!;
+
+        expect(notice).toMatchObject({ code: 'sync_batch_pending', operationId: queued!.operationId });
+
+        await afterInterruption.acknowledgeBatchNotice(notice);
+
+        const attempts = requests.length;
+
+        await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3 });
+
+        await expect(resumed.writeObject(head, { synthetic: 'blocked' }, 3)).rejects.toThrow('sync_batch_pending');
+
+        expect(requests).toHaveLength(attempts);
+        expect(afterInterruption.batchNotice).toBeUndefined();
 
         const later = await resumedCustody.vault.encrypt(
           { ...context, previousCheckpoint: position().checkpoint, revision: 4 },
@@ -283,7 +307,20 @@ it('reconciles interrupted batches and reports unsettled outcomes after verified
 
         await installRecovery(afterInterruption, id);
 
-        await expect(resumed.readObject()).rejects.toThrow('sync_batch_unknown');
+        await expect(resumed.readObject()).resolves.toMatchObject({
+          revision: 4,
+          value: { synthetic: 'another verified update' },
+        });
+
+        await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
+
+        await expect(resumed.discardPendingBatch()).resolves.toEqual({ status: 'pending_batch_discarded' });
+
+        expect(afterInterruption.batchNotice?.code).toBe('sync_batch_unknown');
+
+        pushFailure = undefined;
+
+        await expect(resumed.writeObject(head, { synthetic: 'after discarding' }, 4)).resolves.toBeUndefined();
       } finally {
         resumedCustody.close();
       }
@@ -315,7 +352,7 @@ async function verifyDiscardDelivery(directory: string, origin: string, scopeId:
       socket!.write(`${JSON.stringify(command)}\n`);
       const frame = await lines[Symbol.asyncIterator]().next();
 
-      expect(JSON.parse(frame.value!)).toEqual({ discardedBatch: true, outcomeUnknown: true });
+      expect(JSON.parse(frame.value!)).toMatchObject({ batchNotice: { code: 'sync_batch_unknown' } });
     } finally {
       lines.close();
       socket!.destroy();
@@ -325,6 +362,7 @@ async function verifyDiscardDelivery(directory: string, origin: string, scopeId:
   }
 
   const restart = await startVaultSocket(directory, origin);
+  const client = new Client({ name: 'nive-test', version: '1.0.0' });
 
   try {
     const interrupted = new AbortController();
@@ -335,22 +373,36 @@ async function verifyDiscardDelivery(directory: string, origin: string, scopeId:
 
         throw new Error('cancelled_before_reporting');
       }),
-    ).rejects.toThrow('sync_batch_unknown');
+    ).rejects.toThrow('cancelled_before_reporting');
 
-    await expect(
-      callVault(directory, command, signal, undefined, async (code) => {
-        const beforeReporting = await FileVaultStorage.open(directory, scopeId);
+    const beforeReporting = await FileVaultStorage.open(directory, scopeId);
 
-        expect(beforeReporting.batchNotice?.code).toBe(code);
+    expect(beforeReporting.batchNotice?.code).toBe('sync_batch_unknown');
+
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [join(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+        env: { NIVE_RUNTIME_DIR: directory },
+        stderr: 'pipe',
       }),
-    ).rejects.toBeInstanceOf(ReportedBatchNotice);
+    );
 
-    await expect(callVault(directory, command, signal)).resolves.toEqual({ status: 'locked' });
+    const tool = { name: 'nive_household_status', arguments: { scopeId } };
 
+    await expect(client.callTool(tool)).resolves.toMatchObject({
+      isError: false,
+      structuredContent: { status: 'locked', notices: [{ code: 'sync_batch_unknown', message: expect.any(String) }] },
+    });
+
+    const next = await client.callTool(tool);
     const storage = await FileVaultStorage.open(directory, scopeId);
 
+    expect(next.structuredContent).toEqual({ status: 'locked' });
     expect(storage.batchNotice).toBeUndefined();
   } finally {
+    await client.close();
+
     restart();
   }
 }

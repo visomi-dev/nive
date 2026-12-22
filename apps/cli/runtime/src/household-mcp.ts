@@ -10,6 +10,7 @@ import {
   householdScopeSelection,
   type HouseholdOperation,
 } from './household-protocol';
+import type { Notice } from './vault-protocol';
 import { callVault, type HouseholdCommand } from './vault-socket';
 
 function tool<T extends { scopeId?: string }>(
@@ -140,7 +141,7 @@ export async function runHouseholdTool(
       value.command.requireApproval = true;
     }
 
-    const result = await callVault(directory, value, request.signal, async (notice) => {
+    const approve = async (notice: Notice) => {
       if (!('approvalDigest' in notice) || !notice.householdReview) {
         throw new Error('plan_changed');
       }
@@ -167,7 +168,8 @@ export async function runHouseholdTool(
       request.signal.throwIfAborted();
 
       return answer.action === 'accept' ? approvalDigest : undefined;
-    });
+    };
+    const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
 
     return result;
   } catch (error) {

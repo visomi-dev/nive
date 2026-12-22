@@ -26,6 +26,10 @@ export const financeErrors = new Map([
     'A group of changes could not sync and was discarded. Review your synced data before trying again.',
   ],
   ['sync_batch_unknown', 'We couldn’t confirm whether your changes synced. Check your data before trying again.'],
+  [
+    'sync_batch_pending',
+    'We couldn’t confirm whether your changes synced. Review your synced data before using nive discard-pending-batch or nive household discard-pending-batch.',
+  ],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
   ['account_archived', 'This operation requires an active account.'],

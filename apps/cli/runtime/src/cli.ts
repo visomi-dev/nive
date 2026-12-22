@@ -23,6 +23,7 @@ const usage = [
   'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
   'nive household status|link|lock [--scope <id>]',
   'nive household unlock [--scope <id>] [--for <duration>]',
+  'nive discard-pending-batch | nive household discard-pending-batch [--scope <id>]',
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
@@ -253,7 +254,16 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     allowPositionals: true,
   });
   const [command] = positionals;
-  const vault = ['init', 'join', 'unlock', 'lock', 'vault-status', 'bootstrap', 'pair'].includes(command);
+  const vault = [
+    'init',
+    'join',
+    'unlock',
+    'lock',
+    'vault-status',
+    'bootstrap',
+    'pair',
+    'discard-pending-batch',
+  ].includes(command);
   const account = ['login', 'status', 'logout'].includes(command);
   const { email, ...options } = values;
   const { signal } = cancel;

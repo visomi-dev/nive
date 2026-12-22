@@ -10,7 +10,7 @@ import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
-import { reportDiscard, type AcknowledgeDiscard } from './vault-outbox';
+import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
 import {
   approvePairing,
@@ -73,9 +73,15 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
-    options: { approve?: Approve; target?: Target; acknowledgeDiscard?: AcknowledgeDiscard } = {},
+    options: { approve?: Approve; target?: Target; onBatchNotice?: (notice?: BatchNotice) => void } = {},
   ) {
     const value = financeInput(vaultCommand, input);
+
+    if (value.kind === 'acknowledge-batch-notice') {
+      signal.throwIfAborted();
+
+      return this.storage.acknowledgeBatchNotice(value.notice).then(() => ({ status: 'acknowledged' }));
+    }
 
     if (value.kind === 'lock') {
       this.lock();
@@ -98,8 +104,6 @@ export class VaultAgent {
 
       lifetime.throwIfAborted();
 
-      await reportDiscard(this.storage, lifetime, options.acknowledgeDiscard);
-
       if (value.kind === 'vault-status' && !this.custody) {
         return { status: this.lockedState(), ...this.pinWrapping() };
       }
@@ -119,8 +123,6 @@ export class VaultAgent {
 
       return result;
     } catch (error) {
-      await reportDiscard(this.storage, lifetime, options.acknowledgeDiscard, error);
-
       await this.lockForFailure(error);
 
       if (this.household && this.storage.revoked) {
@@ -133,6 +135,7 @@ export class VaultAgent {
 
       throw error;
     } finally {
+      options.onBatchNotice?.(this.storage.batchNotice);
       this.opening = undefined;
       this.operation = undefined;
     }
@@ -201,6 +204,10 @@ export class VaultAgent {
 
     this.touch();
 
+    if (value.kind === 'discard-pending-batch') {
+      return ledger.discardPendingBatch();
+    }
+
     if (this.household) {
       await ledger.sync();
 
@@ -230,15 +237,9 @@ export class VaultAgent {
       return ledger.prepareImport(head, value.batch, value.readOnly);
     }
 
-    const saved = await ledger.read();
+    const counts = await ledger.counts();
 
-    return {
-      status: 'unlocked',
-      ...this.pinWrapping(),
-      accounts: saved?.accounts.length ?? 0,
-      transactions: saved?.movements.length ?? 0,
-      budgets: saved?.budgets.length ?? 0,
-    };
+    return { status: 'unlocked', ...this.pinWrapping(), ...counts };
   }
 
   private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {

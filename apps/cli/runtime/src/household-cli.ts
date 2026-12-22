@@ -212,6 +212,8 @@ export async function runHouseholdLedgerCommand(
   signal: AbortSignal,
   finish?: (outcome: RuntimeOutcome) => void,
 ) {
+  const jsonOutput = args.includes('--json');
+
   try {
     const { json, command } = await parseHouseholdArgs(args);
     const output = json ? process.stderr : process.stdout;
@@ -248,11 +250,11 @@ export async function runHouseholdLedgerCommand(
 
     finish?.(runtimeErrorOutcome(result.error, signal));
 
-    if (error instanceof ReportedBatchNotice) {
+    if (error instanceof ReportedBatchNotice && !jsonOutput) {
       return signal.aborted ? 130 : 1;
     }
 
-    if (args.includes('--json')) {
+    if (jsonOutput) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);
     } else {
       process.stderr.write(`${result.message} (${result.error})\n`);

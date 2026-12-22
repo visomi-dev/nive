@@ -215,6 +215,30 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
 
       const recoveredPending = await reopened.pending(recoveredStream);
 
+      const deleteStream = 'synthetic-recovered-deletes';
+      const deletes = await Promise.all(
+        [first, second].map((unit) => cipher.seal(key, { ...unit.context, kind: 'tombstone' }, new Uint8Array())),
+      );
+      const otherDeletes = await Promise.all(
+        deletes.map((record) => cipher.seal(key, record.context, new Uint8Array())),
+      );
+      const deleteBatch = contracts.syncBatchSchema.parse({
+        ...batch,
+        writes: deletes.map((envelope) => ({ envelope, expectedRevision: 0 })),
+      });
+
+      await reopened.enqueue(deleteStream, deleteBatch);
+
+      const beforeDeletes = await reopened.pin(deleteStream);
+
+      await reopened.commit(deleteStream, beforeDeletes, recoveredPin, [], {
+        units: otherDeletes.map(contracts.syncStateUnit),
+        signal,
+      });
+
+      const deletesSeen = await reopened.pendingSeen(deleteStream, operationId);
+      const deletesNeedRebase = await reopened.requiresRebase(deleteStream, operationId);
+
       reopened.close();
 
       return {
@@ -225,6 +249,8 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
         pending,
         secondRevision,
         recoveredPending,
+        deletesSeen,
+        deletesNeedRebase,
       };
     }, vector.data);
 
@@ -236,6 +262,8 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
       pending: undefined,
       secondRevision: 1,
       recoveredPending: undefined,
+      deletesSeen: false,
+      deletesNeedRebase: true,
     });
   } finally {
     await page.close();

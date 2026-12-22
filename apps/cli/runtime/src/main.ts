@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  isJSONRPCResultResponse,
+  ListToolsRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import packageJson from '../package.json' with { type: 'json' };
@@ -18,11 +22,13 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
+import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { importedTextGuidance, McpSession } from './mcp-session';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
-import { callVault } from './vault-socket';
+import type { BatchNoticeCode } from './vault-outbox';
+import { callVault, type CallPersonalVault } from './vault-socket';
 
 const tools = [
   ...financeToolDefinitions,
@@ -57,9 +63,17 @@ async function runTool(
   directory: string,
   request: McpRequest,
 ) {
+  const invoke: CallPersonalVault = (path, command, signal, onNotice) => {
+    if (request.requiresApproval && command.kind === 'finance-write') {
+      command.requireApproval = true;
+    }
+
+    return callVault(path, command, signal, onNotice, request.reportBatch);
+  };
+
   if (name === 'nive_bootstrap') {
     try {
-      const result = await reviewMcpBootstrap(input, server, directory, request);
+      const result = await reviewMcpBootstrap(input, server, directory, request, invoke);
 
       return result;
     } catch {
@@ -68,17 +82,11 @@ async function runTool(
   }
 
   if (name === 'nive_apply_plan') {
-    return reviewMcpChanges(input, server, directory, request);
+    return reviewMcpChanges(input, server, directory, request, invoke);
   }
 
   if (isFinanceTool(name)) {
-    const result = await runFinanceTool(name, input, directory, request.signal, (path, command, signal) => {
-      if (request.requiresApproval && command.kind === 'finance-write') {
-        command.requireApproval = true;
-      }
-
-      return callVault(path, command, signal);
-    });
+    const result = await runFinanceTool(name, input, directory, request.signal, invoke);
 
     if (
       request.requiresApproval &&
@@ -87,7 +95,7 @@ async function runTool(
       'plan' in result &&
       result.plan
     ) {
-      return reviewMcpChanges({ plan: result.plan }, server, directory, request);
+      return reviewMcpChanges({ plan: result.plan }, server, directory, request, invoke);
     }
 
     return result;
@@ -98,7 +106,7 @@ async function runTool(
   }
 
   if (name === 'nive_prepare_import') {
-    return reviewMcpImport(input, server, directory, request);
+    return reviewMcpImport(input, server, directory, request, invoke);
   }
 
   return { error: 'invalid' };
@@ -123,6 +131,38 @@ async function main(): Promise<void> {
   registerMcpApps(app);
 
   const transport = new StdioServerTransport();
+  const batchAcknowledgments = new Map<string | number, (() => Promise<void>)[]>();
+  const send = transport.send.bind(transport);
+  let acknowledging: Promise<void> | undefined;
+
+  transport.send = async (message) => {
+    if (!isJSONRPCResultResponse(message)) {
+      return send(message);
+    }
+
+    const callbacks = batchAcknowledgments.get(message.id);
+
+    if (!callbacks) {
+      return send(message);
+    }
+
+    batchAcknowledgments.delete(message.id);
+    // Keep the notice on disk if writing the response fails.
+    const delivery = send(message);
+    const acknowledgment = delivery
+      .then(() => Promise.allSettled(callbacks.map((acknowledge) => acknowledge())))
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+
+    acknowledging = acknowledgment;
+
+    await delivery;
+
+    await acknowledgment;
+  };
+
   const session = new McpSession();
   const lifetime = new AbortController();
   let stopping = false;
@@ -152,12 +192,31 @@ async function main(): Promise<void> {
     const finish = toolActivity(directory, params.name);
 
     try {
+      await acknowledging;
+
+      const notices = new Map<BatchNoticeCode, () => Promise<void>>();
       const result = await session.run(request.signal, (requiresApproval, markImportedText) =>
-        runTool(params, server, directory, { ...request, requiresApproval, markImportedText }),
+        runTool(params, server, directory, {
+          ...request,
+          requiresApproval,
+          markImportedText,
+          reportBatch: async (code, acknowledge) => {
+            notices.set(code, acknowledge);
+          },
+        }),
       );
-      const response = toolResult(result);
+      const response = toolResult(
+        notices.size
+          ? { ...result, notices: [...notices.keys()].map((code) => ({ code, message: financeErrors.get(code) })) }
+          : result,
+      );
 
       finish?.(runtimeResultOutcome(result, request.signal));
+
+      if (notices.size && !request.signal.aborted) {
+        batchAcknowledgments.set(request.requestId, [...notices.values()]);
+        request.signal.addEventListener('abort', () => batchAcknowledgments.delete(request.requestId), { once: true });
+      }
 
       return response;
     } catch (error) {

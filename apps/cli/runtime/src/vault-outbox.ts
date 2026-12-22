@@ -1,13 +1,26 @@
-import { SyncBatchRejected, syncWriteMembers, VaultError } from '@visomi-stack/shared-db';
-import type { PendingWrite, ReplicaPin, SyncReplica } from '@visomi-stack/web-frontend-db';
+import {
+  deviceActionSchema,
+  maxSyncBatchWrites,
+  SyncBatchRejected,
+  syncPendingWriteSchema,
+  syncWriteMembers,
+  syncWriteSchema,
+  VaultError,
+} from '@visomi-stack/shared-db';
+import {
+  batchProvenUnpublished,
+  outboxVersion,
+  type PendingWrite,
+  type SyncReplica,
+} from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import { VaultHttpError } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
 
-const batchNotice = z.strictObject({
+export const batchNotice = z.strictObject({
   operationId: z.uuid(),
-  code: z.enum(['sync_batch_discarded', 'sync_batch_unknown']),
+  code: z.enum(['sync_batch_discarded', 'sync_batch_unknown', 'sync_batch_pending']),
 });
 
 export type BatchNotice = z.infer<typeof batchNotice>;
@@ -18,8 +31,68 @@ export const persistedBatchNotice = z.union([
   z.uuid().transform((operationId): BatchNotice => ({ operationId, code: 'sync_batch_unknown' })),
 ]);
 
+const singleOutbox = z.strictObject({
+  write: syncWriteSchema,
+  seen: z.boolean(),
+  needsRebase: z.literal(true).optional(),
+});
+const runtimeOutbox = singleOutbox.extend({
+  version: z.literal(outboxVersion),
+  write: syncPendingWriteSchema,
+  observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
+  outcomeUnknown: z.literal(true).optional(),
+});
+const legacyOutbox = singleOutbox
+  .extend({
+    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
+  })
+  .transform(({ write, seen }): z.output<typeof runtimeOutbox> => ({
+    version: outboxVersion,
+    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
+    seen,
+    needsRebase: true as const,
+  }));
+
+export const persistedRuntimeOutbox = z.union([
+  runtimeOutbox,
+  singleOutbox.transform((entry): z.output<typeof runtimeOutbox> => ({ ...entry, version: outboxVersion })),
+  legacyOutbox,
+]);
+
+export function clearPendingBatchNotice(state: { discardedBatch?: BatchNotice }, operationId: string) {
+  if (state.discardedBatch?.operationId === operationId && state.discardedBatch.code === 'sync_batch_pending') {
+    delete state.discardedBatch;
+  }
+}
+
+export function recordRejectedBatch(
+  state: { outbox?: z.infer<typeof runtimeOutbox>; discardedBatch?: BatchNotice; pin: { cursor: number } },
+  operationId: string,
+) {
+  const entry = state.outbox;
+
+  if (entry?.write.protocol !== 2 || entry.write.operationId !== operationId || entry.seen) {
+    throw new VaultError('revision-conflict');
+  }
+
+  if (batchProvenUnpublished(entry.write, entry, state.pin.cursor)) {
+    state.discardedBatch = { operationId, code: 'sync_batch_discarded' };
+    delete state.outbox;
+  } else if (!entry.outcomeUnknown) {
+    entry.outcomeUnknown = true;
+    state.discardedBatch = { operationId, code: 'sync_batch_pending' };
+  }
+}
+
+export async function requireNoPendingBatch(storage: FileVaultStorage, id: string) {
+  const pending = await storage.pending(id);
+
+  if (pending?.protocol === 2) {
+    throw new Error('sync_batch_pending');
+  }
+}
+
 type Outbox = { storage: FileVaultStorage; replica: SyncReplica; id: string; signal: AbortSignal };
-export type AcknowledgeDiscard = (code: BatchNoticeCode, signal: AbortSignal) => Promise<void>;
 
 async function acknowledgePending({ storage, id }: Outbox, operationId: string): Promise<boolean> {
   try {
@@ -58,32 +131,17 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
     const accepted = await acknowledgePending(outbox, operationId);
 
     if (!accepted) {
-      const pin = await storage.pin(id);
-
-      await resolveBatch(outbox, pending, pin);
+      return settleBatch(outbox, operationId);
     }
   }
 }
 
-async function resolveBatch(
-  { storage, replica, signal }: Outbox,
-  pending: PendingWrite,
-  pin: ReplicaPin,
-): Promise<never> {
+async function settleBatch({ storage, id, signal }: Outbox, operationId: string): Promise<BatchNoticeCode> {
   signal.throwIfAborted();
 
-  // While the original head and authority still hold, an earlier attempt can still publish.
-  if (
-    pin.cursor === pending.head.cursor &&
-    pin.epoch === pending.authorization.epoch &&
-    pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
-  ) {
-    throw new Error('sync_batch_unknown');
-  }
+  await storage.settleRejectedBatch(id, operationId);
 
-  await replica.resolve(pending.operationId, null);
-
-  throw new Error(storage.batchNotice?.code ?? 'sync_batch_unknown');
+  return storage.batchOutcomeUnknown(id, operationId) ? 'sync_batch_pending' : 'sync_batch_discarded';
 }
 
 export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite) {
@@ -91,7 +149,7 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
   const { operationId } = pending;
   const accepted = await acknowledgePending(outbox, operationId);
 
-  if (accepted) {
+  if (accepted || storage.batchOutcomeUnknown(id, operationId)) {
     return;
   }
 
@@ -120,31 +178,11 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
   }
 
   if (pending.protocol === 2) {
-    await resolveBatch(outbox, pending, pin);
+    await settleBatch(outbox, operationId);
+
+    return;
   }
 
   // The stream moved or the receipt expired. A new ledger write needs a fresh review.
   await replica.resolve(operationId, null);
-}
-
-export async function reportDiscard(
-  storage: FileVaultStorage,
-  signal: AbortSignal,
-  acknowledge?: AcknowledgeDiscard,
-  failure?: unknown,
-) {
-  const notice = storage.batchNotice;
-  const failureCode = failure instanceof Error ? failure.message : undefined;
-
-  if (!notice || (failure !== undefined && failureCode !== notice.code)) {
-    return;
-  }
-
-  if (acknowledge) {
-    await acknowledge(notice.code, signal);
-
-    await storage.acknowledgeDiscardedBatch(notice.operationId);
-  }
-
-  throw new Error(notice.code);
 }

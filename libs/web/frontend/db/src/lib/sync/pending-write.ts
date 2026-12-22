@@ -37,16 +37,14 @@ function observeRecoveredBatch(
   const byId = new Map(units.map((unit) => [unit.objectId, unit]));
 
   return value.writes.every(({ envelope }) => {
-    const { objectId, revision, key, kind } = envelope.context;
+    const { objectId, revision, key } = envelope.context;
     const unit = byId.get(objectId);
 
     if (unit?.revision !== revision || unit.generation !== key.generation) {
       return false;
     }
 
-    return unit.envelope
-      ? serializeDataEnvelope(unit.envelope) === serializeDataEnvelope(envelope)
-      : kind === 'tombstone';
+    return unit.envelope !== null && serializeDataEnvelope(unit.envelope) === serializeDataEnvelope(envelope);
   });
 }
 

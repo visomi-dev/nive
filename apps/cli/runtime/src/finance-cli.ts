@@ -454,7 +454,7 @@ export async function runFinanceCommand(
 
     finish?.(runtimeErrorOutcome(result.error, signal));
 
-    if (error instanceof ReportedBatchNotice) {
+    if (error instanceof ReportedBatchNotice && !json) {
       return signal.aborted ? 130 : 1;
     }
 

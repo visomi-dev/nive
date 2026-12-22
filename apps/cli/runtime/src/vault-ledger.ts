@@ -66,7 +66,7 @@ import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
 import { pushRuntimeWrite, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
-import { flushPendingWrite, reconcilePendingWrite } from './vault-outbox';
+import { flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 export class VaultLedger {
@@ -184,6 +184,34 @@ export class VaultLedger {
     const saved = await this.readObject();
 
     return saved && parseLedger(saved.value);
+  }
+
+  async counts() {
+    const saved = await this.read();
+
+    return {
+      accounts: saved?.accounts.length ?? 0,
+      transactions: saved?.movements.length ?? 0,
+      budgets: saved?.budgets.length ?? 0,
+    };
+  }
+
+  async discardPendingBatch() {
+    const { storage, replica, id, signal } = this;
+
+    await replica.pull(true);
+
+    const pending = await storage.pending(id);
+
+    signal.throwIfAborted();
+
+    if (pending?.protocol !== 2) {
+      return { status: 'no_pending_batch' };
+    }
+
+    await replica.resolve(pending.operationId, null);
+
+    return { status: 'pending_batch_discarded' };
   }
 
   async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
@@ -446,6 +474,9 @@ export class VaultLedger {
     objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
   ): Promise<void> {
     const { storage, custody, signal, id, replica } = this;
+
+    await requireNoPendingBatch(storage, id);
+
     const pin = await this.replica.requireWriter();
 
     this.replica.requireWriteProtocol(objects.length > 1 ? 2 : 1);
@@ -481,7 +512,11 @@ export class VaultLedger {
 
       await this.replica.enqueue(value, current);
 
-      await flushPendingWrite({ storage, replica, id, signal }, value.operationId);
+      const failure = await flushPendingWrite({ storage, replica, id, signal }, value.operationId);
+
+      if (failure) {
+        throw new Error(failure);
+      }
     } catch (error) {
       if (
         error instanceof VaultHttpError &&
