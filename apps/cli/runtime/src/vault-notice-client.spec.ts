@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity } from './ipc-identity';
-import { listenForAgent, socketPath } from './ipc-transport';
+import * as ipcTransport from './ipc-transport';
 import { NoticeTransport } from './notice-transport';
 import { reportCliBatchNotice } from './vault-cli';
 import { callVault, type ReportBatch } from './vault-socket';
@@ -41,7 +41,7 @@ async function startTestAgent(directory: string, reply: (request: unknown) => ob
       .catch(() => socket.destroy());
   });
 
-  await listenForAgent(server, socketPath(directory), identity);
+  await ipcTransport.listenForAgent(server, ipcTransport.socketPath(directory), identity);
 
   return () => {
     server.close();
@@ -131,86 +131,153 @@ it('preserves the CLI result and redelivers the notice when its acknowledgment s
   }
 });
 
-it.each(['CLI', 'MCP'] as const)('bounds a stalled %s notice acknowledgment and allows redelivery', async (client) => {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-timeout-'));
-  const signal = new AbortController().signal;
-  const result = { status: 'locked' };
-  const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' };
-  let startAck!: () => void;
-  const ackStarted = new Promise<void>((resolve) => {
-    startAck = resolve;
-  });
-  const stop = await startTestAgent(directory, (request) => {
-    if (
-      z
-        .object({ kind: z.literal('acknowledge-batch-notices'), ids: z.tuple([z.literal(notice.id)]) })
-        .safeParse(request).success
-    ) {
-      startAck();
+const clients = ['CLI', 'MCP'] as const;
+const scenarios = ['slow connection', 'stalled connection', 'stalled reply'] as const;
 
-      return [];
-    }
+it.each(clients.flatMap((client) => scenarios.map((scenario) => ({ client, scenario }))))(
+  '$client handles a $scenario during notice acknowledgment',
+  async ({ client, scenario }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'nive-notice-timeout-'));
+    const signal = new AbortController().signal;
+    const result = { status: 'locked' };
+    const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' };
+    let startAck!: () => void;
+    const ackStarted = new Promise<void>((resolve) => {
+      startAck = resolve;
+    });
+    let pending = true;
+    const stop = await startTestAgent(directory, (request) => {
+      if (
+        z
+          .object({ kind: z.literal('acknowledge-batch-notices'), ids: z.tuple([z.literal(notice.id)]) })
+          .safeParse(request).success
+      ) {
+        startAck();
 
-    return [{ batchNotices: [notice] }, result];
-  });
-  const stdin = new PassThrough();
-  const stdout = new PassThrough();
-  const transport = new NoticeTransport(stdin, stdout);
-  const command = { kind: 'vault-status' } as const;
-  const report = vi.fn<ReportBatch>();
-  const tool = (id: number) =>
-    stdin.write(serializeMessage({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'nive_vault_status' } }));
+        if (scenario === 'slow connection') {
+          pending = false;
 
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+          return [{ status: 'acknowledged' }];
+        }
 
-  try {
-    let reply: Promise<unknown>;
+        return [];
+      }
 
-    if (client === 'CLI') {
-      reply = callVault(directory, command, signal, undefined, reportCliBatchNotice());
-    } else {
-      await transport.start();
+      return pending ? [{ batchNotices: [notice] }, result] : [result];
+    });
+    let startConnecting!: (signal: AbortSignal) => void;
+    const connecting = new Promise<AbortSignal>((resolve) => {
+      startConnecting = resolve;
+    });
+    let allowConnect!: () => void;
+    const connectAllowed = new Promise<void>((resolve) => {
+      allowConnect = resolve;
+    });
+    const connectAgent = ipcTransport.connectAgent;
+    const connect = vi
+      .spyOn(ipcTransport, 'connectAgent')
+      .mockImplementationOnce(connectAgent)
+      .mockImplementationOnce(async (path, connectionSignal, deadline) => {
+        startConnecting(connectionSignal);
 
-      tool(1);
+        await connectAllowed;
 
-      await callVault(directory, command, signal, undefined, async (_notices, acknowledge) => {
-        transport.trackReply(1, [() => acknowledge([notice.id], signal)]);
+        connectionSignal.throwIfAborted();
+
+        return connectAgent(path, connectionSignal, deadline);
       });
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const transport = new NoticeTransport(stdin, stdout);
+    const command = { kind: 'vault-status' } as const;
+    const report = vi.fn<ReportBatch>();
+    const tool = (id: number) =>
+      stdin.write(
+        serializeMessage({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'nive_vault_status' } }),
+      );
 
-      await transport.send({ jsonrpc: '2.0', id: 1, result });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-      tool(2);
-      reply = transport.waitForAcknowledgments().then(() => callVault(directory, command, signal, undefined, report));
+    try {
+      let reply: Promise<unknown>;
+
+      if (client === 'CLI') {
+        reply = callVault(directory, command, signal, undefined, reportCliBatchNotice());
+      } else {
+        await transport.start();
+
+        tool(1);
+
+        await callVault(directory, command, signal, undefined, async (_notices, acknowledge) => {
+          transport.trackReply(1, [() => acknowledge([notice.id], signal)]);
+        });
+
+        await transport.send({ jsonrpc: '2.0', id: 1, result });
+
+        tool(2);
+        reply = transport.waitForAcknowledgments().then(() => callVault(directory, command, signal, undefined, report));
+      }
+
+      const completed = vi.fn();
+
+      void reply.then(completed, completed);
+
+      const ackSignal = await connecting;
+
+      if (scenario === 'stalled connection') {
+        await vi.advanceTimersByTimeAsync(9_999);
+
+        expect(completed).not.toHaveBeenCalled();
+        expect(ackSignal.aborted).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(ackSignal.aborted).toBe(true);
+      } else {
+        await vi.advanceTimersByTimeAsync(9_500);
+
+        expect(completed).not.toHaveBeenCalled();
+        expect(ackSignal.aborted).toBe(false);
+
+        allowConnect();
+
+        await ackStarted;
+
+        if (scenario === 'stalled reply') {
+          await vi.advanceTimersByTimeAsync(999);
+
+          expect(completed).not.toHaveBeenCalled();
+          expect(ackSignal.aborted).toBe(false);
+
+          await vi.advanceTimersByTimeAsync(1);
+
+          expect(ackSignal.aborted).toBe(true);
+        }
+      }
+
+      await expect(reply).resolves.toEqual(result);
+
+      if (client === 'CLI') {
+        await callVault(directory, command, signal, undefined, report);
+      }
+
+      if (scenario === 'slow connection') {
+        expect(report).not.toHaveBeenCalled();
+      } else {
+        expect(report).toHaveBeenCalledExactlyOnceWith([notice], expect.any(Function));
+      }
+    } finally {
+      allowConnect();
+      connect.mockRestore();
+      vi.useRealTimers();
+
+      await transport.close();
+
+      stdin.destroy();
+      stdout.end();
+      stop();
+
+      await rm(directory, { recursive: true, force: true });
     }
-
-    const completed = vi.fn();
-
-    void reply.then(completed, completed);
-
-    await ackStarted;
-
-    await vi.advanceTimersByTimeAsync(999);
-
-    expect(completed).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1);
-
-    await expect(reply).resolves.toEqual(result);
-
-    if (client === 'CLI') {
-      await callVault(directory, command, signal, undefined, report);
-    }
-
-    expect(report).toHaveBeenCalledExactlyOnceWith([notice], expect.any(Function));
-  } finally {
-    vi.useRealTimers();
-
-    await transport.close();
-
-    stdin.destroy();
-    stdout.end();
-    stop();
-
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+  },
+);

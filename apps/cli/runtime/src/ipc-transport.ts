@@ -191,7 +191,11 @@ function openSocket(
   });
 }
 
-export async function connectAgent(directory: string, signal: AbortSignal): Promise<Duplex | undefined> {
+export async function connectAgent(
+  directory: string,
+  signal: AbortSignal,
+  connectionDeadline?: AbortSignal,
+): Promise<Duplex | undefined> {
   const identity = await readIpcIdentity(directory);
 
   if (!identity) {
@@ -199,7 +203,7 @@ export async function connectAgent(directory: string, signal: AbortSignal): Prom
   }
 
   try {
-    const deadline = AbortSignal.timeout(3000);
+    const deadline = connectionDeadline ?? AbortSignal.timeout(3000);
     let socket: Duplex | undefined;
 
     if (process.platform === 'win32') {

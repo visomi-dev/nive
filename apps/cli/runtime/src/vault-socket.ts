@@ -18,6 +18,7 @@ import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity
 import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
+import { acknowledgeBatchNotices } from './vault-notice-acknowledgment';
 import type { BatchNotice } from './vault-outbox';
 import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 
@@ -38,7 +39,6 @@ const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
 const batchNoticeRequest = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
 // Runtime 0.1.1 rejects the envelope at the root kind discriminator, before dispatch.
 const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
-const noticeAcknowledgmentTimeoutMs = 1_000;
 
 const confirmation = z.strictObject({ saved: z.literal(true) });
 const approval = z.strictObject({ digest: z.hash('sha256') });
@@ -283,24 +283,9 @@ async function requestVault(
       const result = decodeReply(frame);
 
       if ('batchNotices' in result) {
-        await reportBatch?.(result.batchNotices, async (ids, lifetime = signal) => {
-          const ack = { kind: 'acknowledge-batch-notices' as const, ids: [...ids] };
-          const deadline = new AbortController();
-          const timeout = setTimeout(() => deadline.abort(), noticeAcknowledgmentTimeoutMs);
-          const ackSignal = AbortSignal.any([lifetime, deadline.signal]);
-
-          try {
-            const response = await (command.kind === 'household'
-              ? callVault(directory, { ...command, command: ack }, ackSignal)
-              : callVault(directory, ack, ackSignal));
-
-            if (response.status !== 'acknowledged') {
-              throw new Error('unavailable');
-            }
-          } finally {
-            clearTimeout(timeout);
-          }
-        });
+        await reportBatch?.(result.batchNotices, (ids, lifetime = signal) =>
+          acknowledgeBatchNotices(directory, ids, lifetime, command.kind === 'household' ? command : undefined),
+        );
 
         reportedNotices = reportBatch ? result.batchNotices : [];
 
