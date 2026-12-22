@@ -30,7 +30,7 @@ export const financeErrors = new Map([
     'sync_batch_pending',
     'We couldn’t confirm whether your changes synced. Review your synced data before using nive discard-pending-batch or nive household discard-pending-batch.',
   ],
-  ['sync_push_deferred', 'Sync couldn’t confirm your pending changes. Your device will retry when it syncs.'],
+  ['sync_push_deferred', 'Your changes are still pending. This device will try to sync them again.'],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
   ['account_archived', 'This operation requires an active account.'],

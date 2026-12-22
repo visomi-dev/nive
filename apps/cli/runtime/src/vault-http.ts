@@ -285,8 +285,10 @@ export async function pushRuntimeWrite(
   const response = await request.catch((error: unknown) => {
     signal.throwIfAborted();
 
+    const retryableHttp = error instanceof VaultHttpError && (error.status === 429 || error.status >= 500);
+
     if (
-      (error instanceof VaultHttpError && error.status >= 500) ||
+      retryableHttp ||
       (error instanceof TypeError && error.message === 'fetch failed') ||
       (error instanceof DOMException && error.name === 'TimeoutError')
     ) {

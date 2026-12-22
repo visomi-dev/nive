@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -23,16 +22,19 @@ import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { newBinding, RuntimeCustody } from './vault-custody';
+import { financeErrors } from './finance-errors';
 import { connectAgent } from './ipc-transport';
+import { VaultAgent } from './vault-agent';
 import { runHouseholdCommand } from './vault-cli';
+import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttpError, VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
-import { callVault, startVaultSocket } from './vault-socket';
+import type { BatchNoticeCode } from './vault-outbox';
+import { callVault, startVaultSocket, type HouseholdCommand, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
-const scenarios = ['quota', 'rollback', 'push outage', 'already saved'];
+const scenarios = ['quota', 'rollback', 'push outage', 'already saved', 'rate limit', 'protocol 1 restart'];
 
 it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
@@ -146,14 +148,31 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     },
   } as unknown as VaultHttp;
 
-  async function discardFromCli(beforeDiscard?: () => void) {
+  const callHousehold = (command: HouseholdCommand['command'], report?: ReportBatch) =>
+    callVault(directory, { kind: 'household', scopeId: scope.scopeId, command }, signal, undefined, report);
+  const unlock = (report: ReportBatch) =>
+    callHousehold({ kind: 'unlock', pin: '024681', milliseconds: 60_000 }, report);
+
+  async function withAgent<T>(run: () => Promise<T>): Promise<T> {
     const open = vi.spyOn(VaultHttp, 'open').mockResolvedValue(api);
     const initialRoster = vi.spyOn(membership, 'initialRoster').mockResolvedValue(roster);
     const installGrants = vi.spyOn(membership, 'installGrants').mockResolvedValue({ head, records: [] });
     const stop = await startVaultSocket(directory, api.origin);
-    const scopeId = scope.scopeId;
 
     try {
+      const result = await run();
+
+      return result;
+    } finally {
+      stop();
+      open.mockRestore();
+      initialRoster.mockRestore();
+      installGrants.mockRestore();
+    }
+  }
+
+  function discardFromCli(beforeDiscard?: () => void) {
+    return withAgent(async () => {
       const notices: string[] = [];
       const report = async (code: string, acknowledge: () => Promise<void>) => {
         notices.push(code);
@@ -161,25 +180,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
         await acknowledge();
       };
 
-      await expect(
-        callVault(
-          directory,
-          { kind: 'household', scopeId, command: { kind: 'unlock', pin: '024681', milliseconds: 60_000 } },
-          signal,
-          undefined,
-          report,
-        ),
-      ).resolves.toMatchObject({ status: 'unlocked' });
+      await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
 
-      await expect(
-        callVault(
-          directory,
-          { kind: 'household', scopeId, command: { kind: 'vault-status' } },
-          signal,
-          undefined,
-          report,
-        ),
-      ).resolves.toMatchObject({ status: 'unlocked' });
+      await expect(callHousehold({ kind: 'vault-status' }, report)).resolves.toMatchObject({ status: 'unlocked' });
 
       expect(notices).toEqual(['sync_push_deferred']);
 
@@ -189,18 +192,13 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       await expect(
         runHouseholdCommand(
           'discard-pending-batch',
-          { scope: scopeId },
+          { scope: scope.scopeId },
           { directory, origin: api.origin, signal, output },
         ),
       ).resolves.toBe(0);
 
       return output;
-    } finally {
-      stop();
-      open.mockRestore();
-      initialRoster.mockRestore();
-      installGrants.mockRestore();
-    }
+    });
   }
 
   try {
@@ -237,6 +235,41 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     });
 
     expect(previousOutbox.parse(snapshot.outbox)).toEqual({ write: requests[0], seen: false });
+
+    if (scenario === 'protocol 1 restart') {
+      offline = false;
+      pushFailure = new VaultHttpError(503, 'vault_backup_unavailable');
+      const notices: (string | undefined)[] = [];
+      const message = 'Your changes are still pending. This device will try to sync them again.';
+      const report: ReportBatch = async (code, acknowledge) => {
+        notices.push(financeErrors.get(code));
+
+        await acknowledge();
+      };
+
+      for (const expected of [[message], [message, message]]) {
+        await withAgent(async () => {
+          await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
+
+          await expect(callHousehold({ kind: 'vault-status' }, report)).resolves.toMatchObject({ status: 'unlocked' });
+
+          const persisted = await FileVaultStorage.open(directory, scope.scopeId);
+          const disk = await readFile(path, 'utf8');
+
+          expect(notices).toEqual(expected);
+          expect(persisted.batchNotice).toBeUndefined();
+
+          await expect(persisted.pending(id)).resolves.toEqual(requests[0]);
+
+          expect(previousOutbox.parse(JSON.parse(disk).outbox)).toEqual({
+            write: requests[0],
+            seen: false,
+          });
+        });
+      }
+
+      return;
+    }
 
     const reopened = await FileVaultStorage.open(directory, scope.scopeId);
     const reopenedCustody = await RuntimeCustody.open(reopened, binding, new TextEncoder().encode('024681'), signal);
@@ -278,6 +311,41 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       }));
 
       const outage = new VaultHttpError(503, 'vault_backup_unavailable');
+
+      if (scenario === 'rate limit') {
+        pushFailure = new VaultHttpError(429, 'rate_limited');
+
+        await expect(ledger.writeObjects(head, objects)).rejects.toBe(pushFailure);
+
+        const queued = await reopened.pending(id);
+
+        await withAgent(async () => {
+          const report = vi.fn<ReportBatch>().mockResolvedValue(undefined);
+
+          await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
+
+          const afterRateLimit = await FileVaultStorage.open(directory, scope.scopeId);
+
+          expect(afterRateLimit.batchNotice).toEqual({ code: 'sync_push_deferred', operationId: queued!.operationId });
+          expect(report).toHaveBeenCalledExactlyOnceWith('sync_push_deferred', expect.any(Function));
+
+          await expect(afterRateLimit.pending(id)).resolves.toEqual(queued);
+
+          expect(requests.at(-1)).toEqual(queued);
+
+          pushFailure = undefined;
+
+          await expect(callHousehold({ kind: 'vault-status' })).resolves.toMatchObject({ status: 'unlocked' });
+
+          const recovered = await FileVaultStorage.open(directory, scope.scopeId);
+
+          await expect(recovered.pending(id)).resolves.toBeUndefined();
+
+          expect(recovered.batchNotice).toBeUndefined();
+        });
+
+        return;
+      }
 
       if (scenario === 'push outage') {
         pushFailure = outage;
@@ -373,6 +441,8 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
           value: { synthetic: 'another device' },
         });
 
+        await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, { code: 'sync_batch_discarded' });
+
         await afterInterruption.acknowledgeBatchNotice(afterInterruption.batchNotice!);
 
         protocol = 1;
@@ -458,7 +528,10 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
         await expect(afterInterruption.revision(id, objectId)).resolves.toBe(1);
       }
 
-      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, scenario === 'rollback');
+      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, {
+        code: 'sync_batch_unknown',
+        failFirstAcknowledgment: scenario === 'rollback',
+      });
     } finally {
       reopenedCustody.close();
     }
@@ -467,12 +540,21 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   }
 });
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+}
+
 async function verifyDiscardDelivery(
   directory: string,
   origin: string,
   scopeId: string,
   signal: AbortSignal,
-  failFirstAcknowledgment: boolean,
+  { code, failFirstAcknowledgment = false }: { code: BatchNoticeCode; failFirstAcknowledgment?: boolean },
 ) {
   const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } } as const;
   const stop = await startVaultSocket(directory, origin);
@@ -485,7 +567,7 @@ async function verifyDiscardDelivery(
       socket!.write(`${JSON.stringify(command)}\n`);
       const frame = await lines[Symbol.asyncIterator]().next();
 
-      expect(JSON.parse(frame.value!)).toMatchObject({ batchNotice: { code: 'sync_batch_unknown' } });
+      expect(JSON.parse(frame.value!)).toMatchObject({ batchNotice: { code } });
     } finally {
       lines.close();
       socket!.destroy();
@@ -496,11 +578,12 @@ async function verifyDiscardDelivery(
 
   const restart = await startVaultSocket(directory, origin);
   const client = new Client({ name: 'nive-test', version: '1.0.0' });
+  const allowAcknowledgment = deferred();
   const acknowledge = FileVaultStorage.prototype.acknowledgeBatchNotice;
   const acknowledgments = vi
     .spyOn(FileVaultStorage.prototype, 'acknowledgeBatchNotice')
     .mockImplementation(async function (this: FileVaultStorage, notice) {
-      await delay(100);
+      await allowAcknowledgment.promise;
 
       await acknowledge.call(this, notice);
     });
@@ -518,7 +601,7 @@ async function verifyDiscardDelivery(
 
     const beforeReporting = await FileVaultStorage.open(directory, scopeId);
 
-    expect(beforeReporting.batchNotice?.code).toBe('sync_batch_unknown');
+    expect(beforeReporting.batchNotice?.code).toBe(code);
 
     await client.connect(
       new StdioClientTransport({
@@ -530,25 +613,78 @@ async function verifyDiscardDelivery(
     );
 
     const tool = { name: 'nive_household_status', arguments: { scopeId } };
+    const withNotice = {
+      isError: false,
+      structuredContent: { status: 'locked', notices: [{ code, message: expect.any(String) }] },
+    };
+
+    if (code === 'sync_batch_discarded') {
+      const allowReply = deferred();
+      const replyReady = deferred();
+      const invoke = VaultAgent.prototype.invoke;
+      const agent = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementationOnce(async function (
+        this: VaultAgent,
+        ...args
+      ) {
+        const result = await invoke.call(this, ...args);
+
+        replyReady.resolve();
+
+        await allowReply.promise;
+
+        return result;
+      });
+
+      try {
+        const cancellation = new AbortController();
+        const cancelled = expect(client.callTool(tool, undefined, { signal: cancellation.signal })).rejects.toThrow();
+
+        await replyReady.promise;
+
+        cancellation.abort();
+
+        await cancelled;
+
+        await client.ping();
+
+        const persisted = await FileVaultStorage.open(directory, scopeId);
+
+        expect(acknowledgments).not.toHaveBeenCalled();
+        expect(persisted.batchNotice?.code).toBe(code);
+      } finally {
+        allowReply.resolve();
+        agent.mockRestore();
+      }
+    }
 
     if (failFirstAcknowledgment) {
       acknowledgments.mockRejectedValueOnce(new Error('synthetic_ack_failure'));
+
+      await expect(client.callTool(tool)).resolves.toMatchObject(withNotice);
+
+      await vi.waitFor(() => expect(acknowledgments).toHaveBeenCalledTimes(1));
     }
 
-    const [first, next] = await Promise.all([client.callTool(tool), client.callTool(tool)]);
-    const [withNotice, withoutNotice] = failFirstAcknowledgment ? [next, first] : [first, next];
+    await expect(client.callTool(tool, undefined, { timeout: 2_000 })).resolves.toMatchObject(withNotice);
 
-    expect(withNotice).toMatchObject({
-      isError: false,
-      structuredContent: { status: 'locked', notices: [{ code: 'sync_batch_unknown', message: expect.any(String) }] },
+    const beforeAcknowledgment = await FileVaultStorage.open(directory, scopeId);
+
+    expect(beforeAcknowledgment.batchNotice?.code).toBe(code);
+
+    allowAcknowledgment.resolve();
+
+    await vi.waitFor(async () => {
+      const storage = await FileVaultStorage.open(directory, scopeId);
+
+      expect(storage.batchNotice).toBeUndefined();
     });
 
-    const storage = await FileVaultStorage.open(directory, scopeId);
+    const next = await client.callTool(tool);
 
-    expect(withoutNotice.structuredContent).toEqual({ status: 'locked' });
+    expect(next.structuredContent).toEqual({ status: 'locked' });
     expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1);
-    expect(storage.batchNotice).toBeUndefined();
   } finally {
+    allowAcknowledgment.resolve();
     acknowledgments.mockRestore();
 
     await client.close();

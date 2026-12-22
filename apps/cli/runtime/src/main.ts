@@ -1,6 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  type JSONRPCMessage,
+  type RequestId,
+} from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import packageJson from '../package.json' with { type: 'json' };
@@ -51,6 +57,37 @@ function toolResult(result: object) {
     structuredContent: result,
     content: [{ type: 'text' as const, text: JSON.stringify(result) }],
   };
+}
+
+class NoticeTransport extends StdioServerTransport {
+  private readonly acknowledgments = new Map<RequestId, () => Promise<unknown>>();
+
+  acknowledgeAfterWrite(id: RequestId, signal: AbortSignal, acknowledge: () => Promise<unknown>) {
+    signal.throwIfAborted();
+    this.acknowledgments.set(id, acknowledge);
+    signal.addEventListener('abort', () => this.acknowledgments.delete(id), { once: true });
+  }
+
+  override async send(message: JSONRPCMessage) {
+    if (('result' in message || 'error' in message) && message.id !== undefined) {
+      const acknowledge = this.acknowledgments.get(message.id);
+
+      this.acknowledgments.delete(message.id);
+
+      if (acknowledge && 'result' in message) {
+        // The SDK's stdio send can resolve while the reply is still buffered.
+        await new Promise<void>((resolve, reject) => {
+          process.stdout.write(serializeMessage(message), (error) => (error ? reject(error) : resolve()));
+        });
+
+        await acknowledge();
+
+        return;
+      }
+    }
+
+    await super.send(message);
+  }
 }
 
 async function runTool(
@@ -127,6 +164,7 @@ async function main(): Promise<void> {
   registerMcpApps(app);
 
   const session = new McpSession();
+  const transport = new NoticeTransport();
   const lifetime = new AbortController();
   let stopping = false;
   const close = () => {
@@ -153,10 +191,10 @@ async function main(): Promise<void> {
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, request) => {
     const finish = toolActivity(directory, params.name);
+    const notices = new Map<BatchNoticeCode, () => Promise<void>>();
 
     try {
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
-        const notices = new Map<BatchNoticeCode, () => Promise<void>>();
         const value = await runTool(params, server, directory, {
           ...request,
           requiresApproval,
@@ -166,29 +204,21 @@ async function main(): Promise<void> {
           },
         });
 
-        if (!notices.size) {
-          return value;
-        }
-
-        request.signal.throwIfAborted();
-
-        const acknowledgments = await Promise.allSettled(
-          [...notices].map(async ([code, acknowledge]) => {
-            await acknowledge();
-
-            return { code, message: financeErrors.get(code) };
-          }),
-        );
-        const taken = acknowledgments.flatMap((acknowledgment) =>
-          acknowledgment.status === 'fulfilled' ? [acknowledgment.value] : [],
-        );
-
-        return taken.length ? { ...value, notices: taken } : value;
+        return notices.size
+          ? { ...value, notices: [...notices.keys()].map((code) => ({ code, message: financeErrors.get(code) })) }
+          : value;
       });
+      const response = toolResult(result);
+
+      if (notices.size) {
+        transport.acknowledgeAfterWrite(request.requestId, request.signal, () =>
+          Promise.allSettled([...notices.values()].map((acknowledge) => acknowledge())),
+        );
+      }
 
       finish?.(runtimeResultOutcome(result, request.signal));
 
-      return toolResult(result);
+      return response;
     } catch (error) {
       finish?.(runtimeErrorOutcome(error, request.signal));
 
@@ -196,7 +226,7 @@ async function main(): Promise<void> {
     }
   });
 
-  await server.connect(new StdioServerTransport()).catch(() => {
+  await server.connect(transport).catch(() => {
     close();
 
     throw new Error('stdio_unavailable');
