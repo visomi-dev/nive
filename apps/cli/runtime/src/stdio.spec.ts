@@ -47,6 +47,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_household_recurring_list',
       'nive_household_recurring_record',
       'nive_household_status',
+      'nive_import_file',
       'nive_list_accounts',
       'nive_list_budgets',
       'nive_list_debts',
@@ -54,6 +55,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_shopping',
       'nive_list_transactions',
       'nive_prepare_import',
+      'nive_preview_file',
       'nive_propose_carryovers',
       'nive_propose_debt_plan',
       'nive_propose_debt_plan_cancellation',
@@ -61,6 +63,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_record_purchase',
       'nive_record_valuation',
       'nive_set_budget',
+      'nive_set_owner_rfc',
       'nive_summary',
       'nive_update_shopping_list',
     ]);

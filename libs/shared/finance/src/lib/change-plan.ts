@@ -4,6 +4,7 @@ import { setAccountProfile } from './account-profile';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
+import { ownerRfc } from './cfdi-evidence';
 import { applyGoalContributions, goalContributionReview } from './goal-contributions';
 import { debtPlanCancellation, debtPlanProposal } from './debt-plan-schema';
 import { applyDebtPlan, cancelDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
@@ -11,6 +12,7 @@ import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './d
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
+  ledgerSchema,
   accountProfile,
   addAccount,
   archiveAccount,
@@ -39,6 +41,7 @@ export const financeOperations = {
     account: accountInput,
     accountId: z.uuid().optional(),
   }),
+  set_owner_rfc: z.strictObject({ kind: z.literal('set_owner_rfc'), rfc: ownerRfc.nullable() }),
   rename_account: z.strictObject({ kind: z.literal('rename_account'), accountId: z.uuid(), name: ledgerLabel }),
   archive_account: z.strictObject({ kind: z.literal('archive_account'), accountId: z.uuid() }),
   set_account_profile: z.strictObject({
@@ -83,6 +86,7 @@ export const financeOperations = {
 export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.add_account,
   financeOperations.rename_account,
+  financeOperations.set_owner_rfc,
   financeOperations.archive_account,
   financeOperations.set_account_profile,
   financeOperations.record_valuation,
@@ -123,6 +127,7 @@ export function changePlanDigest(plan: ChangePlan): Promise<string> {
 const labels: Record<FinanceOperation['kind'], string> = {
   add_account: 'Add account',
   rename_account: 'Rename account',
+  set_owner_rfc: 'Save your RFC',
   archive_account: 'Archive account',
   set_account_profile: 'Set account profile',
   record_valuation: 'Record account valuation',
@@ -238,6 +243,10 @@ export function classifyFinanceChange(
     return 'daily';
   }
 
+  return classifySingleChange(ledger, operation, today);
+}
+
+function classifySingleChange(ledger: Ledger, operation: FinanceOperation, today: string) {
   switch (operation.kind) {
     case 'add_account':
       return operation.account.profile ? 'sensitive' : 'daily';
@@ -254,7 +263,7 @@ export function classifyFinanceChange(
     case 'edit_transaction':
       return classifyMovementEdit(ledger, operation, today);
     default:
-      return 'daily';
+      return operation.kind === 'set_owner_rfc' ? 'sensitive' : 'daily';
   }
 }
 
@@ -302,6 +311,11 @@ export async function applyFinanceOperation(
 
       return { ledger: addAccount(ledger, accountId, operation.account), reference: { accountId } };
     }
+    case 'set_owner_rfc':
+      return {
+        ledger: ledgerSchema.parse({ ...ledger, ownerRfc: operation.rfc ?? undefined }),
+        reference: { setting: 'owner_rfc' },
+      };
     case 'rename_account':
       return {
         ledger: renameAccount(ledger, operation.accountId, operation.name),
@@ -439,6 +453,7 @@ export async function applyChangePlan(
     const applied = await applyFinanceOperation(updated, operation, newId, today);
 
     updated = applied.ledger;
+
     results.push(applied.reference);
   }
 

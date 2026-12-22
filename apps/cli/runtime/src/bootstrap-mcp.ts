@@ -38,6 +38,7 @@ export type McpRequest = {
   signal: AbortSignal;
   requiresApproval?: boolean;
   markImportedText?: () => void;
+  expectedOwnerRfc?: string | null;
   reportBatch?: ReportBatch;
 };
 type McpReview = Exclude<ReviewPlan, { kind: 'import' }> | { kind: 'import'; plan: RuntimeImportPlan };
@@ -92,7 +93,12 @@ export async function reviewMcpImport(
     const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
     const prepared = await apply(
       directory,
-      { kind: 'prepare-import', batch, ...(request.requiresApproval && { readOnly: true }) },
+      {
+        kind: 'prepare-import',
+        batch,
+        ...(request.requiresApproval && { readOnly: true }),
+        ...(request.expectedOwnerRfc !== undefined && { expectedOwnerRfc: request.expectedOwnerRfc }),
+      },
       request.signal,
     );
 

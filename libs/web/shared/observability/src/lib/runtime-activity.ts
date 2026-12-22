@@ -57,6 +57,7 @@ export const runtimeCommands = [
 ] as const;
 
 export const runtimeTools = [
+  'nive_import_file',
   'nive_list_accounts',
   'nive_add_account',
   'nive_record_valuation',
@@ -74,6 +75,7 @@ export const runtimeTools = [
   'nive_daily_summary',
   'nive_list_budgets',
   'nive_set_budget',
+  'nive_set_owner_rfc',
   'nive_list_shopping',
   'nive_create_shopping_list',
   'nive_update_shopping_list',
@@ -94,6 +96,7 @@ export const runtimeTools = [
   'nive_apply_plan',
   'nive_bootstrap',
   'nive_prepare_import',
+  'nive_preview_file',
 ] as const;
 
 export const runtimeOutcomes = ['success', 'rejected', 'error', 'cancelled'] as const;

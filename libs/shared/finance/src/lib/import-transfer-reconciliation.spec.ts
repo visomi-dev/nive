@@ -438,7 +438,7 @@ describe('transfer reconciliation', () => {
 
     expect(cfdi.rows.map(({ reason, allowedChoices }) => [reason, allowedChoices])).toEqual([
       ['incomplete', ['skip']],
-      ['cfdi_evidence', ['post', 'skip']],
+      ['incomplete', ['skip']],
     ]);
   });
 

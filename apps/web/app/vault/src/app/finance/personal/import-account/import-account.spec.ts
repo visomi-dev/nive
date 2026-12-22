@@ -2,11 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
   addAccount,
+  applyImportReconciliation,
   archiveAccount,
+  classifyImportReconciliation,
   emptyLedger,
   importDigest,
   maxLedgerMovements,
   postMovement,
+  validateImportReconciliation,
   type ImportGroup,
   type ImportReconciliationRowOptions,
   type ImportRow,
@@ -57,6 +60,64 @@ const debit: ImportRow = {
   category: null,
   transfer: { side: 'debit', counterpartyAccountId: cardId },
 };
+
+it('reviews a deferred USD invoice for a new USD account', async () => {
+  const account = { name: 'Synthetic MXN account', currency: 'MXN', openingMinor: '1500' } as const;
+  const usdAccount = { name: 'Synthetic USD account', currency: 'USD', openingMinor: '0' } as const;
+  const invoice: ImportRow = {
+    ...bank,
+    currency: 'USD',
+    source: { format: 'cfdi', row: 1, reference: crypto.randomUUID() },
+    cfdi: { type: 'pending' },
+  };
+  const options: ImportReconciliationRowOptions[] = [
+    {
+      position: { group: 1, row: 1 },
+      file: { kind: 'file', digest: 'a'.repeat(64), position: { row: 1 } },
+    },
+  ];
+  const ledger = emptyLedger();
+  const original = await classifyImportReconciliation(
+    ledger,
+    { requestId, groups: [{ account, rows: [bank, invoice], budgets: [] }] },
+    [
+      { position: { group: 1, row: 1 }, movementId: bankId },
+      { ...options[0], position: { group: 1, row: 2 } },
+    ],
+  );
+
+  expect(original.rows[1].reason).toBe('currency_mismatch');
+
+  const approved = await validateImportReconciliation(ledger, {
+    ...original,
+    rows: [original.rows[0], { ...original.rows[1], decision: { action: 'skip' } }],
+  });
+  const saved = await applyImportReconciliation(ledger, approved, [accountId]);
+  const { fixture, host, labels, reviewed } = setup(saved, [invoice], options);
+
+  fixture.componentRef.setInput('group', { account: usdAccount, rows: [invoice], budgets: [] });
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+
+  labels()
+    .find((label) => label.textContent?.includes('Save pending invoice'))!
+    .querySelector('input')!
+    .click();
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() =>
+    expect(reviewed).toHaveBeenLastCalledWith({
+      accountId: expect.any(String),
+      group: expect.objectContaining({ account: usdAccount }),
+      rows: [expect.objectContaining({ reason: 'cfdi_pending', decision: { action: 'post' } })],
+    }),
+  );
+});
 
 it('reports how many new rows fit and previews the import after skipping an excess row', async () => {
   const ledger = accountLedger();
@@ -171,7 +232,13 @@ it('labels the statement and movement dates when previewing a link to an archive
 });
 
 it('offers a CFDI link to a planned bank post with its date and note, even when the invoice comes first', async () => {
-  const invoice: ImportRow = { ...bank, source: { format: 'cfdi' }, date: '2026-11-01', note: 'Synthetic invoice' };
+  const invoice: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi' },
+    cfdi: { type: 'standalone' },
+    date: '2026-11-01',
+    note: 'Synthetic invoice',
+  };
   const { fixture, labels, reviewed } = setup(
     accountLedger(),
     [invoice, bank],
@@ -199,6 +266,66 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
         ],
       }),
     ),
+  );
+});
+
+it.each([false, true])('shows the expense settlement with link confirmation = %s', async (confirmLink) => {
+  const invoice = crypto.randomUUID();
+  const payment: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: crypto.randomUUID(), row: 1 },
+    kind: null,
+    date: '2026-11-05',
+    cfdi: {
+      type: 'payment',
+      counterparty: { rfc: 'QQQ010101Q90', name: 'Synthetic vendor' },
+      allocations: [{ invoice, currency: 'MXN', amountMinor: bank.amountMinor }],
+    },
+  };
+  const pending: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: invoice, row: 1 },
+    cfdi: { type: 'pending' },
+  };
+  const ledger = postMovement(accountLedger(), bankId, {
+    accountId,
+    kind: 'expense',
+    date: '2026-11-05',
+    amountMinor: '2550',
+    note: 'Synthetic vendor',
+  });
+  const { fixture, host, labels, reviewed } = setup(ledger, [payment, pending], []);
+
+  await fixture.whenStable();
+
+  const radio = (label: string) =>
+    labels()
+      .find((item) => item.textContent?.includes(label))!
+      .querySelector('input')!;
+  const link = radio('Link to transaction');
+
+  expect(link.labels?.[0].textContent).toContain('MXN 25.50');
+  expect(link.checked).toBe(false);
+  expect(radio('Save payment without a link').checked).toBe(true);
+  expect(host.textContent).not.toContain('Add invoice payment as a transaction');
+
+  if (confirmLink) {
+    link.click();
+  }
+
+  radio('Save pending invoice').click();
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('li')?.textContent).toContain('Expense');
+  expect(host.querySelector('li')?.textContent).not.toContain('Income');
+  expect(reviewed.mock.calls[0][0]?.rows[0].decision).toEqual(
+    confirmLink ? { action: 'link', targetId: bankId } : { action: 'settle' },
   );
 });
 
@@ -316,7 +443,11 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
     amountMinor: bank.amountMinor!,
     note: bank.note,
   });
-  const invoice = { ...bank, source: { format: 'cfdi' as const, reference: 'SYNTHETIC-CFDI' } };
+  const invoice: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: 'SYNTHETIC-CFDI' },
+    cfdi: { type: 'standalone' },
+  };
 
   ledger.movements[0] = { ...ledger.movements[0], voided: true, sources: [invoice.source] };
   const { fixture, labels, reviewed, host } = setup(
@@ -346,6 +477,63 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
       }),
     ),
   );
+});
+
+it('shows the amount to settle out of the full payment before and after reviewing the account', async () => {
+  const legacyInvoice = crypto.randomUUID();
+  const pendingInvoice = crypto.randomUUID();
+  const ledger = postMovement(accountLedger(), bankId, {
+    accountId,
+    kind: 'expense',
+    date: '2026-11-04',
+    amountMinor: '1200',
+    note: 'Synthetic legacy invoice',
+  });
+
+  ledger.movements[0].sources = [{ format: 'cfdi', reference: legacyInvoice }];
+  ledger.pendingCfdi = [
+    {
+      uuid: pendingInvoice,
+      accountId,
+      kind: 'expense',
+      date: '2026-11-04',
+      currency: 'MXN',
+      amountMinor: '1250',
+      note: 'Synthetic pending invoice',
+      category: null,
+      source: { format: 'cfdi', reference: pendingInvoice },
+      payments: [],
+    },
+  ];
+  const payment: ImportRow = {
+    ...bank,
+    kind: null,
+    date: '2026-11-05',
+    source: { format: 'cfdi', row: 1, reference: crypto.randomUUID() },
+    cfdi: {
+      type: 'payment',
+      allocations: [
+        { invoice: legacyInvoice, currency: 'MXN', amountMinor: '1200' },
+        { invoice: pendingInvoice, currency: 'MXN', amountMinor: '1250' },
+      ],
+    },
+  };
+  const { fixture, host, reviewed } = setup(ledger, [payment], []);
+  const amount = 'Settle MXN 12.50 of MXN 24.50';
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('fieldset')?.textContent).toContain(amount);
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('li')?.textContent).toContain(amount);
 });
 
 it('locks a saved file outcome when the same batch arrives without file metadata', async () => {

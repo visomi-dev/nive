@@ -65,7 +65,7 @@ import {
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
 import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
-import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
+import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import { acknowledgePending, flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
@@ -272,73 +272,9 @@ export class VaultLedger {
   async query(query: FinanceQuery) {
     const { ledger } = await this.readPersonalSnapshot();
 
-    switch (query.query) {
-      case 'accounts': {
-        const balances = accountBalances(ledger, query.asOf);
-
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            accounts: ledger.accounts.map((account, index) => ({
-              ...account,
-              balanceMinor: balances[index].balanceMinor,
-              ...(isSavingsDestination(account.profile) && { savings: accountSavings(ledger, account.id, query.asOf) }),
-            })),
-          },
-        });
-      }
-      case 'debts':
-      case 'debt-plan':
-      case 'debt-plan-cancellation':
-        return queryDebt(ledger, query);
-      case 'goals':
-      case 'goal-contributions':
-        return this.queryGoals(ledger, query);
-      case 'transactions':
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
-          },
-        });
-      case 'budgets':
-        return this.queryBudgets(ledger, query);
-      case 'carryovers': {
-        const proposals = await proposeCarryovers(ledger, localCalendarDate(new Date()));
-        const plan = proposals.length
-          ? {
-              requestId: crypto.randomUUID(),
-              operations: proposals.map((proposal) => ({ kind: 'apply_carryover', proposal })),
-            }
-          : null;
-
-        return financeReply.parse({
-          status: 'ok',
-          data: { proposals: proposals.map((line) => ({ ...line, explanation: carryoverExplanation(line) })), plan },
-        });
-      }
-      case 'summary':
-        return financeReply.parse({
-          status: 'ok',
-          data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
-        });
-      case 'daily-summary': {
-        const summary = await dailySummary(ledger, localCalendarDate(new Date()));
-
-        return financeReply.parse({
-          status: 'ok',
-          data: { dailySummary: summary },
-        });
-      }
-      case 'shopping':
-        return financeReply.parse({
-          status: 'ok',
-          data: {
-            shoppingLists: shoppingListsView(ledger, localCalendarDate(new Date())),
-            suggestions: shoppingSuggestions(ledger, query.prefix),
-          },
-        });
-    }
+    return query.query === 'import-profile'
+      ? financeReply.parse({ status: 'import_profile', ownerRfc: ledger.ownerRfc ?? null })
+      : this.queryPersonal(ledger, query);
   }
 
   async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string, requireApproval = false) {
@@ -396,9 +332,19 @@ export class VaultLedger {
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
 
-  async prepareImport(head: MembershipHead, batch: RuntimeImportBatch, readOnly = false) {
+  async prepareImport(
+    head: MembershipHead,
+    batch: RuntimeImportBatch,
+    readOnly = false,
+    expectedOwnerRfc?: string | null,
+  ) {
     const snapshot = await this.readPersonalSnapshot();
-    const prepared = await prepareVaultImport(snapshot, batch);
+
+    if (expectedOwnerRfc !== undefined && expectedOwnerRfc !== (snapshot.ledger.ownerRfc ?? null)) {
+      throw new Error('plan_changed');
+    }
+
+    const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
 
     if (prepared.status !== 'already_applied') {
       return prepared;
@@ -453,7 +399,12 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest).catch(importAccountReview);
+
+    if ('status' in updated) {
+      return updated;
+    }
+
     const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
 
     if (updated === ledger) {
@@ -473,7 +424,7 @@ export class VaultLedger {
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number): Promise<void> {
-    const value = this.objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
+    const value = this.objectId === personalLedgerObjectId ? ledgerSchema.parse(ledger) : ledger;
 
     return this.writeObjects(head, [{ objectId: this.objectId, text: JSON.stringify(value), expectedRevision }]);
   }
@@ -541,6 +492,76 @@ export class VaultLedger {
       }
 
       throw error;
+    }
+  }
+
+  private async queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' }>) {
+    switch (query.query) {
+      case 'accounts': {
+        const balances = accountBalances(ledger, query.asOf);
+
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            accounts: ledger.accounts.map((account, index) => ({
+              ...account,
+              balanceMinor: balances[index].balanceMinor,
+              ...(isSavingsDestination(account.profile) && { savings: accountSavings(ledger, account.id, query.asOf) }),
+            })),
+          },
+        });
+      }
+      case 'debts':
+      case 'debt-plan':
+      case 'debt-plan-cancellation':
+        return queryDebt(ledger, query);
+      case 'goals':
+      case 'goal-contributions':
+        return this.queryGoals(ledger, query);
+      case 'transactions':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
+          },
+        });
+      case 'budgets':
+        return this.queryBudgets(ledger, query);
+      case 'carryovers': {
+        const proposals = await proposeCarryovers(ledger, localCalendarDate(new Date()));
+        const plan = proposals.length
+          ? {
+              requestId: crypto.randomUUID(),
+              operations: proposals.map((proposal) => ({ kind: 'apply_carryover', proposal })),
+            }
+          : null;
+
+        return financeReply.parse({
+          status: 'ok',
+          data: { proposals: proposals.map((line) => ({ ...line, explanation: carryoverExplanation(line) })), plan },
+        });
+      }
+      case 'summary':
+        return financeReply.parse({
+          status: 'ok',
+          data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
+        });
+      case 'daily-summary': {
+        const summary = await dailySummary(ledger, localCalendarDate(new Date()));
+
+        return financeReply.parse({
+          status: 'ok',
+          data: { dailySummary: summary },
+        });
+      }
+      case 'shopping':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            shoppingLists: shoppingListsView(ledger, localCalendarDate(new Date())),
+            suggestions: shoppingSuggestions(ledger, query.prefix),
+          },
+        });
     }
   }
 

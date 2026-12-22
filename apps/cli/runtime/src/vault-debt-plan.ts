@@ -1,9 +1,9 @@
 import {
   applyChangePlan,
   changePlanDigest,
+  ledgerSchema,
   listDebts,
   localCalendarDate,
-  parseLedger,
   proposeDebtPlan,
   proposeDebtPlanCancellation,
   type ChangePlan,
@@ -14,7 +14,7 @@ import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
 import { financeReply, type FinanceQuery } from './finance-protocol';
 
 export function requireDebtPlanCapacity(ledger: Ledger): void {
-  if (Buffer.byteLength(JSON.stringify(parseLedger(ledger))) > maxVaultPlaintextBytes) {
+  if (Buffer.byteLength(JSON.stringify(ledgerSchema.parse(ledger))) > maxVaultPlaintextBytes) {
     throw new Error('ledger_quota_exceeded');
   }
 }

@@ -462,17 +462,17 @@ history, and void transactions contribute zero to balances and spending.
 
 ### Personal ledger payload upgrade
 
-Release the web app and runtime together. Both read encrypted Personal ledger payloads with
-version `1` or `2`. Opening or reading a v1 ledger leaves the saved object as it is. The next
-write created by an updated client, including an edit to an ordinary account, saves version `2` at the next vault
-revision. The upgrade retains account and movement IDs, movement revisions, budgets,
-carryovers, shopping lists, write and import receipts, and learned import aliases. The object
-ID and ciphertext envelope schema stay the same.
+Use runtime 0.2.0 or later to import CFDI files through the runtime or access a Personal
+vault with a version `4` ledger. Update the web app alongside the runtime. Both clients
+read encrypted Personal ledger payloads with versions `1`, `2`, and `4`. Opening the vault
+leaves the saved payload as it is. Saving CFDI settlement data, CFDI receipt outcomes,
+or your RFC can write a version `4` payload. Worksheet locators remain supported in
+version `2`. The object ID and ciphertext envelope stay the same.
 
-An older app or runtime cannot read the v2 payload. Update both before editing the vault.
-A pending write based on an older revision must be reviewed again if a new revision has synced.
-Updated clients report `ledger_upgrade_required` for unsupported ledger versions. The browser
-shows an update message in the current language.
+If runtime 0.1.1 opens a version `4` ledger, it reports `ledger_upgrade_required` with
+the message “This Personal ledger version requires an update. Update the Nive web app and
+runtime together.” The browser shows an update message in the current language. If a new
+revision has synced, review any pending write based on an older revision again.
 
 | Approval                              | Operations                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -768,8 +768,66 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_create_shopping_list`   | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
 | `nive_update_shopping_list`   | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
 | `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
+| `nive_preview_file`           | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
+| `nive_import_file`            | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_set_owner_rfc`          | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
+
+Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Approving the
+preview shares headers and sample cells with your AI assistant as untrusted data. An
+XML preview shares row counts. Give `nive_import_file` an absolute path to each original file,
+the account UUID as `{ "id": "…" }` or a new account with `name`, `currency`, and `openingMinor`.
+The runtime reads dates, amounts, notes and source positions directly into the vault review.
+Each regular local file may be up to 5 MiB. Before reading a file, the runtime resolves its
+absolute path through any symlinks and asks the owner to approve that path in an MCP form.
+File access requires this approval even if the vault is locked or the import plan will be exported.
+Split statements that exceed 50 rows and use a separate request ID for each batch.
+
+For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
+multiple sheets, supply `sheet` for each selected worksheet. A statement mapping needs
+`date`, `dateFormat`, `amount` for a signed column or both `debit` and `credit`, and either
+`currency` or `fixedCurrency`. Optional keys are `decimal`, `thousands`, `note`, and
+`reference`. The optional `kind` column accepts `income` or `expense` with one amount
+column. Text dates support `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yyyy`, and `d/m/yy`
+(2000–2099). For example, a CSV file entry can look like this.
+
+```json
+{
+  "path": "/absolute/path/to/synthetic-statement.csv",
+  "delimiter": ";",
+  "mapping": {
+    "date": 0,
+    "dateFormat": "dd/mm/yyyy",
+    "debit": 1,
+    "credit": 2,
+    "fixedCurrency": "MXN",
+    "decimal": ",",
+    "thousands": ".",
+    "note": 3
+  }
+}
+```
+
+CFDI XML needs no column mapping. Save your RFC once in the web importer or through
+`nive_set_owner_rfc` so Nive can identify your role. PUE movements use the invoice date.
+Review PPD invoices to save them as pending, then review the corresponding payment
+complement. You can include both in one batch. Each `Pago` uses `Monto` in `MonedaP`
+on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and fit within the
+pending invoice balances. A payment complement settles invoices and never creates a cash
+movement. Each allocation settles the invoice in its recorded account. Nive offers links
+only when all the invoices belong to the selected account. A unique exact match to an
+existing movement links automatically when you approve the plan. For any proposed match,
+choose to link the movement or save the payment without a link. See [the matching rules](personal-import.md#import-a-file-in-the-browser).
+Editing the linked movement’s amount, date, account or direction, or voiding it, clears
+the link and preserves the settlement. The payment, each related invoice (`MonedaDR`), and
+the destination account must share a supported currency. Nive defers skips for currency mismatches, missing
+eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
+new request ID to review the file again. If the import created an account, select that
+account in the next review. You can save deferred rows and set new budgets for that account. When you void an older invoice movement
+and save its invoice as pending, reimport the complement to settle that allocation.
+The review shows the amount to settle alongside the full payment amount for a mixed payment.
+Nive reports CFDI transfer documents as skipped.
 
 If a daily Personal tool returns `approval_required`, send the same UUID and operation
 in a plan to `nive_apply_plan`. The client must advertise form elicitation and present

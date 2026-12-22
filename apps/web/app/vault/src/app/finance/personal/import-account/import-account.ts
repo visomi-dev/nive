@@ -9,10 +9,11 @@ import {
   currency,
   DuplicateImportReferenceError,
   formatMoney,
-  hasImportEffects,
   importAccountLabel,
   importReconciliationTargets,
+  isCfdiPaymentGroup,
   LedgerMovementLimit,
+  needsImportDestination,
   parseMoney,
   positiveMinor,
   validateImportReconciliation,
@@ -28,7 +29,7 @@ import {
 } from '@nive/finance';
 import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
 
-import { importCapacityMessage } from '../ledger-changes';
+import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 
 type DraftRow = {
   id: string;
@@ -51,8 +52,8 @@ export type ReviewedImportAccount = {
   rows: ImportReconciliationRow[];
 };
 
-type ImportAccountPreview = { plan: ReviewedImportAccount; after?: Ledger };
-type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; invalid: boolean };
+type ImportAccountPreview = { plan: ReviewedImportAccount; applyEffects: boolean; after?: Ledger };
+type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; error: Error | undefined };
 
 @Component({
   selector: 'app-import-account',
@@ -63,9 +64,13 @@ export class ImportAccount {
   private readonly edits = signal(0);
 
   readonly before = input.required<Ledger>();
-  protected readonly accounts = computed(() => this.before().accounts.filter(({ archived }) => !archived));
-
   readonly group = input.required<ImportGroup>();
+  protected readonly accounts = computed(() => {
+    const settlementOnly = isCfdiPaymentGroup(this.group());
+
+    return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
+  });
+
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
@@ -74,13 +79,7 @@ export class ImportAccount {
       return existing.find((item) => item.id === proposed.id)?.id ?? '';
     }
 
-    const matches = existing.filter((item) => item.name === proposed?.name && item.currency === proposed.currency);
-
-    if (matches.length === 1) {
-      return matches[0].id;
-    }
-
-    return proposed && matches.length === 0 ? 'new' : '';
+    return proposed ? 'new' : '';
   });
   protected readonly draft = linkedSignal(() => {
     const batch = this.group();
@@ -120,7 +119,7 @@ export class ImportAccount {
     computation: (rows, previous): ImportReconciliationRow[] => rows ?? previous?.value ?? [],
   });
   protected readonly preview = signal<ImportAccountPreview | null>(null);
-  protected readonly invalid = signal(false);
+  protected readonly invalid = signal<false | 'payment' | 'general'>(false);
   protected readonly reviewError = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
@@ -133,7 +132,7 @@ export class ImportAccount {
 
     const { account } = preview.plan.group;
 
-    if (account && 'name' in account) {
+    if (preview.applyEffects && account && 'name' in account) {
       return accountInput.parse(account);
     }
 
@@ -143,6 +142,7 @@ export class ImportAccount {
   });
 
   readonly batch = input<ImportBatchContext>();
+
   protected readonly groupNumber = computed(() => this.batch()?.groupNumber ?? 1);
 
   protected readonly classification = resource({
@@ -158,6 +158,8 @@ export class ImportAccount {
     loader: ({ params: { before, batch, options } }) => classifyImportReconciliation(before, batch, options),
   });
 
+  protected readonly classificationError = computed(() => this.batch()?.error ?? this.classification.error());
+  protected readonly accountRetryMessage = computed(() => importAccountRetryMessage(this.classificationError()));
   protected readonly matched = computed(() => {
     const batch = this.batch();
 
@@ -186,12 +188,21 @@ export class ImportAccount {
     recorded_bank_reference: $localize`:@@importReasonBankRecorded:Already in Nive.`,
     voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
-    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.`,
+    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
-    cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
+    cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Check that your RFC matches the sender or recipient, then import the file again.`,
+    cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
+    cfdi_invoice_posted: $localize`:@@importReasonInvoicePosted:An invoice is already recorded as a transaction.`,
+    cfdi_payment: $localize`:@@importReasonInvoicePayment:This payment updates your invoices.`,
+    cfdi_payment_exact: $localize`:@@importReasonPaymentExact:One transaction matches this payment.`,
+    cfdi_payment_proposals: $localize`:@@importReasonPaymentProposals:Choose a transaction to link, or save the payment on its own.`,
+    cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoices first. Check their currency, balance, and direction.`,
+    cfdi_payment_currency_mismatch: $localize`:@@importReasonPaymentCurrency:Skip this payment. The payment, invoices, and account must use the same supported currency.`,
+    cfdi_payment_total_mismatch: $localize`:@@importReasonPaymentTotal:The amounts applied to the invoices don’t add up to the payment total.`,
+    cfdi_evidence: $localize`:@@importReasonInvoice:Review the invoice and any matching payments.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
     account_unavailable: $localize`:@@importReasonAccount:Choose an active destination account or complete the new account details.`,
@@ -200,8 +211,8 @@ export class ImportAccount {
     replay: $localize`:@@importReasonReplay:Already imported`,
   };
 
-  readonly request = input.required<string>();
   readonly options = input.required<ImportReconciliationRowOptions[]>();
+  readonly request = input.required<string>();
   readonly busy = input(false);
   readonly reviewed = output<ReviewedImportAccount | null>();
 
@@ -217,6 +228,7 @@ export class ImportAccount {
 
   protected sourceLabel(row: ImportRow): string {
     const source = row.source;
+    const payment = row.cfdi?.type === 'payment' ? row.cfdi : undefined;
 
     return [
       source.format.toUpperCase(),
@@ -225,6 +237,10 @@ export class ImportAccount {
       source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
       source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
       source.reference,
+      payment?.counterparty?.name,
+      payment?.counterparty?.rfc,
+      payment?.operationReference,
+      ...(payment?.allocations.map(({ invoice }) => invoice) ?? []),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -259,14 +275,16 @@ export class ImportAccount {
   }
 
   protected targetLabel(
-    { date, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
+    { date, amountMinor, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
     labelDate = false,
+    showAmount = false,
   ): string {
     const bank = $localize`:@@importBankReference:Bank reference`;
     const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
 
     return [
       labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${date}` : date,
+      showAmount && amountMinor && this.displayMinor(amountMinor),
       note,
       transfer && `${transfer.from} → ${transfer.to}`,
       ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
@@ -277,16 +295,20 @@ export class ImportAccount {
   }
 
   protected choice(row: DraftRow, entry: ImportReconciliationRow): string {
-    const postOrSkip = row.choice === 'post' || row.choice === 'skip';
-    const allowed = postOrSkip
-      ? entry.allowedChoices.some((action) => action === row.choice)
-      : entry.candidateIds.includes(row.choice);
-
-    if (allowed) {
+    if (
+      entry.allowedChoices.some((action) => action !== 'link' && action === row.choice) ||
+      entry.candidateIds.includes(row.choice)
+    ) {
       return row.choice;
     }
 
-    return entry.decision?.action ?? '';
+    const decision = entry.decision;
+
+    if (decision) {
+      return decision.action === 'link' ? decision.targetId : decision.action;
+    }
+
+    return entry.reason === 'cfdi_payment_proposals' ? 'settle' : '';
   }
 
   protected displayMinor(amount: string): string {
@@ -294,6 +316,12 @@ export class ImportAccount {
       this.account() === 'new' ? this.draft().code : this.accounts().find(({ id }) => id === this.account())?.currency;
 
     return code ? `${code} ${formatMoney(amount, code)}` : amount;
+  }
+
+  protected paymentAmount(total: string, settlementAmountMinor?: string): string {
+    return settlementAmountMinor
+      ? $localize`:@@importPaymentSettlementAmount:Settle ${this.displayMinor(settlementAmountMinor)}:SETTLEMENT_AMOUNT: of ${total}:PAYMENT_TOTAL:`
+      : total;
   }
 
   protected async review(event: Event): Promise<void> {
@@ -329,7 +357,15 @@ export class ImportAccount {
           $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: and ${secondRow}:secondRow: share the same reference. Choose Skip row for one of them, then review again.`,
         );
       } else {
-        this.invalid.set(true);
+        const message = importAccountRetryMessage(error);
+
+        if (message) {
+          this.reviewError.set(message);
+        } else {
+          this.invalid.set(
+            error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+          );
+        }
       }
     } finally {
       this.reviewing.set(false);
@@ -342,6 +378,7 @@ export class ImportAccount {
 
   protected edit(): void {
     this.preview.set(null);
+    this.reviewError.set(null);
     this.reviewed.emit(null);
   }
 
@@ -356,8 +393,8 @@ export class ImportAccount {
   private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {
     const draft = this.draft();
     const before = this.before();
-    const destination = this.account() === 'new' ? draft.id : this.account();
     const groupNumber = this.groupNumber();
+    const destination = this.account() === 'new' ? draft.id : this.account();
     const group: ImportGroup = {
       ...plan.batch.groups[groupNumber - 1],
       budgets: draft.budgets
@@ -386,10 +423,12 @@ export class ImportAccount {
       }
 
       // Cross-account links and budgets are validated together when the batch is approved.
-      const accountId = hasImportEffects({ ...plan, batch: withBudgets }, groupNumber) ? destination || null : null;
+      const accountId = needsImportDestination({ ...plan, batch: withBudgets }, groupNumber)
+        ? destination || null
+        : null;
       const reviewed = { group, rows: reviewedRows, accountId };
 
-      return { plan: reviewed };
+      return { plan: reviewed, applyEffects: !plan.batchEffectsRecorded };
     }
 
     const approved = await validateImportReconciliation(before, {
@@ -397,11 +436,11 @@ export class ImportAccount {
       batch: withBudgets,
       rows: reviewedRows,
     });
-    const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
+    const accountId = needsImportDestination(approved, 1) && group.account ? destination || null : null;
     const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
     const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
 
-    return { plan: reviewed, after };
+    return { plan: reviewed, applyEffects: !approved.batchEffectsRecorded, after };
   }
 
   private decision(row: DraftRow, entry: ImportReconciliationRow): ImportReconciliationDecision | undefined {
@@ -411,7 +450,9 @@ export class ImportAccount {
       return undefined;
     }
 
-    return value === 'post' || value === 'skip' ? { action: value } : { action: 'link', targetId: value };
+    return value === 'post' || value === 'settle' || value === 'skip'
+      ? { action: value }
+      : { action: 'link', targetId: value };
   }
 
   private groupValue(): ImportGroup {
@@ -440,6 +481,10 @@ export class ImportAccount {
   }
 
   private rowValue(item: DraftRow): ImportRow {
+    if (item.original.cfdi) {
+      return item.original;
+    }
+
     return {
       ...item.original,
       currency: item.code || null,

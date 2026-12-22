@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "nive",
   "display_name": "Nive",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Connect Claude Desktop to your Nive vault from this device.",
   "author": {
     "name": "Nive"

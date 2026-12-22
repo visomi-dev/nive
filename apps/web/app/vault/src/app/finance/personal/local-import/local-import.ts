@@ -3,6 +3,19 @@ import { Component, DestroyRef, inject, input, model, output, signal } from '@an
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
+  csvDelimiter,
+  currency,
+  fileColumnMapping,
+  importDateFormat,
+  importFileFormat,
+  importThousands,
+  mapImportTable,
+  maxImportFileBytes,
+  ownerRfc,
+  readImportCfdi,
+  readImportCsv,
+  readImportWorkbook,
+  type ImportTable,
   importDigest,
   importInput,
   importReconciliationPlanDigest,
@@ -14,13 +27,18 @@ import {
   type Ledger,
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
-import { Button, Loader, Disclosure, Field, Select, Text } from '@nive/web-angular/ui';
+import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
 
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { importCapacityMessage } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
-import { columns, mapCsv, readCfdi, readCsv, type Mapping } from './import-files';
+import { mapImportError, readImportError, saveImportError } from './local-import-errors';
+
+const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
+const reviewChanged = $localize`:@@importReviewChanged:Your data changed. Review the rows again before saving.`;
+const readCfdiAgain = $localize`:@@importRereadCfdi:Your data changed. Select the XML file again to review it with your current RFC.`;
+const parseCfdiXml = (text: string) => new DOMParser().parseFromString(text, 'application/xml');
 
 type Proposal = {
   batch: ImportBatch;
@@ -32,13 +50,13 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [Loader, Button, Disclosure, Field, Select, Text, ImportReview, NgTemplateOutlet],
+  imports: [Loader, Button, Disclosure, Field, Input, Select, Text, ImportReview, NgTemplateOutlet],
   template: `
     @if (request()) {
       <ng-container *ngTemplateOutlet="importer" />
     } @else {
       <details appUI #details [open]="expanded()" (toggle)="toggle(details.open)">
-        <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
+        <summary i18n="@@importLocal">Import a file on this device</summary>
 
         <ng-container *ngTemplateOutlet="importer" />
       </details>
@@ -49,6 +67,41 @@ type Proposal = {
         <p appUI tone="muted" i18n="@@importLocalHelp">
           Review up to 50 rows before saving. The file is processed on this device.
         </p>
+
+        @if (ready() && !proposal() && !tables()) {
+          <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
+            <app-field
+              control-id="personal-import-rfc"
+              label="Your RFC"
+              i18n-label="@@importOwnerRfc"
+              description="Save your RFC to identify invoices you issued or received."
+              i18n-description="@@importOwnerRfcHelp"
+              #rfcField="appField"
+            >
+              <input
+                appUI
+                id="personal-import-rfc"
+                name="rfc"
+                [value]="savedRfc()"
+                maxlength="13"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-describedby]="rfcField.describedBy()"
+                [disabled]="busy()"
+              />
+            </app-field>
+
+            <button appUI type="submit" [disabled]="busy()" i18n="@@importSaveRfc">Save RFC</button>
+
+            @if (rfcStatus() === 'saved') {
+              <p role="status" i18n="@@importRfcSaved">Your RFC setting was saved.</p>
+            } @else if (rfcStatus() === 'invalid') {
+              <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
+            } @else if (rfcStatus() === 'error') {
+              <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
+            }
+          </form>
+        }
 
         @if (proposal(); as value) {
           <app-import-review
@@ -64,14 +117,14 @@ type Proposal = {
             control-id="personal-import-file"
             label="Local file"
             i18n-label="@@personalImportFileLabel"
-            description="CSV or CFDI 4.0 XML"
+            description="Bank statement (CSV or XLSX) or invoice (XML)"
             i18n-description="@@personalImportFileHelp"
             #fileField="appField"
           >
             <input
               id="personal-import-file"
               type="file"
-              accept=".csv,.xml"
+              accept=".csv,.xlsx,.xml"
               class="max-w-full ui-focus-ring"
               [disabled]="busy()"
               [attr.aria-describedby]="fileField.describedBy()"
@@ -87,40 +140,117 @@ type Proposal = {
             }
           </div>
 
-          @if (records(); as table) {
-            <form #form class="grid gap-2 sm:grid-cols-3" (submit)="reviewRows.track(map($event, form))">
-              @for (field of fields; track field) {
-                <label
-                  >{{ fieldLabels[field]
-                  }}<select appUI [name]="field">
-                    <option value="-1" i18n="@@importUnmapped">Unmapped</option>
+          @if (csvText() !== null) {
+            <label>
+              <span i18n="@@importCsvDelimiter">CSV separator</span>
 
-                    @for (column of table[0]; track $index) {
-                      <option [value]="$index" [selected]="column.trim().toLowerCase() === field">
-                        {{ column }} ({{ $index + 1 }})
-                      </option>
+              <select appUI #separator [disabled]="busy()" (change)="readCsv(separator.value)">
+                <option value="" i18n="@@importDelimiterAuto">Detect automatically</option>
+
+                <option value="," i18n="@@importDelimiterComma">Comma</option>
+
+                <option value=";" i18n="@@importDelimiterSemicolon">Semicolon</option>
+
+                <option [value]="'	'" i18n="@@importDelimiterTab">Tab</option>
+              </select>
+            </label>
+
+            @if (ambiguousDelimiter()) {
+              <p role="alert" i18n="@@importDelimiterAmbiguous">Choose the separator your CSV uses.</p>
+            }
+          }
+
+          @if (tables(); as available) {
+            @if (available.length > 1) {
+              <label>
+                <span i18n="@@importSheet">Worksheet</span>
+
+                <select appUI #worksheet (change)="sheet.set(worksheet.selectedIndex)">
+                  @for (table of available; track table.sheet) {
+                    <option>{{ table.sheet }}</option>
+                  }
+                </select>
+              </label>
+            }
+
+            @let table = available[sheet()];
+            @if (table) {
+              <form #form class="grid gap-2 sm:grid-cols-3" (submit)="reviewRows.track(map($event, form))">
+                @for (field of fields; track field) {
+                  <label
+                    >{{ fieldLabels[field]
+                    }}<select appUI [name]="field">
+                      <option value="-1" i18n="@@importUnmapped">Unmapped</option>
+
+                      @for (column of table.headers; track $index) {
+                        <option [value]="$index" [selected]="column.trim().toLowerCase() === field">
+                          {{ column }} ({{ $index + 1 }})
+                        </option>
+                      }
+                    </select></label
+                  >
+                }
+
+                <label>
+                  <span i18n="@@importDateFormat">Date format</span>
+
+                  <select appUI name="dateFormat">
+                    @for (format of dateFormats; track format) {
+                      <option>{{ format }}</option>
                     }
-                  </select></label
-                >
-              }
+                  </select>
+                </label>
 
-              <button appUI #reviewRows="appButton" uiBusyDelay="300" type="submit" i18n="@@importMap">
-                Review assigned rows
-              </button>
-            </form>
+                <label>
+                  <span i18n="@@importFixedCurrency">Currency for all rows</span>
+
+                  <select appUI name="fixedCurrency">
+                    <option value="" i18n="@@importCurrencyColumn">Use mapped column</option>
+
+                    @for (code of currencies; track code) {
+                      <option>{{ code }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label>
+                  <span i18n="@@importDecimal">Decimal separator</span>
+
+                  <select appUI name="decimal">
+                    <option value=".">.</option>
+
+                    <option value=",">,</option>
+                  </select>
+                </label>
+
+                <label>
+                  <span i18n="@@importThousands">Thousands separator</span>
+
+                  <select appUI name="thousands">
+                    <option value="" i18n="@@importNoThousands">None</option>
+
+                    <option value=",">,</option>
+
+                    <option value=".">.</option>
+
+                    <option value=" " i18n="@@importSpaceThousands">Space</option>
+                  </select>
+                </label>
+
+                <button appUI #reviewRows="appButton" uiBusyDelay="300" type="submit" i18n="@@importMap">
+                  Review assigned rows
+                </button>
+              </form>
+            }
           }
         }
 
-        @if (capacityError(); as message) {
+        @if (error(); as message) {
           <p role="alert">{{ message }}</p>
-        } @else if (error()) {
-          <p role="alert" i18n="@@importLocalError">
-            Check the format and the 50-row limit. Unlock your vault before trying again.
-          </p>
         }
 
-        @if (stale()) {
-          <p role="alert" i18n="@@importReviewChanged">Your data changed. Review the rows again before saving.</p>
+        @if (skipped()) {
+          <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
         }
 
         @if (duplicate()) {
@@ -140,20 +270,28 @@ export class LocalImport {
 
   private fileDigest: string | null = null;
 
-  protected readonly records = signal<string[][] | null>(null);
+  protected readonly csvText = signal<string | null>(null);
+  protected readonly ambiguousDelimiter = signal(false);
+  protected readonly tables = signal<ImportTable[] | null>(null);
+  protected readonly sheet = signal(0);
+  protected readonly skipped = signal(false);
+  protected readonly rfcStatus = signal<'saved' | 'invalid' | 'error' | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
-  protected readonly error = signal(false);
-  protected readonly capacityError = signal('');
+  protected readonly error = signal<string | null>(null);
   protected readonly duplicate = signal(false);
-  protected readonly stale = signal(false);
   protected readonly saved = signal(false);
   protected readonly saving = signal(false);
   protected readonly fileReading = signal(false);
 
+  protected readonly dateFormats = importDateFormat.options;
+  protected readonly currencies = currency.options;
+  protected readonly ready = this.store.ready;
   protected readonly fields = columns;
   protected readonly fieldLabels = {
     date: $localize`:@@personalMovementDate:Date`,
     kind: $localize`:@@personalMovementKind:Movement type`,
+    debit: $localize`:@@importDebitColumn:Debit column`,
+    credit: $localize`:@@importCreditColumn:Credit column`,
     amount: $localize`:@@personalMovementAmount:Amount`,
     currency: $localize`:@@personalAccountCurrency:Currency`,
     note: $localize`:@@personalMovementNote:Note`,
@@ -165,6 +303,8 @@ export class LocalImport {
   readonly applied = output<{ before: Ledger; after: Ledger }>();
 
   readonly busy = signal(false);
+
+  protected readonly savedRfc = () => this.store.ledger()?.ownerRfc ?? '';
 
   protected toggle(open: boolean): void {
     this.expanded.set(open);
@@ -184,33 +324,77 @@ export class LocalImport {
     this.fileReading.set(true);
 
     try {
-      await this.readFile(file);
-    } catch {
-      this.error.set(true);
+      if (file.size > maxImportFileBytes) {
+        throw new Error('size_limit');
+      }
+
+      await this.readFile(file, importFileFormat(file.name));
+    } catch (error) {
+      const { code, message } = readImportError(error);
+
+      this.error.set(message);
+
+      console.error('app.local_import_failed', code);
     } finally {
       this.fileReading.set(false);
       this.busy.set(false);
     }
   }
 
+  protected readCsv(value: string): void {
+    const text = this.csvText();
+
+    if (text === null) {
+      return;
+    }
+
+    this.tables.set(null);
+    this.ambiguousDelimiter.set(false);
+    this.error.set(null);
+
+    try {
+      this.tables.set([readImportCsv(text, csvDelimiter.safeParse(value).data)]);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
+        this.ambiguousDelimiter.set(true);
+      } else {
+        this.error.set(readImportError(error).message);
+      }
+    }
+  }
+
   protected async map(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
-    const records = this.records();
+    const table = this.tables()?.[this.sheet()];
     const digest = this.fileDigest;
 
-    if (!records || !digest || !event.isTrusted || this.busy()) {
+    if (!table || !digest || !event.isTrusted || this.busy()) {
       return;
     }
 
     const data = new FormData(form);
-    const mapping = Object.fromEntries(columns.map((field) => [field, Number(data.get(field))])) as Mapping;
+    const indices = Object.fromEntries(
+      columns.flatMap((field) => {
+        const selected = Number(data.get(field));
+
+        return selected >= 0 ? [[field, selected]] : [];
+      }),
+    );
+    const fixed = currency.safeParse(data.get('fixedCurrency')).data;
+    const mapping = {
+      ...indices,
+      ...(fixed && { currency: undefined, fixedCurrency: fixed }),
+      dateFormat: data.get('dateFormat'),
+      decimal: data.get('decimal'),
+      thousands: importThousands.safeParse(data.get('thousands')).data,
+    };
 
     this.busy.set(true);
 
     try {
-      await this.prepare(mapCsv(records, mapping), digest);
-    } catch {
-      this.error.set(true);
+      await this.prepare(mapImportTable(table, fileColumnMapping.parse(mapping)), digest);
+    } catch (error) {
+      this.error.set(mapImportError(error));
     } finally {
       this.busy.set(false);
     }
@@ -218,13 +402,48 @@ export class LocalImport {
 
   protected clear(): void {
     this.proposal.set(null);
-    this.records.set(null);
+    this.csvText.set(null);
+    this.ambiguousDelimiter.set(false);
+    this.sheet.set(0);
+    this.skipped.set(false);
+    this.tables.set(null);
     this.fileDigest = null;
-    this.error.set(false);
-    this.capacityError.set('');
+    this.error.set(null);
     this.saved.set(false);
     this.duplicate.set(false);
-    this.stale.set(false);
+  }
+
+  protected async saveRfc(event: Event, form: HTMLFormElement): Promise<void> {
+    event.preventDefault();
+
+    if (!event.isTrusted || this.busy() || !this.ready()) {
+      return;
+    }
+
+    const raw = String(new FormData(form).get('rfc') ?? '').trim();
+    const parsed = ownerRfc.safeParse(raw);
+
+    if (raw && !parsed.success) {
+      this.rfcStatus.set('invalid');
+
+      return;
+    }
+
+    this.busy.set(true);
+    this.rfcStatus.set(null);
+
+    try {
+      await this.store.update(
+        (ledger) => ({ ...ledger, ownerRfc: parsed.data }),
+        () => !this.destroyRef.destroyed,
+      );
+
+      this.rfcStatus.set('saved');
+    } catch {
+      this.rfcStatus.set('error');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async save({ plan, accountIds }: ApprovedImport): Promise<void> {
@@ -236,9 +455,7 @@ export class LocalImport {
 
     this.busy.set(true);
     this.saving.set(true);
-    this.error.set(false);
-    this.capacityError.set('');
-    this.stale.set(false);
+    this.error.set(null);
 
     try {
       const { before, revision } = active;
@@ -272,14 +489,18 @@ export class LocalImport {
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
         const { batch, rowOptions } = active;
-        const refreshed = { ...batch, groups: batch.groups.map((group) => ({ ...group })) };
 
-        this.setProposal(refreshed, rowOptions);
-        this.stale.set(true);
+        if (batch.groups[0].rows.some(({ source }) => source.format === 'cfdi')) {
+          this.clear();
+          this.error.set(readCfdiAgain);
+        } else {
+          this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
+          this.error.set(reviewChanged);
+        }
       } else if (error instanceof LedgerMovementLimit) {
-        this.capacityError.set(importCapacityMessage(active.before));
+        this.error.set(importCapacityMessage(active.before));
       } else {
-        this.error.set(true);
+        this.error.set(saveImportError(error));
       }
     } finally {
       this.saving.set(false);
@@ -287,32 +508,48 @@ export class LocalImport {
     }
   }
 
-  private async readFile(file: File): Promise<boolean> {
-    if (file.size > 256 * 1024) {
-      throw new Error('size_limit');
-    }
-
+  private async readFile(file: File, format: ReturnType<typeof importFileFormat>): Promise<void> {
     const buffer = await file.arrayBuffer();
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
     const digest = await sha256(buffer);
 
     if (this.destroyRef.destroyed || !this.store.ready()) {
-      return false;
+      return;
     }
 
-    if (file.name.toLowerCase().endsWith('.csv')) {
+    const decode = () => new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+
+    if (format === 'csv') {
       this.fileDigest = digest;
-      this.records.set(readCsv(text));
+      this.csvText.set(decode());
+      this.readCsv('');
 
-      return true;
+      return;
     }
 
-    await this.prepare([readCfdi(text)], digest);
+    if (format === 'xlsx') {
+      const tables = await readImportWorkbook(buffer);
 
-    return this.proposal() !== null || this.duplicate();
+      if (!tables.length) {
+        throw new Error('file_table_invalid');
+      }
+
+      this.fileDigest = digest;
+      this.tables.set(tables);
+
+      return;
+    }
+
+    const rfc = this.savedRfc();
+    const { rows, skipped } = readImportCfdi(decode(), parseCfdiXml, rfc);
+
+    this.skipped.set(Boolean(skipped));
+
+    if (rows.length) {
+      await this.prepare(rows, digest, rfc);
+    }
   }
 
-  private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
+  private async prepare(rows: ImportRow[], fileDigest: string, parsedRfc?: string): Promise<void> {
     const batch = importInput.parse({
       requestId: this.request() ?? crypto.randomUUID(),
       groups: [{ account: null, rows, budgets: [] }],
@@ -323,14 +560,19 @@ export class LocalImport {
       return;
     }
 
-    this.records.set(null);
+    if (parsedRfc !== undefined && parsedRfc !== this.savedRfc()) {
+      this.error.set(readCfdiAgain);
+
+      return;
+    }
+
+    this.tables.set(null);
+    this.csvText.set(null);
     this.fileDigest = null;
-    const duplicate =
-      this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes) ?? false;
 
-    this.duplicate.set(duplicate);
+    if (this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes)) {
+      this.duplicate.set(true);
 
-    if (duplicate) {
       return;
     }
 

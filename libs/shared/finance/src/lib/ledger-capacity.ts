@@ -11,3 +11,9 @@ export class LedgerMovementLimit extends Error {
     super('ledger_movement_limit');
   }
 }
+
+export function requireLedgerMovementCapacity(ledger: Ledger): void {
+  if (remainingLedgerMovements(ledger) <= 0) {
+    throw new LedgerMovementLimit();
+  }
+}

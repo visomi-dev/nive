@@ -103,7 +103,7 @@ export function recordedTransferClaims(rows: readonly { recordedOutcome?: Import
       if (claim) {
         claims.add(transferClaim(claim.movementId, claim.side));
       }
-    } else if (outcome?.transferSide) {
+    } else if (outcome && 'movementId' in outcome && outcome.transferSide) {
       claims.add(transferClaim(outcome.movementId, outcome.transferSide));
     }
   }

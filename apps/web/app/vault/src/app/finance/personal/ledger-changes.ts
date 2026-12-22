@@ -5,6 +5,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
   classifyFinanceChange,
+  ImportAccountAlreadyCreated,
   LedgerMovementLimit,
   LedgerUpgradeRequired,
   maxShoppingItems,
@@ -23,6 +24,18 @@ import { vaultErrorCode } from '../../shared/vault/vault-messages';
 
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
+
+export function importAccountRetryMessage(error: unknown): string {
+  if (!(error instanceof ImportAccountAlreadyCreated)) {
+    return '';
+  }
+
+  const accounts = error.accounts.join('”, “');
+
+  return error.accounts.length === 1
+    ? $localize`:@@importAccountAlreadyCreated:You already created an account with this import. Choose “${accounts}:accountName:” and review the plan again.`
+    : $localize`:@@importAccountsAlreadyCreated:You already created accounts with this import. Choose the matching account from “${accounts}:accountNames:” and review the plan again.`;
+}
 
 export function personalConnectionError(error: unknown): string {
   if (error instanceof HttpErrorResponse && error.status === 0) {

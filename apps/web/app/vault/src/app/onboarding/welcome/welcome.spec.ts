@@ -41,7 +41,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
       providers: [
         { provide: Session, useValue: { full: () => true, user: () => ({ id: account }) } },
         { provide: VaultWorkspace, useValue: workspace },
-        { provide: LedgerStore, useValue: { ledger } },
+        { provide: LedgerStore, useValue: { ledger, ready: () => false } },
         { provide: LedgerDay, useValue: { today: () => '2026-12-14' } },
         { provide: WelcomeEntry, useValue: { state, detect: async () => undefined } },
       ],

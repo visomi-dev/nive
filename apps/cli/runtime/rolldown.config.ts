@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { defineConfig } from 'rolldown';
 
@@ -27,8 +28,17 @@ export default defineConfig({
           for (const id of file.moduleIds) {
             const packagePath = id.match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1];
 
-            if (packagePath) {
-              packages.add(packagePath);
+            if (!packagePath) {
+              continue;
+            }
+
+            packages.add(packagePath);
+
+            // The single-thread XLSX reader vendors a modified copy of saxen.
+            if (id.endsWith('/read-excel-file/modules/xml/saxen/parser.js')) {
+              const resolve = createRequire(join(packagePath, 'package.json')).resolve;
+
+              packages.add(dirname(resolve('saxen/package.json')));
             }
           }
         }

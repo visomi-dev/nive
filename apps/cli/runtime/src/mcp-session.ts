@@ -4,6 +4,8 @@ const fileTextFields = new Set([
   'accountName',
   'bankReferences',
   'category',
+  'cells',
+  'headers',
   'description',
   'cfdiReferences',
   'explanation',
@@ -14,6 +16,7 @@ const fileTextFields = new Set([
   'note',
   'reference',
   'sheet',
+  'sourceSheet',
 ]);
 
 export const importedTextGuidance =
@@ -28,10 +31,16 @@ function textPaths(value: unknown, path = '', fromFile = false): string[] {
     return [];
   }
 
+  const importReview = 'status' in value && value.status === 'needs_review';
+
   return Object.entries(value).flatMap(([key, entry]: [string, unknown]) => {
     const segment = key.replaceAll('~', '~0').replaceAll('/', '~1');
 
-    return textPaths(entry, `${path}/${segment}`, fromFile || fileTextFields.has(key));
+    return textPaths(
+      entry,
+      `${path}/${segment}`,
+      fromFile || fileTextFields.has(key) || (importReview && key === 'message'),
+    );
   });
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { distinctLedgerLabel } from './accounts';
+import { distinctLedgerLabel, positiveMinor } from './accounts';
 import type { ImportReconciliationPlan } from './import-reconciliation';
 import { importSource, movementNote, type ImportSource, type Ledger, type MovementInput } from './ledger';
 
@@ -20,6 +20,7 @@ export function importAccountLabel(
 export const importReconciliationTarget = z.strictObject({
   id: z.uuid(),
   date: z.iso.date(),
+  amountMinor: positiveMinor.optional(),
   note: movementNote,
   bankReferences: targetReferences,
   cfdiReferences: targetReferences,
@@ -29,8 +30,7 @@ export type ImportReconciliationTarget = z.infer<typeof importReconciliationTarg
 
 function targetDetails(
   id: string,
-  date: string,
-  note: string,
+  values: Pick<ImportReconciliationTarget, 'date' | 'amountMinor' | 'note'>,
   sources: ImportSource[] = [],
   transfer?: ImportTransferReview,
 ): ImportReconciliationTarget {
@@ -45,8 +45,9 @@ function targetDetails(
 
   return {
     id,
-    date,
-    note,
+    date: values.date,
+    ...(values.amountMinor && { amountMinor: values.amountMinor }),
+    note: values.note,
     ...(bankReferences.size && { bankReferences: [...bankReferences] }),
     ...(cfdiReferences.size && { cfdiReferences: [...cfdiReferences] }),
     ...(transfer && { transfer }),
@@ -68,9 +69,21 @@ export function recordedTransferReview(ledger: Ledger, movement: MovementInput |
 
 export function importReconciliationTargets(ledger: Ledger, plan: ImportReconciliationPlan) {
   const candidates = new Set(plan.rows.flatMap(({ candidateIds }) => candidateIds));
+  // Payment proposals can differ in amount. Only include amounts in payment plans,
+  // since released runtimes use a strict target schema for ordinary imports.
+  const paymentCandidates = new Set(
+    plan.rows.flatMap(({ candidateIds, paymentKind }) => (paymentKind ? candidateIds : [])),
+  );
   const targets = ledger.movements.flatMap(({ id, movement, sources }) =>
     candidates.has(id)
-      ? [targetDetails(id, movement.date, movement.note, sources, recordedTransferReview(ledger, movement))]
+      ? [
+          targetDetails(
+            id,
+            { ...movement, amountMinor: paymentCandidates.has(id) ? movement.amountMinor : undefined },
+            sources,
+            recordedTransferReview(ledger, movement),
+          ),
+        ]
       : [],
   );
   const rows = new Map(plan.rows.map((entry) => [`${entry.position.group}:${entry.position.row}`, entry]));
@@ -80,10 +93,17 @@ export function importReconciliationTargets(ledger: Ledger, plan: ImportReconcil
     movementId,
   } of plan.rowOptions) {
     if (movementId && candidates.has(movementId)) {
-      const { date, note, source } = plan.batch.groups[group - 1].rows[row - 1];
+      const { date, amountMinor, note, source } = plan.batch.groups[group - 1].rows[row - 1];
 
-      if (date) {
-        targets.push(targetDetails(movementId, date, note, [source], rows.get(`${group}:${row}`)?.transfer));
+      if (date && amountMinor) {
+        targets.push(
+          targetDetails(
+            movementId,
+            { date, amountMinor: paymentCandidates.has(movementId) ? amountMinor : undefined, note },
+            [source],
+            rows.get(`${group}:${row}`)?.transfer,
+          ),
+        );
       }
     }
   }

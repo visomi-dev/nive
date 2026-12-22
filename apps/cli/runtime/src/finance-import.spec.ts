@@ -524,6 +524,7 @@ it('links invoice evidence to a bank movement posted by the same plan in a new a
   const invoice = {
     ...importRow,
     source: { format: 'cfdi' as const, reference: 'synthetic-invoice' },
+    cfdi: { type: 'standalone' as const },
     date: '2026-10-11',
   };
   const draft = await prepare({ ...batch, groups: [{ account, rows: [invoice, importRow], budgets: [] }] });
@@ -585,7 +586,7 @@ it('asks for post or skip when a reference is voided and prefills skip for a rec
 it('offers to confirm settlement and post a standalone CFDI found only on a voided movement', async () => {
   const { ledger, save, prepare, apply, invoke, client } = importFixture();
   const source = { format: 'cfdi' as const, reference: 'SYNTHETIC-CFDI' };
-  const invoice = { ...importRow, source, file };
+  const invoice = { ...importRow, source, file, cfdi: { type: 'standalone' as const } };
   const group = { ...batch.groups[0], rows: [invoice], budgets: [] };
   const first = await prepare({ ...batch, groups: [group] });
 

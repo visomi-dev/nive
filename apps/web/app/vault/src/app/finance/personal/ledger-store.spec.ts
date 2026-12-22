@@ -66,20 +66,21 @@ function setup() {
   };
 }
 
-it('keeps the legacy revision on read and writes v2 for an ordinary edit', async () => {
+it('keeps the legacy schema version and revision through an ordinary edit', async () => {
   const { store, saveObject, replacePayload } = setup();
+  const legacy = { ...emptyLedger(), version: 1 as const };
 
   replacePayload({ version: 1, accounts: [], movements: [] }, 4);
 
   await store.open();
 
-  await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: emptyLedger(), revision: 4 });
+  await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: legacy, revision: 4 });
 
   expect(saveObject).not.toHaveBeenCalled();
 
   await store.update(add);
 
-  expect(saveObject).toHaveBeenCalledWith(JSON.stringify(add(emptyLedger())), 4, expect.any(Function));
+  expect(saveObject).toHaveBeenCalledWith(JSON.stringify(add(legacy)), 4, expect.any(Function));
   expect(store.revision()).toBe(5);
 });
 

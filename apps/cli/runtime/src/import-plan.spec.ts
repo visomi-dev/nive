@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
 import { accountId as cashId, importFixture, importRow, request } from './finance-import.fixture';
-import { runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
+import { importReview, runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
 import { reviewInTerminal } from './terminal';
 import { prepareVaultImport } from './vault-import';
 import type { callVault } from './vault-socket';
@@ -41,6 +41,44 @@ const batch: RuntimeImportBatch = {
     },
   ],
 };
+
+it('shows the invoice expense direction in the runtime payment review', async () => {
+  const invoice = randomUUID();
+  const row = batch.groups[0].rows[0];
+  const prepared = await prepareVaultImport(
+    { ledger, revision: 1 },
+    {
+      ...batch,
+      groups: [
+        {
+          ...batch.groups[0],
+          rows: [
+            {
+              ...row,
+              source: { format: 'cfdi', reference: invoice, row: 1 },
+              cfdi: { type: 'pending' },
+            },
+            {
+              ...row,
+              source: { format: 'cfdi', reference: randomUUID(), row: 1 },
+              date: '2026-11-05',
+              kind: null,
+              cfdi: { type: 'payment', allocations: [{ invoice, currency: 'MXN', amountMinor }] },
+            },
+          ],
+        },
+      ],
+    },
+  );
+
+  if (prepared.status !== 'prepared') {
+    throw new Error('expected_draft');
+  }
+
+  expect(importReview(prepared.plan).listing.join('\n')).toContain(
+    `2026-11-05 · expense · Invoice ${invoice} · MXN 2.00`,
+  );
+});
 
 it('asks terminal users to approve the displayed plan digest when there are no selections', async () => {
   const prepared = await prepareVaultImport({ ledger, revision: 1 }, batch);

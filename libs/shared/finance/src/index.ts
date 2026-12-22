@@ -1,5 +1,5 @@
 export * from './lib/ledger';
-export * from './lib/ledger-capacity';
+export { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './lib/ledger-capacity';
 export * from './lib/account-profile';
 export * from './lib/budget-period';
 export * from './lib/budgets';
@@ -13,6 +13,7 @@ export * from './lib/shopping';
 export * from './lib/imports';
 export * from './lib/import-reconciliation';
 export * from './lib/import-reconciliation-apply';
+export { ImportAccountAlreadyCreated, occurrenceKey, readRecordedOutcomes } from './lib/import-evidence';
 export * from './lib/import-reconciliation-targets';
 
 export * from './lib/bootstrap';
@@ -20,3 +21,7 @@ export * from './lib/bootstrap';
 export * from './lib/change-plan';
 export { canonicalFinanceInput, safeTerminalText, sha256 } from './lib/digest';
 export { movementKind, type HouseholdCopy } from './lib/household-movements';
+
+export * from './lib/import-file-table';
+export * from './lib/import-file-cfdi';
+export { ownerRfc } from './lib/cfdi-evidence';

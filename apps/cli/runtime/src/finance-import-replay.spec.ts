@@ -20,7 +20,7 @@ import {
   referenceLess,
   request,
 } from './finance-import.fixture';
-import { runtimeImportPlanDigest } from './import-plan';
+import { importReview, runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
 
 it('reserves request IDs for replays of saved file outcomes and legacy receipts', async () => {
   const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
@@ -285,7 +285,7 @@ it.each([false, true])('applies new budgets from replayed rows (mixed batch: %s)
 });
 
 it('creates a new destination for replayed rows once per batch', async () => {
-  const { ledger, prepare, apply } = importFixture();
+  const { ledger, prepare, apply, write } = importFixture();
   const group = { ...batch.groups[0], rows: [{ ...importRow, file }], budgets: [] };
   const initial = await prepare({ ...batch, groups: [group] });
 
@@ -301,10 +301,142 @@ it('creates a new destination for replayed rows once per batch', async () => {
 
   expect(ledger().accounts[1]).toEqual({ ...account, id: replay.accounts[0]?.id });
 
+  write.mockClear();
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(write).not.toHaveBeenCalled();
+
   const duplicate = await prepare({ requestId: randomUUID(), groups });
 
   await expect(apply(duplicate)).resolves.toEqual({ status: 'already_applied' });
 
   expect(ledger().accounts).toHaveLength(2);
   expect(ledger().movements).toHaveLength(1);
+});
+
+function worksheetImportGroup(sheet: string, name: string) {
+  return {
+    account: { name, currency: 'MXN', openingMinor: '0' },
+    rows: [
+      {
+        ...importRow,
+        source: { ...importRow.source, format: 'xlsx', sheet },
+        file: { digest: file.digest, position: { sheet, row: 2 } },
+      },
+    ],
+    budgets: [],
+  } satisfies RuntimeImportBatch['groups'][number];
+}
+
+it('allows separate accounts for worksheets of one workbook and names the account on a worksheet retry', async () => {
+  const { ledger, prepare, apply, invoke, write } = importFixture();
+  const checking = worksheetImportGroup('Checking', 'Synthetic checking import');
+  const savings = worksheetImportGroup('Savings', 'Synthetic savings import');
+
+  for (const destination of [checking, savings]) {
+    const plan = await prepare({ requestId: randomUUID(), groups: [destination] });
+
+    expect(plan.rows[0]).toMatchObject({ reason: 'new', decision: { action: 'post' } });
+
+    await expect(apply(plan)).resolves.toEqual({ status: 'applied' });
+
+    expect(ledger().movements.at(-1)?.movement.accountId).toBe(plan.accounts[0]?.id);
+  }
+
+  const before = ledger();
+
+  expect(before.accounts.slice(1).map(({ name }) => name)).toEqual([checking.account.name, savings.account.name]);
+  expect(before.version).toBe(2);
+  write.mockClear();
+
+  const retry = worksheetImportGroup('Savings', 'Another synthetic account');
+
+  await expect(
+    invoke(
+      '/synthetic',
+      { kind: 'prepare-import', batch: { requestId: randomUUID(), groups: [retry] } },
+      request.signal,
+    ),
+  ).resolves.toMatchObject({
+    status: 'needs_review',
+    message:
+      'You already created an account with this import. Choose “Synthetic savings import” and review the plan again.',
+  });
+
+  expect(write).not.toHaveBeenCalled();
+  expect(ledger()).toEqual(before);
+});
+
+it('settles deferred complements into the selected account and keeps the new budget', async () => {
+  const { ledger, save, prepare, apply } = importFixture();
+  const invoice = randomUUID();
+  const payment = randomUUID();
+  const account = { name: 'Synthetic import account', currency: 'MXN', openingMinor: '1500' } as const;
+  const pending = {
+    ...importRow,
+    source: { format: 'cfdi', reference: invoice },
+    cfdi: { type: 'pending' },
+  } as const;
+  const groups: RuntimeImportBatch['groups'] = [
+    {
+      account,
+      budgets: batch.groups[0].budgets,
+      rows: [
+        { ...referenceLess, file },
+        {
+          ...importRow,
+          kind: null,
+          source: { format: 'cfdi', row: 1, reference: payment },
+          cfdi: { type: 'payment', allocations: [{ invoice, currency: 'MXN', amountMinor: importRow.amountMinor }] },
+        },
+      ],
+    },
+  ];
+  const initial = await prepare({ requestId: randomUUID(), groups });
+
+  await expect(apply(initial, undefined, { group_1_row_2: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+  expect(
+    ledger()
+      .imports.at(-1)
+      ?.rowOutcomes?.map(({ outcome }) => outcome),
+  ).toEqual(['post', 'deferred']);
+  expect(ledger().accounts).toHaveLength(2);
+  expect(ledger().accounts[1]).toMatchObject(account);
+
+  const registration = await prepare({
+    requestId: randomUUID(),
+    groups: [{ account: { id: accountId }, budgets: [], rows: [pending] }],
+  });
+
+  await expect(apply(registration, undefined, { group_1_row_1: 'post' })).resolves.toEqual({ status: 'applied' });
+
+  const current = ledger();
+
+  save({ ...current, budgets: current.budgets.map((line) => ({ ...line, limitMinor: '2000' })) });
+  const before = ledger();
+  const newBudget = { ...groups[0].budgets[0], month: '2026-12' };
+  const retryGroups = [{ ...groups[0], account: { id: before.accounts[1].id }, budgets: [newBudget] }];
+  const retry = await prepare({ requestId: randomUUID(), groups: retryGroups });
+
+  expect(retry.rows.map(({ reason }) => reason)).toEqual(['replay', 'cfdi_payment']);
+  expect(importReview(retry).summary).toContain('Create 0 accounts · Set 1 budgets');
+
+  await expect(apply(retry)).resolves.toEqual({ status: 'applied' });
+
+  const after = ledger();
+
+  expect(after.accounts).toEqual(before.accounts);
+  expect(after.movements).toEqual(before.movements);
+  expect(after.budgets).toEqual([...before.budgets, expect.objectContaining(newBudget)]);
+  expect(after.pendingCfdi).toMatchObject([
+    { uuid: invoice, accountId, payments: [{ uuid: payment, amountMinor: importRow.amountMinor }] },
+  ]);
+
+  const replay = await prepare({ requestId: randomUUID(), groups: retryGroups });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().pendingCfdi).toEqual(after.pendingCfdi);
 });

@@ -114,10 +114,8 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
 
   try {
     const store = f.create();
-    const draft = await store.save(
-      JSON.stringify({ version: 2, accounts: [], movements: [], budgets: [], imports: [] }),
-      3,
-    );
+    const v2 = { version: 2, accounts: [], movements: [], budgets: [], imports: [] };
+    const draft = await store.save(JSON.stringify(v2), 3);
     const pin = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
     const requireWriter = vi.fn().mockRejectedValueOnce(new VaultError('writer-sync-required')).mockResolvedValue(pin);
     const write = {} as PendingWrite;
@@ -136,7 +134,11 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
 
     const [promoted] = prepare.mock.lastCall!;
 
-    expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({ ...draft, text: JSON.parse(draft.text) });
+    expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
+      ...draft,
+      text: v2,
+    });
+
     expect(f.enqueue).toHaveBeenCalledExactlyOnceWith('synthetic-replica', write, pin, {
       current: expect.any(Function),
       localDraft: { key: store.key, envelope: draft.envelope },
@@ -180,7 +182,7 @@ it('normalizes an unsigned v1 draft only for promotion and keeps its original ba
 
     expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
       ...draft,
-      text: { ...v1, version: 2, budgets: [], imports: [] },
+      text: { ...v1, budgets: [], imports: [] },
     });
 
     expect(f.enqueue).toHaveBeenCalledOnce();
