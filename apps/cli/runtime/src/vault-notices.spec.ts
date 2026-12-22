@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -9,24 +8,22 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import { createOperationId, syncWriteSchema, vaultLocalKey } from '@visomi-stack/shared-db';
+import { createOperationId, syncBatchSchema, syncWriteSchema, vaultLocalKey } from '@visomi-stack/shared-db';
 import { createPinMethodId, encodeBytes, replicaId, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
+import { financeErrors } from './finance-errors';
 import { financeReply } from './finance-protocol';
 import { householdReply, householdReview } from './household-protocol';
-import { authenticateServer } from './ipc-handshake';
-import { ensureIpcIdentity } from './ipc-identity';
-import { connectAgent, listenForAgent, socketPath } from './ipc-transport';
+import { connectAgent } from './ipc-transport';
 import { NoticeTransport } from './notice-transport';
 import { writePrivateFile } from './private-path';
 import { VaultAgent } from './vault-agent';
-import { reportCliBatchNotice, runHouseholdCommand, runVaultCommand } from './vault-cli';
+import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { addBatchNotice, maxBatchNotices, type BatchNotice, type BatchNoticeCode } from './vault-outbox';
 import { initialSnapshot, pinWrappingSchema } from './vault-snapshot';
-import { callVault, startVaultSocket, type ReportBatch } from './vault-socket';
+import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
 // Reply schema from origin/main at ed8300b8.
@@ -50,122 +47,11 @@ const mainReplySchema = z.union([
   }),
 ]);
 
-async function startTestAgent(directory: string, reply: (request: unknown) => object[] | undefined) {
-  const identity = await ensureIpcIdentity(directory);
-  const server = createServer((socket) => {
-    socket.on('error', () => undefined);
-
-    void authenticateServer(socket, identity.secret)
-      .then(async () => {
-        const lines = createInterface({ input: socket });
-
-        for await (const line of lines) {
-          const frames = reply(JSON.parse(line));
-
-          if (frames) {
-            socket.end(frames.map((frame) => `${JSON.stringify(frame)}\n`).join(''));
-          } else {
-            socket.destroy();
-          }
-
-          break;
-        }
-      })
-      .catch(() => socket.destroy());
-  });
-
-  await listenForAgent(server, socketPath(directory), identity);
-
-  return () => {
-    server.close();
-    identity.secret.fill(0);
+async function openNoticeFixture(directory: string, scopeId?: string) {
+  const key = {
+    ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: scopeId ?? crypto.randomUUID() }),
+    generation: 1,
   };
-}
-
-it('retries a 0.1.1 agent request once after rejection at the root discriminator', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
-  const signal = new AbortController().signal;
-  const report = vi.fn<ReportBatch>();
-  const command = { kind: 'unlock', pin: '024681', milliseconds: 60_000 } as const;
-  // The unlock and status entries of origin/main's vaultCommand, validated before dispatch.
-  const mainRequest = z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('unlock'),
-      pin: z.string().regex(/^\d{6}$/),
-      milliseconds: z.number().int().min(1000).max(3_600_000),
-    }),
-    z.strictObject({ kind: z.literal('vault-status') }),
-  ]);
-  const execute = vi.fn<(input: z.infer<typeof mainRequest>) => { status: string }>(() => ({ status: 'unlocked' }));
-  const reply = vi.fn((request: unknown) => {
-    try {
-      return [execute(financeInput(mainRequest, request))];
-    } catch (error) {
-      if (error instanceof InvalidFinanceInput) {
-        return [{ error: 'invalid_input', field: error.field }];
-      }
-
-      throw error;
-    }
-  });
-  const stop = await startTestAgent(directory, reply);
-
-  try {
-    const request = { ...command };
-
-    await expect(callVault(directory, request, signal, undefined, report)).resolves.toEqual({ status: 'unlocked' });
-
-    expect(reply.mock.calls).toEqual([[{ acceptBatchNotices: true, command }], [command]]);
-    expect(execute).toHaveBeenCalledExactlyOnceWith(command);
-    expect(request.pin).toBe('');
-    expect(report).not.toHaveBeenCalled();
-  } finally {
-    stop();
-
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-it('preserves the CLI result and redelivers the notice when its acknowledgment socket drops', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-drop-'));
-  const signal = new AbortController().signal;
-  const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' };
-  const command = { kind: 'discard-pending-batch' } as const;
-  const result = { status: 'pending_batch_discarded' };
-  const reply = vi.fn((request: unknown) => {
-    if (z.object({ kind: z.literal('acknowledge-batch-notices') }).safeParse(request).success) {
-      return undefined;
-    }
-
-    return [{ batchNotices: [notice] }, result];
-  });
-  const stop = await startTestAgent(directory, reply);
-  const stderr = vi.spyOn(process.stderr, 'write');
-
-  try {
-    await expect(callVault(directory, command, signal, undefined, reportCliBatchNotice())).resolves.toEqual(result);
-
-    expect(reply.mock.calls).toEqual([
-      [{ acceptBatchNotices: true, command }],
-      [{ kind: 'acknowledge-batch-notices', ids: [notice.id] }],
-    ]);
-
-    const report = vi.fn<ReportBatch>();
-
-    await callVault(directory, { kind: 'vault-status' }, signal, undefined, report);
-
-    expect(report).toHaveBeenCalledExactlyOnceWith([notice], expect.any(Function));
-    expect(stderr).toHaveBeenCalledWith(`${financeErrors.get(notice.code)}\n`, expect.any(Function));
-  } finally {
-    stderr.mockRestore();
-    stop();
-
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-async function openNoticeFixture(directory: string) {
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
   const binding = {
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
@@ -207,7 +93,7 @@ async function openNoticeFixture(directory: string) {
       signature: encodeBytes(new Uint8Array(64)),
     },
   });
-  const storage = await FileVaultStorage.open(directory);
+  const storage = await FileVaultStorage.open(directory, scopeId);
 
   await storage.setEnrollment({ binding, anchor: { epoch: 1, checkpoint: encodeBytes(new Uint8Array(32)) } });
 
@@ -230,6 +116,7 @@ it('removes a deferred notice when its protocol-1 write is discarded', async () 
 
     const sidecar = await readFile(join(directory, 'vault.json.notices'), 'utf8');
 
+    expect(storage.batchNotices).toEqual([]);
     expect(JSON.parse(sidecar)).toEqual([]);
 
     await expect(storage.pending(id)).resolves.toBeUndefined();
@@ -238,7 +125,98 @@ it('removes a deferred notice when its protocol-1 write is discarded', async () 
   }
 });
 
-it.each(['obsolete', 'resolved', 'unresolved'] as const)(
+it('hides a persisted discard notice until its matching outbox entry is gone', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-interrupted-discard-'));
+  const stderr = vi.spyOn(process.stderr, 'write');
+
+  try {
+    const { storage, write, id } = await openNoticeFixture(directory);
+    const { envelope, expectedRevision, ...request } = write;
+    const batch = syncBatchSchema.parse({ ...request, protocol: 2, writes: [{ envelope, expectedRevision }] });
+    const code = 'sync_batch_discarded';
+    const notice = { id: crypto.randomUUID(), operationId: write.operationId, code };
+    const snapshot = join(directory, 'vault.json');
+    const resolvedSnapshot = join(directory, 'resolved.vault');
+    const status = () =>
+      runVaultCommand(
+        'vault-status',
+        {},
+        {
+          directory,
+          origin: 'http://localhost:8080',
+          signal: new AbortController().signal,
+          output: vi.fn(),
+        },
+      );
+
+    const resolved = await readFile(snapshot);
+
+    await writePrivateFile(resolvedSnapshot, resolved);
+
+    await storage.enqueue(id, batch);
+
+    // Simulate stopping after the sidecar rename and before the snapshot rename.
+    await writePrivateFile(join(directory, 'vault.json.notices'), JSON.stringify([notice]));
+
+    await expect(status()).resolves.toBe(0);
+
+    expect(stderr).not.toHaveBeenCalledWith(`${financeErrors.get(code)}\n`, expect.any(Function));
+
+    const reopened = await FileVaultStorage.open(directory);
+
+    await expect(reopened.pending(id)).resolves.toEqual(batch);
+
+    await rename(resolvedSnapshot, snapshot);
+
+    await expect(status()).resolves.toBe(0);
+
+    expect(stderr).toHaveBeenCalledWith(`${financeErrors.get(code)}\n`, expect.any(Function));
+  } finally {
+    stderr.mockRestore();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('redelivers a discard notice after an interrupted snapshot update and household revocation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-revoked-discard-'));
+  const scopeId = crypto.randomUUID();
+
+  try {
+    const { storage, write, id } = await openNoticeFixture(directory, scopeId);
+    const { envelope, expectedRevision, ...request } = write;
+    const batch = syncBatchSchema.parse({ ...request, protocol: 2, writes: [{ envelope, expectedRevision }] });
+    const notice = { id: crypto.randomUUID(), operationId: write.operationId, code: 'sync_batch_discarded' };
+
+    await storage.enqueue(id, batch);
+
+    // The sidecar was persisted before the process could remove the batch from the snapshot.
+    await writePrivateFile(join(directory, `household-${scopeId}.json.notices`), JSON.stringify([notice]));
+
+    const reopened = await FileVaultStorage.open(directory, scopeId);
+
+    await expect(reopened.pending(id)).resolves.toEqual(batch);
+
+    expect(reopened.batchNotices).toEqual([]);
+
+    await reopened.reset(true);
+
+    const revoked = await FileVaultStorage.open(directory, scopeId);
+
+    expect(revoked.revoked).toBe(true);
+    expect(revoked.batchNotices).toEqual([notice]);
+
+    await revoked.acknowledgeBatchNotices([notice.id]);
+
+    const acknowledged = await FileVaultStorage.open(directory, scopeId);
+
+    expect(acknowledged.batchNotices).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each(['obsolete', 'discarded', 'unknown'] as const)(
   'enqueues a write with %s notices at capacity when safe',
   async (scenario) => {
     const directory = await mkdtemp(join(tmpdir(), 'nive-notice-capacity-'));
@@ -250,7 +228,7 @@ it.each(['obsolete', 'resolved', 'unresolved'] as const)(
           return 'sync_push_deferred';
         }
 
-        return scenario === 'resolved' && index >= 1 && index <= 4 ? 'sync_batch_discarded' : 'sync_batch_unknown';
+        return scenario === 'discarded' && index >= 1 && index <= 4 ? 'sync_batch_discarded' : 'sync_batch_unknown';
       };
       const notices = Array.from({ length: maxBatchNotices }, (_, index) => ({
         code: code(index),
@@ -263,20 +241,19 @@ it.each(['obsolete', 'resolved', 'unresolved'] as const)(
 
       const storage = await FileVaultStorage.open(directory);
 
-      if (scenario === 'unresolved') {
-        await expect(storage.enqueue(id, write)).rejects.toThrow('sync_notices_full');
-
-        await expect(storage.pending(id)).resolves.toBeUndefined();
-      } else {
+      if (scenario === 'obsolete') {
         await storage.enqueue(id, write);
 
         await expect(storage.pending(id)).resolves.toEqual(write);
+      } else {
+        await expect(storage.enqueue(id, write)).rejects.toThrow('sync_notices_full');
+
+        await expect(storage.pending(id)).resolves.toBeUndefined();
       }
 
       const sidecar = await readFile(path, 'utf8');
-      const expected = { obsolete: [], resolved: [notices[0], ...notices.slice(4)], unresolved: notices };
 
-      expect(JSON.parse(sidecar)).toEqual(expected[scenario]);
+      expect(JSON.parse(sidecar)).toEqual(scenario === 'obsolete' ? [] : notices);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

@@ -61,15 +61,9 @@ export const persistedRuntimeOutbox = z.union([
   legacyOutbox,
 ]);
 
-export function reserveBatchNoticeSlots(notices: BatchNotice[], slots: number) {
-  while (notices.length > maxBatchNotices - slots) {
-    const oldestResolved = notices.findIndex(({ code }) => code === 'sync_batch_discarded');
-
-    if (oldestResolved === -1) {
-      throw new Error('sync_notices_full');
-    }
-
-    notices.splice(oldestResolved, 1);
+function reserveBatchNoticeSlots(notices: BatchNotice[], slots: number) {
+  if (notices.length > maxBatchNotices - slots) {
+    throw new Error('sync_notices_full');
   }
 }
 
@@ -84,11 +78,30 @@ export function addBatchNotice(notices: BatchNotice[], operationId: string, code
 
 type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; notices: BatchNotice[] };
 
+function isProgressNotice({ code }: BatchNotice) {
+  return code === 'sync_batch_pending' || code === 'sync_push_deferred';
+}
+
+export function retireProgressNotices(notices: BatchNotice[]) {
+  return notices.filter((notice) => !isProgressNotice(notice));
+}
+
+export function reserveWriteNotices(notices: BatchNotice[]) {
+  const retained = retireProgressNotices(notices);
+
+  // Reserve room for a deferral, an uncertain outcome and a later discard.
+  reserveBatchNoticeSlots(retained, 3);
+
+  return retained;
+}
+
 export function activeNotices({ notices, outbox }: OutboxState) {
-  return notices.filter(
-    ({ code, operationId }) =>
-      code === 'sync_batch_discarded' || code === 'sync_batch_unknown' || operationId === outbox?.write.operationId,
-  );
+  return notices.filter((notice) => {
+    const pending = notice.operationId === outbox?.write.operationId;
+
+    // The sidecar can lead the snapshot if the process stops between renames.
+    return isProgressNotice(notice) ? pending : notice.code === 'sync_batch_unknown' || !pending;
+  });
 }
 
 export function deferPendingPush(state: OutboxState, operationId: string) {

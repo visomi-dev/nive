@@ -1,32 +1,38 @@
-import { syncWriteSchema } from '@visomi-stack/shared-db';
+import {
+  dataEnvelopeSchema,
+  maxSyncBatchWrites,
+  syncPendingWriteSchema,
+  syncWriteSchema,
+} from '@visomi-stack/shared-db';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { browser, prepare, vector, type FixtureWindow } from './support/browser';
 
-it('writes protocol-1 outbox rows that an older tab can parse before and after claiming or observing them', async () => {
+it.each([1, 2] as const)('keeps protocol-%s outbox and draft rows compatible with origin/main', async (version) => {
   const page = await browser.newPage();
+  const fixture = { ...vector.data, protocol: version };
 
   try {
     await prepare(page);
 
-    const rows = await page.evaluate(async ({ context }) => {
+    const rows = await page.evaluate(async ({ context, protocol }) => {
       const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
       const owner = crypto.randomUUID();
       const storage = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
-      const stream = 'synthetic-single';
+      const stream = 'synthetic-replica';
+      const draftKey = 'synthetic-draft';
       const head = { cursor: 0, checkpoint: null };
       const pin = { ...head, epoch: 1, generation: 1 };
       const cipher = new api.WebCryptoCipher(crypto);
       const key = await cipher.importDataKey(new Uint8Array(32).fill(7));
       const envelope = await cipher.seal(key, context, new TextEncoder().encode('Synthetic single write'));
       const operationId = contracts.createOperationId(crypto);
-      const value = contracts.syncWriteSchema.parse({
-        protocol: 1,
+      const member = { envelope, expectedRevision: 0 };
+      const value = contracts.syncPendingWriteSchema.parse({
+        ...(protocol === 1 ? { protocol, ...member } : { protocol, writes: [member] }),
         operationId,
         head,
-        envelope,
-        expectedRevision: 0,
         authorization: {
           key: context.key,
           target: context.target,
@@ -39,53 +45,257 @@ it('writes protocol-1 outbox rows that an older tab can parse before and after c
         },
       });
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(`visomi-sync:${owner}`);
+        const request = indexedDB.open(`visomi-sync:${owner}`, 1);
 
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const read = () =>
+      const read = (rowKey: IDBValidKey) =>
         new Promise<unknown>((resolve, reject) => {
-          const request = database.transaction('outbox').objectStore('outbox').get(stream);
+          const request = database.transaction('outbox').objectStore('outbox').get(rowKey);
 
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => reject(request.error);
         });
 
       try {
-        await storage.enqueue(stream, value, pin);
+        const localDraftId = crypto.randomUUID();
+        const draft = protocol === 1 ? envelope : [envelope];
+        const associationKey = ['local-draft', stream];
 
-        const queued = await read();
+        await storage.saveLocalDraft(draftKey, undefined, draft, () => undefined, stream);
+
+        await storage.enqueue(stream, value, pin, { localDraftId });
+
+        const queued = await read(stream);
+        const storedDraft = await read(JSON.stringify(['local-draft', draftKey]));
 
         await storage.claimPending(stream);
 
-        const claimed = await read();
+        const claimed = await read(stream);
         const checkpoint = await api.webCryptoDigest(crypto)(contracts.syncCheckpointMessage(1, null, envelope));
         const next = { ...pin, cursor: 1, checkpoint };
 
         await storage.commit(stream, pin, next, [{ cursor: 1, checkpoint, previousCheckpoint: null, envelope }]);
 
-        const observed = await read();
+        const observed = await read(stream);
+        const association = await read(associationKey);
 
-        return [queued, claimed, observed];
+        await storage.acknowledged(stream, operationId);
+
+        const afterAck = await read(associationKey);
+
+        return {
+          writes: [queued, claimed, observed],
+          storedDraft,
+          draft,
+          association,
+          operationId,
+          localDraftId,
+          afterAck,
+        };
+      } finally {
+        database.close();
+        storage.close();
+      }
+    }, fixture);
+
+    // The two current-write branches of origin/main's replica-outbox.ts (b7de0fe4).
+    const singleOutbox = z.strictObject({
+      value: syncWriteSchema,
+      seen: z.boolean(),
+      draft: z.boolean().optional(),
+      needsRebase: z.literal(true).optional(),
+    });
+    const currentOutbox = singleOutbox.extend({
+      version: z.literal(2),
+      value: syncPendingWriteSchema,
+      observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
+    });
+    const previousOutbox = version === 1 ? singleOutbox : currentOutbox;
+    const previousDraft = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
+
+    expect(rows.writes.map((row) => previousOutbox.parse(row))).toMatchObject([
+      { seen: false, draft: version === 1 },
+      { seen: false, draft: false },
+      { seen: true, draft: false },
+    ]);
+    expect(previousDraft.parse(rows.storedDraft)).toEqual(rows.draft);
+    expect(rows.association).toEqual({ operationId: rows.operationId, draftId: rows.localDraftId });
+    expect(rows.afterAck).toBeUndefined();
+  } finally {
+    await page.close();
+  }
+});
+
+it('atomically discards the pending write and only its matching local draft', async () => {
+  const page = await browser.newPage();
+
+  try {
+    await prepare(page);
+
+    const states = await page.evaluate(async ({ context }) => {
+      const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
+      const owner = crypto.randomUUID();
+      const storage = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
+      const stream = 'synthetic-discard';
+      const draftKey = 'synthetic-draft';
+      const head = { cursor: 0, checkpoint: null };
+      const pin = { ...head, epoch: 1, generation: 1 };
+      const cipher = new api.WebCryptoCipher(crypto);
+      const key = await cipher.importDataKey(new Uint8Array(32).fill(7));
+      const seal = (text: string) => cipher.seal(key, context, new TextEncoder().encode(text));
+      const { signal } = new AbortController();
+      const current = () => signal.throwIfAborted();
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(`visomi-sync:${owner}`, 1);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const readAssociation = () =>
+        new Promise<unknown>((resolve, reject) => {
+          const request = database.transaction('outbox').objectStore('outbox').get(['local-draft', stream]);
+
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+
+      try {
+        const original = await seal('Synthetic draft');
+        const newer = await seal('Edited synthetic draft');
+        const draft = { key: draftKey, id: crypto.randomUUID(), envelope: original };
+        const operationId = contracts.createOperationId(crypto);
+        const write = contracts.syncWriteSchema.parse({
+          protocol: 1,
+          operationId,
+          head,
+          envelope: original,
+          expectedRevision: 0,
+          authorization: {
+            key: context.key,
+            target: context.target,
+            deviceId: crypto.randomUUID(),
+            operationId,
+            epoch: 1,
+            action: 'sync',
+            bodyHash: api.encodeBytes(new Uint8Array(32)),
+            signature: api.encodeBytes(new Uint8Array(64)),
+          },
+        });
+        const enqueue = () => storage.enqueue(stream, write, pin, { localDraftId: draft.id });
+        const discard = (candidate = draft, authorize = current) =>
+          storage.resolve(stream, operationId, null, false, { ...candidate, current: authorize });
+        const read = async () => {
+          const pending = await storage.pending(stream);
+          const local = await storage.localDraft(draftKey);
+
+          const draftNonce = Array.isArray(local) ? undefined : local?.nonce;
+
+          return { pending: Boolean(pending), draft: draftNonce };
+        };
+
+        await storage.saveLocalDraft(draftKey, undefined, original, current, stream);
+
+        await enqueue();
+
+        let checks = 0;
+
+        try {
+          await discard(draft, () => {
+            if (++checks === 2) {
+              throw new contracts.VaultError('stale-operation');
+            }
+          });
+        } catch (error) {
+          if (!(error instanceof contracts.VaultError) || error.code !== 'stale-operation') {
+            throw error;
+          }
+        }
+
+        const afterAbort = await read();
+        const abortedAssociation = await readAssociation();
+
+        await discard();
+
+        const afterDiscard = await read();
+        const discardedAssociation = await readAssociation();
+
+        await storage.saveLocalDraft(draftKey, undefined, newer, current, stream);
+
+        await enqueue();
+
+        await discard({ ...draft, id: crypto.randomUUID(), envelope: newer });
+
+        const afterEdit = await read();
+
+        await enqueue();
+
+        await discard();
+
+        const afterStaleRead = await read();
+        const nextId = contracts.createOperationId(crypto);
+        const replacement = {
+          ...write,
+          operationId: nextId,
+          authorization: { ...write.authorization, operationId: nextId },
+        };
+
+        await enqueue();
+
+        await storage.resolve(stream, operationId, replacement);
+
+        const resolvedAssociation = await readAssociation();
+
+        await storage.resolve(stream, nextId, null);
+
+        await storage.saveLocalDraft(draftKey, newer, original, current, stream);
+
+        await enqueue();
+
+        // Simulate an older tab replacing the outbox row by its string key.
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction('outbox', 'readwrite');
+
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+          transaction.objectStore('outbox').put({ value: replacement, seen: false }, stream);
+        });
+
+        const hadAssociation = await storage.resolve(stream, nextId, null, false, { ...draft, current });
+        const afterOldTab = await read();
+        const staleAssociation = await readAssociation();
+
+        return {
+          afterAbort,
+          abortedAssociation,
+          afterDiscard,
+          discardedAssociation,
+          afterEdit,
+          afterStaleRead,
+          resolvedAssociation,
+          hadAssociation,
+          afterOldTab,
+          staleAssociation,
+          original: original.nonce,
+          newer: newer.nonce,
+        };
       } finally {
         database.close();
         storage.close();
       }
     }, vector.data);
 
-    const previousOutbox = z.strictObject({
-      value: syncWriteSchema,
-      seen: z.boolean(),
-      draft: z.boolean().optional(),
-      needsRebase: z.literal(true).optional(),
-    });
-
-    expect(rows.map((row) => previousOutbox.parse(row))).toMatchObject([
-      { seen: false, draft: true },
-      { seen: false, draft: false },
-      { seen: true, draft: false },
-    ]);
+    expect(states.afterAbort).toEqual({ pending: true, draft: states.original });
+    expect(states.abortedAssociation).toBeDefined();
+    expect(states.afterDiscard).toEqual({ pending: false, draft: undefined });
+    expect(states.discardedAssociation).toBeUndefined();
+    expect(states.afterEdit).toEqual({ pending: false, draft: states.newer });
+    expect(states.afterStaleRead).toEqual({ pending: false, draft: states.newer });
+    expect(states.resolvedAssociation).toBeUndefined();
+    expect(states.hadAssociation).toBe(false);
+    expect(states.afterOldTab).toEqual({ pending: false, draft: states.original });
+    expect(states.staleAssociation).toBeUndefined();
   } finally {
     await page.close();
   }

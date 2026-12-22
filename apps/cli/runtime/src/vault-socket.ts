@@ -18,6 +18,7 @@ import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity
 import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
+import { acknowledgeBatchNotices } from './vault-notice-acknowledgment';
 import type { BatchNotice } from './vault-outbox';
 import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 
@@ -282,16 +283,9 @@ async function requestVault(
       const result = decodeReply(frame);
 
       if ('batchNotices' in result) {
-        await reportBatch?.(result.batchNotices, async (ids, lifetime = signal) => {
-          const ack = { kind: 'acknowledge-batch-notices' as const, ids: [...ids] };
-          const response = await (command.kind === 'household'
-            ? callVault(directory, { ...command, command: ack }, lifetime)
-            : callVault(directory, ack, lifetime));
-
-          if (response.status !== 'acknowledged') {
-            throw new Error('unavailable');
-          }
-        });
+        await reportBatch?.(result.batchNotices, (ids, lifetime = signal) =>
+          acknowledgeBatchNotices(directory, ids, lifetime, command.kind === 'household' ? command : undefined),
+        );
 
         reportedNotices = reportBatch ? result.batchNotices : [];
 

@@ -1,10 +1,15 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
 import { maxPersonalImportCandidates, maxPersonalImportRows } from '@nive/finance';
 import { expect, it } from 'vitest';
 
+import { readPlanForApply, writeExportedPlan } from './exported-plan';
+import { readFinancePlan } from './finance-cli';
 import { applyFinanceCommand, financeReply } from './finance-protocol';
-import { runtimeImportPlanSchema } from './import-plan';
+import { runtimeImportPlanSchema, serializeRuntimeImportPlan } from './import-plan';
 import { frames, sendMessage } from './ipc-transport';
 
 const syntheticId = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
@@ -85,4 +90,29 @@ it('reassembles prepared and submitted 2,000-row plans across 4 MB IPC frames', 
   socket.end();
 
   await expect(received).resolves.toEqual([reply, command]);
+});
+
+it('exports a 2,000-row plan over 4 MB and reads it for apply', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-large-export-'));
+  const path = join(directory, 'synthetic-import.json');
+  const plan = largeImportPlan();
+
+  try {
+    await writeExportedPlan(path, serializeRuntimeImportPlan(plan));
+
+    const info = await stat(path);
+
+    expect(info.size).toBeGreaterThan(4_000_000);
+
+    const file = await readPlanForApply(path, directory);
+    const command = applyFinanceCommand.parse({ kind: 'apply-plan', plan: readFinancePlan(file.value) });
+
+    expect(command.plan).toEqual(plan);
+
+    await file.complete('applied');
+
+    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

@@ -525,12 +525,14 @@ export async function acceptSynchronizedReplica(
     current,
     open,
     operationId,
+    draft,
   }: {
     current: () => void;
-    open: (envelope?: DataEnvelope) => Promise<VaultObject>;
+    open: (envelope: DataEnvelope | undefined) => Promise<VaultObject>;
     operationId: string | null;
+    draft?: { id: string; key: string; envelope: DataEnvelope | DataEnvelope[] };
   },
-): Promise<VaultObject> {
+): Promise<{ object: VaultObject; hadDraftAssociation: boolean }> {
   const pending = await storage.pending(id);
 
   current();
@@ -550,17 +552,25 @@ export async function acceptSynchronizedReplica(
 
   current();
 
-  const seen = await storage.pendingSeen(id, pending.operationId);
+  let hadDraftAssociation = false;
 
-  if (seen) {
-    await storage.acknowledged(id, pending.operationId);
+  if (draft) {
+    const associated = await storage.resolve(id, pending.operationId, null, false, { ...draft, current });
+
+    hadDraftAssociation = associated === true;
   } else {
-    await replica.resolve(pending.operationId, null);
+    const seen = await storage.pendingSeen(id, pending.operationId);
+
+    if (seen) {
+      await storage.acknowledged(id, pending.operationId);
+    } else {
+      await replica.resolve(pending.operationId, null);
+    }
   }
 
   current();
 
-  return object;
+  return { object, hadDraftAssociation };
 }
 
 function pendingObject(pending: PendingWrite, objectId: string) {
