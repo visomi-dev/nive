@@ -36,6 +36,7 @@ import { z } from 'zod';
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
 import {
   addBatchNotice,
+  batchNotices,
   deferPendingPush,
   maxBatchNotices,
   recordRejectedBatch,
@@ -56,6 +57,10 @@ export { pinWrappingSchema, type Enrollment, type PinWrapping } from './vault-sn
 
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
+type VaultState = Snapshot & { notices: BatchNotice[] };
+
+const maxSnapshotBytes = 70_000_000;
+const maxNoticeBytes = 4_096;
 
 export async function localHouseholdScope(directory: string, requested?: string) {
   if (requested) {
@@ -81,7 +86,7 @@ export async function localHouseholdScope(directory: string, requested?: string)
   return scopes.values().next().value;
 }
 
-async function readSnapshot(path: string): Promise<Snapshot> {
+async function readPrivateJson<T>(path: string, schema: z.ZodType<T>, maxBytes: number): Promise<T | undefined> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
@@ -93,7 +98,7 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   );
 
   if (!file) {
-    return initialSnapshot();
+    return undefined;
   }
 
   try {
@@ -101,13 +106,13 @@ async function readSnapshot(path: string): Promise<Snapshot> {
 
     const privateFile = await isPrivateFile(path, info);
 
-    if (!privateFile || info.size > 70_000_000) {
+    if (!privateFile || info.size > maxBytes) {
       throw new VaultError('corrupt');
     }
 
     const contents = await file.readFile('utf8');
 
-    return snapshot.parse(JSON.parse(contents));
+    return schema.parse(JSON.parse(contents));
   } catch {
     throw new VaultError('corrupt');
   } finally {
@@ -115,27 +120,54 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   }
 }
 
-/** A single socket owner writes one atomically replaced ciphertext snapshot. */
+async function replacePrivateFile(
+  path: string,
+  contents: string,
+  afterRename?: () => void,
+  beforeRename?: () => Promise<void>,
+) {
+  const directory = dirname(path);
+  const temp = join(directory, `.${crypto.randomUUID()}.vault`);
+
+  try {
+    await writePrivateFile(temp, contents);
+
+    await beforeRename?.();
+
+    await rename(temp, path);
+
+    afterRename?.();
+
+    await syncDirectory(directory);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+/** A single socket owner writes the ciphertext snapshot and its notice sidecar. */
 export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   private tail = Promise.resolve();
 
   private constructor(
     private readonly path: string,
-    private state: Snapshot,
+    private state: VaultState,
     readonly household: boolean,
   ) {}
 
   static async open(directory: string, householdScope?: string): Promise<FileVaultStorage> {
     const scopeId = householdScope === undefined ? undefined : z.uuid().parse(householdScope);
     const path = join(directory, scopeId ? `household-${scopeId}.json` : 'vault.json');
-    const state = await readSnapshot(path);
+    const saved = await readPrivateJson(path, snapshot, maxSnapshotBytes);
+    const state = saved ?? initialSnapshot();
     const scope = state.enrollment?.binding.key.scope;
 
     if (scopeId && scope && (scope.kind !== 'resource' || scope.resourceId !== scopeId || scope.groupId !== null)) {
       throw new VaultError('corrupt');
     }
 
-    return new FileVaultStorage(path, state, Boolean(scopeId));
+    const notices = await readPrivateJson(`${path}.notices`, batchNotices, maxNoticeBytes);
+
+    return new FileVaultStorage(path, { ...state, notices: notices ?? [] }, Boolean(scopeId));
   }
 
   get revoked(): boolean {
@@ -182,7 +214,6 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         enrollment: undefined,
         outbox: undefined,
         pinWrapping: undefined,
-        notices: state.notices,
       });
     });
   }
@@ -297,13 +328,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   }
 
   acknowledgeBatchNotices(ids: readonly string[]): Promise<void> {
-    if (this.state.notices.every(({ id }) => !ids.includes(id))) {
-      return Promise.resolve();
-    }
-
-    return this.change((state) => {
-      state.notices = state.notices.filter(({ id }) => !ids.includes(id));
-    });
+    return this.queueChange(() => this.saveNotices(this.state.notices.filter(({ id }) => !ids.includes(id))));
   }
 
   batchOutcomeUnknown(id: string, operationId: string): boolean {
@@ -495,41 +520,51 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     }
   }
 
-  private change(update: (draft: Snapshot) => void | Promise<void>): Promise<void> {
-    const result = this.tail.then(async () => {
+  private change(update: (draft: VaultState) => void | Promise<void>): Promise<void> {
+    return this.queueChange(async () => {
       const next = structuredClone(this.state);
 
       await update(next);
 
-      const pending = next.outbox;
+      const { notices, outbox, ...state } = next;
       const contents = JSON.stringify({
-        ...next,
-        notices: next.notices.length ? next.notices : undefined,
+        ...state,
         outbox:
-          pending?.write.protocol === 1
-            ? { write: pending.write, seen: pending.seen, needsRebase: pending.needsRebase }
-            : pending,
+          outbox?.write.protocol === 1
+            ? { write: outbox.write, seen: outbox.seen, needsRebase: outbox.needsRebase }
+            : outbox,
       });
 
-      if (Buffer.byteLength(contents) > 70_000_000) {
+      if (Buffer.byteLength(contents) > maxSnapshotBytes) {
         throw new VaultError('quota');
       }
 
-      const directory = dirname(this.path);
-      const temp = join(directory, `.${crypto.randomUUID()}.vault`);
-
-      try {
-        await writePrivateFile(temp, contents);
-
-        await rename(temp, this.path);
-
-        this.state = next;
-
-        await syncDirectory(directory);
-      } finally {
-        await rm(temp, { force: true });
-      }
+      await replacePrivateFile(
+        this.path,
+        contents,
+        () => {
+          this.state = next;
+        },
+        // Persist notices before a snapshot can drop the outbox that produced them.
+        () => this.saveNotices(notices),
+      );
     });
+  }
+
+  private async saveNotices(notices: BatchNotice[]): Promise<void> {
+    const contents = JSON.stringify(notices);
+
+    if (contents === JSON.stringify(this.state.notices)) {
+      return;
+    }
+
+    await replacePrivateFile(`${this.path}.notices`, contents);
+
+    this.state.notices = notices;
+  }
+
+  private queueChange(update: () => Promise<void>): Promise<void> {
+    const result = this.tail.then(update);
 
     this.tail = result.catch(() => undefined);
 

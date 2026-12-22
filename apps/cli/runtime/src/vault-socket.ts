@@ -35,6 +35,7 @@ export type HouseholdCommand = z.input<typeof householdCommand>;
 type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
+const batchNoticeRequest = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
 
 // A 50-row import may list the same 1,000 eligible movement IDs for every row.
 const maxLine = 4_000_000;
@@ -276,7 +277,7 @@ export async function callVault(
   try {
     const iterator = frames(socket);
 
-    send(socket, command);
+    send(socket, reportBatch ? { acceptBatchNotices: true, command } : command);
 
     const action = command.kind === 'household' ? command.command : command;
 
@@ -344,8 +345,10 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       return;
     }
 
+    const request = batchNoticeRequest.safeParse(first.value);
+
     const result = await invoke(
-      first.value,
+      request.success ? request.data.command : first.value,
       (value) => send(socket, { notice: value }),
       async (signal, passphrase?: string) => {
         const abort = () => socket.destroy();
@@ -368,9 +371,11 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       },
       controller.signal,
       {
-        onBatchNotices: (value) => {
-          notices = value;
-        },
+        onBatchNotices: request.success
+          ? (value) => {
+              notices = value;
+            }
+          : undefined,
         approve: async (digest, signal, review) => {
           const abort = () => socket.destroy();
 

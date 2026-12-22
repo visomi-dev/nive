@@ -19,25 +19,18 @@ import { z } from 'zod';
 import { RetryablePushError, VaultHttpError } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
 
-const noticeFields = z.strictObject({
+const batchNotice = z.strictObject({
   operationId: z.uuid(),
   code: z.enum(['sync_batch_discarded', 'sync_batch_unknown', 'sync_batch_pending', 'sync_push_deferred']),
+  id: z.uuid(),
 });
 
 export const maxBatchNotices = 16;
-const batchNotice = noticeFields.extend({ id: z.uuid() });
 
 export const batchNotices = z.array(batchNotice).max(maxBatchNotices);
 
 export type BatchNotice = z.infer<typeof batchNotice>;
 export type BatchNoticeCode = BatchNotice['code'];
-export const legacyBatchNotice = z
-  .union([
-    noticeFields,
-    // Older notices kept only the operation ID, without evidence of the outcome.
-    z.uuid().transform((operationId) => ({ operationId, code: 'sync_batch_unknown' }) as const),
-  ])
-  .transform((notice): BatchNotice => ({ ...notice, id: crypto.randomUUID() }));
 
 const singleOutbox = z.strictObject({
   write: syncWriteSchema,

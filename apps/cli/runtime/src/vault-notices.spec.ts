@@ -9,17 +9,41 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { financeErrors } from './finance-errors';
+import { financeReply } from './finance-protocol';
+import { householdReply, householdReview } from './household-protocol';
 import { connectAgent } from './ipc-transport';
 import { NoticeTransport } from './notice-transport';
 import { writePrivateFile } from './private-path';
 import { VaultAgent } from './vault-agent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { addBatchNotice, maxBatchNotices, type BatchNotice, type BatchNoticeCode } from './vault-outbox';
-import { initialSnapshot, snapshot } from './vault-snapshot';
+import { initialSnapshot, pinWrappingSchema } from './vault-snapshot';
 import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
+
+// Reply schema from origin/main at ed8300b8.
+const mainReplySchema = z.union([
+  z.strictObject({
+    notice: z.union([
+      z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
+      z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){5}$/) }),
+      z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
+    ]),
+  }),
+  z.strictObject({ error: z.string(), field: z.string().optional() }),
+  financeReply,
+  householdReply,
+  z.strictObject({
+    status: z.string(),
+    accounts: z.number().optional(),
+    transactions: z.number().optional(),
+    budgets: z.number().optional(),
+    pinWrapping: pinWrappingSchema.optional(),
+  }),
+]);
 
 it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
   'redelivers %s until a follow-up MCP tool call',
@@ -33,10 +57,7 @@ it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
     ];
 
     try {
-      await writePrivateFile(
-        join(directory, `household-${scopeId}.json`),
-        JSON.stringify({ ...initialSnapshot(), notices }),
-      );
+      await writePrivateFile(join(directory, `household-${scopeId}.json.notices`), JSON.stringify(notices));
 
       await verifyDiscardDelivery(directory, 'http://localhost:8080', scopeId, new AbortController().signal, {
         code,
@@ -122,7 +143,9 @@ it.each(['personal', 'household'] as const)('shows pending notices in %s CLI sta
   const stderr = vi.spyOn(process.stderr, 'write');
 
   try {
-    await writePrivateFile(path, JSON.stringify({ ...initialSnapshot(), notices }));
+    await writePrivateFile(path, JSON.stringify(initialSnapshot()));
+
+    await writePrivateFile(`${path}.notices`, JSON.stringify(notices));
 
     await expect(
       scopeId
@@ -141,16 +164,39 @@ it.each(['personal', 'household'] as const)('shows pending notices in %s CLI sta
   }
 });
 
-it('loads notices from both previous snapshot formats', () => {
-  const operationId = crypto.randomUUID();
-  const { notices: _notices, ...state } = initialSnapshot();
+it('sends the 0.1.1 frame sequence for a status request without notice opt-in', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
+  const scopeId = crypto.randomUUID();
+  const notices = [{ id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_push_deferred' }];
+  let stop: (() => void) | undefined;
 
-  expect(snapshot.parse({ ...state, discardedBatch: operationId }).notices).toEqual([
-    { id: expect.any(String), operationId, code: 'sync_batch_unknown' },
-  ]);
-  expect(snapshot.parse({ ...state, discardedBatch: { operationId, code: 'sync_batch_discarded' } }).notices).toEqual([
-    { id: expect.any(String), operationId, code: 'sync_batch_discarded' },
-  ]);
+  try {
+    await writePrivateFile(join(directory, `household-${scopeId}.json.notices`), JSON.stringify(notices));
+
+    const closeAgent = await startVaultSocket(directory, 'http://localhost:8080');
+
+    stop = closeAgent;
+
+    const socket = await connectAgent(directory, new AbortController().signal);
+    const lines = createInterface({ input: socket! });
+    const frames: z.infer<typeof mainReplySchema>[] = [];
+    const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } };
+
+    socket!.write(`${JSON.stringify(command)}\n`);
+
+    for await (const line of lines) {
+      frames.push(mainReplySchema.parse(JSON.parse(line)));
+    }
+
+    const saved = await FileVaultStorage.open(directory, scopeId);
+
+    expect(frames).toEqual([{ status: 'not_enrolled' }]);
+    expect(saved.batchNotices).toEqual(notices);
+  } finally {
+    stop?.();
+
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it('preserves every unacknowledged notice at capacity', () => {
@@ -191,7 +237,7 @@ async function verifyDiscardDelivery(
     const lines = createInterface({ input: socket! });
 
     try {
-      socket!.write(`${JSON.stringify(command)}\n`);
+      socket!.write(`${JSON.stringify({ acceptBatchNotices: true, command })}\n`);
       const frame = await lines[Symbol.asyncIterator]().next();
 
       expect(JSON.parse(frame.value!)).toMatchObject({ batchNotices: [{ code }, { code }] });

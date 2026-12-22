@@ -350,6 +350,12 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       const notices: (string | undefined)[] = [];
       const message = 'This device couldn’t sync your changes. It will retry any changes that are still pending.';
       const report: ReportBatch = async (pending, acknowledge) => {
+        const disk = await readFile(path, 'utf8');
+        const persisted = await FileVaultStorage.open(directory, scope.scopeId);
+
+        expect(mainSnapshotSchema.parse(JSON.parse(disk)).outbox).toEqual({ write: requests[0], seen: false });
+        expect(persisted.batchNotices).toEqual(pending);
+
         notices.push(...pending.map(({ code }) => financeErrors.get(code)));
 
         await acknowledge(pending.map((notice) => notice.id));
