@@ -72,16 +72,23 @@ Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manife
 normal pull request. The build reads the package version, and MCPB packaging checks that the
 manifest matches.
 
-1. Merge the version bump to `main` and approve the workflow's `npm` environment. The workflow
-   stages `@gonive/mcp` with provenance and prints the stage ID.
-2. As the package owner, approve the version with 2FA in **Staged Packages** on
+1. Merge the version bump to `main`. If the commit triggers a Railway deploy, wait for it
+   to finish. Then dispatch **Release runtime** from `main`. A run waiting for approval
+   can block Railway from deploying the same commit.
+2. Approve the `npm` environment in GitHub Actions. The workflow stages `@gonive/mcp`
+   with provenance and prints the stage ID.
+3. As the package owner, approve the version with 2FA in **Staged Packages** on
    [npmjs.com](https://www.npmjs.com/package/@gonive/mcp). From a signed-in terminal with npm
    11.15.0 or newer, run `npm stage list @gonive/mcp`, then `npm stage approve <stage-id>`.
    Use `npm stage reject <stage-id>` to discard a staged version.
-3. The next hourly run creates the `mcp-v<version>` tag and GitHub release at the commit
-   recorded in npm provenance. It attaches the published `.tgz` and `nive.mcpb` built
-   from that commit. To run this step immediately after approval, dispatch **Release runtime**
-   from `main`.
+4. The hourly run checks the version on `main`. If it's published on npm and the tag is missing,
+   the run creates the `mcp-v<version>` tag and GitHub release at the commit recorded in npm
+   provenance. It attaches the published `.tgz` and `nive.mcpb` built from that commit. To run
+   this step sooner, dispatch **Release runtime** from `main` after any Railway deploy of that
+   commit finishes.
+
+A run waiting for `npm` environment approval also delays the hourly run because both share
+the same concurrency group.
 
 A staged version reserves its version number. Approve it to finish the release, or reject it
 before retrying the staging job.

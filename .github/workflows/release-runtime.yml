@@ -1,9 +1,6 @@
 name: Release runtime
 
 on:
-  push:
-    branches: [main]
-    paths: [apps/cli/runtime/package.json]
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
