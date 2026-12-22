@@ -283,8 +283,8 @@ export async function recordImportReplay(
   });
 }
 
-function missingImportAliases(ledger: Ledger, { batch, rows }: ImportReconciliationPlan, digest: string) {
-  const { outcomes } = readRecordedOutcomes(ledger, batch, digest);
+function missingImportAliases(ledger: Ledger, { batch, rows, rowOptions }: ImportReconciliationPlan, digest: string) {
+  const { outcomes } = readRecordedOutcomes(ledger, batch, digest, rowOptions);
 
   return rows.flatMap(({ position, sourceIdentity, recordedOutcome }): ImportRowOutcome[] => {
     if (!recordedOutcome) {
@@ -319,6 +319,7 @@ function reconciliationOutcome(
   if (decision.action === 'skip') {
     if (
       entry.reason === 'cfdi_payment_unmatched' ||
+      entry.reason === 'cfdi_invoice_posted' ||
       entry.reason === 'cfdi_payment_currency_mismatch' ||
       entry.reason === 'cfdi_owner_rfc_required'
     ) {

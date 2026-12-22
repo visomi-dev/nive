@@ -10,6 +10,10 @@ export const financeErrors = new Map([
   ['file_format_invalid', 'Choose a CSV, XLSX, or CFDI XML file.'],
   ['file_xml_invalid', 'Choose a well-formed XML file without a document type declaration.'],
   ['file_cfdi_invalid', 'Choose a CFDI 4.0 or 3.3 invoice or payment complement.'],
+  [
+    'file_cfdi_allocations_limit',
+    'This payment complement covers more than 50 invoice allocations. Choose a payment complement with 50 or fewer allocations.',
+  ],
   ['file_table_invalid', 'Check the statement headers, delimiter, and columns.'],
   ['file_delimiter_ambiguous', 'Choose the CSV delimiter and try again.'],
   ['file_rows_limit', 'Split the files into batches of up to 50 rows.'],

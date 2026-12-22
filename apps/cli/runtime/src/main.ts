@@ -112,7 +112,7 @@ async function runTool(
   }
 
   if (name === 'nive_set_owner_rfc') {
-    return setMcpOwnerRfc(input, server, directory, request);
+    return setMcpOwnerRfc(input, server, directory, request, invoke);
   }
 
   if (name === 'nive_prepare_import') {

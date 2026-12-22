@@ -322,18 +322,15 @@ export class LocalImport {
     this.clear();
     this.busy.set(true);
     this.fileReading.set(true);
-    let format: ReturnType<typeof importFileFormat> | undefined;
 
     try {
       if (file.size > maxImportFileBytes) {
         throw new Error('size_limit');
       }
 
-      format = importFileFormat(file.name);
-
-      await this.readFile(file, format);
+      await this.readFile(file, importFileFormat(file.name));
     } catch (error) {
-      const { code, message } = readImportError(error, format);
+      const { code, message } = readImportError(error);
 
       this.error.set(message);
 

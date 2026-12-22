@@ -405,6 +405,7 @@ export async function setMcpOwnerRfc(
   client: Parameters<typeof reviewMcpChanges>[1],
   directory: string,
   request: McpRequest,
+  apply: CallPersonalVault,
 ) {
   try {
     const { requestId, rfc, exportPlan } = financeInput(profileInput, input);
@@ -414,6 +415,7 @@ export async function setMcpOwnerRfc(
       client,
       directory,
       request,
+      apply,
     );
   } catch (error) {
     return financeFailure(error);

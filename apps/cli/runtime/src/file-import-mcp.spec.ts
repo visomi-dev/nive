@@ -184,3 +184,32 @@ it('rejects CFDI XML with an unquoted attribute', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('reports the allocation limit for a single payment complement', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-allocations-'));
+  const path = join(directory, 'synthetic.xml');
+  const { client } = importFixture();
+  const allocation =
+    '<p:DoctoRelacionado IdDocumento="10000000-0000-4000-8000-000000000001" MonedaDR="MXN" ImpPagado="1"/>';
+
+  try {
+    await writeFile(
+      path,
+      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="P">
+        <c:Complemento><p:Pagos xmlns:p="http://www.sat.gob.mx/Pagos20" Version="2.0">
+          <p:Pago FechaPago="2026-11-10T16:05:00" MonedaP="MXN" Monto="51">${allocation.repeat(51)}</p:Pago>
+        </p:Pagos></c:Complemento>
+      </c:Comprobante>`,
+    );
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({
+      error: 'file_cfdi_allocations_limit',
+      message:
+        'This payment complement covers more than 50 invoice allocations. Choose a payment complement with 50 or fewer allocations.',
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -2528,6 +2528,13 @@
           <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="importReasonInvoicePosted" datatype="html">
+        <source>An invoice is already recorded as a transaction.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">200</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="importReasonInvoicePayment" datatype="html">
         <source>This payment updates your invoices.</source>
         <context-group purpose="location">

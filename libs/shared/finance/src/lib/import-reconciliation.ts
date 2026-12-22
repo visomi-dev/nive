@@ -289,11 +289,8 @@ export async function classifyImportReconciliation(
   }
 
   const digest = await importDigest(batch);
-  const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = readRecordedOutcomes(
-    ledger,
-    batch,
-    digest,
-  );
+  const recorded = readRecordedOutcomes(ledger, batch, digest, configuredRows);
+  const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = recorded;
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
 

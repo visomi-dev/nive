@@ -7,6 +7,7 @@ import { ledgerAccount, ledgerMovement, type Ledger } from './ledger';
 
 export const cfdiSettlementReasons = [
   'cfdi_pending',
+  'cfdi_invoice_posted',
   'cfdi_payment',
   'cfdi_payment_unmatched',
   'cfdi_payment_currency_mismatch',
@@ -115,15 +116,18 @@ export function pendingInvoiceRecorded(ledger: Ledger, row: ImportRow): boolean 
   return ledger.pendingCfdi?.some(({ uuid }) => uuid === cfdiUuid(row)) ?? false;
 }
 
-function invoiceAlreadyRecorded(ledger: Ledger, row: ImportRow) {
-  const uuid = cfdiUuid(row);
-
+function invoiceOnActiveMovement(ledger: Ledger, uuid?: string) {
   return (
-    pendingInvoiceRecorded(ledger, row) ||
-    ledger.movements.some(({ sources }) =>
-      sources?.some((source) => source.format === 'cfdi' && source.reference?.toLowerCase() === uuid),
+    uuid !== undefined &&
+    ledger.movements.some(
+      ({ voided, sources }) =>
+        !voided && sources?.some((source) => source.format === 'cfdi' && source.reference?.toLowerCase() === uuid),
     )
   );
+}
+
+function invoiceAlreadyRecorded(ledger: Ledger, row: ImportRow) {
+  return pendingInvoiceRecorded(ledger, row) || invoiceOnActiveMovement(ledger, cfdiUuid(row));
 }
 
 function paymentAlreadyRecorded(ledger: Ledger, row: ImportRow) {
@@ -257,24 +261,34 @@ export function classifyCfdiSettlement(
   }
 
   if (row.cfdi.type === 'pending') {
-    return invoiceAlreadyRecorded(ledger, row)
-      ? { reason: 'recorded_cfdi_reference', allowedChoices: skip }
+    if (pendingInvoiceRecorded(ledger, row)) {
+      return { reason: 'recorded_cfdi_reference', allowedChoices: skip };
+    }
+
+    return invoiceOnActiveMovement(ledger, cfdiUuid(row))
+      ? { reason: 'cfdi_invoice_posted', allowedChoices: skip }
       : { reason: 'cfdi_pending', allowedChoices: ['post', 'skip'] };
   }
 
-  if (paymentAlreadyRecorded(ledger, row)) {
-    return { reason: 'recorded_cfdi_reference', allowedChoices: skip };
-  }
-
-  return classifyPayment(ledger, row, account, contexts);
+  return classifyPayment(ledger, row, row.cfdi, account, contexts);
 }
 
 function classifyPayment(
   ledger: Ledger,
   row: ImportRow,
+  evidence: Payment,
   account: string | number,
   contexts: readonly SettlementContext[],
 ): SettlementClassification {
+  if (paymentAlreadyRecorded(ledger, row)) {
+    return { reason: 'recorded_cfdi_reference', allowedChoices: skip };
+  }
+
+  // Review each payment as a whole, including when only some invoices were posted by the old importer.
+  if (evidence.allocations.some(({ invoice }) => invoiceOnActiveMovement(ledger, invoice?.toLowerCase()))) {
+    return { reason: 'cfdi_invoice_posted', allowedChoices: skip };
+  }
+
   const balances = invoiceBalances(ledger);
 
   for (const context of contexts) {

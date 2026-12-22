@@ -1,4 +1,3 @@
-import type { importFileFormat } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { vaultMessage } from '../../../shared/vault/vault-messages';
@@ -17,12 +16,13 @@ const fileReadErrors = new Map([
   ['file_delimiter_ambiguous', fileImportError],
   ['file_xml_invalid', fileImportError],
   ['file_cfdi_invalid', fileImportError],
+  ['file_cfdi_allocations_limit', cfdiAllocationsError],
   ['file_rows_limit', fileRowsError],
 ]);
 
-export function readImportError(error: unknown, format?: ReturnType<typeof importFileFormat>) {
+export function readImportError(error: unknown) {
   const code = error instanceof Error ? error.message : '';
-  const message = code === 'file_rows_limit' && format === 'cfdi' ? cfdiAllocationsError : fileReadErrors.get(code);
+  const message = fileReadErrors.get(code);
 
   return message ? { code, message } : { code: 'unexpected', message: fileImportError };
 }

@@ -197,6 +197,7 @@ export class ImportAccount {
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
     cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Check that your RFC matches the sender or recipient, then import the file again.`,
     cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
+    cfdi_invoice_posted: $localize`:@@importReasonInvoicePosted:An invoice is already recorded as a transaction.`,
     cfdi_payment: $localize`:@@importReasonInvoicePayment:This payment updates your invoices.`,
     cfdi_payment_exact: $localize`:@@importReasonPaymentExact:One transaction matches this payment.`,
     cfdi_payment_proposals: $localize`:@@importReasonPaymentProposals:Choose a transaction to link, or save the payment on its own.`,

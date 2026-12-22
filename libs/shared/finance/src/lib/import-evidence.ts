@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { positiveMinor } from './accounts';
 import { canonicalFinanceInput } from './digest';
+import type { ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger } from './ledger';
 
@@ -117,12 +118,48 @@ export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity):
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest: string) {
+function pendingInvoiceKeys(
+  batch: ImportBatch,
+  batchKeys: readonly string[],
+  rowOptions: readonly ImportReconciliationRowOptions[],
+) {
+  const keys = new Set(
+    batch.groups
+      .flatMap(({ rows }) => rows)
+      .flatMap((row, index) => (row.cfdi?.type === 'pending' ? [batchKeys[index]] : [])),
+  );
+
+  for (const {
+    position: { group, row },
+    file,
+  } of rowOptions) {
+    if (file && batch.groups[group - 1]?.rows[row - 1]?.cfdi?.type === 'pending') {
+      keys.add(occurrenceKey(file));
+    }
+  }
+
+  return keys;
+}
+
+export function readRecordedOutcomes(
+  ledger: Ledger,
+  batch: ImportBatch,
+  digest: string,
+  rowOptions: readonly ImportReconciliationRowOptions[],
+) {
   const outcomes = new Map<string, ImportRowOutcome>();
   const batchFileFallbacks = new Map<string, ImportRowOutcome>();
   const batchKeys = batch.groups.flatMap(({ rows }, group) =>
     rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
   );
+  const pendingKeys = pendingInvoiceKeys(batch, batchKeys, rowOptions);
+  const voidedIds = new Set(ledger.movements.filter(({ voided }) => voided).map(({ id }) => id));
+  // Released imports can have a file receipt for a PPD invoice recorded as cash.
+  const voidedInvoice = (outcome: ImportRowOutcome, key: string, batchKey?: string) => {
+    const pending = pendingKeys.has(key) || (batchKey !== undefined && pendingKeys.has(batchKey));
+
+    return pending && 'movementId' in outcome && voidedIds.has(outcome.movementId);
+  };
   let batchEffectsRecorded = false;
   let legacyReplay = false;
 
@@ -140,6 +177,11 @@ export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest:
       }
 
       const key = occurrenceKey(outcome.sourceIdentity);
+      const batchKey = fullBatch ? batchKeys[index] : undefined;
+
+      if (voidedInvoice(outcome, key, batchKey)) {
+        continue;
+      }
 
       if (!outcomes.has(key)) {
         outcomes.set(key, outcome);
@@ -150,8 +192,6 @@ export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest:
       }
 
       // Full receipts also record the batch identity through the row's position.
-      const batchKey = batchKeys[index];
-
       if (batchKey && !outcomes.has(batchKey)) {
         outcomes.set(batchKey, outcome);
       }

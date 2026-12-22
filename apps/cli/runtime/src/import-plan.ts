@@ -84,6 +84,7 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   competing_match: 'another row may claim the same movement',
   cfdi_owner_rfc_required: 'check that your RFC matches the sender or recipient, then import the file again',
   cfdi_pending: 'invoice awaiting payment',
+  cfdi_invoice_posted: 'an invoice is already recorded as a transaction',
   cfdi_payment: 'this payment updates your invoices',
   cfdi_payment_exact: 'one transaction matches this payment',
   cfdi_payment_proposals: 'choose a transaction to link, or save the payment on its own',

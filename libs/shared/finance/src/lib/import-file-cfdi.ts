@@ -178,8 +178,12 @@ function paymentRows(
 
     allocationCount += related.length;
 
-    if (!related.length || allocationCount > maxImportFileRows) {
-      throw new Error(related.length ? 'file_rows_limit' : 'file_cfdi_invalid');
+    if (!related.length) {
+      throw new Error('file_cfdi_invalid');
+    }
+
+    if (allocationCount > maxImportFileRows) {
+      throw new Error('file_cfdi_allocations_limit');
     }
 
     const allocations = related.map((document) => {
@@ -299,10 +303,6 @@ export function readImportCfdi(
     type === 'P'
       ? paymentRows(complements, version, source, owner?.counterparty, attribute(root, 'Folio', 'folio'))
       : [invoiceRow(root, namespace, type, owner?.side, source)];
-
-  if (rows.length > maxImportFileRows) {
-    throw new Error('file_rows_limit');
-  }
 
   return {
     rows: owner ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
