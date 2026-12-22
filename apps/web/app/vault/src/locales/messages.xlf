@@ -7920,74 +7920,74 @@
         <source>This verification can’t continue. Sign out and start recovery again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">108</context>
+          <context context-type="linenumber">144</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source>Sign-in is temporarily unavailable. Try again later.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">150</context>
+          <context context-type="linenumber">192</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">172</context>
+          <context context-type="linenumber">214</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCancelled" datatype="html">
         <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">154</context>
+          <context context-type="linenumber">196</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeyUnavailable" datatype="html">
         <source>This browser can&apos;t use passkeys. Sign in with a code by email instead.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">161</context>
+          <context context-type="linenumber">203</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authNetworkError" datatype="html">
         <source>We couldn’t connect to the sign-in service. Check your connection and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">168</context>
+          <context context-type="linenumber">210</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRateLimited" datatype="html">
         <source>Too many attempts. Wait a moment and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">176</context>
+          <context context-type="linenumber">218</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCsrf" datatype="html">
         <source>Your session changed. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">180</context>
+          <context context-type="linenumber">222</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConflict" datatype="html">
         <source>We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">184</context>
+          <context context-type="linenumber">226</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authProofInvalid" datatype="html">
         <source>We couldn’t verify these details. Check them and try again, or start over if your request expired.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">187</context>
+          <context context-type="linenumber">229</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOperationFailed" datatype="html">
         <source>That didn&apos;t work. Try again or sign in another way.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">190</context>
+          <context context-type="linenumber">232</context>
         </context-group>
       </trans-unit>
       <trans-unit id="language" datatype="html">

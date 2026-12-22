@@ -3,7 +3,14 @@
 
   <p appUI i18n="@@authPasskeysDescription">The devices and keys you can sign in with.</p>
 
-  <button appUI type="button" [uiBusy]="action.pending() === 'enroll'" (click)="enroll()" i18n="@@authAddPasskey">
+  <button
+    appUI
+    type="button"
+    [disabled]="action.busy() && action.pending() !== 'enroll'"
+    [uiBusy]="action.pending() === 'enroll'"
+    (click)="enroll()"
+    i18n="@@authAddPasskey"
+  >
     Add a passkey
   </button>
 

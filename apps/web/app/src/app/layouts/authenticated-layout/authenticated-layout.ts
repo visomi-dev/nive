@@ -39,6 +39,10 @@ export class AuthenticatedLayout {
   protected readonly isAdmin = () => isAdminSession(this.session);
 
   protected signOut(): void {
-    void this.logout.run({ clearFlowState: () => this.navigation.clearNotification(), checkSessionOnFailure: true });
+    void this.logout.run({
+      clearFlowState: () => this.navigation.clearNotification(),
+      checkSessionOnFailure: true,
+      queueBeforeReady: true,
+    });
   }
 }
