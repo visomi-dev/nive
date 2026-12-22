@@ -5,6 +5,7 @@ import {
   parsePersonalLedgerIndex,
   personalLedgerObjectId,
   personalLedgerWriteCapacity,
+  reuseStagedPersonalLedgerBlocks,
   LedgerStorageLimit,
   LedgerBlockRevisionConflict,
   type Ledger,
@@ -90,10 +91,11 @@ export async function preparePersonalLedgerBatches({
   current: () => void;
   stage: (writes: readonly PersonalLedgerWrite[], cursor?: number) => Promise<void>;
 }) {
-  const { storage, id, view, replica } = access;
-  const plan = diffPersonalLedger(previous, after, revision, () => view.crypto.randomUUID());
+  const { storage, id } = access;
+  const prepared = await planPersonalLedgerBatches(access, vault, previous, after, revision);
+  const { plan } = prepared;
 
-  let cursor = await checkPersonalLedgerCapacity(replica, plan);
+  let { cursor } = prepared;
 
   for (const writes of plan.stage) {
     current();
@@ -111,27 +113,43 @@ export async function preparePersonalLedgerBatches({
     }
   }
 
-  const prepared = await preparePersonalBatch(access, vault, plan.publish, current, cursor);
+  const publish = await preparePersonalBatch(access, vault, plan.publish, current, cursor);
 
-  return { ...prepared, retire: plan.retire };
+  return { ...publish, retire: plan.retire };
 }
 
-export async function checkPersonalLedgerCapacity(replica: SyncReplica, plan: ReturnType<typeof diffPersonalLedger>) {
-  if (plan.stage.length) {
-    try {
-      const cursor = await replica.checkWriteCapacity(personalLedgerWriteCapacity(plan));
+export async function planPersonalLedgerBatches(
+  { storage, id, replica, view }: Access,
+  vault: VaultSession,
+  previous: PersonalLedgerLayout | undefined,
+  after: Ledger,
+  revision: number,
+) {
+  const proposed = diffPersonalLedger(previous, after, revision, () => view.crypto.randomUUID());
 
-      return cursor;
-    } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 413) {
-        throw new LedgerStorageLimit('index');
-      }
-
-      throw error;
-    }
+  if (!proposed.stage.length) {
+    return { plan: proposed };
   }
 
-  return undefined;
+  const pin = await replica.requireWriter();
+  const units = await storage.snapshot(id, pin);
+  const plan = await reuseStagedPersonalLedgerBlocks(proposed, units, previous, (envelope) =>
+    vault.readTextEnvelope(envelope),
+  );
+
+  await replica.requireWriter(pin);
+
+  try {
+    const cursor = await replica.checkWriteCapacity(personalLedgerWriteCapacity(plan));
+
+    return { plan, cursor };
+  } catch (error) {
+    if (error instanceof HttpErrorResponse && error.status === 413) {
+      throw new LedgerStorageLimit('index');
+    }
+
+    throw error;
+  }
 }
 
 export async function preparePersonalBatch(

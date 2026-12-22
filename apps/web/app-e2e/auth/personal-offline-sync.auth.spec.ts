@@ -199,3 +199,69 @@ test(
     await expect(expense).toContainText('873.42');
   },
 );
+
+test(
+  'discards a quota-rejected account rename and resumes editing',
+  { tag: ['@personal', '@sync'] },
+  async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await signup(page);
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await createLedgerAccount(page, account);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await page.route('**/sync/push', (route) => {
+      expect(syncPushRequestSchema.parse(route.request().postDataJSON()).protocol).toBe(1);
+
+      return route.fulfill({ status: 413, json: { error: 'quota_exceeded' } });
+    });
+
+    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    const name = 'Synthetic renamed cash';
+
+    await accounts.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+
+    await accounts.getByRole('list').getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
+
+    await accounts.getByRole('button', { name: 'Save name', exact: true }).click();
+
+    await expect(
+      page.getByText('You’ve reached your storage limit. Discard your pending changes to keep editing.'),
+    ).toBeVisible();
+
+    const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
+
+    await expect(discard).toBeEnabled();
+
+    await page.unroute('**/sync/push');
+
+    await discard.click();
+
+    await expect(discard).toHaveCount(0);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await expect(accounts.getByText(account, { exact: true })).toBeVisible();
+
+    const saveName = accounts.getByRole('button', { name: 'Save name', exact: true });
+
+    await expect(saveName).toBeEnabled();
+
+    await accounts.getByRole('list').getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
+
+    const [saved] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
+      saveName.click(),
+    ]);
+
+    expect(saved.ok()).toBe(true);
+
+    await expect(accounts.getByText(name, { exact: true })).toBeVisible();
+  },
+);

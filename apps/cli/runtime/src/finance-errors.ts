@@ -106,6 +106,10 @@ export const financeErrors = new Map([
   ['debt_plan_missing', 'There is no approved debt plan to cancel from that month onward.'],
   ['ledger_block_limit', 'This transaction and its saved history would exceed the storage limit.'],
   ['ledger_quota_exceeded', 'This change would exceed the storage limit for your accounts and saved plans.'],
+  [
+    'sync_write_quota_exceeded',
+    'You’ve reached your storage limit. To discard the pending change, run nive discard-pending-batch or nive household discard-pending-batch.',
+  ],
   ['goal_contribution_start', 'Choose a start month after the current month.'],
   [
     'goal_contribution_unaffordable',

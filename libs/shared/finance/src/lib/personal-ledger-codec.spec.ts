@@ -1,4 +1,4 @@
-import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
+import { maxVaultPlaintextBytes, type DataEnvelope } from '@visomi-stack/shared-db';
 
 import {
   addAccount,
@@ -20,7 +20,11 @@ import {
   readPersonalLedgerBlock,
   splitPersonalLedger,
 } from './personal-ledger-codec';
-import { diffPersonalLedger } from './personal-ledger-writes';
+import {
+  diffPersonalLedger,
+  personalLedgerWriteCapacity,
+  reuseStagedPersonalLedgerBlocks,
+} from './personal-ledger-writes';
 
 const id = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
 const ids = () => {
@@ -154,6 +158,33 @@ it('rejects an oversized encrypted index before preparing any writes', () => {
   ];
 
   expect(() => diffPersonalLedger(undefined, { ...ledger([]), history }, 0, ids())).toThrow(LedgerStorageLimit);
+});
+
+it('excludes previously staged migration blocks from the retry quota check', async () => {
+  const value = ledger(Array.from({ length: 80 }, (_, n) => movement(n + 1, `${1900 + n}-01`)));
+  const first = diffPersonalLedger(undefined, value, 1, ids());
+  const retry = diffPersonalLedger(undefined, value, 1, () => crypto.randomUUID());
+  const committed = first.stage[0];
+  const open = vi.fn(
+    async (envelope: DataEnvelope) => committed.find(({ objectId }) => objectId === envelope.context.objectId)!.text,
+  );
+  const units = [
+    { objectId: personalLedgerObjectId, revision: 1, generation: 1, envelope: null },
+    ...committed.map(({ objectId }) => ({
+      objectId,
+      revision: 1,
+      generation: 1,
+      envelope: { context: { objectId } } as DataEnvelope,
+    })),
+  ];
+  const reused = await reuseStagedPersonalLedgerBlocks(retry, units, undefined, open);
+
+  expect(reused.stage.flat()).toHaveLength(first.stage[1].length);
+  expect(personalLedgerWriteCapacity(reused).count).toBe(first.stage[1].length);
+  expect(personalLedgerWriteCapacity(reused).bytes).toBeLessThan(personalLedgerWriteCapacity(retry).bytes);
+  expect(parsePersonalLedgerIndex(reused.publish[0].text)!.blocks.slice(0, committed.length)).toMatchObject(
+    committed.map(({ objectId }) => ({ objectId, revision: 1 })),
+  );
 });
 
 it('keeps import receipts and settlement outcomes off the index at the movement cap', () => {

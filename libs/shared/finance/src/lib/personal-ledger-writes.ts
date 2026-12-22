@@ -1,8 +1,15 @@
-import { maxSyncBatchBytes, maxSyncBatchWrites } from '@visomi-stack/shared-db';
+import {
+  maxSyncBatchBytes,
+  maxSyncBatchWrites,
+  VaultError,
+  type DataEnvelope,
+  type SyncStateUnit,
+} from '@visomi-stack/shared-db';
 
 import { personalLedgerObjectId, type Ledger } from './ledger';
 import {
   personalLedgerIndexText,
+  parsePersonalLedgerIndex,
   splitPersonalLedger,
   type PersonalLedgerBlock,
   type PersonalLedgerIndex,
@@ -78,6 +85,61 @@ function retirement(previous: PersonalLedgerLayout | undefined, next: PersonalLe
   return (previous?.index.blocks ?? [])
     .filter(({ objectId }) => !retained.has(objectId))
     .map(({ objectId, revision }) => ({ objectId, text: '', expectedRevision: revision, kind: 'tombstone' }));
+}
+
+export async function reuseStagedPersonalLedgerBlocks(
+  plan: ReturnType<typeof diffPersonalLedger>,
+  units: readonly SyncStateUnit[],
+  previous: PersonalLedgerLayout | undefined,
+  open: (envelope: DataEnvelope) => Promise<string>,
+): Promise<ReturnType<typeof diffPersonalLedger>> {
+  if (!plan.stage.length) {
+    return plan;
+  }
+
+  const [publish, ...retired] = plan.publish;
+  const index = parsePersonalLedgerIndex(publish.text)!;
+  const indexRevision = units.find(({ objectId }) => objectId === personalLedgerObjectId)?.revision ?? 0;
+
+  if (indexRevision !== publish.expectedRevision) {
+    throw new VaultError('revision-conflict');
+  }
+
+  const writes = plan.stage.flat();
+  const unmatched = new Map(writes.map((write) => [write.text, write]));
+  const active = new Set(previous?.index.blocks.map(({ objectId }) => objectId));
+  const reused = new Map<string, Pick<SyncStateUnit, 'objectId' | 'revision'>>();
+
+  // An identical, unreferenced block already paid for its live unit and history.
+  for (const { objectId, envelope, revision } of units) {
+    if (!envelope || objectId === personalLedgerObjectId || active.has(objectId)) {
+      continue;
+    }
+
+    const text = await open(envelope);
+    const write = unmatched.get(text);
+
+    if (write) {
+      reused.set(write.objectId, { objectId, revision });
+      unmatched.delete(text);
+
+      if (!unmatched.size) {
+        break;
+      }
+    }
+  }
+
+  if (!reused.size) {
+    return plan;
+  }
+
+  const blocks = index.blocks.map((block) => ({ ...block, ...reused.get(block.objectId) }));
+
+  return {
+    stage: batches(writes.filter(({ objectId }) => !reused.has(objectId))),
+    publish: [{ ...publish, text: personalLedgerIndexText({ ...index, blocks }) }, ...retired],
+    retire: plan.retire,
+  };
 }
 
 export function diffPersonalLedger(

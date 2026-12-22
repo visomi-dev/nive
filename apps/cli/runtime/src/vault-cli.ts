@@ -283,7 +283,7 @@ function showDiscardResult(status: string, output: VaultTerminal['output']) {
       output('Pending changes discarded from this device.');
       break;
     default:
-      output('No pending batch.');
+      output('No pending changes.');
   }
 
   return 0;

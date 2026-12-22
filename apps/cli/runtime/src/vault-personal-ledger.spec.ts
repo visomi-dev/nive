@@ -42,6 +42,7 @@ async function fixture() {
   const signal = new AbortController().signal;
   const events: SyncEvent[] = [];
   const requests: PendingWrite[] = [];
+  let rejectSingle = false;
   const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
   const api = {
     ownerId: head.ownerId,
@@ -75,6 +76,10 @@ async function fixture() {
 
       requests.push(write);
 
+      if (rejectSingle && write.protocol === 1) {
+        throw new VaultHttpError(413, 'quota_exceeded');
+      }
+
       if (write.protocol === 2) {
         expect(protocols).toEqual([2]);
       }
@@ -101,6 +106,9 @@ async function fixture() {
     signal,
     api,
     requests,
+    rejectSingleWrites: (value: boolean) => {
+      rejectSingle = value;
+    },
   };
 }
 
@@ -111,7 +119,7 @@ it.each([
 ])(
   'keeps the Personal ledger readable after $scenario',
   async ({ months, exceedsQuota }) => {
-    const { directory, head, signal, api, requests } = await fixture();
+    const { directory, head, signal, api, requests, rejectSingleWrites } = await fixture();
     const binding = newBinding(api, head.key);
     const storage = await FileVaultStorage.open(directory);
     const custody = await RuntimeCustody.open(storage, binding, new TextEncoder().encode('024681'), signal);
@@ -190,6 +198,31 @@ it.each([
         const reader = new VaultLedger(reopened, reopenedCustody, { head, records: [] }, api, signal);
 
         await expect(reader.readObject()).resolves.toEqual({ revision: 2, value: updated });
+
+        if (months === 1) {
+          const renamed = {
+            ...updated,
+            accounts: updated.accounts.map((account) => ({ ...account, name: 'Renamed' })),
+          };
+
+          rejectSingleWrites(true);
+
+          await expect(reader.writeObject(head, renamed, 2)).rejects.toThrow('sync_write_quota_exceeded');
+
+          expect(requests.at(-1)?.protocol).toBe(1);
+
+          await expect(reader.initialize(head)).resolves.toBeUndefined();
+
+          await expect(reader.discardPendingBatch()).resolves.toEqual({ status: 'pending_batch_discarded' });
+
+          await expect(reader.readObject()).resolves.toEqual({ revision: 2, value: updated });
+
+          rejectSingleWrites(false);
+
+          await expect(reader.writeObject(head, renamed, 2)).resolves.toBeUndefined();
+
+          await expect(reader.readObject()).resolves.toEqual({ revision: 3, value: renamed });
+        }
       } finally {
         reopenedCustody.close();
       }

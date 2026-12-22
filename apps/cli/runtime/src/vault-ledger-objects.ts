@@ -5,6 +5,7 @@ import {
   parseLedger,
   parsePersonalLedgerIndex,
 } from '@nive/finance';
+import type { DataEnvelope } from '@visomi-stack/shared-db';
 
 import type { RuntimeCustody } from './vault-custody';
 import type { FileVaultStorage } from './vault-storage';
@@ -22,15 +23,18 @@ export async function readLedgerUnit(
     return undefined;
   }
 
+  const text = await openLedgerEnvelope(custody, signal, envelope);
+
+  return { revision: envelope.context.revision, text };
+}
+
+export async function openLedgerEnvelope(custody: RuntimeCustody, signal: AbortSignal, envelope: DataEnvelope) {
   const bytes = await custody.vault.decrypt(envelope.context, envelope);
 
   try {
     signal.throwIfAborted();
 
-    return {
-      revision: envelope.context.revision,
-      text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-    };
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } finally {
     bytes.fill(0);
   }

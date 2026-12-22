@@ -31,6 +31,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 
+import { PersonalVaultDraft } from './personal-vault-draft';
 import { PendingUploadError, VaultResource } from './vault-resource';
 
 afterEach(() => {
@@ -207,6 +208,9 @@ async function fixture(
       !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
     ),
     revision: vi.fn(async () => 1),
+    snapshot: vi.fn<IndexedDbReplicaStorage['snapshot']>(async () => [
+      { objectId: target.objectId, revision: 1, generation, envelope },
+    ]),
     pending: vi.fn<IndexedDbReplicaStorage['pending']>(async () => undefined),
     pendingSeen: vi.fn(async () => false),
     acknowledged: vi.fn<IndexedDbReplicaStorage['acknowledged']>(),
@@ -773,6 +777,75 @@ it('rejects a new batch when the pull selects protocol 1', async () => {
 
   expect(f.storage.enqueue).not.toHaveBeenCalled();
   expect(f.vault.prepare).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('discards a quota-rejected draft with concurrent outbox write: %s', async (concurrent) => {
+  const f = await fixture(2, 1, true, false, {
+    protocol: 2,
+    personalLedger: true,
+    offlinePersonal: true,
+    budgetRotation: true,
+  });
+  const accountId = crypto.randomUUID();
+  const base = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+  const imported = {
+    ...base,
+    movements: Array.from({ length: 80 }, (_, i) => ({
+      id: crypto.randomUUID(),
+      movement: {
+        kind: 'expense' as const,
+        accountId,
+        date: `${1900 + i}-01-01`,
+        amountMinor: '100',
+        note: 'Synthetic import',
+      },
+    })),
+  };
+  const draft = { id: crypto.randomUUID(), envelope: f.envelope, baseRevision: 1, text: JSON.stringify(imported) };
+  const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
+  const discard = vi.spyOn(PersonalVaultDraft.prototype, 'discard').mockResolvedValue();
+
+  f.vault.readTextEnvelope.mockResolvedValue(JSON.stringify(base));
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  readDraft.mockResolvedValue(draft);
+
+  await f.resource.readObject(f.target);
+
+  const serve = f.api.vault.getMockImplementation()!;
+
+  f.api.vault.mockImplementation(async (path, body) => {
+    if (body && 'capacity' in body) {
+      return Promise.reject(new HttpErrorResponse({ status: 413, error: { error: 'quota_exceeded' } }));
+    }
+
+    return serve(path, body);
+  });
+
+  await expect(f.resource.synchronize(f.target)).rejects.toThrow('ledger_quota_exceeded');
+
+  expect(f.resource.pending()).toBe(true);
+  expect(f.resource.syncQuotaRejected()).toBe(true);
+
+  const otherWrite = pendingBatch(f);
+
+  f.api.vault.mockImplementation(async (path, body) => {
+    if (concurrent && path.endsWith('/sync/pull')) {
+      f.storage.pending.mockResolvedValue(otherWrite);
+    }
+
+    return serve(path, body);
+  });
+
+  await f.resource.useSynchronized(f.target);
+
+  expect(discard).toHaveBeenCalledWith(draft);
+  expect(f.storage.resolve).not.toHaveBeenCalled();
+  expect(f.resource.object()).toMatchObject({ text: JSON.stringify(base), revision: 1 });
+  expect(f.resource.pending()).toBe(concurrent);
+  expect(f.resource.synchronized()).toBe(!concurrent);
+  expect(f.resource.conflict()).toBe(false);
 });
 
 it.each([

@@ -15,6 +15,7 @@ import {
   ledgerSchema,
   LedgerStorageLimit,
   personalLedgerWriteCapacity,
+  reuseStagedPersonalLedgerBlocks,
   diffPersonalLedger,
   parseLedger,
   personalLedgerObjectId,
@@ -53,11 +54,17 @@ import {
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, requireDebtPlanCapacity } from './vault-debt-plan';
-import { readLedgerUnit, readPersonalLedgerLayout } from './vault-ledger-objects';
+import { openLedgerEnvelope, readLedgerUnit, readPersonalLedgerLayout } from './vault-ledger-objects';
 import { queryPersonal } from './vault-ledger-queries';
 import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
-import { acknowledgePending, flushPendingWrite, reconcilePendingWrite, requireNoPendingBatch } from './vault-outbox';
+import {
+  acknowledgePending,
+  flushPendingWrite,
+  PendingWriteQuotaError,
+  reconcilePendingWrite,
+  requireNoPendingBatch,
+} from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 export class VaultLedger {
@@ -158,7 +165,7 @@ export class VaultLedger {
     });
   }
 
-  async sync(): Promise<void> {
+  async sync(allowQuotaRejection = false): Promise<void> {
     this.signal.throwIfAborted();
 
     const { storage, replica, id, signal } = this;
@@ -168,7 +175,13 @@ export class VaultLedger {
     const pending = await storage.pending(id);
 
     if (pending) {
-      await reconcilePendingWrite({ storage, replica, id, signal }, pending);
+      try {
+        await reconcilePendingWrite({ storage, replica, id, signal }, pending);
+      } catch (error) {
+        if (!allowQuotaRejection || !(error instanceof PendingWriteQuotaError)) {
+          throw error;
+        }
+      }
     }
   }
 
@@ -190,16 +203,15 @@ export class VaultLedger {
 
   async discardPendingBatch() {
     const { storage, replica, id, signal } = this;
+    const pending = await storage.pending(id);
+
+    if (!pending) {
+      return { status: 'no_pending_batch' };
+    }
 
     await replica.pull(true);
 
-    const pending = await storage.pending(id);
-
     signal.throwIfAborted();
-
-    if (pending?.protocol !== 2) {
-      return { status: 'no_pending_batch' };
-    }
 
     const saved = await acknowledgePending(storage, id, pending.operationId);
 
@@ -212,8 +224,8 @@ export class VaultLedger {
     return { status: 'pending_batch_discarded' };
   }
 
-  async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
-    await this.sync();
+  async readObject(allowQuotaRejection = false): Promise<{ revision: number; value: unknown } | undefined> {
+    await this.sync(allowQuotaRejection);
 
     const saved = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
 
@@ -231,7 +243,7 @@ export class VaultLedger {
   }
 
   async initialize(head: MembershipHead): Promise<void> {
-    await this.read();
+    await this.readObject(true);
 
     const [current, pending] = await Promise.all([
       this.storage.unit(this.id, personalLedgerObjectId),
@@ -424,13 +436,22 @@ export class VaultLedger {
 
     const previous = await (before &&
       readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
-    const plan = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () => crypto.randomUUID());
+    let plan = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () => crypto.randomUUID());
 
     let cursor: number | undefined;
 
     if (plan.stage.length) {
+      const pin = await this.replica.requireWriter();
+      const units = await this.storage.snapshot(this.id, pin);
+
+      const reused = await reuseStagedPersonalLedgerBlocks(plan, units, previous?.layout, (envelope) =>
+        openLedgerEnvelope(this.custody, this.signal, envelope),
+      );
+
+      await this.replica.requireWriter(pin);
+
       const checked = await this.replica
-        .checkWriteCapacity(personalLedgerWriteCapacity(plan))
+        .checkWriteCapacity(personalLedgerWriteCapacity(reused))
         .catch((error: unknown) => {
           if (error instanceof VaultHttpError && error.status === 413) {
             throw new LedgerStorageLimit('index');
@@ -439,6 +460,7 @@ export class VaultLedger {
           throw error;
         });
 
+      plan = reused;
       cursor = checked;
     }
 

@@ -162,8 +162,13 @@
 
     @let conflict = store.ready() && workspace.privateResource.conflict();
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
+    @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
     @if (conflict) {
-      @if (unknownBatch) {
+      @if (quotaRejected) {
+        <p appUI role="alert" i18n="@@vaultDiscardAfterQuota">
+          You’ve reached your storage limit. Discard your pending changes to keep editing.
+        </p>
+      } @else if (unknownBatch) {
         <p appUI role="alert" i18n="@@vaultBatchOutcomeUnknown">
           We couldn’t confirm whether your changes synced. Check your synced data before trying again.
         </p>
@@ -194,7 +199,7 @@
 
     @if (store.upgradeRequired()) {
       <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>
-    } @else if (vaultNotice() || (!unknownBatch && workspace.notice()); as notice) {
+    } @else if (vaultNotice() || (!unknownBatch && !quotaRejected && workspace.notice()); as notice) {
       <p appUI role="alert">{{ notice }}</p>
     }
   </section>
