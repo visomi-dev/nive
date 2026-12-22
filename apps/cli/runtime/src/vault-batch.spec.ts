@@ -4,13 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  dataEnvelopeSchema,
+  deviceActionSchema,
+  deviceProofSchema,
+  membershipPinSchema,
+  membershipRecordSchema,
+  signingPinSchema,
   syncCheckpointMessage,
+  syncHeadSchema,
   syncPendingWriteSchema,
   syncReadSchema,
   syncStateUnit,
+  syncStateUnitSchema,
   syncWriteSchema,
   syncWriteMembers,
   vaultLocalKey,
+  wrappedKeySchema,
+  wrappingContextSchema,
   type DataEnvelope,
   type MembershipHead,
   type SyncEvent,
@@ -27,6 +37,50 @@ import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
 import { callVault, startVaultSocket, type HouseholdCommand, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
+
+// Snapshot schema from origin/main at ed8300b8, with its original strict object shapes.
+const pinSchema = syncHeadSchema.extend({
+  generation: z.number().int().positive(),
+  epoch: z.number().int().positive(),
+});
+const enrollment = z.strictObject({
+  binding: wrappingContextSchema,
+  anchor: membershipPinSchema,
+  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
+  joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
+});
+const runtimeOutbox = z.strictObject({
+  write: syncWriteSchema,
+  seen: z.boolean(),
+  needsRebase: z.literal(true).optional(),
+});
+const legacyOutbox = runtimeOutbox
+  .extend({
+    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
+  })
+  .transform(({ write, seen }) => ({
+    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
+    seen,
+    needsRebase: true as const,
+  }));
+const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
+
+const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
+
+const mainSnapshotSchema = z.strictObject({
+  pinWrapping: pinWrappingSchema.optional(),
+  version: z.literal(1),
+  revoked: z.boolean(),
+  enrollment: enrollment.optional(),
+  keys: z.record(
+    z.string(),
+    z.strictObject({ envelope: wrappedKeySchema, used: z.number().int().min(0).max(1_048_576) }),
+  ),
+  units: z.record(z.string(), dataEnvelopeSchema),
+  objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
+  pin: pinSchema,
+  outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
+});
 
 const scenarios = [
   'quota',
@@ -288,13 +342,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     const contents = await readFile(path, 'utf8');
     const snapshot = JSON.parse(contents);
 
-    const previousOutbox = z.strictObject({
-      write: syncWriteSchema,
-      seen: z.boolean(),
-      needsRebase: z.literal(true).optional(),
-    });
-
-    expect(previousOutbox.parse(snapshot.outbox)).toEqual({ write: requests[0], seen: false });
+    expect(mainSnapshotSchema.parse(snapshot).outbox).toEqual({ write: requests[0], seen: false });
 
     if (scenario === 'protocol 1 restart') {
       offline = false;
@@ -321,7 +369,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
           await expect(persisted.pending(id)).resolves.toEqual(requests[0]);
 
-          expect(previousOutbox.parse(JSON.parse(disk).outbox)).toEqual({
+          expect(mainSnapshotSchema.parse(JSON.parse(disk)).outbox).toEqual({
             write: requests[0],
             seen: false,
           });

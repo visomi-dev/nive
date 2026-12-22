@@ -504,6 +504,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       const pending = next.outbox;
       const contents = JSON.stringify({
         ...next,
+        notices: next.notices.length ? next.notices : undefined,
         outbox:
           pending?.write.protocol === 1
             ? { write: pending.write, seen: pending.seen, needsRebase: pending.needsRebase }

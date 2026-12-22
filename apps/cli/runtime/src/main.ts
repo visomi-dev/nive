@@ -1,13 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import {
-  CallToolRequestSchema,
-  CancelledNotificationSchema,
-  isJSONRPCRequest,
-  ListToolsRequestSchema,
-  type JSONRPCMessage,
-  type RequestId,
-} from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import packageJson from '../package.json' with { type: 'json' };
@@ -29,6 +21,7 @@ import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { importedTextGuidance, McpSession } from './mcp-session';
+import { NoticeTransport } from './notice-transport';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
 import type { BatchNoticeCode } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
@@ -58,78 +51,6 @@ function toolResult(result: object) {
     structuredContent: result,
     content: [{ type: 'text' as const, text: JSON.stringify(result) }],
   };
-}
-
-class NoticeTransport extends StdioServerTransport {
-  private readonly calls = new Map<RequestId, (() => Promise<void>)[]>();
-  private readonly replies = new Map<RequestId, (() => Promise<void>)[]>();
-
-  private acknowledging = Promise.resolve();
-
-  override async start() {
-    const receive = this.onmessage;
-
-    this.onmessage = (message) => {
-      if (isJSONRPCRequest(message)) {
-        const replies = [...this.replies.values()].flat();
-
-        this.replies.clear();
-        this.acknowledging = this.acknowledging.then(async () => {
-          await Promise.allSettled(replies.map((acknowledge) => acknowledge()));
-        });
-
-        if (message.method === 'tools/call') {
-          this.calls.set(message.id, []);
-        }
-      } else if ('method' in message && message.method === 'notifications/cancelled') {
-        const cancellation = CancelledNotificationSchema.safeParse(message);
-
-        const requestId = cancellation.data?.params.requestId;
-
-        if (requestId !== undefined) {
-          // Observe the notification on the wire, including request ID 0.
-          this.calls.delete(requestId);
-          this.replies.delete(requestId);
-        }
-      }
-
-      receive?.(message);
-    };
-
-    await super.start();
-  }
-
-  waitForAcknowledgments() {
-    return this.acknowledging;
-  }
-
-  trackReply(id: RequestId, acknowledgments: (() => Promise<void>)[]) {
-    this.calls.get(id)?.push(...acknowledgments);
-  }
-
-  override async send(message: JSONRPCMessage) {
-    if (!('result' in message || 'error' in message) || message.id === undefined) {
-      await super.send(message);
-
-      return;
-    }
-
-    const { id } = message;
-    const acknowledgments = this.calls.get(id);
-
-    try {
-      await super.send(message);
-
-      // A subsequent request advances delivery for replies sent on this session.
-      if ('result' in message && acknowledgments?.length && this.calls.get(id) === acknowledgments) {
-        this.replies.set(id, acknowledgments);
-      }
-    } finally {
-      if (this.calls.get(id) === acknowledgments) {
-        this.calls.delete(id);
-      }
-    }
-  }
 }
 
 async function runTool(

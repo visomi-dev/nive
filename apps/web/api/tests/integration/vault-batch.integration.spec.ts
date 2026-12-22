@@ -46,6 +46,7 @@ import {
 
 let putsUntilFailure: number | undefined;
 let storageLatency = 0;
+let verificationUnavailable = false;
 let beforeDelete: (() => Promise<void>) | undefined;
 const deletes: string[] = [];
 
@@ -63,6 +64,10 @@ enableBackupObjects((objects) => ({
     await objects.delete(key);
   },
   async get(key, bytes) {
+    if (verificationUnavailable) {
+      throw new Error('synthetic_failed_verification');
+    }
+
     await delay(storageLatency);
 
     return objects.get(key, bytes);
@@ -475,6 +480,58 @@ it.each(['retry', 'delete'] as const)('reclaims all expired staged IDs on vault 
   await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
 
   await expect(resource.db.select().from(backupReclamation).where(queue)).resolves.toEqual([]);
+});
+
+it('bounds expired upload retries while abandoned objects await reclamation', async () => {
+  const f = await fixture();
+  const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(created.body);
+  const device = identity();
+  const proof = await boot({ ...f, target }, device);
+  const path = vaultBase(target);
+  const value = batch(device, proof, [{}, {}, {}]);
+  const pushBackup = () => f.owner.call(`${path}/sync/push`, 'POST', value);
+  const scope = eq(backupStaging.scopeId, target.scopeId);
+  const stages = () => resource.db.select().from(backupStaging).where(scope);
+  const queued = () =>
+    resource.db.select().from(backupReclamation).where(eq(backupReclamation.scopeId, target.scopeId));
+  const expire = () =>
+    resource.db
+      .update(backupStaging)
+      .set({ expiresAt: new Date(0) })
+      .where(scope);
+  const unavailable = { status: 503, body: { error: 'vault_backup_unavailable' } };
+
+  verificationUnavailable = true;
+
+  try {
+    await expect(pushBackup()).resolves.toMatchObject(unavailable);
+
+    await expire();
+
+    await expect(pushBackup()).resolves.toMatchObject(unavailable);
+  } finally {
+    verificationUnavailable = false;
+  }
+
+  await expire();
+
+  const originalStage = await stages();
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await expect(pushBackup()).resolves.toMatchObject(unavailable);
+  }
+
+  await expect(stages()).resolves.toEqual(originalStage);
+
+  await expect(queued()).resolves.toHaveLength(3);
+
+  await expect(f.owner.call(`${path}/maintenance`, 'POST', { limit: 6 })).resolves.toMatchObject({
+    status: 200,
+    body: { abandonedObjects: 3, publishedObjects: 3 },
+  });
+
+  await expect(pushBackup()).resolves.toMatchObject({ status: 200, body: { cursor: 3, protocol: 2 } });
 });
 
 it.each(['cleanup', 'deletion'] as const)('keeps additional objects reclaimable during legacy %s', async (action) => {

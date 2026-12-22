@@ -11,6 +11,7 @@ import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
 import { excludeRuntimeBackup } from './vault-keychain';
+import type { BatchNotice } from './vault-outbox';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import {
   agentAvailable,
@@ -22,18 +23,26 @@ import {
 
 export function reportCliBatchNotice(json = false): ReportBatch {
   return async (notices, acknowledge) => {
-    const lines = notices.map(({ code }) => {
-      const message = financeErrors.get(code);
-
-      return json ? JSON.stringify({ notice: { code, message } }) : message;
-    });
-
-    await new Promise<void>((written, reject) => {
-      process.stderr.write(`${lines.join('\n')}\n`, (failure) => (failure ? reject(failure) : written()));
-    });
+    await writeCliBatchNotices(notices, json);
 
     await acknowledge(notices.map(({ id }) => id));
   };
+}
+
+async function writeCliBatchNotices(notices: readonly BatchNotice[], json = false) {
+  if (!notices.length) {
+    return;
+  }
+
+  const lines = notices.map(({ code }) => {
+    const message = financeErrors.get(code);
+
+    return json ? JSON.stringify({ notice: { code, message } }) : message;
+  });
+
+  await new Promise<void>((written, reject) => {
+    process.stderr.write(`${lines.join('\n')}\n`, (failure) => (failure ? reject(failure) : written()));
+  });
 }
 
 export async function readPlan(path: string): Promise<unknown> {
@@ -288,6 +297,10 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
 
   const saved = await (scope && FileVaultStorage.open(directory, scope));
 
+  if (saved) {
+    await writeCliBatchNotices(saved.batchNotices);
+  }
+
   if (!saved || !saved.enrollment) {
     return { status: saved && saved.revoked ? 'revoked' : 'not_enrolled' };
   }
@@ -309,8 +322,12 @@ async function localStatus(
 
     output(revoked ? 'Vault revoked.' : 'Vault locked.');
 
-    if (kind === 'vault-status' && storage.enrollment) {
-      showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+    if (kind === 'vault-status') {
+      if (storage.enrollment) {
+        showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+      }
+
+      await writeCliBatchNotices(storage.batchNotices);
     }
 
     return revoked ? 1 : 0;

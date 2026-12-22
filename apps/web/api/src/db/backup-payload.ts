@@ -58,7 +58,13 @@ export class BackupPayloads {
     }
 
     if (prior) {
-      // The tenant lock protects replacement. Only maintenance needs to wait for object deletes.
+      // Bound abandoned uploads to one rollover while unreferenced objects await maintenance.
+      const pendingCleanup = await this.reclaimable(context, undefined, 1);
+
+      if (pendingCleanup.length) {
+        throw new HttpError(503, 'vault_backup_unavailable');
+      }
+
       await context.tx
         .insert(backupReclamation)
         .values(
@@ -226,7 +232,7 @@ export class BackupPayloads {
       .onConflictDoNothing();
   }
 
-  async reclaimable(context: ScopeAccess, domain: string, limit: number): Promise<string[]> {
+  async reclaimable(context: ScopeAccess, domain: string | undefined, limit: number): Promise<string[]> {
     const { tx, scope } = context;
     const scoped = (table: typeof opaqueEvents | typeof opaqueUnits | typeof opaqueStreams | typeof backupStaging) =>
       and(eq(table.tenantId, scope.tenantId), eq(table.scopeId, scope.id));

@@ -2,21 +2,27 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { PassThrough, Writable } from 'node:stream';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
+import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
 
+import { financeErrors } from './finance-errors';
 import { connectAgent } from './ipc-transport';
+import { NoticeTransport } from './notice-transport';
 import { writePrivateFile } from './private-path';
 import { VaultAgent } from './vault-agent';
+import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { addBatchNotice, maxBatchNotices, type BatchNotice, type BatchNoticeCode } from './vault-outbox';
 import { initialSnapshot, snapshot } from './vault-snapshot';
 import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
 it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
-  'redelivers %s until a follow-up MCP request',
+  'redelivers %s until a follow-up MCP tool call',
   async (code) => {
     const directory = await mkdtemp(join(tmpdir(), 'nive-notice-'));
     const scopeId = crypto.randomUUID();
@@ -41,6 +47,99 @@ it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
     }
   },
 );
+
+it('acknowledges a reply only on a tool call received after stdout completes its write', async () => {
+  const stdin = new PassThrough();
+  const allowWrite = deferred();
+  const stdout = new Writable({
+    write(_chunk, _encoding, callback) {
+      void allowWrite.promise.then(() => callback());
+    },
+  });
+  const transport = new NoticeTransport(stdin, stdout);
+  const acknowledge = vi.fn(async () => undefined);
+  const receive = (message: JSONRPCMessage) => stdin.write(serializeMessage(message));
+  const tool = (id: number) =>
+    receive({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'nive_household_status' } });
+
+  await transport.start();
+
+  try {
+    tool(0);
+    transport.trackReply(0, [acknowledge]);
+    const sent = transport.send({ jsonrpc: '2.0', id: 0, result: {} });
+
+    // This small reply fits below the high-water mark, with its write still pending.
+    expect(stdout.writableNeedDrain).toBe(false);
+
+    await Promise.resolve();
+
+    tool(1);
+
+    await transport.waitForAcknowledgments();
+
+    expect(acknowledge).not.toHaveBeenCalled();
+
+    allowWrite.resolve();
+
+    await sent;
+
+    receive({ jsonrpc: '2.0', id: 2, method: 'ping' });
+    receive({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
+    receive({ jsonrpc: '2.0', method: 'notifications/initialized' });
+
+    await transport.waitForAcknowledgments();
+
+    expect(acknowledge).not.toHaveBeenCalled();
+
+    tool(4);
+
+    await transport.waitForAcknowledgments();
+
+    expect(acknowledge).toHaveBeenCalledOnce();
+  } finally {
+    allowWrite.resolve();
+
+    await transport.close();
+
+    stdin.destroy();
+    stdout.end();
+  }
+});
+
+it.each(['personal', 'household'] as const)('shows pending notices in %s CLI status without an agent', async (kind) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-status-'));
+  const scopeId = kind === 'household' ? crypto.randomUUID() : undefined;
+  const path = join(directory, scopeId ? `household-${scopeId}.json` : 'vault.json');
+  const code = 'sync_batch_discarded';
+  const notices = [{ id: crypto.randomUUID(), operationId: crypto.randomUUID(), code }];
+  const terminal = {
+    directory,
+    origin: 'http://localhost:8080',
+    signal: new AbortController().signal,
+    output: vi.fn(),
+  };
+  const stderr = vi.spyOn(process.stderr, 'write');
+
+  try {
+    await writePrivateFile(path, JSON.stringify({ ...initialSnapshot(), notices }));
+
+    await expect(
+      scopeId
+        ? runHouseholdCommand('status', { scope: scopeId }, terminal)
+        : runVaultCommand('vault-status', {}, terminal),
+    ).resolves.toBe(0);
+
+    const saved = await FileVaultStorage.open(directory, scopeId);
+
+    expect(stderr).toHaveBeenCalledWith(`${financeErrors.get(code)}\n`, expect.any(Function));
+    expect(saved.batchNotices).toEqual(notices);
+  } finally {
+    stderr.mockRestore();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it('loads notices from both previous snapshot formats', () => {
   const operationId = crypto.randomUUID();
@@ -218,6 +317,10 @@ async function verifyDiscardDelivery(
     }
 
     await expect(client.callTool(tool, undefined, { timeout: 2_000 })).resolves.toMatchObject(withNotice);
+
+    await client.ping();
+
+    await client.listTools();
 
     const beforeAcknowledgment = await FileVaultStorage.open(directory, scopeId);
 
