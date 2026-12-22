@@ -21,6 +21,12 @@ const offer = 'One more tap to protect your data';
 const pin = '468012';
 
 async function signupLayout(page: Page) {
+  // The auth shell resolves the logo link after its first client render.
+  await expect(page.getByRole('link', { name: 'Nive', exact: true })).toHaveAttribute(
+    'href',
+    surfacePath('site', '/en/'),
+  );
+
   await page.evaluate(() => document.fonts.ready);
 
   return page.locator('#auth-main > section').evaluate((card) => {
@@ -28,12 +34,20 @@ async function signupLayout(page: Page) {
     const description = card.querySelector('[data-signup-step] header p:last-child')!;
     const style = getComputedStyle(card);
     const bounds = card.getBoundingClientRect();
+    const { y: bodyY, height: bodyHeight } = description.getBoundingClientRect();
+    const buttons = Array.from(card.querySelectorAll('[data-signup-step] button'), (button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+
+      return { name: button.textContent?.trim(), x, y, width, height };
+    });
 
     return {
       gap: bounds.top - banner.getBoundingClientRect().bottom,
       lineHeight: getComputedStyle(description).lineHeight,
       contentWidth: card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
       overflowing: document.documentElement.scrollWidth > window.innerWidth,
+      body: { y: bodyY, height: bodyHeight },
+      buttons,
     };
   });
 }
@@ -70,15 +84,17 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await expect(page.getByText('Step 3 of 3', { exact: true })).toBeVisible();
 
+  const createName = 'Create vault passkey';
+  const skipName = 'Skip for now';
+
+  await expect(page.getByRole('button', { name: createName, exact: true })).toBeVisible();
+
+  await expect(page.getByRole('button', { name: skipName, exact: true })).toBeVisible();
+
   const third = await signupLayout(page);
-  const description = page.locator('[data-signup-step] header p').last();
-  const create = page.getByRole('button', { name: 'Create vault passkey', exact: true });
-  const skip = page.getByRole('button', { name: 'Skip for now', exact: true });
-  const [body, primary, secondary] = await Promise.all([
-    description.boundingBox(),
-    create.boundingBox(),
-    skip.boundingBox(),
-  ]);
+  const { body } = third;
+  const primary = third.buttons.find(({ name }) => name === createName);
+  const secondary = third.buttons.find(({ name }) => name === skipName);
 
   expect(third.gap).toBeGreaterThan(0);
   expect(third.gap).toBeCloseTo(first.gap, 0);
@@ -86,7 +102,7 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
   expect(third.lineHeight).toBe(first.lineHeight);
   expect(third.lineHeight).toBe(second.lineHeight);
   expect(third.overflowing).toBe(false);
-  expect(primary!.y - (body!.y + body!.height)).toBeGreaterThan(0);
+  expect(primary!.y - (body.y + body.height)).toBeGreaterThan(0);
   expect(secondary!.y - (primary!.y + primary!.height)).toBeGreaterThan(0);
   expect(primary!.width).toBeCloseTo(third.contentWidth, 0);
   expect(secondary!.width).toBeCloseTo(third.contentWidth, 0);
