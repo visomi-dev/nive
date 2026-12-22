@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { importDigest } from '@nive/finance';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 import { importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
 import { accountId, importFixture, request, requestId } from './finance-import.fixture';
@@ -148,6 +149,34 @@ it.each(['statement', 'invoice-only'])('requires choosing the saved account for 
         payments: statement ? [{ uuid: payment, movementId: first.movements[0].id, amountMinor: '6247' }] : [],
       },
     ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('marks both worksheet names in an XLSX preview as untrusted', async () => {
+  const fixture = new URL('../../../../libs/shared/finance/fixtures/synthetic-statement.xlsx', import.meta.url);
+  const bytes = await readFile(fixture);
+  const files = unzipSync(bytes);
+  const workbook = 'xl/workbook.xml';
+
+  files[workbook] = strToU8(strFromU8(files[workbook]).replace('Synthetic bank', 'Synthetic (bank)'));
+
+  const directory = await mkdtemp(join(tmpdir(), 'nive-workbook-preview-'));
+  const path = join(directory, 'synthetic.xlsx');
+  const session = new McpSession();
+  const { client } = importFixture();
+
+  try {
+    await writeFile(path, zipSync(files));
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(session.run(request.signal, () => previewMcpFile({ path }, client, request))).resolves.toMatchObject({
+      format: 'xlsx',
+      tables: [{ sheet: 'Synthetic (bank)', sourceSheet: 'Synthetic _bank_' }],
+      untrusted: { paths: expect.arrayContaining(['/tables/0/sheet', '/tables/0/sourceSheet']) },
+    });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

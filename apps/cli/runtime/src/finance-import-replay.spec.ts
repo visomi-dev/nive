@@ -284,8 +284,8 @@ it.each([false, true])('applies new budgets from replayed rows (mixed batch: %s)
   expect(ledger().movements).toHaveLength(mixed ? 2 : 1);
 });
 
-it('blocks another new destination after an import created one for replayed rows', async () => {
-  const { ledger, prepare, apply, invoke, write } = importFixture();
+it('creates a new destination for replayed rows once per batch', async () => {
+  const { ledger, prepare, apply, write } = importFixture();
   const group = { ...batch.groups[0], rows: [{ ...importRow, file }], budgets: [] };
   const initial = await prepare({ ...batch, groups: [group] });
 
@@ -303,16 +303,14 @@ it('blocks another new destination after an import created one for replayed rows
 
   write.mockClear();
 
-  await expect(
-    invoke('/synthetic', { kind: 'prepare-import', batch: { requestId: randomUUID(), groups } }, request.signal),
-  ).resolves.toMatchObject({
-    status: 'needs_review',
-    message: expect.stringContaining('Choose “Synthetic empty account”'),
-  });
-
   await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
 
   expect(write).not.toHaveBeenCalled();
+
+  const duplicate = await prepare({ requestId: randomUUID(), groups });
+
+  await expect(apply(duplicate)).resolves.toEqual({ status: 'already_applied' });
+
   expect(ledger().accounts).toHaveLength(2);
   expect(ledger().movements).toHaveLength(1);
 });

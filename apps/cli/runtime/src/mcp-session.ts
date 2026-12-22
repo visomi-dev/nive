@@ -16,6 +16,7 @@ const fileTextFields = new Set([
   'note',
   'reference',
   'sheet',
+  'sourceSheet',
 ]);
 
 export const importedTextGuidance =

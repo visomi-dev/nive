@@ -4,6 +4,7 @@ import {
   ImportAccountAlreadyCreated,
   importAccountSourceDigest,
   importAccountSourceKey,
+  invoiceHasCfdiPayment,
   occurrenceKey,
   readRecordedOutcomes,
 } from './import-evidence';
@@ -301,9 +302,26 @@ export async function applyImportReconciliation(
   const accountSources = await Promise.all(
     createdAccounts.flatMap(({ accountId, group }) => {
       const sources = new Set(
-        approved.rows.flatMap(({ position, sourceIdentity }) =>
-          position.group === group ? [importAccountSourceKey(sourceIdentity)] : [],
-        ),
+        approved.rows.flatMap(({ position, sourceIdentity, decision }) => {
+          if (position.group !== group || !decision) {
+            return [];
+          }
+
+          if (decision.action === 'settle') {
+            const { source } = approved.batch.groups[group - 1].rows[position.row - 1];
+
+            // An unlinked payment settles invoices in their own accounts.
+            if (
+              !next.pendingCfdi?.some(
+                (invoice) => invoice.accountId === accountId && invoiceHasCfdiPayment(invoice, source),
+              )
+            ) {
+              return [];
+            }
+          }
+
+          return [importAccountSourceKey(sourceIdentity)];
+        }),
       );
 
       return [...sources].map(async (source) => {

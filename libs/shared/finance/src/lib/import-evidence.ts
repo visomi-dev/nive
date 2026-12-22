@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { distinctLedgerLabel, positiveMinor } from './accounts';
+import { distinctLedgerLabel, positiveMinor, type Currency } from './accounts';
 import { canonicalFinanceInput, sha256 } from './digest';
 import type { ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
@@ -141,32 +141,108 @@ export function importAccountSourceDigest(source: string) {
   return sha256(canonicalFinanceInput({ importAccountSource: source }));
 }
 
+function importRowRecordedInAccount(
+  ledger: Ledger,
+  accountId: string,
+  outcome: ImportRowOutcome,
+  source: ImportSource | undefined,
+) {
+  if ('movementId' in outcome) {
+    const saved = ledger.movements.find(({ id }) => id === outcome.movementId);
+    const movement = saved?.revisions?.[0]?.movement ?? saved?.movement;
+
+    return movement?.kind === 'transfer' && outcome.transferSide === 'credit'
+      ? movement.destinationId === accountId
+      : movement?.accountId === accountId;
+  }
+
+  if (!source || outcome.outcome === 'skip' || outcome.outcome === 'deferred') {
+    return false;
+  }
+
+  return ledger.pendingCfdi?.some(
+    (invoice) =>
+      invoice.accountId === accountId &&
+      (outcome.outcome === 'pending'
+        ? invoice.uuid === source.reference?.toLowerCase()
+        : invoiceHasCfdiPayment(invoice, source)),
+  );
+}
+
 async function recordedImportAccounts(
   ledger: Ledger,
-  identities: readonly ImportSourceIdentity[],
+  rows: readonly { identity: ImportSourceIdentity; source: ImportSource }[],
+  proposedCurrency: Currency | null,
 ): Promise<Ledger['accounts']> {
   if (!ledger.history?.length) {
     return [];
   }
 
-  const sources = new Set(identities.map(importAccountSourceKey));
-  const sourceDigests = await Promise.all([...sources].map(importAccountSourceDigest));
-  const digests = new Set(sourceDigests);
+  const sources = new Set(rows.map(({ identity }) => importAccountSourceKey(identity)));
+  const sourceByIdentity = new Map(rows.map(({ identity, source }) => [occurrenceKey(identity), source]));
+  const sourceEntries = await Promise.all(
+    [...sources].map(async (source) => {
+      const digest = await importAccountSourceDigest(source);
+
+      return [source, digest] as const;
+    }),
+  );
+  const sourceDigests = new Map(sourceEntries);
+  const outcomesByDigest = new Map<string, ImportRowOutcome[]>(
+    [...sourceDigests.values()].map((digest) => [digest, []]),
+  );
 
   // Earlier file imports stored account creation against the whole plan.
   for (const { finalPlanDigest, rowOutcomes } of ledger.imports) {
-    if (
-      finalPlanDigest &&
-      rowOutcomes?.some(({ sourceIdentity }) => sources.has(importAccountSourceKey(sourceIdentity)))
-    ) {
-      digests.add(finalPlanDigest);
+    for (const outcome of rowOutcomes ?? []) {
+      const digest = sourceDigests.get(importAccountSourceKey(outcome.sourceIdentity));
+
+      if (!digest) {
+        continue;
+      }
+
+      outcomesByDigest.get(digest)?.push(outcome);
+
+      if (finalPlanDigest) {
+        const outcomes = outcomesByDigest.get(finalPlanDigest) ?? [];
+
+        outcomes.push(outcome);
+        outcomesByDigest.set(finalPlanDigest, outcomes);
+      }
     }
   }
 
+  const accounts = new Map(ledger.accounts.map((account) => [account.id, account]));
   const ids = new Set(
-    ledger.history.flatMap(({ digest, results }) =>
-      digests.has(digest) ? results.flatMap((result) => ('accountId' in result ? [result.accountId] : [])) : [],
-    ),
+    ledger.history.flatMap(({ digest, results }) => {
+      const outcomes = outcomesByDigest.get(digest);
+
+      if (!outcomes) {
+        return [];
+      }
+
+      return results.flatMap((result) => {
+        const account = 'accountId' in result && accounts.get(result.accountId);
+
+        // Skipped rows still protect the opening balance of a same-currency destination.
+        if (
+          account &&
+          (account.currency === proposedCurrency ||
+            outcomes.some((outcome) =>
+              importRowRecordedInAccount(
+                ledger,
+                account.id,
+                outcome,
+                sourceByIdentity.get(occurrenceKey(outcome.sourceIdentity)),
+              ),
+            ))
+        ) {
+          return [account.id];
+        }
+
+        return [];
+      });
+    }),
   );
 
   return ledger.accounts.filter(({ id }) => ids.has(id));
@@ -194,19 +270,19 @@ export async function checkImportAccountCreation(
     const group = index + 1;
 
     if (account && 'name' in account) {
-      const identities = rows.flatMap((_, i): ImportSourceIdentity[] => {
+      const sources = rows.flatMap(({ source }, i) => {
         const position = { group, row: i + 1 };
         const file = optionsByPosition.get(`${group}:${i + 1}`)?.file;
         const saved = receipt?.rowOutcomes?.[offset + i]?.sourceIdentity;
         const batchIdentity = { kind: 'batch' as const, digest, position };
 
         if (!file) {
-          return [saved ?? batchIdentity];
+          return [{ identity: saved ?? batchIdentity, source }];
         }
 
-        return saved?.kind === 'batch' ? [file, batchIdentity] : [file];
+        return (saved?.kind === 'batch' ? [file, batchIdentity] : [file]).map((identity) => ({ identity, source }));
       });
-      const existing = await recordedImportAccounts(ledger, identities);
+      const existing = await recordedImportAccounts(ledger, sources, account.currency);
 
       if (existing.length) {
         throw new ImportAccountAlreadyCreated(

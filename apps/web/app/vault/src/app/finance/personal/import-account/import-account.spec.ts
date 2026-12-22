@@ -61,10 +61,12 @@ const debit: ImportRow = {
   transfer: { side: 'debit', counterpartyAccountId: cardId },
 };
 
-it('names the existing account when a deferred invoice is retried with a new account', async () => {
-  const account = { name: 'Synthetic invoice account', currency: 'MXN', openingMinor: '1500' } as const;
+it('reviews a deferred USD invoice for a new USD account', async () => {
+  const account = { name: 'Synthetic MXN account', currency: 'MXN', openingMinor: '1500' } as const;
+  const usdAccount = { name: 'Synthetic USD account', currency: 'USD', openingMinor: '0' } as const;
   const invoice: ImportRow = {
     ...bank,
+    currency: 'USD',
     source: { format: 'cfdi', row: 1, reference: crypto.randomUUID() },
     cfdi: { type: 'pending' },
   };
@@ -77,30 +79,23 @@ it('names the existing account when a deferred invoice is retried with a new acc
   const ledger = emptyLedger();
   const original = await classifyImportReconciliation(
     ledger,
-    {
-      requestId,
-      groups: [{ account, rows: [{ ...invoice, cfdi: undefined, cfdiNeedsOwnerRfc: true }], budgets: [] }],
-    },
-    options,
+    { requestId, groups: [{ account, rows: [bank, invoice], budgets: [] }] },
+    [
+      { position: { group: 1, row: 1 }, movementId: bankId },
+      { ...options[0], position: { group: 1, row: 2 } },
+    ],
   );
+
+  expect(original.rows[1].reason).toBe('currency_mismatch');
+
   const approved = await validateImportReconciliation(ledger, {
     ...original,
-    rows: original.rows.map((row) => ({ ...row, decision: { action: 'skip' } })),
+    rows: [original.rows[0], { ...original.rows[1], decision: { action: 'skip' } }],
   });
   const saved = await applyImportReconciliation(ledger, approved, [accountId]);
   const { fixture, host, labels, reviewed } = setup(saved, [invoice], options);
 
-  fixture.componentRef.setInput('group', { account, rows: [invoice], budgets: [] });
-
-  await fixture.whenStable();
-
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Choose “Synthetic invoice account”');
-  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-
-  const select = host.querySelector('select')!;
-
-  select.value = accountId;
-  select.dispatchEvent(new Event('change'));
+  fixture.componentRef.setInput('group', { account: usdAccount, rows: [invoice], budgets: [] });
 
   await fixture.whenStable();
 
@@ -115,7 +110,13 @@ it('names the existing account when a deferred invoice is retried with a new acc
     .query(By.css('form'))
     .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
 
-  await vi.waitFor(() => expect(reviewed).toHaveBeenLastCalledWith(expect.objectContaining({ accountId })));
+  await vi.waitFor(() =>
+    expect(reviewed).toHaveBeenLastCalledWith({
+      accountId: expect.any(String),
+      group: expect.objectContaining({ account: usdAccount }),
+      rows: [expect.objectContaining({ reason: 'cfdi_pending', decision: { action: 'post' } })],
+    }),
+  );
 });
 
 it('reports how many new rows fit and previews the import after skipping an excess row', async () => {

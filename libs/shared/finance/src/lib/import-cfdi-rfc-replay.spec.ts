@@ -7,7 +7,7 @@ import { mapImportTable, readImportCsv } from './import-file-table';
 import { applyImportReconciliation } from './import-reconciliation-apply';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
 import { importDigest } from './imports';
-import { addAccount, emptyLedger, ledgerSchema, renameAccount } from './ledger';
+import { emptyLedger, ledgerSchema, renameAccount } from './ledger';
 
 const owner = 'ZZZ010101Z90';
 const invoiceId = '10000000-0000-4000-8000-000000000001';
@@ -144,7 +144,7 @@ it('asks for the renamed account and keeps a newly requested budget after select
 });
 
 it.each(['deferred', 'skip'] as const)(
-  'retries a USD PPD invoice in the correct account after a %s receipt',
+  'retries a USD PPD invoice in a new account after a %s receipt',
   async (outcome) => {
     const usdAccountId = crypto.randomUUID();
     const usdInvoiceId = crypto.randomUUID();
@@ -154,17 +154,14 @@ it.each(['deferred', 'skip'] as const)(
     const [mxnInvoice] = parse(mxnXml, owner).rows;
     const [usdInvoice] = parse(usdXml, owner).rows;
     const [mxnDigest, usdDigest] = await Promise.all([sha256(mxnXml), sha256(usdXml)]);
-    const mxnAccount = addAccount(emptyLedger(), accountId, {
-      name: 'Synthetic MXN',
-      currency: 'MXN',
-      openingMinor: '0',
-    });
-    const ledger = addAccount(mxnAccount, usdAccountId, { name: 'Synthetic USD', currency: 'USD', openingMinor: '0' });
+    const mxnAccount = { name: 'Synthetic MXN', currency: 'MXN', openingMinor: '0' } as const;
+    const usdAccount = { name: 'Synthetic USD', currency: 'USD', openingMinor: '0' } as const;
+    const ledger = emptyLedger();
     const review = await classifyImportReconciliation(
       ledger,
       {
         requestId: crypto.randomUUID(),
-        groups: [{ account: { id: accountId }, rows: [mxnInvoice, usdInvoice], budgets: [] }],
+        groups: [{ account: mxnAccount, rows: [mxnInvoice, usdInvoice], budgets: [] }],
       },
       [mxnDigest, usdDigest].map((digest, index) => ({
         position: { group: 1, row: index + 1 },
@@ -201,9 +198,21 @@ it.each(['deferred', 'skip'] as const)(
     });
     const retryBatch = {
       requestId: crypto.randomUUID(),
-      groups: [{ account: { id: usdAccountId }, rows: [usdInvoice], budgets: [] }],
+      groups: [{ account: usdAccount, rows: [usdInvoice], budgets: [] }],
     };
     const retryOptions = [{ ...review.rowOptions[1], position: { group: 1, row: 1 } }];
+
+    await expect(
+      classifyImportReconciliation(
+        beforeRetry,
+        {
+          ...retryBatch,
+          groups: [{ account: { ...mxnAccount, name: 'Another MXN account' }, rows: [usdInvoice], budgets: [] }],
+        },
+        retryOptions,
+      ),
+    ).rejects.toMatchObject({ message: 'import_account_already_created', accounts: [mxnAccount.name] });
+
     const retry = await classifyImportReconciliation(beforeRetry, retryBatch, retryOptions);
 
     expect(retry.rows[0]).toMatchObject({ reason: 'cfdi_pending', allowedChoices: ['post', 'skip'] });
@@ -213,9 +222,24 @@ it.each(['deferred', 'skip'] as const)(
       rows: [{ ...retry.rows[0], decision: { action: 'post' } }],
     });
     const posted = await applyImportReconciliation(beforeRetry, approved, [usdAccountId]);
-    const replay = await classifyImportReconciliation(
+    const replay = { ...retryBatch, requestId: crypto.randomUUID() };
+
+    await expect(classifyImportReconciliation(posted, replay, retryOptions)).rejects.toMatchObject({
+      message: 'import_account_already_created',
+      accounts: [usdAccount.name],
+    });
+
+    await expect(
+      classifyImportReconciliation(
+        posted,
+        { ...replay, groups: [{ account: { ...usdAccount, currency: 'EUR' }, rows: [usdInvoice], budgets: [] }] },
+        retryOptions,
+      ),
+    ).rejects.toMatchObject({ message: 'import_account_already_created', accounts: [usdAccount.name] });
+
+    const inSavedAccount = await classifyImportReconciliation(
       posted,
-      { ...retryBatch, requestId: crypto.randomUUID() },
+      { ...replay, groups: [{ ...retryBatch.groups[0], account: { id: usdAccountId } }] },
       retryOptions,
     );
 
@@ -227,6 +251,6 @@ it.each(['deferred', 'skip'] as const)(
       ]),
     );
     expect(posted.imports.at(-1)?.rowOutcomes).toMatchObject([{ outcome: 'pending' }]);
-    expect(replay.rows[0].reason).toBe('replay');
+    expect(inSavedAccount.rows[0].reason).toBe('replay');
   },
 );
