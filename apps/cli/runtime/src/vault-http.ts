@@ -3,7 +3,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
-  isTerminalSyncBatchRejection,
   rosterSchema,
   SyncBatchRejected,
   syncBatchPushTimeoutMs,
@@ -33,8 +32,8 @@ export class VaultHttpError extends Error {
 }
 
 export class RetryablePushError extends Error {
-  constructor(override readonly cause: Error) {
-    super(cause.message, { cause });
+  constructor(override readonly cause: unknown) {
+    super('sync_push_deferred', { cause });
   }
 }
 
@@ -272,6 +271,9 @@ export function signedOut(error: unknown) {
   );
 }
 
+// These statuses explicitly reject a vault push. Other failures leave its outcome open.
+const terminalPushStatuses = new Set([400, 403, 409, 413]);
+
 export async function pushRuntimeWrite(
   api: VaultHttp,
   path: string,
@@ -285,21 +287,15 @@ export async function pushRuntimeWrite(
   const response = await request.catch((error: unknown) => {
     signal.throwIfAborted();
 
-    const retryableHttp = error instanceof VaultHttpError && (error.status === 429 || error.status >= 500);
+    if (error instanceof VaultHttpError && terminalPushStatuses.has(error.status)) {
+      if (value.protocol === 2) {
+        throw new SyncBatchRejected(error);
+      }
 
-    if (
-      retryableHttp ||
-      (error instanceof TypeError && error.message === 'fetch failed') ||
-      (error instanceof DOMException && error.name === 'TimeoutError')
-    ) {
-      throw new RetryablePushError(error);
+      throw error;
     }
 
-    if (value.protocol === 2 && error instanceof VaultHttpError && isTerminalSyncBatchRejection(error.status)) {
-      throw new SyncBatchRejected(error);
-    }
-
-    throw error;
+    throw new RetryablePushError(error);
   });
 
   if (value.protocol === 1) {
@@ -309,7 +305,7 @@ export async function pushRuntimeWrite(
   const receipt = syncPushReceiptSchema.safeParse(response);
 
   if (!receipt.success || receipt.data.protocol !== 2) {
-    throw new SyncBatchRejected(new VaultError('unsupported-version'));
+    throw new RetryablePushError(new VaultError('unsupported-version'));
   }
 
   return receipt.data;

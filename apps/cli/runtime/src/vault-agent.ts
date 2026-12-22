@@ -73,14 +73,14 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
-    options: { approve?: Approve; target?: Target; onBatchNotice?: (notice?: BatchNotice) => void } = {},
+    options: { approve?: Approve; target?: Target; onBatchNotices?: (notices: readonly BatchNotice[]) => void } = {},
   ) {
     const value = financeInput(vaultCommand, input);
 
-    if (value.kind === 'acknowledge-batch-notice') {
+    if (value.kind === 'acknowledge-batch-notices') {
       signal.throwIfAborted();
 
-      return this.storage.acknowledgeBatchNotice(value.notice).then(() => ({ status: 'acknowledged' }));
+      return this.storage.acknowledgeBatchNotices(value.ids).then(() => ({ status: 'acknowledged' }));
     }
 
     if (value.kind === 'lock') {
@@ -135,7 +135,7 @@ export class VaultAgent {
 
       throw error;
     } finally {
-      options.onBatchNotice?.(this.storage.batchNotice);
+      options.onBatchNotices?.(this.storage.batchNotices);
       this.opening = undefined;
       this.operation = undefined;
     }

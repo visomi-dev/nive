@@ -7,19 +7,12 @@ import {
   localEncryptionLimit,
   type EncryptionReservation,
   keyDomainId,
-  membershipPinSchema,
-  membershipRecordSchema,
-  deviceProofSchema,
-  signingPinSchema,
   serializeDataEnvelope,
   syncPendingWriteSchema,
   syncWriteMembers,
-  syncHeadSchema,
   syncStateUnit,
-  syncStateUnitSchema,
   VaultError,
   wrappedKeySchema,
-  wrappingContextSchema,
   type DataEnvelope,
   type SyncEvent,
   type SyncStateUnit,
@@ -42,58 +35,27 @@ import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
 import {
-  clearPendingNotice,
+  addBatchNotice,
   deferPendingPush,
-  persistedBatchNotice,
-  persistedRuntimeOutbox,
+  maxBatchNotices,
   recordRejectedBatch,
   type BatchNotice,
 } from './vault-outbox';
+import {
+  enrollment,
+  initialSnapshot,
+  objectFence,
+  pinSchema,
+  snapshot,
+  type Enrollment,
+  type PinWrapping,
+  type Snapshot,
+} from './vault-snapshot';
+
+export { pinWrappingSchema, type Enrollment, type PinWrapping } from './vault-snapshot';
 
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
-
-const pinSchema = syncHeadSchema.extend({
-  generation: z.number().int().positive(),
-  epoch: z.number().int().positive(),
-});
-const enrollment = z.strictObject({
-  binding: wrappingContextSchema,
-  anchor: membershipPinSchema,
-  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
-  joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
-});
-const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
-
-export const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
-export type PinWrapping = z.infer<typeof pinWrappingSchema>;
-
-const snapshot = z.strictObject({
-  pinWrapping: pinWrappingSchema.optional(),
-  version: z.literal(1),
-  revoked: z.boolean(),
-  enrollment: enrollment.optional(),
-  keys: z.record(
-    z.string(),
-    z.strictObject({ envelope: wrappedKeySchema, used: z.number().int().min(0).max(1_048_576) }),
-  ),
-  units: z.record(z.string(), dataEnvelopeSchema),
-  objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
-  pin: pinSchema,
-  discardedBatch: persistedBatchNotice.optional(),
-  outbox: persistedRuntimeOutbox.optional(),
-});
-
-type Snapshot = z.infer<typeof snapshot>;
-export type Enrollment = z.infer<typeof enrollment>;
-const initial = (): Snapshot => ({
-  version: 1,
-  revoked: false,
-  keys: {},
-  units: {},
-  objects: {},
-  pin: { cursor: 0, checkpoint: null, generation: 1, epoch: 1 },
-});
 
 export async function localHouseholdScope(directory: string, requested?: string) {
   if (requested) {
@@ -131,7 +93,7 @@ async function readSnapshot(path: string): Promise<Snapshot> {
   );
 
   if (!file) {
-    return initial();
+    return initialSnapshot();
   }
 
   try {
@@ -215,7 +177,13 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
 
   reset(revoked = false): Promise<void> {
     return this.change((state) => {
-      Object.assign(state, initial(), { revoked, enrollment: undefined, outbox: undefined, pinWrapping: undefined });
+      Object.assign(state, initialSnapshot(), {
+        revoked,
+        enrollment: undefined,
+        outbox: undefined,
+        pinWrapping: undefined,
+        notices: state.notices,
+      });
     });
   }
 
@@ -324,15 +292,17 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
-  get batchNotice(): Readonly<BatchNotice> | undefined {
-    return this.state.discardedBatch;
+  get batchNotices(): readonly BatchNotice[] {
+    return this.state.notices;
   }
 
-  acknowledgeBatchNotice(notice: BatchNotice): Promise<void> {
+  acknowledgeBatchNotices(ids: readonly string[]): Promise<void> {
+    if (this.state.notices.every(({ id }) => !ids.includes(id))) {
+      return Promise.resolve();
+    }
+
     return this.change((state) => {
-      if (state.discardedBatch?.operationId === notice.operationId && state.discardedBatch.code === notice.code) {
-        delete state.discardedBatch;
-      }
+      state.notices = state.notices.filter(({ id }) => !ids.includes(id));
     });
   }
 
@@ -409,6 +379,11 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
+      // Reserve room for a deferral, an uncertain outcome and a later discard.
+      if (!existing && state.notices.length > maxBatchNotices - 3) {
+        throw new Error('sync_notices_full');
+      }
+
       requireWriteHead(state, write);
       state.outbox = existing ?? { version: outboxVersion, write, seen: false };
     });
@@ -422,7 +397,6 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      clearPendingNotice(state, operationId);
       delete state.outbox;
     });
   }
@@ -440,12 +414,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       const pending = entry.write;
 
       if (!replacement) {
-        clearPendingNotice(state, operationId);
-
         if (pending.protocol === 2 && !entry.seen) {
           const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
 
-          state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
+          addBatchNotice(state.notices, operationId, unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown');
         }
 
         delete state.outbox;

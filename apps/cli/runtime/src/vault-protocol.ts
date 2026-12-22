@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { applyFinanceCommand, prepareImportCommand, readFinanceCommand, writeFinanceCommand } from './finance-protocol';
 import { readHouseholdCommand, writeHouseholdCommand, type HouseholdReview } from './household-protocol';
 import type { PairingNotice } from './vault-membership';
-import { batchNotice } from './vault-outbox';
+import { maxBatchNotices } from './vault-outbox';
 
 export const defaultUnlockIdle = 15 * 60_000;
 export const maxUnlockDuration = 60 * 60_000;
@@ -21,7 +21,10 @@ const unlockCommand = z.strictObject({
 const lockCommand = z.strictObject({ kind: z.literal('lock') });
 const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
 const discardBatchCommand = z.strictObject({ kind: z.literal('discard-pending-batch') });
-const acknowledgeBatchCommand = z.strictObject({ kind: z.literal('acknowledge-batch-notice'), notice: batchNotice });
+const acknowledgeBatchCommand = z.strictObject({
+  kind: z.literal('acknowledge-batch-notices'),
+  ids: z.array(z.uuid()).min(1).max(maxBatchNotices),
+});
 
 export const householdActions = [
   joinCommand,

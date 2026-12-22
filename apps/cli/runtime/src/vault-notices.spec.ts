@@ -1,0 +1,246 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { expect, it, vi } from 'vitest';
+
+import { connectAgent } from './ipc-transport';
+import { writePrivateFile } from './private-path';
+import { VaultAgent } from './vault-agent';
+import { addBatchNotice, maxBatchNotices, type BatchNotice, type BatchNoticeCode } from './vault-outbox';
+import { initialSnapshot, snapshot } from './vault-snapshot';
+import { callVault, startVaultSocket } from './vault-socket';
+import { FileVaultStorage } from './vault-storage';
+
+it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
+  'redelivers %s until a follow-up MCP request',
+  async (code) => {
+    const directory = await mkdtemp(join(tmpdir(), 'nive-notice-'));
+    const scopeId = crypto.randomUUID();
+    const operationId = crypto.randomUUID();
+    const notices = [
+      { id: crypto.randomUUID(), code, operationId },
+      { id: crypto.randomUUID(), code, operationId: crypto.randomUUID() },
+    ];
+
+    try {
+      await writePrivateFile(
+        join(directory, `household-${scopeId}.json`),
+        JSON.stringify({ ...initialSnapshot(), notices }),
+      );
+
+      await verifyDiscardDelivery(directory, 'http://localhost:8080', scopeId, new AbortController().signal, {
+        code,
+        failFirstAcknowledgment: code === 'sync_batch_unknown',
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+it('loads notices from both previous snapshot formats', () => {
+  const operationId = crypto.randomUUID();
+  const { notices: _notices, ...state } = initialSnapshot();
+
+  expect(snapshot.parse({ ...state, discardedBatch: operationId }).notices).toEqual([
+    { id: expect.any(String), operationId, code: 'sync_batch_unknown' },
+  ]);
+  expect(snapshot.parse({ ...state, discardedBatch: { operationId, code: 'sync_batch_discarded' } }).notices).toEqual([
+    { id: expect.any(String), operationId, code: 'sync_batch_discarded' },
+  ]);
+});
+
+it('preserves every unacknowledged notice at capacity', () => {
+  const notices: BatchNotice[] = [];
+
+  for (let index = 0; index < maxBatchNotices; index += 1) {
+    addBatchNotice(notices, crypto.randomUUID(), 'sync_batch_discarded');
+  }
+
+  const full = [...notices];
+
+  addBatchNotice(notices, full[0].operationId, full[0].code);
+  expect(() => addBatchNotice(notices, crypto.randomUUID(), 'sync_push_deferred')).toThrow('sync_notices_full');
+  expect(notices).toEqual(full);
+});
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+}
+
+async function verifyDiscardDelivery(
+  directory: string,
+  origin: string,
+  scopeId: string,
+  signal: AbortSignal,
+  { code, failFirstAcknowledgment = false }: { code: BatchNoticeCode; failFirstAcknowledgment?: boolean },
+) {
+  const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } } as const;
+  const stop = await startVaultSocket(directory, origin);
+
+  try {
+    const socket = await connectAgent(directory, signal);
+    const lines = createInterface({ input: socket! });
+
+    try {
+      socket!.write(`${JSON.stringify(command)}\n`);
+      const frame = await lines[Symbol.asyncIterator]().next();
+
+      expect(JSON.parse(frame.value!)).toMatchObject({ batchNotices: [{ code }, { code }] });
+    } finally {
+      lines.close();
+      socket!.destroy();
+    }
+  } finally {
+    stop();
+  }
+
+  const restart = await startVaultSocket(directory, origin);
+  const client = new Client({ name: 'nive-test', version: '1.0.0' });
+  const allowAcknowledgment = deferred();
+  const acknowledge = FileVaultStorage.prototype.acknowledgeBatchNotices;
+  const acknowledgments = vi
+    .spyOn(FileVaultStorage.prototype, 'acknowledgeBatchNotices')
+    .mockImplementation(async function (this: FileVaultStorage, ids) {
+      await allowAcknowledgment.promise;
+
+      await acknowledge.call(this, ids);
+    });
+
+  try {
+    const interrupted = new AbortController();
+
+    await expect(
+      callVault(directory, command, interrupted.signal, undefined, async () => {
+        interrupted.abort();
+
+        throw new Error('cancelled_before_reporting');
+      }),
+    ).rejects.toThrow('cancelled_before_reporting');
+
+    const beforeReporting = await FileVaultStorage.open(directory, scopeId);
+
+    const notices = beforeReporting.batchNotices;
+
+    expect(notices.map((notice) => notice.code)).toEqual([code, code]);
+
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [join(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+      env: { NIVE_RUNTIME_DIR: directory },
+      stderr: 'pipe',
+    });
+
+    await client.connect(transport);
+
+    const tool = { name: 'nive_household_status', arguments: { scopeId } };
+    const withNotice = {
+      isError: false,
+      structuredContent: {
+        status: 'not_enrolled',
+        notices: notices.map(({ id }) => ({ id, code, message: expect.any(String) })),
+      },
+    };
+
+    if (code === 'sync_batch_discarded') {
+      const allowReply = deferred();
+      const replyReady = deferred();
+      const invoke = VaultAgent.prototype.invoke;
+      const agent = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementationOnce(async function (
+        this: VaultAgent,
+        ...args
+      ) {
+        const result = await invoke.call(this, ...args);
+
+        replyReady.resolve();
+
+        await allowReply.promise;
+
+        return result;
+      });
+
+      try {
+        const discardedReply = deferred();
+        const receive = transport.onmessage;
+
+        transport.onmessage = (message) => {
+          if ('result' in message && message.id === 0) {
+            expect(message.result).toMatchObject(withNotice);
+            discardedReply.resolve();
+          } else {
+            receive?.(message);
+          }
+        };
+
+        await transport.send({ jsonrpc: '2.0', id: 0, method: 'tools/call', params: tool });
+
+        await replyReady.promise;
+
+        await transport.send({
+          jsonrpc: '2.0',
+          method: 'notifications/cancelled',
+          params: { requestId: 0 },
+        });
+
+        await client.ping();
+
+        allowReply.resolve();
+
+        await discardedReply.promise;
+
+        await client.ping();
+
+        const persisted = await FileVaultStorage.open(directory, scopeId);
+
+        expect(acknowledgments).not.toHaveBeenCalled();
+        expect(persisted.batchNotices).toEqual(notices);
+      } finally {
+        allowReply.resolve();
+        agent.mockRestore();
+      }
+    }
+
+    if (failFirstAcknowledgment) {
+      acknowledgments.mockRejectedValueOnce(new Error('synthetic_ack_failure'));
+
+      await expect(client.callTool(tool)).resolves.toMatchObject(withNotice);
+
+      expect(acknowledgments).not.toHaveBeenCalled();
+    }
+
+    await expect(client.callTool(tool, undefined, { timeout: 2_000 })).resolves.toMatchObject(withNotice);
+
+    const beforeAcknowledgment = await FileVaultStorage.open(directory, scopeId);
+
+    expect(beforeAcknowledgment.batchNotices).toEqual(notices);
+    expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 1 : 0);
+
+    const next = client.callTool(tool);
+
+    await vi.waitFor(() => expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1));
+
+    allowAcknowledgment.resolve();
+
+    const result = await next;
+    const saved = await FileVaultStorage.open(directory, scopeId);
+
+    expect(result.structuredContent).toEqual({ status: 'not_enrolled' });
+    expect(saved.batchNotices).toEqual([]);
+  } finally {
+    allowAcknowledgment.resolve();
+    acknowledgments.mockRestore();
+
+    await client.close();
+
+    restart();
+  }
+}

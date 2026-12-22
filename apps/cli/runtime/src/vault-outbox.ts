@@ -19,18 +19,25 @@ import { z } from 'zod';
 import { RetryablePushError, VaultHttpError } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
 
-export const batchNotice = z.strictObject({
+const noticeFields = z.strictObject({
   operationId: z.uuid(),
   code: z.enum(['sync_batch_discarded', 'sync_batch_unknown', 'sync_batch_pending', 'sync_push_deferred']),
 });
 
+export const maxBatchNotices = 16;
+const batchNotice = noticeFields.extend({ id: z.uuid() });
+
+export const batchNotices = z.array(batchNotice).max(maxBatchNotices);
+
 export type BatchNotice = z.infer<typeof batchNotice>;
 export type BatchNoticeCode = BatchNotice['code'];
-export const persistedBatchNotice = z.union([
-  batchNotice,
-  // Older notices kept only the operation ID, without evidence of the outcome.
-  z.uuid().transform((operationId): BatchNotice => ({ operationId, code: 'sync_batch_unknown' })),
-]);
+export const legacyBatchNotice = z
+  .union([
+    noticeFields,
+    // Older notices kept only the operation ID, without evidence of the outcome.
+    z.uuid().transform((operationId) => ({ operationId, code: 'sync_batch_unknown' }) as const),
+  ])
+  .transform((notice): BatchNotice => ({ ...notice, id: crypto.randomUUID() }));
 
 const singleOutbox = z.strictObject({
   write: syncWriteSchema,
@@ -61,18 +68,19 @@ export const persistedRuntimeOutbox = z.union([
   legacyOutbox,
 ]);
 
-export function clearPendingNotice(state: { discardedBatch?: BatchNotice }, operationId: string) {
-  const notice = state.discardedBatch;
-
-  if (
-    notice?.operationId === operationId &&
-    (notice.code === 'sync_batch_pending' || notice.code === 'sync_push_deferred')
-  ) {
-    delete state.discardedBatch;
+export function addBatchNotice(notices: BatchNotice[], operationId: string, code: BatchNoticeCode) {
+  if (notices.some((notice) => notice.operationId === operationId && notice.code === code)) {
+    return;
   }
+
+  if (notices.length === maxBatchNotices) {
+    throw new Error('sync_notices_full');
+  }
+
+  notices.push({ id: crypto.randomUUID(), operationId, code });
 }
 
-type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; discardedBatch?: BatchNotice };
+type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; notices: BatchNotice[] };
 
 export function deferPendingPush(state: OutboxState, operationId: string) {
   const entry = state.outbox;
@@ -82,7 +90,7 @@ export function deferPendingPush(state: OutboxState, operationId: string) {
   }
 
   entry.pushDeferred = true;
-  state.discardedBatch = { operationId, code: 'sync_push_deferred' };
+  addBatchNotice(state.notices, operationId, 'sync_push_deferred');
 }
 
 export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number } }, operationId: string) {
@@ -93,11 +101,11 @@ export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number
   }
 
   if (batchProvenUnpublished(entry.write, entry, state.pin.cursor)) {
-    state.discardedBatch = { operationId, code: 'sync_batch_discarded' };
+    addBatchNotice(state.notices, operationId, 'sync_batch_discarded');
     delete state.outbox;
   } else if (!entry.outcomeUnknown) {
     entry.outcomeUnknown = true;
-    state.discardedBatch = { operationId, code: 'sync_batch_pending' };
+    addBatchNotice(state.notices, operationId, 'sync_batch_pending');
   }
 }
 

@@ -21,15 +21,18 @@ import {
 } from './vault-socket';
 
 export function reportCliBatchNotice(json = false): ReportBatch {
-  return async (code, acknowledge) => {
-    const message = financeErrors.get(code);
-    const line = json ? JSON.stringify({ notice: { code, message } }) : message;
+  return async (notices, acknowledge) => {
+    const lines = notices.map(({ code }) => {
+      const message = financeErrors.get(code);
 
-    await new Promise<void>((written, reject) => {
-      process.stderr.write(`${line}\n`, (failure) => (failure ? reject(failure) : written()));
+      return json ? JSON.stringify({ notice: { code, message } }) : message;
     });
 
-    await acknowledge();
+    await new Promise<void>((written, reject) => {
+      process.stderr.write(`${lines.join('\n')}\n`, (failure) => (failure ? reject(failure) : written()));
+    });
+
+    await acknowledge(notices.map(({ id }) => id));
   };
 }
 

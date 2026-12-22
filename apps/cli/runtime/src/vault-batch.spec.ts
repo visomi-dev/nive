@@ -2,10 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   syncCheckpointMessage,
   syncPendingWriteSchema,
@@ -23,18 +20,26 @@ import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { financeErrors } from './finance-errors';
-import { connectAgent } from './ipc-transport';
-import { VaultAgent } from './vault-agent';
 import { runHouseholdCommand } from './vault-cli';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttpError, VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
-import type { BatchNoticeCode } from './vault-outbox';
 import { callVault, startVaultSocket, type HouseholdCommand, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
-const scenarios = ['quota', 'rollback', 'push outage', 'already saved', 'rate limit', 'protocol 1 restart'];
+const scenarios = [
+  'quota',
+  'rollback',
+  'push outage',
+  'already saved',
+  'protocol 1 restart',
+  'discard followed by an interrupted write',
+  408,
+  418,
+  425,
+  429,
+] as const;
 
 it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
@@ -55,6 +60,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   let protocol: 1 | 2 = 2;
   let remoteWrite: DataEnvelope | undefined;
   let pushFailure: Error | undefined;
+  let interruptPush: (() => void) | undefined;
   const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
   const installRecovery = async (storage: FileVaultStorage, id: string) => {
     const units = new Map(events.map(({ envelope }) => [envelope.context.objectId, syncStateUnit(envelope)]));
@@ -113,6 +119,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       const write = syncPendingWriteSchema.parse(payload);
 
       requests.push(write);
+      interruptPush?.();
 
       if (offline) {
         throw new Error('synthetic_offline');
@@ -174,10 +181,10 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   function discardFromCli(beforeDiscard?: () => void) {
     return withAgent(async () => {
       const notices: string[] = [];
-      const report = async (code: string, acknowledge: () => Promise<void>) => {
-        notices.push(code);
+      const report: ReportBatch = async (pending, acknowledge) => {
+        notices.push(...pending.map(({ code }) => code));
 
-        await acknowledge();
+        await acknowledge(pending.map((notice) => notice.id));
       };
 
       await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
@@ -199,6 +206,59 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       return output;
     });
+  }
+
+  async function verifyDeferredAfterDiscard(
+    afterInterruption: FileVaultStorage,
+    resumedCustody: RuntimeCustody,
+    resumed: VaultLedger,
+    replica: string,
+  ) {
+    const [discard] = afterInterruption.batchNotices;
+    const controller = new AbortController();
+    const writer = new VaultLedger(afterInterruption, resumedCustody, { head, records: [] }, api, controller.signal);
+
+    await writer.sync();
+
+    pushFailure = new VaultHttpError(503, 'vault_backup_unavailable');
+    interruptPush = () => controller.abort();
+
+    await expect(writer.writeObject(head, { synthetic: 'interrupted' }, 2)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+
+    interruptPush = undefined;
+    const newer = await afterInterruption.pending(replica);
+
+    await expect(resumed.readObject()).resolves.toMatchObject({ revision: 2 });
+
+    await expect(resumed.readObject()).resolves.toMatchObject({ revision: 2 });
+
+    const persisted = await FileVaultStorage.open(directory, scope.scopeId);
+    const notices = persisted.batchNotices;
+
+    expect(notices).toEqual([
+      discard,
+      { id: expect.any(String), code: 'sync_push_deferred', operationId: newer!.operationId },
+    ]);
+    expect(notices[0].id).not.toBe(notices[1].id);
+    expect(newer?.protocol).toBe(1);
+
+    await expect(persisted.pending(replica)).resolves.toEqual(newer);
+
+    await withAgent(async () => {
+      await expect(
+        callHousehold({ kind: 'vault-status' }, async (reported, acknowledge) => {
+          expect(reported).toEqual(notices);
+
+          await acknowledge([discard.id]);
+        }),
+      ).resolves.toMatchObject({ status: 'locked' });
+    });
+
+    const acknowledged = await FileVaultStorage.open(directory, scope.scopeId);
+
+    expect(acknowledged.batchNotices).toEqual([notices[1]]);
   }
 
   try {
@@ -240,11 +300,11 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       offline = false;
       pushFailure = new VaultHttpError(503, 'vault_backup_unavailable');
       const notices: (string | undefined)[] = [];
-      const message = 'Your changes are still pending. This device will try to sync them again.';
-      const report: ReportBatch = async (code, acknowledge) => {
-        notices.push(financeErrors.get(code));
+      const message = 'This device couldn’t sync your changes. It will retry any changes that are still pending.';
+      const report: ReportBatch = async (pending, acknowledge) => {
+        notices.push(...pending.map(({ code }) => financeErrors.get(code)));
 
-        await acknowledge();
+        await acknowledge(pending.map((notice) => notice.id));
       };
 
       for (const expected of [[message], [message, message]]) {
@@ -257,7 +317,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
           const disk = await readFile(path, 'utf8');
 
           expect(notices).toEqual(expected);
-          expect(persisted.batchNotice).toBeUndefined();
+          expect(persisted.batchNotices).toEqual([]);
 
           await expect(persisted.pending(id)).resolves.toEqual(requests[0]);
 
@@ -273,6 +333,8 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
     const reopened = await FileVaultStorage.open(directory, scope.scopeId);
     const reopenedCustody = await RuntimeCustody.open(reopened, binding, new TextEncoder().encode('024681'), signal);
+
+    let resumedCustody: RuntimeCustody | undefined;
 
     try {
       await reopenedCustody.device.unlock();
@@ -291,7 +353,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(reopened.pending(id)).resolves.toEqual(requests[0]);
 
-      expect(reopened.batchNotice).toEqual({ code: 'sync_push_deferred', operationId: requests[0].operationId });
+      expect(reopened.batchNotices).toEqual([
+        { id: expect.any(String), code: 'sync_push_deferred', operationId: requests[0].operationId },
+      ]);
 
       pushFailure = undefined;
 
@@ -302,7 +366,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(reopened.pending(id)).resolves.toBeUndefined();
 
-      expect(reopened.batchNotice).toBeUndefined();
+      expect(reopened.batchNotices).toHaveLength(1);
+
+      await reopened.acknowledgeBatchNotices([reopened.batchNotices[0].id]);
 
       const objects = ['Synthetic index', 'Synthetic movement block'].map((text) => ({
         objectId: crypto.randomUUID(),
@@ -312,8 +378,8 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       const outage = new VaultHttpError(503, 'vault_backup_unavailable');
 
-      if (scenario === 'rate limit') {
-        pushFailure = new VaultHttpError(429, 'rate_limited');
+      if (typeof scenario === 'number') {
+        pushFailure = new VaultHttpError(scenario);
 
         await expect(ledger.writeObjects(head, objects)).rejects.toBe(pushFailure);
 
@@ -324,24 +390,30 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
           await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
 
-          const afterRateLimit = await FileVaultStorage.open(directory, scope.scopeId);
+          const afterDeferredPush = await FileVaultStorage.open(directory, scope.scopeId);
 
-          expect(afterRateLimit.batchNotice).toEqual({ code: 'sync_push_deferred', operationId: queued!.operationId });
-          expect(report).toHaveBeenCalledExactlyOnceWith('sync_push_deferred', expect.any(Function));
+          expect(afterDeferredPush.batchNotices).toEqual([
+            { id: expect.any(String), code: 'sync_push_deferred', operationId: queued!.operationId },
+          ]);
+          expect(report).toHaveBeenCalledExactlyOnceWith(afterDeferredPush.batchNotices, expect.any(Function));
 
-          await expect(afterRateLimit.pending(id)).resolves.toEqual(queued);
+          await expect(afterDeferredPush.pending(id)).resolves.toEqual(queued);
 
           expect(requests.at(-1)).toEqual(queued);
 
           pushFailure = undefined;
 
-          await expect(callHousehold({ kind: 'vault-status' })).resolves.toMatchObject({ status: 'unlocked' });
+          await expect(
+            callHousehold({ kind: 'vault-status' }, (notices, acknowledge) =>
+              acknowledge(notices.map((notice) => notice.id)),
+            ),
+          ).resolves.toMatchObject({ status: 'unlocked' });
 
           const recovered = await FileVaultStorage.open(directory, scope.scopeId);
 
           await expect(recovered.pending(id)).resolves.toBeUndefined();
 
-          expect(recovered.batchNotice).toBeUndefined();
+          expect(recovered.batchNotices).toEqual([]);
         });
 
         return;
@@ -391,304 +463,152 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
         await expect(saved.pending(id)).resolves.toBeUndefined();
 
-        expect(saved.batchNotice).toBeUndefined();
+        expect(saved.batchNotices).toEqual([]);
 
         return;
       }
 
       const afterInterruption = await FileVaultStorage.open(directory, scope.scopeId);
-      const resumedCustody = await RuntimeCustody.open(
+
+      const restoredCustody = await RuntimeCustody.open(
         afterInterruption,
         binding,
         new TextEncoder().encode('024681'),
         signal,
       );
 
-      try {
-        await resumedCustody.device.unlock();
+      resumedCustody = restoredCustody;
 
-        await resumedCustody.vault.unlock(binding);
+      await resumedCustody.device.unlock();
 
-        const resumed = new VaultLedger(afterInterruption, resumedCustody, { head, records: [] }, api, signal);
+      await resumedCustody.vault.unlock(binding);
 
-        await installRecovery(afterInterruption, id);
+      const resumed = new VaultLedger(afterInterruption, resumedCustody, { head, records: [] }, api, signal);
 
-        await resumed.sync();
+      await installRecovery(afterInterruption, id);
 
-        expect(requests).toHaveLength(4);
+      await resumed.sync();
 
-        await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
+      expect(requests).toHaveLength(4);
 
-        expect(afterInterruption.batchNotice).toBeUndefined();
+      await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
-        loseResponse = false;
-        const { context } = events[0].envelope;
+      expect(afterInterruption.batchNotices).toEqual([]);
 
-        const concurrent = await resumedCustody.vault.encrypt(
-          { ...context, previousCheckpoint: position().checkpoint, revision: 2 },
-          new TextEncoder().encode(JSON.stringify({ synthetic: 'another device' })),
-        );
+      loseResponse = false;
+      const { context } = events[0].envelope;
 
-        remoteWrite = concurrent;
-        const next = objects.map((object) => ({ ...object, expectedRevision: 1 }));
+      const concurrent = await resumedCustody.vault.encrypt(
+        { ...context, previousCheckpoint: position().checkpoint, revision: 2 },
+        new TextEncoder().encode(JSON.stringify({ synthetic: 'another device' })),
+      );
 
-        await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_batch_discarded');
+      remoteWrite = concurrent;
+      const next = objects.map((object) => ({ ...object, expectedRevision: 1 }));
 
-        await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
+      await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_batch_discarded');
 
-        await expect(resumed.readObject()).resolves.toMatchObject({
-          revision: 2,
-          value: { synthetic: 'another device' },
-        });
+      await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
-        await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, { code: 'sync_batch_discarded' });
+      await expect(resumed.readObject()).resolves.toMatchObject({
+        revision: 2,
+        value: { synthetic: 'another device' },
+      });
 
-        await afterInterruption.acknowledgeBatchNotice(afterInterruption.batchNotice!);
+      const [discard] = afterInterruption.batchNotices;
 
-        protocol = 1;
+      if (scenario === 'discard followed by an interrupted write') {
+        await verifyDeferredAfterDiscard(afterInterruption, resumedCustody, resumed, id);
 
-        await resumed.sync();
-
-        await expect(resumed.writeObjects(head, next)).rejects.toMatchObject({ code: 'unsupported-version' });
-
-        await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
-
-        await resumed.writeObject(head, { synthetic: 'updated' }, 2);
-
-        await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: { synthetic: 'updated' } });
-
-        protocol = 2;
-
-        await resumed.sync();
-
-        pushFailure = outage;
-
-        await expect(resumed.writeObjects(head, next)).rejects.toBe(outage);
-
-        const queued = await afterInterruption.pending(id);
-
-        protocol = scenario === 'rollback' ? 1 : 2;
-        pushFailure =
-          scenario === 'rollback'
-            ? new VaultHttpError(400, 'sync_protocol_unsupported')
-            : new VaultHttpError(413, 'quota_exceeded');
-
-        await expect(resumed.readObject()).resolves.toMatchObject({
-          revision: 3,
-          value: { synthetic: 'updated' },
-        });
-
-        await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
-
-        const notice = afterInterruption.batchNotice!;
-
-        expect(notice).toMatchObject({ code: 'sync_batch_pending', operationId: queued!.operationId });
-
-        await afterInterruption.acknowledgeBatchNotice(notice);
-
-        const attempts = requests.length;
-
-        await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3 });
-
-        await expect(resumed.writeObject(head, { synthetic: 'blocked' }, 3)).rejects.toThrow('sync_batch_pending');
-
-        expect(requests).toHaveLength(attempts);
-        expect(afterInterruption.batchNotice).toBeUndefined();
-
-        const later = await resumedCustody.vault.encrypt(
-          { ...context, previousCheckpoint: position().checkpoint, revision: 4 },
-          new TextEncoder().encode(JSON.stringify({ synthetic: 'another verified update' })),
-        );
-
-        append(later);
-
-        await installRecovery(afterInterruption, id);
-
-        await expect(resumed.readObject()).resolves.toMatchObject({
-          revision: 4,
-          value: { synthetic: 'another verified update' },
-        });
-
-        await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
-
-        await expect(resumed.discardPendingBatch()).resolves.toEqual({ status: 'pending_batch_discarded' });
-
-        expect(afterInterruption.batchNotice?.code).toBe('sync_batch_unknown');
-
-        pushFailure = undefined;
-
-        await expect(resumed.writeObject(head, { synthetic: 'after discarding' }, 4)).resolves.toBeUndefined();
-      } finally {
-        resumedCustody.close();
+        return;
       }
+
+      await afterInterruption.acknowledgeBatchNotices([discard.id]);
+
+      protocol = 1;
+
+      await resumed.sync();
+
+      await expect(resumed.writeObjects(head, next)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+      await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
+
+      await resumed.writeObject(head, { synthetic: 'updated' }, 2);
+
+      await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: { synthetic: 'updated' } });
+
+      protocol = 2;
+
+      await resumed.sync();
+
+      pushFailure = outage;
+
+      await expect(resumed.writeObjects(head, next)).rejects.toBe(outage);
+
+      const queued = await afterInterruption.pending(id);
+
+      protocol = scenario === 'rollback' ? 1 : 2;
+      pushFailure =
+        scenario === 'rollback'
+          ? new VaultHttpError(400, 'sync_protocol_unsupported')
+          : new VaultHttpError(413, 'quota_exceeded');
+
+      await expect(resumed.readObject()).resolves.toMatchObject({
+        revision: 3,
+        value: { synthetic: 'updated' },
+      });
+
+      await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
+
+      const [notice] = afterInterruption.batchNotices;
+
+      expect(notice).toMatchObject({ code: 'sync_batch_pending', operationId: queued!.operationId });
+
+      await afterInterruption.acknowledgeBatchNotices([notice.id]);
+
+      const attempts = requests.length;
+
+      await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3 });
+
+      await expect(resumed.writeObject(head, { synthetic: 'blocked' }, 3)).rejects.toThrow('sync_batch_pending');
+
+      expect(requests).toHaveLength(attempts);
+      expect(afterInterruption.batchNotices).toEqual([]);
+
+      const later = await resumedCustody.vault.encrypt(
+        { ...context, previousCheckpoint: position().checkpoint, revision: 4 },
+        new TextEncoder().encode(JSON.stringify({ synthetic: 'another verified update' })),
+      );
+
+      append(later);
+
+      await installRecovery(afterInterruption, id);
+
+      await expect(resumed.readObject()).resolves.toMatchObject({
+        revision: 4,
+        value: { synthetic: 'another verified update' },
+      });
+
+      await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
+
+      await expect(resumed.discardPendingBatch()).resolves.toEqual({ status: 'pending_batch_discarded' });
+
+      expect(afterInterruption.batchNotices[0]?.code).toBe('sync_batch_unknown');
+
+      pushFailure = undefined;
+
+      await expect(resumed.writeObject(head, { synthetic: 'after discarding' }, 4)).resolves.toBeUndefined();
 
       await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
       for (const { objectId } of objects) {
         await expect(afterInterruption.revision(id, objectId)).resolves.toBe(1);
       }
-
-      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal, {
-        code: 'sync_batch_unknown',
-        failFirstAcknowledgment: scenario === 'rollback',
-      });
     } finally {
+      resumedCustody?.close();
       reopenedCustody.close();
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-
-  return { promise, resolve };
-}
-
-async function verifyDiscardDelivery(
-  directory: string,
-  origin: string,
-  scopeId: string,
-  signal: AbortSignal,
-  { code, failFirstAcknowledgment = false }: { code: BatchNoticeCode; failFirstAcknowledgment?: boolean },
-) {
-  const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } } as const;
-  const stop = await startVaultSocket(directory, origin);
-
-  try {
-    const socket = await connectAgent(directory, signal);
-    const lines = createInterface({ input: socket! });
-
-    try {
-      socket!.write(`${JSON.stringify(command)}\n`);
-      const frame = await lines[Symbol.asyncIterator]().next();
-
-      expect(JSON.parse(frame.value!)).toMatchObject({ batchNotice: { code } });
-    } finally {
-      lines.close();
-      socket!.destroy();
-    }
-  } finally {
-    stop();
-  }
-
-  const restart = await startVaultSocket(directory, origin);
-  const client = new Client({ name: 'nive-test', version: '1.0.0' });
-  const allowAcknowledgment = deferred();
-  const acknowledge = FileVaultStorage.prototype.acknowledgeBatchNotice;
-  const acknowledgments = vi
-    .spyOn(FileVaultStorage.prototype, 'acknowledgeBatchNotice')
-    .mockImplementation(async function (this: FileVaultStorage, notice) {
-      await allowAcknowledgment.promise;
-
-      await acknowledge.call(this, notice);
-    });
-
-  try {
-    const interrupted = new AbortController();
-
-    await expect(
-      callVault(directory, command, interrupted.signal, undefined, async () => {
-        interrupted.abort();
-
-        throw new Error('cancelled_before_reporting');
-      }),
-    ).rejects.toThrow('cancelled_before_reporting');
-
-    const beforeReporting = await FileVaultStorage.open(directory, scopeId);
-
-    expect(beforeReporting.batchNotice?.code).toBe(code);
-
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [join(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
-        env: { NIVE_RUNTIME_DIR: directory },
-        stderr: 'pipe',
-      }),
-    );
-
-    const tool = { name: 'nive_household_status', arguments: { scopeId } };
-    const withNotice = {
-      isError: false,
-      structuredContent: { status: 'locked', notices: [{ code, message: expect.any(String) }] },
-    };
-
-    if (code === 'sync_batch_discarded') {
-      const allowReply = deferred();
-      const replyReady = deferred();
-      const invoke = VaultAgent.prototype.invoke;
-      const agent = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementationOnce(async function (
-        this: VaultAgent,
-        ...args
-      ) {
-        const result = await invoke.call(this, ...args);
-
-        replyReady.resolve();
-
-        await allowReply.promise;
-
-        return result;
-      });
-
-      try {
-        const cancellation = new AbortController();
-        const cancelled = expect(client.callTool(tool, undefined, { signal: cancellation.signal })).rejects.toThrow();
-
-        await replyReady.promise;
-
-        cancellation.abort();
-
-        await cancelled;
-
-        await client.ping();
-
-        const persisted = await FileVaultStorage.open(directory, scopeId);
-
-        expect(acknowledgments).not.toHaveBeenCalled();
-        expect(persisted.batchNotice?.code).toBe(code);
-      } finally {
-        allowReply.resolve();
-        agent.mockRestore();
-      }
-    }
-
-    if (failFirstAcknowledgment) {
-      acknowledgments.mockRejectedValueOnce(new Error('synthetic_ack_failure'));
-
-      await expect(client.callTool(tool)).resolves.toMatchObject(withNotice);
-
-      await vi.waitFor(() => expect(acknowledgments).toHaveBeenCalledTimes(1));
-    }
-
-    await expect(client.callTool(tool, undefined, { timeout: 2_000 })).resolves.toMatchObject(withNotice);
-
-    const beforeAcknowledgment = await FileVaultStorage.open(directory, scopeId);
-
-    expect(beforeAcknowledgment.batchNotice?.code).toBe(code);
-
-    allowAcknowledgment.resolve();
-
-    await vi.waitFor(async () => {
-      const storage = await FileVaultStorage.open(directory, scopeId);
-
-      expect(storage.batchNotice).toBeUndefined();
-    });
-
-    const next = await client.callTool(tool);
-
-    expect(next.structuredContent).toEqual({ status: 'locked' });
-    expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1);
-  } finally {
-    allowAcknowledgment.resolve();
-    acknowledgments.mockRestore();
-
-    await client.close();
-
-    restart();
-  }
-}
