@@ -136,7 +136,18 @@ function parties(root: XmlElement, namespace: string, configuredRfc?: string | n
   return owner === receptor.rfc ? ({ side: 'received', counterparty: emisor } as const) : undefined;
 }
 
-type PaymentEvidence = z.infer<(typeof cfdiEvidence.options)[1]>;
+type PaymentEvidence = Extract<z.infer<typeof cfdiEvidence>, { type: 'payment' }>;
+
+function paymentReference(payment: XmlElement, folio: string, singlePayment: boolean) {
+  const raw = attribute(payment, 'NumOperacion') || (singlePayment ? folio : '');
+  const operationReference = importSource.shape.reference.safeParse(raw).data;
+
+  if (operationReference) {
+    return { operationReference };
+  }
+
+  return raw || folio ? { unmatchableReference: true as const } : {};
+}
 
 function paymentRows(
   complements: XmlElement[],
@@ -159,7 +170,6 @@ function paymentRows(
   }
 
   let allocationCount = 0;
-  const singlePaymentFolio = entries.length === 1 ? folio : '';
 
   return entries.map((payment) => {
     const related = children(payment, payments, 'DoctoRelacionado');
@@ -188,9 +198,6 @@ function paymentRows(
       related.some((document, index) => attribute(document, 'MonedaDR') && !allocations[index].currency);
     const amountMinor = minor(attribute(payment, 'Monto'), currency);
     const paidOn = paymentFields.date(payment);
-    const operationReference = importSource.shape.reference.safeParse(
-      attribute(payment, 'NumOperacion') || singlePaymentFolio,
-    ).data;
 
     return {
       source: { ...source, row },
@@ -198,7 +205,7 @@ function paymentRows(
         type: 'payment',
         allocations,
         ...(counterparty && { counterparty }),
-        ...(operationReference && { operationReference }),
+        ...paymentReference(payment, folio, entries.length === 1),
         ...(unsupportedCurrency && { unsupportedCurrency: true }),
       },
       date: paidOn,
@@ -254,7 +261,7 @@ function invoiceRow(
 
   return {
     source: { ...source, row: 1 },
-    ...(method === 'PPD' && { cfdi: { type: 'pending' } }),
+    ...(paymentMethodKnown && { cfdi: { type: method === 'PPD' ? 'pending' : 'standalone' } }),
     kind,
     date: invoiceDate,
     currency,

@@ -17,7 +17,7 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
-import { cfdiLedgerFields, ownerRfcWriteReference, releaseCfdiPaymentLink } from './cfdi-evidence';
+import * as cfdi from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
@@ -147,7 +147,7 @@ const legacyWriteReference = z.union([
 
 export const writeReference = z
   .union([...legacyWriteReference.options, ...savingsWriteReferences])
-  .or(ownerRfcWriteReference);
+  .or(cfdi.ownerRfcWriteReference);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
@@ -190,24 +190,24 @@ const legacyLedger = z.strictObject({
   movements: z.array(legacyMovementRecord).max(maxLedgerMovements),
   history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
 });
-// Version 3 is reserved for the Personal ledger changes in PR #66.
-const ledgerVersion = 4;
 const currentLedger = z.strictObject({
   ...ledgerFields,
-  version: z.literal([2, ledgerVersion]),
+  version: z.literal([1, 2, cfdi.cfdiLedgerVersion]),
   accounts: z.array(accountRecord).max(100),
-  ...cfdiLedgerFields,
+  ...cfdi.cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),
   goalContributionPlans: z.array(goalContributionPlan).optional(),
 });
 
-export const ledgerSchema = z
-  .discriminatedUnion('version', [legacyLedger, currentLedger])
-  .transform((ledger): z.infer<typeof currentLedger> => ({ ...ledger, version: ledgerVersion }));
+export const ledgerSchema = currentLedger.overwrite((ledger) => {
+  const compatibleVersion = ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2;
+
+  return { ...ledger, version: cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : compatibleVersion };
+});
 export type Ledger = z.infer<typeof ledgerSchema>;
-export const emptyLedger = (): Ledger => currentLedger.parse({ version: ledgerVersion, accounts: [], movements: [] });
+export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
 
 export class LedgerUpgradeRequired extends Error {
   override message = 'ledger_upgrade_required';
@@ -216,11 +216,11 @@ export class LedgerUpgradeRequired extends Error {
 export function parseLedger(input: unknown): Ledger {
   const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-  if (Number.isInteger(version) && version !== 1 && version !== 2 && version !== ledgerVersion) {
+  if (Number.isInteger(version) && version !== 1 && version !== 2 && version !== cfdi.cfdiLedgerVersion) {
     throw new LedgerUpgradeRequired();
   }
 
-  return ledgerSchema.parse(input);
+  return ledgerSchema.parse(version === 1 ? legacyLedger.parse(input) : input);
 }
 
 export function addAccount(ledger: Ledger, id: string, input: z.infer<typeof accountInput>): Ledger {
@@ -355,7 +355,7 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
 
   const movements = ledger.movements.map((entry) => (entry.id === id ? updated : entry));
 
-  return { ...ledger, ...releaseCfdiPaymentLink(ledger, current, updated), movements };
+  return { ...ledger, ...cfdi.releaseCfdiPaymentLink(ledger, current, updated), movements };
 }
 
 export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {

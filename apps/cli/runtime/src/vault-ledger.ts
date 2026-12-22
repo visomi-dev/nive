@@ -419,7 +419,7 @@ export class VaultLedger {
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number): Promise<void> {
-    const value = this.objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
+    const value = this.objectId === personalLedgerObjectId ? ledgerSchema.parse(ledger) : ledger;
 
     return this.writeObjects(head, [{ objectId: this.objectId, text: JSON.stringify(value), expectedRevision }]);
   }

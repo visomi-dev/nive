@@ -12,6 +12,7 @@ import {
 import {
   applyImportBudgets,
   attachImportSource,
+  canPostImportMovement,
   importDigest,
   importTransferEndpoints,
   type ImportBatch,
@@ -145,7 +146,11 @@ function postImportRows(
 
     const accountId = accountIds[group - 1];
 
-    if (!cfdi && action === 'post') {
+    if (action === 'post') {
+      if (!canPostImportMovement(input)) {
+        throw new Error('import_decision_invalid');
+      }
+
       next = postStatementRow(next, input, accountId, outcome.movementId);
     }
 
@@ -193,7 +198,7 @@ function attachReviewedSources(
 
       const input = batch.groups[group - 1].rows[row - 1];
 
-      if (!input.cfdi && decision?.action === action && 'movementId' in outcome) {
+      if (canPostImportMovement(input) && decision?.action === action && 'movementId' in outcome) {
         const accountId = accountIds[group - 1];
         const source =
           input.transfer && input.date && input.amountMinor && accountId

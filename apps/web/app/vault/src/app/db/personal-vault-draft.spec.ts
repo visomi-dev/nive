@@ -136,7 +136,7 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
 
     expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
       ...draft,
-      text: { ...v2, version: 4 },
+      text: v2,
     });
 
     expect(f.enqueue).toHaveBeenCalledExactlyOnceWith('synthetic-replica', write, pin, {
@@ -182,7 +182,7 @@ it('normalizes an unsigned v1 draft only for promotion and keeps its original ba
 
     expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
       ...draft,
-      text: { ...v1, version: 4, budgets: [], imports: [] },
+      text: { ...v1, budgets: [], imports: [] },
     });
 
     expect(f.enqueue).toHaveBeenCalledOnce();

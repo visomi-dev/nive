@@ -8,6 +8,7 @@ import {
   importDigest,
   importReconciliationTargets,
   importReplayDigest,
+  isCfdiPaymentGroup,
   recordImportReplay,
   validateImportReconciliation,
   type ImportBatch,
@@ -127,11 +128,15 @@ function importAccounts(
   plan: ImportReconciliationPlan,
   newId: (index: number) => string | undefined,
 ): RuntimeImportPlan['accounts'] {
-  return plan.batch.groups.map(({ account }, index) => {
-    if (account && 'id' in account) {
-      const saved = ledger.accounts.find(({ id, archived }) => id === account.id && !archived);
+  return plan.batch.groups.map((group, index) => {
+    const { account } = group;
 
-      return saved ? { id: saved.id, name: importAccountLabel(ledger.accounts, saved) } : null;
+    if (account && 'id' in account) {
+      const saved = ledger.accounts.find(({ id }) => id === account.id);
+
+      return saved && (!saved.archived || isCfdiPaymentGroup(group))
+        ? { id: saved.id, name: importAccountLabel(ledger.accounts, saved) }
+        : null;
     }
 
     const proposed = accountInput.safeParse(account);

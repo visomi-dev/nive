@@ -8,6 +8,7 @@ import {
   carryoverExplanation,
   changePlanDigest,
   emptyLedger,
+  ledgerSchema,
   localCalendarDate,
   parseLedger,
   personalLedgerObjectId,
@@ -41,7 +42,7 @@ const request = { requestId: 4, signal };
 const changes = { amountMinor: '1200' };
 const plan: ChangePlan = { requestId, operations: [{ kind: 'edit_transaction', movementId, changes }] };
 
-it('round-trips a v4 ledger near the encrypted object limit and rejects the next oversized write', async () => {
+it('round-trips a v2 ledger near the encrypted object limit and rejects the next oversized write', async () => {
   const cipher = new WebCryptoCipher(crypto);
   const key = await cipher.importDataKey(new Uint8Array(32));
   const domain = { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 };
@@ -88,7 +89,7 @@ it('round-trips a v4 ledger near the encrypted object limit and rejects the next
   const plaintext = await cipher.open(key, context, envelope);
   const reopened = parseLedger(JSON.parse(new TextDecoder().decode(plaintext)));
 
-  expect(reopened.version).toBe(4);
+  expect(reopened.version).toBe(2);
   expect(reopened.accounts[0].profile).toHaveProperty('installments.length', count);
   expect(envelope.context.schemaVersion).toBe(1);
 
@@ -127,7 +128,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   const write = vi.spyOn(vault, 'writeObject');
 
   write.mockImplementation(async (_head, ledger) => {
-    stored = parseLedger(ledger);
+    stored = ledgerSchema.parse(ledger);
   });
 
   const noOp: ChangePlan = { requestId, operations: [{ kind: 'add_transaction', movementId, movement }] };
@@ -139,7 +140,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
   expect(stored.movements[0].householdLink).toEqual(householdLink);
-  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 4 }), 1);
+  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 1 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
 
@@ -168,7 +169,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
     status: 'applied',
   });
 
-  expect(stored).toMatchObject({ accounts: [{ id: accountId, profile }] });
+  expect(stored).toMatchObject({ version: 2, accounts: [{ id: accountId, profile }] });
 
   const reply = await vault.query({ query: 'accounts' });
   const invoke = vi.fn<typeof callVault>().mockResolvedValue(reply);

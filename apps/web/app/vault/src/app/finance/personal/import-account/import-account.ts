@@ -12,6 +12,7 @@ import {
   hasImportEffects,
   importAccountLabel,
   importReconciliationTargets,
+  isCfdiPaymentGroup,
   LedgerMovementLimit,
   parseMoney,
   positiveMinor,
@@ -63,9 +64,12 @@ export class ImportAccount {
   private readonly edits = signal(0);
 
   readonly before = input.required<Ledger>();
-  protected readonly accounts = computed(() => this.before().accounts.filter(({ archived }) => !archived));
-
   readonly group = input.required<ImportGroup>();
+  protected readonly accounts = computed(() => {
+    const settlementOnly = isCfdiPaymentGroup(this.group());
+
+    return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
+  });
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
@@ -186,7 +190,7 @@ export class ImportAccount {
     recorded_bank_reference: $localize`:@@importReasonBankRecorded:Already in Nive.`,
     voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
-    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.`,
+    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
@@ -199,7 +203,7 @@ export class ImportAccount {
     cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoices first. Check their currency, balance, and direction.`,
     cfdi_payment_currency_mismatch: $localize`:@@importReasonPaymentCurrency:Skip this payment. The payment, invoices, and account must use the same supported currency.`,
     cfdi_payment_total_mismatch: $localize`:@@importReasonPaymentTotal:The amounts applied to the invoices don’t add up to the payment total.`,
-    cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
+    cfdi_evidence: $localize`:@@importReasonInvoice:Review the invoice and any matching payments.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
     account_unavailable: $localize`:@@importReasonAccount:Choose an active destination account or complete the new account details.`,
@@ -281,7 +285,7 @@ export class ImportAccount {
 
     return [
       labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${date}` : date,
-      showAmount && this.displayMinor(amountMinor),
+      showAmount && amountMinor && this.displayMinor(amountMinor),
       note,
       transfer && `${transfer.from} → ${transfer.to}`,
       ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),

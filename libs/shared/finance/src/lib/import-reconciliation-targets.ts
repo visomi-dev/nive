@@ -20,7 +20,7 @@ export function importAccountLabel(
 export const importReconciliationTarget = z.strictObject({
   id: z.uuid(),
   date: z.iso.date(),
-  amountMinor: positiveMinor,
+  amountMinor: positiveMinor.optional(),
   note: movementNote,
   bankReferences: targetReferences,
   cfdiReferences: targetReferences,
@@ -46,7 +46,7 @@ function targetDetails(
   return {
     id,
     date: values.date,
-    amountMinor: values.amountMinor,
+    ...(values.amountMinor && { amountMinor: values.amountMinor }),
     note: values.note,
     ...(bankReferences.size && { bankReferences: [...bankReferences] }),
     ...(cfdiReferences.size && { cfdiReferences: [...cfdiReferences] }),
@@ -69,8 +69,22 @@ export function recordedTransferReview(ledger: Ledger, movement: MovementInput |
 
 export function importReconciliationTargets(ledger: Ledger, plan: ImportReconciliationPlan) {
   const candidates = new Set(plan.rows.flatMap(({ candidateIds }) => candidateIds));
+  // Payment proposals can differ in amount. Only include amounts in payment plans,
+  // since released runtimes use a strict target schema for ordinary imports.
+  const paymentCandidates = new Set(
+    plan.rows.flatMap(({ candidateIds, paymentKind }) => (paymentKind ? candidateIds : [])),
+  );
   const targets = ledger.movements.flatMap(({ id, movement, sources }) =>
-    candidates.has(id) ? [targetDetails(id, movement, sources, recordedTransferReview(ledger, movement))] : [],
+    candidates.has(id)
+      ? [
+          targetDetails(
+            id,
+            { ...movement, amountMinor: paymentCandidates.has(id) ? movement.amountMinor : undefined },
+            sources,
+            recordedTransferReview(ledger, movement),
+          ),
+        ]
+      : [],
   );
   const rows = new Map(plan.rows.map((entry) => [`${entry.position.group}:${entry.position.row}`, entry]));
 
@@ -83,7 +97,12 @@ export function importReconciliationTargets(ledger: Ledger, plan: ImportReconcil
 
       if (date && amountMinor) {
         targets.push(
-          targetDetails(movementId, { date, amountMinor, note }, [source], rows.get(`${group}:${row}`)?.transfer),
+          targetDetails(
+            movementId,
+            { date, amountMinor: paymentCandidates.has(movementId) ? amountMinor : undefined, note },
+            [source],
+            rows.get(`${group}:${row}`)?.transfer,
+          ),
         );
       }
     }

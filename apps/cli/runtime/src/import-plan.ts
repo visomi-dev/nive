@@ -1,4 +1,5 @@
 import {
+  canPostImportMovement,
   canonicalFinanceInput,
   fileImportIdentity,
   formatMoney,
@@ -116,7 +117,7 @@ function targetLabel(targets: Map<string, ImportReconciliationTarget>, id: strin
   return safeTerminalText(
     [
       date,
-      currency && `${currency} ${formatMoney(amountMinor, currency)}`,
+      currency && amountMinor && `${currency} ${formatMoney(amountMinor, currency)}`,
       note,
       transfer && `${transfer.from} → ${transfer.to}`,
       ...(bankReferences ?? []).map((reference) => `Bank reference ${reference}`),
@@ -136,14 +137,25 @@ export function importReview(plan: RuntimeImportPlan) {
 
     const { position, allowedChoices, candidateIds } = entry;
     const { group, row } = position;
-    const currency = entry.paymentKind ? plan.batch.groups[group - 1].rows[row - 1].currency : undefined;
+    const input = plan.batch.groups[group - 1].rows[row - 1];
+    const currency = entry.paymentKind ? input.currency : undefined;
+    // A 0.1.1 agent can offer cash actions for structured CFDIs with no known subtype.
+    const untypedCfdi = input.source.format === 'cfdi' && !input.cfdi;
     const choices = allowedChoices.flatMap((action): ImportChoice[] => {
+      if (untypedCfdi && action !== 'skip') {
+        return [];
+      }
+
       if (action === 'link') {
         return candidateIds.map((targetId, index) => ({
           value: `link_${index + 1}`,
           label: `Link ${index + 1} · ${targetLabel(targets, targetId, currency)}`,
           decision: { action, targetId },
         }));
+      }
+
+      if (action === 'post' && input.cfdi?.type !== 'pending' && !canPostImportMovement(input)) {
+        return [];
       }
 
       return [{ value: action, label: actionLabel(plan, position, action), decision: { action } }];
@@ -178,12 +190,15 @@ export function importReview(plan: RuntimeImportPlan) {
         .filter((row) => row.position.group === group)
         .map((row) => {
           const selected = row.decision;
-          const currency = row.paymentKind
-            ? plan.batch.groups[group - 1].rows[row.position.row - 1].currency
-            : undefined;
+          const input = plan.batch.groups[group - 1].rows[row.position.row - 1];
+          const currency = row.paymentKind ? input.currency : undefined;
           let action = 'Choose an action';
 
           if (selected) {
+            if (selected.action !== 'skip' && input.source.format === 'cfdi' && !input.cfdi) {
+              throw new Error('import_decision_invalid');
+            }
+
             action =
               selected.action === 'link'
                 ? `Link · ${targetLabel(targets, selected.targetId, currency)}`
@@ -210,7 +225,15 @@ function actionLabel(
   const input = plan.batch.groups[group - 1].rows[row - 1];
 
   if (action === 'post' && input.source.format === 'cfdi') {
-    return input.cfdi?.type === 'pending' ? 'Save pending invoice' : 'Post and confirm settlement';
+    if (input.cfdi?.type === 'pending') {
+      return 'Save pending invoice';
+    }
+
+    if (!canPostImportMovement(input)) {
+      throw new Error('import_decision_invalid');
+    }
+
+    return 'Post and confirm settlement';
   }
 
   return actions[action];

@@ -9,6 +9,7 @@ import {
 } from './import-reconciliation';
 import {
   addAccount,
+  archiveAccount,
   editMovement,
   emptyLedger,
   ledgerSchema,
@@ -161,6 +162,7 @@ it.each(['4.0', '3.3'])('settles PPD on the payment date for CFDI %s without cre
   const before = await approve(empty(), [pending]);
 
   expect(before.movements).toHaveLength(0);
+  expect(before.version).toBe(4);
   expect(before.pendingCfdi?.[0]).toMatchObject({ uuid: invoiceId, amountMinor: '6247', payments: [] });
   expect(paid).toMatchObject({
     cfdi: { type: 'payment', allocations: [{ invoice: invoiceId, amountMinor: '6247' }] },
@@ -181,6 +183,22 @@ it.each(['4.0', '3.3'])('settles PPD on the payment date for CFDI %s without cre
   expect(replay.pendingCfdi).toEqual(settled.pendingCfdi);
   expect(combined.pendingCfdi).toEqual(settled.pendingCfdi);
   expect(combined.movements).toEqual([]);
+});
+
+it('settles a pending invoice on its archived account without enabling statement posts', async () => {
+  const [pending] = parse(invoice('I', 'PPD')).rows;
+  const [paid] = parse(payment()).rows;
+  const open = await approve(empty(), [pending]);
+  const before = archiveAccount(open, accountId);
+  const settled = await approve(before, [paid]);
+  const [standalone] = parse(invoice()).rows;
+  const statement: ImportRow = { ...standalone, cfdi: undefined, source: { format: 'csv' } };
+  const plan = await draft(before, [statement]);
+
+  expect(settled.accounts[0]).toMatchObject({ id: accountId, archived: true });
+  expect(settled.pendingCfdi?.[0].payments).toMatchObject([{ amountMinor: '6247' }]);
+  expect(settled.movements).toEqual([]);
+  expect(plan.rows[0]).toMatchObject({ reason: 'account_unavailable', allowedChoices: ['skip'] });
 });
 
 it('lets an unmatched payment be imported again after its invoice and rejects amounts above the balance', async () => {
@@ -209,9 +227,17 @@ const matchingMovement = {
   note: other,
 };
 
-async function paymentReview(overrides: Partial<typeof matchingMovement> = {}, second = false, bankReference?: string) {
+async function paymentReview(
+  overrides: Partial<typeof matchingMovement> = {},
+  second = false,
+  bankReference?: string,
+  operationReference: string | null = 'OP-1',
+) {
   const [pending] = parse(invoice('I', 'PPD')).rows;
-  const [paid] = parse(payment('4.0', '50.00').replace('<p:Pago ', '<p:Pago NumOperacion="OP-1" ')).rows;
+  const xml = payment('4.0', '50.00');
+  const [paid] = parse(
+    operationReference ? xml.replace('<p:Pago ', `<p:Pago NumOperacion="${operationReference}" `) : xml,
+  ).rows;
   const open = await approve(empty(), [pending]);
   const movementId = crypto.randomUUID();
   let before = postMovement(open, movementId, { ...matchingMovement, ...overrides }, 'Sales');
@@ -222,6 +248,10 @@ async function paymentReview(overrides: Partial<typeof matchingMovement> = {}, s
 
   if (second) {
     before = postMovement(before, crypto.randomUUID(), matchingMovement);
+
+    if (bankReference) {
+      before.movements[1].sources = [{ format: 'csv', reference: bankReference }];
+    }
   }
 
   const proposed = await draft(before, [paid]);
@@ -230,10 +260,10 @@ async function paymentReview(overrides: Partial<typeof matchingMovement> = {}, s
 }
 
 it.each([
-  [other, undefined],
-  [' synthetic    customer ', 'OP-1'],
-])('automatically links a single exact match with counterparty %s', async (note, reference) => {
-  const { before, movementId, paid, proposed } = await paymentReview({ note }, false, reference);
+  [other, undefined, null],
+  [' synthetic    customer ', 'OP-1', 'OP-1'],
+] as const)('automatically links a single exact match with counterparty %s', async (note, reference, operation) => {
+  const { before, movementId, paid, proposed } = await paymentReview({ note }, false, reference, operation);
 
   expect(proposed.rows[0]).toMatchObject({
     reason: 'cfdi_payment_exact',
@@ -247,14 +277,29 @@ it.each([
   expect(settled.imports.at(-1)?.rowOutcomes).toMatchObject([{ movementId, outcome: 'link' }]);
 });
 
+it.each(['OP-1', 'reference with spaces'])(
+  'keeps a Folio without a matching bank reference as a proposal',
+  async (folio) => {
+    const { before, movementId } = await paymentReview();
+    const [paid] = parse(
+      payment('4.0', '50.00').replace('TipoDeComprobante="P"', `TipoDeComprobante="P" Folio="${folio}"`),
+    ).rows;
+    const proposal = await draft(before, [paid]);
+
+    expect(proposal.rows[0]).toMatchObject({ reason: 'cfdi_payment_proposals', candidateIds: [movementId] });
+    expect(proposal.rows[0].decision).toBeUndefined();
+  },
+);
+
 it.each([
   ['different date', { date: '2026-11-11' }, false, undefined],
   ['different amount', { amountMinor: '5100' }, false, undefined],
   ['different counterparty', { note: 'Another synthetic customer' }, false, undefined],
   ['missing counterparty', { note: '' }, false, undefined],
+  ['missing bank reference', {}, false, undefined],
   ['conflicting reference', {}, false, 'OP-2'],
-  ['two exact candidates', {}, true, undefined],
-  ['one exact and one near candidate', { date: '2026-11-11' }, true, undefined],
+  ['two exact candidates', {}, true, 'OP-1'],
+  ['one exact and one near candidate', { date: '2026-11-11' }, true, 'OP-1'],
 ] as const)('requires explicit confirmation for a proposal with %s', async (_label, details, second, reference) => {
   const { before, movementId, paid, proposed } = await paymentReview(details, second, reference);
 
@@ -274,25 +319,25 @@ it.each([
   expect(linked.movements).toEqual(before.movements);
 });
 
-it.each(['amount', 'date', 'account', 'void'] as const)(
+it.each(['amount', 'date', 'account', 'note', 'void'] as const)(
   'releases the link after changing the movement %s',
   async (field) => {
-    const { before, movementId, paid } = await paymentReview();
+    const { before, movementId, paid } = await paymentReview({}, false, 'OP-1');
     const linked = await approve(before, [paid]);
     const secondAccount = crypto.randomUUID();
     const ledger = addAccount(linked, secondAccount, { name: 'Other account', currency: 'MXN', openingMinor: '0' });
-    const noteOnly = editMovement(ledger, movementId, { note: 'Corrected note' });
     const changes = {
       amount: { amountMinor: '2000' },
       date: { date: '2026-11-12' },
       account: { accountId: secondAccount },
+      note: { note: 'Corrected note' },
     };
 
     const changed =
-      field === 'void' ? voidMovement(noteOnly, movementId) : editMovement(noteOnly, movementId, changes[field]);
+      field === 'void' ? voidMovement(ledger, movementId) : editMovement(ledger, movementId, changes[field]);
     const [excess] = parse(payment('4.0', '30.00', crypto.randomUUID())).rows;
 
-    expect(noteOnly.pendingCfdi?.[0].payments[0].movementId).toBe(movementId);
+    expect(linked.pendingCfdi?.[0].payments[0].movementId).toBe(movementId);
     expect(changed.pendingCfdi?.[0].payments[0]).toEqual({
       uuid: paymentId,
       row: 1,
@@ -306,7 +351,7 @@ it.each(['amount', 'date', 'account', 'void'] as const)(
 );
 
 it('settles without a link if the transaction is already linked to another payment', async () => {
-  const { before, movementId, paid } = await paymentReview();
+  const { before, movementId, paid } = await paymentReview({}, false, 'OP-1');
   const [pending] = parse(invoice('I', 'PPD').replace('62.4700', '100')).rows;
   const open = await approve({ ...before, pendingCfdi: undefined, imports: [] }, [pending]);
   const second = { ...paid, source: { ...paid.source, reference: crypto.randomUUID() } };

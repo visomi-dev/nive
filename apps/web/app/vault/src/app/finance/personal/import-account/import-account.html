@@ -106,7 +106,13 @@
             <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
             @for (item of accounts(); track item.id) {
-              <option [value]="item.id">{{ accountLabel(item) }} ({{ item.currency }})</option>
+              <option [value]="item.id">
+                {{ accountLabel(item) }} ({{ item.currency }})
+                @if (item.archived) {
+                  ·
+                  <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+                }
+              </option>
             }
 
             <option value="new" i18n="@@importNewAccount">Create account</option>

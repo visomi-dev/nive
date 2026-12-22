@@ -171,7 +171,13 @@ it('labels the statement and movement dates when previewing a link to an archive
 });
 
 it('offers a CFDI link to a planned bank post with its date and note, even when the invoice comes first', async () => {
-  const invoice: ImportRow = { ...bank, source: { format: 'cfdi' }, date: '2026-11-01', note: 'Synthetic invoice' };
+  const invoice: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi' },
+    cfdi: { type: 'standalone' },
+    date: '2026-11-01',
+    note: 'Synthetic invoice',
+  };
   const { fixture, labels, reviewed } = setup(
     accountLedger(),
     [invoice, bank],
@@ -376,7 +382,11 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
     amountMinor: bank.amountMinor!,
     note: bank.note,
   });
-  const invoice = { ...bank, source: { format: 'cfdi' as const, reference: 'SYNTHETIC-CFDI' } };
+  const invoice: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: 'SYNTHETIC-CFDI' },
+    cfdi: { type: 'standalone' },
+  };
 
   ledger.movements[0] = { ...ledger.movements[0], voided: true, sources: [invoice.source] };
   const { fixture, labels, reviewed, host } = setup(

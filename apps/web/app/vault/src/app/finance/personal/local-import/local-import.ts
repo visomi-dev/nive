@@ -33,20 +33,12 @@ import { ImportReview, type ApprovedImport } from '../import-review/import-revie
 import { importCapacityMessage } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
+import { mapImportError, readImportError, saveImportError } from './local-import-errors';
+
 const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
-const fileImportError = $localize`:@@importLocalError:Check the format and the 50-row limit. Unlock your vault before trying again.`;
 const reviewChanged = $localize`:@@importReviewChanged:Your data changed. Review the rows again before saving.`;
 const readCfdiAgain = $localize`:@@importRereadCfdi:Your data changed. Select the XML file again to review it with your current RFC.`;
 const parseCfdiXml = (text: string) => new DOMParser().parseFromString(text, 'application/xml');
-const fileReadErrorCodes = new Set([
-  'size_limit',
-  'file_format_invalid',
-  'file_table_invalid',
-  'file_delimiter_ambiguous',
-  'file_xml_invalid',
-  'file_cfdi_invalid',
-  'file_rows_limit',
-]);
 
 type Proposal = {
   batch: ImportBatch;
@@ -334,8 +326,9 @@ export class LocalImport {
     try {
       await this.readFile(file);
     } catch (error) {
-      this.error.set(fileImportError);
-      const code = error instanceof Error && fileReadErrorCodes.has(error.message) ? error.message : 'unexpected';
+      const { code, message } = readImportError(error);
+
+      this.error.set(message);
 
       console.error('app.local_import_failed', code);
     } finally {
@@ -361,7 +354,7 @@ export class LocalImport {
       if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
         this.ambiguousDelimiter.set(true);
       } else {
-        this.error.set(fileImportError);
+        this.error.set(readImportError(error).message);
       }
     }
   }
@@ -396,8 +389,8 @@ export class LocalImport {
 
     try {
       await this.prepare(mapImportTable(table, fileColumnMapping.parse(mapping)), digest);
-    } catch {
-      this.error.set(fileImportError);
+    } catch (error) {
+      this.error.set(mapImportError(error));
     } finally {
       this.busy.set(false);
     }
@@ -500,8 +493,10 @@ export class LocalImport {
           this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
           this.error.set(reviewChanged);
         }
+      } else if (error instanceof LedgerMovementLimit) {
+        this.error.set(importCapacityMessage(active.before));
       } else {
-        this.error.set(error instanceof LedgerMovementLimit ? importCapacityMessage(active.before) : fileImportError);
+        this.error.set(saveImportError(error));
       }
     } finally {
       this.saving.set(false);

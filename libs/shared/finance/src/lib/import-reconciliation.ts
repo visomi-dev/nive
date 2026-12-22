@@ -23,7 +23,7 @@ import {
   verifiedTransferReference,
   type StatementTransferContext,
 } from './import-transfer-reconciliation';
-import { importDigest, importInput, type ImportBatch, type ImportRow } from './imports';
+import { importDigest, importInput, isCfdiPaymentGroup, type ImportBatch, type ImportRow } from './imports';
 import {
   accountInput,
   fileImportIdentity,
@@ -297,12 +297,13 @@ export async function classifyImportReconciliation(
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
 
-  const contexts = batch.groups.flatMap(({ account, rows }, index) => {
+  const contexts = batch.groups.flatMap(({ account, budgets, rows }, index) => {
     const group = index + 1;
     const accountId = account && 'id' in account ? account.id : undefined;
     const existing = ledger.accounts.find(({ id }) => id === accountId);
     const newAccount = accountInput.safeParse(account);
-    const currency = existing?.archived ? undefined : (existing?.currency ?? newAccount.data?.currency);
+    const available = !existing?.archived || isCfdiPaymentGroup({ rows, budgets });
+    const currency = available ? (existing?.currency ?? newAccount.data?.currency) : undefined;
     const accountName = existing ? importAccountLabel(ledger.accounts, existing) : newAccount.data?.name;
     const statementAccount = accountId ?? group;
 

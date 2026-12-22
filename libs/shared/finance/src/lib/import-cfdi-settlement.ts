@@ -37,7 +37,11 @@ function pendingInvoice(row: ImportRow, account: string | number) {
   }).data;
 }
 
-function paymentCurrencyMismatch(payment: Payment, cash: ImportRow['currency'], currency: string) {
+function paymentCurrencyMismatch(payment: ImportRow['cfdi'], cash: ImportRow['currency'], currency: string) {
+  if (payment?.type !== 'payment') {
+    return false;
+  }
+
   if (payment.unsupportedCurrency) {
     return true;
   }
@@ -52,7 +56,7 @@ function paymentCurrencyMismatch(payment: Payment, cash: ImportRow['currency'], 
 function settlementIssue(row: ImportRow, currency: string) {
   const cfdi = row.cfdi;
 
-  if (cfdi?.type === 'payment' && paymentCurrencyMismatch(cfdi, row.currency, currency)) {
+  if (paymentCurrencyMismatch(cfdi, row.currency, currency)) {
     return 'cfdi_payment_currency_mismatch' as const;
   }
 
@@ -64,7 +68,8 @@ function settlementIssue(row: ImportRow, currency: string) {
     !row.date ||
     !row.amountMinor ||
     !row.currency ||
-    !cfdi
+    !cfdi ||
+    cfdi.type === 'standalone'
   ) {
     return 'incomplete' as const;
   }
@@ -229,7 +234,13 @@ export function classifyCfdiSettlement(
   }
 
   if (!row.cfdi) {
-    return;
+    return row.source.format === 'cfdi' ? { reason: 'incomplete', allowedChoices: skip } : undefined;
+  }
+
+  if (row.cfdi.type === 'standalone') {
+    return row.source.format === 'cfdi' && row.kind !== 'transfer'
+      ? undefined
+      : { reason: 'incomplete', allowedChoices: skip };
   }
 
   if (!currency) {
@@ -424,7 +435,8 @@ function paymentMovementMatch(
   const sameDate = movement.date === row.date;
   const reference = payment?.operationReference;
   const sameReference = Boolean(reference && references.includes(reference));
-  const referenceAgrees = !reference || references.every((value) => value === reference);
+  const matchingReferences = sameReference && references.every((value) => value === reference);
+  const referenceAgrees = !payment?.unmatchableReference && (!reference || matchingReferences);
 
   return {
     exact: sameAmount && sameDate && sameParty && referenceAgrees,

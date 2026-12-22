@@ -29,7 +29,12 @@ const bank: ImportRow = {
   needsReview: false,
 };
 const withoutReference: ImportRow = { ...bank, source: { format: 'csv' } };
-const invoice: ImportRow = { ...bank, source: { format: 'cfdi', reference: 'INVOICE-1' }, date: '2026-10-01' };
+const invoice: ImportRow = {
+  ...bank,
+  source: { format: 'cfdi', reference: 'INVOICE-1' },
+  cfdi: { type: 'standalone' },
+  date: '2026-10-01',
+};
 
 function batch(...rows: ImportRow[]): ImportBatch {
   return { requestId: randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
@@ -335,7 +340,6 @@ describe('import reconciliation', () => {
       {
         id: chargeId,
         date: bank.date,
-        amountMinor: bank.amountMinor,
         note: bank.note,
         bankReferences: ['SYNTHETIC-1'],
         cfdiReferences: ['INVOICE-1'],
