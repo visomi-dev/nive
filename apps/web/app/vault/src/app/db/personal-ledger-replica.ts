@@ -2,7 +2,6 @@ import {
   diffPersonalLedger,
   joinPersonalLedger,
   loadPersonalLedgerBlocks,
-  parseLedger,
   parsePersonalLedgerIndex,
   personalLedgerObjectId,
   personalLedgerWriteCapacity,
@@ -15,12 +14,7 @@ import {
 } from '@nive/finance';
 import { HttpErrorResponse } from '@angular/common/http';
 import { syncWriteMembers, VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
-import {
-  prepareSyncWrites,
-  type DeviceCustody,
-  type PendingWrite,
-  type SyncReplica,
-} from '@visomi-stack/web-frontend-db';
+import { prepareSyncWrites, type DeviceCustody, type SyncReplica } from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 
 import type { VaultSession } from '../shared/vault/vault-session';
@@ -35,37 +29,6 @@ type Access = {
   custody: DeviceCustody;
   view: Window;
 };
-
-export async function matchesStagedPersonalDraft(
-  write: PendingWrite,
-  draft: { text: string; baseRevision: number },
-  base: VaultObject,
-  open: (envelope: DataEnvelope) => Promise<string>,
-  newId: () => string,
-): Promise<boolean> {
-  const members = syncWriteMembers(write);
-
-  if (
-    base.revision !== draft.baseRevision ||
-    members.some(({ envelope, expectedRevision }) => expectedRevision !== 0 || envelope.context.kind !== 'record')
-  ) {
-    return false;
-  }
-
-  // Staged blocks get fresh object IDs, but their plaintext matches the draft's planned blocks.
-  const { stage } = diffPersonalLedger(base.layout, parseLedger(JSON.parse(draft.text)), base.revision, newId);
-  const staged = new Set(stage.flat().map(({ text }) => text));
-
-  for (const { envelope } of members) {
-    const text = await open(envelope);
-
-    if (!staged.delete(text)) {
-      return false;
-    }
-  }
-
-  return true;
-}
 
 export async function openPersonalLedgerBlocks(
   object: VaultObject,

@@ -91,6 +91,119 @@ it('writes protocol-1 outbox rows that an older tab can parse before and after c
   }
 });
 
+it('atomically discards the pending write and only its matching local draft', async () => {
+  const page = await browser.newPage();
+
+  try {
+    await prepare(page);
+
+    const states = await page.evaluate(async ({ context }) => {
+      const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
+      const storage = await api.IndexedDbReplicaStorage.open(indexedDB, crypto.randomUUID());
+      const stream = 'synthetic-discard';
+      const draftKey = 'synthetic-draft';
+      const head = { cursor: 0, checkpoint: null };
+      const pin = { ...head, epoch: 1, generation: 1 };
+      const cipher = new api.WebCryptoCipher(crypto);
+      const key = await cipher.importDataKey(new Uint8Array(32).fill(7));
+      const seal = (text: string) => cipher.seal(key, context, new TextEncoder().encode(text));
+      const { signal } = new AbortController();
+      const current = () => signal.throwIfAborted();
+
+      try {
+        const original = await seal('Synthetic draft');
+        const newer = await seal('Edited synthetic draft');
+        const draft = { key: draftKey, id: crypto.randomUUID(), envelope: original };
+        const operationId = contracts.createOperationId(crypto);
+        const write = contracts.syncWriteSchema.parse({
+          protocol: 1,
+          operationId,
+          head,
+          envelope: original,
+          expectedRevision: 0,
+          authorization: {
+            key: context.key,
+            target: context.target,
+            deviceId: crypto.randomUUID(),
+            operationId,
+            epoch: 1,
+            action: 'sync',
+            bodyHash: api.encodeBytes(new Uint8Array(32)),
+            signature: api.encodeBytes(new Uint8Array(64)),
+          },
+        });
+        const enqueue = () => storage.enqueue(stream, write, pin, { localDraftId: draft.id });
+        const discard = (candidate = draft, authorize = current) =>
+          storage.resolve(stream, operationId, null, false, { ...candidate, current: authorize });
+        const read = async () => {
+          const pending = await storage.pending(stream);
+          const local = await storage.localDraft(draftKey);
+
+          const draftNonce = Array.isArray(local) ? undefined : local?.nonce;
+
+          return { pending: pending?.operationId === operationId, draft: draftNonce };
+        };
+
+        await storage.saveLocalDraft(draftKey, undefined, original, current, stream);
+
+        await enqueue();
+
+        let checks = 0;
+
+        try {
+          await discard(draft, () => {
+            if (++checks === 2) {
+              throw new contracts.VaultError('stale-operation');
+            }
+          });
+        } catch (error) {
+          if (!(error instanceof contracts.VaultError) || error.code !== 'stale-operation') {
+            throw error;
+          }
+        }
+
+        const afterAbort = await read();
+
+        await discard();
+
+        const afterDiscard = await read();
+
+        await storage.saveLocalDraft(draftKey, undefined, newer, current, stream);
+
+        await enqueue();
+
+        await discard({ ...draft, id: crypto.randomUUID(), envelope: newer });
+
+        const afterEdit = await read();
+
+        await enqueue();
+
+        await discard();
+
+        const afterStaleRead = await read();
+
+        return {
+          afterAbort,
+          afterDiscard,
+          afterEdit,
+          afterStaleRead,
+          original: original.nonce,
+          newer: newer.nonce,
+        };
+      } finally {
+        storage.close();
+      }
+    }, vector.data);
+
+    expect(states.afterAbort).toEqual({ pending: true, draft: states.original });
+    expect(states.afterDiscard).toEqual({ pending: false, draft: undefined });
+    expect(states.afterEdit).toEqual({ pending: false, draft: states.newer });
+    expect(states.afterStaleRead).toEqual({ pending: false, draft: states.newer });
+  } finally {
+    await page.close();
+  }
+});
+
 it('keeps an IndexedDB batch until all its authenticated events have been committed', async () => {
   const page = await browser.newPage();
 

@@ -47,8 +47,11 @@ const mainReplySchema = z.union([
   }),
 ]);
 
-async function openNoticeFixture(directory: string) {
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+async function openNoticeFixture(directory: string, scopeId?: string) {
+  const key = {
+    ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: scopeId ?? crypto.randomUUID() }),
+    generation: 1,
+  };
   const binding = {
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
@@ -90,7 +93,7 @@ async function openNoticeFixture(directory: string) {
       signature: encodeBytes(new Uint8Array(64)),
     },
   });
-  const storage = await FileVaultStorage.open(directory);
+  const storage = await FileVaultStorage.open(directory, scopeId);
 
   await storage.setEnrollment({ binding, anchor: { epoch: 1, checkpoint: encodeBytes(new Uint8Array(32)) } });
 
@@ -113,6 +116,7 @@ it('removes a deferred notice when its protocol-1 write is discarded', async () 
 
     const sidecar = await readFile(join(directory, 'vault.json.notices'), 'utf8');
 
+    expect(storage.batchNotices).toEqual([]);
     expect(JSON.parse(sidecar)).toEqual([]);
 
     await expect(storage.pending(id)).resolves.toBeUndefined();
@@ -174,7 +178,45 @@ it('hides a persisted discard notice until its matching outbox entry is gone', a
   }
 });
 
-it.each(['obsolete', 'resolved', 'unresolved'] as const)(
+it('redelivers a discard notice after an interrupted snapshot update and household revocation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-revoked-discard-'));
+  const scopeId = crypto.randomUUID();
+
+  try {
+    const { storage, write, id } = await openNoticeFixture(directory, scopeId);
+    const { envelope, expectedRevision, ...request } = write;
+    const batch = syncBatchSchema.parse({ ...request, protocol: 2, writes: [{ envelope, expectedRevision }] });
+    const notice = { id: crypto.randomUUID(), operationId: write.operationId, code: 'sync_batch_discarded' };
+
+    await storage.enqueue(id, batch);
+
+    // The sidecar was persisted before the process could remove the batch from the snapshot.
+    await writePrivateFile(join(directory, `household-${scopeId}.json.notices`), JSON.stringify([notice]));
+
+    const reopened = await FileVaultStorage.open(directory, scopeId);
+
+    await expect(reopened.pending(id)).resolves.toEqual(batch);
+
+    expect(reopened.batchNotices).toEqual([]);
+
+    await reopened.reset(true);
+
+    const revoked = await FileVaultStorage.open(directory, scopeId);
+
+    expect(revoked.revoked).toBe(true);
+    expect(revoked.batchNotices).toEqual([notice]);
+
+    await revoked.acknowledgeBatchNotices([notice.id]);
+
+    const acknowledged = await FileVaultStorage.open(directory, scopeId);
+
+    expect(acknowledged.batchNotices).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each(['obsolete', 'discarded', 'unknown'] as const)(
   'enqueues a write with %s notices at capacity when safe',
   async (scenario) => {
     const directory = await mkdtemp(join(tmpdir(), 'nive-notice-capacity-'));
@@ -186,7 +228,7 @@ it.each(['obsolete', 'resolved', 'unresolved'] as const)(
           return 'sync_push_deferred';
         }
 
-        return scenario === 'resolved' && index >= 1 && index <= 4 ? 'sync_batch_discarded' : 'sync_batch_unknown';
+        return scenario === 'discarded' && index >= 1 && index <= 4 ? 'sync_batch_discarded' : 'sync_batch_unknown';
       };
       const notices = Array.from({ length: maxBatchNotices }, (_, index) => ({
         code: code(index),
@@ -199,20 +241,19 @@ it.each(['obsolete', 'resolved', 'unresolved'] as const)(
 
       const storage = await FileVaultStorage.open(directory);
 
-      if (scenario === 'unresolved') {
-        await expect(storage.enqueue(id, write)).rejects.toThrow('sync_notices_full');
-
-        await expect(storage.pending(id)).resolves.toBeUndefined();
-      } else {
+      if (scenario === 'obsolete') {
         await storage.enqueue(id, write);
 
         await expect(storage.pending(id)).resolves.toEqual(write);
+      } else {
+        await expect(storage.enqueue(id, write)).rejects.toThrow('sync_notices_full');
+
+        await expect(storage.pending(id)).resolves.toBeUndefined();
       }
 
       const sidecar = await readFile(path, 'utf8');
-      const expected = { obsolete: [], resolved: [notices[0], ...notices.slice(4)], unresolved: notices };
 
-      expect(JSON.parse(sidecar)).toEqual(expected[scenario]);
+      expect(JSON.parse(sidecar)).toEqual(scenario === 'obsolete' ? [] : notices);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

@@ -1,5 +1,12 @@
 /* eslint-disable max-lines -- The resource scenarios share a signed membership and replica fixture. */
-import { addAccount, emptyLedger, personalLedgerObjectId, postMovement, splitPersonalLedger } from '@nive/finance';
+import {
+  addAccount,
+  emptyLedger,
+  personalLedgerObjectId,
+  postMovement,
+  renameAccount,
+  splitPersonalLedger,
+} from '@nive/finance';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
@@ -798,7 +805,7 @@ function stagedImportDraft(envelope: DataEnvelope) {
   };
   const draft = { id: crypto.randomUUID(), envelope, baseRevision: 1, text: JSON.stringify(imported) };
 
-  return { base, draft };
+  return { base, imported, accountId, draft };
 }
 
 it.each([false, true])('discards a quota-rejected draft with concurrent outbox write: %s', async (concurrent) => {
@@ -855,75 +862,99 @@ it.each([false, true])('discards a quota-rejected draft with concurrent outbox w
   expect(f.resource.conflict()).toBe(false);
 });
 
-it('discards a quota-rejected staged import and its pending write together after reopening', async () => {
-  const f = await fixture(2, 1, true, false, {
-    protocol: 2,
-    personalLedger: true,
-    offlinePersonal: true,
-    budgetRotation: true,
-  });
-  const { base, draft } = stagedImportDraft(f.envelope);
-  const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
-  const discard = vi.spyOn(PersonalVaultDraft.prototype, 'discard').mockImplementation(async () => {
-    readDraft.mockResolvedValue(undefined);
-  });
-  const texts = new Map([[f.target.objectId, JSON.stringify(base)]]);
+it.each([false, true])(
+  'discards a quota-rejected staged write after reopening with a newer draft: %s',
+  async (edited) => {
+    const f = await fixture(2, 1, true, false, {
+      protocol: 2,
+      personalLedger: true,
+      offlinePersonal: true,
+      budgetRotation: true,
+    });
+    const { base, imported, accountId, draft } = stagedImportDraft(f.envelope);
+    const latest = edited
+      ? {
+          ...draft,
+          id: crypto.randomUUID(),
+          text: JSON.stringify(renameAccount(imported, accountId, 'Renamed synthetic account')),
+        }
+      : draft;
+    const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
+    const texts = new Map([[f.target.objectId, JSON.stringify(base)]]);
 
-  f.vault.prepare.mockImplementation(async (context, text) => {
-    texts.set(context.objectId, text);
+    f.vault.prepare.mockImplementation(async (context, text) => {
+      texts.set(context.objectId, text);
 
-    return { ...f.envelope, context };
-  });
+      return { ...f.envelope, context };
+    });
 
-  f.vault.readTextEnvelope.mockImplementation(async (envelope) => texts.get(envelope.context.objectId)!);
-  f.storage.revision.mockImplementation(async (_id, objectId) => Number(objectId === f.target.objectId));
-  f.storage.enqueue.mockImplementation(async (_id, value) => {
-    f.storage.pending.mockResolvedValue(value);
-    f.storage.pendingEntry.mockResolvedValue({ version: 2, value, seen: false });
-  });
+    f.vault.readTextEnvelope.mockImplementation(async (envelope) => texts.get(envelope.context.objectId)!);
+    f.storage.revision.mockImplementation(async (_id, objectId) => Number(objectId === f.target.objectId));
+    f.storage.enqueue.mockImplementation(async (_id, value, _pin, options) => {
+      f.storage.pending.mockResolvedValue(value);
+      f.storage.pendingEntry.mockResolvedValue({ version: 2, value, seen: false, localDraftId: options?.localDraftId });
+      readDraft.mockResolvedValue(latest);
+    });
 
-  f.storage.resolve.mockImplementation(async () => {
-    f.storage.pending.mockResolvedValue(undefined);
-    f.storage.pendingEntry.mockResolvedValue(undefined);
-  });
+    f.storage.resolve.mockImplementation(async (id, _operationId, _replacement, _automatic, candidate) => {
+      const entry = await f.storage.pendingEntry(id);
 
-  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+      if (candidate && entry?.localDraftId === candidate.id) {
+        readDraft.mockResolvedValue(undefined);
+      }
 
-  readDraft.mockResolvedValue(draft);
+      f.storage.pending.mockResolvedValue(undefined);
+      f.storage.pendingEntry.mockResolvedValue(undefined);
+    });
 
-  await f.resource.readObject(f.target);
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
-  const serve = f.api.vault.getMockImplementation()!;
-  const quota = new HttpErrorResponse({ status: 413, error: { error: 'quota_exceeded' } });
+    readDraft.mockResolvedValue(draft);
 
-  f.api.vault.mockImplementation(async (path, body) => {
-    if (path.endsWith('/sync/push')) {
-      return Promise.reject(quota);
-    }
+    await f.resource.readObject(f.target);
 
-    return serve(path, body);
-  });
+    const serve = f.api.vault.getMockImplementation()!;
+    const quota = new HttpErrorResponse({ status: 413, error: { error: 'quota_exceeded' } });
 
-  await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ status: 413 });
+    f.api.vault.mockImplementation(async (path, body) => {
+      if (path.endsWith('/sync/push')) {
+        return Promise.reject(quota);
+      }
 
-  const pending = await f.storage.pending('synthetic');
+      return serve(path, body);
+    });
 
-  expect(pending?.protocol).toBe(2);
+    await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ status: 413 });
 
-  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+    const entry = await f.storage.pendingEntry('synthetic');
+    const pending = entry?.value;
 
-  await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ status: 413 });
+    expect(pending?.protocol).toBe(2);
+    expect(entry).toMatchObject({ localDraftId: draft.id });
 
-  expect(f.resource.syncQuotaRejected()).toBe(true);
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
-  await f.resource.useSynchronized(f.target);
+    await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ status: 413 });
 
-  expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending?.operationId, null, false);
-  expect(discard).toHaveBeenCalledExactlyOnceWith(draft);
-  expect(f.resource.object()).toMatchObject({ text: JSON.stringify(base), revision: 1 });
-  expect(f.resource.pending()).toBe(false);
-  expect(f.resource.conflict()).toBe(false);
-});
+    expect(f.resource.syncQuotaRejected()).toBe(true);
+
+    await f.resource.useSynchronized(f.target);
+
+    expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending?.operationId, null, false, {
+      id: latest.id,
+      key: expect.any(String),
+      envelope: latest.envelope,
+      current: expect.any(Function),
+    });
+
+    expect(f.resource.object()).toMatchObject(
+      edited ? { text: latest.text, draft: latest.id, revision: 2 } : { text: JSON.stringify(base), revision: 1 },
+    );
+
+    expect(f.resource.pending()).toBe(edited);
+    expect(f.resource.conflict()).toBe(false);
+  },
+);
 
 it.each([
   { status: 409, serverCode: 'sync_conflict', expectedError: { status: 409 } },

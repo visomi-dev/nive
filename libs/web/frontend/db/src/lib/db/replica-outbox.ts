@@ -5,9 +5,11 @@ import {
   maxSyncBatchWrites,
   syncPendingWriteSchema,
   syncWriteSchema,
+  VaultError,
 } from '@visomi-stack/shared-db';
 
-import { outboxVersion } from '../sync/pending-write';
+import { outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
+import type { PendingWrite } from '../sync/replica';
 
 const singleOutbox = z.strictObject({
   value: syncWriteSchema,
@@ -19,6 +21,7 @@ const currentOutbox = singleOutbox.extend({
   version: z.literal(outboxVersion),
   value: syncPendingWriteSchema,
   observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
+  localDraftId: z.uuid().optional(),
 });
 const legacyOutbox = singleOutbox.extend({
   value: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
@@ -40,9 +43,36 @@ export const outboxSchema = z.union([
 
 export type PersistedOutbox = z.input<typeof outboxSchema>;
 
+export function requireEditableDraft(pending: StoredOutbox | undefined, write: PendingWrite, operationId: string) {
+  // Legacy and claimed operations may already have reached the server.
+  if (
+    !pending?.draft ||
+    pending.value.protocol !== 1 ||
+    write.protocol !== 1 ||
+    pending.seen ||
+    pending.needsRebase ||
+    pending.value.operationId !== operationId ||
+    pending.value.expectedRevision !== write.expectedRevision
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+
+  requireSameWriteTargets(pending.value, write);
+}
+
 export const localDraftSchema = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
 
 export type StoredDraft = z.infer<typeof localDraftSchema>;
+
+export function readLocalDraft(value: unknown): StoredDraft | undefined {
+  const draft = localDraftSchema.safeParse(value);
+
+  if (value !== undefined && !draft.success) {
+    throw new VaultError('corrupt');
+  }
+
+  return draft.data;
+}
 
 export function sameDraft(left?: StoredDraft, right?: StoredDraft): boolean {
   return (

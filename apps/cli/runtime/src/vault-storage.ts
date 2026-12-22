@@ -40,7 +40,8 @@ import {
   batchNotices,
   deferPendingPush,
   recordRejectedBatch,
-  reserveBatchNoticeSlots,
+  reserveWriteNotices,
+  retireProgressNotices,
   type BatchNotice,
 } from './vault-outbox';
 import {
@@ -405,12 +406,8 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      // Reserve room for a deferral, an uncertain outcome and a later discard.
-      if (!existing) {
-        reserveBatchNoticeSlots(state.notices, 3);
-      }
-
       requireWriteHead(state, write);
+      state.notices = existing ? state.notices : reserveWriteNotices(state.notices);
       state.outbox = existing ?? { version: outboxVersion, write, seen: false };
     });
   }
@@ -525,8 +522,6 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return this.queueChange(async () => {
       const next = structuredClone(this.state);
 
-      next.notices = activeNotices(next);
-
       await update(next);
 
       const { notices, outbox, ...state } = next;
@@ -552,9 +547,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         () => this.saveNotices(notices),
       );
 
-      // Clear progress notices after the snapshot durably resolves their operation.
-      // An interrupted cleanup is retried by the next snapshot write.
-      await this.saveNotices(activeNotices(next)).catch(() => undefined);
+      // Retire progress after a write is durably resolved. A reset leaves the sidecar intact.
+      const retained = outbox || !state.enrollment ? notices : retireProgressNotices(notices);
+
+      await this.saveNotices(retained).catch(() => undefined);
     });
   }
 

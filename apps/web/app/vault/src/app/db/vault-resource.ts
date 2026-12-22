@@ -56,7 +56,6 @@ import {
 } from './vault-transport';
 import {
   openPersonalLedgerBlocks,
-  matchesStagedPersonalDraft,
   planPersonalLedgerBatches,
   preparePersonalBatch,
   preparePersonalLedgerBatches,
@@ -111,7 +110,7 @@ export class VaultResource {
   private readonly pendingState = signal(false);
   private readonly synchronizedState = signal(false);
   private readonly draftAuthorizationLostState = signal(false);
-  private readonly conflictState = signal<(VaultWriteConflict & { draftWriteId?: string }) | null>(null);
+  private readonly conflictState = signal<VaultWriteConflict | null>(null);
   private readonly verifiedCursorState = signal<number | null>(null);
   private readonly membershipState = signal<VaultAccessView | null>(null);
   private readonly verifyingUnlock = signal(false);
@@ -399,8 +398,7 @@ export class VaultResource {
     const local = this.personalDraft(target, access);
     const draft = await local?.read();
 
-    const conflict = this.conflictState();
-    const operationId = conflict?.operationId;
+    const operationId = this.conflictState()?.operationId;
 
     if (draft && draft.id === operationId) {
       const current = () => this.current(access.signal);
@@ -409,18 +407,6 @@ export class VaultResource {
 
       const envelope = await access.storage.unit(access.id, target.objectId);
       const object = await this.show(envelope, target, () => false);
-
-      const pending = await access.storage.pending(access.id);
-
-      if (pending && pending.operationId === conflict?.draftWriteId) {
-        const seen = await access.storage.pendingSeen(access.id, pending.operationId);
-
-        if (seen) {
-          await access.storage.acknowledged(access.id, pending.operationId);
-        } else {
-          await access.replica.resolve(pending.operationId, null);
-        }
-      }
 
       await local?.discard(draft);
 
@@ -436,55 +422,27 @@ export class VaultResource {
       return;
     }
 
-    let discardDraft = false;
     const object = await acceptSynchronizedReplica(access, target.objectId, this.completePull(target), {
       current: () => this.current(access.signal),
-      open: async (value, pending) => {
-        const base = await this.show(value, target, () => false);
-
-        if (!draft) {
-          return base;
-        }
-
-        const matches = await matchesStagedPersonalDraft(
-          pending,
-          draft,
-          base,
-          (envelope) => this.vault.readTextEnvelope(envelope),
-          () => access.view.crypto.randomUUID(),
-        );
-
-        discardDraft = matches;
-
-        return base;
-      },
+      open: (value) => this.show(value, target, () => false),
       operationId: operationId ?? null,
+      draft: local && draft && { id: draft.id, key: local.key, envelope: draft.envelope },
     });
+    const remainingDraft = await local?.read();
+    const remaining = await (local && access.storage.pending(access.id));
 
     this.current(access.signal);
+    this.conflictState.set(null);
 
-    let remaining = false;
+    if (remainingDraft) {
+      this.showDraft(remainingDraft);
 
-    if (draft) {
-      if (!discardDraft) {
-        this.showDraft(draft);
-        this.conflictState.set({ operationId: draft.id, quota: conflict?.quota });
-
-        return;
-      }
-
-      await local?.discard(draft);
-
-      const pending = await access.storage.pending(access.id);
-
-      this.current(access.signal);
-      this.localDraftId = undefined;
-      remaining = Boolean(pending);
+      return;
     }
 
+    this.localDraftId = undefined;
     this.objectState.set(object);
-    this.conflictState.set(null);
-    this.pendingState.set(remaining);
+    this.pendingState.set(Boolean(remaining));
     this.synchronizedState.set(!remaining);
   }
 
@@ -603,11 +561,7 @@ export class VaultResource {
     this.openingRegistry = this.ready() ? registry : undefined;
   }
 
-  private async flushPersonalBatch(
-    target: VaultTarget,
-    access: ReturnType<VaultResource['active']>,
-    onConflict = (conflict: VaultWriteConflict) => this.conflictState.set(conflict),
-  ) {
+  private async flushPersonalBatch(target: VaultTarget, access: ReturnType<VaultResource['active']>) {
     await synchronizeVaultReplica({
       access,
       objectId: target.objectId,
@@ -615,7 +569,7 @@ export class VaultResource {
       backed: true,
       current: () => this.current(access.signal),
       onPending: () => undefined,
-      onConflict,
+      onConflict: (conflict) => this.conflictState.set(conflict),
     });
 
     this.pendingState.set(Boolean(this.localDraftId));
@@ -680,15 +634,9 @@ export class VaultResource {
             stage: async (writes, cursor) => {
               const { value } = await preparePersonalBatch(access, this.vault, writes, current, cursor);
 
-              await access.replica.enqueue(value, current);
+              await access.replica.enqueue(value, current, undefined, draft.id);
 
-              await this.flushPersonalBatch(target, access, (conflict) =>
-                this.conflictState.set(
-                  conflict.operationId === value.operationId
-                    ? { ...conflict, operationId: draft.id, draftWriteId: value.operationId }
-                    : conflict,
-                ),
-              );
+              await this.flushPersonalBatch(target, access);
             },
           });
 

@@ -42,7 +42,7 @@ export type ReplicaStorage = {
     id: string,
     value: PendingWrite,
     expected?: ReplicaPin,
-    options?: { current?: () => void; replaceDraft?: string },
+    options?: { current?: () => void; replaceDraft?: string; localDraftId?: string },
   ) => Promise<void>;
   pending: (id: string) => Promise<PendingWrite | undefined>;
   /** Storage with editable drafts must freeze a write before returning it for transport. */
@@ -186,7 +186,12 @@ export class SyncReplica {
     return pin;
   }
 
-  async enqueue(input: PendingWrite, current?: () => void, replaceDraft?: string): Promise<void> {
+  async enqueue(
+    input: PendingWrite,
+    current?: () => void,
+    replaceDraft?: string,
+    localDraftId?: string,
+  ): Promise<void> {
     const epoch = this.epoch;
     const value = await this.validateWrite(input);
 
@@ -195,7 +200,7 @@ export class SyncReplica {
 
     this.requireWriteProtocol(value.protocol);
 
-    await this.store.enqueue(this.id, value, pin, { current, replaceDraft });
+    await this.store.enqueue(this.id, value, pin, { current, replaceDraft, localDraftId });
   }
 
   requireWriteProtocol(protocol: PendingWrite['protocol']): void {
