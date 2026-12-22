@@ -35,11 +35,12 @@ import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
 import {
+  activeNotices,
   addBatchNotice,
   batchNotices,
   deferPendingPush,
-  maxBatchNotices,
   recordRejectedBatch,
+  reserveBatchNoticeSlots,
   type BatchNotice,
 } from './vault-outbox';
 import {
@@ -324,7 +325,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   }
 
   get batchNotices(): readonly BatchNotice[] {
-    return this.state.notices;
+    return activeNotices(this.state);
   }
 
   acknowledgeBatchNotices(ids: readonly string[]): Promise<void> {
@@ -405,8 +406,8 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       }
 
       // Reserve room for a deferral, an uncertain outcome and a later discard.
-      if (!existing && state.notices.length > maxBatchNotices - 3) {
-        throw new Error('sync_notices_full');
+      if (!existing) {
+        reserveBatchNoticeSlots(state.notices, 3);
       }
 
       requireWriteHead(state, write);
@@ -524,6 +525,8 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return this.queueChange(async () => {
       const next = structuredClone(this.state);
 
+      next.notices = activeNotices(next);
+
       await update(next);
 
       const { notices, outbox, ...state } = next;
@@ -548,6 +551,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         // Persist notices before a snapshot can drop the outbox that produced them.
         () => this.saveNotices(notices),
       );
+
+      // Clear progress notices after the snapshot durably resolves their operation.
+      // An interrupted cleanup is retried by the next snapshot write.
+      await this.saveNotices(activeNotices(next)).catch(() => undefined);
     });
   }
 

@@ -420,9 +420,10 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(reopened.pending(id)).resolves.toBeUndefined();
 
-      expect(reopened.batchNotices).toHaveLength(1);
+      const sidecar = await readFile(`${path}.notices`, 'utf8');
 
-      await reopened.acknowledgeBatchNotices([reopened.batchNotices[0].id]);
+      expect(reopened.batchNotices).toEqual([]);
+      expect(JSON.parse(sidecar)).toEqual([]);
 
       const objects = ['Synthetic index', 'Synthetic movement block'].map((text) => ({
         objectId: crypto.randomUUID(),

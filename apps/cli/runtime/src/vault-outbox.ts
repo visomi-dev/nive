@@ -61,19 +61,35 @@ export const persistedRuntimeOutbox = z.union([
   legacyOutbox,
 ]);
 
+export function reserveBatchNoticeSlots(notices: BatchNotice[], slots: number) {
+  while (notices.length > maxBatchNotices - slots) {
+    const oldestResolved = notices.findIndex(({ code }) => code === 'sync_batch_discarded');
+
+    if (oldestResolved === -1) {
+      throw new Error('sync_notices_full');
+    }
+
+    notices.splice(oldestResolved, 1);
+  }
+}
+
 export function addBatchNotice(notices: BatchNotice[], operationId: string, code: BatchNoticeCode) {
   if (notices.some((notice) => notice.operationId === operationId && notice.code === code)) {
     return;
   }
 
-  if (notices.length === maxBatchNotices) {
-    throw new Error('sync_notices_full');
-  }
-
+  reserveBatchNoticeSlots(notices, 1);
   notices.push({ id: crypto.randomUUID(), operationId, code });
 }
 
 type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; notices: BatchNotice[] };
+
+export function activeNotices({ notices, outbox }: OutboxState) {
+  return notices.filter(
+    ({ code, operationId }) =>
+      code === 'sync_batch_discarded' || code === 'sync_batch_unknown' || operationId === outbox?.write.operationId,
+  );
+}
 
 export function deferPendingPush(state: OutboxState, operationId: string) {
   const entry = state.outbox;

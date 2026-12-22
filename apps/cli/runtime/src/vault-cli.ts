@@ -25,7 +25,8 @@ export function reportCliBatchNotice(json = false): ReportBatch {
   return async (notices, acknowledge) => {
     await writeCliBatchNotices(notices, json);
 
-    await acknowledge(notices.map(({ id }) => id));
+    // The command has already run. An unacknowledged notice can be delivered again.
+    await acknowledge(notices.map(({ id }) => id)).catch(() => undefined);
   };
 }
 

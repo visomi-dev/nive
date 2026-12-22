@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -8,20 +9,24 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { createOperationId, syncWriteSchema, vaultLocalKey } from '@visomi-stack/shared-db';
+import { createPinMethodId, encodeBytes, replicaId, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { financeErrors } from './finance-errors';
+import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
 import { financeReply } from './finance-protocol';
 import { householdReply, householdReview } from './household-protocol';
-import { connectAgent } from './ipc-transport';
+import { authenticateServer } from './ipc-handshake';
+import { ensureIpcIdentity } from './ipc-identity';
+import { connectAgent, listenForAgent, socketPath } from './ipc-transport';
 import { NoticeTransport } from './notice-transport';
 import { writePrivateFile } from './private-path';
 import { VaultAgent } from './vault-agent';
-import { runHouseholdCommand, runVaultCommand } from './vault-cli';
+import { reportCliBatchNotice, runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { addBatchNotice, maxBatchNotices, type BatchNotice, type BatchNoticeCode } from './vault-outbox';
 import { initialSnapshot, pinWrappingSchema } from './vault-snapshot';
-import { callVault, startVaultSocket } from './vault-socket';
+import { callVault, startVaultSocket, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
 // Reply schema from origin/main at ed8300b8.
@@ -44,6 +49,239 @@ const mainReplySchema = z.union([
     pinWrapping: pinWrappingSchema.optional(),
   }),
 ]);
+
+async function startTestAgent(directory: string, reply: (request: unknown) => object[] | undefined) {
+  const identity = await ensureIpcIdentity(directory);
+  const server = createServer((socket) => {
+    socket.on('error', () => undefined);
+
+    void authenticateServer(socket, identity.secret)
+      .then(async () => {
+        const lines = createInterface({ input: socket });
+
+        for await (const line of lines) {
+          const frames = reply(JSON.parse(line));
+
+          if (frames) {
+            socket.end(frames.map((frame) => `${JSON.stringify(frame)}\n`).join(''));
+          } else {
+            socket.destroy();
+          }
+
+          break;
+        }
+      })
+      .catch(() => socket.destroy());
+  });
+
+  await listenForAgent(server, socketPath(directory), identity);
+
+  return () => {
+    server.close();
+    identity.secret.fill(0);
+  };
+}
+
+it('retries a 0.1.1 agent request once after rejection at the root discriminator', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
+  const signal = new AbortController().signal;
+  const report = vi.fn<ReportBatch>();
+  const command = { kind: 'unlock', pin: '024681', milliseconds: 60_000 } as const;
+  // The unlock and status entries of origin/main's vaultCommand, validated before dispatch.
+  const mainRequest = z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('unlock'),
+      pin: z.string().regex(/^\d{6}$/),
+      milliseconds: z.number().int().min(1000).max(3_600_000),
+    }),
+    z.strictObject({ kind: z.literal('vault-status') }),
+  ]);
+  const execute = vi.fn<(input: z.infer<typeof mainRequest>) => { status: string }>(() => ({ status: 'unlocked' }));
+  const reply = vi.fn((request: unknown) => {
+    try {
+      return [execute(financeInput(mainRequest, request))];
+    } catch (error) {
+      if (error instanceof InvalidFinanceInput) {
+        return [{ error: 'invalid_input', field: error.field }];
+      }
+
+      throw error;
+    }
+  });
+  const stop = await startTestAgent(directory, reply);
+
+  try {
+    const request = { ...command };
+
+    await expect(callVault(directory, request, signal, undefined, report)).resolves.toEqual({ status: 'unlocked' });
+
+    expect(reply.mock.calls).toEqual([[{ acceptBatchNotices: true, command }], [command]]);
+    expect(execute).toHaveBeenCalledExactlyOnceWith(command);
+    expect(request.pin).toBe('');
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('preserves the CLI result and redelivers the notice when its acknowledgment socket drops', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-drop-'));
+  const signal = new AbortController().signal;
+  const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' };
+  const command = { kind: 'discard-pending-batch' } as const;
+  const result = { status: 'pending_batch_discarded' };
+  const reply = vi.fn((request: unknown) => {
+    if (z.object({ kind: z.literal('acknowledge-batch-notices') }).safeParse(request).success) {
+      return undefined;
+    }
+
+    return [{ batchNotices: [notice] }, result];
+  });
+  const stop = await startTestAgent(directory, reply);
+  const stderr = vi.spyOn(process.stderr, 'write');
+
+  try {
+    await expect(callVault(directory, command, signal, undefined, reportCliBatchNotice())).resolves.toEqual(result);
+
+    expect(reply.mock.calls).toEqual([
+      [{ acceptBatchNotices: true, command }],
+      [{ kind: 'acknowledge-batch-notices', ids: [notice.id] }],
+    ]);
+
+    const report = vi.fn<ReportBatch>();
+
+    await callVault(directory, { kind: 'vault-status' }, signal, undefined, report);
+
+    expect(report).toHaveBeenCalledExactlyOnceWith([notice], expect.any(Function));
+    expect(stderr).toHaveBeenCalledWith(`${financeErrors.get(notice.code)}\n`, expect.any(Function));
+  } finally {
+    stderr.mockRestore();
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+async function openNoticeFixture(directory: string) {
+  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+  const binding = {
+    ownerId: crypto.randomUUID(),
+    deviceId: crypto.randomUUID(),
+    origin: 'https://nive.example.test',
+    key,
+    method: 'pin-argon2id' as const,
+    methodId: createPinMethodId(crypto),
+  };
+  const cipher = new WebCryptoCipher(crypto);
+  const dataKey = await cipher.importDataKey(new Uint8Array(32).fill(7));
+  const envelope = await cipher.seal(
+    dataKey,
+    {
+      key,
+      target: key.scope,
+      kind: 'record',
+      schemaVersion: 1,
+      revision: 1,
+      previousCheckpoint: null,
+      objectId: crypto.randomUUID(),
+    },
+    new TextEncoder().encode('Synthetic ledger data'),
+  );
+  const operationId = createOperationId(crypto);
+  const write = syncWriteSchema.parse({
+    protocol: 1,
+    operationId,
+    head: { cursor: 0, checkpoint: null },
+    envelope,
+    expectedRevision: 0,
+    authorization: {
+      key,
+      target: key.scope,
+      deviceId: binding.deviceId,
+      operationId,
+      epoch: 1,
+      action: 'sync',
+      bodyHash: encodeBytes(new Uint8Array(32)),
+      signature: encodeBytes(new Uint8Array(64)),
+    },
+  });
+  const storage = await FileVaultStorage.open(directory);
+
+  await storage.setEnrollment({ binding, anchor: { epoch: 1, checkpoint: encodeBytes(new Uint8Array(32)) } });
+
+  return { storage, write, id: replicaId(binding.ownerId, key, key.scope) };
+}
+
+it('removes a deferred notice when its protocol-1 write is discarded', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-notice-discard-'));
+
+  try {
+    const { storage, write, id } = await openNoticeFixture(directory);
+
+    await storage.enqueue(id, write);
+
+    await storage.recordDeferredPush(id, write.operationId);
+
+    expect(storage.batchNotices).toMatchObject([{ code: 'sync_push_deferred', operationId: write.operationId }]);
+
+    await storage.resolve(id, write.operationId, null);
+
+    const sidecar = await readFile(join(directory, 'vault.json.notices'), 'utf8');
+
+    expect(JSON.parse(sidecar)).toEqual([]);
+
+    await expect(storage.pending(id)).resolves.toBeUndefined();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each(['obsolete', 'resolved', 'unresolved'] as const)(
+  'enqueues a write with %s notices at capacity when safe',
+  async (scenario) => {
+    const directory = await mkdtemp(join(tmpdir(), 'nive-notice-capacity-'));
+
+    try {
+      const { write, id } = await openNoticeFixture(directory);
+      const code = (index: number): BatchNoticeCode => {
+        if (scenario === 'obsolete') {
+          return 'sync_push_deferred';
+        }
+
+        return scenario === 'resolved' && index >= 1 && index <= 4 ? 'sync_batch_discarded' : 'sync_batch_unknown';
+      };
+      const notices = Array.from({ length: maxBatchNotices }, (_, index) => ({
+        code: code(index),
+        id: crypto.randomUUID(),
+        operationId: crypto.randomUUID(),
+      }));
+      const path = join(directory, 'vault.json.notices');
+
+      await writePrivateFile(path, JSON.stringify(notices));
+
+      const storage = await FileVaultStorage.open(directory);
+
+      if (scenario === 'unresolved') {
+        await expect(storage.enqueue(id, write)).rejects.toThrow('sync_notices_full');
+
+        await expect(storage.pending(id)).resolves.toBeUndefined();
+      } else {
+        await storage.enqueue(id, write);
+
+        await expect(storage.pending(id)).resolves.toEqual(write);
+      }
+
+      const sidecar = await readFile(path, 'utf8');
+      const expected = { obsolete: [], resolved: [notices[0], ...notices.slice(4)], unresolved: notices };
+
+      expect(JSON.parse(sidecar)).toEqual(expected[scenario]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
 
 it.each(['sync_batch_discarded', 'sync_batch_unknown'] as const)(
   'redelivers %s until a follow-up MCP tool call',
@@ -167,7 +405,7 @@ it.each(['personal', 'household'] as const)('shows pending notices in %s CLI sta
 it('sends the 0.1.1 frame sequence for a status request without notice opt-in', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
   const scopeId = crypto.randomUUID();
-  const notices = [{ id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_push_deferred' }];
+  const notices = [{ id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' }];
   let stop: (() => void) | undefined;
 
   try {
@@ -199,11 +437,11 @@ it('sends the 0.1.1 frame sequence for a status request without notice opt-in', 
   }
 });
 
-it('preserves every unacknowledged notice at capacity', () => {
+it('preserves every unresolved notice at capacity', () => {
   const notices: BatchNotice[] = [];
 
   for (let index = 0; index < maxBatchNotices; index += 1) {
-    addBatchNotice(notices, crypto.randomUUID(), 'sync_batch_discarded');
+    addBatchNotice(notices, crypto.randomUUID(), 'sync_batch_unknown');
   }
 
   const full = [...notices];
