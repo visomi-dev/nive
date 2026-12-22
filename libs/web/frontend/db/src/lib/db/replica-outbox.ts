@@ -3,6 +3,7 @@ import {
   dataEnvelopeSchema,
   deviceActionSchema,
   maxSyncBatchWrites,
+  operationIdSchema,
   syncPendingWriteSchema,
   syncWriteSchema,
   VaultError,
@@ -10,6 +11,8 @@ import {
 
 import { outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
 import type { PendingWrite } from '../sync/replica';
+
+import type { ReplicaDatabase } from './database';
 
 const singleOutbox = z.strictObject({
   value: syncWriteSchema,
@@ -21,7 +24,6 @@ const currentOutbox = singleOutbox.extend({
   version: z.literal(outboxVersion),
   value: syncPendingWriteSchema,
   observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
-  localDraftId: z.uuid().optional(),
 });
 const legacyOutbox = singleOutbox.extend({
   value: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
@@ -43,6 +45,42 @@ export const outboxSchema = z.union([
 
 export type PersistedOutbox = z.input<typeof outboxSchema>;
 
+export async function putOutbox(database: ReplicaDatabase, id: string, entry: StoredOutbox): Promise<void> {
+  const { value, seen, draft, needsRebase } = entry;
+
+  await database.outbox.put(value.protocol === 1 ? { value, seen, draft, needsRebase } : entry, id);
+}
+
+const draftAssociationSchema = z.strictObject({ operationId: operationIdSchema, draftId: z.uuid() });
+
+// Older clients only look up string keys and never enumerate the outbox store.
+function draftAssociationTable(database: ReplicaDatabase) {
+  return database.table<z.infer<typeof draftAssociationSchema>, [string, string]>('outbox');
+}
+
+export async function setOutboxDraft(
+  database: ReplicaDatabase,
+  id: string,
+  operationId: string,
+  draftId?: string,
+): Promise<void> {
+  const table = draftAssociationTable(database);
+  const key: [string, string] = ['local-draft', id];
+
+  if (draftId === undefined) {
+    await table.delete(key);
+  } else {
+    await table.put(draftAssociationSchema.parse({ operationId, draftId }), key);
+  }
+}
+
+async function outboxDraftId(database: ReplicaDatabase, id: string, operationId: string) {
+  const raw = await draftAssociationTable(database).get(['local-draft', id]);
+  const association = draftAssociationSchema.safeParse(raw).data;
+
+  return association?.operationId === operationId ? association.draftId : undefined;
+}
+
 export function requireEditableDraft(pending: StoredOutbox | undefined, write: PendingWrite, operationId: string) {
   // Legacy and claimed operations may already have reached the server.
   if (
@@ -63,6 +101,9 @@ export function requireEditableDraft(pending: StoredOutbox | undefined, write: P
 export const localDraftSchema = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
 
 export type StoredDraft = z.infer<typeof localDraftSchema>;
+export type DraftToDiscard = { id: string; key: string; envelope: StoredDraft; current: () => void };
+
+export const draftKey = (key: string) => JSON.stringify(['local-draft', key]);
 
 export function readLocalDraft(value: unknown): StoredDraft | undefined {
   const draft = localDraftSchema.safeParse(value);
@@ -72,6 +113,53 @@ export function readLocalDraft(value: unknown): StoredDraft | undefined {
   }
 
   return draft.data;
+}
+
+export async function consumeLocalDraft(
+  database: ReplicaDatabase,
+  draft: { key: string; envelope: StoredDraft },
+  pending: unknown,
+  current?: () => void,
+): Promise<void> {
+  const key = draftKey(draft.key);
+  const raw = await database.outbox.get(key);
+  const stored = readLocalDraft(raw);
+
+  current?.();
+
+  if (pending !== undefined || !sameDraft(stored, draft.envelope)) {
+    throw new VaultError('revision-conflict');
+  }
+
+  await database.outbox.delete(key);
+}
+
+export async function removeOutbox(
+  database: ReplicaDatabase,
+  id: string,
+  operationId: string,
+  draft?: DraftToDiscard,
+): Promise<boolean | void> {
+  draft?.current();
+
+  const draftId = await (draft && outboxDraftId(database, id, operationId));
+
+  if (draft && draftId === draft.id) {
+    const key = draftKey(draft.key);
+    const stored = await database.outbox.get(key);
+
+    if (sameDraft(readLocalDraft(stored), draft.envelope)) {
+      await database.outbox.delete(key);
+    }
+  }
+
+  await database.outbox.delete(id);
+
+  await setOutboxDraft(database, id, operationId);
+
+  draft?.current();
+
+  return draft && draftId !== undefined;
 }
 
 export function sameDraft(left?: StoredDraft, right?: StoredDraft): boolean {

@@ -398,7 +398,8 @@ export class VaultResource {
     const local = this.personalDraft(target, access);
     const draft = await local?.read();
 
-    const operationId = this.conflictState()?.operationId;
+    const conflict = this.conflictState();
+    const operationId = conflict?.operationId;
 
     if (draft && draft.id === operationId) {
       const current = () => this.current(access.signal);
@@ -422,25 +423,31 @@ export class VaultResource {
       return;
     }
 
-    const object = await acceptSynchronizedReplica(access, target.objectId, this.completePull(target), {
-      current: () => this.current(access.signal),
-      open: (value) => this.show(value, target, () => false),
-      operationId: operationId ?? null,
-      draft: local && draft && { id: draft.id, key: local.key, envelope: draft.envelope },
-    });
+    const { object, hadDraftAssociation } = await acceptSynchronizedReplica(
+      access,
+      target.objectId,
+      this.completePull(target),
+      {
+        current: () => this.current(access.signal),
+        open: (value) => this.show(value, target, () => false),
+        operationId: operationId ?? null,
+        draft: local && draft && { id: draft.id, key: local.key, envelope: draft.envelope },
+      },
+    );
     const remainingDraft = await local?.read();
     const remaining = await (local && access.storage.pending(access.id));
 
     this.current(access.signal);
-    this.conflictState.set(null);
 
     if (remainingDraft) {
       this.showDraft(remainingDraft);
+      this.conflictState.set(hadDraftAssociation ? null : { operationId: remainingDraft.id, quota: conflict?.quota });
 
       return;
     }
 
     this.localDraftId = undefined;
+    this.conflictState.set(null);
     this.objectState.set(object);
     this.pendingState.set(Boolean(remaining));
     this.synchronizedState.set(!remaining);

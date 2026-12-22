@@ -862,9 +862,9 @@ it.each([false, true])('discards a quota-rejected draft with concurrent outbox w
   expect(f.resource.conflict()).toBe(false);
 });
 
-it.each([false, true])(
-  'discards a quota-rejected staged write after reopening with a newer draft: %s',
-  async (edited) => {
+it.each(['matching', 'newer', 'unassociated'] as const)(
+  'discards a quota-rejected staged write after reopening with a %s draft',
+  async (association) => {
     const f = await fixture(2, 1, true, false, {
       protocol: 2,
       personalLedger: true,
@@ -872,15 +872,18 @@ it.each([false, true])(
       budgetRotation: true,
     });
     const { base, imported, accountId, draft } = stagedImportDraft(f.envelope);
-    const latest = edited
-      ? {
-          ...draft,
-          id: crypto.randomUUID(),
-          text: JSON.stringify(renameAccount(imported, accountId, 'Renamed synthetic account')),
-        }
-      : draft;
+    const latest =
+      association === 'newer'
+        ? {
+            ...draft,
+            id: crypto.randomUUID(),
+            text: JSON.stringify(renameAccount(imported, accountId, 'Renamed synthetic account')),
+          }
+        : draft;
     const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
+    const discard = vi.spyOn(PersonalVaultDraft.prototype, 'discard').mockResolvedValue();
     const texts = new Map([[f.target.objectId, JSON.stringify(base)]]);
+    let stagedDraftId: string | undefined;
 
     f.vault.prepare.mockImplementation(async (context, text) => {
       texts.set(context.objectId, text);
@@ -892,19 +895,20 @@ it.each([false, true])(
     f.storage.revision.mockImplementation(async (_id, objectId) => Number(objectId === f.target.objectId));
     f.storage.enqueue.mockImplementation(async (_id, value, _pin, options) => {
       f.storage.pending.mockResolvedValue(value);
-      f.storage.pendingEntry.mockResolvedValue({ version: 2, value, seen: false, localDraftId: options?.localDraftId });
+      f.storage.pendingEntry.mockResolvedValue({ version: 2, value, seen: false });
+      stagedDraftId = options?.localDraftId;
       readDraft.mockResolvedValue(latest);
     });
 
-    f.storage.resolve.mockImplementation(async (id, _operationId, _replacement, _automatic, candidate) => {
-      const entry = await f.storage.pendingEntry(id);
-
-      if (candidate && entry?.localDraftId === candidate.id) {
+    f.storage.resolve.mockImplementation(async (_id, _operationId, _replacement, _automatic, candidate) => {
+      if (candidate && stagedDraftId === candidate.id) {
         readDraft.mockResolvedValue(undefined);
       }
 
       f.storage.pending.mockResolvedValue(undefined);
       f.storage.pendingEntry.mockResolvedValue(undefined);
+
+      return stagedDraftId !== undefined;
     });
 
     await f.resource.unlock(f.target, 'synthetic.example.test', false);
@@ -930,7 +934,11 @@ it.each([false, true])(
     const pending = entry?.value;
 
     expect(pending?.protocol).toBe(2);
-    expect(entry).toMatchObject({ localDraftId: draft.id });
+    expect(stagedDraftId).toBe(draft.id);
+
+    if (association === 'unassociated') {
+      stagedDraftId = undefined;
+    }
 
     await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
@@ -947,11 +955,27 @@ it.each([false, true])(
       current: expect.any(Function),
     });
 
+    const retained = association !== 'matching';
+
     expect(f.resource.object()).toMatchObject(
-      edited ? { text: latest.text, draft: latest.id, revision: 2 } : { text: JSON.stringify(base), revision: 1 },
+      retained ? { text: latest.text, draft: latest.id, revision: 2 } : { text: JSON.stringify(base), revision: 1 },
     );
 
-    expect(f.resource.pending()).toBe(edited);
+    expect(f.resource.pending()).toBe(retained);
+    expect(f.resource.conflict()).toBe(association === 'unassociated');
+
+    if (association !== 'unassociated') {
+      return;
+    }
+
+    expect(f.resource.syncQuotaRejected()).toBe(true);
+
+    await f.resource.useSynchronized(f.target);
+
+    expect(discard).toHaveBeenCalledExactlyOnceWith(latest);
+    expect(f.storage.resolve).toHaveBeenCalledTimes(1);
+    expect(f.resource.object()).toMatchObject({ text: JSON.stringify(base), revision: 1 });
+    expect(f.resource.pending()).toBe(false);
     expect(f.resource.conflict()).toBe(false);
   },
 );

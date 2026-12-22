@@ -26,13 +26,18 @@ import type { PendingWrite, ReplicaPin, ReplicaStorage } from '../sync/replica';
 
 import { ReplicaDatabase, openDatabase, storageError } from './database';
 import {
+  consumeLocalDraft,
+  draftKey,
   localDraftSchema,
   outboxSchema,
+  putOutbox,
   readLocalDraft,
+  removeOutbox,
   requireEditableDraft,
   sameDraft,
+  setOutboxDraft,
+  type DraftToDiscard,
   type StoredDraft,
-  type StoredOutbox,
 } from './replica-outbox';
 
 const pinSchema = syncHeadSchema.safeExtend({
@@ -194,7 +199,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       const pending = await this.pendingEntry(id);
 
       if (pending?.draft) {
-        await this.putOutbox(id, { ...pending, draft: false });
+        await putOutbox(this.database, id, { ...pending, draft: false });
       }
 
       value = pending?.value;
@@ -220,7 +225,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 
   async localDraft(key: string): Promise<StoredDraft | undefined> {
-    const value = await this.read('outbox', this.draftKey(key));
+    const value = await this.read('outbox', draftKey(key));
 
     return readLocalDraft(value);
   }
@@ -242,7 +247,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      const id = this.draftKey(key);
+      const id = draftKey(key);
 
       if (next) {
         await this.database.table<StoredDraft, string>('outbox').put(localDraftSchema.parse(next), id);
@@ -314,16 +319,17 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.requireRevisions(id, value);
       }
 
-      const entry: StoredOutbox =
-        current.success && replaceDraft === undefined
-          ? current.data
-          : { version: outboxVersion, value, seen: false, draft: value.protocol === 1, localDraftId };
-
       if (localDraft) {
-        await this.consumeLocalDraft(localDraft, raw, authorize);
+        await consumeLocalDraft(this.database, localDraft, raw, authorize);
       }
 
-      await this.putOutbox(id, entry);
+      if (current.success && replaceDraft === undefined) {
+        await putOutbox(this.database, id, current.data);
+      } else {
+        await putOutbox(this.database, id, { version: outboxVersion, value, seen: false, draft: value.protocol === 1 });
+
+        await setOutboxDraft(this.database, id, value.operationId, localDraftId);
+      }
 
       authorize?.();
     });
@@ -343,24 +349,33 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         throw new VaultError('corrupt');
       }
 
-      await this.database.outbox.delete(id);
+      await removeOutbox(this.database, id, operationId);
     });
   }
 
+  async resolve(id: string, operationId: string, replacement: PendingWrite | null, automatic?: boolean): Promise<void>;
+  /** On discard with a draft candidate, report whether the operation had a recorded association. */
+  async resolve(
+    id: string,
+    operationId: string,
+    replacement: PendingWrite | null,
+    automatic?: boolean,
+    draft?: DraftToDiscard,
+  ): Promise<boolean | void>;
   async resolve(
     id: string,
     operationId: string,
     replacement: PendingWrite | null,
     automatic = false,
-    draft?: { id: string; key: string; envelope: StoredDraft; current: () => void },
-  ): Promise<void> {
+    draft?: DraftToDiscard,
+  ): Promise<boolean | void> {
     const parsed = replacement === null ? null : syncPendingWriteSchema.safeParse(replacement);
 
     if (parsed && !parsed.success) {
       throw new VaultError('corrupt');
     }
 
-    await this.transaction(async () => {
+    return this.runTransaction('rw', async () => {
       const raw = await this.database.outbox.get(id);
       const pending = outboxSchema.safeParse(raw);
 
@@ -373,21 +388,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       }
 
       if (!parsed) {
-        draft?.current();
-
-        if (draft && pending.data.localDraftId === draft.id) {
-          const stored = await this.localDraft(draft.key);
-
-          if (sameDraft(stored, draft.envelope)) {
-            await this.database.outbox.delete(this.draftKey(draft.key));
-          }
-        }
-
-        await this.database.outbox.delete(id);
-
-        draft?.current();
-
-        return;
+        return removeOutbox(this.database, id, operationId, draft);
       }
 
       const value = parsed.data;
@@ -401,7 +402,11 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
       await this.requireRevisions(id, value);
 
-      await this.putOutbox(id, { version: outboxVersion, value, seen: false, localDraftId: pending.data.localDraftId });
+      await putOutbox(this.database, id, { version: outboxVersion, value, seen: false });
+
+      await setOutboxDraft(this.database, id, operationId);
+
+      return undefined;
     });
   }
 
@@ -465,14 +470,18 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         if (pending.success) {
           const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
 
-          await this.putOutbox(id, { ...pending.data, ...progress });
+          await putOutbox(this.database, id, { ...pending.data, ...progress });
         }
       } else if (pending.success && !pending.data.seen) {
         const { needsRebase, ...entry } = pending.data;
         const progress = observePendingWrite(entry.value, events, entry.observed);
 
         if (progress.observed > 0) {
-          await this.putOutbox(id, { ...entry, ...progress, needsRebase: progress.seen ? undefined : needsRebase });
+          await putOutbox(this.database, id, {
+            ...entry,
+            ...progress,
+            needsRebase: progress.seen ? undefined : needsRebase,
+          });
         }
       }
 
@@ -488,13 +497,6 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     this.database.close();
   }
 
-  private async putOutbox(id: string, { localDraftId, ...entry }: StoredOutbox): Promise<void> {
-    const { value, seen, draft, needsRebase } = entry;
-    const stored = value.protocol === 1 ? { value, seen, draft, needsRebase } : entry;
-
-    await this.database.outbox.put(localDraftId ? { ...entry, localDraftId } : stored, id);
-  }
-
   private async requireRevisions(id: string, value: PendingWrite): Promise<void> {
     for (const { envelope, expectedRevision } of syncWriteMembers(value)) {
       const revision = await this.revision(id, envelope.context.objectId);
@@ -503,26 +505,6 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
     }
-  }
-
-  private async consumeLocalDraft(
-    draft: { key: string; envelope: StoredDraft },
-    pending: unknown,
-    current?: () => void,
-  ): Promise<void> {
-    const stored = await this.localDraft(draft.key);
-
-    current?.();
-
-    if (pending !== undefined || !sameDraft(stored, draft.envelope)) {
-      throw new VaultError('revision-conflict');
-    }
-
-    await this.database.outbox.delete(this.draftKey(draft.key));
-  }
-
-  private draftKey(key: string): string {
-    return JSON.stringify(['local-draft', key]);
   }
 
   private async storeEvents(id: string, events: readonly SyncEvent[]): Promise<void> {
