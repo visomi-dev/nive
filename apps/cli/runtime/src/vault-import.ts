@@ -135,8 +135,10 @@ function importAccounts(
   return plan.batch.groups.map((group, index) => {
     const { account } = group;
 
-    if (account && 'id' in account) {
-      const saved = ledger.accounts.find(({ id }) => id === account.id);
+    const destination = plan.reusedAccounts?.[index] ?? (account && 'id' in account ? account.id : undefined);
+
+    if (destination) {
+      const saved = ledger.accounts.find(({ id }) => id === destination);
 
       return saved && (!saved.archived || isCfdiPaymentGroup(group))
         ? { id: saved.id, name: importAccountLabel(ledger.accounts, saved) }

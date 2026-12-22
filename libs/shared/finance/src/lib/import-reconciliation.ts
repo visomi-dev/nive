@@ -11,7 +11,13 @@ import {
   validateCfdiSelections,
   type PaymentLink,
 } from './import-cfdi-settlement';
-import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
+import {
+  movementsWithReference,
+  occurrenceKey,
+  readRecordedOutcomes,
+  referenceKey,
+  reusedImportAccounts,
+} from './import-evidence';
 import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
 import {
   classifyTransferRow,
@@ -94,6 +100,7 @@ export const importReconciliationPlanSchema = z.strictObject({
   version: z.literal(1),
   batch: importInput,
   batchEffectsRecorded: z.literal(true).optional(),
+  reusedAccounts: z.array(z.uuid().nullable()).max(8).optional(),
   rowOptions: z.array(rowOptionsSchema).max(50),
   rows: z.array(planRow).min(1).max(50),
 });
@@ -134,31 +141,6 @@ function claimKey(id: string, row: ImportRow): string {
 
 function matchingValues(row: ImportRow, movement: MovementInput, account: RowContext['account']) {
   return movement.accountId === account && movement.kind === row.kind && movement.amountMinor === row.amountMinor;
-}
-
-function movementsWithReference(ledger: Ledger, account: RowContext['account'], row: ImportRow) {
-  const reference = row.source.reference?.toLowerCase();
-  const invoice = row.source.format === 'cfdi';
-
-  if (!reference) {
-    return [];
-  }
-
-  if (row.kind === 'transfer') {
-    return ledger.movements.filter(({ sources }) =>
-      sources?.some((source) => sameTransferReference(source, account, row)),
-    );
-  }
-
-  return ledger.movements.filter(
-    ({ movement, sources }) =>
-      movement.accountId === account &&
-      movement.kind === row.kind &&
-      sources?.some(
-        (source) =>
-          !source.transfer && (source.format === 'cfdi') === invoice && source.reference?.toLowerCase() === reference,
-      ),
-  );
 }
 
 function rowIssue(
@@ -295,10 +277,11 @@ export async function classifyImportReconciliation(
   const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = recorded;
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
+  const reusedAccounts = reusedImportAccounts(ledger, batch, digest, configuredRows, outcomes);
 
   const contexts = batch.groups.flatMap(({ account, budgets, rows }, index) => {
     const group = index + 1;
-    const accountId = account && 'id' in account ? account.id : undefined;
+    const accountId = reusedAccounts[index] ?? (account && 'id' in account ? account.id : undefined);
     const existing = ledger.accounts.find(({ id }) => id === accountId);
     const newAccount = accountInput.safeParse(account);
     const available = !existing?.archived || isCfdiPaymentGroup({ rows, budgets });
@@ -352,9 +335,17 @@ export async function classifyImportReconciliation(
     throw new Error('import_plan_invalid');
   }
 
-  const referencesByRow = contexts.map(({ account, row, recordedOutcome }) =>
-    recordedOutcome || legacyReplay ? [] : movementsWithReference(ledger, account, row),
-  );
+  const referencesByRow = contexts.map(({ account, row, recordedOutcome }) => {
+    const reference = row.source.reference?.toLowerCase();
+
+    if (recordedOutcome || legacyReplay || !reference) {
+      return [];
+    }
+
+    return row.kind === 'transfer'
+      ? ledger.movements.filter(({ sources }) => sources?.some((source) => sameTransferReference(source, account, row)))
+      : movementsWithReference(ledger, account, row, reference);
+  });
   const claimedIds = recordedTransferClaims(contexts);
   // Claim automatic skips before offering any links, including to rows earlier in the batch.
   const autoMatches = contexts.map((context, index) => {
@@ -436,6 +427,7 @@ export async function classifyImportReconciliation(
     version: 1,
     batch,
     ...(batchEffectsRecorded && { batchEffectsRecorded: true }),
+    ...(reusedAccounts.some(Boolean) && { reusedAccounts }),
     rowOptions: configuredRows,
     rows: rows.map((entry, index) => {
       const reference = references[index];
@@ -554,7 +546,8 @@ export async function validateImportReconciliation(
     }
 
     const source = batch.groups[group - 1];
-    const account = source.account && 'id' in source.account ? source.account.id : group;
+    const account =
+      current.reusedAccounts?.[group - 1] ?? (source.account && 'id' in source.account ? source.account.id : group);
     const input = source.rows[row - 1];
     const reference = referenceKey({ row: input, account });
 

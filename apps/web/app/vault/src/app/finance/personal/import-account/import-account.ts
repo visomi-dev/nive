@@ -9,6 +9,7 @@ import {
   currency,
   DuplicateImportReferenceError,
   formatMoney,
+  hasImportGroupEffects,
   importAccountLabel,
   importReconciliationTargets,
   isCfdiPaymentGroup,
@@ -16,6 +17,7 @@ import {
   needsImportDestination,
   parseMoney,
   positiveMinor,
+  recordedImportAccounts,
   validateImportReconciliation,
   type Currency,
   type ImportGroup,
@@ -52,7 +54,7 @@ export type ReviewedImportAccount = {
   rows: ImportReconciliationRow[];
 };
 
-type ImportAccountPreview = { plan: ReviewedImportAccount; after?: Ledger };
+type ImportAccountPreview = { plan: ReviewedImportAccount; applyEffects: boolean; after?: Ledger };
 type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; invalid: boolean };
 
 @Component({
@@ -70,12 +72,26 @@ export class ImportAccount {
 
     return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
   });
+
+  readonly options = input.required<ImportReconciliationRowOptions[]>();
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
 
     if (proposed && 'id' in proposed) {
       return existing.find((item) => item.id === proposed.id)?.id ?? '';
+    }
+
+    const rows = this.group().rows;
+    const rowsByPosition = new Map(this.options().map(({ position, file }) => [position.row, file]));
+    const recorded = recordedImportAccounts(
+      this.before(),
+      rows,
+      rows.map((_, index) => rowsByPosition.get(index + 1)),
+    );
+
+    if (recorded.size) {
+      return recorded.size === 1 ? (existing.find(({ id }) => recorded.has(id))?.id ?? '') : '';
     }
 
     const matches = existing.filter((item) => item.name === proposed?.name && item.currency === proposed.currency);
@@ -137,7 +153,7 @@ export class ImportAccount {
 
     const { account } = preview.plan.group;
 
-    if (account && 'name' in account) {
+    if (preview.applyEffects && account && 'name' in account) {
       return accountInput.parse(account);
     }
 
@@ -147,6 +163,7 @@ export class ImportAccount {
   });
 
   readonly batch = input<ImportBatchContext>();
+
   protected readonly groupNumber = computed(() => this.batch()?.groupNumber ?? 1);
 
   protected readonly classification = resource({
@@ -161,7 +178,6 @@ export class ImportAccount {
     },
     loader: ({ params: { before, batch, options } }) => classifyImportReconciliation(before, batch, options),
   });
-
   protected readonly matched = computed(() => {
     const batch = this.batch();
 
@@ -214,7 +230,6 @@ export class ImportAccount {
   };
 
   readonly request = input.required<string>();
-  readonly options = input.required<ImportReconciliationRowOptions[]>();
   readonly busy = input(false);
   readonly reviewed = output<ReviewedImportAccount | null>();
 
@@ -388,8 +403,9 @@ export class ImportAccount {
   private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {
     const draft = this.draft();
     const before = this.before();
-    const destination = this.account() === 'new' ? draft.id : this.account();
     const groupNumber = this.groupNumber();
+    const destination =
+      plan.reusedAccounts?.[groupNumber - 1] ?? (this.account() === 'new' ? draft.id : this.account());
     const group: ImportGroup = {
       ...plan.batch.groups[groupNumber - 1],
       budgets: draft.budgets
@@ -423,7 +439,7 @@ export class ImportAccount {
         : null;
       const reviewed = { group, rows: reviewedRows, accountId };
 
-      return { plan: reviewed };
+      return { plan: reviewed, applyEffects: hasImportGroupEffects(plan, groupNumber) };
     }
 
     const approved = await validateImportReconciliation(before, {
@@ -431,11 +447,14 @@ export class ImportAccount {
       batch: withBudgets,
       rows: reviewedRows,
     });
-    const accountId = needsImportDestination(approved, 1) && group.account ? destination || null : null;
+    const accountId =
+      needsImportDestination(approved, 1) && group.account
+        ? (approved.reusedAccounts?.[0] ?? (destination || null))
+        : null;
     const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
     const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
 
-    return { plan: reviewed, after };
+    return { plan: reviewed, applyEffects: hasImportGroupEffects(approved, 1), after };
   }
 
   private decision(row: DraftRow, entry: ImportReconciliationRow): ImportReconciliationDecision | undefined {

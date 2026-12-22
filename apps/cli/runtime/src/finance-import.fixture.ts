@@ -77,11 +77,15 @@ export function importFixture() {
   };
   const receivedApproval = vi.fn<(digest: string) => void>();
   const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
-    if (command.kind === 'prepare-import') {
-      return vault.prepareImport(head, command.batch);
+    if (command.kind === 'finance-read') {
+      return vault.query(command.read);
     }
 
-    if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
+    if (command.kind === 'prepare-import') {
+      return vault.prepareImport(head, command.batch, command.readOnly, command.expectedOwnerRfc);
+    }
+
+    if (command.kind !== 'apply-plan') {
       throw new Error('unexpected_command');
     }
 
@@ -93,7 +97,9 @@ export function importFixture() {
 
     await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
 
-    return vault.applyImport(head, command.plan, digest, command.importSelections);
+    return 'batch' in command.plan
+      ? vault.applyImport(head, command.plan, digest, command.importSelections)
+      : vault.change(head, command.plan, digest, true);
   });
   const prepare = async (input: RuntimeImportBatch = batch) => {
     const result = await vault.prepareImport(head, input);

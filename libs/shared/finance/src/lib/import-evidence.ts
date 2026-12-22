@@ -105,8 +105,117 @@ export function referenceKey({ row, account }: { row: ImportRow; account: string
   return row.kind ? JSON.stringify([account, row.kind, reference, row.transfer?.side]) : undefined;
 }
 
+export function movementsWithReference(ledger: Ledger, account: string | number, row: ImportRow, reference: string) {
+  const invoice = row.source.format === 'cfdi';
+
+  return ledger.movements.filter(
+    ({ movement, sources }) =>
+      movement.accountId === account &&
+      movement.kind === row.kind &&
+      sources?.some(
+        (source) =>
+          !source.transfer && (source.format === 'cfdi') === invoice && source.reference?.toLowerCase() === reference,
+      ),
+  );
+}
+
 export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
+}
+
+export function recordedImportAccounts(
+  ledger: Ledger,
+  rows: readonly ImportRow[],
+  identities: readonly (ImportSourceIdentity | undefined)[],
+): Set<string> {
+  const inputs = new Map(
+    identities.flatMap((identity, index) => (identity ? [[occurrenceKey(identity), rows[index]]] : [])),
+  );
+  const accounts = new Set<string>();
+
+  if (!inputs.size || !ledger.history?.length) {
+    return accounts;
+  }
+
+  const writes = new Map(ledger.history.map((write) => [write.digest, write.results]));
+  const movements = new Map(ledger.movements.map((record) => [record.id, record]));
+  const invoices = new Map(ledger.pendingCfdi?.map(({ uuid, accountId }) => [uuid, accountId]));
+  const accountFor = (outcome: ImportRowOutcome, row: ImportRow) =>
+    outcome.outcome === 'pending'
+      ? invoices.get(row.source.reference?.toLowerCase() ?? '')
+      : postedImportAccount(outcome, movements);
+
+  for (const { finalPlanDigest, rowOutcomes } of ledger.imports) {
+    const created = finalPlanDigest && writes.get(finalPlanDigest);
+
+    if (!created || !rowOutcomes) {
+      continue;
+    }
+
+    for (const outcome of rowOutcomes) {
+      const row = inputs.get(occurrenceKey(outcome.sourceIdentity));
+
+      if (!row) {
+        continue;
+      }
+
+      const accountId = accountFor(outcome, row);
+
+      if (accountId && created.some((result) => 'accountId' in result && result.accountId === accountId)) {
+        accounts.add(accountId);
+      }
+    }
+  }
+
+  return accounts;
+}
+
+function postedImportAccount(outcome: ImportRowOutcome, movements: ReadonlyMap<string, Ledger['movements'][number]>) {
+  if (outcome.outcome !== 'post' || !('movementId' in outcome)) {
+    return;
+  }
+
+  const record = movements.get(outcome.movementId);
+  const original = record?.revisions?.[0]?.movement ?? record?.movement;
+
+  return outcome.transferSide === 'credit' && original?.kind === 'transfer'
+    ? original.destinationId
+    : original?.accountId;
+}
+
+export function reusedImportAccounts(
+  ledger: Ledger,
+  batch: ImportBatch,
+  digest: string,
+  rowOptions: readonly ImportReconciliationRowOptions[],
+  outcomes: ReadonlyMap<string, ImportRowOutcome>,
+) {
+  return batch.groups.map(({ account, rows }, index) => {
+    if (!account) {
+      return null;
+    }
+
+    const identities = rows.map((_, i) => {
+      const position = { group: index + 1, row: i + 1 };
+      const option = rowOptions.find(
+        (item) => item.position.group === position.group && item.position.row === position.row,
+      );
+      const batchKey = occurrenceKey({ kind: 'batch', digest, position });
+
+      return option?.file ?? outcomes.get(batchKey)?.sourceIdentity;
+    });
+    const recorded = recordedImportAccounts(ledger, rows, identities);
+
+    if ('id' in account) {
+      return recorded.has(account.id) ? account.id : null;
+    }
+
+    if (recorded.size > 1) {
+      throw new Error('account_conflict');
+    }
+
+    return recorded.values().next().value ?? null;
+  });
 }
 
 function cfdiRowsByKey(

@@ -1,0 +1,129 @@
+import { DOMParser, onErrorStopParsing } from '@xmldom/xmldom';
+
+import { applyChangePlan, changePlanDigest, changePlanSchema } from './change-plan';
+import { sha256 } from './digest';
+import { readImportCfdi } from './import-file-cfdi';
+import { mapImportTable, readImportCsv } from './import-file-table';
+import { applyImportReconciliation } from './import-reconciliation-apply';
+import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
+import { importDigest } from './imports';
+import { emptyLedger, ledgerSchema, renameAccount } from './ledger';
+
+const owner = 'ZZZ010101Z90';
+const invoiceId = '10000000-0000-4000-8000-000000000001';
+const paymentId = '10000000-0000-4000-8000-000000000002';
+const accountId = '10000000-0000-4000-8000-000000000003';
+
+function parse(xml: string, rfc: string | null) {
+  return readImportCfdi(
+    xml,
+    (text) => new DOMParser({ onError: onErrorStopParsing }).parseFromString(text, 'application/xml'),
+    rfc,
+  );
+}
+
+function cfdi(uuid: string, attributes: string, payment = '') {
+  return `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" ${attributes}>
+    <c:Emisor Rfc="${owner}"/><c:Receptor Rfc="QQQ010101Q90" Nombre="Synthetic Customer"/>
+    <c:Complemento>
+      <t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="${uuid}"/>
+      ${payment}
+    </c:Complemento>
+  </c:Comprobante>`;
+}
+
+it('reuses the statement account when the same files are retried after saving the RFC', async () => {
+  const statement =
+    'Date,Amount,Note,Reference\n2026-10-15,-12.00,Synthetic paper,EXP-1\n2026-11-10,62.47,Synthetic Customer,OP-1';
+  const pending = cfdi(
+    invoiceId,
+    'TipoDeComprobante="I" MetodoPago="PPD" Moneda="MXN" Total="62.47" Fecha="2026-10-12T10:41:00"',
+  );
+  const complement = cfdi(
+    paymentId,
+    'TipoDeComprobante="P"',
+    `
+    <p:Pagos xmlns:p="http://www.sat.gob.mx/Pagos20" Version="2.0">
+      <p:Pago FechaPago="2026-11-10T16:05:00" MonedaP="MXN" Monto="62.47" NumOperacion="OP-1">
+        <p:DoctoRelacionado IdDocumento="${invoiceId}" MonedaDR="MXN" ImpPagado="62.47"/>
+      </p:Pago>
+    </p:Pagos>`,
+  );
+  const account = { name: 'Synthetic checking', currency: 'MXN', openingMinor: '100000' } as const;
+  const budgets = [{ month: '2026-11', category: 'Supplies', limitMinor: '10000', basisMonths: ['2026-10'] }];
+  const bankRows = mapImportTable(readImportCsv(statement), {
+    date: 0,
+    dateFormat: 'yyyy-mm-dd',
+    amount: 1,
+    note: 2,
+    reference: 3,
+    fixedCurrency: 'MXN',
+  }).map((row) => (row.kind === 'expense' ? { ...row, category: 'Supplies' } : row));
+  const options = await Promise.all(
+    [statement, statement, pending, complement].map(async (source, index) => {
+      const digest = await sha256(source);
+
+      return {
+        position: { group: 1, row: index + 1 },
+        file: { kind: 'file' as const, digest, position: { row: index < 2 ? index + 2 : 1 } },
+        movementId: crypto.randomUUID(),
+      };
+    }),
+  );
+  const makeBatch = (rfc: string | null) => ({
+    requestId: crypto.randomUUID(),
+    groups: [{ account, budgets, rows: [...bankRows, ...parse(pending, rfc).rows, ...parse(complement, rfc).rows] }],
+  });
+  const before = emptyLedger();
+  const initial = await classifyImportReconciliation(before, makeBatch(null), options);
+
+  expect(initial.rows.map(({ reason }) => reason)).toEqual([
+    'new',
+    'new',
+    'cfdi_owner_rfc_required',
+    'cfdi_owner_rfc_required',
+  ]);
+
+  const first = await validateImportReconciliation(before, {
+    ...initial,
+    rows: initial.rows.map((row, index) => (index >= 2 ? { ...row, decision: { action: 'skip' } } : row)),
+  });
+  const saved = await applyImportReconciliation(before, first, [accountId]);
+  const change = changePlanSchema.parse({
+    requestId: crypto.randomUUID(),
+    operations: [{ kind: 'set_owner_rfc', rfc: owner }],
+  });
+  const renamed = renameAccount(saved, accountId, 'Renamed synthetic checking');
+  const changeDigest = await changePlanDigest(change);
+  const { ledger } = await applyChangePlan(renamed, change, changeDigest, () => crypto.randomUUID());
+  const current = ledgerSchema.parse({
+    ...ledger,
+    budgets: ledger.budgets.map((line) => ({ ...line, limitMinor: '15000' })),
+  });
+  const retry = makeBatch(current.ownerRfc ?? null);
+  const draft = await classifyImportReconciliation(current, retry, options);
+
+  const initialDigest = await importDigest(first.batch);
+  const retryDigest = await importDigest(retry);
+
+  expect(retryDigest).not.toBe(initialDigest);
+  expect(draft.rows.map(({ reason }) => reason)).toEqual(['replay', 'replay', 'cfdi_pending', 'cfdi_payment_exact']);
+
+  const approved = await validateImportReconciliation(current, {
+    ...draft,
+    rows: draft.rows.map((row, index) => (index === 2 ? { ...row, decision: { action: 'post' } } : row)),
+  });
+  const after = await applyImportReconciliation(current, approved, [accountId]);
+
+  expect(after.accounts).toEqual(current.accounts);
+  expect(after.accounts).toMatchObject([{ id: accountId, openingMinor: '100000' }]);
+  expect(after.budgets).toEqual(current.budgets);
+  expect(after.movements).toEqual(saved.movements);
+  expect(after.pendingCfdi).toMatchObject([
+    {
+      uuid: invoiceId,
+      accountId,
+      payments: [{ uuid: paymentId, movementId: saved.movements[1].id, amountMinor: '6247' }],
+    },
+  ]);
+});

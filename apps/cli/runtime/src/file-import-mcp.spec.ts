@@ -1,13 +1,126 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { importDigest } from '@nive/finance';
+
+import { importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
 import { accountId, importFixture, request, requestId } from './finance-import.fixture';
-import { importMcpFiles, previewMcpFile } from './file-import-mcp';
 import { McpSession } from './mcp-session';
 
 const mapping = { date: 0, dateFormat: 'dd/mm/yyyy', amount: 1, fixedCurrency: 'MXN', decimal: ',', note: 2 };
+
+it('reuses the new statement account when the same files are retried after setting the RFC', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-rfc-'));
+  const paths = ['statement.csv', 'invoice.xml', 'payment.xml'].map((name) => join(directory, name));
+  const { client, invoke, ledger, restart } = importFixture();
+  const owner = 'ZZZ010101Z90';
+  const invoice = randomUUID();
+  const payment = randomUUID();
+  const xml = (uuid: string, attributes: string, complement = '') => `
+    <c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" ${attributes}>
+      <c:Emisor Rfc="${owner}"/><c:Receptor Rfc="QQQ010101Q90" Nombre="Synthetic Customer"/>
+      <c:Complemento>
+        <t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="${uuid}"/>
+        ${complement}
+      </c:Complemento>
+    </c:Comprobante>`;
+  const account = { name: 'Synthetic checking', currency: 'MXN', openingMinor: '100000' };
+  const files = [{ path: paths[0], mapping: { ...mapping, reference: 3 } }, { path: paths[1] }, { path: paths[2] }];
+  const importFiles = () =>
+    importMcpFiles({ account, files, requestId: randomUUID() }, client, directory, request, invoke);
+
+  try {
+    await Promise.all([
+      writeFile(paths[0], 'Fecha;Monto;Concepto;Referencia\n10/11/2026;62,47;Synthetic Customer;OP-1'),
+      writeFile(
+        paths[1],
+        xml(invoice, 'TipoDeComprobante="I" MetodoPago="PPD" Moneda="MXN" Total="62.47" Fecha="2026-10-12T10:41:00"'),
+      ),
+      writeFile(
+        paths[2],
+        xml(
+          payment,
+          'TipoDeComprobante="P"',
+          `
+        <p:Pagos xmlns:p="http://www.sat.gob.mx/Pagos20" Version="2.0">
+          <p:Pago FechaPago="2026-11-10T16:05:00" MonedaP="MXN" Monto="62.47" NumOperacion="OP-1">
+            <p:DoctoRelacionado IdDocumento="${invoice}" MonedaDR="MXN" ImpPagado="62.47"/>
+          </p:Pago>
+        </p:Pagos>`,
+        ),
+      ),
+    ]);
+
+    for (const _file of files) {
+      client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+    }
+    client.elicitInput.mockResolvedValueOnce({
+      action: 'accept',
+      content: { group_1_row_2: 'skip', group_1_row_3: 'skip' },
+    });
+
+    await expect(importFiles()).resolves.toEqual({ status: 'applied' });
+
+    const first = ledger();
+    const savedAccount = first.accounts[1];
+
+    expect(savedAccount).toMatchObject(account);
+    expect(first.imports[0].rowOutcomes?.map(({ outcome }) => outcome)).toEqual(['post', 'deferred', 'deferred']);
+    expect(first.movements).toHaveLength(1);
+
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+    await expect(
+      setMcpOwnerRfc({ requestId: randomUUID(), rfc: owner }, client, directory, request, invoke),
+    ).resolves.toMatchObject({ status: 'applied' });
+
+    expect(ledger().ownerRfc).toBe(owner);
+    restart();
+
+    for (const _file of files) {
+      client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+    }
+    client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: { group_1_row_2: 'post' } });
+
+    await expect(importFiles()).resolves.toEqual({ status: 'applied' });
+
+    const prepared = invoke.mock.calls.flatMap(([, command]) =>
+      command.kind === 'prepare-import' ? [command.batch] : [],
+    );
+
+    expect(prepared[0].requestId).not.toBe(prepared[1].requestId);
+    const parsedDigests = await Promise.all(
+      prepared.map((batch) =>
+        importDigest({
+          ...batch,
+          groups: batch.groups.map(({ rows, ...group }) => ({
+            ...group,
+            rows: rows.map(({ file: _file, ...row }) => row),
+          })),
+        }),
+      ),
+    );
+
+    expect(parsedDigests[0]).not.toBe(parsedDigests[1]);
+    expect(client.elicitInput.mock.lastCall?.[0].message).toContain('Replay 1 · Review 1 · Create 0 accounts');
+
+    const after = ledger();
+
+    expect(after.accounts).toEqual(first.accounts);
+    expect(after.movements).toEqual(first.movements);
+    expect(after.pendingCfdi).toMatchObject([
+      {
+        uuid: invoice,
+        accountId: savedAccount.id,
+        payments: [{ uuid: payment, movementId: first.movements[0].id, amountMinor: '6247' }],
+      },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it('previews untrusted cells, reviews file-derived values, and writes only after approval', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-'));

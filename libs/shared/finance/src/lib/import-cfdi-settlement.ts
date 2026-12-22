@@ -515,7 +515,8 @@ export function validateCfdiSelections(ledger: Ledger, plan: FinalizedImportReco
   const selected = plan.rows.flatMap(({ position: { group, row }, decision, paymentKind }) => {
     const source = plan.batch.groups[group - 1];
     const input = source.rows[row - 1];
-    const account = source.account && 'id' in source.account ? source.account.id : group;
+    const account =
+      plan.reusedAccounts?.[group - 1] ?? (source.account && 'id' in source.account ? source.account.id : group);
 
     return input.cfdi && decision && decision.action !== 'skip' ? [{ row: input, account, paymentKind, decision }] : [];
   });

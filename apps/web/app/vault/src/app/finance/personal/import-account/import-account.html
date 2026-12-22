@@ -3,7 +3,7 @@
     @if (previewAccount(); as destination) {
       <p>
         {{ destination.name }} · {{ destination.currency }}
-        @if (account() === 'new') {
+        @if (review.applyEffects && account() === 'new') {
           ·
           <span i18n="@@personalAccountOpening">Opening amount</span>
           {{ format(destination.openingMinor, destination.currency) }}
@@ -11,7 +11,7 @@
       </p>
     }
 
-    @for (line of review.plan.group.budgets; track $index) {
+    @for (line of review.applyEffects ? review.plan.group.budgets : []; track $index) {
       <p>
         <span i18n="@@budgetPlanned">Planned</span>
         · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·

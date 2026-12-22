@@ -44,14 +44,18 @@ export function hasImportEffects(plan: ImportReconciliationPlan, group: number) 
 
   return (
     plan.rows.some((row) => row.position.group === group && row.reason !== 'replay') ||
-    (!plan.batchEffectsRecorded && Boolean(budgets.length || (account && 'name' in account)))
+    (hasImportGroupEffects(plan, group) && Boolean(budgets.length || (account && 'name' in account)))
   );
+}
+
+export function hasImportGroupEffects(plan: ImportReconciliationPlan, group: number) {
+  return !plan.batchEffectsRecorded && !plan.reusedAccounts?.[group - 1];
 }
 
 export function needsImportDestination(plan: ImportReconciliationPlan, group: number) {
   const { account } = plan.batch.groups[group - 1];
 
-  if (plan.batchEffectsRecorded && account && 'name' in account) {
+  if (plan.batchEffectsRecorded && !plan.reusedAccounts?.[group - 1] && account && 'name' in account) {
     // An unlinked payment settles invoices in their own accounts. The proposal supplies the currency.
     return plan.rows.some(
       ({ position, decision, allowedChoices }) =>
@@ -78,15 +82,20 @@ export function applyImportDecisions(
 
     const destination = accountIds[index];
 
-    if (!destination || (approved.batchEffectsRecorded && group.account && 'name' in group.account)) {
+    const reused = approved.reusedAccounts?.[index];
+
+    if (!destination || (approved.batchEffectsRecorded && !reused && group.account && 'name' in group.account)) {
       throw new Error('account_missing');
     }
 
-    if (group.account && 'id' in group.account && group.account.id !== destination) {
+    if (
+      (reused && reused !== destination) ||
+      (group.account && 'id' in group.account && group.account.id !== destination)
+    ) {
       throw new Error('account_conflict');
     }
 
-    return [{ ...group, accountId: destination }];
+    return [{ ...group, accountId: destination, applyEffects: hasImportGroupEffects(approved, index + 1) }];
   });
 
   if (new Set(activeGroups.map(({ accountId }) => accountId)).size !== activeGroups.length) {
@@ -95,11 +104,12 @@ export function applyImportDecisions(
 
   let next = ledger;
 
-  if (!approved.batchEffectsRecorded) {
-    for (const { account, accountId } of activeGroups) {
-      if (account && 'name' in account) {
-        next = addAccount(next, accountId, accountInput.parse(account));
-      }
+  const createdAccounts = [];
+
+  for (const { account, accountId, applyEffects } of activeGroups) {
+    if (applyEffects && account && 'name' in account) {
+      next = addAccount(next, accountId, accountInput.parse(account));
+      createdAccounts.push({ accountId });
     }
   }
 
@@ -108,13 +118,13 @@ export function applyImportDecisions(
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
   next = settleImportRows(next, approved, accountIds);
 
-  if (!approved.batchEffectsRecorded) {
-    for (const { accountId, budgets } of activeGroups) {
+  for (const { accountId, budgets, applyEffects } of activeGroups) {
+    if (applyEffects) {
       next = applyImportBudgets(next, accountId, budgets);
     }
   }
 
-  return { ledger: next, rowOutcomes: posted.rowOutcomes };
+  return { ledger: next, rowOutcomes: posted.rowOutcomes, createdAccounts };
 }
 
 function settleImportRows(
@@ -136,8 +146,9 @@ function settleImportRows(
     }
 
     const accountId = accountIds[group - 1];
-    const currency =
-      account && 'name' in account ? account.currency : accountId && ledgerAccount(next, accountId).currency;
+    const currency = accountId
+      ? ledgerAccount(next, accountId).currency
+      : account && 'name' in account && account.currency;
     const link = decision.action === 'link' && accountId ? { accountId, movementId: decision.targetId } : undefined;
 
     if (!currency || (decision.action === 'link' && !link)) {
@@ -269,9 +280,11 @@ export async function applyImportReconciliation(
 
   const effects = approved.batch.groups.some((_, index) => hasImportEffects(approved, index + 1));
   const fullBatch = effects && !approved.batchEffectsRecorded;
-  const { ledger: next, rowOutcomes } = effects
-    ? applyImportDecisions(ledger, approved, accountIds)
-    : { ledger, rowOutcomes: [] };
+  const {
+    ledger: next,
+    rowOutcomes,
+    createdAccounts,
+  } = effects ? applyImportDecisions(ledger, approved, accountIds) : { ledger, rowOutcomes: [], createdAccounts: [] };
   // Full receipts already represent batch identities through their ordered rows.
   const outcomes = fullBatch
     ? rowOutcomes
@@ -289,6 +302,13 @@ export async function applyImportReconciliation(
 
   return ledgerSchema.parse({
     ...next,
+    // Bind account creation to the row receipt using the existing write history format.
+    ...(createdAccounts.length && {
+      history: [
+        ...(next.history ?? []),
+        { requestId: crypto.randomUUID(), digest: planDigest, results: createdAccounts },
+      ],
+    }),
     imports: [
       ...next.imports,
       { id: approved.batch.requestId, digest: receiptDigest, finalPlanDigest: planDigest, rowOutcomes: outcomes },
