@@ -17,6 +17,7 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import {
+  batchProvenUnpublished,
   membershipCrypto,
   replicaId,
   signSyncWrite,
@@ -381,7 +382,7 @@ export async function synchronizeVaultReplica({
   backed: boolean;
   current: () => void;
   onPending: (envelope?: DataEnvelope) => void;
-  onConflict: (operationId: string) => void;
+  onConflict: (conflict: { operationId: string; outcomeUnknown?: boolean }) => void;
 }) {
   const { storage, replica, id } = access;
   const entry = await storage.pendingEntry(id);
@@ -401,16 +402,17 @@ export async function synchronizeVaultReplica({
   }
 
   try {
-    await (pending
-      ? flushVaultWrite(access, pending.operationId, backed, current)
-      : pullVaultPages(replica, backed, current));
+    await (pending ? flushVaultWrite(access, pending, backed, current) : pullVaultPages(replica, backed, current));
 
     current();
   } catch (error) {
     current();
 
     if (pending && isPendingWriteConflict(pending, error)) {
-      onConflict(pending.operationId);
+      const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
+
+      current();
+      onConflict({ operationId: pending.operationId, outcomeUnknown });
     }
 
     throw error instanceof SyncBatchRejected ? error.cause : error;
@@ -437,12 +439,24 @@ function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean 
   return isSyncConflict(error);
 }
 
+export async function batchOutcomeUnknown(storage: IndexedDbReplicaStorage, id: string, pending: PendingWrite) {
+  if (pending.protocol !== 2) {
+    return false;
+  }
+
+  const pin = await storage.pin(id);
+  const entry = await storage.pendingEntry(id);
+
+  return entry?.value.operationId !== pending.operationId || !batchProvenUnpublished(pending, entry, pin.cursor);
+}
+
 async function flushVaultWrite(
   { storage, replica, id }: { storage: IndexedDbReplicaStorage; replica: SyncReplica; id: string },
-  operationId: string,
+  pending: PendingWrite,
   backed: boolean,
   current: () => void,
 ) {
+  const { operationId } = pending;
   const previouslySeen = await storage.pendingSeen(id, operationId);
 
   if (previouslySeen) {
@@ -454,9 +468,27 @@ async function flushVaultWrite(
   const needsRebase = await storage.requiresRebase(id, operationId);
 
   if (!needsRebase) {
-    await replica.flush(backed);
+    try {
+      await replica.flush(backed);
 
-    return;
+      return;
+    } catch (error) {
+      if (pending.protocol !== 2 || !isPendingWriteConflict(pending, error)) {
+        throw error;
+      }
+
+      await pullVaultPages(replica, backed, current);
+
+      const seen = await storage.pendingSeen(id, operationId);
+
+      if (!seen) {
+        throw error;
+      }
+
+      await storage.acknowledged(id, operationId);
+
+      return;
+    }
   }
 
   await pullVaultPages(replica, backed, current);
@@ -471,7 +503,7 @@ async function flushVaultWrite(
 }
 
 export async function acceptSynchronizedReplica(
-  { storage, replica, id }: { storage: ReplicaStorage; replica: SyncReplica; id: string },
+  { storage, replica, id }: { storage: IndexedDbReplicaStorage; replica: SyncReplica; id: string },
   objectId: string,
   backed: boolean,
   {
@@ -503,7 +535,13 @@ export async function acceptSynchronizedReplica(
 
   current();
 
-  await replica.resolve(pending.operationId, null);
+  const seen = await (pending.protocol === 2 && storage.pendingSeen(id, pending.operationId));
+
+  if (seen) {
+    await storage.acknowledged(id, pending.operationId);
+  } else {
+    await replica.resolve(pending.operationId, null);
+  }
 
   current();
 

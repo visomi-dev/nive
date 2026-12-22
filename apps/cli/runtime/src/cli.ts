@@ -16,7 +16,7 @@ import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
-import { agentAvailable, callVault } from './vault-socket';
+import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
@@ -360,6 +360,7 @@ const messages = new Map([
     'sync_batch_discarded',
     'A group of changes could not sync and was discarded. Review your synced data before trying again.',
   ],
+  ['sync_batch_unknown', 'We couldn’t confirm whether your changes synced. Check your data before trying again.'],
   ['terminal_required', 'This command requires an interactive terminal.'],
   ['unlock_existing', 'This runtime has a vault enrollment. Run nive unlock.'],
   ['vault_exists', 'This account already has a vault. Run nive join.'],
@@ -390,6 +391,12 @@ void run(cancel)
     process.exitCode = code;
   })
   .catch((error: unknown) => {
+    if (error instanceof ReportedBatchNotice) {
+      process.exitCode = cancel.signal.aborted ? 130 : 1;
+
+      return;
+    }
+
     if (cancel.signal.aborted) {
       output('Sign-in cancelled.');
       process.exitCode = 130;

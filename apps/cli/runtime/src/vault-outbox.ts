@@ -1,11 +1,25 @@
 import { SyncBatchRejected, syncWriteMembers, VaultError } from '@visomi-stack/shared-db';
-import type { PendingWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
+import type { PendingWrite, ReplicaPin, SyncReplica } from '@visomi-stack/web-frontend-db';
+import { z } from 'zod';
 
 import { VaultHttpError } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
 
+const batchNotice = z.strictObject({
+  operationId: z.uuid(),
+  code: z.enum(['sync_batch_discarded', 'sync_batch_unknown']),
+});
+
+export type BatchNotice = z.infer<typeof batchNotice>;
+export type BatchNoticeCode = BatchNotice['code'];
+export const persistedBatchNotice = z.union([
+  batchNotice,
+  // Older notices kept only the operation ID, without evidence of the outcome.
+  z.uuid().transform((operationId): BatchNotice => ({ operationId, code: 'sync_batch_unknown' })),
+]);
+
 type Outbox = { storage: FileVaultStorage; replica: SyncReplica; id: string; signal: AbortSignal };
-export type AcknowledgeDiscard = (signal: AbortSignal) => Promise<void>;
+export type AcknowledgeDiscard = (code: BatchNoticeCode, signal: AbortSignal) => Promise<void>;
 
 async function acknowledgePending({ storage, id }: Outbox, operationId: string): Promise<boolean> {
   try {
@@ -22,30 +36,54 @@ async function acknowledgePending({ storage, id }: Outbox, operationId: string):
 }
 
 export async function flushPendingWrite(outbox: Outbox, operationId: string) {
+  const { storage, replica, id } = outbox;
+
   try {
-    await outbox.replica.flush(true);
+    await replica.flush(true);
   } catch (error) {
-    if (!(error instanceof SyncBatchRejected)) {
+    const pending = await storage.pending(id);
+    const needsRebase = await storage.requiresRebase(id, operationId);
+
+    if (
+      pending?.protocol !== 2 ||
+      pending.operationId !== operationId ||
+      (!(error instanceof SyncBatchRejected) && !needsRebase)
+    ) {
       throw error;
     }
 
     // A previous push may have committed. Check authenticated history before giving up the outbox.
-    await outbox.replica.pull(true);
+    await replica.pull(true);
 
     const accepted = await acknowledgePending(outbox, operationId);
 
     if (!accepted) {
-      await discardBatch(outbox, operationId);
+      const pin = await storage.pin(id);
+
+      await resolveBatch(outbox, pending, pin);
     }
   }
 }
 
-async function discardBatch({ replica, signal }: Outbox, operationId: string): Promise<never> {
+async function resolveBatch(
+  { storage, replica, signal }: Outbox,
+  pending: PendingWrite,
+  pin: ReplicaPin,
+): Promise<never> {
   signal.throwIfAborted();
 
-  await replica.resolve(operationId, null);
+  // While the original head and authority still hold, an earlier attempt can still publish.
+  if (
+    pin.cursor === pending.head.cursor &&
+    pin.epoch === pending.authorization.epoch &&
+    pin.generation === syncWriteMembers(pending)[0].envelope.context.key.generation
+  ) {
+    throw new Error('sync_batch_unknown');
+  }
 
-  throw new Error('sync_batch_discarded');
+  await replica.resolve(pending.operationId, null);
+
+  throw new Error(storage.batchNotice?.code ?? 'sync_batch_unknown');
 }
 
 export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite) {
@@ -82,7 +120,7 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
   }
 
   if (pending.protocol === 2) {
-    await discardBatch(outbox, operationId);
+    await resolveBatch(outbox, pending, pin);
   }
 
   // The stream moved or the receipt expired. A new ledger write needs a fresh review.
@@ -95,21 +133,18 @@ export async function reportDiscard(
   acknowledge?: AcknowledgeDiscard,
   failure?: unknown,
 ) {
-  if (failure !== undefined && (!(failure instanceof Error) || failure.message !== 'sync_batch_discarded')) {
-    return;
-  }
+  const notice = storage.batchNotice;
+  const failureCode = failure instanceof Error ? failure.message : undefined;
 
-  const operationId = storage.discardedBatch;
-
-  if (!operationId) {
+  if (!notice || (failure !== undefined && failureCode !== notice.code)) {
     return;
   }
 
   if (acknowledge) {
-    await acknowledge(signal);
+    await acknowledge(notice.code, signal);
 
-    await storage.acknowledgeDiscardedBatch(operationId);
+    await storage.acknowledgeDiscardedBatch(notice.operationId);
   }
 
-  throw new Error('sync_batch_discarded');
+  throw new Error(notice.code);
 }

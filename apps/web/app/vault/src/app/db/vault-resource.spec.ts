@@ -201,6 +201,7 @@ async function fixture(
     revision: vi.fn(async () => 1),
     pending: vi.fn<IndexedDbReplicaStorage['pending']>(async () => undefined),
     pendingSeen: vi.fn(async () => false),
+    acknowledged: vi.fn<IndexedDbReplicaStorage['acknowledged']>(),
     requiresRebase: vi.fn(async () => false),
     enqueue: vi.fn<IndexedDbReplicaStorage['enqueue']>(),
     resolve: vi.fn<IndexedDbReplicaStorage['resolve']>(),
@@ -754,6 +755,7 @@ it.each([
     await expect(f.resource.synchronize(f.target)).rejects.toMatchObject(expectedError);
 
     expect(f.resource.conflict()).toBe(true);
+    expect(f.resource.batchOutcomeUnknown()).toBe(true);
     expect(f.api.vault).toHaveBeenCalledWith(
       expect.stringMatching(/\/sync\/push$/),
       expect.objectContaining({ protocol: 2 }),
@@ -766,6 +768,49 @@ it.each([
 
     expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending.operationId, null, false);
     expect(f.resource.object()).toMatchObject({ text: 'Synthetic object', revision: 1 });
+    expect(f.resource.conflict()).toBe(false);
+    expect(f.resource.pending()).toBe(false);
+  },
+);
+
+it.each(['retry', 'discard'] as const)(
+  'acknowledges a published batch after a protocol-1 rejection on %s',
+  async (action) => {
+    const f = await fixture(2);
+
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+    const pending = pendingBatch(f);
+    const serve = f.api.vault.getMockImplementation()!;
+    let seen = false;
+
+    f.storage.pending.mockResolvedValue(pending);
+    f.storage.pendingEntry.mockResolvedValue({ version: 2, seen: false, value: pending });
+    f.storage.pendingSeen.mockImplementation(async () => seen);
+    f.api.vault.mockImplementation(async (path, body) => {
+      if (path.endsWith('/sync/push')) {
+        seen = action === 'retry';
+
+        return Promise.reject(new HttpErrorResponse({ status: 400, error: { error: 'request_invalid' } }));
+      }
+
+      return serve(path, body);
+    });
+
+    if (action === 'retry') {
+      await f.resource.synchronize(f.target);
+    } else {
+      await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+      expect(f.resource.batchOutcomeUnknown()).toBe(true);
+
+      seen = true;
+
+      await f.resource.useSynchronized(f.target);
+    }
+
+    expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), pending.operationId);
+    expect(f.storage.resolve).not.toHaveBeenCalled();
     expect(f.resource.conflict()).toBe(false);
     expect(f.resource.pending()).toBe(false);
   },

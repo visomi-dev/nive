@@ -243,9 +243,6 @@ additional object IDs into the reclamation queue. When the older gateway freezes
 a vault for deletion, it queues those IDs before the gateway collects what to
 delete. An active reservation can still delay cleanup until it expires. Both
 paths work with the older image during an emergency rollback, without a manual drain.
-The current gateway also lists and deletes every object under the frozen vault's
-storage prefix before removing the scope. Its bucket credentials need permission
-to list that prefix as well as read, write, and delete objects.
 
 Protocol-2 pushes use a 45-second HTTP deadline per attempt in the browser and
 runtime. A 64-member backup can use four rounds of 16 uploads, each with a

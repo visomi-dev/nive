@@ -37,6 +37,7 @@ import {
   watchBackup,
   synchronizeVaultReplica,
   acceptSynchronizedReplica,
+  batchOutcomeUnknown,
   openReplicaObject,
   sameReplicaObject,
   readLocalObject,
@@ -93,7 +94,7 @@ export class VaultResource {
   private readonly pendingState = signal(false);
   private readonly synchronizedState = signal(false);
   private readonly draftAuthorizationLostState = signal(false);
-  private readonly conflictState = signal<string | null>(null);
+  private readonly conflictState = signal<{ operationId: string; outcomeUnknown?: boolean } | null>(null);
   private readonly verifiedCursorState = signal<number | null>(null);
   private readonly membershipState = signal<VaultAccessView | null>(null);
   private readonly verifyingUnlock = signal(false);
@@ -125,6 +126,7 @@ export class VaultResource {
   readonly ready = computed(() => this.vault.ready() && !this.generationUpdateState() && !this.verifyingUnlock());
   readonly object = computed(() => (this.ready() ? this.objectState() : null));
   readonly conflict = computed(() => this.conflictState() !== null);
+  readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
 
   readonly recovery = new ExampleRecoverySetup(this.api, this.vault, this.database);
   readonly pending = this.pendingState.asReadonly();
@@ -311,7 +313,9 @@ export class VaultResource {
     const local = this.personalDraft(target, access);
     const draft = await local?.read();
 
-    if (draft?.id === this.conflictState()) {
+    const operationId = this.conflictState()?.operationId;
+
+    if (draft && draft.id === operationId) {
       const current = () => this.current(access.signal);
 
       await pullVaultPages(access.replica, this.backupPage, current);
@@ -334,7 +338,7 @@ export class VaultResource {
     const object = await acceptSynchronizedReplica(access, target.objectId, this.backupPage, {
       current: () => this.current(access.signal),
       open: (value) => this.show(value, target, () => false),
-      operationId: this.conflictState(),
+      operationId: operationId ?? null,
     });
 
     this.current(access.signal);
@@ -487,7 +491,7 @@ export class VaultResource {
         this.localDraftId = undefined;
       } catch (error) {
         if (error instanceof VaultError && error.code === 'revision-conflict') {
-          this.conflictState.set(draft.id);
+          this.conflictState.set({ operationId: draft.id });
         }
 
         throw error;
@@ -503,7 +507,7 @@ export class VaultResource {
       backed: this.backupPage,
       current: () => this.current(access.signal),
       onPending: (envelope) => this.observePending(access.binding, flush, envelope),
-      onConflict: (operationId) => this.conflictState.set(operationId),
+      onConflict: (conflict) => this.conflictState.set(conflict),
     });
 
     if (!result.synced) {
@@ -645,7 +649,10 @@ export class VaultResource {
       await replica.resolve(pending.operationId, prepared, true);
     } catch (error) {
       if (error instanceof VaultError && ['revision-conflict', 'unsupported-version'].includes(error.code)) {
-        this.conflictState.set(pending.operationId);
+        const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
+
+        current();
+        this.conflictState.set({ operationId: pending.operationId, outcomeUnknown });
       }
 
       throw error;

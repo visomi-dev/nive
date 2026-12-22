@@ -197,9 +197,35 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
       const pending = await reopened.pending(stream);
       const secondRevision = await reopened.revision(stream, second.context.objectId);
 
+      // Recovery can replace the events before the client has seen the receipt.
+      const recoveredStream = 'synthetic-recovered-batch';
+      const recoveredPin = { ...end, generation: 1, epoch: 1 };
+      const signal = new AbortController().signal;
+
+      await reopened.enqueue(recoveredStream, batch);
+
+      const beforeRecovery = await reopened.pin(recoveredStream);
+
+      await reopened.commit(recoveredStream, beforeRecovery, recoveredPin, [], {
+        units: [first, second].map(contracts.syncStateUnit),
+        signal,
+      });
+
+      await reopened.acknowledged(recoveredStream, operationId);
+
+      const recoveredPending = await reopened.pending(recoveredStream);
+
       reopened.close();
 
-      return { pushed, partial, firstRevision, retained: queued?.operationId === operationId, pending, secondRevision };
+      return {
+        pushed,
+        partial,
+        firstRevision,
+        retained: queued?.operationId === operationId,
+        pending,
+        secondRevision,
+        recoveredPending,
+      };
     }, vector.data);
 
     expect(result).toEqual({
@@ -209,6 +235,7 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
       retained: true,
       pending: undefined,
       secondRevision: 1,
+      recoveredPending: undefined,
     });
   } finally {
     await page.close();

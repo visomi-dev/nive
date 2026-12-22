@@ -30,8 +30,10 @@ import {
   type WrappedKey,
 } from '@visomi-stack/shared-db';
 import {
+  batchProvenUnpublished,
   observePendingWrite,
   outboxVersion,
+  recoverPendingWrite,
   replicaId,
   requirePendingWriteHead,
   requireSameWriteTargets,
@@ -42,6 +44,7 @@ import {
 import { z } from 'zod';
 
 import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
+import { persistedBatchNotice, type BatchNotice } from './vault-outbox';
 
 type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
 type ReplicaReplacement = Parameters<ReplicaStorage['commit']>[4];
@@ -93,7 +96,7 @@ const snapshot = z.strictObject({
   units: z.record(z.string(), dataEnvelopeSchema),
   objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
   pin: pinSchema,
-  discardedBatch: z.uuid().optional(),
+  discardedBatch: persistedBatchNotice.optional(),
   outbox: z
     .union([
       runtimeOutbox,
@@ -343,15 +346,13 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
-  get discardedBatch(): string | undefined {
+  get batchNotice(): Readonly<BatchNotice> | undefined {
     return this.state.discardedBatch;
   }
 
   acknowledgeDiscardedBatch(operationId: string): Promise<void> {
     return this.change((state) => {
-      if (state.discardedBatch === operationId) {
-        delete state.discardedBatch;
-      }
+      state.discardedBatch = state.discardedBatch?.operationId === operationId ? undefined : state.discardedBatch;
     });
   }
 
@@ -427,15 +428,19 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     this.requireReplica(id);
 
     return this.change((state) => {
-      const pending = state.outbox?.write;
+      const entry = state.outbox;
 
-      if (pending?.operationId !== operationId || (automatic && state.outbox?.needsRebase)) {
+      if (entry?.write.operationId !== operationId || (automatic && entry.needsRebase)) {
         throw new VaultError('revision-conflict');
       }
 
+      const pending = entry.write;
+
       if (!replacement) {
-        if (pending.protocol === 2 && !state.outbox?.seen) {
-          state.discardedBatch = operationId;
+        if (pending.protocol === 2 && !entry.seen) {
+          const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
+
+          state.discardedBatch = { operationId, code: unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown' };
         }
 
         delete state.outbox;
@@ -470,9 +475,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         installSnapshot(state, replacement.units);
 
         if (pending) {
-          pending.observed = 0;
-          pending.seen = false;
-          pending.needsRebase = true;
+          Object.assign(pending, recoverPendingWrite(pending.write, pending, replacement.units, events));
         }
       }
 

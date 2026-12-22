@@ -5,13 +5,26 @@ import { resolve } from 'node:path';
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
+import { financeErrors } from './finance-errors';
 import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
+import type { BatchNoticeCode } from './vault-outbox';
 import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
 import { excludeRuntimeBackup } from './vault-keychain';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
+
+export function reportCliBatchNotice(json = false) {
+  return (error: BatchNoticeCode) =>
+    new Promise<void>((written, reject) => {
+      const message = financeErrors.get(error);
+      const stream = json ? process.stdout : process.stderr;
+      const line = json ? JSON.stringify({ status: 'error', error, message }) : message;
+
+      stream.write(`${line}\n`, (failure) => (failure ? reject(failure) : written()));
+    });
+}
 
 export async function readPlan(path: string): Promise<unknown> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
@@ -63,7 +76,7 @@ export async function runVaultCommand(
   }
 
   const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | string | void>) =>
-    callVault(directory, value, signal, notice);
+    callVault(directory, value, signal, notice, reportCliBatchNotice());
 
   if (command === 'lock' || command === 'vault-status') {
     return localStatus(command, directory, invoke, output);
@@ -172,7 +185,7 @@ export async function runHouseholdCommand(
 
   const scopeId = parsedScope.data;
   const invoke = (command: HouseholdCommand['command'], notice?: ReturnType<typeof pairingNotice>) =>
-    callVault(directory, { kind: 'household', scopeId, command }, signal, notice);
+    callVault(directory, { kind: 'household', scopeId, command }, signal, notice, reportCliBatchNotice());
 
   if (action === 'status' || action === 'lock') {
     const kind = action === 'lock' ? 'lock' : 'vault-status';

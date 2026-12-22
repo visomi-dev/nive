@@ -72,7 +72,7 @@ describe('gateway composition', () => {
     legacy.get('/auth/session', (_request, response) => response.json({ authenticated: true }));
     const oldApi = { ...apiFixture(legacy), vaultApiVersion: undefined };
 
-    const backupObjects = { get: vi.fn(), put: vi.fn(), delete: vi.fn(), list: vi.fn(), close: vi.fn() };
+    const backupObjects = { get: vi.fn(), put: vi.fn(), delete: vi.fn(), close: vi.fn() };
     const existing = createGatewayApp({ api: oldApi, auth: { middleware: [] }, backupObjects });
 
     await expect(dispatch(existing, '/api/auth/session')).resolves.toMatchObject({ status: 200 });

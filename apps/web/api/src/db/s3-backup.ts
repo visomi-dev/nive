@@ -48,20 +48,7 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
 
   const { railway } = configuration;
   const destinationOrigin = railway ? `https://${bucket}.${railwayHost}` : url.origin;
-  const client = new (class extends S3Client {
-    // Use the SDK's list pagination and XML parsing with the same fetch controls as object requests.
-    override async makeRequest({ query }: Parameters<S3Client['makeRequest']>[0]) {
-      if (!query || typeof query === 'string' || query['list-type'] !== '2') {
-        throw new HttpError(503, 'vault_backup_unavailable');
-      }
-
-      return request('GET', '', undefined, query);
-    }
-
-    protected override checkNames(objectName: string, options?: { bucketName?: string }) {
-      return objectName === '' ? this.getBucketName(options) : super.checkNames(objectName, options);
-    }
-  })({
+  const client = new S3Client({
     endPoint: url.origin,
     pathStyle: !railway,
     bucket,
@@ -70,13 +57,8 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
     region: railway ? 'auto' : 'us-east-1',
   });
 
-  async function request(
-    method: 'PUT' | 'GET' | 'DELETE',
-    key: string,
-    body?: string,
-    parameters?: Record<string, string>,
-  ) {
-    if (!parameters && !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(key)) {
+  async function request(method: 'PUT' | 'GET' | 'DELETE', key: string, body?: string) {
+    if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(key)) {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
 
@@ -89,7 +71,7 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
     }
 
     // Keep the short-lived signature server-side. Native fetch controls cancellation and redirects.
-    const signed = await client.getPresignedUrl(method, key, { expirySeconds: 15, extraHeaders: headers, parameters });
+    const signed = await client.getPresignedUrl(method, key, { expirySeconds: 15, extraHeaders: headers });
     const destination = URL.parse(signed);
     const path = railway ? `/${key}` : `/${bucket}/${key}`;
 
@@ -170,15 +152,6 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
         await reader.cancel().catch(() => undefined);
 
         reader.releaseLock();
-      }
-    },
-    async *list(prefix) {
-      if (!/^vault-backups\/[a-f\d-]{36}\/$/.test(prefix)) {
-        throw new HttpError(503, 'vault_backup_unavailable');
-      }
-
-      for await (const { key } of client.listObjects({ prefix, pageSize: 100 })) {
-        yield key;
       }
     },
     // Native fetch owns its connections.

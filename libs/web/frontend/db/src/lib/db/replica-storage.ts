@@ -18,6 +18,7 @@ import {
 import {
   observePendingWrite,
   outboxVersion,
+  recoverPendingWrite,
   requirePendingWriteHead,
   requireSameWriteTargets,
 } from '../sync/pending-write';
@@ -441,7 +442,9 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.installSnapshot(id, replacement.units);
 
         if (pending.success) {
-          await this.putOutbox(id, { ...pending.data, observed: 0, seen: false, needsRebase: true });
+          const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
+
+          await this.putOutbox(id, { ...pending.data, ...progress });
         }
       } else if (pending.success && !pending.data.seen) {
         const { needsRebase, ...entry } = pending.data;

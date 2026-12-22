@@ -30,11 +30,14 @@ export class BackupPayloads {
 
   async reserve(
     context: ScopeAccess,
-    operationId: string,
-    fingerprint: string,
-    bytes: number,
-    count: number,
-  ): Promise<BackupReservation | { expired: StagedObjects }> {
+    domain: string,
+    {
+      operationId,
+      fingerprint,
+      bytes,
+      count,
+    }: { operationId: string; fingerprint: string; bytes: number; count: number },
+  ): Promise<BackupReservation> {
     this.requireObjects();
     const prior = await this.staged(context);
     const now = Date.now();
@@ -55,7 +58,20 @@ export class BackupPayloads {
     }
 
     if (prior) {
-      return { expired: prior };
+      // The tenant lock protects replacement. Only maintenance needs to wait for object deletes.
+      await context.tx
+        .insert(backupReclamation)
+        .values(
+          [prior.id, ...prior.additionalIds].map((id) => ({
+            tenantId: context.scope.tenantId,
+            scopeId: context.scope.id,
+            domain,
+            id,
+          })),
+        )
+        .onConflictDoNothing();
+
+      await this.clear(context, prior.id);
     }
 
     const id = randomUUID();
@@ -87,12 +103,6 @@ export class BackupPayloads {
       await this.requireObjects().delete(this.key(scopeId, id));
     } catch {
       throw new HttpError(503, 'vault_backup_unavailable');
-    }
-  }
-
-  async deleteStaged(scopeId: string, { id, additionalIds }: StagedObjects): Promise<void> {
-    for (const objectId of [...additionalIds, id]) {
-      await this.deleteObject(scopeId, objectId);
     }
   }
 
@@ -155,7 +165,7 @@ export class BackupPayloads {
   async clear(context: ScopeAccess, id: string): Promise<number> {
     const reservation = and(eq(backupStaging.scopeId, context.scope.id), eq(backupStaging.id, id));
 
-    // The current gateway has already published or deleted every member it is about to clear.
+    // The current gateway has already published, deleted, or queued every member it is about to clear.
     await context.tx
       .update(backupStaging)
       .set({ additionalIds: [] })
@@ -271,36 +281,28 @@ export class BackupPayloads {
     return deleted.length;
   }
 
-  async requireIdleScope(context: ScopeAccess) {
+  async scopeObjects(context: ScopeAccess) {
     const staged = await this.staged(context);
 
     if (staged && staged.expiresAt.getTime() > Date.now()) {
       throw new HttpError(409, 'vault_backup_busy');
     }
 
-    return staged;
-  }
+    const rows = await context.tx
+      .select({ envelope: opaqueEvents.envelope })
+      .from(opaqueEvents)
+      .where(and(eq(opaqueEvents.tenantId, context.scope.tenantId), eq(opaqueEvents.scopeId, context.scope.id)));
+    const compacted = await context.tx
+      .select({ id: backupReclamation.id })
+      .from(backupReclamation)
+      .where(this.reclamationScope(context));
+    const ids = new Set(rows.map(({ envelope }) => backupReferenceSchema.parse(envelope).id));
 
-  async deleteScope(scopeId: string): Promise<void> {
-    const objects = this.requireObjects();
-    const prefix = this.key(scopeId, '');
-
-    try {
-      for await (const key of objects.list(prefix)) {
-        if (!key.startsWith(prefix) || !z.uuid().safeParse(key.slice(prefix.length)).success) {
-          throw new HttpError(503, 'vault_backup_unavailable');
-        }
-
-        await objects.delete(key);
-      }
-
-      // Keep the frozen scope if the store still lists objects after deletion.
-      for await (const _key of objects.list(prefix)) {
-        throw new HttpError(503, 'vault_backup_unavailable');
-      }
-    } catch {
-      throw new HttpError(503, 'vault_backup_unavailable');
+    for (const row of compacted) {
+      ids.add(row.id);
     }
+
+    return { ids, stagedId: staged?.id };
   }
 
   requireObjects(): BackupObjects {
@@ -352,11 +354,11 @@ export class BackupPayloads {
     return `vault-backups/${scopeId}/${id}`;
   }
 
-  private reclamationScope(context: ScopeAccess, domain: string) {
+  private reclamationScope(context: ScopeAccess, domain?: string) {
     return and(
       eq(backupReclamation.tenantId, context.scope.tenantId),
       eq(backupReclamation.scopeId, context.scope.id),
-      eq(backupReclamation.domain, domain),
+      domain === undefined ? undefined : eq(backupReclamation.domain, domain),
     );
   }
 

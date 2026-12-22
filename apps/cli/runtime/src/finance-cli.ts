@@ -18,8 +18,8 @@ import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } fro
 import { importBatchInput, importReview, serializeRuntimeImportPlan, type RuntimeImportPlan } from './import-plan';
 import { shoppingWriteOperation } from './shopping-cli';
 import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
-import { readPlan, reviewVaultPlan } from './vault-cli';
-import { approveReviewedPlan, callVault } from './vault-socket';
+import { readPlan, reportCliBatchNotice, reviewVaultPlan } from './vault-cli';
+import { approveReviewedPlan, callVault, ReportedBatchNotice } from './vault-socket';
 import { readPlanForApply, unwrapExportedPlan, writeExportedPlan } from './exported-plan';
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
@@ -403,6 +403,7 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
       { kind: 'apply-plan', plan: approved.draft, importSelections: approved.selections },
       signal,
       async (notice) => approveReviewedPlan(notice, approved.digest),
+      reportCliBatchNotice(json),
     );
   }
 
@@ -412,8 +413,12 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
     return { status: 'declined' };
   }
 
-  return callVault(directory, { kind: 'apply-plan', plan }, signal, async (notice) =>
-    approveReviewedPlan(notice, digest),
+  return callVault(
+    directory,
+    { kind: 'apply-plan', plan },
+    signal,
+    async (notice) => approveReviewedPlan(notice, digest),
+    reportCliBatchNotice(json),
   );
 }
 
@@ -449,6 +454,10 @@ export async function runFinanceCommand(
 
     finish?.(runtimeErrorOutcome(result.error, signal));
 
+    if (error instanceof ReportedBatchNotice) {
+      return signal.aborted ? 130 : 1;
+    }
+
     if (json) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);
     } else {
@@ -465,7 +474,13 @@ export async function runFinanceCommand(
 
 async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, signal: AbortSignal): Promise<Result> {
   if ('read' in parsed) {
-    const result = await callVault(directory, { kind: 'finance-read', read: parsed.read }, signal);
+    const result = await callVault(
+      directory,
+      { kind: 'finance-read', read: parsed.read },
+      signal,
+      undefined,
+      reportCliBatchNotice(parsed.json),
+    );
 
     if (parsed.planOut !== undefined && 'data' in result && 'plan' in result.data && result.data.plan) {
       const { plan } = result.data;
@@ -493,7 +508,13 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
 
     const value = await readPlan(parsed.batchPath);
     const batch = financeInput(importBatchInput, value);
-    const prepared = await callVault(directory, { kind: 'prepare-import', batch }, signal);
+    const prepared = await callVault(
+      directory,
+      { kind: 'prepare-import', batch },
+      signal,
+      undefined,
+      reportCliBatchNotice(parsed.json),
+    );
 
     if (prepared.status !== 'prepared' || !('plan' in prepared)) {
       return prepared;
@@ -532,7 +553,13 @@ async function runFinanceWrite(
   }
 
   if (plan.operations.length === 1) {
-    const result = await callVault(directory, { kind: 'finance-write', requestId: plan.requestId, operation }, signal);
+    const result = await callVault(
+      directory,
+      { kind: 'finance-write', requestId: plan.requestId, operation },
+      signal,
+      undefined,
+      reportCliBatchNotice(json),
+    );
 
     if (result.status !== 'approval_required') {
       return result;

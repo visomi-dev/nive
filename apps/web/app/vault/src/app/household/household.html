@@ -66,16 +66,30 @@
     }
 
     @let recovery = workspace.privateResource.recovery.recoveryDownload();
+    @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
+    @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @if (!sync.networkOnline()) {
       <p role="status" i18n="@@householdOnline">Connect to the internet to open your Household.</p>
     } @else if (recovery || workspace.canInitialize()) {
       <app-vault-ceremony class="block max-w-xl" />
     } @else if (workspace.vaultReady()) {
-      @if (workspace.privateResource.conflict()) {
+      @if (conflict) {
         <section appUI="card" aria-labelledby="household-conflict">
-          <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">Your changes couldn’t sync</h2>
+          <h2 appUI uiSize="sm" id="household-conflict">
+            @if (unknownBatch) {
+              <ng-container i18n="@@householdBatchOutcomeUnknown">Sync outcome unknown</ng-container>
+            } @else {
+              <ng-container i18n="@@householdConflict">Your changes couldn’t sync</ng-container>
+            }
+          </h2>
 
-          <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
+          @if (unknownBatch) {
+            <p appUI i18n="@@vaultBatchOutcomeUnknown">
+              We couldn’t confirm whether your changes synced. Check your synced data before trying again.
+            </p>
+          } @else {
+            <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
+          }
 
           <button
             appUI
@@ -84,9 +98,12 @@
             type="button"
             [disabled]="!discard.pending() && workspace.busy()"
             (click)="discard.track(workspace.discardConflict())"
-            i18n="@@householdUseSynced"
           >
-            Discard changes and load synced version
+            @if (unknownBatch) {
+              <ng-container i18n="@@vaultDiscardLocalBatch">Discard local copy and load synced version</ng-container>
+            } @else {
+              <ng-container i18n="@@householdUseSynced">Discard changes and load synced version</ng-container>
+            }
           </button>
         </section>
       } @else if (workspace.privateResource.pending()) {
@@ -261,9 +278,8 @@
       </button>
     }
 
-    @if (
-      workspace.notice() && (!workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery)
-    ) {
+    @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
+    @if (!unknownBatch && workspace.notice() && showNotice) {
       <p role="status">{{ workspace.notice() }}</p>
     }
   }

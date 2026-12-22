@@ -15,16 +15,6 @@ const env = {
 };
 const railwayEnv = { ...env, NODE_ENV: 'production', PRIVATE_S3_ENDPOINT: 'https://t3.storageapi.dev' };
 
-async function listKeys(keys: AsyncIterable<string>) {
-  const result: string[] = [];
-
-  for await (const key of keys) {
-    result.push(key);
-  }
-
-  return result;
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -142,63 +132,6 @@ it('signs fixed-origin staging cleanup and requires a successful S3 delete', asy
     }),
     expect.objectContaining({ method: 'DELETE', redirect: 'error', signal: expect.any(AbortSignal) }),
   );
-});
-
-it('lists only the requested vault prefix using signed, bounded requests across pages', async () => {
-  const request = vi.fn<typeof fetch>();
-  const timeouts = vi.spyOn(AbortSignal, 'timeout');
-  const storage = createBackupObjects(railwayEnv)!;
-  const prefix = `vault-backups/${crypto.randomUUID()}/`;
-  const keys = [prefix + crypto.randomUUID(), prefix + crypto.randomUUID()];
-
-  vi.stubGlobal('fetch', request);
-  request.mockResolvedValueOnce(
-    new Response(`
-    <ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>
-    <Contents><Key>${keys[0]}</Key></Contents></ListBucketResult>
-  `),
-  );
-  request.mockResolvedValueOnce(
-    new Response(`
-    <ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>${keys[1]}</Key></Contents></ListBucketResult>
-  `),
-  );
-
-  await expect(listKeys(storage.list('vault-backups/'))).rejects.toMatchObject({ status: 503 });
-
-  await expect(listKeys(storage.list(prefix))).resolves.toEqual(keys);
-
-  expect(request).toHaveBeenCalledTimes(2);
-  expect(timeouts.mock.calls).toEqual([[4_000], [4_000]]);
-
-  for (const [destination, init] of request.mock.calls) {
-    expect(destination).toMatchObject({ origin: 'https://synthetic-bucket.t3.storageapi.dev', pathname: '/' });
-    expect((destination as URL).searchParams.get('list-type')).toBe('2');
-    expect((destination as URL).searchParams.get('prefix')).toBe(prefix);
-    expect(init).toMatchObject({ method: 'GET', redirect: 'error', signal: expect.any(AbortSignal) });
-  }
-
-  const [second] = request.mock.calls[1];
-
-  expect((second as URL).searchParams.get('continuation-token')).toBe('next');
-});
-
-it('rejects an SDK request whose query does not describe an object listing', async () => {
-  const request = vi.fn<typeof fetch>();
-  const storage = createBackupObjects(railwayEnv)!;
-
-  vi.stubGlobal('fetch', request);
-  vi.spyOn(S3Client.prototype, 'listObjects').mockImplementation(async function* (this: S3Client) {
-    await this.makeRequest({ method: 'GET', objectName: '', query: { 'list-type': '1' } });
-
-    yield* [];
-  });
-
-  await expect(listKeys(storage.list(`vault-backups/${crypto.randomUUID()}/`))).rejects.toMatchObject({
-    status: 503,
-  });
-
-  expect(request).not.toHaveBeenCalled();
 });
 
 it('verifies response status, encoding, and bounded streaming before returning bytes', async () => {

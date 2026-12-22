@@ -411,13 +411,14 @@ it('keeps partially uploaded batches private and reclaims all expired reservatio
   await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
 }, 30_000);
 
-it.each(['retry', 'delete'] as const)('cleans all expired staged IDs on vault %s', async (action) => {
+it.each(['retry', 'delete'] as const)('reclaims all expired staged IDs on vault %s', async (action) => {
   const f = await fixture();
   const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(created.body);
   const device = identity();
   const proof = await boot({ ...f, target }, device);
-  const pushPath = `${vaultBase(target)}/sync/push`;
+  const path = vaultBase(target);
+  const pushPath = `${path}/sync/push`;
   const value = batch(device, proof, [{}, {}, {}]);
   const scope = eq(backupStaging.scopeId, target.scopeId);
 
@@ -445,15 +446,35 @@ it.each(['retry', 'delete'] as const)('cleans all expired staged IDs on vault %s
       }));
 
   expect(response.status).toBe(200);
-  const keys = [...staged.additionalIds, staged.id].map((id) => `vault-backups/${target.scopeId}/${id}`);
+  const ids = [...staged.additionalIds, staged.id].sort();
+  const keys = ids.map((id) => `vault-backups/${target.scopeId}/${id}`);
+  const queue = eq(backupReclamation.scopeId, target.scopeId);
 
   if (action === 'retry') {
-    expect(deletes).toEqual(keys);
-  } else {
-    expect(deletes.sort()).toEqual([keys[0], keys[2]].sort());
+    expect(deletes).toEqual([]);
+
+    const queued = await resource.db.select({ id: backupReclamation.id }).from(backupReclamation).where(queue);
+
+    expect(queued.map(({ id }) => id).sort()).toEqual(ids);
+
+    await expect(f.owner.call(`${path}/maintenance`, 'POST', { limit: 3 })).resolves.toMatchObject({
+      status: 200,
+      body: { publishedObjects: 3 },
+    });
+
+    const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1, 2], head: emptyHead });
+
+    await expect(f.owner.call(`${path}/sync/pull`, 'POST', read)).resolves.toMatchObject({
+      status: 200,
+      body: { events: value.writes.map(({ envelope }) => expect.objectContaining({ envelope })) },
+    });
   }
 
+  expect(deletes.sort()).toEqual(keys);
+
   await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
+
+  await expect(resource.db.select().from(backupReclamation).where(queue)).resolves.toEqual([]);
 });
 
 it.each(['cleanup', 'deletion'] as const)('keeps additional objects reclaimable during legacy %s', async (action) => {
@@ -466,7 +487,6 @@ it.each(['cleanup', 'deletion'] as const)('keeps additional objects reclaimable 
   const [id, ...additionalIds] = Array.from({ length: 3 }, () => crypto.randomUUID());
   const prefix = `vault-backups/${target.scopeId}/`;
   const unrelated = `vault-backups/${crypto.randomUUID()}/${crypto.randomUUID()}`;
-  const untracked = `${prefix}${crypto.randomUUID()}`;
   const wire = 'synthetic-ciphertext';
 
   await resource.db.insert(backupStaging).values({
@@ -515,15 +535,11 @@ it.each(['cleanup', 'deletion'] as const)('keeps additional objects reclaimable 
         await tx.delete(persistenceSchema.scopes).where(scopes);
       });
     } else {
-      await backupObjects!.put(untracked, wire);
-
       await expect(
         f.owner.call(`/vault/workspaces/${target.tenantId}/${target.scopeId}`, 'DELETE', {
           confirmScopeId: target.scopeId,
         }),
       ).resolves.toMatchObject({ status: 200 });
-
-      await expect(backupObjects!.get(untracked, wire.length)).rejects.toMatchObject({ status: 503 });
     }
 
     await expect(resource.db.select().from(backupReclamation).where(queue)).resolves.toEqual([]);

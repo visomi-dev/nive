@@ -3853,20 +3853,44 @@
           <context context-type="linenumber">129,133</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultBatchOutcomeUnknown" datatype="html">
+        <source> We couldn’t confirm whether your changes synced. Check your synced data before trying again. </source>
+        <target>No pudimos confirmar si tus cambios se sincronizaron. Revisa tus datos antes de volver a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">168,171</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">88,90</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="personalVaultSyncConflict" datatype="html">
         <source> Your change couldn’t sync. Load the synced version before editing again. </source>
         <target>No pudimos sincronizar tu cambio. Carga la versión sincronizada antes de seguir editando.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">135,139</context>
+          <context context-type="linenumber">172,176</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultDiscardLocalBatch" datatype="html">
+        <source>Discard local copy and load synced version</source>
+        <target>Descartar la copia local y cargar la versión sincronizada</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">186,188</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">103,104</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDiscardPending" datatype="html">
-        <source> Discard change and load synced version </source>
+        <source>Discard change and load synced version</source>
         <target>Descartar cambio y cargar versión sincronizada</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">148,150</context>
+          <context context-type="linenumber">188,190</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupPending" datatype="html">
@@ -4560,12 +4584,20 @@
           <context context-type="linenumber">58,59</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdBatchOutcomeUnknown" datatype="html">
+        <source>Sync outcome unknown</source>
+        <target>Sin confirmación de sincronización</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">80,82</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdConflict" datatype="html">
         <source>Your changes couldn’t sync</source>
         <target>No pudimos sincronizar tus cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">65,68</context>
+          <context context-type="linenumber">82,84</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConflictHelp" datatype="html">
@@ -4573,15 +4605,15 @@
         <target>Carga la versión sincronizada antes de volver a editar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">68,71</context>
+          <context context-type="linenumber">91,95</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdUseSynced" datatype="html">
-        <source> Discard changes and load synced version </source>
+        <source>Discard changes and load synced version</source>
         <target>Descartar cambios y cargar la versión sincronizada</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">79,81</context>
+          <context context-type="linenumber">105,107</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPending" datatype="html">

@@ -495,7 +495,9 @@ test(
 
       await Promise.all([revalidated, reconciled]);
 
-      const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
+      const conflict = page.getByRole('alert').filter({
+        hasText: 'Your change couldn’t sync. Load the synced version before editing again.',
+      });
 
       await expect(conflict).toBeVisible();
 

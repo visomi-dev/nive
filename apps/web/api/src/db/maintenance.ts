@@ -72,13 +72,19 @@ export class PersistenceMaintenance {
 
     invalidate?.(changedScope);
 
-    const staged = await deleting((context) => this.backups.requireIdleScope(context));
+    const { ids, stagedId } = await deleting((context) => this.backups.scopeObjects(context));
 
-    await this.backups.deleteScope(changedScope);
+    for (const id of ids) {
+      await this.backups.deleteObject(changedScope, id);
+    }
+
+    if (stagedId) {
+      await this.backups.deleteObject(changedScope, stagedId);
+    }
 
     return deleting(async (context) => {
-      if (staged) {
-        await this.backups.clear(context, staged.id);
+      if (stagedId) {
+        await this.backups.clear(context, stagedId);
       }
 
       await context.tx

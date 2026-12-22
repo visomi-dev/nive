@@ -205,7 +205,7 @@ export class OpaqueSync {
     const action = members.some(({ envelope }) => envelope.context.kind === 'tombstone') ? 'delete' : 'write';
     const body = 'writes' in value ? syncBatchBody(value) : syncWriteBody(value);
     const fingerprint = publicHash(JSON.stringify(body));
-    const write = (uploaded?: { reservationId: string; references: BackupReference[] }, reclaimedId?: string) =>
+    const write = (uploaded?: { reservationId: string; references: BackupReference[] }) =>
       this.access.withScope(actor, target, action, async (context) => {
         const {
           key,
@@ -272,17 +272,12 @@ export class OpaqueSync {
         }
 
         if (context.scope.objectBackup && !uploaded) {
-          if (reclaimedId) {
-            await this.payloads.clear(context, reclaimedId);
-          }
-
-          const reservation = await this.payloads.reserve(
-            context,
-            value.operationId,
+          const reservation = await this.payloads.reserve(context, domain, {
+            operationId: value.operationId,
             fingerprint,
-            totalBytes,
-            members.length,
-          );
+            bytes: totalBytes,
+            count: members.length,
+          });
 
           return { cursor, checkpoint, staging: { scopeId: context.scope.id, reservation } };
         }
@@ -370,22 +365,13 @@ export class OpaqueSync {
     // Record the slot before anything can reach S3. Publication then rechecks authority and head under the tenant lock.
     let result = await write();
 
-    while (result?.staging) {
+    if (result?.staging) {
       const { scopeId, reservation } = result.staging;
+      const references = await this.payloads.uploadBatch(scopeId, reservation, members);
 
-      if ('expired' in reservation) {
-        await this.payloads.deleteStaged(scopeId, reservation.expired);
+      const published = await write({ reservationId: reservation.id, references });
 
-        const reserved = await write(undefined, reservation.expired.id);
-
-        result = reserved;
-      } else {
-        const references = await this.payloads.uploadBatch(scopeId, reservation, members);
-
-        const published = await write({ reservationId: reservation.id, references });
-
-        result = published;
-      }
+      result = published;
     }
 
     if (!result) {
