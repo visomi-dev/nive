@@ -93,6 +93,7 @@ const snapshot = z.strictObject({
   units: z.record(z.string(), dataEnvelopeSchema),
   objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
   pin: pinSchema,
+  discardedBatch: z.uuid().optional(),
   outbox: z
     .union([
       runtimeOutbox,
@@ -342,6 +343,18 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
+  get discardedBatch(): string | undefined {
+    return this.state.discardedBatch;
+  }
+
+  acknowledgeDiscardedBatch(operationId: string): Promise<void> {
+    return this.change((state) => {
+      if (state.discardedBatch === operationId) {
+        delete state.discardedBatch;
+      }
+    });
+  }
+
   async revision(id: string, objectId: string): Promise<number> {
     this.requireReplica(id);
 
@@ -421,6 +434,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       }
 
       if (!replacement) {
+        if (pending.protocol === 2 && !state.outbox?.seen) {
+          state.discardedBatch = operationId;
+        }
+
         delete state.outbox;
 
         return;

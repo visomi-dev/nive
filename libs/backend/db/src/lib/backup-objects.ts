@@ -3,5 +3,6 @@ export type BackupObjects = {
   put: (key: string, body: string) => Promise<void>;
   get: (key: string, bytes: number) => Promise<string>;
   delete: (key: string) => Promise<void>;
+  list: (prefix: string) => AsyncIterable<string>;
   close: () => void;
 };

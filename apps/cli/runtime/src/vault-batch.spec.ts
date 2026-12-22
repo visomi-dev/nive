@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 
 import {
   syncCheckpointMessage,
@@ -14,13 +15,15 @@ import {
   type MembershipHead,
   type SyncEvent,
 } from '@visomi-stack/shared-db';
-import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
+import { replicaId, type PendingWrite, type SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { newBinding, RuntimeCustody } from './vault-custody';
+import { connectAgent } from './ipc-transport';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
+import { callVault, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
 it('keeps single writes readable by the previous runtime and reconciles interrupted and rejected batches', async () => {
@@ -41,6 +44,7 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
   let loseResponse = false;
   let protocol: 1 | 2 = 2;
   let remoteWrite: DataEnvelope | undefined;
+  let pushFailure: VaultHttpError | undefined;
   const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
   const append = (envelope: DataEnvelope) => {
     const before = position();
@@ -57,7 +61,7 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
     ownerId: head.ownerId,
     origin: 'http://localhost:8080',
     csrf: 'synthetic-csrf',
-    async request(path: string, _signal: AbortSignal, body: unknown) {
+    async request(path: string, _signal: AbortSignal, body: unknown, _method?: string, timeoutMs?: number) {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
@@ -87,11 +91,16 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
 
       if (write.protocol === 2) {
         expect(protocols).toEqual([2]);
+        expect(timeoutMs).toBe(45_000);
 
         if (remoteWrite) {
           append(remoteWrite);
           remoteWrite = undefined;
         }
+      }
+
+      if (pushFailure) {
+        throw pushFailure;
       }
 
       if (write.head.cursor !== position().cursor) {
@@ -207,11 +216,7 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
         remoteWrite = concurrent;
         const next = objects.map((object) => ({ ...object, expectedRevision: 1 }));
 
-        await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_conflict');
-
-        await expect(afterInterruption.pending(id)).resolves.toMatchObject({ protocol: 2 });
-
-        await expect(resumed.readObject()).rejects.toThrow('sync_conflict');
+        await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_batch_discarded');
 
         await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
@@ -220,6 +225,20 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
           value: { synthetic: 'another device' },
         });
 
+        await afterInterruption.acknowledgeDiscardedBatch(afterInterruption.discardedBatch!);
+
+        await verifyTerminalRejections({
+          resumed,
+          storage: afterInterruption,
+          id,
+          head,
+          objects: next,
+          fail: (error) => {
+            pushFailure = error;
+          },
+        });
+
+        pushFailure = undefined;
         protocol = 1;
 
         await resumed.sync();
@@ -231,6 +250,14 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
         await resumed.writeObject(head, { synthetic: 'updated' }, 2);
 
         await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: { synthetic: 'updated' } });
+
+        protocol = 2;
+
+        await resumed.sync();
+
+        pushFailure = new VaultHttpError(413, 'quota_exceeded');
+
+        await expect(resumed.writeObjects(head, next)).rejects.toThrow('sync_batch_discarded');
       } finally {
         resumedCustody.close();
       }
@@ -240,6 +267,8 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
       for (const { objectId } of objects) {
         await expect(afterInterruption.revision(id, objectId)).resolves.toBe(1);
       }
+
+      await verifyDiscardDelivery(directory, api.origin, scope.scopeId, signal);
     } finally {
       reopenedCustody.close();
     }
@@ -247,3 +276,81 @@ it('keeps single writes readable by the previous runtime and reconciles interrup
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+async function verifyTerminalRejections({
+  resumed,
+  storage,
+  id,
+  head,
+  objects,
+  fail,
+}: {
+  resumed: VaultLedger;
+  storage: FileVaultStorage;
+  id: string;
+  head: MembershipHead;
+  objects: SyncObjectWrite[];
+  fail: (error: VaultHttpError) => void;
+}) {
+  for (const error of [
+    new VaultHttpError(413, 'quota_exceeded'),
+    new VaultHttpError(409, 'nonce_budget_exhausted'),
+    new VaultHttpError(400, 'sync_protocol_unsupported'),
+    new VaultHttpError(422, 'device_proof_invalid'),
+  ]) {
+    // A retryable outage leaves the batch queued for the next read.
+    const outage = new VaultHttpError(503, 'vault_backup_unavailable');
+
+    fail(outage);
+
+    await expect(resumed.writeObjects(head, objects)).rejects.toBe(outage);
+
+    await expect(storage.pending(id)).resolves.toMatchObject({ protocol: 2 });
+
+    fail(error);
+
+    await expect(resumed.readObject()).rejects.toThrow('sync_batch_discarded');
+
+    await expect(storage.pending(id)).resolves.toBeUndefined();
+
+    await expect(resumed.readObject()).resolves.toMatchObject({ revision: 2 });
+
+    await storage.acknowledgeDiscardedBatch(storage.discardedBatch!);
+  }
+}
+
+async function verifyDiscardDelivery(directory: string, origin: string, scopeId: string, signal: AbortSignal) {
+  const command = { kind: 'household', scopeId, command: { kind: 'vault-status' } } as const;
+  const stop = await startVaultSocket(directory, origin);
+
+  try {
+    const socket = await connectAgent(directory, signal);
+    const lines = createInterface({ input: socket! });
+
+    try {
+      socket!.write(`${JSON.stringify(command)}\n`);
+      const frame = await lines[Symbol.asyncIterator]().next();
+
+      expect(JSON.parse(frame.value!)).toEqual({ discardedBatch: true });
+    } finally {
+      lines.close();
+      socket!.destroy();
+    }
+  } finally {
+    stop();
+  }
+
+  const restart = await startVaultSocket(directory, origin);
+
+  try {
+    await expect(callVault(directory, command, signal)).rejects.toThrow('sync_batch_discarded');
+
+    await expect(callVault(directory, command, signal)).resolves.toEqual({ status: 'locked' });
+
+    const storage = await FileVaultStorage.open(directory, scopeId);
+
+    expect(storage.discardedBatch).toBeUndefined();
+  } finally {
+    restart();
+  }
+}

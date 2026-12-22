@@ -47,8 +47,11 @@ const statusReply = z.strictObject({
   budgets: z.number().optional(),
   pinWrapping: pinWrappingSchema.optional(),
 });
+const discardNotice = z.strictObject({ discardedBatch: z.literal(true) });
+const discardAcknowledgment = z.strictObject({ discardReceived: z.literal(true) });
 const reply = z.union([
   z.strictObject({ notice: noticeSchema }),
+  discardNotice,
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
   householdReply,
@@ -255,6 +258,8 @@ export async function callVault(directory: string, command: SocketCommand, signa
     return unavailableVault(directory, command);
   }
 
+  let discardedBatch = false;
+
   try {
     const iterator = frames(socket);
 
@@ -270,6 +275,13 @@ export async function callVault(directory: string, command: SocketCommand, signa
       signal.throwIfAborted();
       const result = decodeReply(frame);
 
+      if ('discardedBatch' in result) {
+        discardedBatch = true;
+        send(socket, { discardReceived: true });
+
+        continue;
+      }
+
       if ('status' in result) {
         return result;
       }
@@ -282,6 +294,12 @@ export async function callVault(directory: string, command: SocketCommand, signa
     }
 
     throw new Error('unavailable');
+  } catch (error) {
+    if (discardedBatch) {
+      throw new Error('sync_batch_discarded', { cause: error });
+    }
+
+    throw error;
   } finally {
     socket.destroy();
   }
@@ -325,6 +343,23 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       },
       controller.signal,
       {
+        acknowledgeDiscard: async (signal) => {
+          signal.throwIfAborted();
+          send(socket, { discardedBatch: true });
+          const abort = () => socket.destroy();
+
+          signal.addEventListener('abort', abort, { once: true });
+
+          try {
+            const frame = await iterator.next();
+
+            if (frame.done || !discardAcknowledgment.safeParse(frame.value).success) {
+              throw new Error('cancelled');
+            }
+          } finally {
+            signal.removeEventListener('abort', abort);
+          }
+        },
         approve: async (digest, signal, review) => {
           const abort = () => socket.destroy();
 

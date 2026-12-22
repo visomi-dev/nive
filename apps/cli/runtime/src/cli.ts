@@ -356,6 +356,10 @@ const messages = new Map([
   ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  [
+    'sync_batch_discarded',
+    'A group of changes could not sync and was discarded. Review your synced data before trying again.',
+  ],
   ['terminal_required', 'This command requires an interactive terminal.'],
   ['unlock_existing', 'This runtime has a vault enrollment. Run nive unlock.'],
   ['vault_exists', 'This account already has a vault. Run nive join.'],

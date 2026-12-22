@@ -23,6 +23,7 @@ export class DatabaseHttp {
     body?: unknown,
     signal?: AbortSignal,
     method = body === undefined ? 'GET' : 'POST',
+    timeoutMs?: number,
   ): Promise<unknown> {
     if (!this.document.defaultView || !this.session.full() || !validPath(path) || signal?.aborted) {
       throw new VaultError('unavailable');
@@ -42,7 +43,7 @@ export class DatabaseHttp {
     const removeDestroy = this.destroyRef.onDestroy(cancel);
 
     try {
-      const result = await this.request(path, method, body, current, controller.signal);
+      const result = await this.request(path, method, body, { session: current, signal: controller.signal, timeoutMs });
 
       if (
         controller.signal.aborted ||
@@ -61,7 +62,12 @@ export class DatabaseHttp {
     }
   }
 
-  private async request(path: string, method: string, body: unknown, session: AbortSignal, signal: AbortSignal) {
+  private async request(
+    path: string,
+    method: string,
+    body: unknown,
+    { session, signal, timeoutMs = 15_000 }: { session: AbortSignal; signal: AbortSignal; timeoutMs?: number },
+  ) {
     for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
       await waitForVaultRetry(delay, signal);
     }
@@ -71,7 +77,7 @@ export class DatabaseHttp {
 
     try {
       const result = await firstValueFrom(
-        request.pipe(timeout({ first: 15_000 }), takeUntil(fromEvent(signal, 'abort'))),
+        request.pipe(timeout({ first: timeoutMs }), takeUntil(fromEvent(signal, 'abort'))),
       );
 
       return result;

@@ -3,8 +3,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
+  isTerminalSyncBatchRejection,
   rosterSchema,
+  SyncBatchRejected,
+  syncBatchPushTimeoutMs,
+  syncPushReceiptSchema,
+  VaultError,
   type KeyDomain,
+  type SyncBatch,
+  type SyncWrite,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -23,29 +30,6 @@ export class VaultHttpError extends Error {
   ) {
     super('vault_request_failed');
   }
-}
-
-export function rejectedPendingWrite(protocol: 1 | 2, error: unknown): boolean {
-  if (!(error instanceof VaultHttpError) || !error.code) {
-    return false;
-  }
-
-  if (error.code === 'operation_expired') {
-    return true;
-  }
-
-  if (protocol !== 2) {
-    return false;
-  }
-
-  if (error.status === 400) {
-    return ['request_invalid', 'sync_protocol_unsupported', 'sync_protocol_mismatch'].includes(error.code);
-  }
-
-  return (
-    error.status === 409 &&
-    ['sync_conflict', 'revision_conflict', 'idempotency_conflict', 'device_state_conflict'].includes(error.code)
-  );
 }
 
 export class VaultHttp {
@@ -91,7 +75,13 @@ export class VaultHttp {
     return this.account.sessionCsrf;
   }
 
-  async request(path: string, signal: AbortSignal, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
+  async request(
+    path: string,
+    signal: AbortSignal,
+    body?: unknown,
+    method = body === undefined ? 'GET' : 'POST',
+    timeoutMs = 15_000,
+  ) {
     const response = await fetch(new URL(`/api/vault${path}`, this.origin), {
       method,
       headers: {
@@ -102,7 +92,7 @@ export class VaultHttp {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     });
     const value: unknown = await (response.status === 204 ? undefined : response.json().catch(() => undefined));
 
@@ -274,4 +264,32 @@ export function signedOut(error: unknown) {
     (error instanceof VaultHttpError && error.status === 401) ||
     (error instanceof Error && error.message === 'login_required')
   );
+}
+
+export async function pushRuntimeWrite(
+  api: VaultHttp,
+  path: string,
+  signal: AbortSignal,
+  value: SyncWrite | SyncBatch,
+) {
+  if (value.protocol === 1) {
+    return api.request(`${path}/sync/push`, signal, value);
+  }
+
+  const response = await api
+    .request(`${path}/sync/push`, signal, { ...value, protocols: [2] }, 'POST', syncBatchPushTimeoutMs)
+    .catch((error: unknown) => {
+      if (error instanceof VaultHttpError && isTerminalSyncBatchRejection(error.status)) {
+        throw new SyncBatchRejected(error);
+      }
+
+      throw error;
+    });
+  const receipt = syncPushReceiptSchema.safeParse(response);
+
+  if (!receipt.success || receipt.data.protocol !== 2) {
+    throw new SyncBatchRejected(new VaultError('unsupported-version'));
+  }
+
+  return receipt.data;
 }

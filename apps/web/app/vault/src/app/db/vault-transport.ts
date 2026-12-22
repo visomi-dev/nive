@@ -1,6 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
+  isTerminalSyncBatchRejection,
+  SyncBatchRejected,
+  syncBatchPushTimeoutMs,
   syncNonceBudgetExhausted,
   syncProtocol,
   syncProtocolSelectionSchema,
@@ -222,16 +225,22 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
 
       // The outbox already binds its version in the signature. Offer that version for this retry.
       const protocols = [value.protocol];
+      const request = { ...value, protocols };
       const response = await retryVaultRequest(
-        () => api.vault(`${path}/sync/push`, { ...value, protocols }, signal),
+        () =>
+          value.protocol === 2
+            ? api.vault(`${path}/sync/push`, request, signal, 'POST', syncBatchPushTimeoutMs)
+            : api.vault(`${path}/sync/push`, request, signal),
         signal,
       ).catch((error: unknown) => {
+        let rejection = error;
+
         if (
           error instanceof HttpErrorResponse &&
           error.status === 409 &&
           error.error?.error === syncNonceBudgetExhausted
         ) {
-          throw new VaultError('nonce-budget-exhausted');
+          rejection = new VaultError('nonce-budget-exhausted');
         }
 
         if (
@@ -240,10 +249,14 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
           error.status === 400 &&
           ['request_invalid', 'sync_protocol_unsupported', 'sync_protocol_mismatch'].includes(error.error?.error)
         ) {
-          throw new VaultError('unsupported-version');
+          rejection = new VaultError('unsupported-version');
         }
 
-        throw error;
+        if (value.protocol === 2 && error instanceof HttpErrorResponse && isTerminalSyncBatchRejection(error.status)) {
+          throw new SyncBatchRejected(rejection);
+        }
+
+        throw rejection;
       });
 
       requireSyncProtocol(response, protocols);
@@ -400,7 +413,7 @@ export async function synchronizeVaultReplica({
       onConflict(pending.operationId);
     }
 
-    throw error;
+    throw error instanceof SyncBatchRejected ? error.cause : error;
   }
 
   const [value, pin] = await Promise.all([storage.unit(id, objectId), backed && storage.pin(id)]);
@@ -415,7 +428,9 @@ export async function synchronizeVaultReplica({
 }
 
 function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean {
-  if (pending.protocol === 2 && error instanceof VaultError && error.code === 'unsupported-version') {
+  const unsupported = error instanceof VaultError && error.code === 'unsupported-version';
+
+  if (pending.protocol === 2 && (error instanceof SyncBatchRejected || unsupported)) {
     return true;
   }
 

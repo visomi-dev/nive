@@ -724,6 +724,9 @@ it('rejects a new batch when the pull selects protocol 1', async () => {
 it.each([
   { status: 409, serverCode: 'sync_conflict', expectedError: { status: 409 } },
   { status: 400, serverCode: 'request_invalid', expectedError: { code: 'unsupported-version' } },
+  { status: 400, serverCode: 'device_proof_invalid', expectedError: { status: 400 } },
+  { status: 413, serverCode: 'quota_exceeded', expectedError: { status: 413 } },
+  { status: 409, serverCode: 'nonce_budget_exhausted', expectedError: { code: 'primary-required' } },
 ])(
   'discards a batch rejected with $serverCode when the open object is outside the batch',
   async ({ status, serverCode, expectedError }) => {
@@ -736,6 +739,10 @@ it.each([
 
     f.storage.pending.mockResolvedValue(pending);
     f.storage.pendingEntry.mockResolvedValue({ version: 2, seen: false, value: pending });
+    f.vault.requirePrimary.mockImplementation(() => {
+      throw new VaultError('primary-required');
+    });
+
     f.api.vault.mockImplementation(async (path, body) => {
       if (path.endsWith('/sync/push')) {
         return Promise.reject(new HttpErrorResponse({ status, error: { error: serverCode } }));
@@ -747,6 +754,13 @@ it.each([
     await expect(f.resource.synchronize(f.target)).rejects.toMatchObject(expectedError);
 
     expect(f.resource.conflict()).toBe(true);
+    expect(f.api.vault).toHaveBeenCalledWith(
+      expect.stringMatching(/\/sync\/push$/),
+      expect.objectContaining({ protocol: 2 }),
+      expect.any(AbortSignal),
+      'POST',
+      45_000,
+    );
 
     await f.resource.useSynchronized(f.target);
 

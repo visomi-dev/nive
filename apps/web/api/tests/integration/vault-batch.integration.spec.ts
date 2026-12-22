@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { householdLedgerObjectId } from '@nive/household/access';
-import { vaultSchema } from '@visomi-stack/backend-db';
+import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
   exampleWorkspaceTargetSchema,
@@ -80,7 +80,7 @@ enableBackupObjects((objects) => ({
 
 const emptyHead = { cursor: 0, checkpoint: null };
 const domain = 'private-resources';
-const { opaqueEvents, opaqueUnits, opaqueCommands, backupStaging } = vaultSchema;
+const { opaqueEvents, opaqueUnits, opaqueCommands, backupStaging, backupReclamation } = vaultSchema;
 
 function batch(
   device: ReturnType<typeof identity>,
@@ -445,9 +445,97 @@ it.each(['retry', 'delete'] as const)('cleans all expired staged IDs on vault %s
       }));
 
   expect(response.status).toBe(200);
-  expect(deletes).toEqual([...staged.additionalIds, staged.id].map((id) => `vault-backups/${target.scopeId}/${id}`));
+  const keys = [...staged.additionalIds, staged.id].map((id) => `vault-backups/${target.scopeId}/${id}`);
+
+  if (action === 'retry') {
+    expect(deletes).toEqual(keys);
+  } else {
+    expect(deletes.sort()).toEqual([keys[0], keys[2]].sort());
+  }
 
   await expect(resource.db.select().from(backupStaging).where(scope)).resolves.toEqual([]);
+});
+
+it.each(['cleanup', 'deletion'] as const)('keeps additional objects reclaimable during legacy %s', async (action) => {
+  const f = await fixture();
+  const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(created.body);
+  const scope = eq(backupStaging.scopeId, target.scopeId);
+  const queue = eq(backupReclamation.scopeId, target.scopeId);
+  const scopes = eq(persistenceSchema.scopes.id, target.scopeId);
+  const [id, ...additionalIds] = Array.from({ length: 3 }, () => crypto.randomUUID());
+  const prefix = `vault-backups/${target.scopeId}/`;
+  const unrelated = `vault-backups/${crypto.randomUUID()}/${crypto.randomUUID()}`;
+  const untracked = `${prefix}${crypto.randomUUID()}`;
+  const wire = 'synthetic-ciphertext';
+
+  await resource.db.insert(backupStaging).values({
+    ...target,
+    id,
+    additionalIds,
+    ownerId: f.owner.actor.principal.id,
+    operationId: createOperationId(crypto),
+    bytes: wire.length,
+    fingerprint: 'synthetic-fingerprint',
+    expiresAt: action === 'cleanup' ? new Date(0) : new Date(Date.now() + 60_000),
+  });
+
+  await Promise.all([id, ...additionalIds].map((objectId) => backupObjects!.put(prefix + objectId, wire)));
+
+  await backupObjects!.put(unrelated, wire);
+
+  try {
+    if (action === 'deletion') {
+      // The older gateway freezes writes and gathers reclamation IDs before clearing its staging row.
+      await resource.db.update(persistenceSchema.scopes).set({ deletingBackup: true }).where(scopes);
+    } else {
+      await backupObjects!.delete(prefix + id);
+
+      await resource.db.delete(backupStaging).where(scope);
+    }
+
+    const queued = await resource.db.select({ id: backupReclamation.id }).from(backupReclamation).where(queue);
+
+    expect(queued.map((row) => row.id).sort()).toEqual([...additionalIds].sort());
+
+    if (action === 'deletion') {
+      // Let the upload reservation expire, as required by the legacy deletion handler.
+      await resource.db
+        .update(backupStaging)
+        .set({ expiresAt: new Date(0) })
+        .where(scope);
+
+      await Promise.all(
+        [id, ...queued.map((row) => row.id)].map((objectId) => backupObjects!.delete(prefix + objectId)),
+      );
+
+      await resource.db.transaction(async (tx) => {
+        await tx.delete(backupStaging).where(scope);
+
+        await tx.delete(persistenceSchema.scopes).where(scopes);
+      });
+    } else {
+      await backupObjects!.put(untracked, wire);
+
+      await expect(
+        f.owner.call(`/vault/workspaces/${target.tenantId}/${target.scopeId}`, 'DELETE', {
+          confirmScopeId: target.scopeId,
+        }),
+      ).resolves.toMatchObject({ status: 200 });
+
+      await expect(backupObjects!.get(untracked, wire.length)).rejects.toMatchObject({ status: 503 });
+    }
+
+    await expect(resource.db.select().from(backupReclamation).where(queue)).resolves.toEqual([]);
+
+    for (const objectId of [id, ...additionalIds]) {
+      await expect(backupObjects!.get(prefix + objectId, wire.length)).rejects.toMatchObject({ status: 503 });
+    }
+
+    await expect(backupObjects!.get(unrelated, wire.length)).resolves.toBe(wire);
+  } finally {
+    await backupObjects!.delete(unrelated);
+  }
 });
 
 it('publishes a complete 64-object backup with successful but slow storage requests', async () => {
@@ -462,7 +550,7 @@ it('publishes a complete 64-object backup with successful but slow storage reque
     Array.from({ length: maxSyncBatchWrites }, () => ({})),
   );
 
-  storageLatency = 400;
+  storageLatency = 3_000;
 
   try {
     await expect(f.owner.call(`${vaultBase(target)}/sync/push`, 'POST', value)).resolves.toMatchObject({
@@ -481,4 +569,4 @@ it('publishes a complete 64-object backup with successful but slow storage reque
   await expect(
     resource.db.select().from(backupStaging).where(eq(backupStaging.scopeId, target.scopeId)),
   ).resolves.toEqual([]);
-}, 30_000);
+}, 45_000);

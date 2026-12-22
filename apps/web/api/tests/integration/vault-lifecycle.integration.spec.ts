@@ -42,7 +42,7 @@ import {
   vaultBase,
 } from './support/vault';
 
-let fault: 'readback' | 'delete' | undefined;
+let fault: 'readback' | 'delete' | 'retained-delete' | 'foreign-list' | undefined;
 
 enableBackupObjects((objects) => ({
   ...objects,
@@ -56,7 +56,18 @@ enableBackupObjects((objects) => ({
       throw new Error();
     }
 
-    await objects.delete(key);
+    if (fault !== 'retained-delete') {
+      await objects.delete(key);
+    }
+  },
+  async *list(prefix) {
+    if (fault === 'foreign-list') {
+      yield `vault-backups/${crypto.randomUUID()}/${crypto.randomUUID()}`;
+
+      return;
+    }
+
+    yield* objects.list(prefix);
   },
 }));
 it('commits both enrolled identities together and rejects mismatched recovery approval', async () => {
@@ -328,6 +339,14 @@ it('requires owner confirmation and resumes deletion after a staged object or in
       .update(vaultSchema.backupStaging)
       .set({ expiresAt: new Date(0) })
       .where(eq(vaultSchema.backupStaging.scopeId, target.scopeId));
+
+    fault = 'foreign-list';
+
+    await expect(removal()).resolves.toMatchObject({ status: 503 });
+
+    fault = 'retained-delete';
+
+    await expect(removal()).resolves.toMatchObject({ status: 503 });
 
     fault = 'delete';
     vaultNotice.mockClear().mockRejectedValueOnce(new Error('Synthetic unavailable notification transport'));

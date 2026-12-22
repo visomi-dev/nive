@@ -3854,8 +3854,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultSyncConflict" datatype="html">
-        <source> Your change conflicts with a newer version. Load the synced version and try again. </source>
-        <target>Una versión más reciente entra en conflicto con tu cambio. Carga la versión sincronizada y vuelve a intentarlo.</target>
+        <source> Your change couldn’t sync. Load the synced version before editing again. </source>
+        <target>No pudimos sincronizar tu cambio. Carga la versión sincronizada antes de seguir editando.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">135,139</context>
@@ -4561,8 +4561,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdConflict" datatype="html">
-        <source> Your household transactions changed </source>
-        <target>Los movimientos de tu hogar cambiaron</target>
+        <source>Your changes couldn’t sync</source>
+        <target>No pudimos sincronizar tus cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">65,68</context>
@@ -4577,8 +4577,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdUseSynced" datatype="html">
-        <source> Use synced version </source>
-        <target>Usar la versión sincronizada</target>
+        <source> Discard changes and load synced version </source>
+        <target>Descartar cambios y cargar la versión sincronizada</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">79,81</context>

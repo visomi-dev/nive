@@ -153,10 +153,15 @@ export class BackupPayloads {
   }
 
   async clear(context: ScopeAccess, id: string): Promise<number> {
-    const rows = await context.tx
-      .delete(backupStaging)
-      .where(and(eq(backupStaging.scopeId, context.scope.id), eq(backupStaging.id, id)))
-      .returning({ id: backupStaging.id });
+    const reservation = and(eq(backupStaging.scopeId, context.scope.id), eq(backupStaging.id, id));
+
+    // The current gateway has already published or deleted every member it is about to clear.
+    await context.tx
+      .update(backupStaging)
+      .set({ additionalIds: [] })
+      .where(and(reservation, sql`cardinality(${backupStaging.additionalIds}) > 0`));
+
+    const rows = await context.tx.delete(backupStaging).where(reservation).returning({ id: backupStaging.id });
 
     return rows.length;
   }
@@ -266,28 +271,36 @@ export class BackupPayloads {
     return deleted.length;
   }
 
-  async scopeObjects(context: ScopeAccess) {
+  async requireIdleScope(context: ScopeAccess) {
     const staged = await this.staged(context);
 
     if (staged && staged.expiresAt.getTime() > Date.now()) {
       throw new HttpError(409, 'vault_backup_busy');
     }
 
-    const rows = await context.tx
-      .select({ envelope: opaqueEvents.envelope })
-      .from(opaqueEvents)
-      .where(and(eq(opaqueEvents.tenantId, context.scope.tenantId), eq(opaqueEvents.scopeId, context.scope.id)));
-    const compacted = await context.tx
-      .select({ id: backupReclamation.id })
-      .from(backupReclamation)
-      .where(this.reclamationScope(context));
-    const ids = new Set(rows.map(({ envelope }) => backupReferenceSchema.parse(envelope).id));
+    return staged;
+  }
 
-    for (const row of compacted) {
-      ids.add(row.id);
+  async deleteScope(scopeId: string): Promise<void> {
+    const objects = this.requireObjects();
+    const prefix = this.key(scopeId, '');
+
+    try {
+      for await (const key of objects.list(prefix)) {
+        if (!key.startsWith(prefix) || !z.uuid().safeParse(key.slice(prefix.length)).success) {
+          throw new HttpError(503, 'vault_backup_unavailable');
+        }
+
+        await objects.delete(key);
+      }
+
+      // Keep the frozen scope if the store still lists objects after deletion.
+      for await (const _key of objects.list(prefix)) {
+        throw new HttpError(503, 'vault_backup_unavailable');
+      }
+    } catch {
+      throw new HttpError(503, 'vault_backup_unavailable');
     }
-
-    return { ids, staged };
   }
 
   requireObjects(): BackupObjects {
@@ -339,11 +352,11 @@ export class BackupPayloads {
     return `vault-backups/${scopeId}/${id}`;
   }
 
-  private reclamationScope(context: ScopeAccess, domain?: string) {
+  private reclamationScope(context: ScopeAccess, domain: string) {
     return and(
       eq(backupReclamation.tenantId, context.scope.tenantId),
       eq(backupReclamation.scopeId, context.scope.id),
-      domain === undefined ? undefined : eq(backupReclamation.domain, domain),
+      eq(backupReclamation.domain, domain),
     );
   }
 

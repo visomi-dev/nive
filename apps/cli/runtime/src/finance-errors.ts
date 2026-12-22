@@ -21,6 +21,10 @@ export const financeErrors = new Map([
   ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  [
+    'sync_batch_discarded',
+    'A group of changes could not sync and was discarded. Review your synced data before trying again.',
+  ],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
   ['account_archived', 'This operation requires an active account.'],
