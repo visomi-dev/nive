@@ -51,6 +51,7 @@ export type ImportTable = {
   format: 'csv' | 'xlsx';
   delimiter?: z.infer<typeof csvDelimiter>;
   sheet?: string;
+  sourceSheet?: string;
   headers: string[];
   rows: { row: number; cells: Cell[] }[];
 };
@@ -143,19 +144,42 @@ export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTabl
   const sheets = await readXlsxFile<NumericCell>(checkedWorkbookArchive(bytes), {
     parseNumber: (decimal) => ({ decimal }),
   });
+  const names = new Set(sheets.map(({ sheet }) => sheet));
+  const used = new Set<string>();
+  const sheetName = importSource.shape.sheet.unwrap();
+  const worksheetLabel = z.string().regex(/^[^\p{Cc}\p{Cf}]+$/u);
 
   return sheets
     .filter(({ data }) => data.length)
-    .map(({ sheet, data }) => table(data, { format: 'xlsx', sheet: importSource.shape.sheet.unwrap().parse(sheet) }));
+    .map(({ sheet, data }) => {
+      const normalized = sheetName.parse(sheet);
+      let name = normalized;
+
+      // Keep worksheet occurrences distinct when normalization produces the same name.
+      for (let index = 2; used.has(name) || (name !== sheet && names.has(name)); index++) {
+        const suffix = `-${index}`;
+
+        name = sheetName.parse(`${normalized.slice(0, 31 - suffix.length)}${suffix}`);
+      }
+
+      used.add(name);
+
+      return table(data, {
+        format: 'xlsx',
+        sheet: worksheetLabel.parse(sheet),
+        ...(name !== sheet && { sourceSheet: name }),
+      });
+    });
 }
 
 const sample = (cells: Cell[]) => cells.map((cell) => cellText(cell).slice(0, 240));
 
-export function previewImportTable({ format, delimiter, sheet, headers, rows }: ImportTable) {
+export function previewImportTable({ format, delimiter, sheet, sourceSheet, headers, rows }: ImportTable) {
   return {
     format,
     delimiter,
     sheet,
+    ...(sourceSheet && { sourceSheet }),
     headers: sample(headers),
     rows: rows.slice(0, 5).map(({ row, cells }) => ({ row, cells: sample(cells) })),
   };
@@ -322,6 +346,8 @@ export function mapImportTable(input: ImportTable, columns: FileColumnMapping): 
     throw new Error('file_rows_limit');
   }
 
+  const sheet = importSource.shape.sheet.parse(input.sourceSheet ?? input.sheet);
+
   return input.rows.map(({ row, cells }) => {
     const cell = (index?: number) => (index === undefined ? undefined : cells[index]);
     const code =
@@ -337,7 +363,7 @@ export function mapImportTable(input: ImportTable, columns: FileColumnMapping): 
       source: {
         format: input.format,
         row,
-        ...(input.sheet && { sheet: input.sheet }),
+        ...(sheet && { sheet }),
         ...(reference && { reference }),
       },
       date,

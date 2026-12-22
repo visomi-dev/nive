@@ -3,9 +3,8 @@
 ## Upgrading
 
 Update the web app and the `nive` runtime together. This release reads Personal ledger versions 1,
-2 and 4. Saves keep a compatible version when possible and use version 4 for new CFDI data or
-worksheet names that older clients cannot preserve. Older linked clients will ask for an update
-when opening a version 4 ledger.
+2 and 4. Saves keep a compatible version when possible and use version 4 for new CFDI data.
+Older linked clients will ask for an update when opening a version 4 ledger.
 
 ## Import through the signed vault runtime
 
@@ -21,7 +20,10 @@ each row's `file.digest` as the SHA-256 of the original bytes and `file.position
 
 - CSV uses the one-based logical record number, including the header as record 1. A quoted
   field spanning several lines is still part of one record.
-- XLSX uses the sheet name and one-based sheet row.
+- XLSX uses the sheet name and one-based sheet row. Use `sourceSheet` from the file preview when
+  present, or `sheet` otherwise. Nive trims names, replaces unsupported characters with
+  underscores, and keeps locators within 31 characters. It adds a suffix when needed to
+  distinguish worksheets in the same file.
 - PDF uses the one-based page and the one-based transaction ordinal on that page.
 - A CFDI invoice uses `{"row":1}`. A payment complement uses one row per `Pago`, at the
   file position of that payment's first related document.
@@ -144,13 +146,14 @@ Each `Pago` in a Tipo P payment complement settles the referenced invoices up to
 remaining balances. The allocations must add up to `Monto`, and the payment, invoices
 and destination account must share the same supported currency. A payment complement
 never adds a cash movement. Cash movements come from bank statements and other existing
-movement sources. Each allocation settles the invoice in its recorded account. A payment
-that spans accounts settles without a movement link.
+movement sources. Each pending allocation settles the invoice in its recorded account. Nive treats
+allocations to invoices already posted by the older importer as recorded. A payment that settles
+invoices across accounts settles without a movement link.
 
-Nive offers links when all the invoices belong to the selected account. Nive automatically
+Nive offers links when all the settled invoices belong to the selected account. Nive automatically
 links a settlement when there is exactly one eligible candidate and it is an exact match.
 The existing movement must be active and unlinked, use the selected
-account and invoice direction, and match `Monto` in `MonedaP` and the calendar date in
+account and invoice direction, and match the settled amount in `MonedaP` and the calendar date in
 `FechaPago`. The entire movement note must match the other party’s RFC or name, ignoring
 case, extra whitespace and equivalent Unicode spelling. Generic RFCs cannot establish
 identity. Both sides need a matching reference. The movement’s bank references must agree
@@ -160,8 +163,9 @@ You can confirm a proposed link or save the payment on its own. Among active, un
 movements in the same account and direction, Nive proposes a movement when the reference
 matches or at least two of the amount, date and counterparty match. A missing or conflicting
 reference, multiple candidates, competing payments and statement rows awaiting approval require
-confirmation to link. A movement can link to one payment, even when that payment settles several
-invoices.
+confirmation to link. When some allocations are already recorded, Nive offers a link only if a
+single candidate matches the amount settled by this import. A movement can link to one payment,
+even when that payment settles several invoices.
 Voiding the movement or changing its amount, date, account or direction clears the link
 and keeps the invoice settlement. An RFC correction keeps each recorded invoice’s
 direction. If your RFC is missing or doesn’t match either party, check it and import

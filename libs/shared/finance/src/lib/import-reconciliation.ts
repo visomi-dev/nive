@@ -4,10 +4,12 @@ import { canonicalFinanceInput, sha256 } from './digest';
 import {
   cfdiSettlementReasons,
   classifyCfdiSettlement,
+  competingCfdiPayment,
   includePlannedCfdiPayment,
   pendingInvoiceRecorded,
   plannedInvoiceCandidates,
   validateCfdiSelections,
+  type PaymentLink,
 } from './import-cfdi-settlement';
 import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
 import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
@@ -382,7 +384,7 @@ export async function classifyImportReconciliation(
 
     return match?.id;
   });
-  const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLinkEligible?: boolean } => {
+  const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLink?: PaymentLink } => {
     const { position, sourceIdentity } = context;
     const autoMatch = autoMatches[index];
     const match =
@@ -404,15 +406,15 @@ export async function classifyImportReconciliation(
       ...(autoMatch && context.row.kind === 'transfer' && { transferReferenceTargetId: autoMatch }),
     };
   });
-  const rows = classified.map(({ paymentLinkEligible, ...entry }, index): ImportReconciliationRow => {
+  const rows = classified.map(({ paymentLink, ...entry }, index): ImportReconciliationRow => {
     const context = contexts[index];
 
     if (context.row.kind === 'transfer') {
       return includePlannedTransfers(entry, context, contexts, classified);
     }
 
-    if (paymentLinkEligible) {
-      return includePlannedCfdiPayment(entry, context, contexts, classified);
+    if (paymentLink) {
+      return includePlannedCfdiPayment(entry, paymentLink, context, contexts, classified);
     }
 
     if (entry.reason !== 'cfdi_evidence') {
@@ -479,7 +481,9 @@ export async function classifyImportReconciliation(
         reason = 'cfdi_payment_proposals';
       }
 
-      return { ...entry, reason, competingPositions, decision: undefined };
+      const competing = { ...entry, reason, competingPositions, decision: undefined };
+
+      return competingCfdiPayment(competing, classified[index].paymentLink?.partial);
     }),
   };
 }

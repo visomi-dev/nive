@@ -14,8 +14,15 @@ export const importSource = z.strictObject({
   sheet: z
     .string()
     .min(1)
-    .max(31)
-    .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+    // Runtime 0.1.1 trims worksheet names and accepts only this character set.
+    .overwrite(
+      (sheet) =>
+        sheet
+          .trim()
+          .slice(0, 31)
+          .replaceAll(/[^\p{L}\p{N} _.-]/gu, '_')
+          .trim() || '_',
+    )
     .optional(),
   page: z.number().int().min(1).max(10000).optional(),
   reference: z
@@ -82,22 +89,6 @@ export const importReceipt = z.strictObject({
 });
 export type ImportReceipt = z.infer<typeof importReceipt>;
 
-function needsNewSheetFormat(sheet?: string): boolean {
-  // Runtime 0.1.1 restricts sheet characters and trims the name when reading it.
-  return sheet !== undefined && (sheet !== sheet.trim() || !/^[\p{L}\p{N} _.-]+$/u.test(sheet));
-}
-
-export function hasIncompatibleImportSheets({ movements, imports }: Ledger): boolean {
-  return (
-    movements.some(({ sources }) => sources?.some(({ sheet }) => needsNewSheetFormat(sheet))) ||
-    imports.some(({ rowOutcomes }) =>
-      rowOutcomes?.some(
-        ({ sourceIdentity }) => sourceIdentity.kind === 'file' && needsNewSheetFormat(sourceIdentity.position.sheet),
-      ),
-    )
-  );
-}
-
 export function referenceKey({ row, account }: { row: ImportRow; account: string | number }): string | undefined {
   const reference = row.source.reference?.toLowerCase();
 
@@ -118,22 +109,23 @@ export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity):
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
-function pendingInvoiceKeys(
+function cfdiRowKeys(
   batch: ImportBatch,
   batchKeys: readonly string[],
   rowOptions: readonly ImportReconciliationRowOptions[],
+  type: 'pending' | 'payment',
 ) {
   const keys = new Set(
     batch.groups
       .flatMap(({ rows }) => rows)
-      .flatMap((row, index) => (row.cfdi?.type === 'pending' ? [batchKeys[index]] : [])),
+      .flatMap((row, index) => (row.cfdi?.type === type ? [batchKeys[index]] : [])),
   );
 
   for (const {
     position: { group, row },
     file,
   } of rowOptions) {
-    if (file && batch.groups[group - 1]?.rows[row - 1]?.cfdi?.type === 'pending') {
+    if (file && batch.groups[group - 1]?.rows[row - 1]?.cfdi?.type === type) {
       keys.add(occurrenceKey(file));
     }
   }
@@ -152,11 +144,20 @@ export function readRecordedOutcomes(
   const batchKeys = batch.groups.flatMap(({ rows }, group) =>
     rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
   );
-  const pendingKeys = pendingInvoiceKeys(batch, batchKeys, rowOptions);
+  const pendingKeys = cfdiRowKeys(batch, batchKeys, rowOptions, 'pending');
+  const paymentKeys = cfdiRowKeys(batch, batchKeys, rowOptions, 'payment');
   const voidedIds = new Set(ledger.movements.filter(({ voided }) => voided).map(({ id }) => id));
-  // Released imports can have a file receipt for a PPD invoice recorded as cash.
-  const voidedInvoice = (outcome: ImportRowOutcome, key: string, batchKey?: string) => {
-    const pending = pendingKeys.has(key) || (batchKey !== undefined && pendingKeys.has(batchKey));
+  const canRetry = (outcome: ImportRowOutcome, key: string, alias: string) => {
+    if (outcome.outcome === 'deferred') {
+      return true;
+    }
+
+    if (outcome.outcome === 'skip') {
+      return paymentKeys.has(key) || paymentKeys.has(alias);
+    }
+
+    // Released imports can have a file receipt for a PPD invoice recorded as cash.
+    const pending = pendingKeys.has(key) || pendingKeys.has(alias);
 
     return pending && 'movementId' in outcome && voidedIds.has(outcome.movementId);
   };
@@ -172,14 +173,10 @@ export function readRecordedOutcomes(
     }
 
     for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
-      if (outcome.outcome === 'deferred') {
-        continue;
-      }
-
       const key = occurrenceKey(outcome.sourceIdentity);
       const batchKey = fullBatch ? batchKeys[index] : undefined;
 
-      if (voidedInvoice(outcome, key, batchKey)) {
+      if (canRetry(outcome, key, batchKey ?? key)) {
         continue;
       }
 

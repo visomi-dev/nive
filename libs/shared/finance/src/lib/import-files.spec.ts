@@ -77,12 +77,42 @@ async function workbookFiles() {
   return unzipSync(bytes);
 }
 
+it('keeps worksheets distinct when their names normalize to the same locator', async () => {
+  const files = await workbookFiles();
+  const workbook = 'xl/workbook.xml';
+  const relationships = 'xl/_rels/workbook.xml.rels';
+
+  files[workbook] = strToU8(
+    strFromU8(files[workbook])
+      .replace('Synthetic bank', 'Movimientos (MXN)')
+      .replace('</sheets>', '<sheet name="Movimientos _MXN_" sheetId="2" r:id="rId2"/></sheets>'),
+  );
+  files[relationships] = strToU8(
+    strFromU8(files[relationships]).replace(
+      '</Relationships>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+    ),
+  );
+  files['xl/worksheets/sheet2.xml'] = files['xl/worksheets/sheet1.xml'];
+
+  const tables = await readImportWorkbook(Uint8Array.from(zipSync(files)).buffer);
+  const sources = tables.map(
+    (table) => mapImportTable(table, { date: 0, dateFormat: 'dd-mm-yyyy', amount: 1, fixedCurrency: 'MXN' })[0].source,
+  );
+
+  expect(tables.map(({ sheet }) => sheet)).toEqual(['Movimientos (MXN)', 'Movimientos _MXN_']);
+  expect(sources).toEqual([
+    { format: 'xlsx', sheet: 'Movimientos _MXN_-2', row: 3 },
+    { format: 'xlsx', sheet: 'Movimientos _MXN_', row: 3 },
+  ]);
+});
+
 const serialize = (ledger: Ledger): unknown => JSON.parse(JSON.stringify(ledgerSchema.parse(ledger)));
 
 describe('Personal ledger compatibility with runtime 0.1.1', () => {
   const source = 'libs/shared/finance/src/lib';
-  // The pre-PR main revision is the compatibility reference for the runtime and web app.
-  const baseline = '2701c0a174c355dff17966c7ea831690db9210f0';
+  // The pre-PR ledger parser shipped with @gonive/mcp 0.1.1.
+  const baseline = '8c274cafddd63ca7f1f4c8d7a194e4fdb0a7a282';
   const root = new URL('../../../../../', import.meta.url);
   const accountId = '10000000-0000-4000-8000-000000000001';
   let directory: string;
@@ -127,11 +157,12 @@ describe('Personal ledger compatibility with runtime 0.1.1', () => {
   });
 
   it.each([
-    ['Synthetic bank', 'post', 2],
-    ['Checking (MXN)', 'post', 4],
-    ['Checking (MXN)', 'skip', 4],
-    [' Checking ', 'post', 4],
-  ] as const)('writes worksheet %j with action %s as version %i', async (sheet, action, version) => {
+    ['Synthetic bank', 'post', 'Synthetic bank'],
+    ['Movimientos (MXN)', 'post', 'Movimientos _MXN_'],
+    ['Movimientos (MXN)', 'skip', 'Movimientos _MXN_'],
+    ['  Dépôts_2.1- A  ', 'post', 'Dépôts_2.1- A'],
+    ['(ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW)', 'post', '_ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW'],
+  ] as const)('writes worksheet %j with action %s in the released schema', async (sheet, action, storedSheet) => {
     const files = await workbookFiles();
     const workbook = 'xl/workbook.xml';
 
@@ -163,21 +194,22 @@ describe('Personal ledger compatibility with runtime 0.1.1', () => {
     });
     const imported = await applyImportReconciliation(ledger, approved, [accountId]);
     const saved = serialize(imported);
-    const reopened = parseLedger(saved);
+    const reopened = released.parseLedger(saved);
 
-    expect(reopened.version).toBe(version);
-    expect(reopened.imports[0].rowOutcomes).toMatchObject([{ sourceIdentity: { position: { sheet, row: 3 } } }]);
-    expect(reopened.movements).toMatchObject(action === 'post' ? [{ sources: [{ sheet, row: 3 }] }] : []);
+    expect(reopened).toEqual(parseLedger(saved));
+    expect(reopened.version).toBe(2);
+    expect(reopened.imports[0].rowOutcomes).toMatchObject([
+      { sourceIdentity: { position: { sheet: storedSheet, row: 3 } } },
+    ]);
+    expect(reopened.movements).toMatchObject(action === 'post' ? [{ sources: [{ sheet: storedSheet, row: 3 }] }] : []);
 
-    if (version === 2) {
-      expect(released.parseLedger(saved)).toEqual(reopened);
-    } else {
-      expect(() => released.parseLedger(saved)).toThrow('ledger_upgrade_required');
+    const replay = await classifyImportReconciliation(
+      reopened,
+      { ...batch, requestId: crypto.randomUUID() },
+      draft.rowOptions,
+    );
 
-      if (action === 'post') {
-        expect(serialize({ ...reopened, imports: [] })).toMatchObject({ version: 4 });
-      }
-    }
+    expect(replay.rows[0].recordedOutcome?.outcome).toBe(action);
   });
 });
 

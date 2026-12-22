@@ -20,7 +20,7 @@ import {
 import * as cfdi from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
-import { hasIncompatibleImportSheets, importReceipt, movementImportSource } from './import-evidence';
+import { importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
@@ -202,7 +202,7 @@ const currentLedger = z.strictObject({
 });
 
 export const ledgerSchema = currentLedger.overwrite((ledger) => {
-  const upgrade = cfdi.hasCfdiData(ledger) || hasIncompatibleImportSheets(ledger) ? cfdi.cfdiLedgerVersion : undefined;
+  const upgrade = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : undefined;
 
   return { ...ledger, version: upgrade ?? (ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2) };
 });
