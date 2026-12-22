@@ -4,9 +4,11 @@ import { basename, dirname, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { maxIpcMessageBytes } from './ipc-transport';
 import { writePrivateFile } from './private-path';
 
 const exportedPlan = z.strictObject({ niveExportedPlan: z.literal(1), plan: z.json() });
+const maxExportedPlanBytes = maxIpcMessageBytes + Buffer.byteLength('{"niveExportedPlan":1,"plan":}');
 const legacyExport = /^(?:bootstrap|change|import)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/i;
 
 export function writeExportedPlan(path: string, serialized: string) {
@@ -30,7 +32,7 @@ export async function readPlanForApply(path: string, directory: string) {
   try {
     const info = await file.stat();
 
-    if (!info.isFile() || info.size > 4_000_000) {
+    if (!info.isFile() || info.size > maxExportedPlanBytes) {
       throw new Error('invalid_plan');
     }
 

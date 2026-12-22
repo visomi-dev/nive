@@ -85,10 +85,12 @@ export function addBatchNotice(notices: BatchNotice[], operationId: string, code
 type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; notices: BatchNotice[] };
 
 export function activeNotices({ notices, outbox }: OutboxState) {
-  return notices.filter(
-    ({ code, operationId }) =>
-      code === 'sync_batch_discarded' || code === 'sync_batch_unknown' || operationId === outbox?.write.operationId,
-  );
+  return notices.filter(({ code, operationId }) => {
+    const pending = operationId === outbox?.write.operationId;
+
+    // The sidecar can lead the snapshot if the process stops between renames.
+    return code === 'sync_batch_unknown' || (code === 'sync_batch_discarded' ? !pending : pending);
+  });
 }
 
 export function deferPendingPush(state: OutboxState, operationId: string) {

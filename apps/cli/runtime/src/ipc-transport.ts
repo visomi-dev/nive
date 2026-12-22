@@ -10,9 +10,10 @@ import { openWindowsPipe } from './windows-pipe-client';
 
 const maxLine = 4_000_000;
 const chunkSize = 512 * 1024;
+
 // An import has up to 2,000 rows with up to ten target descriptions each.
 // A target occupies less than 8 KiB, including its references and escaped text.
-const maxMessage = 192 * 1024 * 1024;
+export const maxIpcMessageBytes = 192 * 1024 * 1024;
 
 type Chunk = { part: string; last: boolean };
 
@@ -78,7 +79,7 @@ export async function* frames(socket: Duplex): AsyncGenerator<unknown> {
     if (chunk) {
       bytes += Buffer.byteLength(chunk.part);
 
-      if (bytes > maxMessage || (!chunk.last && chunk.part.length !== chunkSize)) {
+      if (bytes > maxIpcMessageBytes || (!chunk.last && chunk.part.length !== chunkSize)) {
         throw new Error('invalid');
       }
 
@@ -121,7 +122,7 @@ export async function sendMessage(socket: Duplex, value: unknown) {
     return;
   }
 
-  if (bytes > maxMessage) {
+  if (bytes > maxIpcMessageBytes) {
     throw new Error('invalid');
   }
 

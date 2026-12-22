@@ -56,6 +56,7 @@ import {
 } from './vault-transport';
 import {
   openPersonalLedgerBlocks,
+  matchesStagedPersonalDraft,
   planPersonalLedgerBatches,
   preparePersonalBatch,
   preparePersonalLedgerBatches,
@@ -435,25 +436,56 @@ export class VaultResource {
       return;
     }
 
+    let discardDraft = false;
     const object = await acceptSynchronizedReplica(access, target.objectId, this.completePull(target), {
       current: () => this.current(access.signal),
-      open: (value) => this.show(value, target, () => false),
+      open: async (value, pending) => {
+        const base = await this.show(value, target, () => false);
+
+        if (!draft) {
+          return base;
+        }
+
+        const matches = await matchesStagedPersonalDraft(
+          pending,
+          draft,
+          base,
+          (envelope) => this.vault.readTextEnvelope(envelope),
+          () => access.view.crypto.randomUUID(),
+        );
+
+        discardDraft = matches;
+
+        return base;
+      },
       operationId: operationId ?? null,
     });
 
     this.current(access.signal);
 
-    if (draft) {
-      this.showDraft(draft);
-      this.conflictState.set({ operationId: draft.id, quota: conflict?.quota });
+    let remaining = false;
 
-      return;
+    if (draft) {
+      if (!discardDraft) {
+        this.showDraft(draft);
+        this.conflictState.set({ operationId: draft.id, quota: conflict?.quota });
+
+        return;
+      }
+
+      await local?.discard(draft);
+
+      const pending = await access.storage.pending(access.id);
+
+      this.current(access.signal);
+      this.localDraftId = undefined;
+      remaining = Boolean(pending);
     }
 
     this.objectState.set(object);
     this.conflictState.set(null);
-    this.pendingState.set(false);
-    this.synchronizedState.set(true);
+    this.pendingState.set(remaining);
+    this.synchronizedState.set(!remaining);
   }
 
   async synchronize(target: VaultTarget, flush = true, allowPasskey = false): Promise<void> {

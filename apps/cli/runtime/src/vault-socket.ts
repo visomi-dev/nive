@@ -38,6 +38,7 @@ const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
 const batchNoticeRequest = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
 // Runtime 0.1.1 rejects the envelope at the root kind discriminator, before dispatch.
 const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
+const noticeAcknowledgmentTimeoutMs = 1_000;
 
 const confirmation = z.strictObject({ saved: z.literal(true) });
 const approval = z.strictObject({ digest: z.hash('sha256') });
@@ -284,12 +285,20 @@ async function requestVault(
       if ('batchNotices' in result) {
         await reportBatch?.(result.batchNotices, async (ids, lifetime = signal) => {
           const ack = { kind: 'acknowledge-batch-notices' as const, ids: [...ids] };
-          const response = await (command.kind === 'household'
-            ? callVault(directory, { ...command, command: ack }, lifetime)
-            : callVault(directory, ack, lifetime));
+          const deadline = new AbortController();
+          const timeout = setTimeout(() => deadline.abort(), noticeAcknowledgmentTimeoutMs);
+          const ackSignal = AbortSignal.any([lifetime, deadline.signal]);
 
-          if (response.status !== 'acknowledged') {
-            throw new Error('unavailable');
+          try {
+            const response = await (command.kind === 'household'
+              ? callVault(directory, { ...command, command: ack }, ackSignal)
+              : callVault(directory, ack, ackSignal));
+
+            if (response.status !== 'acknowledged') {
+              throw new Error('unavailable');
+            }
+          } finally {
+            clearTimeout(timeout);
           }
         });
 

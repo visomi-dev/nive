@@ -527,7 +527,7 @@ export async function acceptSynchronizedReplica(
     operationId,
   }: {
     current: () => void;
-    open: (envelope?: DataEnvelope) => Promise<VaultObject>;
+    open: (envelope: DataEnvelope | undefined, pending: PendingWrite) => Promise<VaultObject>;
     operationId: string | null;
   },
 ): Promise<VaultObject> {
@@ -546,7 +546,7 @@ export async function acceptSynchronizedReplica(
   current();
 
   // Keep the pending write until the synchronized version can actually be opened.
-  const object = await open(envelope);
+  const object = await open(envelope, pending);
 
   current();
 
