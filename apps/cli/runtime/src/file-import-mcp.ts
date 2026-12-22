@@ -79,7 +79,18 @@ export const fileImportToolDefinitions = [
 type ApprovalClient = Parameters<typeof reviewMcpImport>[1];
 type ApprovedFile = { path: string; before: BigIntStats };
 
-async function approveFile(path: string, client: ApprovalClient, request: McpRequest): Promise<ApprovedFile> {
+async function approveFile(
+  path: string,
+  message: string,
+  client: ApprovalClient,
+  request: McpRequest,
+): Promise<ApprovedFile> {
+  request.signal.throwIfAborted();
+
+  if (!client.getClientCapabilities()?.elicitation?.form) {
+    throw new Error('file_approval_unavailable');
+  }
+
   if (!isAbsolute(path) || path.includes('\0') || (process.platform === 'win32' && /^(?:\\\\|\/\/)/.test(path))) {
     throw new Error('file_path_invalid');
   }
@@ -100,10 +111,6 @@ async function approveFile(path: string, client: ApprovalClient, request: McpReq
 
   request.signal.throwIfAborted();
 
-  if (!client.getClientCapabilities()?.elicitation?.form) {
-    throw new Error('file_approval_unavailable');
-  }
-
   const displayPath = JSON.stringify(approved.path).replaceAll(
     /[\p{Cc}\p{Cf}]/gu,
     (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
@@ -112,7 +119,7 @@ async function approveFile(path: string, client: ApprovalClient, request: McpReq
     .elicitInput(
       {
         mode: 'form',
-        message: `Allow Nive to read this file?\n${displayPath}`,
+        message: `${message}\n${displayPath}`,
         requestedSchema: { type: 'object', properties: {} },
       },
       { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
@@ -236,7 +243,11 @@ export async function previewMcpFile(input: unknown, client: ApprovalClient, req
   try {
     const { path, delimiter } = financeInput(previewInput, input);
     const format = importFileFormat(path);
-    const source = await approveFile(path, client, request);
+    const message =
+      format === 'cfdi'
+        ? 'Share the row count from this XML file with your AI assistant?'
+        : 'Share this file’s headers and up to five sample rows per sheet with your AI assistant?';
+    const source = await approveFile(path, message, client, request);
     const bytes = await readLocalFile(source, request.signal);
 
     if (format === 'cfdi') {
@@ -263,7 +274,12 @@ async function approveFiles(files: { path: string }[], client: ApprovalClient, r
     if (cached) {
       sources.push(cached);
     } else {
-      const source = await approveFile(path, client, request);
+      const source = await approveFile(
+        path,
+        'Allow Nive to read this file for import? You’ll review the rows before saving them.',
+        client,
+        request,
+      );
 
       approved.set(path, source);
       sources.push(source);

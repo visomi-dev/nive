@@ -191,10 +191,13 @@ export class ImportAccount {
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
-    cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Save your RFC and import this file again.`,
+    cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Check that your RFC matches the sender or recipient, then import the file again.`,
     cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
-    cfdi_payment: $localize`:@@importReasonInvoicePayment:Apply this payment to the matching invoice.`,
-    cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoice first. Check its currency and balance.`,
+    cfdi_payment: $localize`:@@importReasonInvoicePayment:Apply this payment to the matching invoices.`,
+    cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoices first. Check their currency, balance, and direction.`,
+    cfdi_payment_currency_mismatch: $localize`:@@importReasonPaymentCurrency:Skip this payment. The payment, invoices, and account must use the same supported currency.`,
+    cfdi_payment_total_mismatch: $localize`:@@importReasonPaymentTotal:The amounts applied to the invoices don’t add up to the payment total.`,
+    cfdi_payment_cash_unavailable: $localize`:@@importReasonPaymentCashUnavailable:A matching transaction exists but can’t be linked. Skip this payment and check the transaction.`,
     cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
@@ -229,7 +232,7 @@ export class ImportAccount {
       source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
       source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
       source.reference,
-      row.cfdi?.type === 'payment' ? row.cfdi.invoice : null,
+      ...(row.cfdi?.type === 'payment' ? row.cfdi.allocations.map(({ invoice }) => invoice) : []),
     ]
       .filter(Boolean)
       .join(' · ');

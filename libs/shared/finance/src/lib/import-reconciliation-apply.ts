@@ -87,6 +87,28 @@ export function applyImportDecisions(
 
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
 
+  for (const [
+    index,
+    {
+      position: { group, row },
+      decision,
+    },
+  ] of approved.rows.entries()) {
+    const input = batch.groups[group - 1].rows[row - 1];
+    const outcome = posted.rowOutcomes[index];
+    const accountId = accountIds[group - 1];
+
+    if (
+      input.cfdi?.type === 'payment' &&
+      accountId &&
+      decision &&
+      decision.action !== 'skip' &&
+      'movementId' in outcome
+    ) {
+      next = applyCfdiPayment(next, input, accountId, outcome.movementId, decision.action);
+    }
+  }
+
   for (const { accountId, budgets } of activeGroups) {
     next = applyImportBudgets(next, accountId, budgets);
   }
@@ -129,9 +151,7 @@ function postImportRows(
 
     const accountId = accountIds[group - 1];
 
-    if (cfdi?.type === 'payment' && accountId) {
-      next = applyCfdiPayment(next, input, accountId, outcome.movementId, action);
-    } else if (action === 'post') {
+    if (!cfdi && action === 'post') {
       next = postStatementRow(next, input, accountId, outcome.movementId);
     }
 
@@ -298,7 +318,12 @@ function reconciliationOutcome(
   }
 
   if (decision.action === 'skip') {
-    if (entry.reason === 'cfdi_payment_unmatched' || entry.reason === 'cfdi_owner_rfc_required') {
+    if (
+      entry.reason === 'cfdi_payment_unmatched' ||
+      entry.reason === 'cfdi_payment_currency_mismatch' ||
+      entry.reason === 'cfdi_payment_cash_unavailable' ||
+      entry.reason === 'cfdi_owner_rfc_required'
+    ) {
       return { sourceIdentity, outcome: 'deferred' };
     }
 

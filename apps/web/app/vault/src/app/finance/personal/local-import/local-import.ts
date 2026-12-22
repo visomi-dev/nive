@@ -35,6 +35,9 @@ import { LedgerStore } from '../ledger-store';
 
 const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
 const fileImportError = $localize`:@@importLocalError:Check the format and the 50-row limit. Unlock your vault before trying again.`;
+const reviewChanged = $localize`:@@importReviewChanged:Your data changed. Review the rows again before saving.`;
+const readCfdiAgain = $localize`:@@importRereadCfdi:Your data changed. Select the XML file again to review it with your current RFC.`;
+const parseCfdiXml = (text: string) => new DOMParser().parseFromString(text, 'application/xml');
 const fileReadErrorCodes = new Set([
   'size_limit',
   'file_format_invalid',
@@ -254,10 +257,6 @@ type Proposal = {
           <p role="alert">{{ message }}</p>
         }
 
-        @if (stale()) {
-          <p role="alert" i18n="@@importReviewChanged">Your data changed. Review the rows again before saving.</p>
-        }
-
         @if (skipped()) {
           <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
         }
@@ -288,7 +287,6 @@ export class LocalImport {
   protected readonly proposal = signal<Proposal | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly duplicate = signal(false);
-  protected readonly stale = signal(false);
   protected readonly saved = signal(false);
   protected readonly saving = signal(false);
   protected readonly fileReading = signal(false);
@@ -416,7 +414,6 @@ export class LocalImport {
     this.error.set(null);
     this.saved.set(false);
     this.duplicate.set(false);
-    this.stale.set(false);
   }
 
   protected async saveRfc(event: Event, form: HTMLFormElement): Promise<void> {
@@ -462,7 +459,6 @@ export class LocalImport {
     this.busy.set(true);
     this.saving.set(true);
     this.error.set(null);
-    this.stale.set(false);
 
     try {
       const { before, revision } = active;
@@ -496,10 +492,14 @@ export class LocalImport {
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
         const { batch, rowOptions } = active;
-        const refreshed = { ...batch, groups: batch.groups.map((group) => ({ ...group })) };
 
-        this.setProposal(refreshed, rowOptions);
-        this.stale.set(true);
+        if (batch.groups[0].rows.some(({ source }) => source.format === 'cfdi')) {
+          this.clear();
+          this.error.set(readCfdiAgain);
+        } else {
+          this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
+          this.error.set(reviewChanged);
+        }
       } else {
         this.error.set(error instanceof LedgerMovementLimit ? importCapacityMessage(active.before) : fileImportError);
       }
@@ -545,20 +545,17 @@ export class LocalImport {
       return;
     }
 
-    const { rows, skipped } = readImportCfdi(
-      decode(),
-      (text) => new DOMParser().parseFromString(text, 'application/xml'),
-      this.savedRfc(),
-    );
+    const rfc = this.savedRfc();
+    const { rows, skipped } = readImportCfdi(decode(), parseCfdiXml, rfc);
 
     this.skipped.set(Boolean(skipped));
 
     if (rows.length) {
-      await this.prepare(rows, digest);
+      await this.prepare(rows, digest, rfc);
     }
   }
 
-  private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
+  private async prepare(rows: ImportRow[], fileDigest: string, parsedRfc?: string): Promise<void> {
     const batch = importInput.parse({
       requestId: this.request() ?? crypto.randomUUID(),
       groups: [{ account: null, rows, budgets: [] }],
@@ -569,15 +566,19 @@ export class LocalImport {
       return;
     }
 
+    if (parsedRfc !== undefined && parsedRfc !== this.savedRfc()) {
+      this.error.set(readCfdiAgain);
+
+      return;
+    }
+
     this.tables.set(null);
     this.csvText.set(null);
     this.fileDigest = null;
-    const duplicate =
-      this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes) ?? false;
 
-    this.duplicate.set(duplicate);
+    if (this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes)) {
+      this.duplicate.set(true);
 
-    if (duplicate) {
       return;
     }
 

@@ -21,7 +21,8 @@ each row's `file.digest` as the SHA-256 of the original bytes and `file.position
   field spanning several lines is still part of one record.
 - XLSX uses the sheet name and one-based sheet row.
 - PDF uses the one-based page and the one-based transaction ordinal on that page.
-- A CFDI invoice uses `{"row":1}`. A payment complement uses one row per related document.
+- A CFDI invoice uses `{"row":1}`. A payment complement uses one row per `Pago`, at the
+  file position of that payment's first related document.
   Number the `DoctoRelacionado` elements starting at 1 in XML order across all payments in the file.
   Give every row the same file digest and its own one-based `file.position.row`.
 
@@ -136,13 +137,24 @@ account and review the row values. To import a card or loan payment, choose **Tr
 select whether money left or entered the statement account, and select the other account. The
 review shows both accounts and labels the statement date and movement date for a transfer link.
 Save your RFC to identify invoices you issued or received. CFDI 4.0 and 3.3 use the
-invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending. An approved
-payment complement can link to a movement with the same account, direction, amount and date,
-or add a new movement. Voiding the movement makes its amount available on the pending invoice
-again. If a row needs your RFC, save it and import the file again.
+invoice total, currency, date and stamped UUID. Nive saves PPD invoices as pending. Each
+`Pago` in a payment complement represents one transaction, even when it pays several
+invoices. Nive uses `MonedaP` and `Monto` for the payment and checks that its allocations
+add up to that amount. The payment, its invoices, and the destination account must use
+the same supported currency. Skip a payment that needs currency conversion. You can
+review the file again after a skip for a currency mismatch.
+
+Link the whole payment to a transaction with the same account, direction, amount and
+date. You can link to an existing transaction or a statement row you add in the same
+batch. You can explicitly add a new transaction when no matching transaction or
+statement row exists. The payment reference is attached to that transaction, and each
+allocation is recorded on its pending invoice. Voiding the transaction or changing its
+amount, date, account, or direction releases its invoice allocations. If your RFC is
+missing or doesn't match either party, check the saved RFC and import the file again.
 Check uncertain statement values against the source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
-it to the encrypted vault. If the ledger changes before saving, review the refreshed plan.
+it to the encrypted vault. If the ledger changes before saving, review the refreshed
+statement plan or select the XML file again to check it against your current RFC.
 
 The browser hashes the original file locally and records each outcome with its source position.
 Uploading the same file again shows **Already imported** for each recorded row, including saved

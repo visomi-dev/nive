@@ -11,7 +11,20 @@ export const ownerRfc = z
 
 export const cfdiEvidence = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('pending') }),
-  z.strictObject({ type: z.literal('payment'), invoice: z.uuid().nullable() }),
+  z.strictObject({
+    type: z.literal('payment'),
+    unsupportedCurrency: z.literal(true).optional(),
+    allocations: z
+      .array(
+        z.strictObject({
+          invoice: z.uuid().nullable(),
+          currency: currency.nullable(),
+          amountMinor: positiveMinor.nullable(),
+        }),
+      )
+      .min(1)
+      .max(50),
+  }),
 ]);
 
 export const pendingCfdiInvoice = z.strictObject({
@@ -30,6 +43,7 @@ export const pendingCfdiInvoice = z.strictObject({
       row: importSource.shape.row.unwrap(),
       amountMinor: positiveMinor,
       movementId: z.uuid(),
+      movementRevision: z.number().int().nonnegative().optional(),
     }),
   ),
 });

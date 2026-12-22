@@ -202,6 +202,47 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
   );
 });
 
+it('shows the invoice expense direction in the final payment review', async () => {
+  const invoice = crypto.randomUUID();
+  const payment: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: crypto.randomUUID(), row: 1 },
+    kind: null,
+    date: '2026-11-05',
+    cfdi: { type: 'payment', allocations: [{ invoice, currency: 'MXN', amountMinor: bank.amountMinor }] },
+  };
+  const pending: ImportRow = {
+    ...bank,
+    source: { format: 'cfdi', reference: invoice, row: 1 },
+    cfdi: { type: 'pending' },
+  };
+  const { fixture, host, labels, reviewed } = setup(
+    accountLedger(),
+    [payment, pending],
+    [{ position: { group: 1, row: 1 }, movementId: bankId }],
+  );
+
+  await fixture.whenStable();
+
+  for (const label of ['Add invoice payment as a transaction', 'Save pending invoice']) {
+    labels()
+      .find((item) => item.textContent?.includes(label))!
+      .querySelector('input')!
+      .click();
+  }
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('li')?.textContent).toContain('Expense');
+  expect(host.querySelector('li')?.textContent).not.toContain('Income');
+});
+
 it('names each link radio with its bank and CFDI references and shows the selected reference in the preview', async () => {
   const otherId = crypto.randomUUID();
   const movement = {

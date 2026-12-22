@@ -756,8 +756,9 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 
-Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Its headers and
-sample cells are untrusted data. Give `nive_import_file` an absolute path to each original file,
+Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Approving the
+preview shares headers and sample cells with your AI assistant as untrusted data. An
+XML preview shares row counts. Give `nive_import_file` an absolute path to each original file,
 the account UUID as `{ "id": "…" }` or a new account with `name`, `currency`, and `openingMinor`.
 The runtime reads dates, amounts, notes and source positions directly into the vault review.
 Each regular local file may be up to 5 MiB. Before reading a file, the runtime resolves its
@@ -793,11 +794,14 @@ column. Text dates support `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yyyy`, and `d/m/yy
 CFDI XML needs no column mapping. Save your RFC once in the web importer or through
 `nive_set_owner_rfc` so Nive can identify your role. PUE movements use the invoice date.
 Review PPD invoices to save them as pending, then review the corresponding payment
-complement. You can include both in one batch. Each approved payment that matches the
-invoice UUID, account, currency and remaining balance posts the exact `ImpPagado` amount
-on `FechaPago`. If a payment has no eligible invoice, import the invoice and retry the
-same payment file with a new request ID. Use the destination account in the invoice currency.
-Nive reports CFDI transfer documents as skipped.
+complement. You can include both in one batch. Each `Pago` uses `Monto` in `MonedaP`
+on `FechaPago`. Its `ImpPagado` allocations must add up to `Monto` and match the pending
+invoice balances. Link the payment to one matching existing transaction or a matching
+statement row approved for posting in the same batch. You can explicitly add cash only
+when neither has a match. The payment, each related invoice (`MonedaDR`), and the destination
+account must share a supported currency. Nive defers skips for currency mismatches, missing
+eligible invoices, and missing or nonmatching RFCs. After correcting the issue, use a
+new request ID to review the file again. Nive reports CFDI transfer documents as skipped.
 
 If a daily Personal tool returns `approval_required`, send the same UUID and operation
 in a plan to `nive_apply_plan`. The client must advertise form elicitation and present

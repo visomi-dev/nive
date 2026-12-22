@@ -4,7 +4,9 @@ import { canonicalFinanceInput, sha256 } from './digest';
 import {
   cfdiSettlementReasons,
   classifyCfdiSettlement,
+  includePlannedCfdiPayment,
   pendingInvoiceRecorded,
+  plannedInvoiceCandidates,
   validateCfdiSelections,
 } from './import-cfdi-settlement';
 import { occurrenceKey, readRecordedOutcomes, referenceKey } from './import-evidence';
@@ -81,6 +83,7 @@ const planRow = z.strictObject({
   transferReferenceTargetId: z.uuid().optional(),
   recordedOutcome: importRowOutcome.optional(),
   transfer: importTransferReview.optional(),
+  paymentKind: z.enum(['income', 'expense']).optional(),
 });
 
 export type ImportReconciliationRow = z.infer<typeof planRow>;
@@ -268,25 +271,6 @@ function classifyRow(
   return { reason: 'new', allowedChoices: ['post', 'skip'], decision: { action: 'post' } };
 }
 
-function plannedInvoiceCandidates(
-  invoice: RowContext,
-  contexts: RowContext[],
-  rows: ImportReconciliationRow[],
-): string[] {
-  return contexts.flatMap(({ account, row, movementId }, index) =>
-    movementId &&
-    row.source.format !== 'cfdi' &&
-    rows[index].allowedChoices.includes('post') &&
-    account === invoice.account &&
-    row.currency === invoice.row.currency &&
-    row.kind === invoice.row.kind &&
-    row.amountMinor === invoice.row.amountMinor &&
-    (!row.category || !invoice.row.category || row.category === invoice.row.category)
-      ? [movementId]
-      : [],
-  );
-}
-
 export async function classifyImportReconciliation(
   ledger: Ledger,
   input: ImportBatch,
@@ -413,6 +397,7 @@ export async function classifyImportReconciliation(
       competingPositions: [],
       candidateIds: [],
       ...match,
+      allowedChoices: [...match.allowedChoices],
       ...(transfer && { transfer }),
       ...(autoMatch && context.row.kind === 'transfer' && { transferReferenceTargetId: autoMatch }),
     };
@@ -422,6 +407,10 @@ export async function classifyImportReconciliation(
 
     if (context.row.kind === 'transfer') {
       return includePlannedTransfers(entry, context, contexts, classified);
+    }
+
+    if (context.row.cfdi?.type === 'payment') {
+      return includePlannedCfdiPayment(entry, context, contexts, classified);
     }
 
     if (entry.reason !== 'cfdi_evidence') {

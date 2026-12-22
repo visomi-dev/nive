@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,6 +28,9 @@ it('previews untrusted cells, reviews file-derived values, and writes only after
     });
 
     expect(invoke).not.toHaveBeenCalled();
+    expect(client.elicitInput.mock.calls[0][0].message).toContain(
+      'Share this file’s headers and up to five sample rows per sheet with your AI assistant?',
+    );
 
     const input = { requestId, account: { id: accountId }, files: [{ path, mapping }] };
 
@@ -41,6 +44,9 @@ it('previews untrusted cells, reviews file-derived values, and writes only after
 
     await expect(importMcpFiles(input, client, directory, request, invoke)).resolves.toEqual({ status: 'decline' });
 
+    expect(client.elicitInput.mock.calls[1][0].message).toContain(
+      'Allow Nive to read this file for import? You’ll review the rows before saving them.',
+    );
     expect(write).not.toHaveBeenCalled();
     expect(invoke.mock.calls[0][1]).toMatchObject({
       kind: 'prepare-import',
@@ -111,6 +117,10 @@ it('checks every source approval before parsing any file or calling the vault', 
 
     await writeFile(second, 'Date,Amount\n2026-10-01,-1.25');
 
+    const ineligible = join(directory, 'directory.csv');
+
+    await mkdir(ineligible);
+
     const input = {
       requestId,
       account: { id: accountId },
@@ -120,14 +130,30 @@ it('checks every source approval before parsing any file or calling the vault', 
       ],
     };
 
-    client.getClientCapabilities.mockReturnValueOnce({});
+    client.getClientCapabilities.mockReturnValue({});
 
-    await expect(previewMcpFile({ path }, client, request)).resolves.toMatchObject({
-      error: 'file_approval_unavailable',
-    });
+    for (const candidate of [path, join(directory, 'missing.csv'), ineligible]) {
+      await expect(previewMcpFile({ path: candidate }, client, request)).resolves.toMatchObject({
+        error: 'file_approval_unavailable',
+      });
+    }
+
+    await expect(
+      importMcpFiles(
+        {
+          ...input,
+          files: [{ path: join(directory, 'missing.csv'), mapping }],
+        },
+        client,
+        directory,
+        request,
+        invoke,
+      ),
+    ).resolves.toMatchObject({ error: 'file_approval_unavailable' });
 
     expect(client.elicitInput).not.toHaveBeenCalled();
 
+    client.getClientCapabilities.mockReturnValue({ elicitation: { form: {} } });
     client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
 
     await expect(importMcpFiles(input, client, directory, request, invoke)).resolves.toMatchObject({

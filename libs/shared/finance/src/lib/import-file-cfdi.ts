@@ -146,30 +146,58 @@ function paymentRows(
     throw new Error('file_cfdi_invalid');
   }
 
-  const entries = children(groups[0], payments, 'Pago').flatMap((payment) =>
-    children(payment, payments, 'DoctoRelacionado').map((related) => ({ payment, related })),
-  );
+  const entries = children(groups[0], payments, 'Pago');
 
   if (!entries.length) {
     throw new Error('file_cfdi_invalid');
   }
 
-  return entries.map(({ payment, related }, index) => {
-    const invoice = paymentFields.invoice(related);
-    const currency = paymentFields.currency(related);
-    const amountMinor = minor(paymentFields.paid(related), currency);
+  let allocationCount = 0;
+
+  return entries.map((payment) => {
+    const related = children(payment, payments, 'DoctoRelacionado');
+    // Keep the original file locator at the first allocation of each payment.
+    const row = allocationCount + 1;
+
+    allocationCount += related.length;
+
+    if (!related.length || allocationCount > maxImportFileRows) {
+      throw new Error(related.length ? 'file_rows_limit' : 'file_cfdi_invalid');
+    }
+
+    const allocations = related.map((document) => {
+      const currency = paymentFields.currency(document);
+
+      return {
+        invoice: paymentFields.invoice(document),
+        currency,
+        amountMinor: minor(paymentFields.paid(document), currency),
+      };
+    });
+    const paymentCurrency = attribute(payment, 'MonedaP');
+    const currency = code(paymentCurrency);
+    const unsupportedCurrency =
+      (paymentCurrency && !currency) ||
+      related.some((document, index) => attribute(document, 'MonedaDR') && !allocations[index].currency);
+    const amountMinor = minor(attribute(payment, 'Monto'), currency);
     const paidOn = paymentFields.date(payment);
 
     return {
-      source: { ...source, row: index + 1 },
-      cfdi: { type: 'payment', invoice },
+      source: { ...source, row },
+      cfdi: { type: 'payment', allocations, ...(unsupportedCurrency && { unsupportedCurrency: true }) },
       date: paidOn,
       kind: null,
       currency,
       amountMinor,
       category: null,
       note: '',
-      needsReview: !source.reference || !invoice || !currency || !amountMinor || !paidOn || !belongsToOwner,
+      needsReview:
+        !source.reference ||
+        !currency ||
+        !amountMinor ||
+        !paidOn ||
+        !belongsToOwner ||
+        allocations.some((allocation) => !allocation.invoice || !allocation.currency || !allocation.amountMinor),
     };
   });
 }
@@ -252,7 +280,7 @@ export function readImportCfdi(
   }
 
   return {
-    rows: ownerRfc.safeParse(configuredRfc).success ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
+    rows: side ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
     skipped: 0,
   };
 }

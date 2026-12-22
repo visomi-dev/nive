@@ -206,6 +206,15 @@ test(
     await startGuidedImport(page, 'Save for something');
 
     const requestIds = await welcomeRequestIds(page);
+    const rfc = page.getByLabel('Your RFC', { exact: true });
+
+    await rfc.fill('ZZZ010101Z90');
+
+    await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/push') && response.ok()),
+      button(page, 'Save RFC').click(),
+    ]);
+
     const abandoned = await writeImportFixture(
       info,
       'abandoned.csv',
@@ -226,11 +235,14 @@ test(
 
     expect(restoredIds).toEqual(requestIds);
 
+    await expect(rfc).toHaveValue('ZZZ010101Z90');
+
     const file = await writeImportFixture(
       info,
       'invoice.xml',
       `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I" MetodoPago="PUE"
         Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+      <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
       <c:Conceptos><c:Concepto Descripcion="Synthetic settled invoice"/></c:Conceptos>
       <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
     </c:Comprobante>`,
@@ -242,10 +254,6 @@ test(
     const approve = button(page, 'Approve and save import');
 
     await newStatementAccount(page, 'Synthetic statement');
-
-    await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('income');
-
-    await review.getByRole('checkbox', { name: 'I checked the source values for this row.' }).check();
 
     const settlement = radio(page, 'Confirm payment and add transaction');
 

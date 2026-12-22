@@ -11,7 +11,16 @@ import {
   validateImportReconciliation,
   type ImportReconciliationDecision,
 } from './import-reconciliation';
-import { addAccount, emptyLedger, ledgerSchema, parseLedger, postMovement, voidMovement, type Ledger } from './ledger';
+import {
+  addAccount,
+  editMovement,
+  emptyLedger,
+  ledgerSchema,
+  parseLedger,
+  postMovement,
+  voidMovement,
+  type Ledger,
+} from './ledger';
 import { applyChangePlan, changePlanDigest, changePlanSchema } from './change-plan';
 import type { ImportRow } from './imports';
 
@@ -51,7 +60,7 @@ function payment(version = '4.0', amount = '62.47', id = paymentId) {
     <a:Emisor Rfc="${owner}"/><a:Receptor Rfc="${other}"/>
     <a:Complemento>${stamp(id)}
       <p:Pagos xmlns:p="http://www.sat.gob.mx/${pagos}" Version="${pagosVersion}">
-        <p:Pago FechaPago="2026-11-10T16:05:00"><p:DoctoRelacionado IdDocumento="${invoiceId}"
+        <p:Pago FechaPago="2026-11-10T16:05:00" MonedaP="MXN" Monto="${amount}"><p:DoctoRelacionado IdDocumento="${invoiceId}"
           MonedaDR="MXN" ImpPagado="${amount}"/></p:Pago>
       </p:Pagos>
     </a:Complemento></a:Comprobante>`;
@@ -117,7 +126,7 @@ function draft(ledger: Ledger, rows: ImportRow[]) {
     file: {
       kind: 'file' as const,
       digest: (row.source.reference ?? '').replaceAll('-', '').padEnd(64, '0'),
-      position: { row: 1 },
+      position: { row: row.source.row ?? 1 },
     },
   }));
 
@@ -149,14 +158,18 @@ it.each(['4.0', '3.3'])('settles PPD at the Pagos payment date for CFDI %s', asy
 
   expect(before.movements).toHaveLength(0);
   expect(before.pendingCfdi?.[0]).toMatchObject({ uuid: invoiceId, amountMinor: '6247', payments: [] });
-  expect(paid).toMatchObject({ cfdi: { type: 'payment', invoice: invoiceId }, kind: null, needsReview: false });
+  expect(paid).toMatchObject({
+    cfdi: { type: 'payment', allocations: [{ invoice: invoiceId, amountMinor: '6247' }] },
+    kind: null,
+    needsReview: false,
+  });
 
   const settled = await approve(before, [paid]);
 
   expect(settled.movements).toMatchObject([
     {
       movement: { kind: 'income', date: '2026-11-10', amountMinor: '6247' },
-      sources: [{ reference: invoiceId }, { reference: paymentId }],
+      sources: [{ reference: paymentId }],
     },
   ]);
   const replay = await approve(settled, [paid]);
@@ -204,7 +217,7 @@ it('links a CFDI payment to a matching bank movement without posting cash again'
   const proposed = await draft(before, [paid]);
 
   expect(proposed.rows[0]).toMatchObject({
-    allowedChoices: ['post', 'skip', 'link'],
+    allowedChoices: ['skip', 'link'],
     candidateIds: [movementId],
   });
   const settled = await approve(before, [paid], { action: 'link', targetId: movementId });
@@ -214,13 +227,38 @@ it('links a CFDI payment to a matching bank movement without posting cash again'
       id: movementId,
       movement: before.movements[0].movement,
       category: 'Sales',
-      sources: [{ reference: invoiceId }, { reference: paymentId }],
+      sources: [{ reference: paymentId }],
     },
   ]);
   expect(settled.pendingCfdi?.[0].payments).toMatchObject([{ movementId, amountMinor: '5000' }]);
   expect(settled.imports.at(-1)?.rowOutcomes).toMatchObject([{ movementId, outcome: 'link' }]);
 
   const [corrected] = parse(payment('4.0', '50.00', crypto.randomUUID())).rows;
+  const [remaining] = parse(payment('4.0', '30.00', crypto.randomUUID())).rows;
+  const noteOnly = editMovement(settled, movementId, { note: 'Corrected note' });
+  const edited = editMovement(noteOnly, movementId, { amountMinor: '2000' });
+
+  await expect(approve(noteOnly, [remaining])).rejects.toThrow('import_decision_invalid');
+
+  await expect(approve(edited, [remaining])).resolves.toMatchObject({
+    movements: [{ movement: { amountMinor: '2000' } }, { movement: { amountMinor: '3000' } }],
+  });
+
+  const restored = editMovement(edited, movementId, { amountMinor: '5000' });
+
+  const restoredDraft = await draft(restored, [remaining]);
+
+  expect(restoredDraft.rows[0].allowedChoices).toEqual(['post', 'skip']);
+
+  // Existing allocations without a link revision still release after an edit.
+  const legacy = structuredClone(edited);
+
+  delete legacy.pendingCfdi![0].payments[0].movementRevision;
+
+  const legacyDraft = await draft(legacy, [remaining]);
+
+  expect(legacyDraft.rows[0].allowedChoices).toEqual(['post', 'skip']);
+
   const voided = voidMovement(settled, movementId);
   const next = await approve(voided, [corrected]);
 
@@ -252,9 +290,154 @@ it('rejects combined payments above the balance or with a skipped invoice at rev
   );
 });
 
-it.each(['PUE', 'PPD'])('defers a %s skip until the RFC is saved', async (method) => {
+function splitPayment(secondInvoiceId: string) {
+  return payment('4.0', '50.00').replace(
+    'ImpPagado="50.00"/>',
+    `ImpPagado="30.00"/><p:DoctoRelacionado IdDocumento="${secondInvoiceId}" MonedaDR="MXN" ImpPagado="20.00"/>`,
+  );
+}
+
+it.each(['existing', 'batch', 'none'])('settles all allocations in one payment with %s matching cash', async (cash) => {
+  const secondInvoiceId = crypto.randomUUID();
+  const [first] = parse(invoice('I', 'PPD')).rows;
+  const [second] = parse(invoice('I', 'PPD').replace(invoiceId, secondInvoiceId)).rows;
+  const {
+    rows: [paid],
+  } = parse(splitPayment(secondInvoiceId));
+  const bank: ImportRow = { ...paid, cfdi: undefined, kind: 'income', source: { format: 'csv' } };
+  const unposted = await approve(empty(), [first, second]);
+  let before = unposted;
+
+  if (cash === 'existing') {
+    const imported = await approve(unposted, [bank]);
+
+    before = imported;
+  }
+
+  const draftPlan = await draft(before, cash === 'batch' ? [paid, bank] : [paid]);
+  const targetId = before.movements[0]?.id ?? draftPlan.rowOptions[1]?.movementId;
+  const choices = targetId ? ['skip', 'link'] : ['post', 'skip'];
+
+  expect(paid.amountMinor).toBe('5000');
+  expect(draftPlan.rows[0]).toMatchObject({
+    allowedChoices: choices,
+    candidateIds: targetId ? [targetId] : [],
+    paymentKind: 'income',
+  });
+
+  const reviewed = {
+    ...draftPlan,
+    rows: draftPlan.rows.map((entry) => ({ ...entry, decision: { action: 'post' } })),
+  };
+
+  if (targetId) {
+    await expect(validateImportReconciliation(before, reviewed)).rejects.toThrow('import_decision_invalid');
+
+    const link = { ...reviewed.rows[0], decision: { action: 'link', targetId } };
+
+    if (cash === 'batch') {
+      await expect(
+        validateImportReconciliation(before, {
+          ...reviewed,
+          rows: [link, { ...reviewed.rows[1], decision: { action: 'skip' } }],
+        }),
+      ).rejects.toThrow('match_invalid');
+    }
+
+    reviewed.rows[0] = link;
+  }
+
+  const approved = await validateImportReconciliation(before, reviewed);
+  const settled = await applyImportReconciliation(before, approved, [accountId]);
+
+  expect(settled.movements).toHaveLength(1);
+  expect(settled.movements[0].movement.amountMinor).toBe('5000');
+  const movementId = settled.movements[0].id;
+
+  expect(settled.pendingCfdi?.map(({ payments }) => payments)).toMatchObject([
+    [{ amountMinor: '3000', movementId }],
+    [{ amountMinor: '2000', movementId }],
+  ]);
+
+  const changed = editMovement(settled, movementId, { date: '2026-11-11' });
+  const [retry] = parse(splitPayment(secondInvoiceId).replace(paymentId, crypto.randomUUID())).rows;
+
+  const changedDraft = await draft(changed, [retry]);
+
+  expect(changedDraft.rows[0].allowedChoices).toEqual(['post', 'skip']);
+});
+
+it('keeps separate Pago entries distinct within one complement', async () => {
+  const [pending] = parse(invoice('I', 'PPD')).rows;
+  const document = payment('4.0', '20.00');
+  const secondPago = document.match(/<p:Pago .*?<\/p:Pago>/s)![0].replaceAll('20.00', '30.00');
+  const { rows } = parse(document.replace('</p:Pagos>', `${secondPago}</p:Pagos>`));
+  const settled = await approve(empty(), [pending, ...rows]);
+
+  expect(settled.movements.map(({ movement }) => movement.amountMinor)).toEqual(['2000', '3000']);
+  expect(settled.pendingCfdi?.[0].payments.map(({ row }) => row)).toEqual([1, 2]);
+});
+
+it.each([
+  ['USD', 'MXN', 'MXN'],
+  ['MXN', 'MXN', 'USD'],
+  ['CAD', 'CAD', 'MXN'],
+] as const)('defers cash in %s for an allocation in %s and account in %s', async (cash, allocation, account) => {
+  const [paid] = parse(
+    payment('4.0', '10.00')
+      .replace('MonedaP="MXN"', `MonedaP="${cash}"`)
+      .replace('MonedaDR="MXN" ImpPagado="10.00"', `MonedaDR="${allocation}" ImpPagado="50.00"`),
+  ).rows;
+  const [pending] = parse(invoice('I', 'PPD').replace('Moneda="MXN"', `Moneda="${account}"`)).rows;
+  const ledger = await approve(
+    addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: account, openingMinor: '0' }),
+    [pending],
+  );
+  const proposed = await draft(ledger, [paid]);
+
+  expect(paid.amountMinor).toBe(cash === 'CAD' ? null : '1000');
+  expect(proposed.rows[0]).toMatchObject({ reason: 'cfdi_payment_currency_mismatch', allowedChoices: ['skip'] });
+
+  await expect(approve(ledger, [paid])).rejects.toThrow('import_decision_invalid');
+
+  await expect(approve(ledger, [paid], { action: 'link', targetId: crypto.randomUUID() })).rejects.toThrow(
+    'import_decision_invalid',
+  );
+
+  const skipped = await approve(ledger, [paid], 'skip');
+
+  expect(skipped.imports.at(-1)?.rowOutcomes).toMatchObject([{ outcome: 'deferred' }]);
+  expect(skipped.movements).toEqual([]);
+});
+
+it('requires matching allocation totals and a single invoice direction for each payment', async () => {
+  const secondInvoiceId = crypto.randomUUID();
+  const [first] = parse(invoice('I', 'PPD')).rows;
+  const [second] = parse(invoice('I', 'PPD', '4.0', true).replace(invoiceId, secondInvoiceId)).rows;
+  const [paid] = parse(splitPayment(secondInvoiceId)).rows;
+  const [wrongTotal] = parse(splitPayment(secondInvoiceId).replace('Monto="50.00"', 'Monto="51.00"')).rows;
+  const ledger = await approve(empty(), [first, second]);
+  const mixed = await draft(ledger, [paid]);
+  const mismatch = await draft(ledger, [wrongTotal]);
+
+  expect(mixed.rows[0]).toMatchObject({
+    reason: 'cfdi_payment_unmatched',
+    allowedChoices: ['skip'],
+  });
+  expect(mismatch.rows[0]).toMatchObject({
+    reason: 'cfdi_payment_total_mismatch',
+    allowedChoices: ['skip'],
+  });
+});
+
+it.each([
+  ['PUE', null],
+  ['PUE', 'CCC010101C99'],
+  ['PPD', null],
+  ['PPD', 'CCC010101C99'],
+])('defers a %s skip when the configured RFC is %s', async (method, configuredRfc) => {
   const xml = invoice('I', method);
-  const deferred = await approve(empty(), parse(xml, null).rows, 'skip');
+  const deferred = await approve(empty(), parse(xml, configuredRfc).rows, 'skip');
 
   expect(deferred.imports[0].rowOutcomes).toMatchObject([{ outcome: 'deferred' }]);
   const plan = changePlanSchema.parse({

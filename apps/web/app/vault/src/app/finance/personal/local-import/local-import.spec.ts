@@ -176,3 +176,81 @@ it('hashes the original file bytes and requires a new review when the vault revi
   expect(review()?.before()).toBe(ledger());
   expect(review()?.options()[0].file).toEqual(identity);
 });
+
+it('requires selecting the CFDI again after an RFC change during review', async () => {
+  const issuer = 'ZZZ010101Z90';
+  const recipient = 'QQQ010101Q90';
+  const ledger = signal({ ...emptyLedger(), ownerRfc: issuer });
+  const revision = signal(4);
+  const update = vi.fn(async () => {
+    ledger.set({ ...emptyLedger(), ownerRfc: recipient });
+    revision.set(5);
+
+    throw new VaultError('revision-conflict');
+  });
+
+  TestBed.configureTestingModule({
+    providers: [{ provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } }],
+  });
+
+  const fixture = TestBed.createComponent(LocalImport);
+
+  await fixture.whenStable();
+
+  const xml = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
+    MetodoPago="PUE" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+    <c:Emisor Rfc="${issuer}"/><c:Receptor Rfc="${recipient}"/>
+    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
+      UUID="10000000-0000-4000-8000-000000000005"/></c:Complemento>
+    </c:Comprobante>`;
+  const select = () =>
+    fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
+      isTrusted: true,
+      target: { files: [new File([xml], 'invoice.xml')] },
+    });
+  const review = () =>
+    fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
+
+  select();
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(review()?.batch().groups[0].rows[0].kind).toBe('income');
+  });
+
+  const draft = review()!;
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  const batch = {
+    ...draft.batch(),
+    groups: [
+      {
+        ...draft.batch().groups[0],
+        account: { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' },
+      },
+    ],
+  };
+  const classified = await classifyImportReconciliation(draft.before(), batch, draft.options());
+  const plan = await validateImportReconciliation(draft.before(), {
+    ...classified,
+    rows: classified.rows.map((entry) => ({ ...entry, decision: { action: 'post' } })),
+  });
+
+  draft.approved.emit({ plan, accountIds: [accountId] });
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[role=alert]'))?.nativeElement.textContent).toContain(
+      'Select the XML file again to review it with your current RFC.',
+    );
+
+    expect(review()).toBeUndefined();
+  });
+
+  select();
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(review()?.batch().groups[0].rows[0].kind).toBe('expense');
+    expect(review()?.before().ownerRfc).toBe(recipient);
+  });
+});

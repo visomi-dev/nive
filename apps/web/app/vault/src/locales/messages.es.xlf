@@ -8815,8 +8815,8 @@
         <target>Columna de abonos</target>
       </trans-unit>
       <trans-unit id="importReasonOwnerRfcRequired" datatype="html">
-        <source>Save your RFC and import this file again.</source>
-        <target>Guarda tu RFC y vuelve a importar este archivo.</target>
+        <source>Check that your RFC matches the sender or recipient, then import the file again.</source>
+        <target>Revisa que tu RFC coincida con el del emisor o receptor y vuelve a importar el archivo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
           <context context-type="linenumber">191</context>
@@ -8827,20 +8827,36 @@
         <target>Esta factura está pendiente de pago.</target>
       </trans-unit>
       <trans-unit id="importReasonInvoicePayment" datatype="html">
-        <source>Apply this payment to the matching invoice.</source>
-        <target>Aplica este pago a la factura correspondiente.</target>
+        <source>Apply this payment to the matching invoices.</source>
+        <target>Aplica este pago a las facturas correspondientes.</target>
       </trans-unit>
       <trans-unit id="importReasonUnmatchedPayment" datatype="html">
-        <source>Import the matching invoice first. Check its currency and balance.</source>
-        <target>Importa la factura primero. Revisa su moneda y saldo.</target>
+        <source>Import the matching invoices first. Check their currency, balance, and direction.</source>
+        <target>Importa primero las facturas correspondientes. Revisa su moneda, su saldo y si son de ingreso o de gasto.</target>
+      </trans-unit>
+      <trans-unit id="importReasonPaymentCurrency" datatype="html">
+        <source>Skip this payment. The payment, invoices, and account must use the same supported currency.</source>
+        <target>Omite este pago. El pago, las facturas y la cuenta deben usar la misma moneda admitida.</target>
+      </trans-unit>
+      <trans-unit id="importReasonPaymentTotal" datatype="html">
+        <source>The amounts applied to the invoices don’t add up to the payment total.</source>
+        <target>Los montos aplicados a las facturas no suman el total del pago.</target>
+      </trans-unit>
+      <trans-unit id="importReasonPaymentCashUnavailable" datatype="html">
+        <source>A matching transaction exists but can’t be linked. Skip this payment and check the transaction.</source>
+        <target>Hay un movimiento que coincide, pero no se puede vincular. Omite el pago y revisa el movimiento.</target>
+      </trans-unit>
+      <trans-unit id="importRereadCfdi" datatype="html">
+        <source>Your data changed. Select the XML file again to review it with your current RFC.</source>
+        <target>Tus datos cambiaron. Selecciona de nuevo el archivo XML para revisarlo con tu RFC actual.</target>
       </trans-unit>
       <trans-unit id="importSavePendingInvoice" datatype="html">
         <source>Save pending invoice</source>
         <target>Guardar factura pendiente</target>
       </trans-unit>
       <trans-unit id="importApplyInvoicePayment" datatype="html">
-        <source>Apply invoice payment</source>
-        <target>Aplicar pago a la factura</target>
+        <source>Add invoice payment as a transaction</source>
+        <target>Agregar pago de factura como movimiento</target>
       </trans-unit>
       <trans-unit id="personalMovementLimitSave" datatype="html">
         <source>We couldn’t add the transaction because you’ve reached your limit. You can still edit existing transactions.</source>

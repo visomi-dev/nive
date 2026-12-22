@@ -79,10 +79,15 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   possible_match: 'possible match',
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
-  cfdi_owner_rfc_required: 'save your RFC and import this file again',
+  cfdi_owner_rfc_required: 'check that your RFC matches the sender or recipient, then import the file again',
   cfdi_pending: 'invoice awaiting payment',
-  cfdi_payment: 'apply payment to the referenced invoice',
-  cfdi_payment_unmatched: 'import the matching pending invoice first and check its currency and balance',
+  cfdi_payment: 'apply payment to the referenced invoices',
+  cfdi_payment_unmatched: 'import the matching pending invoices first and check their currency, balance, and direction',
+  cfdi_payment_currency_mismatch:
+    'skip this payment. The payment, invoices, and account must use the same supported currency',
+  cfdi_payment_total_mismatch: 'the amounts applied to the invoices don’t add up to the payment total',
+  cfdi_payment_cash_unavailable:
+    'a matching transaction exists but can’t be linked. Skip this payment and check the transaction',
   cfdi_evidence: 'invoice evidence requires a matching payment or confirmed settlement',
   legacy_transfer_match:
     'possible payment recorded as income or expense. Check the earlier movement before adding a transfer',
@@ -204,7 +209,7 @@ function actionLabel(
       case 'pending':
         return 'Save pending invoice';
       case 'payment':
-        return 'Apply invoice payment';
+        return 'Add invoice payment as a transaction';
       default:
         return 'Post and confirm settlement';
     }
@@ -213,7 +218,10 @@ function actionLabel(
   return actions[action];
 }
 
-function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, transfer }: ImportReconciliationRow) {
+function rowLabel(
+  plan: RuntimeImportPlan,
+  { position, sourceIdentity, reason, transfer, paymentKind }: ImportReconciliationRow,
+) {
   const { group, row } = position;
   const { source, currency, amountMinor, date, kind, note, category, cfdi } =
     plan.batch.groups[group - 1].rows[row - 1];
@@ -226,7 +234,10 @@ function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, t
       sourcePosition,
       plan.accounts[group - 1]?.name ?? 'Unavailable account',
       date ?? 'Unknown date',
-      cfdi?.type === 'payment' ? cfdi.invoice && `Invoice ${cfdi.invoice}` : (kind ?? 'Unknown direction'),
+      paymentKind ?? kind ?? 'Unknown direction',
+      ...(cfdi?.type === 'payment'
+        ? cfdi.allocations.flatMap(({ invoice }) => (invoice ? [`Invoice ${invoice}`] : []))
+        : []),
       transfer && `${transfer.from} → ${transfer.to}`,
       currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
       source.reference ? `Reference ${source.reference}` : 'No reference',
