@@ -24,29 +24,29 @@ Nive speaks like a friend who’s good with money. Write clearly and calmly, wit
 
 ## Glossary
 
-| Concept                      | Spanish use                             | Spanish avoid                                                                                | English                                |
-| ---------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Passkey                      | llave de acceso                         | clave de acceso, passkey, llave de la bóveda                                                 | passkey                                |
-| Passkey saved across devices | guardada en tu cuenta de Apple o Google | sincronizada, sincronizable                                                                  | saved to your Apple or Google account  |
-| Private data and workspace   | tus datos, tu espacio privado           | bóveda in general copy                                                                       | your data, your private space          |
-| Vault security               | bóveda                                  | caja fuerte                                                                                  | vault                                  |
-| Lock or unlock               | desbloquear, bloquear                   | abrir la bóveda, bloquear la bóveda as the default action label                              | unlock, lock                           |
-| Recovery key                 | clave de recuperación (6 palabras)      | frase de recuperación, llave de recuperación, archivo de recuperación as the name of the key | recovery key (six words)               |
-| Transactions                 | movimientos                             | transacciones, registros                                                                     | transactions                           |
-| Ledger                       | tus cuentas, tus movimientos            | libro, registros, ledger                                                                     | your accounts, your transactions       |
-| AI assistant                 | tu asistente de IA, then tu asistente   | agente, bot, cliente MCP, servidor MCP                                                       | your AI assistant, then your assistant |
-| Bank statement               | estado de cuenta (en CSV)               | CSV on its own                                                                               | bank statement (CSV)                   |
-| Invoice                      | factura (XML)                           | XML de CFDI 4.0 in general copy                                                              | invoice (XML)                          |
-| Budget schedule              | quincena, semana o mes                  | periodo where the specific schedule fits                                                     | half-month, week or month              |
-| Available amount             | te queda                                | restante, por gastar del presupuesto                                                         | what’s left                            |
-| Account creation             | Crear mi cuenta                         | Crear mi bóveda                                                                              | Create my account                      |
-| Approve a plan               | aprobar el plan                         | confirmar la propuesta                                                                       | approve the plan                       |
-| Pairing                      | vincular                                | emparejar                                                                                    | link                                   |
-| Validation                   | Escribe… / monto                        | Ingresa… / importe                                                                           | Enter… / amount                        |
+| Concept                      | Spanish use                             | Spanish avoid                                                       | English                                |
+| ---------------------------- | --------------------------------------- | ------------------------------------------------------------------- | -------------------------------------- |
+| Passkey                      | llave de acceso                         | clave de acceso, passkey, llave de la bóveda                        | passkey                                |
+| Passkey saved across devices | guardada en tu cuenta de Apple o Google | sincronizada, sincronizable                                         | saved to your Apple or Google account  |
+| Private data and workspace   | tus datos, tu espacio privado           | bóveda in general copy                                              | your data, your private space          |
+| Vault security               | bóveda                                  | caja fuerte                                                         | vault                                  |
+| Lock or unlock               | desbloquear, bloquear                   | abrir la bóveda, bloquear la bóveda as the default action label     | unlock, lock                           |
+| Vault recovery               | tus 12 palabras                         | clave de recuperación, frase de recuperación, llave de recuperación | your 12 words                          |
+| Transactions                 | movimientos                             | transacciones, registros                                            | transactions                           |
+| Ledger                       | tus cuentas, tus movimientos            | libro, registros, ledger                                            | your accounts, your transactions       |
+| AI assistant                 | tu asistente de IA, then tu asistente   | agente, bot, cliente MCP, servidor MCP                              | your AI assistant, then your assistant |
+| Bank statement               | estado de cuenta (en CSV)               | CSV on its own                                                      | bank statement (CSV)                   |
+| Invoice                      | factura (XML)                           | XML de CFDI 4.0 in general copy                                     | invoice (XML)                          |
+| Budget schedule              | quincena, semana o mes                  | periodo where the specific schedule fits                            | half-month, week or month              |
+| Available amount             | te queda                                | restante, por gastar del presupuesto                                | what’s left                            |
+| Account creation             | Crear mi cuenta                         | Crear mi bóveda                                                     | Create my account                      |
+| Approve a plan               | aprobar el plan                         | confirmar la propuesta                                              | approve the plan                       |
+| Pairing                      | vincular                                | emparejar                                                           | link                                   |
+| Validation                   | Escribe… / monto                        | Ingresa… / importe                                                  | Enter… / amount                        |
 
 Use «asistente de IA» on the first mention on a screen and «asistente» after that. Name brands only in installation instructions for a specific app. Keep «MCP» and technical file details in technical guides or setup instructions where they identify a compatibility requirement.
 
-Reserve «bóveda» for unlocking and locking, PIN and passkey setup, the recovery key, linked devices, and the Household key. Use «clave de recuperación» for the six words and name a separate file only when the user actually needs to identify it. For a bank statement, say «Descárgalo en CSV desde la app o el portal de tu banco».
+Reserve «bóveda» for unlocking and locking, PIN and passkey setup, recovery, linked devices, and the Household key. For older backups, name the recovery file and ask for its six words if it came with them. For a bank statement, say «Descárgalo en CSV desde la app o el portal de tu banco».
 
 Apple and Google use «llave de acceso» in their Latin American Spanish documentation. [Apple’s iPhone guide](https://support.apple.com/es-lamr/guide/iphone/iphf538ea8d0/ios), [Google’s passkey UX guide](https://developers.google.com/identity/passkeys/ux/communicating-passkeys?hl=es-419)
 
