@@ -1,98 +1,73 @@
 @let recovery = workspace.privateResource.recovery;
 
-@if (recovery.recoveryDownload(); as recoveryUrl) {
+@if (recovery.passphrase()) {
   <section appUI="card" aria-labelledby="vault-recovery-heading">
-    @if (!guided() && !workspace.enrolled()) {
-      <p appUI tone="muted" i18n="@@vaultSetupProgressRecovery">Step 2 of 3</p>
-    }
-
     <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
-      Save your recovery key
+      Save your 12 words
     </h2>
 
     <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
-      Keep these six words to yourself. You’ll need them to recover your vault if you lose your devices. We can’t
-      recover them for you.
+      You need these words to recover your vault. Nive can’t recover them for you.
     </p>
 
-    <div class="grid gap-2">
-      <p appUI i18n="@@vaultRecoveryPhrase">Your recovery key</p>
-
-      <code class="break-words" data-vault-recovery-phrase>{{ recovery.passphrase() }}</code>
-
-      <p appUI tone="muted" i18n="@@vaultRecoveryPhraseOnce">
-        Write down these six words now. You need them to use the recovery file.
-      </p>
-
-      <p appUI tone="muted" i18n="@@vaultRecoverySameEmail">
-        Avoid saving this file to a cloud drive linked to the email you use for Nive.
-      </p>
-    </div>
-
-    @if (!prefersRecoveryCopy() || recovery.copyStatus() === 'failed') {
-      <a
-        appUI="button"
-        class="w-full sm:w-fit"
-        [variant]="prefersRecoveryCopy() ? 'secondary' : 'primary'"
-        [href]="recoveryUrl"
-        [download]="'vault-recovery-' + workspace.target()?.scopeId + '.txt'"
-        (click)="recovery.recoverySaved.set(true)"
-        i18n="@@vaultDownloadRecovery"
-      >
-        Download recovery key (.txt)
-      </a>
-    }
+    <ol class="grid list-decimal grid-cols-2 gap-x-6 gap-y-2 pl-6 sm:grid-cols-3" data-vault-recovery-words>
+      @for (word of recovery.passphrase().split(' '); track $index) {
+        <li>
+          <code>{{ word }}</code>
+        </li>
+      }
+    </ol>
 
     <button
       appUI
-      #copyKeyButton="appButton"
+      #copyWordsButton="appButton"
       uiBusyDelay="300"
-      [variant]="prefersRecoveryCopy() ? 'primary' : 'secondary'"
+      variant="secondary"
       type="button"
       class="w-full sm:w-fit"
       aria-describedby="vault-recovery-copy-help"
-      (click)="copyKeyButton.track(copyRecoveryKey())"
+      (click)="copyWordsButton.track(copyWords())"
       i18n="@@vaultCopyRecovery"
     >
-      Copy recovery key
+      Copy words
     </button>
 
     <p appUI tone="muted" id="vault-recovery-copy-help" i18n="@@vaultCopyRecoveryHelp">
-      After copying, paste it into your password manager or notes.
+      The words can stay on your clipboard after you paste them.
     </p>
 
-    <div class="grid gap-2">
-      <p appUI tone="muted" id="vault-recovery-confirm-help" role="status">
-        @if (recovery.copyStatus() === 'failed') {
-          <ng-container i18n="@@vaultCopyRecoveryFailed">
-            Couldn’t copy the recovery key. You can download it instead.
-          </ng-container>
-        } @else if (recovery.copyStatus() === 'copied') {
-          <ng-container i18n="@@vaultRecoveryCopied">Recovery key copied.</ng-container>
-        } @else if (recovery.recoverySaved()) {
-          <ng-container i18n="@@vaultRecoveryConfirmReady">Confirm once you’ve saved the key.</ng-container>
-        } @else if (prefersRecoveryCopy()) {
-          <ng-container i18n="@@vaultRecoveryConfirmCopyHelp">Copy the key to enable confirmation.</ng-container>
-        } @else {
-          <ng-container i18n="@@vaultRecoveryConfirmHelp">
-            Download or copy the key to enable confirmation.
-          </ng-container>
-        }
-      </p>
+    <p appUI tone="muted" role="status">
+      @if (recovery.copyStatus() === 'failed') {
+        <ng-container i18n="@@vaultCopyRecoveryFailed">Couldn’t copy the words. Write them down in order.</ng-container>
+      } @else if (recovery.copyStatus() === 'copied') {
+        <ng-container i18n="@@vaultRecoveryCopied">Words copied.</ng-container>
+      }
+    </p>
 
-      <button
+    <p appUI tone="muted" i18n="@@vaultRecoveryPendingHelp">Your backup is pending until Nive confirms it.</p>
+
+    <label class="flex min-h-11 items-center gap-3">
+      <input
         appUI
-        variant="secondary"
-        type="button"
-        class="w-full sm:w-fit"
-        aria-describedby="vault-recovery-confirm-help"
-        [disabled]="!recovery.recoverySaved()"
-        (click)="confirmRecovery()"
-        i18n="@@vaultConfirmRecovery"
-      >
-        I saved my recovery key
-      </button>
-    </div>
+        type="checkbox"
+        #wordsSaved
+        [checked]="recovery.wordsSaved()"
+        (change)="recovery.wordsSaved.set(wordsSaved.checked)"
+      />
+
+      <span i18n="@@vaultRecoveryWordsSaved">I saved all 12 words</span>
+    </label>
+
+    <button
+      appUI
+      type="button"
+      class="w-full sm:w-fit"
+      [disabled]="!recovery.wordsSaved()"
+      (click)="confirmRecovery()"
+      i18n="@@vaultConfirmRecovery"
+    >
+      Confirm vault backup
+    </button>
   </section>
 } @else if (workspace.canInitialize()) {
   @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();

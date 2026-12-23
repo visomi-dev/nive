@@ -140,7 +140,7 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
       },
     },
   ]);
-  registerVaultRoutes(router, access, objects, auth.realtimePublisher);
+  registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);

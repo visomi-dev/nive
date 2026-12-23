@@ -1,4 +1,3 @@
-import { argon2id } from 'hash-wasm';
 import {
   deliveryBindingSchema,
   encodedBytes,
@@ -14,8 +13,9 @@ import {
 
 import { decodeBytes, encodeBytes } from '../crypto/cipher';
 
-import { effLargeWordlist } from './eff-large-wordlist';
-import { vaultArgon2idParameters } from './pin';
+import { generateRecoveryPassphrase, normalizePassphrase, recoveryKey } from './recovery-phrase';
+
+export { generateRecoveryPassphrase } from './recovery-phrase';
 
 const maxFileSize = 20_000;
 const maxMaterialLength = 8192;
@@ -26,47 +26,6 @@ const legacyFormat = 'visomi.vault-recovery.v3';
 const encryptedFormat = 'visomi.vault-recovery.v4';
 
 type RecoveryFormat = typeof legacyFormat | typeof encryptedFormat;
-
-export function generateRecoveryPassphrase(crypto: Crypto): string {
-  const words: string[] = [];
-  const sample = new Uint16Array(1);
-  const limit = 65536 - (65536 % effLargeWordlist.length);
-
-  while (words.length < 6) {
-    const [value] = crypto.getRandomValues(sample);
-
-    if (value < limit) {
-      words.push(effLargeWordlist[value % effLargeWordlist.length]);
-    }
-  }
-
-  return words.join(' ');
-}
-
-function normalizePassphrase(phrase: string): string {
-  return phrase.trim().toLowerCase().replaceAll(/\s+/g, ' ');
-}
-
-async function recoveryKey(phrase: string, salt: Uint8Array, usage: KeyUsage): Promise<CryptoKey> {
-  const password = new TextEncoder().encode(normalizePassphrase(phrase));
-
-  try {
-    const derived = await argon2id({ ...vaultArgon2idParameters, password, salt });
-    const raw = Uint8Array.from(derived);
-
-    derived.fill(0);
-
-    try {
-      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [usage]);
-
-      return key;
-    } finally {
-      raw.fill(0);
-    }
-  } finally {
-    password.fill(0);
-  }
-}
 
 function recoveryAad(lines: string[]): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(lines.join('\n'));

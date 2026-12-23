@@ -20,6 +20,7 @@ import {
   initialRoster,
   expiredUnapprovedPairing,
   prepareInitialMembership,
+  requireInitialRecoveryCopy,
   requestPairing,
   type PairingNotice,
 } from './vault-membership';
@@ -71,7 +72,7 @@ export class VaultAgent {
   async invoke(
     input: unknown,
     notify: (value: Notice) => void,
-    confirmSaved: (signal: AbortSignal) => Promise<void>,
+    confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
     signal: AbortSignal,
     options: { approve?: Approve; target?: Target; onBatchNotices?: (notices: readonly BatchNotice[]) => void } = {},
   ) {
@@ -152,7 +153,7 @@ export class VaultAgent {
     }: {
       api: VaultHttp;
       signal: AbortSignal;
-      confirmSaved: (signal: AbortSignal) => Promise<void>;
+      confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>;
       notify: (value: Notice) => void;
       target?: Target;
     },
@@ -164,7 +165,7 @@ export class VaultAgent {
     try {
       switch (value.kind) {
         case 'init':
-          await this.init(api, password, value.recoveryPath, confirmSaved, signal);
+          await this.init(api, password, confirmSaved, signal);
 
           return { status: 'initialized', ...this.pinWrapping() };
         case 'join':
@@ -302,8 +303,7 @@ export class VaultAgent {
   private async init(
     api: VaultHttp,
     pin: Uint8Array,
-    path: string,
-    confirm: (signal: AbortSignal) => Promise<void>,
+    confirm: (signal: AbortSignal, passphrase: string) => Promise<void>,
     signal: AbortSignal,
   ) {
     const key = await initialKey(api, this.storage, signal);
@@ -326,11 +326,13 @@ export class VaultAgent {
     try {
       await custody.vault.initialize(binding);
 
-      const staged = await prepareInitialMembership(api, custody, path, confirm, signal);
+      const staged = await prepareInitialMembership(api, custody, confirm, signal);
 
       await this.storage.setEnrollment(staged);
 
-      const { head, records } = await this.finishEnrollment(api, custody, staged, signal);
+      const { head, records, roster } = await this.finishEnrollment(api, custody, staged, signal);
+
+      requireInitialRecoveryCopy(roster, staged.initializing.recoveryCopy.recipient.deviceId);
 
       await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
 
@@ -465,10 +467,9 @@ export class VaultAgent {
   }
 
   private async finishEnrollment(api: VaultHttp, custody: RuntimeCustody, enrollment: Enrollment, signal: AbortSignal) {
-    const path = vaultPath(enrollment.binding.key);
     const roster = await (enrollment.joining
       ? awaitPairing(api, enrollment, signal)
-      : initialRoster(api, path, enrollment, signal));
+      : initialRoster(api, vaultPath(enrollment.binding.key), enrollment, signal));
 
     if (Boolean(roster.household) !== this.household) {
       throw new VaultError('corrupt');

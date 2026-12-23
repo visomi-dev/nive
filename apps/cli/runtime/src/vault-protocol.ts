@@ -1,5 +1,3 @@
-import { isAbsolute } from 'node:path';
-
 import { bootstrapPlanSchema } from '@nive/finance';
 import { z } from 'zod';
 
@@ -23,7 +21,7 @@ import { pinWrappingSchema } from './vault-snapshot';
 
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
-  z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){5}$/) }),
+  z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){11}$/) }),
   z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
 ]);
 
@@ -74,7 +72,7 @@ export const householdActions = [
 
 export const vaultCommand = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('check-init') }),
-  z.strictObject({ kind: z.literal('init'), pin: pinSchema, recoveryPath: z.string().max(4096).refine(isAbsolute) }),
+  z.strictObject({ kind: z.literal('init'), pin: pinSchema }),
   joinCommand,
   z.strictObject({ kind: z.literal('pair'), requestId: z.uuid(), code: z.string().regex(/^\d{8}$/) }),
   unlockCommand,

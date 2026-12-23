@@ -11,7 +11,7 @@ import {
   type DeviceProof,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
-import { isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
+import { checkRecoveryWords, isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
 import { type ApproverPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -28,6 +28,7 @@ import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enro
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
+import { RecoveryCopiesRateLimited, RecoveryWordsRejected, UnsupportedRecoveryFile } from './example-vault-recovery';
 import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
 
 type PendingPairing = {
@@ -67,8 +68,16 @@ export class ExampleVaultPairing {
 
   readonly pending = signal<PendingPairing | null>(null);
 
+  readonly clearRecoveryInputs = () => {
+    this.recoveryLock?.removeEventListener('abort', this.clearRecoveryInputs);
+    this.recoveryLock = undefined;
+    this.recoveryMaterial.set(null);
+    this.recoveryPassphrase.set('');
+  };
+
   private readonly cleanup = inject(DestroyRef).onDestroy(() => {
     this.lifetime.abort();
+    this.clearRecoveryInputs();
     this.exchange.clearRecipient();
     const pending = this.pending();
 
@@ -76,6 +85,8 @@ export class ExampleVaultPairing {
       this.vault.lockContext(pending.context);
     }
   });
+
+  private readonly recoveryMaterial = signal<File | string | null>(null);
 
   private readonly passkey = new ExamplePairingPasskey(this.view, (prompted) =>
     this.phase.set(prompted ? 'passkey' : null),
@@ -88,6 +99,7 @@ export class ExampleVaultPairing {
   private target!: VaultTarget;
   private rpId!: string;
   private backed = false;
+  private recoveryLock?: AbortSignal;
 
   readonly capabilities = inject(UnlockCapabilities);
 
@@ -98,9 +110,11 @@ export class ExampleVaultPairing {
   readonly pinSelected = signal(false);
   readonly recoveryPassphrase = signal('');
   readonly recoveryReauth = signal(false);
-  readonly recoveryInput = signal<File | string | null>(null);
+  readonly recoveryVerified = signal(false);
+  readonly recoveryMode = signal<'words' | 'file' | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);
+  readonly recoveredFileIdentity = signal<string | undefined>(undefined);
   readonly approverFingerprint = signal('');
   readonly reviewOrigin = signal<PairingOrigin | null>(null);
   readonly reviewProof = signal<DeviceProof | null>(null);
@@ -117,6 +131,7 @@ export class ExampleVaultPairing {
   readonly code = computed(() => this.exchange.code());
   readonly hasDedicatedPasskey = computed(() => this.ready() && this.drafts.dedicated());
 
+  readonly recoveryInput = this.recoveryMaterial.asReadonly();
   readonly passkeyAction = this.passkey.action;
   readonly verifyingCode = this.exchange.verifyingCode;
   readonly recipientEnd = this.exchange.recipientEnd;
@@ -223,10 +238,71 @@ export class ExampleVaultPairing {
     this.reviewFailure.set(typeof review === 'string' ? review : null);
   }
 
+  verifyRecovery(): Promise<void> {
+    return this.run(async (abortSignal) => {
+      await this.api.vault('/recovery-authentication', undefined, abortSignal);
+
+      abortSignal.throwIfAborted();
+      this.recoveryVerified.set(true);
+    }, true);
+  }
+
+  selectRecovery(mode: 'words' | 'file' | null): void {
+    this.clearRecoveryInputs();
+    this.recoveryMode.set(mode);
+    this.recoveryReauth.set(false);
+
+    if (mode && !this.recoveryVerified()) {
+      void this.verifyRecovery();
+    }
+  }
+
+  setRecoveryWords(value: string): void {
+    this.recoveryPassphrase.set(value);
+    this.watchRecoveryLock();
+  }
+
+  setRecoveryInput(input: File | string | null): void {
+    this.clearRecoveryInputs();
+    this.recoveryMaterial.set(input);
+
+    if (input) {
+      this.watchRecoveryLock();
+    }
+  }
+
   async request(usePin = false, createNew = false): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+
+    let words: string | undefined;
+
+    if (this.recoveryMode() === 'words') {
+      const checked = checkRecoveryWords(this.recoveryPassphrase());
+
+      if (checked.kind === 'count') {
+        this.message.set($localize`:@@vaultRecoveryWordsCount:Enter all 12 recovery words.`);
+
+        return;
+      }
+
+      if (checked.kind === 'word') {
+        this.message.set(
+          $localize`:@@vaultRecoveryWordUnknown:Word ${checked.position}:position: isn’t on the recovery word list.`,
+        );
+
+        return;
+      }
+
+      words = checked.normalized;
+    }
+
     const supplied = this.takePin(usePin, true);
 
     if (usePin && !supplied?.length) {
+      this.clearRecoveryInputs();
+
       return;
     }
 
@@ -238,9 +314,14 @@ export class ExampleVaultPairing {
           throw new VaultError('unavailable');
         }
 
-        if (this.recoveryInput()) {
+        const file = this.recoveryInput();
+
+        // File recovery also checks again at submission. The words endpoint performs this check itself.
+        if (file) {
           await this.api.vault('/recovery-authentication', undefined, abortSignal);
         }
+
+        abortSignal.throwIfAborted();
 
         const request = await this.drafts.openRequest({
           auth: this.auth,
@@ -253,7 +334,8 @@ export class ExampleVaultPairing {
           usePin,
           createNew,
           supplied,
-          recovery: this.recoveryInput(),
+          recovery: file,
+          words,
           passphrase: this.recoveryPassphrase(),
           signal: abortSignal,
           preparing: () => this.phase.set('preparing'),
@@ -279,6 +361,16 @@ export class ExampleVaultPairing {
 
           this.completed(ownerId);
 
+          if (file) {
+            this.message.set(
+              authority.legacy
+                ? $localize`:@@vaultLegacyRecoveryWarning:This older file opens your vault without the six words. Open your vault to replace the backup.`
+                : $localize`:@@vaultFileRecoveryComplete:Open your vault to replace this file backup with 12 words.`,
+            );
+
+            this.recoveredFileIdentity.set(authority.recipient.deviceId);
+          }
+
           return;
         }
 
@@ -303,6 +395,7 @@ export class ExampleVaultPairing {
         }
       }, true);
     } finally {
+      this.clearRecoveryInputs();
       prepared?.discard();
       supplied?.fill(0);
     }
@@ -336,6 +429,7 @@ export class ExampleVaultPairing {
   }
 
   cancelOperation(): void {
+    this.clearRecoveryInputs();
     this.exchange.discardWrap();
     this.operation?.abort();
   }
@@ -470,6 +564,12 @@ export class ExampleVaultPairing {
     });
   }
 
+  private watchRecoveryLock(): void {
+    this.recoveryLock?.removeEventListener('abort', this.clearRecoveryInputs);
+    this.recoveryLock = this.vault.cancellation();
+    this.recoveryLock.addEventListener('abort', this.clearRecoveryInputs, { once: true });
+  }
+
   private async withFinishPin(
     context: WrappingContext,
     existingPin: Uint8Array | undefined,
@@ -552,8 +652,7 @@ export class ExampleVaultPairing {
     }
 
     this.pending.set(null);
-    this.recoveryInput.set(null);
-    this.recoveryPassphrase.set('');
+    this.clearRecoveryInputs();
     this.paired.set(true);
     this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
   }
@@ -630,14 +729,44 @@ export class ExampleVaultPairing {
     }
   }
 
-  private showFailure(error: unknown, requesting: boolean): void {
-    if (
-      requesting &&
-      this.recoveryInput() &&
+  private requiresRecoveryAuthentication(error: unknown): boolean {
+    return (
+      Boolean(this.recoveryMode() ?? this.recoveryInput()) &&
       error instanceof HttpErrorResponse &&
       error.error?.error === 'reauthentication_required'
-    ) {
+    );
+  }
+
+  private showFailure(error: unknown, requesting: boolean): void {
+    if (requesting && this.requiresRecoveryAuthentication(error)) {
+      this.recoveryVerified.set(false);
       this.recoveryReauth.set(true);
+
+      return;
+    }
+
+    if (error instanceof RecoveryCopiesRateLimited) {
+      this.message.set($localize`:@@vaultRecoveryCopiesRateLimited:Wait ten minutes before trying again.`);
+
+      return;
+    }
+
+    if (error instanceof RecoveryWordsRejected) {
+      this.message.set(
+        $localize`:@@vaultRecoveryWordsRetry:We couldn’t use those words. Check the order and spelling, then try again.`,
+      );
+
+      return;
+    }
+
+    if (error instanceof UnsupportedRecoveryFile) {
+      const messages = {
+        visomi: $localize`:@@vaultRecoveryUnsupportedVisomi:This Visomi Vault file is too old. Link from a device that can open this vault and save a new backup there.`,
+        v2: $localize`:@@vaultRecoveryUnsupportedV2:This TXT file is version 2. Find a newer backup or link from a device that can open this vault.`,
+        json: $localize`:@@vaultRecoveryUnsupportedJson:This older JSON file can’t open this vault. Find your Nive recovery TXT file or link a device.`,
+      };
+
+      this.message.set(messages[error.format]);
 
       return;
     }
@@ -658,7 +787,7 @@ export class ExampleVaultPairing {
 
     if (code === 'recovery-file-invalid') {
       this.message.set(
-        $localize`:@@vaultRecoveryFileRetry:We couldn’t open the file. Check the file and your recovery key.`,
+        $localize`:@@vaultRecoveryFileRetry:We couldn’t open the file. Check the file and its six words, then try again.`,
       );
 
       return;

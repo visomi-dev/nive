@@ -83,6 +83,7 @@ export class ExampleVaultDevices {
   private readonly methodsRendered = signal(false);
   private readonly methodBinding = signal<WrappingContext | undefined>(undefined);
 
+  private readonly recoveryFile = viewChild<ElementRef<HTMLInputElement>>('file');
   private readonly reviewOutcome = viewChild<ElementRef<HTMLElement>>('reviewOutcome');
   private readonly passkeyContinuation = viewChild<ElementRef<HTMLButtonElement>>('passkeyContinuation');
 
@@ -100,6 +101,11 @@ export class ExampleVaultDevices {
   protected readonly reviewCode = signal('');
   protected readonly approving = signal(false);
 
+  protected readonly recoveryText = computed(() => {
+    const material = this.pairing.recoveryInput();
+
+    return typeof material === 'string' ? material : '';
+  });
   protected readonly primaryMethod = computed(() => this.methodBinding()?.method);
   protected readonly usableMethods = computed(() => {
     const binding = this.methodBinding();
@@ -139,7 +145,6 @@ export class ExampleVaultDevices {
   });
 
   protected readonly pairCommandLabel = $localize`:@@agentCopyPair:Copy browser pairing command`;
-  protected readonly recoveryConfirmation = $localize`:@@vaultRecoveryConfirmation:Confirm with a passkey or a sign-in method with a verification code. Then try recovering again.`;
   protected readonly codeLabel = $localize`:@@vaultPairingCodeLabel:Pairing code`;
   protected readonly fingerprintLabel = $localize`:@@vaultDevicesRecipientFingerprint:New device fingerprint`;
 
@@ -309,6 +314,18 @@ export class ExampleVaultDevices {
     if (!this.usableMethods()) {
       this.clearPinEnrollment();
     }
+  });
+
+  private readonly clearRecoveryFile = afterRenderEffect({
+    write: () => {
+      const file = this.recoveryFile()?.nativeElement;
+
+      const material = this.pairing.recoveryInput();
+
+      if (file && (!material || typeof material === 'string')) {
+        file.value = '';
+      }
+    },
   });
 
   private readonly initialize = afterNextRender(

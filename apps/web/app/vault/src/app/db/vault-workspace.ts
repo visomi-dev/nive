@@ -21,9 +21,11 @@ import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
+import { keepRecoveryWords } from './recovery-enrollment-status';
 import {
   personalLedgerObjectId,
   readVaultTarget,
+  vaultPrivatePath,
   scopeSchema,
   type VaultTarget,
   type VaultWorkspacePage,
@@ -171,7 +173,7 @@ export class VaultWorkspace {
   readonly notice = computed(() =>
     this.offlinePersonal && this.privateResource.draftAuthorizationLost()
       ? vaultMessage('draft-authorization-lost')
-      : this.noticeState(),
+      : this.noticeState() || (this.privateResource.recovery.status?.notice() ?? ''),
   );
 
   readonly backedSample = true;
@@ -302,13 +304,19 @@ export class VaultWorkspace {
     return this.run((abortSignal) => this.workspaceDirectory.deleteSelected(abortSignal));
   }
 
-  enrollRecovery() {
+  enrollRecovery(replaceId?: string) {
     return this.run(
       async (abortSignal) => {
-        await this.privateResource.enrollWithMethod(this.requiredTarget(), this.binding()?.method);
+        const target = this.requiredTarget();
+        const method = this.binding()?.method;
+
+        if (replaceId) {
+          await this.privateResource.enrollWithMethod(target, method, replaceId);
+        } else {
+          await this.privateResource.enrollWithMethod(target, method);
+        }
 
         this.current(abortSignal);
-        this.noticeState.set($localize`:@@vaultRecoveryEnabled:Your recovery key is ready to use.`);
       },
       { afterBackground: true },
     );
@@ -562,6 +570,10 @@ export class VaultWorkspace {
       current: () => this.current(abortSignal),
     });
 
+    if (this.ownerId) {
+      this.privateResource.recovery.status?.resume(vaultPrivatePath(target), this.ownerId);
+    }
+
     this.alternate.set(alternate);
     this.binding.set(state?.binding ?? null);
     this.backedScope.set(state?.phase ?? 'unknown');
@@ -672,9 +684,12 @@ export class VaultWorkspace {
   private prepareOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {
     this.current(abortSignal);
 
-    if (kind === 'interactive') {
-      this.noticeState.set('');
+    if (kind !== 'interactive') {
+      return;
     }
+
+    this.noticeState.set('');
+    this.privateResource.recovery.status?.notice.set('');
   }
 
   private reportOperationFailure(error: unknown, abortSignal: AbortSignal): void {
@@ -682,9 +697,14 @@ export class VaultWorkspace {
       return;
     }
 
-    if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
-      this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
+    if (!this.activeOperation(abortSignal) || error instanceof PendingUploadError) {
+      return;
     }
+
+    const failure = vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method);
+    const recovery = this.privateResource.recovery.status?.notice();
+
+    this.noticeState.set(recovery === keepRecoveryWords() ? `${failure} ${recovery}` : failure);
   }
 
   private finishOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {

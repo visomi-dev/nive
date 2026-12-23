@@ -34,7 +34,12 @@ import type { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import type { ExamplePairingPasskey } from './example-pairing-passkey';
 import type { VaultRoster } from './example-membership';
 import { requestPairingProof, refreshPairingProof } from './example-pairing-proof';
-import { readRecovery, requireRecoveryGeneration } from './example-vault-recovery';
+import {
+  readRecovery,
+  readRecoveryWords,
+  requireRecoveryGeneration,
+  requireSupportedRecoveryFile,
+} from './example-vault-recovery';
 import { registeredVaultMethod } from './vault-enrollment';
 import { vaultLocalKey, vaultPrivatePath, vaultReviewParams, type VaultTarget } from './vault-contracts';
 
@@ -76,12 +81,13 @@ export class ExamplePairingDraft {
     supplied?: Uint8Array;
     recovery: File | string | null;
     passphrase?: string;
+    words?: string;
     signal: AbortSignal;
     preparing: () => void;
   }) {
     const { enrollment, passkey, ownerId, backed, usePin, recovery, signal: abortSignal } = options;
-    const authority = await this.recoveryAuthority(recovery, ownerId, options.passphrase);
-    const cached = this.preparedForRequest(options);
+    const authority = await this.recoveryAuthority(ownerId, options);
+    const cached = this.preparedForRequest({ ...options, recovery: recovery ?? options.words ?? null });
     const registry = await (cached?.roster ?? this.freshRoster(enrollment, ownerId, abortSignal));
 
     if (authority) {
@@ -310,12 +316,37 @@ export class ExamplePairingDraft {
     return roster;
   }
 
-  private async recoveryAuthority(recovery: File | string | null, ownerId: string, passphrase?: string) {
+  private async recoveryAuthority(
+    ownerId: string,
+    {
+      recovery,
+      passphrase,
+      words,
+      signal: abortSignal,
+    }: {
+      recovery: File | string | null;
+      passphrase?: string;
+      words?: string;
+      signal: AbortSignal;
+    },
+  ) {
+    if (words !== undefined) {
+      return readRecoveryWords(
+        this.apiOptions.api,
+        vaultPrivatePath(this.target),
+        { ownerId, origin: this.view.location.origin, key: vaultLocalKey(this.target) },
+        words,
+        abortSignal,
+      );
+    }
+
     if (!recovery) {
       return;
     }
 
     const key = vaultLocalKey(this.target);
+
+    await requireSupportedRecoveryFile(recovery);
 
     return readRecovery(recovery, key, ownerId, this.view.location.origin, passphrase).catch(() => {
       throw new VaultError('recovery-file-invalid');

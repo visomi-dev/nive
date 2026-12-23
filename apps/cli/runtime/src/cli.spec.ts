@@ -363,6 +363,26 @@ it('refuses permissive directories, permissive files, symlinks and non-loopback 
   await expect(run('status')).rejects.toMatchObject({ stderr: expect.stringContaining('HTTPS origin') });
 });
 
+it('refuses init with redirected output before creating any files', async () => {
+  const recovery = resolve(directory, '..', 'recovery.txt');
+
+  await expect(run('init')).rejects.toMatchObject({
+    code: 1,
+    stdout: '',
+    stderr: expect.stringContaining('Run nive init with output going directly to an interactive terminal'),
+  });
+
+  await expect(run('init', '--recovery', recovery)).rejects.toMatchObject({
+    code: 1,
+    stdout: '',
+    stderr: expect.stringContaining('Run nive init without --recovery.'),
+  });
+
+  await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+
+  await expect(stat(recovery)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('requires an email option outside a terminal', async () => {
   await expect(run('login')).rejects.toMatchObject({ stderr: expect.stringContaining('pass --email') });
 });

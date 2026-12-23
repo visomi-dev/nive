@@ -1,0 +1,175 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1736c664-b46c-48e8-b056-089fbb300b77",
+  "prevIds": ["b171d861-26fe-44c0-8839-ccbef8f718e6"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "vault_recovery_copies"],
+      "writes": [
+        "s|tbl|public.vault_recovery_copies",
+        "n|tbl|public.vault_recovery_copies",
+        "e|tbl|public.vault_recovery_copies",
+        "n|rel|public.vault_recovery_copies",
+        "n|type|public.vault_recovery_copies",
+        "n|rel|public.vault_recovery_copies_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_recovery_copies"],
+      "writes": [
+        "s|fk|public.vault_recovery_copies.vault_recovery_copies_identity_fk",
+        "n|fk|public.vault_recovery_copies.vault_recovery_copies_identity_fk",
+        "e|fk|public.vault_recovery_copies.vault_recovery_copies_identity_fk",
+        "n|con|public.vault_recovery_copies.vault_recovery_copies_identity_fk"
+      ],
+      "reads": [
+        "n|tbl|public.vault_recovery_copies",
+        "n|sch|public",
+        "n|tbl|public.vault_key_devices",
+        "n|sch|public",
+        "n|col|public.vault_recovery_copies.tenant_id",
+        "n|col|public.vault_recovery_copies.scope_id",
+        "n|col|public.vault_recovery_copies.domain",
+        "n|col|public.vault_recovery_copies.device_id",
+        "n|col|public.vault_key_devices.tenant_id",
+        "n|col|public.vault_key_devices.scope_id",
+        "n|col|public.vault_key_devices.domain",
+        "n|col|public.vault_key_devices.id",
+        "e|uniqueness|public.vault_key_devices.domain.id.scope_id.tenant_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "vault_recovery_copies",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "scope_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "domain",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "device_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "copy",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "vault_recovery_copies_identity_fk",
+        "nameExplicit": true,
+        "columns": ["tenant_id", "scope_id", "domain", "device_id"],
+        "schemaTo": "public",
+        "tableTo": "vault_key_devices",
+        "columnsTo": ["tenant_id", "scope_id", "domain", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "vault_recovery_copies_pkey",
+        "columns": ["tenant_id", "scope_id", "domain", "device_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_recovery_copies",
+        "name": "vault_recovery_copy_size",
+        "value": "octet_length(\"copy\"::text) <= 16000",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

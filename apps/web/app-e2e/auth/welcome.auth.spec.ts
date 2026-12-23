@@ -7,7 +7,7 @@ import {
   expect,
   password,
   register,
-  saveRecoveryKey,
+  saveRecoveryWords,
   surfacePath,
   test,
   verifyPasskeySignup,
@@ -51,8 +51,8 @@ const monthlyPlans = [
     setPin: 'Set up with PIN',
     locked: 'Unlock your vault',
     unlock: 'Open with PIN',
-    recovery: 'Download recovery key (.txt)',
-    acknowledge: 'I saved my recovery key',
+    acknowledge: 'Confirm vault backup',
+    wordsSaved: 'I saved all 12 words',
     achievement: 'Your budget is ready',
     finish: 'Go to Home',
     home: 'Home',
@@ -85,8 +85,8 @@ const monthlyPlans = [
     setPin: 'Configurar con PIN',
     locked: 'Desbloquea tu bóveda',
     unlock: 'Abrir con PIN',
-    recovery: 'Descargar clave de recuperación (.txt)',
-    acknowledge: 'Ya guardé mi clave de recuperación',
+    acknowledge: 'Confirma el respaldo',
+    wordsSaved: 'Ya guardé las 12 palabras',
     achievement: 'Tu presupuesto está listo',
     finish: 'Ir a Inicio',
     home: 'Inicio',
@@ -232,15 +232,11 @@ for (const copy of plans) {
 
       await button(page, copy.setPin).click();
 
-      const recovery = page.getByRole('link', { name: copy.recovery, exact: true });
-
-      await recovery.waitFor();
+      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12);
 
       await expect(button(page, copy.acknowledge)).toBeDisabled();
 
-      const [recoveryFile] = await Promise.all([page.waitForEvent('download'), recovery.click()]);
-
-      await recoveryFile.delete();
+      await page.getByRole('checkbox', { name: copy.wordsSaved, exact: true }).check();
 
       await button(page, copy.acknowledge).click();
 
@@ -597,9 +593,7 @@ test(
 
     await button(page, 'Create your vault').click();
 
-    const recovery = await saveRecoveryKey(page);
-
-    await recovery.delete();
+    await saveRecoveryWords(page);
 
     await finishWithoutHousehold(page);
 

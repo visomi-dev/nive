@@ -124,8 +124,8 @@ describe('shared authentication mail', () => {
       ['Confirm your new sign-in method', 'Enter this code to finish adding your new sign-in method.'],
     ],
     reauth: [
-      ['Confirma que eres tú', 'Escribe este código para seguir con el cambio en tu cuenta.'],
-      ['Confirm it’s you', 'Enter this code to continue making changes to your account.'],
+      ['Confirma que eres tú', 'Escribe este código en Nive.'],
+      ['Confirm it’s you', 'Enter this code in Nive.'],
     ],
   } satisfies Record<CodePurpose, [string[], string[]]>;
   const security = {

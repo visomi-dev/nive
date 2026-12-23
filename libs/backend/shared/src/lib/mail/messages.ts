@@ -22,7 +22,7 @@ const spanish = {
       'Confirma tu nueva forma de entrar',
       'Escribe este código para terminar de configurar tu nueva forma de entrar.',
     ],
-    reauth: ['Confirma que eres tú', 'Escribe este código para seguir con el cambio en tu cuenta.'],
+    reauth: ['Confirma que eres tú', 'Escribe este código en Nive.'],
   },
   security: {
     email_changed: ['Cambió tu correo', 'El correo de tu cuenta de Nive cambió.'],
@@ -69,7 +69,7 @@ const copy = {
       google_link: ['Link Google to Nive', 'Enter this code to connect your Google account to Nive.'],
       google_reauth: ['Confirm your identity with Google', 'Use this code to confirm it’s you.'],
       enrollment: ['Confirm your new sign-in method', 'Enter this code to finish adding your new sign-in method.'],
-      reauth: ['Confirm it’s you', 'Enter this code to continue making changes to your account.'],
+      reauth: ['Confirm it’s you', 'Enter this code in Nive.'],
     },
     security: {
       email_changed: ['Your email address changed', 'Your Nive account now uses a different email address.'],

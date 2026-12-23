@@ -9,7 +9,7 @@ import {
 } from './support/ledger';
 import {
   authClientHeaders,
-  saveRecoveryKey,
+  saveRecoveryWords,
   expect,
   logout,
   password,
@@ -180,7 +180,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-    await saveRecoveryKey(page);
+    await saveRecoveryWords(page);
 
     await publishLedgerAccount(page, note);
 

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -7,7 +8,10 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { InMemorySpanExporter, TracerProvider } from '@opentelemetry/sdk-trace';
+import type { Request, Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { httpObservability, markHttpOperation } from '../middleware/http';
 
 import { currentObservability, initializeObservability } from './observability';
 import type { Observability, ObservabilityOptions } from './observability';
@@ -508,4 +512,82 @@ it('records runtime outcomes on independent spans and stops recording after shut
   await f.telemetry.shutdown();
 
   f.telemetry.runtimeActivity({ name: 'status', outcome: 'success', durationMs: 31 });
+});
+
+it.each([
+  ['devices/approve', 'vault.devices.approve', 200, 'success', 'none'],
+  ['devices/approve', 'vault.devices.approve', 401, 'rejected', 'unauthenticated'],
+  ['recovery-copies', 'vault.recovery.copies', 200, 'success', 'none'],
+  ['recovery-copies', 'vault.recovery.copies', 401, 'rejected', 'unauthenticated'],
+] as const)('exports only HTTP metadata for %s (%s, HTTP %s)', async (route, operation, status, outcome, category) => {
+  const f = fixture();
+  const copy = {
+    origin: marker,
+    recipient: marker,
+    signer: marker,
+    membership: marker,
+    salt: marker,
+    nonce: marker,
+    ciphertext: marker,
+  };
+  const request = {
+    method: 'POST',
+    path: `/api/vault/tenants/t/scopes/s/domains/d/${route}`,
+    body: route === 'devices/approve' ? { recoveryCopy: copy } : {},
+  } as Request;
+  const outgoing = Object.assign(new EventEmitter(), {
+    statusCode: status,
+    writableFinished: true,
+    setHeader: vi.fn(),
+    body: route === 'recovery-copies' && status === 200 ? { copies: [copy] } : {},
+  });
+  const response = outgoing as unknown as Response;
+
+  httpObservability(f.telemetry)(request, response, () => markHttpOperation(operation)(request, response, noop));
+  outgoing.emit('finish');
+
+  const [span] = f.spans.getFinishedSpans();
+
+  expect(span.attributes).toEqual({
+    operation,
+    feature: 'vault',
+    'error.category': category,
+    'http.response.status_code': status,
+    outcome,
+  });
+  expect(span.duration).toEqual([expect.any(Number), expect.any(Number)]);
+  expect(f.lines).toEqual([
+    {
+      level: 30,
+      service: 'web-api',
+      version: '0.0.1',
+      environment: 'test',
+      event: 'http.request',
+      outcome,
+      status,
+      duration: expect.any(Number),
+      requestId: expect.any(String),
+      traceId: expect.any(String),
+      spanId: expect.any(String),
+      msg: 'http.request',
+    },
+  ]);
+
+  await f.reader.forceFlush();
+
+  const metrics = f.metrics.getMetrics().flatMap(({ scopeMetrics }) => scopeMetrics.flatMap((scope) => scope.metrics));
+  const dataPoints = metrics.flatMap((metric) => metric.dataPoints.map(({ attributes }) => attributes));
+
+  expect(dataPoints).toHaveLength(2);
+  expect(dataPoints).toEqual(
+    Array.from({ length: 2 }, () => ({ operation, outcome, 'http.response.status_code': status })),
+  );
+
+  const serialized = JSON.stringify([span.attributes, f.lines, dataPoints]);
+
+  expect(
+    [marker, 'recoveryCopy', 'copies', ...Object.keys(copy).filter((key) => key !== 'origin')].every(
+      (field) => !serialized.includes(JSON.stringify(field)),
+    ),
+  ).toBe(true);
 });

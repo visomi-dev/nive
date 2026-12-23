@@ -110,6 +110,13 @@ export class VaultHttp {
     return value;
   }
 
+  async recoveryOrigin(signal: AbortSignal): Promise<string> {
+    const value = await this.request('/policy', signal);
+    const policy = z.object({ origin: z.url() }).parse(value);
+
+    return policy.origin;
+  }
+
   async workspace(signal: AbortSignal, create = false): Promise<Target> {
     let primary: Workspace | undefined;
 

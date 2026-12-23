@@ -4,6 +4,7 @@ import {
   deviceProofMessage,
   keyDomainId,
   membershipRecordSchema,
+  recoveryApprovalSchema,
   type MembershipPayload,
   protocolIdSchema,
   type PairingCodeMessage,
@@ -20,6 +21,7 @@ import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
 import { keyPredicate, VaultAccess } from './vault-access';
 import { requireHouseholdHistoryCapacity, requiredHistoryGenerations } from './device-history';
 import { appendMembership, committedMembership, membershipRows, requireBrowserSigner } from './membership';
+import { recoveryCopyIds } from './recovery-copies';
 import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
@@ -191,12 +193,12 @@ export class KeyDevices {
     });
   }
 
-  async bootstrap(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
-    const { primary, recovery } = input(bootstrapSchema, raw);
+  async bootstrap(actor: SessionActor, target: unknown, domain: string, raw: unknown, origin = '') {
+    const { primary, recovery, recoveryCopy } = input(bootstrapSchema, raw);
     const first = primary.payload.change;
     const second = recovery?.payload.change;
 
-    if (first.kind !== 'bootstrap') {
+    if (first.kind !== 'bootstrap' || (recoveryCopy && !recovery)) {
       throw new HttpError(400, 'device_proof_invalid');
     }
 
@@ -232,11 +234,17 @@ export class KeyDevices {
         .insert(keyScopes)
         .values({ ...context.target, domain })
         .returning();
-      const begun = await appendMembership(this.access, context, key, primary, initial);
+      const begun = await appendMembership(this.access, context, key, { record: primary }, initial);
       let final = begun;
 
       if (recovery) {
-        const completed = await appendMembership(this.access, context, key, recovery, begun);
+        const completed = await appendMembership(
+          this.access,
+          context,
+          key,
+          { record: recovery, backup: recoveryCopy ? { copy: recoveryCopy, origin } : undefined },
+          begun,
+        );
 
         final = completed;
       }
@@ -245,8 +253,9 @@ export class KeyDevices {
     });
   }
 
-  async approve(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
-    const record = input(membershipRecordSchema, raw);
+  async approve(actor: SessionActor, target: unknown, domain: string, raw: unknown, origin = '') {
+    const { recoveryCopy, ...record } = input(recoveryApprovalSchema, raw);
+    const backup = recoveryCopy ? { copy: recoveryCopy, origin } : undefined;
     const { change } = record.payload;
 
     if (change.kind !== 'approve') {
@@ -288,7 +297,7 @@ export class KeyDevices {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      const final = await appendMembership(this.access, context, key, record, registry);
+      const final = await appendMembership(this.access, context, key, { record, backup }, registry);
 
       if (runtime) {
         await context.tx
@@ -309,7 +318,7 @@ export class KeyDevices {
 
       const personalApproval = await this.access.withScope(actor, target, 'share', async (context) => {
         const { key, registry } = await this.vault.registry(context, policy, true);
-        const final = await appendMembership(this.access, context, key, record, registry);
+        const final = await appendMembership(this.access, context, key, { record, backup }, registry);
 
         return { generation: final.generation, epoch: final.epoch };
       });
@@ -340,6 +349,7 @@ export class KeyDevices {
 
       const log = await membershipRows(context, domain);
       const genesis = log[0].record.payload;
+      const copies = await recoveryCopyIds(context, domain);
 
       const approvedAt = new Map<string, string>();
 
@@ -362,6 +372,7 @@ export class KeyDevices {
         devices: devices.map((device) => ({
           ...device,
           approvedAt: approvedAt.get(device.id),
+          ...(copies.has(device.id) ? { recoveryCopyAvailable: true as const } : {}),
         })),
         ...(context.scope.objectBackup ? { objectBackup: true } : {}),
         ...(context.tenant.vaultKind === 'family' ? { household: true as const } : {}),
@@ -441,7 +452,7 @@ export class KeyDevices {
         }
       }
 
-      const final = await appendMembership(this.access, context, key, record, registry);
+      const final = await appendMembership(this.access, context, key, { record }, registry);
       const state = { generation: final.generation, epoch: final.epoch, phase: final.phase };
 
       const response =

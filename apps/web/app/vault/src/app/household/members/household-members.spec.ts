@@ -55,7 +55,7 @@ function render(role: HouseholdDirectory['role']) {
           busy: () => false,
           interactiveBusy: () => false,
           unlockMethod: () => 'passkey-prf',
-          privateResource: { membership: () => ({ registry: { phase: 'ready' }, verified: { head } }) },
+          privateResource: { membership: () => ({ registry: { phase: 'ready', devices: [] }, verified: { head } }) },
           changeMembership,
         },
       },

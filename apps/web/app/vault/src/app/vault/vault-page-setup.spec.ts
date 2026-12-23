@@ -15,16 +15,16 @@ import { VaultWorkspace } from '../db/vault-workspace';
 import { VaultPage } from './vault-page';
 import { VaultNavigation } from './vault-navigation';
 
-import { button as buttonStyles, linkButton as linkButtonStyles } from '@visomi-stack/web-frontend-ui';
+import { button as buttonStyles } from '@visomi-stack/web-frontend-ui';
 
 afterEach(() => vi.unstubAllGlobals());
 
 async function setup(fresh = false) {
   const recovery = {
     pin: signal(''),
-    recoveryDownload: signal(''),
-    passphrase: signal('synthetic phrase for test use only'),
-    recoverySaved: signal(false),
+    passphrase: signal(''),
+    wordsSaved: signal(false),
+    copyWords: vi.fn().mockResolvedValue(undefined),
     copyStatus: signal<'copied' | 'failed' | null>(null),
   };
   const target = {
@@ -123,7 +123,7 @@ it('offers a single setup action before opening the vault ceremony', async () =>
 });
 
 it('switches vault setup methods and moves focus to the active control', async () => {
-  const { harness, host, recovery, workspace } = await setup();
+  const { harness, host, workspace } = await setup();
   const card = host.querySelector('[aria-labelledby="vault-setup-heading"]')!;
   const button = (label: string) =>
     [...card.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === label)!;
@@ -170,61 +170,34 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(host.ownerDocument.activeElement).toBe(button('Set up with a passkey'));
   expect(warning()).toBeNull();
   expect(card.querySelector('form')).toBeNull();
-
-  recovery.recoveryDownload.set('blob:synthetic-recovery');
-
-  await harness.fixture.whenStable();
-
-  const step = host.querySelector('[aria-labelledby="vault-recovery-heading"]');
-
-  expect(step?.firstElementChild?.textContent).toBe('Step 2 of 3');
 });
 
-it.each([true, false])('offers the recovery actions for touch capability %s', async (touch) => {
-  const matchMedia = vi.fn(() => ({ matches: touch }));
-
-  vi.stubGlobal('matchMedia', matchMedia);
-
+it('shows 12 numbered words and requires an acknowledgement independent of copying', async () => {
   const { harness, host, recovery } = await setup();
 
-  recovery.recoveryDownload.set('blob:synthetic-recovery');
+  recovery.passphrase.set('one two three four five six seven eight nine ten eleven twelve');
   harness.detectChanges();
 
-  await harness.fixture.whenStable();
-
   const step = host.querySelector('[aria-labelledby="vault-recovery-heading"]')!;
-  const download = () => step.querySelector<HTMLAnchorElement>('a[download]');
   const copy = step.querySelector('button')!;
   const confirm = step.querySelectorAll('button')[1];
   const status = step.querySelector('[role="status"]')!;
+  const saved = step.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 
-  expect(matchMedia).toHaveBeenCalledWith('(pointer: coarse) and (hover: none)');
-  expect(copy.textContent.trim()).toBe('Copy recovery key');
-  expect([...copy.classList]).toEqual(
-    expect.arrayContaining(buttonStyles.classes({ variant: touch ? 'primary' : 'secondary', size: 'md' }).split(' ')),
-  );
-
+  expect(step.querySelectorAll('ol li')).toHaveLength(12);
+  expect(copy.textContent.trim()).toBe('Copy words');
   expect(confirm.disabled).toBe(true);
 
-  if (touch) {
-    expect(download()).toBeNull();
-  } else {
-    expect([...download()!.classList]).toEqual(
-      expect.arrayContaining(linkButtonStyles.classes({ variant: 'primary', size: 'md' }).split(' ')),
-    );
-  }
-
-  recovery.copyStatus.set('failed');
-  harness.detectChanges();
-
-  expect(download()?.textContent.trim()).toBe('Download recovery key (.txt)');
-  expect(status.textContent.trim()).toBe('Couldn’t copy the recovery key. You can download it instead.');
-  expect(confirm.disabled).toBe(true);
-
+  copy.click();
   recovery.copyStatus.set('copied');
-  recovery.recoverySaved.set(true);
   harness.detectChanges();
 
-  expect(status.textContent.trim()).toBe('Recovery key copied.');
+  expect(status.textContent.trim()).toBe('Words copied.');
+  expect(saved.checked).toBe(false);
+  expect(confirm.disabled).toBe(true);
+
+  saved.click();
+  harness.detectChanges();
+
   expect(confirm.disabled).toBe(false);
 });

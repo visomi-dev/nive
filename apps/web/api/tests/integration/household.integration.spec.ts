@@ -19,6 +19,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
+import { recoveryCopyFixture } from './support/recovery';
 import { denied, household, invite, inviteEmail, unavailable, joinHousehold } from './support/household';
 import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
@@ -190,14 +191,19 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     const recovery = identity(approver.encryption);
     const proof = await request(admin, target, recovery);
     const current = await membershipHead(owner, target);
+    const delivery = deliver(proof);
     const record = await transition(approver, current, {
       kind: 'approve',
       memberKind: 'recovery',
       proof,
-      delivery: deliver(proof),
+      delivery,
     });
 
-    await expect(admin.call(`${path}/devices/approve`, 'POST', record)).resolves.toMatchObject({ status: 200 });
+    const copy = recoveryCopyFixture(record, approver.keys.signing);
+
+    await expect(
+      admin.call(`${path}/devices/approve`, 'POST', { ...record, recoveryCopy: copy }),
+    ).resolves.toMatchObject({ status: 200 });
 
     recoveryIds.push(recovery.id);
   }
@@ -327,6 +333,13 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     status: 200,
     body: { phase: 'rotating' },
   });
+
+  const copies = await resource.db
+    .select()
+    .from(vaultSchema.recoveryCopies)
+    .where(eq(vaultSchema.recoveryCopies.scopeId, target.scopeId));
+
+  expect(copies).toHaveLength(0);
 
   expect(vaultNotice).toHaveBeenCalledWith(target.scopeId, 'private-resources', 0);
 

@@ -20,7 +20,7 @@ import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
-  'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
+  'Usage: nive login [--email <address>] | status | logout | init | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
   'nive household status|link|lock [--scope <id>]',
   'nive household unlock [--scope <id>] [--for <duration>]',
   'nive discard-pending-batch | nive household discard-pending-batch [--scope <id>]',
@@ -195,6 +195,20 @@ async function logoutRuntime(directory: string, origin: string, store: AccountCr
   return 0;
 }
 
+function requireInitTerminal(args: string[]): void {
+  if (args.some((argument) => argument === '--recovery' || argument.startsWith('--recovery='))) {
+    throw new Error('init_recovery_option_removed');
+  }
+
+  if (!process.stdout.isTTY) {
+    throw new Error('init_terminal_output_required');
+  }
+
+  if (!process.stdin.isTTY) {
+    throw new Error('terminal_required');
+  }
+}
+
 async function run(cancel: AbortController): Promise<number> {
   const args = process.argv.slice(2);
 
@@ -204,13 +218,17 @@ async function run(cancel: AbortController): Promise<number> {
     return 0;
   }
 
+  if (args[0] === 'init') {
+    requireInitTerminal(args);
+  }
+
   const directory = runtimeDirectory();
 
   if (args[0] === 'telemetry') {
     return runTelemetryCommand(args.slice(1), directory);
   }
 
-  const finish = commandActivity(directory, args);
+  const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);
 
   try {
     if (financeCommands.has(args[0])) {
@@ -355,14 +373,11 @@ const messages = new Map([
   ['not_enrolled', 'Run nive init or nive join first.'],
   [
     'keychain_unavailable',
-    'We could not read the vault item in your OS keychain. Open your keychain and try again, or use your recovery key.',
+    'We could not read the vault item in your OS keychain. Open your keychain and try again, or recover your vault on the web.',
   ],
   ['plan_cleanup_failed', 'The plan was applied. Remove the exported plaintext file.'],
   ['pin-invalid', 'Enter a matching six-digit PIN.'],
   ['corrupt', 'Vault unlock or verification failed. Check the PIN and local vault state.'],
-  ['recovery_exists', 'The recovery file already exists. Choose another path.'],
-  ['recovery_extension', 'Choose a recovery filename ending in .txt.'],
-  ['recovery_write_failed', 'The recovery file could not be written. Check the chosen location.'],
   ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
@@ -371,6 +386,11 @@ const messages = new Map([
     'A group of changes could not sync and was discarded. Review your synced data before trying again.',
   ],
   ['sync_batch_unknown', 'We couldn’t confirm whether your changes synced. Check your data before trying again.'],
+  ['init_recovery_option_removed', 'Run nive init without --recovery. It now uses 12 words and needs no file.'],
+  [
+    'init_terminal_output_required',
+    'Run nive init with output going directly to an interactive terminal to see your 12 words.',
+  ],
   ['terminal_required', 'This command requires an interactive terminal.'],
   ['unlock_existing', 'This runtime has a vault enrollment. Run nive unlock.'],
   ['vault_exists', 'This account already has a vault. Run nive join.'],

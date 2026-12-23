@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, expectOneTimeCode, saveRecoveryKey } from './fixtures';
+import { expect, expectOneTimeCode, saveRecoveryWords } from './fixtures';
 import { vaultSync } from './ledger';
 
 const householdPin = '048261';
@@ -133,7 +133,7 @@ export async function createHousehold(owner: Page) {
 
   await owner.getByRole('button', { name: 'Set up with PIN' }).click();
 
-  await saveRecoveryKey(owner);
+  await saveRecoveryWords(owner);
 
   await owner.getByLabel('Display name').fill('Synthetic owner');
 
@@ -155,5 +155,5 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
 
-  await expect(owner.getByRole('heading', { name: 'Save your household recovery key' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Household backup' })).toBeVisible();
 }

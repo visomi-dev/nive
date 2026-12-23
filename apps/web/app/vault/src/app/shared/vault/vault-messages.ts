@@ -3,7 +3,7 @@ import { CryptoContractError } from '@visomi-stack/shared-db';
 import { vaultFailureState } from '@visomi-stack/web-frontend-db';
 
 const vaultRecoveryExpired = () =>
-  $localize`:@@vaultRecoveryExpired:Recovery setup expired. Start again and save the new file.`;
+  $localize`:@@vaultRecoveryExpired:Recovery setup expired. Discard those words and start again.`;
 const vaultDeletionPending = () =>
   $localize`:@@vaultDeletionPending:Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.`;
 const vaultPinInvalid = () =>
@@ -29,8 +29,7 @@ const vaultReady = () => $localize`:@@vaultReady:Unlocked on this device.`;
 const vaultCorrupt = () =>
   $localize`:@@vaultCorrupt:We couldn’t verify the encrypted data. Keep the encrypted copy and restore from a trusted backup.`;
 const vaultQuota = () => $localize`:@@vaultQuota:You’ve reached a storage or encryption limit.`;
-const vaultRecovery = () =>
-  $localize`:@@vaultRecovery:Use your recovery key or link this device to open your vault. Resetting your password only restores access to your account.`;
+const vaultRecovery = () => $localize`:@@vaultRecovery:Recover your vault with your words or link this device.`;
 const vaultUnlockToUpdate = () =>
   $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;
 const vaultNoPrf = () =>
@@ -68,13 +67,17 @@ const messages = new Map<string, () => string>([
     'household_co_admin_exists',
     () => $localize`:@@householdCoAdminExists:Remove the current co-admin role before appointing someone else.`,
   ],
+  [
+    'recovery_replace_interrupted',
+    () => $localize`:@@vaultRecoveryReplaceInterrupted:Keep both backups until you check Vault access.`,
+  ],
   ['recovery_setup_expired', vaultRecoveryExpired],
   ['vault_deletion_pending', vaultDeletionPending],
   ['vault_backup_busy', vaultDeletionPending],
   [
     'policy_migration_required',
     () =>
-      $localize`:@@vaultPolicyMigrationRequired:This vault needs an update. Go back to “Your vaults” and keep your encrypted copies and recovery keys.`,
+      $localize`:@@vaultPolicyMigrationRequired:This vault needs an update. Go back to “Your vaults” and keep your existing recovery backups.`,
   ],
   ['pin-invalid', vaultPinInvalid],
   ['pin-retry', vaultPinRetry],

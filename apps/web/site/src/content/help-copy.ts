@@ -22,8 +22,8 @@ const englishHelpCopy: HelpCopy = {
       body: 'Sign in with your fingerprint, face or phone PIN. You can also use a password.',
     },
     {
-      title: 'Save your recovery key',
-      body: 'Keep all six words somewhere outside your phone, such as a password manager or on paper. If you lose the key and your devices, nobody can recover your data.',
+      title: 'Save your 12 words',
+      body: 'Nive keeps an encrypted recovery copy that only your words can open. Nive can’t recover your words. If you lose your 12 words and every device, no one can recover your data, including Nive.',
     },
     {
       title: 'Choose how to unlock your vault',

@@ -103,7 +103,13 @@ export class VaultNavigation {
     try {
       const chained = locked && this.route.snapshot.queryParamMap.get('open') === 'personal';
 
-      await this.router.navigateByUrl(tree, { replaceUrl: true, ...(chained && { info: chainedVaultUnlock }) });
+      const replaceRecoveryId = this.router.lastSuccessfulNavigation()?.extras.state?.['replaceRecoveryId'];
+
+      await this.router.navigateByUrl(tree, {
+        replaceUrl: true,
+        ...(chained && { info: chainedVaultUnlock }),
+        ...(typeof replaceRecoveryId === 'string' && { state: { replaceRecoveryId } }),
+      });
     } finally {
       if (this.destination === destination) {
         this.destination = undefined;

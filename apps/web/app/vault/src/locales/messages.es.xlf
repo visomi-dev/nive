@@ -131,15 +131,15 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source>Unlock your vault</source>
+        <source> Unlock your vault </source>
         <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">91,93</context>
+          <context context-type="linenumber">98,101</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">205,207</context>
+          <context context-type="linenumber">220,223</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesApproverFingerprint" datatype="html">
@@ -403,59 +403,43 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRestoreFile" datatype="html">
-        <source>Use recovery key</source>
-        <target>Usar clave de recuperación</target>
+        <source> I have a recovery file </source>
+        <target>Tengo un archivo de recuperación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">424,426</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRestoreHelp" datatype="html">
-        <source> Choose the .txt file or paste your recovery key. Then choose how to open your vault on this device. </source>
-        <target>Elige el archivo .txt o pega tu clave de recuperación. Después elige cómo abrir tu bóveda en este dispositivo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">428,430</context>
+          <context context-type="linenumber">486,487</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryFile" datatype="html">
-        <source>Vault recovery key file</source>
-        <target>Archivo de la clave de recuperación</target>
+        <source>Recovery file (.txt)</source>
+        <target>Archivo de recuperación (.txt)</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">431</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPaste" datatype="html">
-        <source>Or paste your recovery key</source>
-        <target>O pega tu clave de recuperación</target>
+        <source>Or paste the full file contents</source>
+        <target>O pega el contenido completo del archivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">449,450</context>
+          <context context-type="linenumber">445,446</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhraseLabel" datatype="html">
-        <source>Recovery key</source>
-        <target>Clave de recuperación</target>
+        <source>Six words from your backup</source>
+        <target>Las seis palabras de tu respaldo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">470,471</context>
+          <context context-type="linenumber">465,466</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhraseHelp" datatype="html">
-        <source>Enter the six words if your file is encrypted.</source>
-        <target>Escribe las 6 palabras si tu archivo está cifrado.</target>
+        <source>If your file came with six words, enter them here.</source>
+        <target>Si tu archivo venía con seis palabras, escríbelas aquí.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">472,473</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingUseDevice" datatype="html">
-        <source> Link a device </source>
-        <target>Vincular un dispositivo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">504,505</context>
+          <context context-type="linenumber">467,468</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLocalMethodsHeading" datatype="html">
@@ -727,14 +711,6 @@
           <context context-type="linenumber">141</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultRecoveryConfirmation" datatype="html">
-        <source>Confirm with a passkey or a sign-in method with a verification code. Then try recovering again.</source>
-        <target>Confirma con una llave de acceso o un método con código de verificación. Luego inténtalo de nuevo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.ts</context>
-          <context context-type="linenumber">142</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPairingCodeLabel" datatype="html">
         <source>Pairing code</source>
         <target>Código de vinculación</target>
@@ -816,19 +792,19 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryFileRetry" datatype="html">
-        <source>We couldn’t open the file. Check the file and your recovery key.</source>
-        <target>No pudimos abrir el archivo. Revisa el archivo y tu clave de recuperación.</target>
+        <source>We couldn’t open the file. Check the file and its six words, then try again.</source>
+        <target>No pudimos abrir el archivo. Revisa el archivo y sus seis palabras e inténtalo de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">661</context>
+          <context context-type="linenumber">707</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryEnabled" datatype="html">
-        <source>Your recovery key is ready to use.</source>
-        <target>Tu clave de recuperación está lista.</target>
+        <source>Your vault backup is ready to use.</source>
+        <target>Tu respaldo está listo para usarse.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
-          <context context-type="linenumber">311</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
+          <context context-type="linenumber">9</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanTitle" datatype="html">
@@ -5277,15 +5253,15 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
-        <source> Link this browser from a device that can open your vault. You can also use your recovery key under “Vault devices.” </source>
-        <target>Vincula este navegador desde un dispositivo que pueda abrir tu bóveda. También puedes usar tu clave de recuperación en «Dispositivos de la bóveda».</target>
+        <source> Link this browser from a device that can open your vault. To recover with your words, open “Vault devices.” </source>
+        <target>Vincula este navegador desde un dispositivo que pueda desbloquear tu bóveda. Para recuperarla con tus palabras, abre «Dispositivos de la bóveda».</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">237,241</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">209,213</context>
+          <context context-type="linenumber">209,212</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSeparate" datatype="html">
@@ -6099,27 +6075,19 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdFreshRecovery" datatype="html">
-        <source> Save your household recovery key </source>
-        <target>Guarda tu clave de recuperación</target>
+        <source>Household backup</source>
+        <target>Respaldo del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">99,102</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdFreshRecoveryHelp" datatype="html">
-        <source> Each owner and co-admin needs their own file. Save a fresh file after the household key changes. </source>
-        <target>La persona titular y la coadministradora necesitan su propio archivo. Guarda uno nuevo cuando cambie la clave del hogar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">103,106</context>
+          <context context-type="linenumber">98,100</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecoverySetup" datatype="html">
-        <source> Set up household recovery </source>
-        <target>Configurar la recuperación del hogar</target>
+        <source> Set up Household recovery </source>
+        <target>Configura el respaldo del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">122,124</context>
+          <context context-type="linenumber">177,179</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveConfirm" datatype="html">
@@ -6324,11 +6292,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRotated" datatype="html">
-        <source>Household secured. Owners and co-admins need fresh recovery files.</source>
-        <target>El hogar ya está protegido. La persona titular y la coadministradora necesitan archivos de recuperación nuevos.</target>
+        <source>Household access updated. Check whether you need new recovery words.</source>
+        <target>Se actualizó el acceso al Hogar. Revisa si necesitas palabras nuevas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
-          <context context-type="linenumber">378</context>
+          <context context-type="linenumber">394</context>
         </context-group>
       </trans-unit>
       <trans-unit id="skip" datatype="html">
@@ -6708,8 +6676,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentInitHelp" datatype="html">
-        <source> Run the command in your terminal. Choose a PIN, save your recovery key and type saved when asked. </source>
-        <target>Ejecuta el comando en la terminal. Elige un PIN, guarda tu clave de recuperación y escribe saved cuando te lo pidan.</target>
+        <source> Run the command in your terminal. Choose a PIN and save your 12 words. </source>
+        <target>Ejecuta el comando en tu terminal. Elige un PIN y guarda tus 12 palabras.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">108,111</context>
@@ -7452,11 +7420,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentReviewPlan" datatype="html">
-        <source>Check for your plan</source>
+        <source> Check for your plan </source>
         <target>Revisar si el plan está listo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">30,32</context>
+          <context context-type="linenumber">39,41</context>
         </context-group>
       </trans-unit>
       <trans-unit id="welcomeSetupHeading" datatype="html">
@@ -7902,8 +7870,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryExpired" datatype="html">
-        <source>Recovery setup expired. Start again and save the new file.</source>
-        <target>Caducó la configuración de recuperación. Vuelve a empezar y guarda el archivo nuevo.</target>
+        <source>Recovery setup expired. Discard those words and start again.</source>
+        <target>Venció el tiempo para configurar el respaldo. Desecha esas palabras y vuelve a empezar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">6</context>
@@ -8014,11 +7982,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecovery" datatype="html">
-        <source>Use your recovery key or link this device to open your vault. Resetting your password only restores access to your account.</source>
-        <target>Usa tu clave de recuperación o vincula este dispositivo para abrir tu bóveda. Restablecer la contraseña solo recupera el acceso a tu cuenta.</target>
+        <source>Recover your vault with your words or link this device.</source>
+        <target>Recupera tu bóveda con tus palabras o vincula este dispositivo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">33</context>
+          <context context-type="linenumber">32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
@@ -8118,11 +8086,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPolicyMigrationRequired" datatype="html">
-        <source>This vault needs an update. Go back to “Your vaults” and keep your encrypted copies and recovery keys.</source>
-        <target>Esta bóveda necesita actualizarse. Regresa a «Tus bóvedas» y conserva tus copias cifradas y claves de recuperación.</target>
+        <source>This vault needs an update. Go back to “Your vaults” and keep your existing recovery backups.</source>
+        <target>Tu bóveda necesita una actualización. Regresa a «Tus bóvedas» y conserva tus respaldos actuales.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">77</context>
+          <context context-type="linenumber">81</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDraftAuthorizationLost" datatype="html">
@@ -8229,124 +8197,60 @@
           <context context-type="linenumber">41</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultSetupProgressRecovery" datatype="html">
-        <source>Step 2 of 3</source>
-        <target>Paso 2 de 3</target>
+      <trans-unit id="vaultSaveRecoveryTitle" datatype="html">
+        <source> Save your 12 words </source>
+        <target>Guarda tus 12 palabras</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">6,9</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultSaveRecoveryTitle" datatype="html">
-        <source> Save your recovery key </source>
-        <target>Guarda tu clave de recuperación</target>
+      <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
+        <source> You need these words to recover your vault. Nive can’t recover them for you. </source>
+        <target>Necesitas estas palabras para recuperar tu bóveda. Nive no puede recuperarlas por ti.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">10,13</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
-        <source> Keep these six words to yourself. You’ll need them to recover your vault if you lose your devices. We can’t recover them for you. </source>
-        <target>Son 6 palabras que solo tú tienes. Si pierdes tus dispositivos, las necesitas para recuperar tu bóveda. Nosotros no podemos recuperarlas por ti.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">14,18</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoveryPhrase" datatype="html">
-        <source>Your recovery key</source>
-        <target>Tu clave de recuperación</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">19,21</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoveryPhraseOnce" datatype="html">
-        <source> Write down these six words now. You need them to use the recovery file. </source>
-        <target>Anota estas 6 palabras ahora. Sin ellas, el archivo de recuperación no sirve.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">24,27</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoverySameEmail" datatype="html">
-        <source> Avoid saving this file to a cloud drive linked to the email you use for Nive. </source>
-        <target>Evita guardar este archivo en una nube vinculada al correo que usas en Nive.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">28,32</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultDownloadRecovery" datatype="html">
-        <source> Download recovery key (.txt) </source>
-        <target>Descargar clave de recuperación (.txt)</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">42,46</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultCopyRecovery" datatype="html">
-        <source> Copy recovery key </source>
-        <target>Copiar clave de recuperación</target>
+        <source> Copy words </source>
+        <target>Copia las palabras</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">57,60</context>
+          <context context-type="linenumber">32,35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultCopyRecoveryHelp" datatype="html">
-        <source> After copying, paste it into your password manager or notes. </source>
-        <target>Después de copiarla, pégala en tu gestor de contraseñas o en tus notas.</target>
+        <source> The words can stay on your clipboard after you paste them. </source>
+        <target>Las palabras pueden quedarse en el portapapeles después de pegarlas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">61,64</context>
+          <context context-type="linenumber">36,39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultCopyRecoveryFailed" datatype="html">
-        <source> Couldn’t copy the recovery key. You can download it instead. </source>
-        <target>No se pudo copiar la clave de recuperación. Puedes descargarla.</target>
+        <source>Couldn’t copy the words. Write them down in order.</source>
+        <target>No pudimos copiar las palabras. Escríbelas en orden.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">68,70</context>
+          <context context-type="linenumber">41,42</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryCopied" datatype="html">
-        <source>Recovery key copied.</source>
-        <target>Se copió la clave de recuperación.</target>
+        <source>Words copied.</source>
+        <target>Copiaste las palabras.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">71,72</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoveryConfirmReady" datatype="html">
-        <source>Confirm once you’ve saved the key.</source>
-        <target>Confirma después de guardar la clave.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">73,74</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoveryConfirmCopyHelp" datatype="html">
-        <source>Copy the key to enable confirmation.</source>
-        <target>Copia la clave para habilitar la confirmación.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">75,77</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultRecoveryConfirmHelp" datatype="html">
-        <source> Download or copy the key to enable confirmation. </source>
-        <target>Descarga o copia la clave para habilitar la confirmación.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">78,80</context>
+          <context context-type="linenumber">43,47</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultConfirmRecovery" datatype="html">
-        <source> I saved my recovery key </source>
-        <target>Ya guardé mi clave de recuperación</target>
+        <source> Confirm vault backup </source>
+        <target>Confirma el respaldo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
-          <context context-type="linenumber">93,96</context>
+          <context context-type="linenumber">81,84</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSetupProgressMethod" datatype="html">
@@ -8574,8 +8478,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRemoveUnlockPasskeyDescription" datatype="html">
-        <source> Keep your recovery key or another way to open your vault before removing this passkey. </source>
-        <target>Guarda tu clave de recuperación o conserva otra forma de abrir tu bóveda antes de quitar esta llave.</target>
+        <source> Before removing this passkey, keep another way to open your vault or save your recovery words. </source>
+        <target>Antes de quitar esta llave de acceso, conserva otra forma de desbloquear tu bóveda o guarda tus palabras de recuperación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">34,37</context>
@@ -8866,11 +8770,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryMember" datatype="html">
-        <source>Recovery key</source>
-        <target>Clave de recuperación</target>
+        <source>Recovery backup</source>
+        <target>Respaldo de recuperación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">235,236</context>
+          <context context-type="linenumber">234,235</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOtherMember" datatype="html">
@@ -8923,19 +8827,19 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultConfirmAffected" datatype="html">
-        <source> The devices and recovery keys listed below will lose access to new data. </source>
-        <target>Los dispositivos y las claves de recuperación de esta lista perderán el acceso a los datos nuevos.</target>
+        <source> The devices and recovery backups listed below will lose access to new data. </source>
+        <target>Los dispositivos y respaldos de esta lista perderán acceso a los datos nuevos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">312,313</context>
+          <context context-type="linenumber">311,312</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultConfirmRecoveryReplacement" datatype="html">
-        <source> Save a new recovery key when prompted. Older recovery keys will stop working. </source>
-        <target>Guarda una nueva clave de recuperación cuando te lo pidamos. Las anteriores dejarán de funcionar.</target>
+        <source>The listed recovery backups will stop working.</source>
+        <target>Los respaldos de esta lista dejarán de funcionar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">323,326</context>
+          <context context-type="linenumber">345,347</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAccessRetry" datatype="html">
@@ -8987,43 +8891,43 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultNewRecoveryNeeded" datatype="html">
-        <source> Save a new recovery key. Older recovery keys no longer work. </source>
-        <target>Guarda una nueva clave de recuperación. Las anteriores ya no funcionan.</target>
+        <source>Save new recovery words. Older backups no longer work.</source>
+        <target>Guarda palabras nuevas. Los respaldos anteriores ya no funcionan.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">409,413</context>
+          <context context-type="linenumber">430,433</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultManageRecovery" datatype="html">
-        <source>Manage recovery key</source>
-        <target>Administrar clave de recuperación</target>
+        <source>Manage vault backup</source>
+        <target>Administra el respaldo de tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">414,416</context>
+          <context context-type="linenumber">413,415</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAddRecoveryHelp" datatype="html">
-        <source> Save a recovery key for this vault while you can open it. </source>
-        <target>Guarda una clave de recuperación para esta bóveda mientras puedas abrirla.</target>
+        <source>Save recovery words while you can open this vault.</source>
+        <target>Guarda tus palabras de recuperación mientras puedas desbloquear esta bóveda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">418,421</context>
+          <context context-type="linenumber">437,439</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAddRecovery" datatype="html">
-        <source> Set up a recovery key </source>
-        <target>Configurar una clave de recuperación</target>
+        <source> Set up a vault backup </source>
+        <target>Configura un respaldo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">443,445</context>
+          <context context-type="linenumber">442,444</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
-        <source>You’ve secured your vault. Save a new recovery key because older ones no longer work.</source>
-        <target>Ya protegiste tu bóveda. Guarda una nueva clave de recuperación porque las anteriores ya no funcionan.</target>
+        <source>Vault access updated.</source>
+        <target>Se actualizó el acceso a tu bóveda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.ts</context>
-          <context context-type="linenumber">187</context>
+          <context context-type="linenumber">191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="buttonWorking" datatype="html">
@@ -9188,6 +9092,254 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/ui/layout/page-loader/page-loader.html</context>
           <context context-type="linenumber">3,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultCancelRecovery" datatype="html">
+        <source> Cancel recovery </source>
+        <target>Cancela la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">494,495</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultLegacyRecoveryWarning" datatype="html">
+        <source>This older file opens your vault without the six words. Open your vault to replace the backup.</source>
+        <target>Este archivo anterior abre tu bóveda sin las seis palabras. Desbloquéala para reemplazar el respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">342</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryUnsupportedVisomi" datatype="html">
+        <source>This Visomi Vault file is too old. Link from a device that can open this vault and save a new backup there.</source>
+        <target>Este archivo de Visomi Vault es demasiado antiguo. Vincula un dispositivo desde el que puedas desbloquear la bóveda y guarda un respaldo nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">681</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryUnsupportedV2" datatype="html">
+        <source>This TXT file is version 2. Find a newer backup or link from a device that can open this vault.</source>
+        <target>Este archivo TXT es de la versión 2. Busca un respaldo más reciente o vincula un dispositivo desde el que puedas desbloquear la bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">682</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryUnsupportedJson" datatype="html">
+        <source>This older JSON file can’t open this vault. Find your Nive recovery TXT file or link a device.</source>
+        <target>Este archivo JSON antiguo no abre tu bóveda. Busca el archivo TXT de Nive o vincula un dispositivo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">683</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryOutcomePending" datatype="html">
+        <source>Your backup is pending. Keep the words. Unlock your vault online to check the backup.</source>
+        <target>Tu respaldo está pendiente. Conserva las palabras y desbloquea tu bóveda con conexión a internet para verificarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
+          <context context-type="linenumber">86</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPendingHelp" datatype="html">
+        <source>Your backup is pending until Nive confirms it.</source>
+        <target>Tu respaldo queda pendiente hasta que Nive lo confirme.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
+          <context context-type="linenumber">47,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryWordsSaved" datatype="html">
+        <source>I saved all 12 words</source>
+        <target>Ya guardé las 12 palabras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
+          <context context-type="linenumber">58,62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRestoreVerifyHelp" datatype="html">
+        <source> Confirm it’s you before entering your recovery words or file. </source>
+        <target>Confirma que eres tú antes de escribir tus palabras o elegir tu archivo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">433,436</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">445,448</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRestoreVerifyAccount" datatype="html">
+        <source> Verify your account </source>
+        <target>Verifica tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">456,458</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRestoreWordsLabel" datatype="html">
+        <source>Your 12 words</source>
+        <target>Tus 12 palabras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">459</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRestoreUseWords" datatype="html">
+        <source> Use 12 recovery words </source>
+        <target>Usa tus 12 palabras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">553,555</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRestoreStart" datatype="html">
+        <source> Recover your vault </source>
+        <target>Recupera tu bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">582,584</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultFileRecoveryComplete" datatype="html">
+        <source>Open your vault to replace this file backup with 12 words.</source>
+        <target>Desbloquea tu bóveda para reemplazar este respaldo por 12 palabras.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">343</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryWordsRetry" datatype="html">
+        <source>We couldn’t use those words. Check the order and spelling, then try again.</source>
+        <target>No pudimos usar esas palabras. Revisa el orden y cómo se escriben e inténtalo de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">722</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryReplaced" datatype="html">
+        <source>Your new words are ready. The selected backup was removed.</source>
+        <target>Tus palabras nuevas están listas. Se eliminó el respaldo que elegiste.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
+          <context context-type="linenumber">83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryReplaceInterrupted" datatype="html">
+        <source>Keep both backups until you check Vault access.</source>
+        <target>Conserva ambos respaldos hasta revisar el acceso a tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBackupDate" datatype="html">
+        <source>· <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;medium&apos; }}"/></source>
+        <target> · <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;medium&apos; }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">108,109</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveredBackup" datatype="html">
+        <source>You used this backup to recover your vault.</source>
+        <target>Usaste este respaldo para recuperar tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">113,116</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">275,276</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReplaceBackup" datatype="html">
+        <source> Replace this backup </source>
+        <target>Reemplaza este respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">126,127</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">289,290</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReplacementHelp" datatype="html">
+        <source> You’ll save new words first. If the key change stops, use this device to finish securing the vault. </source>
+        <target>Primero guardarás palabras nuevas. Si se interrumpe el cambio de llave, termínalo desde este dispositivo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">142,145</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">452,455</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultStartReplacement" datatype="html">
+        <source> Set up new recovery words </source>
+        <target>Configura palabras nuevas</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">153,155</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">463,466</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultCancelReplacement" datatype="html">
+        <source> Cancel replacement </source>
+        <target>Cancela el reemplazo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">164,166</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">474,476</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultFinishRotationHelp" datatype="html">
+        <source> Finish the key change so you can use your vault and its active recovery backups again. </source>
+        <target>Termina el cambio de llave para volver a usar tu bóveda y los respaldos que siguen activos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">348,349</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryKeepWords" datatype="html">
+        <source>Keep all the words you’ve saved and set up a new backup.</source>
+        <target>Conserva todas las palabras que guardaste y configura otro respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryWordsCount" datatype="html">
+        <source>Enter all 12 recovery words.</source>
+        <target>Escribe tus 12 palabras de recuperación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">285</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryWordUnknown" datatype="html">
+        <source>Word <x id="position" equiv-text="checked.position"/> isn’t on the recovery word list.</source>
+        <target>La palabra <x id="position" equiv-text="checked.position"/> no aparece en la lista de recuperación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">292</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryCopiesRateLimited" datatype="html">
+        <source>Wait ten minutes before trying again.</source>
+        <target>Espera diez minutos antes de volver a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">749</context>
         </context-group>
       </trans-unit>
     </body>

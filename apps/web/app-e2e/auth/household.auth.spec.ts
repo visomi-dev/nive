@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
-import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
+import { expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, setLedgerDay, vaultSync } from './support/ledger';
 import { button, completeGuidedPinSetup, heading, householdQuestion, radio, startHandoff } from './support/welcome';
 
@@ -56,7 +56,7 @@ test(
 
       await page.getByRole('button', { name: 'Set up with PIN' }).click();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
     };
 
     await setUpPin(personalPin);

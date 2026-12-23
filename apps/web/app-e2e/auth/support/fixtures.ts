@@ -189,25 +189,28 @@ export async function expireAuthentication(email: string): Promise<void> {
   }
 }
 
-export async function recoveryPassphrase(page: Page): Promise<string> {
-  return page.locator('[data-vault-recovery-phrase]').innerText();
+export async function saveRecoveryWords(page: Page): Promise<string> {
+  const words = page.locator('[data-vault-recovery-words] li');
+
+  await expect(words).toHaveCount(12, { timeout: 20_000 });
+
+  const text = await words.allTextContents();
+  const phrase = text.map((word) => word.trim()).join(' ');
+  const confirm = page.getByRole('button', { name: 'Confirm vault backup', exact: true });
+
+  await expect(confirm).toBeDisabled();
+
+  await page.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
+
+  await confirm.click();
+
+  return phrase;
 }
 
-export async function saveRecoveryKey(page: Page) {
-  const link = page
-    .getByRole('link', { name: 'Download recovery key (.txt)', exact: true })
-    .and(page.locator('a[href^="blob:"][download]'));
+export async function startVaultRecovery(page: Page) {
+  await page.getByRole('button', { name: 'Recover your vault', exact: true }).click();
 
-  // Use the existing test deadline while vault key derivation creates the download.
-  await link.waitFor({ state: 'visible' });
-
-  const [file] = await Promise.all([page.waitForEvent('download'), link.press('Enter')]);
-
-  expect(file.suggestedFilename()).toMatch(/^vault-recovery-[a-f0-9-]+\.txt$/);
-
-  await page.getByRole('button', { name: 'I saved my recovery key', exact: true }).click();
-
-  return file;
+  await expect(page.getByLabel('Your 12 words', { exact: true })).toBeVisible();
 }
 
 export function vaultUnlockUrl(workspace: string | URL): string {
@@ -288,7 +291,7 @@ export async function enrollVaultPasskey(page: Page, url: string): Promise<void>
   // Seed an existing device passkey for journeys that exercise reusing one during pairing or recovery.
   await page.goto(url);
 
-  await expect(page).toHaveURL(surfacePath('vault', url));
+  await page.waitForURL(surfacePath('vault', url));
 
   const result = await page.evaluate(async () => {
     const session = await fetch('/api/auth/session');

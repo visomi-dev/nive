@@ -1,10 +1,10 @@
-@let recoveryUrl = recoveryDownload();
+@let showingRecovery = !!recoveryWords();
 
 <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
 
 <section
   class="mx-auto max-w-xl space-y-4 sm:space-y-8 sm:py-6"
-  [attr.aria-busy]="workspace.busy() && !recoveryUrl && !workspace.vaultReady()"
+  [attr.aria-busy]="workspace.busy() && !showingRecovery && !workspace.vaultReady()"
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
   @if (workspace.loading() && !workspace.canUnlockPin()) {
@@ -184,7 +184,7 @@
     } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
       <app-loading-skeleton shape="rows" />
     }
-  } @else if (recoveryUrl || workspace.canInitialize()) {
+  } @else if (showingRecovery || workspace.canInitialize()) {
     <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
   } @else if (configuredVaultLocked) {
     <app-loading-skeleton shape="rows" />
@@ -206,8 +206,7 @@
     } @else if (workspace.canPair() && !workspace.hasBinding()) {
       <section appUI="card">
         <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
-          devices.”
+          Link this browser from a device that can open your vault. To recover with your words, open “Vault devices.”
         </p>
 
         <ng-container [ngTemplateOutlet]="linkDevice" />
@@ -232,7 +231,7 @@
                         @if (member.current) {
                           <span i18n="@@vaultThisMember">This device (this browser)</span>
                         } @else if (member.kind === 'recovery') {
-                          <span i18n="@@vaultRecoveryMember">Recovery key</span>
+                          <span i18n="@@vaultRecoveryMember">Recovery backup</span>
                         } @else {
                           <span i18n="@@vaultOtherMember">Another device</span>
                         }
@@ -270,13 +269,36 @@
                     }
                   </div>
 
-                  @if (member === recoveryMember()) {
-                    <ng-container [ngTemplateOutlet]="manageRecovery" />
+                  @if (member.kind === 'recovery' && !member.removalRequested && access.registry.phase === 'ready') {
+                    @if (member.id === recoveredBackup) {
+                      <p appUI tone="muted" i18n="@@vaultRecoveredBackup">
+                        You used this backup to recover your vault.
+                      </p>
+                    }
+
+                    <button
+                      appUI
+                      variant="secondary"
+                      type="button"
+                      class="w-full sm:w-fit"
+                      [disabled]="workspace.busy()"
+                      (click)="replacingRecovery.set(member.id)"
+                      [attr.aria-describedby]="'vault-member-' + member.id"
+                      i18n="@@vaultReplaceBackup"
+                    >
+                      Replace this backup
+                    </button>
                   }
                 </article>
               </li>
             }
           </ul>
+
+          @if (replacingRecovery(); as selected) {
+            <ng-container [ngTemplateOutlet]="manageRecovery" [ngTemplateOutletContext]="{ replaceId: selected }" />
+          } @else {
+            <ng-container [ngTemplateOutlet]="manageRecovery" />
+          }
 
           @if (access.registry.phase === 'rotating') {
             <button
@@ -309,7 +331,7 @@
 
               @if (review.affected.length) {
                 <p appUI i18n="@@vaultConfirmAffected">
-                  The devices and recovery keys listed below will lose access to new data.
+                  The devices and recovery backups listed below will lose access to new data.
                 </p>
 
                 <ul class="list-disc ps-5">
@@ -319,9 +341,13 @@
                 </ul>
               }
 
-              <p appUI i18n="@@vaultConfirmRecoveryReplacement">
-                Save a new recovery key when prompted. Older recovery keys will stop working.
-              </p>
+              @if (review.affected.length) {
+                <p appUI i18n="@@vaultConfirmRecoveryReplacement">The listed recovery backups will stop working.</p>
+              } @else {
+                <p appUI i18n="@@vaultFinishRotationHelp">
+                  Finish the key change so you can use your vault and its active recovery backups again.
+                </p>
+              }
 
               @if (accessError()) {
                 <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
@@ -358,10 +384,6 @@
             </div>
           }
         </dialog>
-
-        @if (!recoveryMember()) {
-          <ng-container [ngTemplateOutlet]="manageRecovery" />
-        }
 
         @if (workspace.canPair()) {
           <div appUI="card" padding="sm" class="items-start">
@@ -402,21 +424,17 @@
   </a>
 </ng-template>
 
-<ng-template #manageRecovery>
+<ng-template #manageRecovery let-replaceId="replaceId">
   @if (canEnrollRecovery()) {
-    @if (needsRecoveryFile()) {
-      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
-        Save a new recovery key. Older recovery keys no longer work.
-      </p>
+    @if (needsRecoveryBackup()) {
+      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save new recovery words. Older backups no longer work.</p>
     }
 
-    <details appUI [open]="needsRecoveryFile()">
-      <summary i18n="@@vaultManageRecovery">Manage recovery key</summary>
+    <details appUI [open]="!!replaceId || needsRecoveryBackup()">
+      <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">
-        <p appUI tone="muted" i18n="@@vaultAddRecoveryHelp">
-          Save a recovery key for this vault while you can open it.
-        </p>
+        <p appUI tone="muted" i18n="@@vaultAddRecoveryHelp">Save recovery words while you can open this vault.</p>
 
         @if (workspace.primaryPin()) {
           <app-field control-id="recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
@@ -429,19 +447,47 @@
           </app-field>
         }
 
-        <button
-          appUI
-          #enrollRecoveryButton="appButton"
-          uiBusyDelay="300"
-          variant="secondary"
-          type="button"
-          class="w-full sm:w-fit"
-          [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
-          (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"
-          i18n="@@vaultAddRecovery"
-        >
-          Set up a recovery key
-        </button>
+        @if (replaceId) {
+          <p appUI tone="muted" i18n="@@vaultReplacementHelp">
+            You’ll save new words first. If the key change stops, use this device to finish securing the vault.
+          </p>
+
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            [disabled]="workspace.busy()"
+            (click)="replaceBackup(replaceId)"
+            i18n="@@vaultStartReplacement"
+          >
+            Set up new recovery words
+          </button>
+
+          <button
+            appUI
+            variant="ghost"
+            type="button"
+            [disabled]="workspace.busy()"
+            (click)="replacingRecovery.set(undefined)"
+            i18n="@@vaultCancelReplacement"
+          >
+            Cancel replacement
+          </button>
+        } @else {
+          <button
+            appUI
+            #enrollRecoveryButton="appButton"
+            uiBusyDelay="300"
+            variant="secondary"
+            type="button"
+            class="w-full sm:w-fit"
+            [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
+            (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"
+            i18n="@@vaultAddRecovery"
+          >
+            Set up a vault backup
+          </button>
+        }
       </div>
     </details>
   }

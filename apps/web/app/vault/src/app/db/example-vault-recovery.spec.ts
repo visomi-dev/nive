@@ -9,6 +9,8 @@ import {
   generateRecoveryPassphrase,
   membershipCrypto,
   readRecoveryText,
+  readRecoveryCopy,
+  writeRecoveryText,
   WebCryptoDevices,
   type DeviceCustody,
 } from '@visomi-stack/web-frontend-db';
@@ -16,7 +18,7 @@ import {
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { prepareCheckpointRecovery, readRecovery } from './example-vault-recovery';
+import { prepareCheckpointRecovery, readRecovery, recoverCheckpointApproval } from './example-vault-recovery';
 
 const binding: WrappingContext = {
   origin: 'https://vault.example.test',
@@ -66,7 +68,11 @@ async function setup() {
   const runtime = membershipCrypto(crypto);
   const head = await verifyMembershipRecord(runtime, bootstrap);
   const dataKey = crypto.getRandomValues(new Uint8Array(32));
-  const { file, record, passphrase } = await prepareCheckpointRecovery(api, '/synthetic', {} as VaultSession, {
+  const {
+    copy,
+    record,
+    passphrase: words,
+  } = await prepareCheckpointRecovery(api, '/synthetic', {} as VaultSession, {
     binding,
     custody,
     head,
@@ -81,9 +87,28 @@ async function setup() {
 
   const verified = await verifyMembershipRecord(runtime, record, head);
   const signer = { deviceId: binding.deviceId, signing: keys.signing };
+  const { bytes } = await readRecoveryCopy(copy, binding, words);
+  const { file, passphrase } = await writeRecoveryText(binding.origin, copy.recipient, signer, {
+    material: encodeBytes(bytes),
+    length: bytes.length,
+    pin: verified.pin,
+  });
+
+  bytes.fill(0);
+
   const text = await file.text();
 
-  return { file, passphrase, approval, signer, devices, dataKey, text, pin: verified.pin };
+  return {
+    file,
+    passphrase,
+    approval,
+    signer,
+    devices,
+    dataKey,
+    text,
+    pin: verified.pin,
+    membership: { head: verified, records: [bootstrap, record] },
+  };
 }
 
 // Allow the real 64 MiB Argon2id derivation budget used by the PIN tests, including repeated attempts on CI.
@@ -107,7 +132,7 @@ describe('user-held recovery text', () => {
     expect(text.startsWith('# Nive recovery key\n')).toBe(true);
     expect(text.includes('{')).toBe(false);
     expect(text).toContain('Format: visomi.vault-recovery.v4');
-    expect(text).not.toContain(fixture.passphrase);
+    expect(text.includes(fixture.passphrase)).toBe(false);
 
     const normalized = `  ${fixture.passphrase.toUpperCase().replaceAll(' ', '   \t')} \n`;
     const restored = await importFile(
@@ -125,6 +150,37 @@ describe('user-held recovery text', () => {
     const opened = await devices.open(restored.identity.encryption.privateKey, restored.recipient, approval.delivery);
 
     expect(opened).toEqual(dataKey);
+  }, 30_000);
+
+  it('requires the pinned recipient and original approver even when the roster verifies', async () => {
+    const restored = await importFile(fixture.text);
+    const options = {
+      membership: fixture.membership,
+      enrolled: true,
+      signal: new AbortController().signal,
+      generations: [],
+    };
+    const api = {} as DatabaseHttp;
+    const accept = (authority: typeof restored) =>
+      recoverCheckpointApproval(api, '/synthetic', authority, fixture.approval.proof, options);
+
+    await expect(accept(restored)).resolves.toMatchObject({ deviceId: restored.recipient.deviceId });
+
+    const challenge = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
+
+    await expect(accept({ ...restored, recipient: { ...restored.recipient, challenge } })).rejects.toMatchObject({
+      code: 'recovery-required',
+    });
+
+    await expect(
+      accept({ ...restored, signer: { ...restored.signer, deviceId: crypto.randomUUID() } }),
+    ).rejects.toMatchObject({ code: 'recovery-required' });
+
+    const keys = await fixture.devices.publicKeys(restored.identity);
+
+    await expect(accept({ ...restored, signer: { ...restored.signer, signing: keys.signing } })).rejects.toMatchObject({
+      code: 'recovery-required',
+    });
   }, 30_000);
 
   it('restores the generation and checkpoint from a v3 recovery file after rotation', async () => {
@@ -155,6 +211,34 @@ describe('user-held recovery text', () => {
     expect(restored.recipient.key).toEqual({ ...key, generation: 2 });
 
     await expect(readRecovery(file, key, ownerId, origin)).rejects.toMatchObject({ code: 'recovery-required' });
+  }, 30_000);
+
+  it('accepts the same signed recovery approval from a v3 file', async () => {
+    const { ownerId, origin, key } = binding;
+    const { bytes } = await readRecoveryText(
+      new File([fixture.file], 'synthetic.txt', { type: 'text/plain' }),
+      key,
+      ownerId,
+      origin,
+      fixture.passphrase,
+    );
+    const text = fixture.text
+      .replace('recovery.v4', 'recovery.v3')
+      .replace(/^Salt: .+\nNonce: .+\n/m, '')
+      .replace(/^Identity: .+$/m, `Identity: ${encodeBytes(bytes)}`);
+
+    bytes.fill(0);
+
+    const restored = await readRecovery(text, key, ownerId, origin);
+
+    await expect(
+      recoverCheckpointApproval({} as DatabaseHttp, '/synthetic', restored, fixture.approval.proof, {
+        membership: fixture.membership,
+        enrolled: true,
+        signal: new AbortController().signal,
+        generations: [],
+      }),
+    ).resolves.toMatchObject({ deviceId: restored.recipient.deviceId });
   }, 30_000);
 
   it('restores pasted recovery text with the same identity and pins as a file', async () => {
@@ -290,6 +374,6 @@ it('rejects samples at the unbiased cutoff and reaches both ends of the EFF list
   });
   const passphrase = generateRecoveryPassphrase({ getRandomValues } as unknown as Crypto);
 
-  expect(passphrase).toBe('abacus zoom zoom abacus drop-down zoom');
+  expect(passphrase === 'abacus zoom zoom abacus drop-down zoom').toBe(true);
   expect(getRandomValues).toHaveBeenCalledTimes(8);
 });

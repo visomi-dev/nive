@@ -9,6 +9,8 @@ export const privacyPageCopy = {
       heading: 'What our servers see',
       paragraphs: [
         'We see your account email and the email addresses of people you invite to a household. We also see when you sync changes and the size of your vault.',
+        'Nive keeps an encrypted recovery copy that only your words can open. Nive never receives your words.',
+        'Database backups may keep a deleted copy until those backups expire.',
         'Older households may still have member and invitee display names on our servers while those names move into the encrypted vault.',
       ],
     },
@@ -58,6 +60,8 @@ export const privacyPageCopy = {
       heading: 'Qué ven nuestros servidores',
       paragraphs: [
         'Vemos el correo de tu cuenta y los correos de las personas que invitas a un hogar. También vemos cuándo sincronizas cambios y el tamaño de tu bóveda.',
+        'Nive guarda una copia de recuperación cifrada que solo puedes abrir con tus palabras. Nive nunca recibe tus palabras.',
+        'Una copia borrada puede seguir en los respaldos de la base de datos hasta que venzan.',
         'Los hogares de versiones anteriores pueden tener nombres de integrantes e invitados en el servidor mientras se trasladan a la bóveda cifrada.',
       ],
     },

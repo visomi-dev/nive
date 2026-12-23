@@ -3,7 +3,7 @@ import type { Page, Request, Response, TestInfo } from '@playwright/test';
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
-  saveRecoveryKey,
+  saveRecoveryWords,
   expect,
   expireSession,
   passkeySignup,
@@ -79,7 +79,7 @@ async function setupPinVault(page: Page) {
 
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-  await saveRecoveryKey(page);
+  await saveRecoveryWords(page);
 
   await expect(openPersonal(page)).toBeVisible();
 }
@@ -143,7 +143,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
-    await saveRecoveryKey(page);
+    await saveRecoveryWords(page);
 
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     const registered = credentials
@@ -312,7 +312,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
-    await saveRecoveryKey(page);
+    await saveRecoveryWords(page);
 
     await publishLedgerAccount(page, note);
 

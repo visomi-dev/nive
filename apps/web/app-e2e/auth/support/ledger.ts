@@ -5,7 +5,7 @@ import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
-import { expect, register, saveRecoveryKey } from './fixtures';
+import { expect, register, saveRecoveryWords } from './fixtures';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
   await register(page);
@@ -176,7 +176,7 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
   }
 
-  await saveRecoveryKey(page);
+  await saveRecoveryWords(page);
 
   await expect(page).toHaveURL(/\/(en|es)\/personal(?:[?#]|$)/);
 

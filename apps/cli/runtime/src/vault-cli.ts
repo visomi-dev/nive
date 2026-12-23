@@ -1,6 +1,5 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { resolve } from 'node:path';
 
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
@@ -85,7 +84,6 @@ export async function runVaultCommand(
   { directory, origin, signal, output }: VaultTerminal,
 ) {
   const expected = new Map([
-    ['init', 'recovery'],
     ['unlock', 'for'],
     ['bootstrap', 'plan'],
     ['pair', 'request'],
@@ -156,29 +154,21 @@ export async function runVaultCommand(
     return 0;
   }
 
-  const chosen = await (options.recovery ?? terminalQuestion('Recovery file [./nive-recovery-key.txt]: ', signal));
-  const recoveryPath = resolve(chosen || './nive-recovery-key.txt');
-
-  if (!recoveryPath.toLowerCase().endsWith('.txt')) {
-    throw new Error('recovery_extension');
-  }
-
-  const result = await invoke({ kind: 'init', pin, recoveryPath }, async (notice) => {
+  const result = await invoke({ kind: 'init', pin }, async (notice) => {
     if (!('recoverySaved' in notice)) {
       return;
     }
 
-    output(`Recovery passphrase: ${notice.passphrase}`);
-    output('Save these six words now. Without them, you can’t recover your vault with this file.');
-    output('Move the recovery file off this computer and delete the local copy.');
-    output('Avoid saving it to a cloud drive linked to the email you use for Nive.');
-    const answer = await terminalQuestion('Type saved once the recovery key is safe: ', signal);
+    output('Your backup is pending until Nive confirms it.');
+    output(`Recovery words: ${notice.passphrase}`);
+    output('Save these 12 words. Nive can’t recover them for you.');
+    const answer = await terminalQuestion('Type saved once you’ve saved all 12 words: ', signal);
 
     return answer === 'saved';
   });
 
   showPinProtection(result, output);
-  output('Vault initialized and unlocked.');
+  output('Vault initialized and unlocked. Your vault backup is ready to use.');
 
   return 0;
 }
@@ -351,9 +341,9 @@ async function localStatus(
 
 async function preparePinSetup(directory: string, signal: AbortSignal, output: VaultTerminal['output']) {
   output(
-    'Backups such as Time Machine may include your runtime directory. Keep your recovery key outside this device.',
+    'Backups such as Time Machine may include your runtime directory. Keep your recovery words outside this device.',
   );
-  output('If you lose the keychain item that protects your PIN, use your recovery key.');
+  output('If you lose the keychain item that protects your PIN, use your recovery words in the web vault.');
 
   await excludeRuntimeBackup(directory, signal);
 }

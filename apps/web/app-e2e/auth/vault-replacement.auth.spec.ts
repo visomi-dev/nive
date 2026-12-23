@@ -1,0 +1,152 @@
+import { readMailCode } from '@visomi-stack/dev-testing';
+
+import {
+  authClientHeaders,
+  expect,
+  passwordStart,
+  saveRecoveryWords,
+  signup,
+  startVaultRecovery,
+  test,
+} from './support/fixtures';
+
+test(
+  'verifies new recovery words before retiring only the selected backup',
+  { tag: '@recovery' },
+  async ({ page, browser }, info) => {
+    test.slow();
+
+    const email = await signup(page);
+
+    await page.goto('/en/vault');
+
+    await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
+
+    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+
+    await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+
+    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+
+    const originalWords = await saveRecoveryWords(page);
+    const access = page.getByRole('region', { name: 'Vault access', exact: true });
+    const backups = access.getByRole('listitem').filter({ hasText: 'Recovery backup' });
+
+    await expect(backups).toHaveCount(1);
+
+    const originalIdentity = await backups.getByTitle(/^[\da-f-]{36}$/i).getAttribute('title');
+    const transitions: string[] = [];
+    const revoked: string[] = [];
+    let reconciled = false;
+    let lostResponse = false;
+
+    await page.route('**/devices/replace-recovery', async (route) => {
+      const response = await route.fetch();
+
+      expect(response.status()).toBe(200);
+      lostResponse = true;
+
+      await route.abort();
+    });
+
+    page.on('request', (request) => {
+      const route = /\/devices\/(approve|replace-recovery)$/.exec(new URL(request.url()).pathname)?.[1];
+
+      if (route && request.method() === 'POST') {
+        transitions.push(route);
+      }
+
+      if (route === 'replace-recovery') {
+        revoked.push(...request.postDataJSON().revoke.payload.change.deviceIds);
+      }
+
+      if (lostResponse && request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/devices')) {
+        reconciled = true;
+      }
+    });
+
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+    await backups.getByRole('button', { name: 'Replace this backup', exact: true }).click();
+
+    await access.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+
+    await access.getByRole('button', { name: 'Set up new recovery words', exact: true }).click();
+
+    await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+
+    expect(transitions).toEqual([]);
+
+    const newWords = await saveRecoveryWords(page);
+
+    await expect(page.getByRole('status').filter({ hasText: 'Your new words are ready.' })).toBeVisible();
+
+    expect(newWords === originalWords).toBe(false);
+    expect(transitions).toEqual(['approve', 'replace-recovery']);
+    expect(reconciled).toBe(true);
+    expect(revoked).toEqual([originalIdentity]);
+
+    await expect(backups).toHaveCount(1);
+
+    await expect(backups.getByTitle(originalIdentity!)).toHaveCount(0);
+
+    const workspace = page.url();
+    const fresh = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: authClientHeaders(),
+    });
+
+    try {
+      const restore = await fresh.newPage();
+
+      await restore.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+      await passwordStart(restore, email);
+
+      const code = await readMailCode(email);
+
+      await restore.getByLabel('Verification code', { exact: true }).fill(code);
+
+      await expect(restore.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+      await restore.goto(workspace);
+
+      await restore.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await startVaultRecovery(restore);
+
+      const words = restore.getByLabel('Your 12 words', { exact: true });
+      const recover = restore.getByRole('button', { name: 'Recover with PIN', exact: true });
+
+      await restore.getByLabel('Local unlock PIN', { exact: true }).fill('294618');
+
+      await restore.getByLabel('Confirm your new PIN', { exact: true }).fill('294618');
+
+      await words.fill(originalWords);
+
+      await recover.click();
+
+      await expect(
+        restore.getByText('We couldn’t use those words. Check the order and spelling, then try again.'),
+      ).toBeVisible();
+
+      const enteredWords = await words.inputValue();
+
+      expect(enteredWords.length === 0).toBe(true);
+
+      await restore.getByLabel('Local unlock PIN', { exact: true }).fill('294618');
+
+      await restore.getByLabel('Confirm your new PIN', { exact: true }).fill('294618');
+
+      await words.fill(newWords);
+
+      await recover.click();
+
+      await expect(restore.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible();
+    } finally {
+      await fresh.close();
+    }
+  },
+);

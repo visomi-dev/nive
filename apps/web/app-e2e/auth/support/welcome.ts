@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { register, saveRecoveryKey } from './fixtures';
+import { register, saveRecoveryWords } from './fixtures';
 
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -16,9 +16,7 @@ export async function completeGuidedPinSetup(page: Page): Promise<void> {
 
   await button(page, 'Set up with PIN').click();
 
-  const recoveryFile = await saveRecoveryKey(page);
-
-  await recoveryFile.delete();
+  await saveRecoveryWords(page);
 }
 
 export async function startHandoff(page: Page): Promise<void> {

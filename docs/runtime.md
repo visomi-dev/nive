@@ -126,7 +126,7 @@ in both processes. Use a dedicated directory on a local NTFS volume. The runtime
 missing subdirectories and new files with protected ACLs for your Windows user SID and
 SYSTEM through Windows PowerShell and .NET. On open, it checks the owner and ACL, and
 refuses additional access entries and reparse points below Local AppData. Existing
-directories must already meet these checks. Recovery files and exported plans also
+directories must already meet these checks. Exported plans also
 need an existing private parent directory below Local AppData.
 
 The Windows keychain adapter uses DPAPI with the current user scope. It stores a
@@ -190,7 +190,7 @@ client if you use one, and run `nive login --email you@example.com`. Paste the p
 link into Nive, then enter the six-digit code from the terminal. Nive may ask you to confirm
 your identity again. When the agent signs in, setup advances.
 
-With the gateway's private bucket configured, [initialize the vault and save your recovery file](#initialize-or-join-a-vault).
+With the gateway's private bucket configured, [initialize the vault and save your recovery words](#initialize-or-join-a-vault).
 If you already have a browser-created vault, run `nive join` and approve the runtime
 from an unlocked browser through **Link a device → Review request**.
 If the runtime is already linked, unlock it and run `nive accounts list` to confirm the connection.
@@ -240,17 +240,11 @@ stale credential.
 
 Before creating a vault, confirm the gateway has a
 [private S3 bucket configured](development.md#private-bucket-for-local-vault).
-Choose a private directory outside the checkout and pass an absolute recovery
-file path. Use this example if `$HOME/.nive-recovery` is outside the checkout:
+Run `nive init` in an interactive terminal. The command refuses redirected output and the old `--recovery` option before creating anything.
 
-```sh
-install -d -m 700 "$HOME/.nive-recovery"
-nive init --recovery "$HOME/.nive-recovery/nive-recovery-key.txt"
-```
+Enter a new six-digit PIN twice. The CLI prints 12 words once. Save them in order and type `saved`. The backup stays pending until the CLI verifies the signed enrollment. Use the words in the web vault to recover after recent account verification, then link the runtime again.
 
-Enter a new six-digit PIN twice in the terminal. On macOS and Linux, the command writes a
-v3 recovery file with mode `0600` and the header `# Nive recovery key`. Copy it to safe
-storage outside the device, then type `saved` to publish the signed enrollment.
+The runtime sends the encrypted recovery copy with the signed enrollment. Your words stay on your device. [Vault recovery](vault.md#recovery-revocation-and-deletion) explains how this differs from recovery files and how long database backups can retain a deleted copy.
 
 - Run `nive join` to enroll the runtime in an existing vault. Enter a new local PIN twice.
   On an already enrolled browser, unlock the vault and open **Link a device → Review request**.
@@ -314,11 +308,11 @@ After you unlock an older snapshot successfully, the runtime rewraps all local k
 and records its wrapping mode. Headless Linux without an accessible keyring and unsupported
 systems can still use PIN-only wrapping. The CLI warns in this mode because someone with the
 snapshot can guess your PIN offline. Reopening a keychain-protected snapshot always needs the
-original keychain item. If you lose it, restore access with your recovery key and enroll again.
+original keychain item. If you lose it, recover your vault on the web with your 12 words, then enroll the runtime again.
 
 Backups such as Time Machine may include `~/.nive-runtime` or your configured runtime directory.
 When you set a new PIN on macOS, the CLI asks Time Machine to exclude that directory. Setup can
-continue if the request fails. Keep your recovery key in safe storage outside the device.
+continue if the request fails. Keep your recovery words outside the device.
 
 ## Link a Household vault
 

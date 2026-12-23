@@ -79,10 +79,10 @@ export default defineConfig(
         fullyParallel: false,
         timeout: 60000,
         // Tests using network routes need the browser's direct requests. Worker specs opt in.
-        // CI keeps a trace of each test's first failed attempt, which a passing retry would not show.
+        // Traces can include recovery words in the page and encrypted copies in HTTP bodies.
         use: {
           baseURL: authSuiteVaultOrigin,
-          trace: process.env['CI'] ? 'retain-on-first-failure' : 'off',
+          trace: 'off',
           serviceWorkers: 'block',
         },
         // Playwright only supports graceful webServer signals on Unix.

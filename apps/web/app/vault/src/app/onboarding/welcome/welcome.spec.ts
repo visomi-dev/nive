@@ -33,7 +33,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
     showPin: () => false,
     showPrf: () => false,
     capabilities: { prf: () => 'unavailable' },
-    privateResource: { recovery: { recoveryDownload: () => '' } },
+    privateResource: { recovery: { passphrase: () => '' } },
   };
 
   TestBed.configureTestingModule({ providers: [provideRouter([])] });

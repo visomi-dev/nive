@@ -171,7 +171,7 @@ device check.
       Reload Personal finances, verify the local draft survives, and reconnect.
       Confirm the draft syncs to the enrolled second device.
 - [ ] Pair an additional browser with a member device, check that the expected
-      ledger opens, and recover a fresh profile with a saved synthetic TXT key.
+      ledger opens, and recover a fresh profile with a synthetic 12-word backup.
       Exercise runtime or device revocation with a spare enrolled device.
 
 For a sign-in redirect, record the first document status and destination

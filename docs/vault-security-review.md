@@ -69,4 +69,10 @@ origin. Offline unlock uses a previously enrolled local wrapper and requires
 WebAuthn user verification.
 
 Pre-split credentials remain usable for sign-in. Create a vault passkey after
-opening existing vault data with a PIN or a recovery key.
+opening existing vault data with a PIN or recovering it with the 12 words and recent account verification. Nive stores the recovery identity encrypted. Someone with the words needs account access that passes recovery verification or access to the database copy. Previously the v4 words required the separately held file. Revocation deletes the database row. Database backups can keep it until their retention period ends.
+
+A fresh browser recovering with only the words anchors membership at the approval checkpoint inside the encrypted copy. A malicious server that kept an earlier copy and its signed log can show a consistent older state. Recovery files had the same limit.
+
+Revoking a vault device leaves that browser’s account session active. The browser can still download its account’s surviving encrypted copies during the recent-authentication window. Opening a copy still requires the words.
+
+During rollout, an older gateway rejects a new tab’s setup request with the additional recovery-copy field before it enrolls any identity. The tab cannot confirm the backup as ready.
