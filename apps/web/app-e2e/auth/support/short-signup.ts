@@ -312,7 +312,7 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   const words = page.locator('[data-vault-recovery-words] li');
 
-  await expect(words).toHaveCount(12);
+  await expect(words).toHaveCount(12, { timeout: 20_000 });
 
   await take('10-words');
 

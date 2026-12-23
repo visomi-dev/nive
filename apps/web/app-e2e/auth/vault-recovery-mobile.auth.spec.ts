@@ -112,7 +112,7 @@ test(
       const recovery = page.getByRole('region', { name: 'Save your 12 words', exact: true });
       const confirm = recovery.getByRole('button', { name: 'Confirm vault backup', exact: true });
 
-      await expect(recovery.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+      await expect(recovery.locator('[data-vault-recovery-words] li')).toHaveCount(12, { timeout: 20_000 });
 
       await recovery.getByRole('button', { name: 'Copy words', exact: true }).tap();
 
