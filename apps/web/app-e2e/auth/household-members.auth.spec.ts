@@ -9,7 +9,6 @@ import {
   password,
   signup,
   startVaultRecovery,
-  surfacePath,
   test,
 } from './support/fixtures';
 import {
@@ -119,23 +118,6 @@ test(
 
       await publishLedgerAccount(survivor, 'Synthetic survivor personal cash');
 
-      // Signup verifies the address. Recovery copy downloads also require a fresh second factor.
-      const signupCode = await readMailCode(survivorEmail);
-
-      await survivor.goto(surfacePath('auth', '/en/auth/reauthenticate?returnTo=%2Fhome'));
-
-      await survivor.getByLabel('Current password', { exact: true }).fill(password);
-
-      await survivor.getByRole('button', { name: 'Continue', exact: true }).click();
-
-      const survivorCode = await latestCode(survivorEmail, signupCode);
-
-      await survivor.getByLabel('Verification code', { exact: true }).fill(survivorCode);
-
-      await survivor.getByRole('button', { name: 'Verify', exact: true }).click();
-
-      await expect(survivor).toHaveURL(surfacePath('vault', '/en/home'));
-
       await owner
         .getByRole('navigation', { name: 'Primary navigation' })
         .getByRole('link', { name: 'Personal finances' })
@@ -181,6 +163,60 @@ test(
 
       await survivor.getByRole('button', { name: 'Set up Household recovery' }).click();
 
+      const household = new URL(survivor.url());
+      const signupCode = await readMailCode(survivorEmail);
+
+      await survivor.getByRole('link', { name: 'Confirm it’s you', exact: true }).click();
+
+      await survivor.getByLabel('Current password', { exact: true }).fill(password);
+
+      await survivor.getByRole('button', { name: 'Continue', exact: true }).click();
+
+      const verification = await latestCode(survivorEmail, signupCode);
+
+      await survivor.getByLabel('Verification code', { exact: true }).fill(verification);
+
+      await survivor.getByRole('button', { name: 'Verify', exact: true }).click();
+
+      await expect(survivor).toHaveURL(
+        (url) =>
+          url.origin === household.origin &&
+          url.pathname === household.pathname &&
+          url.searchParams.get('tenantId') === household.searchParams.get('tenantId') &&
+          url.searchParams.get('scopeId') === household.searchParams.get('scopeId') &&
+          url.searchParams.get('backup') === 'new',
+      );
+
+      await openHousehold(survivor, localPin);
+
+      await expect(survivor.getByLabel('Your 12 words', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+      await expect(survivor).toHaveURL(household.href);
+
+      const resumed = survivor.getByRole('heading', { name: 'Household backup', exact: true });
+
+      await expect(resumed).toBeFocused();
+
+      await expect(resumed).toHaveAttribute('data-navigation-focus', '');
+
+      await expect(resumed).toHaveCSS('outline-style', 'none');
+
+      await survivor.getByRole('button', { name: 'Not now', exact: true }).click();
+
+      await expect(survivor.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
+
+      await survivor.reload();
+
+      await openHousehold(survivor, localPin);
+
+      const startBackup = survivor.getByRole('button', { name: 'Set up Household recovery', exact: true });
+
+      await expect(startBackup).toBeVisible({ timeout: 20_000 });
+
+      await expect(survivor.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
+
+      await startBackup.click();
+
       await survivor.getByLabel('Your 12 words', { exact: true }).fill(words);
 
       await survivor.getByLabel('Household PIN', { exact: true }).fill(localPin);
@@ -188,6 +224,18 @@ test(
       await survivor.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
       await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+
+      await survivor.getByRole('button', { name: 'Lock household vault', exact: true }).click();
+
+      await expect(survivor.getByLabel('Your PIN', { exact: true })).toBeEnabled({ timeout: 20_000 });
+
+      await openHousehold(survivor, localPin);
+
+      await expect(survivor).toHaveURL(household.href);
+
+      await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+
+      await expect(survivor.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 

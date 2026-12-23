@@ -31,6 +31,7 @@ export abstract class Session {
   abstract readonly snapshot: Signal<SessionSnapshot>;
   abstract readonly status: Signal<SessionStatus>;
   abstract readonly full: Signal<boolean>;
+  abstract readonly signInRequired?: Signal<'signed-out' | 'unknown' | null>;
   abstract readonly offlineOwnerId?: Signal<string | undefined>;
   abstract readonly user: Signal<SessionSnapshot['user']>;
   abstract readonly providers: Signal<Providers | null>;

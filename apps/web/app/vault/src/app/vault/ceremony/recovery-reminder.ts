@@ -74,6 +74,15 @@ export class RecoveryReminder {
 
   protected finishHouseholdUnlock?: (pin: string | null) => void;
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly hasOtherPrimary = input(false, { alias: 'has-other-primary' });
+
+  readonly backupPrimary = computed(() => {
+    const active = this.confirmingPin() || this.householdUnlock() !== null;
+
+    return this.online() && (this.reminder()?.due === true || active);
+  });
+
   protected async enroll(event?: Event): Promise<void> {
     event?.preventDefault();
 

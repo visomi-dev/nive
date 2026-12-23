@@ -222,7 +222,17 @@ test(
 
     await pin.fill('048260');
 
-    await expect(page.getByRole('status').filter({ hasText: /PIN|encrypted data/i })).toBeVisible();
+    const wrongPin = locked.locator('#vault-pin-error');
+
+    await expect(wrongPin).toHaveText('This PIN didn’t unlock your vault. Check it and try again.', {
+      timeout: 20_000,
+    });
+
+    await expect(wrongPin).toBeVisible();
+
+    await expect(pin).toHaveAttribute('aria-describedby', /\bvault-pin-error\b/);
+
+    await expect(pin).toHaveAttribute('aria-invalid', 'true');
 
     await expect(page.getByText(note, { exact: true })).toHaveCount(0);
 

@@ -86,10 +86,13 @@ export class ExampleVaultDevices {
   private readonly navigation = inject(Navigation);
   private readonly vault = inject(VaultSession);
 
+  private readonly reviewPin = viewChild<PinInput>('reviewPin');
+
   private readonly methodsRendered = signal(false);
   private readonly methodBinding = signal<WrappingContext | undefined>(undefined);
 
   private readonly recoveryFile = viewChild<ElementRef<HTMLInputElement>>('file');
+  private readonly recoveryWords = viewChild<ElementRef<HTMLTextAreaElement>>('words');
   private readonly reviewOutcome = viewChild<ElementRef<HTMLElement>>('reviewOutcome');
   private readonly passkeyContinuation = viewChild<ElementRef<HTMLButtonElement>>('passkeyContinuation');
 
@@ -404,5 +407,13 @@ export class ExampleVaultDevices {
         outcome.nativeElement.focus();
       }
     },
+  });
+
+  private readonly focusReviewCode = afterRenderEffect({
+    write: () => this.reviewPin()?.focus(),
+  });
+
+  private readonly focusRecoveryWords = afterRenderEffect({
+    write: () => this.recoveryWords()?.nativeElement.focus(),
   });
 }

@@ -88,6 +88,7 @@
       <button
         appUI
         #viewWords="appButton"
+        [variant]="backupPrimary() || !hasOtherPrimary() ? 'primary' : 'secondary'"
         class="min-h-11 w-full sm:w-auto"
         type="button"
         (click)="viewWords.track(enroll())"

@@ -1,3 +1,5 @@
+import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
+import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
 import type { ElementRef } from '@angular/core';
 import { Component, DestroyRef, computed, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
@@ -23,6 +25,7 @@ import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Logout } from '@nive/web-angular/auth/session/logout';
+import { SignInRequired } from '@nive/web-angular/auth/shared/sign-in-required/sign-in-required';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
 import { PrivacyLink } from '@nive/web-angular/observability/privacy-link/privacy-link';
@@ -36,6 +39,9 @@ import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vaul
 @Component({
   selector: 'app-authenticated-layout',
   imports: [
+    AuthShell,
+    BrandMark,
+    SignInRequired,
     PrivacyLink,
     VaultSyncIndicator,
     AppShell,

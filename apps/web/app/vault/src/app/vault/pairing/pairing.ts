@@ -27,6 +27,8 @@ export class VaultPairing {
 
   private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
 
+  protected readonly forgotPin = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
+
   protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {

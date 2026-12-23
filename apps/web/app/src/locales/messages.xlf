@@ -3,59 +3,84 @@
   <file source-language="en-US" datatype="plaintext" original="ng2.template">
     <body>
       <trans-unit id="authReviewDeviceTitle" datatype="html">
-        <source>Review a device request</source>
+        <source> Review a device request </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">4,7</context>
+          <context context-type="linenumber">5,9</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReviewLocalAgentWarning" datatype="html">
         <source> Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">9,11</context>
+          <context context-type="linenumber">11,13</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReviewDeviceWarning" datatype="html">
         <source> Approve only if you started this request. Approval lets someone set up a new sign-in method for your account. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">13,18</context>
+          <context context-type="linenumber">15,20</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authApproveDevice" datatype="html">
         <source> Approve request </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">39,42</context>
+          <context context-type="linenumber">46,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authDenyDevice" datatype="html">
         <source> Deny request </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">51,53</context>
+          <context context-type="linenumber">58,60</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authDeviceReviewComplete" datatype="html">
-        <source>This request is no longer pending.</source>
+      <trans-unit id="authDeviceReviewApproved" datatype="html">
+        <source>Request approved.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">56,58</context>
+          <context context-type="linenumber">66,68</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">69,71</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewDenied" datatype="html">
+        <source>Request denied.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">72,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewExpired" datatype="html">
+        <source>This request expired.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">75,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewCancelled" datatype="html">
+        <source>This request was cancelled.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">78,81</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authDeviceLinkInvalid" datatype="html">
         <source>Open the link shown on the device that requested access.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">58,61</context>
+          <context context-type="linenumber">83,86</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackSecurity" datatype="html">
         <source> Back to security </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">65,69</context>
+          <context context-type="linenumber">90,94</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
@@ -109,7 +134,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">15,18</context>
+          <context context-type="linenumber">30,31</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authAccountEmailDescription" datatype="html">
@@ -512,7 +537,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">25,28</context>
+          <context context-type="linenumber">40,42</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeysDescription" datatype="html">
@@ -884,21 +909,36 @@
         <source>Skip to content</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">1</context>
+          <context context-type="linenumber">2</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="themeToggle" datatype="html">
+        <source>Dark theme</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="linenumber">15</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/auth-shell/auth-shell.html</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
+          <context context-type="linenumber">20</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shellPrimary" datatype="html">
         <source>Primary navigation</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">5,6</context>
+          <context context-type="linenumber">20,21</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityTitle" datatype="html">
         <source>Observability</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">29,32</context>
+          <context context-type="linenumber">44,47</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
@@ -909,25 +949,14 @@
         <source>Open Nive</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">32,34</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="themeToggle" datatype="html">
-        <source>Dark theme</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">36</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
-          <context context-type="linenumber">20</context>
+          <context context-type="linenumber">47,50</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignOut" datatype="html">
-        <source>Sign out</source>
+        <source> Sign out </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">38,40</context>
+          <context context-type="linenumber">58,59</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityActivity" datatype="html">
@@ -1718,6 +1747,10 @@
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
           <context context-type="linenumber">270</context>
         </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="authCancelled" datatype="html">
         <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
@@ -1849,6 +1882,52 @@
           <context context-type="linenumber">9</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="contentLoading" datatype="html">
+        <source>Loading…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">2,3</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/ui/feedback/loading-skeleton.html</context>
+          <context context-type="linenumber">1,3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActionOffline" datatype="html">
+        <source> Couldn&apos;t connect. Try again when the connection is back. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">11,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRetry" datatype="html">
+        <source>Try again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">15,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignedOut" datatype="html">
+        <source>You signed out</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">21,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSessionEnded" datatype="html">
+        <source>Your session ended</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignIn" datatype="html">
+        <source>Sign in</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">27,30</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="language" datatype="html">
         <source>Language</source>
         <context-group purpose="location">
@@ -1868,13 +1947,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
           <context context-type="linenumber">8,11</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="contentLoading" datatype="html">
-        <source>Loading…</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/ui/feedback/loading-skeleton.html</context>
-          <context context-type="linenumber">1,3</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pageLoading" datatype="html">

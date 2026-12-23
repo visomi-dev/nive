@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import type { RequestHandler, Router } from 'express';
 
+import { handoffStyles } from './handoff-styles';
+
 export type WebOrigins = { site: string; auth: string; app: string; vault: string; apex?: string };
 
 export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOrigins {
@@ -255,6 +257,10 @@ export function handoffRoutes(
     );
   }
 
+  router.get('/handoff/entry.css', (_request, response) =>
+    response.type('css').set('cache-control', 'no-store').send(handoffStyles),
+  );
+
   if (directory) {
     router.get('/handoff/entry.js', (_request, response) =>
       response.set('cache-control', 'no-store').sendFile(join(directory, 'entry.js')),
@@ -286,13 +292,22 @@ function document(
   language: unknown,
   content = '',
 ): void {
+  const spanish = language === 'es';
+  const heading = spanish ? 'Un momento…' : 'One moment…';
+
   response
     .type('html')
-    .set('cache-control', 'no-store')
+    .set({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
     .send(
-      `<!doctype html><html lang="${language === 'es' ? 'es' : 'en'}"><meta charset="utf-8">
+      `<!doctype html><html lang="${spanish ? 'es' : 'en'}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="peer-origin" content="${peer}"><link rel="icon" href="data:,"><title>Nive</title>
-    <main>${content}</main><script type="module" src="${script}"></script></html>`,
+    <meta name="peer-origin" content="${peer}">${content}
+    <link rel="icon" href="data:,"><link rel="stylesheet" href="/handoff/entry.css">
+    <title>${heading} · Nive</title>
+    <main>
+      <img src="/static/brand/isotype.svg" alt="Nive" width="36" height="36">
+      <h1>${heading}</h1>
+      <progress aria-label="${heading}"></progress>
+    </main><script type="module" src="${script}"></script></html>`,
     );
 }

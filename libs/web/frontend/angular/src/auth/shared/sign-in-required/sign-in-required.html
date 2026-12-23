@@ -1,0 +1,29 @@
+@if (status() === 'loading') {
+  <app-centered-loader i18n="@@contentLoading">Loading…</app-centered-loader>
+} @else if (connectionIssue()) {
+  <div class="grid gap-4">
+    @if (status() === 'unavailable') {
+      <div appUI="alert" tone="warning" role="status" i18n="@@authUnavailable">
+        Sign-in is temporarily unavailable. Try again later.
+      </div>
+    } @else {
+      <div appUI="alert" tone="warning" role="status" i18n="@@personalActionOffline">
+        Couldn't connect. Try again when the connection is back.
+      </div>
+    }
+
+    <button appUI type="button" [uiBusy]="retrying()" (click)="retry()" i18n="@@authRetry">Try again</button>
+  </div>
+} @else {
+  <div class="grid gap-4">
+    <h1 appUI uiSize="lg" aria-live="polite">
+      @if (signedOut()) {
+        <ng-container i18n="@@authSignedOut">You signed out</ng-container>
+      } @else {
+        <ng-container i18n="@@authSessionEnded">Your session ended</ng-container>
+      }
+    </h1>
+
+    <a appUI="button" [href]="signIn()" i18n="@@authSignIn">Sign in</a>
+  </div>
+}

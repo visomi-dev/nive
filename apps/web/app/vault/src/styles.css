@@ -29,7 +29,7 @@
     color: var(--nive-ink);
   }
 
-  h1[data-navigation-focus]:focus {
+  [data-navigation-focus]:focus {
     outline: none;
   }
 }

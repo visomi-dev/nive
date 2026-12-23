@@ -1,8 +1,9 @@
-<div class="mx-auto grid w-full max-w-sm gap-4 py-6">
+<div class="mx-auto grid w-full max-w-md gap-3 sm:py-3">
   @let locked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
   @let usePasskey = workspace.showPrf() && (workspace.capabilities.prf() !== 'unavailable' || !workspace.showPin());
+  @let enteringPin = workspace.showPin() && (!usePasskey || pinSelected());
   @if (locked || (!workspace.vaultReady() && !workspace.notice())) {
-    <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading">
+    <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading" [attr.aria-busy]="!locked">
       <header class="grid justify-items-center gap-3 text-center">
         <svg
           class="size-8"
@@ -27,7 +28,11 @@
       </header>
 
       @if (!locked) {
-        <app-loading-skeleton shape="form" />
+        <div aria-hidden="true" class="grid min-h-[7.5rem] gap-3">
+          <div class="h-4 w-3/4 rounded bg-raised"></div>
+
+          <div class="h-11 rounded-lg bg-raised"></div>
+        </div>
       } @else {
         @if (usePasskey) {
           <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
@@ -54,7 +59,7 @@
           </button>
         }
 
-        @if (workspace.showPin() && (!usePasskey || pinSelected())) {
+        @if (enteringPin) {
           <p appUI tone="muted" i18n="@@vaultUnlockPinSession">Use your PIN to view your data.</p>
 
           <app-field
@@ -65,13 +70,15 @@
             description="6 digits"
             i18n-description="@@vaultPinLength"
             description-hidden
+            data-show-error
+            [manual-error]="workspace.pinUnlockError()"
           >
             <app-pin-input
               required
               [digits]="6"
               [disabled]="!workspace.canUnlockPin() || workspace.busy()"
               [value]="workspace.pinDraft()"
-              (valueChange)="workspace.pinDraft.set($event)"
+              (valueChange)="workspace.pinDraft.set($event); workspace.clearPinUnlockError()"
               (completed)="unlockPin()"
             />
           </app-field>
@@ -88,10 +95,25 @@
     </section>
 
     @if (locked && workspace.available() && workspace.canPair() && workspace.pairingParams(); as target) {
-      <div class="text-center">
+      <div class="flex flex-wrap items-center justify-center gap-x-4 text-center">
+        @if (enteringPin) {
+          <a
+            appUI
+            variant="muted"
+            class="inline-flex min-h-11 items-center"
+            routerLink="/vault/pairing"
+            [queryParams]="target"
+            fragment="forgot-pin"
+            i18n="@@vaultForgotPin"
+          >
+            I forgot my PIN
+          </a>
+        }
+
         <a
           appUI
           variant="muted"
+          class="inline-flex min-h-11 items-center"
           routerLink="/vault/pairing"
           [queryParams]="target"
           i18n="@@vaultUnlockLinkAnotherDevice"
@@ -102,7 +124,7 @@
     }
   }
 
-  @if (workspace.notice()) {
+  @if (workspace.notice() && !(enteringPin && workspace.pinUnlockError())) {
     <p role="status" aria-live="polite">{{ workspace.notice() }}</p>
   }
 </div>

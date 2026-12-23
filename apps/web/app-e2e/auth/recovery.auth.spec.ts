@@ -209,7 +209,7 @@ test(
 
       await page.getByRole('button', { name: 'Approve request', exact: true }).click();
 
-      await expect(page.getByText('This request is no longer pending.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Request approved.', { exact: true })).toBeVisible();
 
       await requester.bringToFront();
 

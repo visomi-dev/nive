@@ -94,8 +94,9 @@ function navigate(route: string, hash?: string, returnTo?: string) {
   const link = document.createElement('a');
 
   link.href = target.href;
+  link.className = 'continue';
   link.textContent = locale === 'es' ? 'Abre Nive' : 'Open Nive';
-  document.querySelector('main')!.replaceChildren(link);
+  document.querySelector('main')!.append(link);
   location.replace(target);
 }
 
@@ -157,8 +158,13 @@ function failed() {
 
   target.searchParams.set('returnTo', destination());
   link.href = target.href;
-  link.textContent = locale === 'es' ? 'Vuelve a iniciar sesión' : 'Sign in again';
-  document.querySelector('main')!.replaceChildren(link);
+  link.textContent = locale === 'es' ? 'Entrar' : 'Sign in';
+
+  const heading = document.querySelector('h1')!;
+
+  heading.textContent = locale === 'es' ? 'No pudimos continuar' : "We couldn't continue";
+  document.title = `${heading.textContent} · Nive`;
+  document.querySelector('progress')!.replaceWith(link);
 }
 
 const run = new Map([

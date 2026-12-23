@@ -74,6 +74,8 @@ export class HouseholdMembers {
 
   private readonly cancel = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
 
+  private readonly recovery = viewChild(HouseholdRecovery);
+
   private readonly focus = stateSignal<'heading' | 'confirmation' | 'review' | 'copy' | null>(null);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('membersHeading');
   private readonly confirmation = viewChild<ElementRef<HTMLElement>>('confirmationHeading');
@@ -101,6 +103,8 @@ export class HouseholdMembers {
   readonly ownerLabel = input.required<string>();
   readonly ledgerReady = input.required<boolean>();
   readonly guided = input(false);
+
+  readonly backupPrimary = computed(() => this.recovery()?.backupPrimary() ?? false);
 
   readonly busy = stateSignal(false);
   readonly hasCreatedInvite = stateSignal(false);

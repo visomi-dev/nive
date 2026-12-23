@@ -313,6 +313,7 @@
       class="w-full sm:w-fit"
       [disabled]="!canWrite || editing() || (ledger().recurring?.length ?? 0) >= 50"
       (click)="startRecurring()"
+      [variant]="backupPrimary() ? 'secondary' : 'primary'"
       i18n="@@householdAddRecurring"
     >
       Add recurring expense

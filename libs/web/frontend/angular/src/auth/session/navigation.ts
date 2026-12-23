@@ -52,6 +52,10 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return vaultReturn(path, pathname, vaultPath);
   }
 
+  if (pathname === '/household' && path !== pathname) {
+    return householdReturn(path, pathname);
+  }
+
   if (pathname === '/welcome/agent') {
     return agentReturn(path, pathname);
   }
@@ -98,6 +102,24 @@ function vaultReturn(path: string, pathname: string, vaultPath: string): string 
   return !hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))
     ? `${vaultPath}?${new URLSearchParams(target)}`
     : null;
+}
+
+function householdReturn(path: string, pathname: string): string | null {
+  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const tenantId = searchParams.get('tenantId') ?? '';
+  const scopeId = searchParams.get('scopeId') ?? '';
+  const backup = searchParams.get('backup');
+
+  if (
+    hash ||
+    [tenantId, scopeId].some((id) => !vaultReturnUuid.test(id)) ||
+    searchParams.size !== (backup === null ? 2 : 3) ||
+    (backup !== null && backup !== 'new' && !vaultReturnUuid.test(backup))
+  ) {
+    return null;
+  }
+
+  return `${pathname}?${new URLSearchParams({ tenantId, scopeId, ...(backup && { backup }) })}`;
 }
 
 function accountReturn(path: string, pathname: string): string | null {

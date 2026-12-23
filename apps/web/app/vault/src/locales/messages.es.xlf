@@ -6343,22 +6343,6 @@
           <context context-type="linenumber">197,201</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSessionUnavailable" datatype="html">
-        <source> Your session changed or we couldn’t verify it. Sign in again to continue. </source>
-        <target>Tu sesión cambió o no pudimos verificarla. Vuelve a entrar para continuar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">207,210</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authBackSignIn" datatype="html">
-        <source>Back to sign in</source>
-        <target>Volver a entrar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">210,214</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shellMenu" datatype="html">
         <source>Menu</source>
         <target>Menú</target>
@@ -10127,6 +10111,50 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">450,454</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultForgotPin" datatype="html">
+        <source> I forgot my PIN </source>
+      <target>Olvidé mi PIN</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">135,137</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
+          <context context-type="linenumber">107,108</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultForgotPinHelp" datatype="html">
+        <source> Open Nive in another browser or on another device and recover your vault with your 12 words. </source>
+      <target>Abre Nive en otro dispositivo o navegador y recupera tu bóveda con tus 12 palabras.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pairing/pairing.html</context>
+          <context context-type="linenumber">24,26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignedOut" datatype="html">
+        <source>You signed out</source>
+      <target>Cerraste sesión</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">4,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRetry" datatype="html">
+        <source>Try again</source>
+      <target>Intentar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">15,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSessionEnded" datatype="html">
+        <source>Your session ended</source>
+      <target>Tu sesión terminó</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">23,25</context>
         </context-group>
       </trans-unit>
     </body>

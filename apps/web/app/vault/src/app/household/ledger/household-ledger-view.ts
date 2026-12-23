@@ -42,6 +42,7 @@ export class HouseholdLedgerView {
   private readonly confirmingVoid = signal<ListedEntry | null>(null);
 
   readonly ledger = input.required<HouseholdLedger>();
+
   private readonly moneyFormatter = computed(
     () =>
       new Intl.NumberFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
@@ -108,6 +109,9 @@ export class HouseholdLedgerView {
   protected readonly descriptionLabel = $localize`:@@householdDescription:Description`;
   protected readonly cancelLabel = $localize`:@@householdCancel:Cancel`;
   protected readonly noteLabel = $localize`:@@householdNote:Note (optional)`;
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly backupPrimary = input(false, { alias: 'backup-primary' });
 
   readonly editing = computed(
     () =>

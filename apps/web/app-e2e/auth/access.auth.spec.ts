@@ -209,6 +209,26 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
 
   await expect(page.getByText('Password reset.', { exact: false })).toBeVisible();
 
+  const refreshed = page.waitForResponse(surfacePath('auth', '/auth/session'));
+
+  await page.evaluate(() => {
+    const tab = new BroadcastChannel('visomi-auth');
+
+    tab.postMessage('session-logged-out');
+    tab.close();
+  });
+
+  const sessionRefresh = await refreshed;
+
+  expect(sessionRefresh.ok()).toBe(true);
+
+  await expect(page.getByText('Password reset. Sign in with your new password.', { exact: true })).toBeVisible();
+
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+    'href',
+    '/en/auth/sign-in/password',
+  );
+
   const session = await context.request.get('/api/auth/session');
   const result4 = await session.json();
 

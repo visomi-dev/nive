@@ -194,7 +194,17 @@ shell. Cancel stays there, and unlock returns to the same workspace. An expired
 or absent session redirects to sign-in with the original safe return path.
 [Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/vault/src/app/vault/vault-routes.ts).
 
+**I forgot my PIN** opens recovery guidance from the online PIN unlock screen.
+Open Nive in another browser or on another device and use your 12 words or a linked device.
+An eligible offline Personal vault still accepts its local PIN.
+
 ## Household
+
+When Nive asks you to confirm your identity during Household backup, the return
+path keeps the selected Household. Unlock that vault if prompted. The backup
+card resumes the same setup or replacement once and checks the account again
+before saving. Cancelling or reloading leaves the card closed until you start
+again.
 
 Household uses its own vault, keys and ledger. In **Household members**, the owner or co-admin can create a seven-day invitation with an email address and display name. Copy the link once and share it directly. Nive stores a digest of the random secret and sends no email. Pending invitations can be revoked. The invitee signs in with the matching verified email address. The invitation explains that approval shares all retained household history. New invitee names are saved in the encrypted household ledger before the link is shared. The invitee can see their name after receiving the household key.
 

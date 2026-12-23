@@ -246,6 +246,15 @@ revoking the server session invalidates all three cookies.
 The gateway matches the exact configured host and keeps session cookies and
 API traffic on their owning origins.
 
+The handoff document renders a localized progress state and a retry action on
+failure. Its stylesheet and brand assets load from the same origin, and the
+document uses no-store and no-referrer. Open tabs hide protected screens while
+checking the session. If the check cannot connect, they offer a retry. Tabs
+that receive an explicit logout notice show a signed-out confirmation. When
+the session ends without that notice, they show the general session-ended
+message. The sign-in link keeps the validated return path. Public auth flows
+keep their own results and next steps.
+
 ### Combined passkey ceremonies
 
 The server issues combined credentials only for new passkey signups enabled by

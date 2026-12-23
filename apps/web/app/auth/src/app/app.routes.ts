@@ -39,6 +39,7 @@ export const appRoutes: Routes = [
       {
         path: 'verify-email',
         canActivate: [unverifiedGuard],
+        data: { sessionBound: true },
         loadComponent: () => import('./auth/email/verify/verify').then((m) => m.EmailVerify),
       },
       {
@@ -58,16 +59,19 @@ export const appRoutes: Routes = [
       {
         path: 'google/link',
         canActivate: [fullGuard],
+        data: { sessionBound: true },
         loadComponent: () => import('./auth/google/link/link').then((m) => m.ManageGoogle),
       },
       {
         path: 'passkeys/enroll',
         canActivate: [fullGuard],
+        data: { sessionBound: true },
         loadComponent: () => import('./auth/passkeys/enroll/enroll-passkey').then((m) => m.EnrollPasskey),
       },
       {
         path: 'reauthenticate',
         canActivate: [fullGuard],
+        data: { sessionBound: true },
         loadComponent: () => import('./auth/session/reauthenticate/reauthenticate').then((m) => m.Reauthenticate),
       },
       {
@@ -84,6 +88,7 @@ export const appRoutes: Routes = [
       {
         path: 'recovery/enroll',
         canActivate: [enrollmentGuard],
+        data: { sessionBound: true },
         loadComponent: () => import('./auth/recovery/enroll/enroll').then((m) => m.Enroll),
       },
       {
