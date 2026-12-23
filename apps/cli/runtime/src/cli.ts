@@ -9,7 +9,7 @@ import {
   type AccountSession,
 } from './account-client';
 import { AccountCredentials } from './account-credential';
-import { runtimeDirectory } from './private-path';
+import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
@@ -225,7 +225,7 @@ async function run(cancel: AbortController): Promise<number> {
   const directory = runtimeDirectory();
 
   if (args[0] === 'telemetry') {
-    return runTelemetryCommand(args.slice(1), directory);
+    return runTelemetryCommand(args.slice(1), directory, cancel.signal);
   }
 
   const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);
@@ -300,7 +300,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   }
 
   const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? defaultWebOrigin);
-  const store = await AccountCredentials.open(directory);
+  const store = await AccountCredentials.open(directory, signal);
 
   if (vault) {
     return runVaultCommand(command, options, { directory, origin, signal, output });
@@ -343,7 +343,7 @@ async function runHousehold(
 
   const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? defaultWebOrigin);
 
-  await AccountCredentials.open(directory);
+  await AccountCredentials.open(directory, signal);
 
   return runHouseholdCommand(positionals[1], { scope, for: duration }, { directory, origin, signal, output });
 }
@@ -398,6 +398,7 @@ const messages = new Map([
   ['email_required', 'Enter an account email in a terminal or pass --email <address>.'],
   ['invalid_origin', 'Set NIVE_WEB_ORIGIN to an HTTPS origin or a loopback HTTP origin.'],
   ['origin_mismatch', 'Set NIVE_WEB_ORIGIN to the origin used to sign in to this runtime.'],
+  ['private_path_timeout', privatePathTimeoutMessage],
   [
     'private_directory_required',
     process.platform === 'win32'

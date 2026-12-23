@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { ipcIdentityFile } from './src/ipc-identity';
+import { windowsPrivatePathTimeoutMs } from './src/private-path';
 import { systemKeychain } from './src/vault-keychain';
 
 const archive = resolve(process.argv[2]);
@@ -25,14 +26,48 @@ const env = {
   NIVE_RUNTIME_DIR: directory,
   NIVE_WEB_ORIGIN: 'http://127.0.0.1:9',
 };
-const options = { env, windowsHide: true, timeout: 30_000, encoding: 'utf8' } as const;
+// Leave room for sequential ACL checks, a directory retry and the IPC handshake.
+const options = { env, windowsHide: true, timeout: windows ? 120_000 : 30_000, encoding: 'utf8' } as const;
+
+function enableTelemetry(cli: string) {
+  if (!windows) {
+    assert.match(execFileSync(process.execPath, [cli, 'telemetry', 'enable'], options), /saved preference is enabled/);
+
+    return;
+  }
+
+  // Capture the packed CLI's first check without warming up PowerShell beforehand.
+  const started = performance.now();
+  const result = spawnSync(process.execPath, [cli, 'telemetry', 'enable'], {
+    ...options,
+    env: { ...env, WINDOWS_PATH_DIAGNOSTICS: '1' },
+  });
+
+  for (const line of (result.stderr ?? '').split(/\r?\n/)) {
+    if (
+      /^Windows private path (?:directory|create|read) (?:private|exists|unexpected_output|denied|outside_local_app_data|failed|timed_out|start_failed|aborted|output_limit|input_failed) \d+ms$/.test(
+        line,
+      )
+    ) {
+      console.log(line);
+    }
+  }
+
+  const enabled = result.status === 0 && /saved preference is enabled/.test(result.stdout);
+  const cliTimedOut = result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT';
+  const failure = cliTimedOut ? 'cli_timed_out' : 'failed';
+  const outcome = enabled ? 'enabled' : failure;
+
+  console.log(`Windows telemetry enable ${outcome} ${Math.round(performance.now() - started)}ms`);
+  assert.ok(enabled, 'The Windows CLI could not enable the saved telemetry preference.');
+}
 
 async function checkMcp(entry: string) {
   const client = new Client({ name: 'runtime-smoke', version: '1' });
   const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env, stderr: 'pipe' });
 
   try {
-    await client.connect(transport, { timeout: 30_000 });
+    await client.connect(transport, { timeout: windows ? 2 * windowsPrivatePathTimeoutMs + 10_000 : 30_000 });
 
     assert.equal(client.getServerVersion()?.name, 'nive-personal');
 
@@ -61,7 +96,7 @@ function rejectExtraAce(cli: string, path: string, args: string[], message: RegE
 }
 
 async function waitForAgent(cli: string) {
-  const deadline = performance.now() + 20_000;
+  const deadline = performance.now() + (windows ? options.timeout : 20_000);
 
   while (performance.now() < deadline) {
     const probe = spawnSync(process.execPath, [cli, 'vault-status'], options);
@@ -146,7 +181,7 @@ async function checkAgent(agent: string, cli: string, preference: string) {
 async function checkKeychain() {
   const keychain = systemKeychain(directory);
   const id = randomUUID();
-  const signal = AbortSignal.timeout(45_000);
+  const signal = AbortSignal.timeout(windows ? options.timeout : 45_000);
 
   try {
     const created = await keychain.create(id, signal);
@@ -186,7 +221,7 @@ try {
 
   assert.equal(manifest.server.type, 'node');
   assert.match(execFileSync(process.execPath, [cli, '--help'], options), /^Usage: nive login /);
-  assert.match(execFileSync(process.execPath, [cli, 'telemetry', 'enable'], options), /saved preference is enabled/);
+  enableTelemetry(cli);
 
   await checkMcp(entry);
 

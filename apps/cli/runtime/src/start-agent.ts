@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { readIpcIdentity } from './ipc-identity';
+import { windowsPrivatePathTimeoutMs } from './private-path';
 import { spawnRuntime } from './runtime-process';
 import { agentAvailable, callVault } from './vault-socket';
 
@@ -21,7 +22,9 @@ export async function startAgent(directory: string, origin: string, signal: Abor
 
   spawnRuntime('agent.mjs', [], { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin });
 
-  const deadline = performance.now() + 15_000;
+  // Windows startup can spend two checks on the directory and three creating and reading the IPC identity.
+  const startupTimeout = process.platform === 'win32' ? 5 * windowsPrivatePathTimeoutMs + 10_000 : 15_000;
+  const deadline = performance.now() + startupTimeout;
 
   while (performance.now() < deadline) {
     await delay(50, undefined, { signal });

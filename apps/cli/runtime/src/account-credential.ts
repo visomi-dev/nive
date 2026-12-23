@@ -24,8 +24,8 @@ export class AccountCredentials {
     private readonly path = join(directory, 'account-session.json'),
   ) {}
 
-  static async open(directory: string): Promise<AccountCredentials> {
-    await requirePrivateDirectory(directory);
+  static async open(directory: string, signal?: AbortSignal): Promise<AccountCredentials> {
+    await requirePrivateDirectory(directory, signal);
 
     return new AccountCredentials(directory);
   }
