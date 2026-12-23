@@ -21,6 +21,7 @@ export const users = pgTable(
     email: text('email'),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
+    deferredRecoveryEligible: boolean('deferred_recovery_eligible').default(true),
     authVersion: integer('auth_version').notNull().default(1),
     role: text('role', { enum: ['user', 'admin'] })
       .notNull()

@@ -42,6 +42,8 @@
     </p>
   </header>
 
+  <app-recovery-reminder />
+
   <div role="status" [class.sr-only]="!movementCapacity()">
     @if (movementCapacity(); as capacity) {
       <div appUI="alert" [tone]="capacity.nearLimit ? 'warning' : 'accent'">

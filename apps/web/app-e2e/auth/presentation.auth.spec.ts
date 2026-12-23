@@ -98,7 +98,7 @@ test(
 
     await page.getByRole('button', { name: 'Create an account', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
     await reviewSizes(page, async () => {
       const codeInput = page.locator('app-code-entry app-pin-input');

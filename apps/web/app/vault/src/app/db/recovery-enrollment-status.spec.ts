@@ -13,6 +13,7 @@ const states = ['unsubmitted', 'unresolved', 'absent', 'revoked', 'no copy', 're
 
 type Attempt = (typeof states)[number];
 
+beforeEach(() => sessionStorage.clear());
 afterEach(() => sessionStorage.clear());
 
 function setup(attempts: Attempt[], phase: 'ready' | 'rotating' = 'ready') {

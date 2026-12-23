@@ -52,6 +52,7 @@ export const keyScopes = pgTable(
     membershipHead: text('membership_head'),
     acceptedWrites: integer('accepted_writes').notNull().default(0),
     nonceRotationRequired: boolean('nonce_rotation_required').notNull().default(false),
+    deferredRecovery: boolean('deferred_recovery'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain] }),

@@ -237,3 +237,69 @@ it('closes on a version change without account-bearing console output or implici
     await page.close();
   }
 }, 60_000);
+
+it('keeps one staged bootstrap across connections and keeps its anchor when a legacy request may still commit', async () => {
+  const page = await browser.newPage();
+
+  try {
+    await prepare(page);
+
+    const state = await page.evaluate(async (vector) => {
+      const { api } = (globalThis as FixtureWindow).fixtureModules;
+      const binding = vector.wrapped.context;
+      const devices = new api.WebCryptoDevices(crypto);
+      const identity = await devices.createIdentity();
+      const keys = await devices.publicKeys(identity);
+      const makeAttempt = async () => {
+        const proof = await devices.prove(identity, {
+          format: 'visomi.device-enrollment',
+          version: 1,
+          key: binding.key,
+          ownerId: binding.ownerId,
+          deviceId: binding.deviceId,
+          requestId: crypto.randomUUID(),
+          challenge: api.encodeBytes(crypto.getRandomValues(new Uint8Array(32))),
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          keys,
+        });
+        const primary = await devices.signMembership(identity, {
+          key: binding.key,
+          ownerId: binding.ownerId,
+          signer: binding.deviceId,
+          previous: null,
+          epoch: 1,
+          change: { kind: 'bootstrap', memberKind: 'device', proof },
+        });
+
+        return { primary, deferred: true };
+      };
+
+      const [left, right] = await Promise.all([makeAttempt(), makeAttempt()]);
+      const a = await api.IndexedDbReplicaStorage.open(indexedDB, binding.ownerId);
+      const b = await api.IndexedDbReplicaStorage.open(indexedDB, binding.ownerId);
+      const id = api.replicaId(binding.ownerId, binding.key, binding.key.scope);
+      const [first, second] = await Promise.all([a.stageBootstrap(id, left), b.stageBootstrap(id, right)]);
+
+      a.close();
+      const staged = await b.bootstrapAttempt(id);
+
+      await b.retireBootstrap(id, first);
+
+      await b.stageBootstrap(id, first.primary.next === left.primary.next ? right : left);
+
+      const preserved = await b.retiredBootstraps(id);
+
+      b.close();
+
+      return {
+        same: first.primary.next === second.primary.next,
+        staged: staged?.primary.next === first.primary.next,
+        preserved: preserved.some(({ checkpoint }) => checkpoint === first.primary.next),
+      };
+    }, loadVector);
+
+    expect(state).toEqual({ same: true, staged: true, preserved: true });
+  } finally {
+    await page.close();
+  }
+});

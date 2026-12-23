@@ -1,0 +1,268 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+
+import { ageDeferredBootstrap, expect, saveRecoveryWords, test } from './support/fixtures';
+import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
+import { setLedgerDay } from './support/ledger';
+import { button, heading, pin } from './support/welcome';
+
+for (const locale of ['en', 'es'] as const) {
+  test(
+    `finishes the short password sign-up and backs up after an expense in ${locale}`,
+    { tag: '@welcome' },
+    async ({ page }) => {
+      const journey = await shortSignup(page, 'pin', locale);
+
+      await saveShortPlan(page, journey);
+
+      await saveShortExpense(page, journey);
+
+      await expect(page).toHaveURL(`/${locale}/home`);
+    },
+  );
+}
+
+test(
+  'saves an approved statement as a batch and requires recovery before the next Personal write',
+  {
+    tag: '@welcome',
+  },
+  async ({ page }, info) => {
+    const { copy } = await shortSignup(page, 'pin', 'en', false);
+
+    await page.getByRole('button', { name: new RegExp(copy.statement) }).click();
+
+    const statement = [
+      'date,kind,amount,currency,note,reference',
+      ...Array.from({ length: 11 }, (_, index) => {
+        const day = String(index + 1).padStart(2, '0');
+
+        return `2026-12-${day},expense,${index + 1}.50,MXN,Synthetic entry ${day},DEMO-${day}`;
+      }),
+    ].join('\n');
+
+    const file = info.outputPath('synthetic-statement.csv');
+
+    await mkdir(info.outputDir, { recursive: true });
+
+    await writeFile(file, statement);
+
+    await page.getByLabel('Local file', { exact: true }).setInputFiles(file);
+
+    await button(page, 'Review assigned rows').click();
+
+    const review = page.locator('app-import-review');
+
+    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption('new');
+
+    await review.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic account');
+
+    await review.getByRole('combobox', { name: 'Currency', exact: true }).first().selectOption('MXN');
+
+    await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
+
+    const categories = review.getByRole('textbox', { name: 'Budget category' });
+
+    await expect(categories).toHaveCount(11);
+
+    const inputs = await categories.all();
+
+    for (const category of inputs) {
+      await category.fill('Synthetic spending');
+    }
+
+    await button(page, 'Review exact values').click();
+
+    await button(page, 'Approve and save import').click();
+
+    await expect(heading(page, copy.home)).toBeVisible();
+
+    await expect(page.getByText(copy.blocked, { exact: true })).toBeVisible();
+
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    const movements = page.getByRole('list', { name: 'Movement list' });
+
+    await expect(movements.getByRole('listitem')).toHaveCount(11);
+
+    await expect(movements.getByText('Synthetic entry 11', { exact: true })).toBeVisible();
+
+    const section = page.getByRole('region', { name: 'Movements', exact: true });
+    const editor = section.locator('app-movement-editor');
+    const submit = async () => {
+      await editor.getByLabel('Movement type', { exact: true }).selectOption('expense');
+
+      await editor.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic account (MXN)' });
+
+      await editor.getByLabel('Amount', { exact: true }).fill('85');
+
+      await editor.getByLabel('Note', { exact: true }).fill('Synthetic after import');
+
+      await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
+    };
+
+    await submit();
+
+    await expect(section.getByRole('alert')).toHaveText(copy.blocked);
+
+    await expect(movements.getByRole('listitem')).toHaveCount(11);
+
+    await button(page, copy.viewWords).click();
+
+    await page.getByLabel(copy.confirmPin, { exact: true }).fill(pin);
+
+    await button(page, copy.viewWords).click();
+
+    await saveRecoveryWords(page);
+
+    await expect(page.getByText('Your vault backup is ready to use.', { exact: true })).toBeVisible();
+
+    await submit();
+
+    await expect(movements.getByText('Synthetic after import', { exact: true })).toBeVisible();
+
+    await expect(movements.getByRole('listitem')).toHaveCount(12);
+  },
+);
+
+for (const locale of ['en', 'es'] as const) {
+  test(
+    `offers manual setup on a phone and opens the local statement uploader in ${locale}`,
+    { tag: '@welcome' },
+    async ({ page }) => {
+      const { copy, take } = await shortSignup(page, 'pin', locale);
+      const english = locale === 'en';
+
+      await page.getByRole('button', { name: new RegExp(copy.assistant) }).click();
+
+      await expect(heading(page, english ? 'Connect your AI assistant' : 'Conecta tu asistente de IA')).toBeFocused();
+
+      await expect(
+        page.getByText(english ? 'You need a computer to connect it.' : 'Necesitas una computadora para conectarlo.', {
+          exact: false,
+        }),
+      ).toBeVisible();
+
+      await take('plan-assistant-phone');
+
+      await button(page, copy.manual).click();
+
+      await expect(heading(page, copy.plan)).toBeFocused();
+
+      await page.getByRole('button', { name: new RegExp(copy.statement) }).click();
+
+      await expect(heading(page, english ? 'Upload your bank statement' : 'Sube tu estado de cuenta')).toBeFocused();
+
+      await expect(page.getByLabel(english ? 'Local file' : 'Archivo local', { exact: true })).toBeVisible();
+
+      await take('plan-statement');
+
+      await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
+
+      await expect(heading(page, copy.plan)).toBeFocused();
+    },
+  );
+}
+
+for (const locale of ['en', 'es'] as const) {
+  test(
+    `requires recovery after seven days and still displays the Personal budget in ${locale}`,
+    { tag: '@welcome' },
+    async ({ page }) => {
+      const journey = await shortSignup(page, 'pin', locale);
+      const { copy, take } = journey;
+
+      await saveShortPlan(page, journey);
+
+      await ageDeferredBootstrap(journey.email);
+
+      await page.evaluate(() => {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('nive:recovery-deferral:')) {
+            localStorage.removeItem(key);
+          }
+        }
+      });
+
+      await page.getByRole('link', { name: 'Personal', exact: true }).click();
+
+      await expect(page.getByText(copy.blocked, { exact: true })).toBeVisible();
+
+      await page.getByRole('link', { name: copy.home, exact: true }).first().click();
+
+      await button(page, copy.add).click();
+
+      await page.getByLabel(copy.amount, { exact: true }).fill('85');
+
+      await button(page, copy.save).click();
+
+      await expect(page.getByRole('alert').filter({ hasText: copy.blocked })).toBeAttached();
+
+      await expect(button(page, copy.viewWords)).toBeVisible();
+
+      await button(page, copy.cancel).click();
+
+      await expect(page.getByRole('heading', { name: /6,000(?![.\d])/ })).toBeVisible();
+
+      await expect(button(page, copy.add)).toBeFocused();
+
+      await expect(
+        page.getByText(/Private storage is unavailable|El almacenamiento privado no está disponible/),
+      ).toHaveCount(0);
+
+      await take('due');
+    },
+  );
+}
+
+test(
+  'keeps short expense entry after the signup period and reconciles a committed form ID',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    const journey = await shortSignup(page, 'pin', 'en', false);
+    const { copy } = journey;
+
+    await setLedgerDay(page, '2026-12-14');
+
+    await saveShortPlan(page, journey);
+
+    await expect(page.getByRole('heading', { name: 'You have $6,000 left' })).toBeVisible();
+
+    await button(page, copy.add).click();
+
+    const storageKey = await page.evaluate(() =>
+      Object.keys(sessionStorage).find((key) => key.startsWith('nive:quick-expense:'))!,
+    );
+    const committed = await page.evaluate((key) => sessionStorage.getItem(key)!, storageKey);
+
+    await page.getByLabel(copy.amount, { exact: true }).fill('85,50');
+
+    await page.locator('#quick-note').fill('Synthetic first expense');
+
+    await button(page, copy.save).click();
+
+    await expect(page.getByRole('heading', { name: 'You have $5,914.50 left' })).toBeVisible();
+
+    await page.evaluate(({ key, requestId }) => sessionStorage.setItem(key, requestId), {
+      key: storageKey,
+      requestId: committed,
+    });
+
+    await page.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await page.getByRole('link', { name: copy.home, exact: true }).first().click();
+
+    await setLedgerDay(page, '2026-12-16');
+
+    await expect(page.getByRole('link', { name: 'Set your plan for this period' })).toBeVisible();
+
+    await button(page, copy.add).click();
+
+    await page.getByLabel(copy.amount, { exact: true }).fill('25');
+
+    await page.locator('#quick-note').fill('Synthetic second expense');
+
+    await button(page, copy.save).click();
+
+    await expect(page.getByText('Synthetic second expense', { exact: true })).toBeVisible();
+  },
+);

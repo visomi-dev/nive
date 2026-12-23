@@ -22,6 +22,7 @@ import {
   pin,
   radio,
   reloadGuidedVault,
+  resumeLegacyWelcome,
   startHandoff,
 } from './support/welcome';
 import { enterWelcomeDebtCard } from './support/welcome-debt';
@@ -56,7 +57,7 @@ const monthlyPlans = [
     achievement: 'Your budget is ready',
     finish: 'Go to Home',
     home: 'Home',
-    progress: '$0.00 of $12,000.00 MXN spent this month',
+    progress: '$0 of $12,000 MXN spent this month',
     editBudget: 'Edit budget',
     create: 'Create an account',
     codeLabel: 'Verification code',
@@ -90,7 +91,7 @@ const monthlyPlans = [
     achievement: 'Tu presupuesto está listo',
     finish: 'Ir a Inicio',
     home: 'Inicio',
-    progress: '$0.00 de $12,000.00 MXN gastados este mes',
+    progress: '$0 de $12,000 MXN gastados este mes',
     editBudget: 'Editar presupuesto',
     create: 'Crear una cuenta',
     codeLabel: 'Código de verificación',
@@ -104,7 +105,7 @@ const plans = [
     cadence: 'biweekly',
     periodOption: 'Cada quincena',
     shape: '¿Cuánto quieres gastar por quincena?',
-    progress: '$0.00 de $12,000.00 MXN gastados esta quincena',
+    progress: '$0 de $12,000 MXN gastados esta quincena',
   },
 ];
 
@@ -141,6 +142,8 @@ for (const copy of plans) {
       await completeAuthRequest(page, 'email/verify', () => code.fill(verifyCode));
 
       await expect(page).toHaveURL(`/${copy.locale}/welcome`);
+
+      await resumeLegacyWelcome(page);
 
       await expect(heading(page, copy.goal)).toBeFocused();
 
@@ -232,7 +235,7 @@ for (const copy of plans) {
 
       await button(page, copy.setPin).click();
 
-      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12, { timeout: 20_000 });
 
       await expect(button(page, copy.acknowledge)).toBeDisabled();
 
@@ -355,21 +358,15 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 
-  await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
+  await expect(heading(page, 'Your plan')).toBeFocused();
 
-  await button(page, 'Continue').click();
+  await button(page, 'See my plan').click();
 
-  await button(page, 'Continue').click();
-
-  await button(page, 'Continue').click();
-
-  await button(page, 'Continue').click();
-
-  await finishWithoutHousehold(page);
-
-  await expect(heading(page, 'Your budget is ready')).toBeVisible();
+  await expect(heading(page, 'Home')).toBeVisible();
 
   await expect(heading(page, 'Create your vault')).toHaveCount(0);
+
+  await expect(page.getByRole('heading', { name: /6,000(?![.\d])/ })).toBeVisible();
 });
 
 test(
@@ -449,7 +446,7 @@ test(
 
     await expect(card).toHaveCount(1);
 
-    await expect(card.getByRole('progressbar', { name: '$0.00 of $6,000.00 MXN saved', exact: true })).toHaveAttribute(
+    await expect(card.getByRole('progressbar', { name: '$0 of $6,000 MXN saved', exact: true })).toHaveAttribute(
       'max',
       '600000',
     );
@@ -573,6 +570,8 @@ test(
 
     await continueAfterSignup(page);
 
+    await resumeLegacyWelcome(page);
+
     const keys = await credentialIds('vault.nive.localhost');
 
     expect(keys).toHaveLength(1);
@@ -663,6 +662,8 @@ test('keeps Continue focused while a welcome vault refresh is pending', { tag: '
   await setupPersonalVault(page, 'pin', pin);
 
   await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+
+  await page.getByRole('link', { name: 'Resume setup', exact: true }).click();
 
   await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
 

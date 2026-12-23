@@ -221,6 +221,27 @@ export function vaultUnlockUrl(workspace: string | URL): string {
   return url.href;
 }
 
+export async function ageDeferredBootstrap(email: string): Promise<void> {
+  const pool = await isolatedPool();
+
+  try {
+    const result = await pool.query(
+      `UPDATE vault_key_membership AS membership
+       SET approved_at = now() - interval '7 days'
+       FROM vault_key_scopes AS vault
+       WHERE vault.tenant_id = membership.tenant_id AND vault.scope_id = membership.scope_id
+         AND vault.domain = membership.domain AND vault.deferred_recovery
+         AND membership.epoch = 1
+         AND membership.record->'payload'->>'ownerId' = (SELECT id::text FROM auth_users WHERE email = $1)`,
+      [email],
+    );
+
+    expect(result.rowCount).toBe(1);
+  } finally {
+    await pool.end();
+  }
+}
+
 export async function expireSession(email: string): Promise<void> {
   const pool = await isolatedPool();
 
@@ -251,9 +272,9 @@ export async function verifyPasskeySignup(page: Page, email = address()): Promis
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible({ timeout: 15000 });
 
   const code = await readMailCode(email);
 
@@ -397,7 +418,7 @@ export async function verifyPasswordSignup(page: Page, email = address()): Promi
     page.getByRole('button', { name: 'Create an account', exact: true }).press('Enter'),
   );
 
-  await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
   const code = await readMailCode(email);
 
@@ -421,7 +442,7 @@ export { register as signup };
 export async function continueAfterSignup(page: Page): Promise<void> {
   await expect(page).toHaveURL('/en/welcome');
 
-  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 }
 
 export async function openAccount(page: Page): Promise<Locator> {

@@ -70,6 +70,8 @@ export const httpOperations = {
   vault_pairing_code_write: 'vault.pairing.relay.write',
   vault_device_request: 'vault.devices.request',
   vault_device_bootstrap: 'vault.devices.bootstrap',
+  vault_deferred_bootstrap: 'vault.devices.deferred',
+  vault_recovery_deferral: 'vault.recovery.deferral',
   vault_device_approve: 'vault.devices.approve',
   vault_devices: 'vault.devices.list',
   vault_device_delivery: 'vault.devices.delivery',

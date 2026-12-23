@@ -22,6 +22,7 @@ import { keyPredicate, VaultAccess } from './vault-access';
 import { requireHouseholdHistoryCapacity, requiredHistoryGenerations } from './device-history';
 import { appendMembership, committedMembership, membershipRows, requireBrowserSigner } from './membership';
 import { recoveryCopyIds } from './recovery-copies';
+import { requireDeferralEligibility } from './recovery-deferral';
 import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
@@ -193,7 +194,13 @@ export class KeyDevices {
     });
   }
 
-  async bootstrap(actor: SessionActor, target: unknown, domain: string, raw: unknown, origin = '') {
+  async bootstrap(
+    actor: SessionActor,
+    target: unknown,
+    domain: string,
+    raw: unknown,
+    { origin = '', deferred = false } = {},
+  ) {
     const { primary, recovery, recoveryCopy } = input(bootstrapSchema, raw);
     const first = primary.payload.change;
     const second = recovery?.payload.change;
@@ -223,6 +230,8 @@ export class KeyDevices {
     verifyDeviceProof(first.proof);
 
     return this.access.withScope(actor, target, 'share', async (context) => {
+      await requireDeferralEligibility(context, domain, deferred);
+
       const key = this.vault.key(context, this.vault.policy(domain), 1, true);
       const [existing] = await context.tx.select().from(keyScopes).where(keyPredicate(key));
 
@@ -232,22 +241,13 @@ export class KeyDevices {
 
       const [initial] = await context.tx
         .insert(keyScopes)
-        .values({ ...context.target, domain })
+        .values({ ...context.target, domain, ...(deferred && { deferredRecovery: true }) })
         .returning();
       const begun = await appendMembership(this.access, context, key, { record: primary }, initial);
-      let final = begun;
-
-      if (recovery) {
-        const completed = await appendMembership(
-          this.access,
-          context,
-          key,
-          { record: recovery, backup: recoveryCopy ? { copy: recoveryCopy, origin } : undefined },
-          begun,
-        );
-
-        final = completed;
-      }
+      const backup = recoveryCopy ? { copy: recoveryCopy, origin } : undefined;
+      const final = await (recovery
+        ? appendMembership(this.access, context, key, { record: recovery, backup }, begun)
+        : begun);
 
       return { generation: final.generation, epoch: final.epoch, phase: final.phase };
     });

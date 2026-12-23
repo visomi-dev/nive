@@ -4,6 +4,8 @@ export type WelcomeGoal = (typeof welcomeGoals)[number];
 export type WelcomeMethod = (typeof welcomeMethods)[number];
 
 export const welcomeSteps = [
+  'plan',
+  'assistant-phone',
   'goal',
   'period',
   'method',
@@ -31,6 +33,7 @@ const goalSteps = {
 } as const satisfies Record<WelcomeGoal, readonly WelcomeStep[]>;
 
 type WelcomeBranch = {
+  short?: true;
   goal: WelcomeGoal;
   method: WelcomeMethod;
   entry?: 'household';
@@ -39,6 +42,17 @@ type WelcomeBranch = {
 };
 
 export function welcomeFlow(draft: WelcomeBranch): readonly WelcomeStep[] {
+  if (draft.short) {
+    switch (draft.method) {
+      case 'agent':
+        return ['plan', 'assistant-phone', 'create', 'agent', 'agent-plan', 'done'];
+      case 'import':
+        return ['plan', 'create', 'import', 'done'];
+      default:
+        return ['plan', 'create', 'done'];
+    }
+  }
+
   const { goal, method, entry, household, bringExpenses } = draft;
   const end: WelcomeStep[] = ['household-question'];
 
@@ -78,6 +92,10 @@ export function householdSetupStep(step: WelcomeStep | undefined) {
 }
 
 export function welcomeProgressSteps(steps: readonly WelcomeStep[], current: WelcomeStep | undefined) {
+  if (steps[0] === 'plan') {
+    return [];
+  }
+
   const inHousehold = Boolean(householdSetupStep(current));
 
   return steps.filter((step) => step !== 'done' && Boolean(householdSetupStep(step)) === inHousehold);

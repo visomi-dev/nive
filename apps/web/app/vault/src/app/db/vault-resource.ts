@@ -2,6 +2,7 @@
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import {
   type diffPersonalLedger,
+  emptyLedger,
   LedgerBlockRevisionConflict,
   LedgerStorageLimit,
   parseLedger,
@@ -63,6 +64,7 @@ import {
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { ExampleRecoverySetup } from './example-recovery-setup';
+import { DeferredRecovery, DeferredRecoveryRequired } from './deferred-recovery';
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
 import {
   installScopeHistory,
@@ -88,7 +90,7 @@ export class PendingUploadError extends Error {
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
 };
-type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method'] };
+type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method']; deferred?: boolean };
 
 const personalMembershipFreshFor = 10_000;
 const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
@@ -121,6 +123,7 @@ export class VaultResource {
   private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
 
   private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
+  private readonly deferral = new DeferredRecovery(this.api, () => this.document.defaultView?.localStorage);
 
   readonly vault = inject(VaultSession);
 
@@ -367,6 +370,8 @@ export class VaultResource {
     const access = this.active(target);
     const { storage, id, view, signal: abortSignal } = access;
 
+    await this.requirePersonalWrite(target, online, authorize);
+
     if (!online) {
       const local = this.personalDraft(target, access);
 
@@ -601,6 +606,35 @@ export class VaultResource {
     const registry = await updateVaultMembership(this.api, path, context, decision, refresh);
 
     this.openingRegistry = this.ready() ? registry : undefined;
+  }
+
+  recoveryReminder(target: VaultTarget, ledger: Ledger) {
+    return this.deferral.status(vaultPrivatePath(target), ledger);
+  }
+
+  readCachedRecoveryReminder(target: VaultTarget) {
+    this.deferral.readCached(vaultPrivatePath(target), this.membershipState());
+  }
+
+  checkRecoveryReminder(target: VaultTarget, online: boolean, refresh = false) {
+    const { signal: abortSignal } = this.active(target);
+
+    return this.deferral.read(vaultPrivatePath(target), this.membershipState(), abortSignal, online, refresh);
+  }
+
+  private async requirePersonalWrite(target: VaultTarget, online: boolean, authorize: () => void) {
+    const { signal: abortSignal } = this.active(target);
+    const path = vaultPrivatePath(target);
+
+    await this.deferral.read(path, this.membershipState(), abortSignal, online);
+
+    authorize();
+
+    const before = this.objectState()?.text;
+
+    if (this.deferral.status(path, before ? parseLedger(JSON.parse(before)) : emptyLedger())?.due) {
+      throw new DeferredRecoveryRequired();
+    }
   }
 
   private async flushPersonalBatch(target: VaultTarget, access: ReturnType<VaultResource['active']>) {
@@ -945,7 +979,7 @@ export class VaultResource {
     rpId: string,
     initialize: boolean,
     pin: Uint8Array | undefined,
-    { mode = 'sync', method, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
+    { mode = 'sync', method, deferred, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
     this.target = { ...target };
     this.version = this.session.operationVersion();
@@ -982,7 +1016,7 @@ export class VaultResource {
       return;
     }
 
-    const { binding, custody, registry, anchor } = await initializeVault({
+    const { binding, custody, registry } = await initializeVault({
       path: vaultPrivatePath(target),
       target,
       view,
@@ -993,6 +1027,7 @@ export class VaultResource {
       auth: this.auth,
       vault: this.vault,
       backedSample: this.backupPage,
+      deferred,
       recovery: this.recovery,
       signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
       current: () => this.current(abortSignal),
@@ -1005,7 +1040,6 @@ export class VaultResource {
       binding,
       custody,
       registry,
-      anchor,
       abortSignal,
       current: () => this.current(abortSignal),
     });
@@ -1013,6 +1047,13 @@ export class VaultResource {
     this.recovery.status.confirm(vaultPrivatePath(target), ownerId, { registry, verified });
     this.selectReplica(vaultPrivatePath(target), binding, custody, storage, registry.epoch);
     this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
+
+    if (deferred) {
+      await this.deferral
+        .read(vaultPrivatePath(target), this.membershipState(), abortSignal, true)
+        .catch(() => undefined);
+    }
+
     this.openingRegistry = registry;
     this.objectState.set({ text: null, revision: 0 });
 
@@ -1183,6 +1224,13 @@ export class VaultResource {
     const current = { registry, verified, deviceId: access.binding.deviceId };
 
     this.membershipState.set(current);
+
+    if (!this.onlineHousehold && this.backupPage) {
+      await this.deferral.read(path, current, abortSignal, true, true).catch(() => undefined);
+
+      this.current(abortSignal);
+    }
+
     this.generationUpdateState.set(false);
 
     if (this.offlinePersonal && registry.phase === 'ready') {

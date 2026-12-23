@@ -304,6 +304,7 @@ export class Passkeys {
     const result = await this.database
       .select({
         id: credentials.id,
+        credentialId: credentials.credentialId,
         label: credentials.label,
         labelIsCustom: credentials.labelIsCustom,
         aaguid: credentials.aaguid,
@@ -315,9 +316,10 @@ export class Passkeys {
       .from(credentials)
       .where(this.activeForRp(user.id, purpose));
 
-    return result.map(({ aaguid, ...credential }) => ({
+    return result.map(({ aaguid, credentialId, ...credential }) => ({
       ...credential,
       providerName: passkeyProviderName(aaguid),
+      ...(purpose === 'vault-unlock' && { credentialId }),
     }));
   }
 

@@ -111,6 +111,19 @@ it('distinguishes a locked vault, unsynchronized writes, corruption, and a schem
   expect(entry.state()).toBe('existing');
 });
 
+it('keeps verified ledger data available while recovery enrollment refreshes the vault', async () => {
+  const { entry, target, vaultReady, ledger, synchronized } = setup();
+
+  target.set({});
+  vaultReady.set(true);
+  ledger.set({ ...emptyLedger(), bootstrapDigest: 'a'.repeat(64) });
+
+  await entry.detect();
+
+  expect(synchronized()).toBe(false);
+  expect(entry.state()).toBe('existing');
+});
+
 it.each([new Error(), new VaultError('corrupt')])('fails closed when discovery rejects with %s', async (error) => {
   const { entry, detectPersonal } = setup();
 

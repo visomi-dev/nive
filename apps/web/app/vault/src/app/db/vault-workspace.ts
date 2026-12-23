@@ -21,6 +21,7 @@ import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
+import { DeferredRecoveryRequired } from './deferred-recovery';
 import { keepRecoveryWords } from './recovery-enrollment-status';
 import {
   personalLedgerObjectId,
@@ -122,6 +123,7 @@ export class VaultWorkspace {
       (this.busy() || this.syncStatus.phase() === 'retry')
     );
   });
+
   private readonly canSync = computed(
     () => this.vaultReady() || (this.awaitingHouseholdVerification() && this.privateResource.ready()),
   );
@@ -138,6 +140,7 @@ export class VaultWorkspace {
   private controller = new AbortController();
   private reconciling: Promise<void> | undefined;
 
+  readonly deferRecoverySetup = signal(false);
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
@@ -386,17 +389,13 @@ export class VaultWorkspace {
     this.watchCursor.set(this.canSync() ? 0 : null);
   };
 
-  private async saveWrites(
+  private saveWrites(
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
   ): Promise<void> {
-    if (this.busyState() === 'background') {
-      await this.reconciling;
-    }
-
-    await this.run(
+    return this.run(
       async (abortSignal) => {
         const target = this.requiredTarget(true);
 
@@ -437,7 +436,7 @@ export class VaultWorkspace {
           }
         }
       },
-      { propagate: true },
+      { propagate: true, afterBackground: true },
     );
   }
 
@@ -498,6 +497,7 @@ export class VaultWorkspace {
         rpId: this.rpId(),
         initialize,
         backed: true,
+        deferred: initialize && this.personal && this.deferRecoverySetup(),
         deferServer,
         pin,
         refresh: () => this.loadBinding(target, abortSignal, deferServer),
@@ -697,7 +697,11 @@ export class VaultWorkspace {
       return;
     }
 
-    if (!this.activeOperation(abortSignal) || error instanceof PendingUploadError) {
+    if (
+      !this.activeOperation(abortSignal) ||
+      error instanceof PendingUploadError ||
+      error instanceof DeferredRecoveryRequired
+    ) {
       return;
     }
 

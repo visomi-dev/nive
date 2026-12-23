@@ -26,6 +26,7 @@ import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
+import { DeferredRecovery } from './deferred-recovery';
 import { installApprovedKey } from './vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
 import {
@@ -277,6 +278,8 @@ export class ExamplePairingEnrollment {
           },
         });
 
+        await this.rememberDeferral(current, membership, next.deviceId, signal);
+
         return true;
       } finally {
         raw.fill(0);
@@ -402,6 +405,23 @@ export class ExamplePairingEnrollment {
     }
 
     return device ? local : undefined;
+  }
+
+  private async rememberDeferral(
+    registry: VaultRoster,
+    verified: VerifiedMembership,
+    deviceId: string,
+    signal: AbortSignal,
+  ) {
+    const { api, path, backed } = this.options;
+
+    if (!backed || registry.household) {
+      return;
+    }
+
+    const deferral = new DeferredRecovery(api, () => globalThis.localStorage);
+
+    await deferral.read(path, { registry, verified, deviceId }, signal, true).catch(() => undefined);
   }
 
   private installationPasskey(context: WrappingContext, prepared?: PreparedKeyWrap, custodyReady?: boolean) {

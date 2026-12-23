@@ -116,46 +116,39 @@
           <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="passkeySignupProgressEmail" datatype="html">
-        <source>Step 2 of 3</source>
+      <trans-unit id="shortVerifyTitle" datatype="html">
+        <source>Check your email</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">7,10</context>
+          <context context-type="linenumber">6,8</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authVerifyEmailTitle" datatype="html">
-        <source>Verify your email</source>
+      <trans-unit id="shortVerifyCode" datatype="html">
+        <source>Enter the 6-digit code.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">10,12</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authVerifyEmailDescription" datatype="html">
-        <source> We created your account. Verify your email to finish signing in. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">13,17</context>
+          <context context-type="linenumber">11,13</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmailRestart" datatype="html">
         <source>Request a new code to verify your email.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">32,35</context>
+          <context context-type="linenumber">28,31</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRequestCode" datatype="html">
         <source> Request a code </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">42,45</context>
+          <context context-type="linenumber">38,41</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignOut" datatype="html">
         <source> Sign out </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">58,60</context>
+          <context context-type="linenumber">54,56</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
@@ -306,7 +299,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">19,21</context>
+          <context context-type="linenumber">15,17</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
@@ -346,71 +339,71 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">61</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="passkeySignupProgressAccount" datatype="html">
-        <source>Step 1 of 3</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">6,8</context>
+          <context context-type="linenumber">74</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
         <source>Create your account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">8,10</context>
+          <context context-type="linenumber">6,8</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSignUpDescription" datatype="html">
-        <source> Sign in with your fingerprint or face. There’s no password to remember. </source>
+      <trans-unit id="shortSignupPassword" datatype="html">
+        <source> Use a password </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">11,15</context>
+          <context context-type="linenumber">51,55</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSignUpPassword" datatype="html">
-        <source> Create an account with a password </source>
+      <trans-unit id="shortSignupEncryption" datatype="html">
+        <source>Your data is encrypted on your device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">55,60</context>
+          <context context-type="linenumber">55,58</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authAlreadyAccount" datatype="html">
         <source>Already have an account?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">65,69</context>
+          <context context-type="linenumber">63,67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignIn" datatype="html">
         <source> Sign in </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">74,76</context>
+          <context context-type="linenumber">72,74</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">62</context>
+          <context context-type="linenumber">75</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
           <context context-type="linenumber">8,10</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authCreatePasskeyAccount" datatype="html">
-        <source>Create account</source>
+      <trans-unit id="shortCreatePasskeyAccount" datatype="html">
+        <source>Create with fingerprint or face</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.ts</context>
-          <context context-type="linenumber">42</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortPasswordTitle" datatype="html">
+        <source>Choose a password</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">5,7</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authTogglePassword" datatype="html">
         <source>Show or hide password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
-          <context context-type="linenumber">55,56</context>
+          <context context-type="linenumber">63,64</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
@@ -429,49 +422,49 @@
         <source> Forgot your password? </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
-          <context context-type="linenumber">72,75</context>
+          <context context-type="linenumber">80,83</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOtherMethod" datatype="html">
         <source> Choose another method </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
-          <context context-type="linenumber">100,103</context>
+          <context context-type="linenumber">108,111</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSignUpTitle" datatype="html">
         <source>Create your account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">51</context>
+          <context context-type="linenumber">64</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSignInTitle" datatype="html">
         <source>Sign in with a password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">52</context>
+          <context context-type="linenumber">65</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSignupDescription" datatype="html">
         <source>Choose a password, then verify your email.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">54</context>
+          <context context-type="linenumber">67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSigninDescription" datatype="html">
         <source>Enter your password first. Then we’ll ask for a verification code.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">55</context>
+          <context context-type="linenumber">68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmail" datatype="html">
         <source>Email address</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">56</context>
+          <context context-type="linenumber">69</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
@@ -482,14 +475,14 @@
         <source>Password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">57</context>
+          <context context-type="linenumber">70</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordPolicy" datatype="html">
         <source>Use 12–128 characters. You can use spaces and phrases.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">58</context>
+          <context context-type="linenumber">71</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
@@ -508,7 +501,7 @@
         <source>Show</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">59</context>
+          <context context-type="linenumber">72</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
@@ -527,7 +520,7 @@
         <source>Hide</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">60</context>
+          <context context-type="linenumber">73</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>

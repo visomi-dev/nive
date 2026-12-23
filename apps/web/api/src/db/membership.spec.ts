@@ -82,6 +82,7 @@ async function fixture() {
     membershipHead: null,
     acceptedWrites: 0,
     nonceRotationRequired: false,
+    deferredRecovery: null,
   };
 
   return { registry, record, key, context, values, access: {} as Access };

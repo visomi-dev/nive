@@ -406,6 +406,10 @@
     </details>
   }
 
+  @if (workspace.vaultReady() && !showingRecovery && !workspace.household) {
+    <app-recovery-reminder />
+  }
+
   @if (workspace.notice()) {
     <p role="status" aria-live="polite">{{ workspace.notice() }}</p>
   }
@@ -430,7 +434,7 @@
       <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save new recovery words. Older backups no longer work.</p>
     }
 
-    <details appUI [open]="!!replaceId || needsRecoveryBackup()">
+    <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup()">
       <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">

@@ -25,7 +25,7 @@ async function startAccount(page: Page): Promise<string> {
 
   await page.getByRole('button', { name: 'Create an account', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 
   return email;
 }
@@ -64,7 +64,7 @@ async function autofill(input: Locator, code: string) {
 }
 
 async function expectWelcome(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeVisible();
 }
 
 for (const [label, endpoint, start, retry, finish] of [

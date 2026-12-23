@@ -19,7 +19,7 @@ test('keeps the session when opening Home from another site and reloading', { ta
     firstDocument(page, home),
     page.getByRole('link', { name: 'Open Home', exact: true }).click(),
   ]);
-  const heading = page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true });
+  const heading = page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ });
 
   expect(document.status()).toBe(200);
 

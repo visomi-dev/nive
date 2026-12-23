@@ -151,6 +151,27 @@ export const vaultContracts = {
     request: z.object({ params, body: bootstrapSchema }),
     responses: response(state),
   }),
+  bootstrapDeferred: defineRoute({
+    ...base,
+    method: 'post',
+    path: `${path}/recovery-deferral`,
+    operationId: 'vault_deferred_bootstrap',
+    summary: 'Initialize a Personal key scope with deferred recovery',
+    request: z.object({ params, body: z.strictObject({ primary: membershipRecordSchema }) }),
+    responses: response(state),
+  }),
+  recoveryDeferral: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: `${path}/recovery-deferral`,
+    operationId: 'vault_recovery_deferral',
+    summary: 'Read when the Personal recovery deferral began',
+    request: z.object({ params }),
+    responses: response(
+      z.strictObject({ approvedAt: z.iso.datetime().nullable(), eligible: z.boolean(), serverTime: z.iso.datetime() }),
+    ),
+  }),
   approve: defineRoute({
     ...base,
     method: 'post',

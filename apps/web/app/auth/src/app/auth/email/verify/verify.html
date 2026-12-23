@@ -2,17 +2,13 @@
   [attr.data-signup-step]="session.snapshot().method === 'passkey' ? '' : null"
   class="flex min-w-0 flex-col gap-6"
 >
-  <header class="space-y-3">
-    @if (session.snapshot().method === 'passkey') {
-      <p appUI tone="muted" i18n="@@passkeySignupProgressEmail">Step 2 of 3</p>
-    }
+  <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
+    <h1 appUI appNavigationHeading i18n="@@shortVerifyTitle">Check your email</h1>
 
-    <h1 appUI appNavigationHeading i18n="@@authVerifyEmailTitle">Verify your email</h1>
-
-    <p appUI tone="muted" uiSize="sm" i18n="@@authVerifyEmailDescription">
-      We created your account. Verify your email to finish signing in.
-    </p>
+    <app-welcome-art kind="mail" />
   </header>
+
+  <p appUI tone="muted" uiSize="sm" i18n="@@shortVerifyCode">Enter the 6-digit code.</p>
 
   @if (session.snapshot().nextStep === 'add_email') {
     <app-email-entry [busy]="action.busy()" (confirmed)="request($event)" [loading]="action.pending() === 'request'" />

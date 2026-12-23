@@ -46,7 +46,7 @@ export function saveWelcomeDebt(
 
       return [{ kind: 'add_account', accountId, account: { ...account, name } }];
     },
-    authorize,
+    { authorize },
   );
 }
 

@@ -318,6 +318,11 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
     const [stored] = await resource.db.select().from(credentials).where(eq(credentials.id, owner.user.credentialId));
     const [foreign] = await resource.db.select().from(credentials).where(eq(credentials.id, other.user.credentialId));
 
+    const signIn = await passkeys.list(owner.user);
+
+    expect(signIn).toHaveLength(1);
+    expect(signIn[0]).not.toHaveProperty('credentialId');
+
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([]);
 
     await resource.db
@@ -326,6 +331,12 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
       .where(eq(credentials.id, owner.user.credentialId));
 
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([stored.credentialId]);
+
+    await expect(passkeys.list(owner.user, 'vault-unlock')).resolves.toMatchObject([
+      { id: stored.id, credentialId: stored.credentialId },
+    ]);
+
+    await expect(passkeys.list(other.user, 'vault-unlock')).resolves.toEqual([]);
 
     await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([]);
 

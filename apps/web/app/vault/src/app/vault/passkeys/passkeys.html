@@ -30,17 +30,47 @@
       </button>
 
       @if (confirm() === passkey.id) {
-        <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
-          Before removing this passkey, keep another way to open your vault or save your recovery words.
-        </p>
+        @if (backupTarget(); as target) {
+          <p appUI role="status" i18n="@@vaultRemovePasskeyBackupFirst">
+            Save your 12 words before removing this passkey.
+          </p>
 
-        <button appUI type="button" [disabled]="action.busy()" (click)="revoke(passkey.id)" i18n="@@authRemovePasskey">
-          Remove passkey
-        </button>
+          <a
+            appUI="button"
+            routerLink="/vault"
+            [queryParams]="target"
+            fragment="vault-backup"
+            i18n="@@vaultSaveRecoveryTitle"
+          >
+            Save your 12 words
+          </a>
+        } @else {
+          <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
+            Before removing this passkey, keep another way to open your vault or save your recovery words.
+          </p>
+
+          <button
+            appUI
+            type="button"
+            [disabled]="action.busy()"
+            (click)="revoke(passkey.id)"
+            i18n="@@authRemovePasskey"
+          >
+            Remove passkey
+          </button>
+        }
 
         <button appUI type="button" (click)="confirm.set(null)" i18n="@@authCancel">Cancel</button>
       } @else {
-        <button appUI type="button" (click)="confirm.set(passkey.id)" i18n="@@authRemovePasskey">Remove passkey</button>
+        <button
+          appUI
+          type="button"
+          [disabled]="action.busy()"
+          (click)="reviewRemoval(passkey.id)"
+          i18n="@@authRemovePasskey"
+        >
+          Remove passkey
+        </button>
       }
     </section>
   }

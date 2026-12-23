@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e8a27ae3-31d5-47a9-bc9f-c0cb90bb2b8c",
+  "prevIds": ["1736c664-b46c-48e8-b056-089fbb300b77"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_scopes", "deferred_recovery"],
+      "writes": [
+        "s|col|public.vault_key_scopes.deferred_recovery",
+        "n|col|public.vault_key_scopes.deferred_recovery",
+        "e|col|public.vault_key_scopes.deferred_recovery"
+      ],
+      "reads": ["n|tbl|public.vault_key_scopes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_users", "deferred_recovery_eligible"],
+      "writes": [
+        "s|col|public.auth_users.deferred_recovery_eligible",
+        "n|col|public.auth_users.deferred_recovery_eligible",
+        "e|col|public.auth_users.deferred_recovery_eligible"
+      ],
+      "reads": ["n|tbl|public.auth_users", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_scopes",
+        "name": "deferred_recovery",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_users",
+        "name": "deferred_recovery_eligible",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

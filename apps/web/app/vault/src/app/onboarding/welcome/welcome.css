@@ -180,3 +180,56 @@
     background: Highlight;
   }
 }
+
+.short-plan-header {
+  display: grid;
+  grid-template-columns: 1fr minmax(5rem, 32%);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.plan-cadences {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.plan-cadences label {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  text-align: center;
+  font-size: 0.8125rem;
+}
+
+.plan-option {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  align-items: center;
+  text-align: start;
+  white-space: normal;
+  min-height: 44px;
+}
+
+.short-welcome {
+  max-width: 32rem;
+  gap: 0.75rem;
+  margin-block: 0;
+}
+
+.short-welcome .decision {
+  gap: 0.65rem;
+}
+
+.short-welcome .plan-cadences label {
+  grid-template-rows: auto;
+}
+
+.plan-cadences app-welcome-art {
+  width: min(100%, 4.75rem);
+  margin-inline: auto;
+}
+
+.short-welcome .plan-option {
+  padding-block: 0.5rem;
+  font-size: 0.875rem;
+}

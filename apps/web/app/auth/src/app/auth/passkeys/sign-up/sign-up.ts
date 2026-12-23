@@ -1,3 +1,4 @@
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -27,6 +28,7 @@ import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google
     AuthFeedback,
     GoogleButton,
     GoogleProgress,
+    WelcomeArt,
   ],
   providers: [Action, AuthHttp, Passkeys],
   templateUrl: './sign-up.html',
@@ -39,7 +41,7 @@ export class SignUp {
   readonly navigation = inject(AuthNavigation);
   readonly action = inject(Action);
 
-  readonly createLabel = $localize`:@@authCreatePasskeyAccount:Create account`;
+  readonly createLabel = $localize`:@@shortCreatePasskeyAccount:Create with fingerprint or face`;
 
   register(email: string): void {
     void this.action.run(

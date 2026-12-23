@@ -116,6 +116,10 @@ formatting remain application-specific compositions. The catalog does not port
 Nive's product logic or authentication flows. Native controls compose with the
 application's Signal Forms or Reactive Forms model.
 
+The shared Angular welcome art supplies the illustrations used by sign-up,
+the pay cadence radio cards and vault recovery. It remains decorative, follows
+the current theme and respects reduced motion.
+
 ## Shell reference refactor
 
 The Nive/v0 shell, sidebar, topbar, bottom-navigation and stacked-layout files

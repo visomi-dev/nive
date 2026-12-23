@@ -167,7 +167,7 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Edit budget', exact: true }).click();
 
@@ -285,7 +285,7 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0.00 of $6,000.00 MXN saved' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: '$0 of $6,000 MXN saved' })).toBeVisible();
 
     await expect(heading(page, 'My savings goal')).toHaveCount(1);
 
@@ -342,5 +342,5 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await button(page, 'Go to Home').click();
 
-  await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
 });

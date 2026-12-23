@@ -1,3 +1,4 @@
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -42,6 +43,7 @@ import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-p
     Text,
     NgTemplateOutlet,
     VaultPinHelpLink,
+    WelcomeArt,
   ],
   templateUrl: './vault-ceremony.html',
 })
@@ -59,7 +61,12 @@ export class VaultCeremony {
   protected readonly workspace = inject(VaultWorkspace);
 
   readonly guided = input(false);
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly shortSetup = input(false, { alias: 'short-setup' });
   readonly recoveryConfirmed = output();
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly preparePin = input<(() => Promise<void>) | undefined>(undefined, { alias: 'prepare-pin' });
 
   protected copyWords(): Promise<void> {
     return this.workspace.privateResource.recovery.copyWords(this.document.defaultView?.navigator.clipboard);
@@ -83,6 +90,20 @@ export class VaultCeremony {
   protected choosePinSetup(): void {
     this.workspace.selectPinSetup();
     this.setupFocus.set('pin');
+  }
+
+  protected async setupPin(): Promise<void> {
+    const prepare = this.preparePin();
+
+    if (prepare) {
+      await prepare();
+
+      this.workspace.selectPinSetup();
+    }
+
+    if (this.workspace.canInitialize()) {
+      await this.workspace.unlockWithPin(true);
+    }
   }
 
   protected choosePasskeySetup(): void {

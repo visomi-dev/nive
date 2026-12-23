@@ -1,6 +1,5 @@
 import { budgetPeriodKind, type BudgetPeriodKind } from '@nive/finance';
-
-import type { WelcomeArtKind } from './welcome-art/welcome-art';
+import type { WelcomeArtKind } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 export type ChoiceStep = 'goal' | 'period' | 'method' | 'budget' | 'savings-date' | 'debt-type' | 'household-question';
 
@@ -65,7 +64,7 @@ export function guidedChoices(locale: string, period: BudgetPeriodKind): Record<
       { value: 'yes', title: $localize`:@@guidedHouseholdYes:Yes` },
       { value: 'later', title: $localize`:@@guidedHouseholdLater:Not now` },
     ],
-    period: budgetPeriodKind.options.map((value) => ({ value, title: periodTitles[value] })),
+    period: budgetPeriodKind.options.map((value) => ({ value, title: periodTitles[value], art: value })),
     method: [
       {
         value: 'web',

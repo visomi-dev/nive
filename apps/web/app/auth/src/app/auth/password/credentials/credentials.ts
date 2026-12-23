@@ -1,3 +1,4 @@
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
@@ -15,7 +16,19 @@ import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
 
 @Component({
   selector: 'app-password-credentials',
-  imports: [NavigationHeading, Button, Heading, Text, Link, Field, Input, FormField, RouterLink, AuthFeedback],
+  imports: [
+    NavigationHeading,
+    WelcomeArt,
+    Button,
+    Heading,
+    Text,
+    Link,
+    Field,
+    Input,
+    FormField,
+    RouterLink,
+    AuthFeedback,
+  ],
   providers: [Action, AuthHttp, Passwords, Passkeys],
   templateUrl: './credentials.html',
 })

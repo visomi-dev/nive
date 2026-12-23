@@ -11,6 +11,8 @@ import {
   startVaultRecovery,
   test,
 } from './support/fixtures';
+import { saveShortPlan, shortSignup } from './support/short-signup';
+import { pin as shortPin } from './support/welcome';
 
 const pin = '048261';
 const pinInput = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
@@ -186,3 +188,62 @@ test(
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
   },
 );
+
+async function openHomeRecoveryPin(page: Page) {
+  const journey = await shortSignup(page, 'pin', 'en', false);
+  const { copy } = journey;
+
+  await saveShortPlan(page, journey);
+
+  await page.getByRole('button', { name: copy.add, exact: true }).click();
+
+  await page.getByLabel(copy.amount, { exact: true }).fill('85');
+
+  await page.getByRole('button', { name: copy.save, exact: true }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: copy.saved })).toBeAttached();
+
+  await page.clock.install();
+
+  const reminder = page.locator('app-recovery-reminder');
+  const viewWords = reminder.getByRole('button', { name: copy.viewWords, exact: true });
+  const recoveryPin = reminder.getByLabel(copy.confirmPin, { exact: true });
+
+  await viewWords.click();
+
+  await recoveryPin.fill(shortPin);
+
+  await expect(recoveryPin).toHaveValue(shortPin);
+
+  return { viewWords, recoveryPin };
+}
+
+const privacyEvents = {
+  pagehide: (page: Page) => hidePage(page, '#deferred-recovery-pin, [data-vault-recovery-words]'),
+  idle: (page: Page) => page.clock.fastForward(300_000),
+};
+
+for (const [reason, interrupt] of Object.entries(privacyEvents)) {
+  test(`clears the Home recovery PIN on ${reason}`, { tag: ['@recovery', '@welcome'] }, async ({ page }) => {
+    const { recoveryPin } = await openHomeRecoveryPin(page);
+
+    await interrupt(page);
+
+    await expect(recoveryPin).toHaveCount(0);
+  });
+
+  test(`clears the Home recovery words on ${reason}`, { tag: ['@recovery', '@welcome'] }, async ({ page }) => {
+    const { viewWords } = await openHomeRecoveryPin(page);
+    const words = wordsList(page);
+
+    await viewWords.click();
+
+    await expect(words.locator('li')).toHaveCount(12, { timeout: 20_000 });
+
+    await expect(words).toHaveAttribute('translate', 'no');
+
+    await interrupt(page);
+
+    await expect(words).toHaveCount(0);
+  });
+}

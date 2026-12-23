@@ -20,6 +20,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { ZodError } from 'zod';
 
 import { PendingUploadError } from '../../db/vault-resource';
+import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultErrorCode } from '../../shared/vault/vault-messages';
 
@@ -90,6 +91,10 @@ export function ledgerChangeError(error: unknown): string {
 }
 
 function personalSaveFailure(error: unknown): string {
+  if (error instanceof DeferredRecoveryRequired) {
+    return error.message;
+  }
+
   if (error instanceof LedgerStorageLimit && error.unit === 'index') {
     return $localize`:@@personalLedgerStorageLimit:Your accounts and saved plans are out of space. Review your saved data and try again.`;
   }

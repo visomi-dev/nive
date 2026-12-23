@@ -1,119 +1,341 @@
-<section class="space-y-4">
-  <h1 appUI appNavigationHeading i18n="@@authWelcome">Home</h1>
+<p role="status" class="sr-only">
+  @if (showExpenseSaved()) {
+    <ng-container i18n="@@shortExpenseSaved">Expense saved.</ng-container>
+  }
+</p>
 
-  <p appUI tone="muted" i18n="@@homeIntroduction">Here’s where your money stands today.</p>
+<div [hidden]="viewingWords()">
+  <section class="space-y-4" [hidden]="choosingExpense() && expenseDefaults()">
+    <h1 appUI appNavigationHeading i18n="@@authWelcome">Home</h1>
 
-  <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
-</section>
+    @if (!expenseDefaults()) {
+      <p appUI tone="muted" i18n="@@homeIntroduction">Here’s where your money stands today.</p>
 
-@for (budget of currentBudgets(); track [budget.accountId, budget.category].join(':')) {
-  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
-    <h2 appUI uiSize="sm">{{ budget.category }}</h2>
+      <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
+    }
+  </section>
 
-    <label class="grid gap-2">
-      @switch (budget.period.kind) {
-        @case ('weekly') {
-          <span appUI i18n="@@guidedHomeBudgetProgressWeekly">
-            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
-            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
-            week
-          </span>
+  @if (choosingExpense() && expenseDefaults()) {
+    @if (expenseDefaults(); as expenseBudget) {
+      <section appUI="card" layout="plain" class="max-w-lg space-y-3">
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@shortExpenseTitle">Add expense</h1>
+
+        <form class="grid gap-3" novalidate (submit)="saveExpense($event, amount.value, note.value)">
+          <app-field
+            #expenseAmount="appField"
+            control-id="quick-amount"
+            label="Amount"
+            i18n-label="@@shortExpenseAmount"
+            [description]="expenseBudget.currency"
+            [manual-error]="expenseError()"
+          >
+            <input
+              appUI
+              #amount
+              id="quick-amount"
+              inputmode="decimal"
+              maxlength="17"
+              required
+              [attr.aria-describedby]="expenseAmount.describedBy()"
+              [attr.aria-invalid]="expenseError() ? true : null"
+              (input)="expenseError.set('')"
+            />
+          </app-field>
+
+          <app-field control-id="quick-note" label="Note (optional)" i18n-label="@@shortExpenseNote">
+            <input appUI #note id="quick-note" maxlength="80" />
+          </app-field>
+
+          <p appUI tone="muted" i18n="@@shortExpenseDefaults">{{ expenseBudget.accountName }} · Today</p>
+
+          @if (expenseError()) {
+            <p role="alert" class="sr-only">{{ expenseError() }}</p>
+          }
+
+          <button
+            appUI
+            class="min-h-11 w-full sm:w-auto"
+            type="submit"
+            [uiBusy]="savingExpense()"
+            [disabled]="savingExpense()"
+            i18n="@@shortExpenseSave"
+          >
+            Save expense
+          </button>
+
+          <a
+            appUI="button"
+            class="min-h-11 w-full sm:w-auto"
+            variant="secondary"
+            routerLink="/personal"
+            fragment="personal-movements"
+            i18n="@@shortExpenseDetails"
+          >
+            More expense details
+          </a>
+
+          <button
+            appUI
+            class="min-h-11 w-full sm:w-auto"
+            variant="ghost"
+            type="button"
+            [disabled]="savingExpense()"
+            (click)="cancelExpense()"
+            i18n="@@shortExpenseCancel"
+          >
+            Back to Home
+          </button>
+        </form>
+      </section>
+    }
+  } @else {
+    @if (expenseDefaults()) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-3">
+        @if (quickBudget(); as budget) {
+          <h2 appUI class="short-remaining" i18n="@@shortHomeRemaining">
+            You have {{ budget.availableMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }} left
+          </h2>
+
+          <p appUI tone="muted">{{ budget.period.start | ledgerDate }} – {{ budget.period.end | ledgerDate }}</p>
+        } @else {
+          <a
+            appUI="button"
+            variant="secondary"
+            class="min-h-11 w-full sm:w-auto"
+            routerLink="/personal"
+            fragment="personal-budgets"
+            i18n="@@shortHomeNewPeriod"
+          >
+            Set your plan for this period
+          </a>
         }
-        @case ('biweekly') {
-          <span appUI i18n="@@guidedHomeBudgetProgressBiweekly">
-            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
-            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
-            half-month
-          </span>
+
+        <button
+          appUI
+          #addExpense
+          class="min-h-11 w-full sm:w-auto"
+          type="button"
+          [uiBusy]="openingExpense()"
+          [disabled]="openingExpense()"
+          (click)="startExpense()"
+          i18n="@@shortExpenseTitle"
+        >
+          Add expense
+        </button>
+
+        @if (expenseError()) {
+          <p appUI role="alert">{{ expenseError() }}</p>
         }
-        @case ('monthly') {
-          <span appUI i18n="@@guidedHomeBudgetProgress">
-            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
-            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
-            month
-          </span>
-        }
-      }
-
-      <progress class="ledger-progress" [attr.max]="budget.plannedMinor" [attr.value]="budget.spentMinor"></progress>
-    </label>
-
-    <a appUI="button" variant="secondary" routerLink="/personal" fragment="personal-budgets" i18n="@@guidedEditBudget">
-      Edit budget
-    </a>
-  </article>
-}
-
-@for (goal of savingsGoals(); track goal.id) {
-  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
-    <h2 appUI uiSize="sm">{{ goal.name }}</h2>
-
-    <label class="grid gap-2">
-      <span appUI i18n="@@guidedHomeSavingsProgress">
-        {{ goal.progressMinor | ledgerMoney: goal.currency : 'narrowSymbol' }} of
-        {{ goal.targetMinor | ledgerMoney: goal.currency : 'narrowSymbol' }} {{ goal.currency }} saved
-      </span>
-
-      <progress class="ledger-progress" [attr.max]="goal.targetMinor" [attr.value]="goal.progressMinor"></progress>
-    </label>
-
-    <a appUI="button" variant="secondary" routerLink="/personal" [fragment]="goal.id" i18n="@@guidedViewSavingsGoal">
-      View savings goal
-    </a>
-  </article>
-}
-
-@for (debt of debts(); track debt.accountId) {
-  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
-    <h2 appUI uiSize="sm">{{ debt.accountName }}</h2>
-
-    <p appUI i18n="@@guidedHomeDebtBalance">
-      {{ debt.owedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} {{ debt.currency }} outstanding
-    </p>
-
-    @if (debt.payment; as payment) {
-      <label class="grid gap-2">
-        <span appUI i18n="@@guidedHomeDebtProgress">
-          {{ payment.paidMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} of
-          {{ payment.plannedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} {{ debt.currency }} paid this month
-        </span>
-
-        <progress class="ledger-progress" [attr.max]="payment.plannedMinor" [attr.value]="payment.paidMinor"></progress>
-      </label>
+      </article>
     }
 
-    <a
-      appUI="button"
-      variant="secondary"
-      routerLink="/personal"
-      [fragment]="debtPlanFragment(debt.accountId)"
-      i18n="@@guidedDebtPlanAction"
-    >
-      Build your payment plan
-    </a>
-  </article>
-}
+    @if (latestExpense(); as expense) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-2">
+        <h2 appUI uiSize="sm" i18n="@@shortHomeRecent">Recent transactions</h2>
 
-@if (resumeSetup()) {
-  <div class="setup-links">
-    <a appUI="button" variant="secondary" routerLink="/welcome" class="setup-link">
-      <app-welcome-art kind="account" prefix="home-resume" />
+        <div class="flex flex-wrap justify-between gap-2">
+          <div>
+            <p>{{ expense.movement.note || expense.category }}</p>
 
-      <span i18n="@@guidedResume">Resume setup</span>
-    </a>
+            <p appUI tone="muted">
+              {{ latestExpenseAccount()?.name }} ·
+              @if (expense.movement.date === today()) {
+                <ng-container i18n="@@shortExpenseToday">Today</ng-container>
+              } @else {
+                {{ expense.movement.date | ledgerDate }}
+              }
+            </p>
+          </div>
 
-    @if (eligibleForSetup()) {
-      <a appUI="button" variant="secondary" routerLink="/welcome/agent" class="setup-link">
-        <app-welcome-art kind="agent" />
-
-        <span i18n="@@onboardingConnectAgent">Link your AI assistant</span>
-      </a>
+          <p>
+            {{
+              '-' + expense.movement.amountMinor
+                | ledgerMoney: latestExpenseAccount()?.currency ?? 'MXN' : 'narrowSymbol' : true
+            }}
+          </p>
+        </div>
+      </article>
     }
-  </div>
-} @else if (state() === 'locked') {
-  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
-} @else if (state() === 'pending-setup') {
-  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
-} @else if (vaultIssue(); as message) {
-  <p appUI role="status" class="mt-4">{{ message }}</p>
-}
+  }
+</div>
+
+<div class="mt-5">
+  <app-recovery-reminder [after-expense]="justSetUp()" />
+
+  @if (workspace.notice(); as notice) {
+    <p appUI role="status">{{ notice }}</p>
+  }
+</div>
+
+<div [hidden]="viewingWords()">
+  @if (!choosingExpense() || !expenseDefaults()) {
+    @if (latestExpense() && !assistantDismissed()) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-2">
+        <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+          <h2 appUI uiSize="sm" i18n="@@shortAssistantTitle">Connect your AI assistant</h2>
+
+          <app-welcome-art kind="agent" />
+        </div>
+
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <a
+            appUI="button"
+            class="min-h-11 w-full sm:w-auto"
+            variant="secondary"
+            routerLink="/welcome/agent"
+            i18n="@@shortAssistantSee"
+          >
+            See how to connect it
+          </a>
+
+          <button
+            appUI
+            class="min-h-11 w-full sm:w-auto"
+            variant="ghost"
+            type="button"
+            (click)="dismissAssistant()"
+            i18n="@@shortAssistantDismiss"
+          >
+            Not now
+          </button>
+        </div>
+      </article>
+    }
+
+    @for (budget of currentBudgets(); track [budget.accountId, budget.category].join(':')) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-2">
+        <h2 appUI uiSize="sm">{{ budget.category }}</h2>
+
+        <label class="grid gap-2">
+          @switch (budget.period.kind) {
+            @case ('weekly') {
+              <span appUI i18n="@@guidedHomeBudgetProgressWeekly">
+                {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }} of
+                {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }}
+                {{ budget.currency }} spent this week
+              </span>
+            }
+            @case ('biweekly') {
+              <span appUI i18n="@@guidedHomeBudgetProgressBiweekly">
+                {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }} of
+                {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }}
+                {{ budget.currency }} spent this half-month
+              </span>
+            }
+            @case ('monthly') {
+              <span appUI i18n="@@guidedHomeBudgetProgress">
+                {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }} of
+                {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' : true }}
+                {{ budget.currency }} spent this month
+              </span>
+            }
+          }
+
+          <progress
+            class="ledger-progress"
+            [attr.max]="budget.plannedMinor"
+            [attr.value]="budget.spentMinor"
+          ></progress>
+        </label>
+
+        <a
+          appUI="button"
+          variant="secondary"
+          class="min-h-11 w-full sm:w-auto"
+          routerLink="/personal"
+          fragment="personal-budgets"
+          i18n="@@guidedEditBudget"
+        >
+          Edit budget
+        </a>
+      </article>
+    }
+
+    @for (goal of savingsGoals(); track goal.id) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-2">
+        <h2 appUI uiSize="sm">{{ goal.name }}</h2>
+
+        <label class="grid gap-2">
+          <span appUI i18n="@@guidedHomeSavingsProgress">
+            {{ goal.progressMinor | ledgerMoney: goal.currency : 'narrowSymbol' : true }} of
+            {{ goal.targetMinor | ledgerMoney: goal.currency : 'narrowSymbol' : true }} {{ goal.currency }} saved
+          </span>
+
+          <progress class="ledger-progress" [attr.max]="goal.targetMinor" [attr.value]="goal.progressMinor"></progress>
+        </label>
+
+        <a
+          appUI="button"
+          variant="secondary"
+          class="min-h-11 w-full sm:w-auto"
+          routerLink="/personal"
+          [fragment]="goal.id"
+          i18n="@@guidedViewSavingsGoal"
+        >
+          View savings goal
+        </a>
+      </article>
+    }
+
+    @for (debt of debts(); track debt.accountId) {
+      <article appUI layout="plain" class="mt-3 max-w-lg space-y-2">
+        <h2 appUI uiSize="sm">{{ debt.accountName }}</h2>
+
+        <p appUI i18n="@@guidedHomeDebtBalance">
+          {{ debt.owedMinor | ledgerMoney: debt.currency : 'narrowSymbol' : true }} {{ debt.currency }} outstanding
+        </p>
+
+        @if (debt.payment; as payment) {
+          <label class="grid gap-2">
+            <span appUI i18n="@@guidedHomeDebtProgress">
+              {{ payment.paidMinor | ledgerMoney: debt.currency : 'narrowSymbol' : true }} of
+              {{ payment.plannedMinor | ledgerMoney: debt.currency : 'narrowSymbol' : true }} {{ debt.currency }} paid
+              this month
+            </span>
+
+            <progress
+              class="ledger-progress"
+              [attr.max]="payment.plannedMinor"
+              [attr.value]="payment.paidMinor"
+            ></progress>
+          </label>
+        }
+
+        <a
+          appUI="button"
+          variant="secondary"
+          class="min-h-11 w-full sm:w-auto"
+          routerLink="/personal"
+          [fragment]="debtPlanFragment(debt.accountId)"
+          i18n="@@guidedDebtPlanAction"
+        >
+          Build your payment plan
+        </a>
+      </article>
+    }
+
+    @if (resumeSetup()) {
+      <div class="setup-links">
+        <a appUI="button" variant="secondary" routerLink="/welcome" class="setup-link">
+          <app-welcome-art kind="account" prefix="home-resume" />
+
+          <span i18n="@@guidedResume">Resume setup</span>
+        </a>
+
+        @if (eligibleForSetup()) {
+          <a appUI="button" variant="secondary" routerLink="/welcome/agent" class="setup-link">
+            <app-welcome-art kind="agent" />
+
+            <span i18n="@@onboardingConnectAgent">Link your AI assistant</span>
+          </a>
+        }
+      </div>
+    } @else if (state() === 'locked') {
+      <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
+    } @else if (state() === 'pending-setup') {
+      <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
+    } @else if (vaultIssue(); as message) {
+      <p appUI role="status" class="mt-4">{{ message }}</p>
+    }
+  }
+</div>

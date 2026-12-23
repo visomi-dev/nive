@@ -43,12 +43,14 @@ export function formatLedgerMoney(
   currency: Currency,
   locale: string,
   currencyDisplay: Intl.NumberFormatOptions['currencyDisplay'] = 'code',
+  stripWholeFraction = false,
 ): string {
   const decimal = formatMoney(minor, currency);
   const display = new Intl.NumberFormat(financeLocale(locale), {
     style: 'currency',
     currency,
     currencyDisplay,
+    ...(stripWholeFraction && /\.0+$/.test(decimal) && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   });
 
   // Intl accepts decimal strings and preserves their precision beyond Number.MAX_SAFE_INTEGER.
@@ -59,8 +61,13 @@ export function formatLedgerMoney(
 export class LedgerMoney implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
 
-  transform(minor: string, currency: Currency, currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay']): string {
-    return formatLedgerMoney(minor, currency, this.locale, currencyDisplay);
+  transform(
+    minor: string,
+    currency: Currency,
+    currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay'],
+    stripWholeFraction = false,
+  ): string {
+    return formatLedgerMoney(minor, currency, this.locale, currencyDisplay, stripWholeFraction);
   }
 }
 

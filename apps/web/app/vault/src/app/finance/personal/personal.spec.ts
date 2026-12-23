@@ -48,9 +48,16 @@ async function setupVault(
           provide: VaultWorkspace,
           useValue: {
             canWriteObject,
+            target: () => null,
+            vaultReady: ready,
             canPair: () => false,
             notice: () => '',
-            privateResource: { conflict: () => false, pending: () => false },
+            privateResource: {
+              conflict: () => false,
+              pending: () => false,
+              membership: () => null,
+              recovery: { passphrase: () => '' },
+            },
           },
         },
         {

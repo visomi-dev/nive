@@ -1,9 +1,11 @@
 # Web and Vault
 
-Sign up or sign in at `https://auth.gonive.com`,
-then complete email verification when prompted. In the onboarding screen, choose
-**Set up on the web** to create the vault in this browser, or **Connect my agent**
-to start with the [local runtime](runtime.md#onboarding).
+Sign up at `https://auth.gonive.com` and verify your email. On **Your plan**,
+choose how often you get paid and enter what you want to spend. **See my plan**
+opens Home once your plan is saved. **Add expense** uses the plan’s account,
+budget category and today’s date. **More expense details** opens Personal finances.
+You can also start with your [AI assistant](runtime.md#onboarding) or upload a
+statement for review in your browser. Connecting your assistant requires a computer.
 
 Open **Vault** in Nive at `/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
@@ -105,9 +107,21 @@ New data envelopes use `visomi.data` version 2. They encrypt a four-byte plainte
 
 Each backup has its own ECDSA P-256 and RSA-OAEP-3072 recovery identity. The client draws 12 words independently and uniformly from the EFF large wordlist. Argon2id uses 64 MiB, three iterations, one lane and a fresh random 16-byte salt. AES-256-GCM encrypts the recovery identity. Its associated data binds the origin, owner, scope, key domain and generation, recipient challenge, approver, and signed membership epoch and checkpoint.
 
-Save the words in order and confirm the backup. Nive stores version 1 of the encrypted recovery copy in the same transaction as the signed approval of the recovery identity. During initial setup that transaction also includes the device bootstrap. Nive never receives the words, the derived key or the plaintext private identity. The client confirms that the backup is ready when the signed membership roster includes the recovery identity and the server reports its encrypted copy is present. If several attempts are unresolved or had different outcomes, keep all the words saved so far and set up a new backup.
+Save the words in order and confirm the backup. Nive stores version 1 of the encrypted recovery copy in the same transaction as the signed approval of the recovery identity. Nive never receives the words, the derived key or the plaintext private identity. The client confirms that the backup is ready when the signed membership roster includes the recovery identity and the server reports its encrypted copy is present. If several attempts are unresolved or had different outcomes, keep all the words saved so far and set up a new backup.
 
-The words shown during setup clear when the page is left or after five minutes without activity. An unconfirmed setup can continue on the same vault. Keep any words already saved until the outcome is known. Switching tabs before the deadline leaves the words available for copying. The clipboard can retain its own copy.
+New Personal accounts in guided sign-up can save the plan and a first expense
+before setting up recovery. If you lose your last linked device before saving
+the words, you can lose your plan and transactions. The browser prompts you to
+save the words after the first expense. After seven days or ten distinct saved
+expenses, save the words before making another change in the browser. You can
+still sign in, unlock, read, export, link a device, recover and sync. Existing
+accounts and Household backups keep their existing recovery setup. A browser
+with an open vault and unknown enrollment status can keep writing offline and
+checks the rule as soon as it can reach the server. If a device removal
+invalidates a confirmed backup, the browser asks for new words. The completed
+signup deadline does not reopen.
+
+The words shown during setup or from the Home reminder clear when the page is left or after five minutes without activity. The reminder also clears and closes its PIN prompt. An unconfirmed setup can continue on the same vault. Keep any words already saved until the outcome is known. Switching tabs before the deadline leaves the words available for copying. The clipboard can retain its own copy.
 
 On a new device, sign in, choose **Link a device** and select **Recover your vault**. Confirm your account with a recent passkey or verified second factor, then enter the 12 words and choose a local unlock method. The client ignores capitals and extra whitespace and checks the word count and word list before requesting a copy. The client downloads only the account’s active encrypted copies for the selected vault and opens the matching one locally. The copy pins the original approver and recipient independently of the roster. The signed roster must still contain the active recovery identity and the verified grants for the current key and retained history.
 

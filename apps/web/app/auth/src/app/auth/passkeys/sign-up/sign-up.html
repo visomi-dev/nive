@@ -2,14 +2,10 @@
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
 <section data-signup-step class="flex min-w-0 flex-col gap-6">
-  <header class="space-y-3">
-    <p appUI tone="muted" i18n="@@passkeySignupProgressAccount">Step 1 of 3</p>
-
+  <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create your account</h1>
 
-    <p appUI tone="muted" uiSize="sm" i18n="@@authSignUpDescription">
-      Sign in with your fingerprint or face. There’s no password to remember.
-    </p>
+    <app-welcome-art kind="account" prefix="signup" />
   </header>
 
   <div class="relative flex min-w-0 flex-col">
@@ -50,11 +46,13 @@
       class="inline-flex min-h-11 items-center justify-center text-center"
       [class.invisible]="googlePending"
       [attr.inert]="googlePending ? '' : null"
-      i18n="@@authSignUpPassword"
+      i18n="@@shortSignupPassword"
     >
-      Create an account with a password
+      Use a password
     </a>
   }
+
+  <p appUI tone="muted" uiSize="sm" i18n="@@shortSignupEncryption">Your data is encrypted on your device.</p>
 
   <footer
     class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-5 text-center text-sm dark:border-zinc-800"

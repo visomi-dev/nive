@@ -3,16 +3,17 @@ import { RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
-import { Button, Card, Heading, Input, Link, Text } from '@nive/web-angular/ui';
+import { Button, Card, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
+import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
 
 import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-directory';
 
 @Component({
   selector: 'app-unlock-passkeys',
-  imports: [AuthFeedback, Button, Card, Heading, Input, Link, Text, RouterLink],
-  providers: [Action, DatabaseHttp, UnlockPasskeyDirectory],
+  imports: [AuthFeedback, Button, Card, Heading, Input, Link, LinkButton, Text, RouterLink],
+  providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
   templateUrl: './passkeys.html',
 })
 export class UnlockPasskeys {
@@ -23,8 +24,22 @@ export class UnlockPasskeys {
 
   protected readonly passkeys = signal<UnlockPasskey[]>([]);
   protected readonly confirm = signal<string | null>(null);
+  protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
 
   protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;
+
+  protected reviewRemoval(id: string): void {
+    this.backupTarget.set(null);
+
+    void this.action.run(
+      async () => {
+        await this.checkRemoval(id);
+
+        this.confirm.set(id);
+      },
+      { name: 'check-removal' },
+    );
+  }
 
   protected rename(id: string, label: string): void {
     void this.action.run(
@@ -40,6 +55,12 @@ export class UnlockPasskeys {
   protected revoke(id: string): void {
     void this.action.run(
       async () => {
+        const allowed = await this.checkRemoval(id);
+
+        if (!allowed) {
+          return;
+        }
+
         await this.directory.revoke(id);
 
         this.confirm.set(null);
@@ -48,6 +69,14 @@ export class UnlockPasskeys {
       },
       { name: 'revoke' },
     );
+  }
+
+  private async checkRemoval(id: string) {
+    const target = await this.directory.backupRequired(id);
+
+    this.backupTarget.set(target && { ...target, objectId: target.scopeId });
+
+    return !target;
   }
 
   private async load(): Promise<void> {
