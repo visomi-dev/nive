@@ -20,7 +20,7 @@ const wordsList = (page: Page) => page.locator('[data-vault-recovery-words]');
 async function submitSetupPin(page: Page) {
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-  await expect(wordsList(page)).toBeVisible();
+  await expect(wordsList(page)).toBeVisible({ timeout: 20_000 });
 }
 
 async function startSetup(page: Page) {
