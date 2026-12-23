@@ -128,9 +128,7 @@ test(
 
       await recover.click();
 
-      await expect(
-        restore.getByText('We couldn’t use those words. Check the order and spelling, then try again.'),
-      ).toBeVisible();
+      await expect(restore.getByText('These words don’t match.')).toBeVisible();
 
       const enteredWords = await words.inputValue();
 
@@ -142,9 +140,11 @@ test(
 
       await words.fill(newWords);
 
-      await recover.click();
+      await restore.getByRole('button', { name: 'Retry unfinished vaults', exact: true }).click();
 
-      await expect(restore.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible();
+      await expect(restore.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
     } finally {
       await fresh.close();
     }

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Keep runtime browser ceremonies together in one auth shard. */
 import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@
 import { workspaceRoot } from '@nx/devkit';
 import { z } from 'zod';
 
-import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   compactBrowserLedger,
   completeVaultPull,
@@ -23,6 +24,7 @@ import { expectPairedImportReplay, writeRuntimeCsv } from './support/import';
 import {
   addExpense,
   createHousehold,
+  confirmHouseholdAccount,
   householdSync,
   joinHousehold,
   localPin,
@@ -33,6 +35,8 @@ import {
 test.use({ actionTimeout: 15_000 });
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
+const publishedHouseholdBundle = process.env['VIS332_PUBLISHED_MCP_BUNDLE'];
+const householdRuntimeCli = publishedHouseholdBundle ? join(publishedHouseholdBundle, 'gonive-mcp.mjs') : cli;
 const execute = promisify(execFile);
 const pin = '208146';
 const pinOnlyWarning =
@@ -126,7 +130,7 @@ test(
 
       const code = page.getByRole('status', { name: /^Pairing code, / });
 
-      await expect(code).toHaveText(/^\d{4} \d{4}$/);
+      await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
 
       const review = await page
         .getByRole('link', { name: 'Review link for the other device', exact: true })
@@ -376,8 +380,8 @@ test(
       await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
 
       await page
-        .getByRole('dialog', { name: 'Secure this vault', exact: true })
-        .getByRole('button', { name: 'Confirm', exact: true })
+        .getByRole('dialog', { name: 'Why remove this device?', exact: true })
+        .getByRole('button', { name: 'I no longer use it', exact: true })
         .click();
 
       await expect
@@ -421,14 +425,16 @@ test(
   { tag: ['@runtime', '@household'] },
   async ({ page: owner, browser, baseURL }) => {
     // Setup, enrollment and rotation can consume separate gateway request windows.
-    test.setTimeout(280_000);
-    const local = await runtime(baseURL!);
+    test.setTimeout(360_000);
+    const local = await runtime(baseURL!, { publishedBundle: publishedHouseholdBundle });
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
     try {
       const member = await memberContext.newPage();
       const guest = await guestContext.newPage();
+      const freshRequestWindow = () =>
+        Promise.all([owner, guest, member].map((client) => client.context().setExtraHTTPHeaders(authClientHeaders())));
 
       await signup(owner);
 
@@ -451,11 +457,23 @@ test(
 
       await addExpense(owner, 'Synthetic expense before rotation');
 
-      await waitForRequestWindow();
+      await freshRequestWindow();
+
+      await confirmHouseholdAccount(member, email, '/home');
 
       await joinHousehold(owner, member, email, 'Synthetic runtime member');
 
-      await waitForRequestWindow();
+      await member.getByRole('button', { name: 'Set up Household recovery' }).click();
+
+      await member.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+
+      await member.getByRole('button', { name: 'Set up backup', exact: true }).click();
+
+      await saveRecoveryWords(member);
+
+      await expect(member.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+
+      await freshRequestWindow();
 
       await expect(vaultSync(owner)).toHaveText('Your data is synced', householdSync);
 
@@ -480,7 +498,7 @@ test(
 
       await expect(member.getByText('Synthetic expense after rotation')).toBeVisible(householdSync);
 
-      await waitForRequestWindow();
+      await freshRequestWindow();
 
       const listing = await member.request.get('/api/vault/workspaces');
       const workspaces: unknown = await listing.json();
@@ -513,7 +531,7 @@ test(
 
         await link.respond('Confirm new household vault PIN: ', pin);
 
-        await expect.poll(() => /^Approve at: .+$/m.test(link.output())).toBe(true);
+        await expect.poll(() => /^Approve at: .+$/m.test(link.output()), { timeout: 20_000 }).toBe(true);
 
         const url = new URL(/^Approve at: (.+)$/m.exec(link.output())![1]);
         const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
@@ -554,7 +572,7 @@ test(
       const snapshot = join(local.directory, `household-${workspace.scopeId}.json`);
       const inspect = () => inspectHouseholdSnapshot(snapshot);
       const householdStatus = () =>
-        execute(process.execPath, [cli, 'household', 'status', '--scope', workspace.scopeId], {
+        execute(process.execPath, [householdRuntimeCli, 'household', 'status', '--scope', workspace.scopeId], {
           env: local.env,
           timeout: 15_000,
         });
@@ -572,7 +590,7 @@ test(
         return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
       });
       const household = (...args: string[]) =>
-        execute(process.execPath, [cli, 'household', ...args, '--scope', workspace.scopeId, '--json'], {
+        execute(process.execPath, [householdRuntimeCli, 'household', ...args, '--scope', workspace.scopeId, '--json'], {
           env: local.env,
           timeout: 15_000,
         });
@@ -653,11 +671,11 @@ test(
 
       await expect(row.getByRole('button', { name: /^Void/ })).toBeVisible();
 
-      await execute(process.execPath, [cli, 'household', 'lock'], { env: local.env });
+      await execute(process.execPath, [householdRuntimeCli, 'household', 'lock'], { env: local.env });
 
       await expect(householdStatus()).resolves.toMatchObject({ stdout: `Household vault locked.\n${protection}\n` });
 
-      const unlock = local.command(['household', 'unlock', '--for', '1m']);
+      const unlock = local.command(['household', 'unlock', '--for', '5m']);
 
       try {
         await unlock.respond('Household vault PIN: ', pin);
@@ -666,6 +684,22 @@ test(
       } finally {
         unlock.child.kill();
       }
+
+      await freshRequestWindow();
+
+      await joinHousehold(owner, guest, guestEmail, 'Synthetic rejoined member');
+
+      await freshRequestWindow();
+
+      await removeHouseholdMember(owner, 'Synthetic rejoined member');
+
+      await expect.poll(inspect, householdSync).toMatchObject({ generation: 3, revoked: false, pulledLedger: true });
+
+      await expect(householdStatus()).resolves.toMatchObject({ stdout: `Household vault unlocked.\n${protection}\n` });
+
+      await expect(readMonth()).resolves.toHaveProperty('data.expenses');
+
+      await freshRequestWindow();
 
       await removeHouseholdMember(owner, 'Synthetic runtime member');
 

@@ -23,7 +23,7 @@ The challenge is consumed in a committed transaction before verification. A fail
 attempt requires a fresh challenge. Only the tenant owner may bootstrap an absent
 key scope, using possession proof. Bootstrap is permanently unavailable once that
 registry exists, even after all devices are lost. Existing scopes require a
-current authorized device's signature, current sharing authority, recipient
+current authorized identity's signature, the applicable approval authority, recipient
 membership/grant, and an individually contextualized encrypted delivery. The
 server validates proof and binding but never constructs or unwraps that delivery.
 
@@ -65,6 +65,30 @@ fingerprints.
 The delivery endpoint returns the signed enrollment or rotation record granting
 the current generation. The client verifies the signed log against an independent
 checkpoint before opening any recipient delivery.
+
+### Household recovery authority
+
+A full browser session with active Household access can approve its own recovery
+identity and v1 encrypted copy using an active browser device of the same account.
+The recovery identity can sign approval of a replacement browser device for that
+same account after recent account verification. Each path checks the scope,
+generation, checkpoint, signed proof, active signer and delivery capacity under
+the tenant lock. Existing Household pairing and invitation authorization still
+applies. Local-runtime sessions and runtime signing identities have no added
+recovery authority.
+
+An owner or co-admin can retire an ordinary member's exact old recovery identity
+with a signed revoke and rotation in one transaction, once the member has an
+active encrypted copy enrolled after the retiring identity. The server identifies
+the retiring account from the signed roster and verifies that account's newer
+copy. The approver receives no words or encrypted copies belonging to that member.
+
+Household member removal verifies the departing account and the exact current
+signed removal set under the same lock used by enrollment. If enrollment changes
+the head before removal, the caller must review the refreshed set. If removal
+commits first, the removed account loses access to approval and pending
+challenges. An interrupted rotation retains the write barrier. Each remaining
+identity receives a delivery, including the surviving accounts' recovery identities.
 
 ### Enrollment after rotation
 
@@ -182,8 +206,8 @@ and checkpoint `next`. The wire record carries the payload, its version,
   deliveries, along with the new member's kind.
 - `revoke` signs the device IDs and removes exactly the named
   members. The product requires confirmation of the affected identities and
-  keeps the device making the decision. The Vault includes every active
-  recovery identity in a device revocation.
+  keeps the device making the decision. A device-only revocation keeps recovery identities. Household member removal names
+  only that account’s active devices, runtimes and recovery identities in the scope.
 - `rotate` signs the deliveries. It preserves the signed member
   set after revocation and advances the generation by exactly one. A surviving
   device generates a fresh DEK and delivers it to exactly those members. Each
@@ -216,6 +240,21 @@ supplies the surviving recipients for the rotation.
   delivery is verified against the signed log. History grants are taken from the
   verified approvals and rotations for that identity. Recovery grants the new
   device the current DEK and the history needed for authenticated replay.
+
+Personal and Household can use the same words through independent v1 copies.
+Each scope generates its own recovery keypair, salt and nonce. Associated data
+continues to authenticate the scope, account, signer, challenge, generation and
+pin. The browser verifies the caller’s own Personal copy before reusing the
+words in Household backup settings. During fresh-browser recovery, the browser
+verifies each scope independently. The API has no shared recovery record or
+field asserting phrase equality. It can infer reuse by correlating authenticated
+requests, such as copy downloads followed by successful scope-specific approvals.
+Files and existing per-vault words remain readable. Household backup requests
+declare their enrollment purpose for the per-account challenge limit. The API
+checks the same limit and recent verification when committing. Recovery-signed
+device approvals require signing and encryption keys that have never appeared
+in that scope’s signed enrollment history. The shared log verifier and stored
+formats remain compatible.
 
 The client reconstructs membership in log order and recomputes the checkpoints,
 including the checkpoint matching its pin. It checks the epoch, predecessor,

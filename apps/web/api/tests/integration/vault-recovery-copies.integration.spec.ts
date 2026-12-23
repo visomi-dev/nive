@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 
 import { membershipCrypto } from '../../src/db/device-proof';
 
-import { denied, household, joinHousehold } from './support/household';
+import { denied, household, joinHousehold, fresh } from './support/household';
 import { recoveryCopyFixture } from './support/recovery';
 import { browserSession, client, enableBackupObjects, resource } from './support/persistence';
 import { bootstrapBody, deliver, identity, membershipHead, request, transition, vaultBase } from './support/vault';
@@ -400,27 +400,18 @@ it('only reports owned copies and refuses to replace another Household member’
     });
     const recoveryCopy = recoveryCopyFixture(record, approver.keys.signing);
 
-    await expect(account.call(`${path}/devices/approve`, 'POST', { ...record, recoveryCopy })).resolves.toMatchObject({
+    const verified = await fresh(account);
+
+    await expect(
+      account.call(`${path}/devices/approve`, 'POST', { ...record, recoveryCopy }, verified),
+    ).resolves.toMatchObject({
       status: 200,
     });
 
-    const strong = await browserSession({
-      ...account.actor.principal,
-      authenticatedAt: Date.now(),
-      secondFactor: 'email',
+    await expect(account.call(`${path}/recovery-copies`, 'POST', {}, verified)).resolves.toMatchObject({
+      status: 200,
+      body: { copies: [recoveryCopy] },
     });
-
-    await expect(
-      account.call(
-        `${path}/recovery-copies`,
-        'POST',
-        {},
-        {
-          cookie: `visomi.sid=${strong.cookie}`,
-          'x-csrf-token': strong.csrf,
-        },
-      ),
-    ).resolves.toMatchObject({ status: 200, body: { copies: [recoveryCopy] } });
 
     recoveryIds.push(recovery.id);
   }

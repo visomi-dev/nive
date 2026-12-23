@@ -9,7 +9,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   keyDomainId,
   VaultError,
+  wrappingAad,
   type KeyDomain,
+  type MembershipHead,
   type VaultUnlock,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -175,7 +177,8 @@ export async function installApprovedKey(options: {
   signal: AbortSignal;
   backed: boolean;
   roster: () => Promise<ReturnType<typeof rosterSchema.parse>>;
-  install: () => Promise<void>;
+  install: (resume: boolean) => Promise<void>;
+  invitation?: MembershipHead;
   epoch: number;
 }) {
   const { database, vault, context, signal, backed, roster, install, epoch } = options;
@@ -183,14 +186,20 @@ export async function installApprovedKey(options: {
   const id = replicaId(context.ownerId, context.key, context.key.scope);
 
   try {
-    const installed = await vault.localBinding(context.key);
+    const registry = await (backed ? roster() : undefined);
 
-    if (installed) {
-      const registry = await roster();
+    if (registry?.household && options.invitation) {
+      await retireRevokedCustody(vault, database, context, options.invitation, signal);
+    }
+
+    const installed = await vault.localBinding(context.key);
+    const resume = options.invitation && installed && wrappingAad(installed) === wrappingAad(context);
+
+    if (installed && !resume) {
       const previouslyVerified = await storage.hasVerifiedControl(id);
 
       if (
-        !backed ||
+        !registry ||
         registry.devices.some((device) => device.id === installed.deviceId) ||
         registry.devices.every(
           (device) => !(device.id === context.deviceId && device.ownerId === context.ownerId && !device.revokedAt),
@@ -211,7 +220,7 @@ export async function installApprovedKey(options: {
 
     signal.throwIfAborted();
 
-    await install();
+    await install(Boolean(resume));
 
     await storage.advanceControl(id, {
       generation: context.key.generation,
@@ -219,6 +228,39 @@ export async function installApprovedKey(options: {
     });
   } finally {
     storage.close();
+  }
+}
+
+async function retireRevokedCustody(
+  vault: VaultSession,
+  database: ClientDatabase,
+  next: WrappingContext,
+  head: MembershipHead,
+  signal: AbortSignal,
+) {
+  const previous = await vault.localLatestBinding(next.key);
+
+  if (!previous || previous.deviceId === next.deviceId) {
+    return;
+  }
+
+  if (
+    previous.ownerId !== next.ownerId ||
+    previous.key.generation >= next.key.generation ||
+    !head.previouslyEnrolled.has(previous.deviceId) ||
+    head.members.has(previous.deviceId)
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+
+  const local = await database.vault(previous.ownerId, signal);
+
+  try {
+    signal.throwIfAborted();
+
+    await local.deleteWorkspace(previous, next.key.generation);
+  } finally {
+    local.close();
   }
 }
 
@@ -233,6 +275,7 @@ type InitializeVaultOptions = {
   auth: AuthHttp;
   vault: VaultSession;
   backedSample: boolean;
+  household?: boolean;
   deferred?: boolean;
   recovery: ExampleRecoverySetup;
   signal: AbortSignal;
@@ -287,7 +330,7 @@ async function initializeVaultLocked(options: InitializeVaultOptions) {
       const deferred = await canDeferRecovery(api, path, signal, options.deferred);
       const committed = await recovery.bootstrap(path, binding, custody, {
         abortSignal: signal,
-        backed: backedSample,
+        backupNow: backedSample && !options.household,
         deferred,
         initialKey,
         pin,

@@ -1,11 +1,29 @@
+import type { Page } from '@playwright/test';
+import { readMailCode } from '@visomi-stack/dev-testing';
 import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 
-import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  authClientHeaders,
+  chooseRecoveryPin,
+  expect,
+  password,
+  signup,
+  startVaultRecovery,
+  surfacePath,
+  test,
+} from './support/fixtures';
+import {
+  createLedgerAccount,
+  ledgerAccount,
+  publishLedgerAccount,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import {
   addExpense,
   createHousehold,
   householdSync,
+  finishColdHouseholdBackup,
   joinHousehold,
   localPin,
   openHousehold,
@@ -15,11 +33,74 @@ import {
 const ownerPersonal = 'Synthetic owner’s personal cash';
 const memberPersonal = 'Synthetic member’s personal cash';
 
+async function latestCode(email: string, previous: string): Promise<string> {
+  await expect
+    .poll(async () => {
+      const code = await readMailCode(email);
+
+      return code !== previous;
+    })
+    .toBe(true);
+
+  return readMailCode(email);
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+}
+
+async function enterRecoveryWords(page: Page, words: string) {
+  await page.getByLabel('Your 12 words', { exact: true }).fill(words);
+
+  await page.getByLabel('Local unlock PIN', { exact: true }).fill(localPin);
+
+  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(localPin);
+}
+
+async function recoverPersonalWhenHouseholdNeedsAFile(
+  page: Page,
+  pairingUrl: string,
+  words: string,
+  familyScopeId: string,
+) {
+  await page.route(`**/scopes/${familyScopeId}/domains/private-resources/recovery-copies`, (route) =>
+    route.fulfill({ json: { copies: [] } }),
+  );
+
+  await page.goto(pairingUrl);
+
+  await startVaultRecovery(page);
+
+  await chooseRecoveryPin(page);
+
+  await enterRecoveryWords(page, words);
+
+  await page.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+
+  await expect(page.getByText('Needs a recovery file or has no backup.', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+
+  await expect(page.getByRole('link', { name: 'Open personal finances', exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Open personal finances', exact: true }).click();
+
+  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+  await expect(ledgerAccount(page, 'Synthetic survivor personal cash')).toBeVisible();
+}
+
 test(
   'shares Household with two accounts and rotates away a removed member',
-  { tag: ['@household', '@personal', '@sync'] },
+  { tag: ['@household', '@personal', '@sync', '@recovery'] },
   async ({ page: owner, browser, baseURL }) => {
-    test.setTimeout(220_000);
+    test.setTimeout(360_000);
+    const freshContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const survivorContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
@@ -31,6 +112,29 @@ test(
 
       const memberEmail = await signup(member);
       const survivorEmail = await signup(survivor);
+
+      await survivor.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+      const words = await setupPersonalVault(survivor, 'pin');
+
+      await publishLedgerAccount(survivor, 'Synthetic survivor personal cash');
+
+      // Signup verifies the address. Recovery copy downloads also require a fresh second factor.
+      const signupCode = await readMailCode(survivorEmail);
+
+      await survivor.goto(surfacePath('auth', '/en/auth/reauthenticate?returnTo=%2Fhome'));
+
+      await survivor.getByLabel('Current password', { exact: true }).fill(password);
+
+      await survivor.getByRole('button', { name: 'Continue', exact: true }).click();
+
+      const survivorCode = await latestCode(survivorEmail, signupCode);
+
+      await survivor.getByLabel('Verification code', { exact: true }).fill(survivorCode);
+
+      await survivor.getByRole('button', { name: 'Verify', exact: true }).click();
+
+      await expect(survivor).toHaveURL(surfacePath('vault', '/en/home'));
 
       await owner
         .getByRole('navigation', { name: 'Primary navigation' })
@@ -57,17 +161,33 @@ test(
 
       await addExpense(owner, 'Synthetic expense before invitation');
 
+      await owner.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await member.context().setExtraHTTPHeaders(authClientHeaders());
+
       await joinHousehold(owner, member, memberEmail, 'Synthetic invited member');
 
-      await waitForRequestWindow();
-
       await owner.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await survivor.context().setExtraHTTPHeaders(authClientHeaders());
 
       await joinHousehold(owner, survivor, survivorEmail, 'Synthetic survivor');
 
       await expect(member.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);
 
       await expect(survivor.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);
+
+      await survivor.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await survivor.getByRole('button', { name: 'Set up Household recovery' }).click();
+
+      await survivor.getByLabel('Your 12 words', { exact: true }).fill(words);
+
+      await survivor.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+
+      await survivor.getByRole('button', { name: 'Set up backup', exact: true }).click();
+
+      await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 
@@ -100,9 +220,13 @@ test(
       expect(directory.items.filter(({ kind }) => kind === 'personal')).toHaveLength(1);
       expect(directory.items.every(({ scopeId }) => scopeId !== personal.scopeId)).toBe(true);
 
+      await member.context().setExtraHTTPHeaders(authClientHeaders());
+
       await member.goto(memberHousehold);
 
       await openHousehold(member, localPin);
+
+      await owner.context().setExtraHTTPHeaders(authClientHeaders());
 
       await removeHouseholdMember(owner, 'Synthetic invited member');
 
@@ -118,14 +242,130 @@ test(
 
       await expect(owner.getByText('Synthetic expense after removal')).toBeVisible(householdSync);
 
+      const fresh = await freshContext.newPage();
+
+      // Keep the recently verified account session and start with empty browser vault storage.
+      const sessionCookies = await survivorContext.cookies();
+
+      await freshContext.addCookies(sessionCookies);
+
+      await fresh.goto(survivor.url());
+
+      await fresh.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await startVaultRecovery(fresh);
+
+      await chooseRecoveryPin(fresh);
+
+      const pairingUrl = fresh.url();
+      const otherTab = await freshContext.newPage();
+
+      await otherTab.goto(pairingUrl);
+
+      await startVaultRecovery(otherTab);
+
+      await chooseRecoveryPin(otherTab);
+
+      const urls: string[] = [];
+
+      freshContext.on('request', (request) => {
+        if (request.url().endsWith('/recovery-copies')) {
+          urls.push(request.url());
+        }
+      });
+
+      // Hold the actual second-scope approval response after PostgreSQL commits it.
+      const survivorDirectory = await survivor.request.get('/api/vault/workspaces');
+      const survivorWorkspaces: unknown = await survivorDirectory.json();
+      const survivorPersonal = exampleVaultWorkspacePageSchema
+        .parse(survivorWorkspaces)
+        .items.find(({ kind }) => kind === 'personal')!;
+      const personalPath = `/api/vault/tenants/${survivorPersonal.tenantId}/scopes/${survivorPersonal.scopeId}/domains/private-resources`;
+      const approvalUrl = `**${personalPath}/devices/approve`;
+      const committed = deferred<number>();
+      const release = deferred<void>();
+
+      await fresh.route(approvalUrl, async (route) => {
+        const response = await route.fetch();
+
+        committed.resolve(response.status());
+
+        await release.promise;
+
+        await route.abort();
+      });
+
+      try {
+        await enterRecoveryWords(fresh, words);
+
+        await fresh.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+
+        const approvalStatus = await committed.promise;
+
+        expect(approvalStatus).toBe(200);
+
+        await expect(fresh.getByText('Recovered', { exact: true })).toHaveCount(1, householdSync);
+
+        await expect(fresh.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible();
+
+        await enterRecoveryWords(otherTab, words);
+
+        await otherTab.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+
+        // Cancel the response wait from the first tab. The other tab resumes the stored draft.
+        await fresh.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+        release.resolve();
+
+        await expect(otherTab.getByText('Recovered', { exact: true })).toHaveCount(2, householdSync);
+
+        await expect(fresh.getByText('Try again later.', { exact: true })).toBeVisible();
+
+        await enterRecoveryWords(fresh, words);
+
+        await fresh.getByRole('button', { name: 'Retry unfinished vaults', exact: true }).click();
+
+        await expect(fresh.getByText('Recovered', { exact: true })).toHaveCount(2, householdSync);
+
+        expect(urls.filter((url) => url.endsWith(`${personalPath}/recovery-copies`))).toHaveLength(2);
+        expect(urls).toHaveLength(3);
+      } finally {
+        release.resolve();
+      }
+
+      await fresh.goto(survivor.url());
+
+      await openHousehold(fresh, localPin);
+
+      await expect(fresh.getByText('Synthetic expense after removal')).toBeVisible(householdSync);
+
       const family = directory.items.find(({ kind }) => kind === 'family')!;
       const path = `/api/vault/tenants/${family.tenantId}/scopes/${family.scopeId}/domains/private-resources/devices`;
 
-      const response = await member.request.get(path);
+      const partialContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+
+      try {
+        await partialContext.addCookies(sessionCookies);
+
+        const partial = await partialContext.newPage();
+
+        await recoverPersonalWhenHouseholdNeedsAFile(partial, pairingUrl, words, family.scopeId);
+      } finally {
+        await partialContext.close();
+      }
+
+      const deniedClient = authClientHeaders();
+
+      await member.context().setExtraHTTPHeaders(deniedClient);
+
+      const response = await member.request.get(path, { headers: deniedClient });
 
       expect(response.status()).toBe(403);
 
-      await member.goto(memberHousehold);
+      await Promise.all([
+        member.waitForResponse((entry) => new URL(entry.url()).pathname === '/api/vault/workspaces' && entry.ok()),
+        member.goto(memberHousehold),
+      ]);
 
       await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
 
@@ -134,6 +374,22 @@ test(
       await memberContext.close();
 
       await survivorContext.close();
+
+      await freshContext.close();
     }
+  },
+);
+
+test(
+  'finishes deferred Personal and cold Household backup with PIN from Home',
+  { tag: ['@household', '@recovery'] },
+  async ({ page }) => {
+    test.setTimeout(180_000);
+
+    await finishColdHouseholdBackup(page, 'pin');
+
+    await expect(page.getByText('Your Personal and Household backups are ready.', { exact: true })).toBeVisible();
+
+    await expect(page.getByText('Your vault backup is ready to use.', { exact: true })).toHaveCount(0);
   },
 );

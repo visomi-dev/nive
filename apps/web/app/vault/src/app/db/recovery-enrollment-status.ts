@@ -6,7 +6,7 @@ import type { CheckedMembership } from './example-membership';
 
 const attemptSchema = membershipPinSchema.extend({ deviceId: z.uuid(), submitted: z.boolean() });
 
-const readyMessage = () => $localize`:@@vaultRecoveryEnabled:Your vault backup is ready to use.`;
+export const recoveryBackupReady = () => $localize`:@@vaultRecoveryEnabled:Your vault backup is ready to use.`;
 
 export const keepRecoveryWords = () =>
   $localize`:@@vaultRecoveryKeepWords:Keep all the words you’ve saved and set up a new backup.`;
@@ -82,14 +82,14 @@ export class RecoveryEnrollmentStatus {
     );
 
     if (ready && registry.phase === 'ready') {
-      this.notice.set(readyMessage());
+      this.notice.set(recoveryBackupReady());
     } else {
       this.keepWords();
     }
   }
 
   replaceReady(): void {
-    if (this.notice() === readyMessage()) {
+    if (this.notice() === recoveryBackupReady()) {
       this.notice.set($localize`:@@vaultRecoveryReplaced:Your new words are ready. The selected backup was removed.`);
     }
   }

@@ -338,12 +338,23 @@ export class IndexedDbVaultStorage implements VaultStorage {
     }
   }
 
-  async deleteWorkspace(binding: WrappingContext): Promise<void> {
+  async deleteWorkspace(binding: WrappingContext, retiredBefore?: number): Promise<void> {
     const { ownerId, key } = binding;
 
     try {
       await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
         const rows = await this.database.keys.where(':id').startsWith(bindingPrefix(ownerId, key)).toArray();
+
+        if (
+          retiredBefore !== undefined &&
+          rows.some(
+            ({ envelope: { context } }) =>
+              context.deviceId !== binding.deviceId || context.key.generation >= retiredBefore,
+          )
+        ) {
+          throw new VaultError('revision-conflict');
+        }
+
         const ids = rows.flatMap(({ id, envelope }) => [
           id,
           keyDomainId(ownerId, deviceCustodyContext(envelope.context).key),

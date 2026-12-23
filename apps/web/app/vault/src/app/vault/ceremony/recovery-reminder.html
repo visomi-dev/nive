@@ -1,5 +1,42 @@
+@if (uncoveredHouseholds() === true && !workspace.interactiveBusy()) {
+  <p appUI role="status" i18n="@@householdRecoveryUncovered">
+    Your Personal backup is ready. Open Household to finish setting up its backup.
+  </p>
+} @else if (uncoveredHouseholds() === false && !workspace.interactiveBusy()) {
+  <p appUI role="status" i18n="@@householdRecoveryBothReady">Your Personal and Household backups are ready.</p>
+}
+
 @if (workspace.privateResource.recovery.passphrase()) {
   <app-vault-ceremony />
+} @else if (householdUnlock(); as method) {
+  <form class="grid max-w-lg gap-2" (submit)="$event.preventDefault(); finishHouseholdUnlock?.(householdPin())">
+    <h2 appUI uiSize="sm" i18n="@@householdRecoveryFinish">Finish your Household backup</h2>
+
+    @if (method === 'pin-argon2id') {
+      <app-field control-id="home-household-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
+        <app-pin-input
+          translate="no"
+          [digits]="6"
+          required
+          [value]="householdPin()"
+          (valueChange)="householdPin.set($event)"
+        />
+      </app-field>
+    }
+
+    <button appUI class="w-full sm:w-fit" type="submit" i18n="@@householdRecoveryUnlock">Unlock Household</button>
+
+    <button
+      appUI
+      class="w-full sm:w-fit"
+      type="button"
+      variant="ghost"
+      (click)="finishHouseholdUnlock?.(null)"
+      i18n="@@householdRecoveryLater"
+    >
+      Finish later
+    </button>
+  </form>
 } @else if (reminder(); as status) {
   <article appUI layout="plain" class="max-w-lg space-y-3" aria-labelledby="deferred-recovery-title">
     <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
@@ -30,6 +67,7 @@
       <form class="grid gap-2" (submit)="pinButton.track(enroll($event))">
         <app-field control-id="deferred-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
           <app-pin-input
+            translate="no"
             [digits]="6"
             required
             [disabled]="workspace.interactiveBusy()"

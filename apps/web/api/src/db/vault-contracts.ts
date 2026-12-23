@@ -25,7 +25,7 @@ import { z } from 'zod';
 import { targetSchema } from '../access/contracts';
 import { commonErrors, cookieSecurity, csrfSecurity } from '../auth/shared/contracts';
 
-import { bootstrapSchema, enrollmentRequestSchema, recoveryReplacementSchema } from './device-schemas';
+import { bootstrapSchema, deviceRequestSchema, recoveryReplacementSchema } from './device-schemas';
 
 const params = targetSchema.extend({ domain: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/) });
 const path = '/tenants/:tenantId/scopes/:scopeId/domains/:domain';
@@ -139,7 +139,7 @@ export const vaultContracts = {
     path: `${path}/devices/request`,
     operationId: 'vault_device_request',
     summary: 'Issue a five-minute single-use possession challenge',
-    request: z.object({ params, body: enrollmentRequestSchema }),
+    request: z.object({ params, body: deviceRequestSchema }),
     responses: response(deviceChallengeSchema),
   }),
   bootstrap: defineRoute({

@@ -6,7 +6,7 @@ import { exampleWorkspaceTargetSchema } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
 
-import { fixture, pairingNotice, resource, vaultNotice } from './persistence';
+import { browserSession, fixture, pairingNotice, resource, vaultNotice } from './persistence';
 import { boot, deliver, identity, membershipHead, prove, transition, vaultBase } from './vault';
 
 export const inviteEmail = 'synthetic-unregistered@example.test';
@@ -30,6 +30,12 @@ export async function household() {
 }
 export type Household = Awaited<ReturnType<typeof household>>;
 export type Client = Household['owner'];
+
+export async function fresh(client: Client, authenticatedAt = Date.now()) {
+  const session = await browserSession({ ...client.actor.principal, authenticatedAt, secondFactor: 'email' });
+
+  return { cookie: `visomi.sid=${session.cookie}`, 'x-csrf-token': session.csrf };
+}
 
 export async function invite(room: Household, email = inviteEmail, admin = room.owner) {
   const result = await admin.call(`${room.access}/invites`, 'POST', { email });

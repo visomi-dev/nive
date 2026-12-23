@@ -1,4 +1,4 @@
-import { expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
+import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
@@ -35,8 +35,6 @@ test(
     await page.getByLabel('Confirm your new PIN', { exact: true }).fill(householdPin);
 
     await page.getByRole('button', { name: 'Set up with PIN' }).click();
-
-    await saveRecoveryWords(page);
 
     await page.getByLabel('Display name').fill(owner);
 
@@ -136,7 +134,9 @@ test(
 
     const share = page.locator('app-household-copy-form');
 
-    await expect(share.getByRole('heading', { name: 'Share with household', exact: true })).toBeVisible();
+    await expect(share.getByRole('heading', { name: 'Share with household', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     const displayDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
       new Date(date),

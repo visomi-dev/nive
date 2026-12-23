@@ -487,8 +487,8 @@ test(
         await Promise.all([
           page.waitForResponse((candidate) => candidate.url().endsWith('/devices/revoke') && candidate.ok()),
           page
-            .getByRole('dialog', { name: 'Secure this vault', exact: true })
-            .getByRole('button', { name: 'Confirm', exact: true })
+            .getByRole('dialog', { name: 'Why remove this device?', exact: true })
+            .getByRole('button', { name: 'I no longer use it', exact: true })
             .click(),
         ]);
 

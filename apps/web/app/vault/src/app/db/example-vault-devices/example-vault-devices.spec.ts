@@ -87,6 +87,8 @@ async function fixture(enrolled: boolean) {
             loadReview: vi.fn(),
             recoveryPassphrase: () => '',
             recoveryReauth: () => false,
+            recoveryResults: () => [],
+            hasUnfinishedRecovery: () => false,
             recoveryMode: () => 'file',
             recoveryVerified: () => true,
             recoveredFileIdentity: () => undefined,

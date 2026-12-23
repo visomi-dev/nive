@@ -16,6 +16,7 @@ import {
   surfaceURL,
   surfacePath,
 } from './support/fixtures';
+import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
 
@@ -363,3 +364,17 @@ test('protects the only passkey of an unbacked personal vault', { tag: '@passkey
     /#vault-backup$/,
   );
 });
+
+test(
+  'finishes deferred Personal and cold Household backup with a passkey from Home',
+  { tag: '@passkeys' },
+  async ({ page }) => {
+    test.setTimeout(180_000);
+
+    await finishColdHouseholdBackup(page, 'passkey');
+
+    await expect(page.getByText('Your Personal and Household backups are ready.', { exact: true })).toBeVisible();
+
+    await expect(page.getByText('Your vault backup is ready to use.', { exact: true })).toHaveCount(0);
+  },
+);
