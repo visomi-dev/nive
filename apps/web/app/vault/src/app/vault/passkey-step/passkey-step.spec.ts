@@ -35,15 +35,15 @@ afterEach(() => vi.restoreAllMocks());
 it('continues to onboarding when the optional signup passkey is skipped or unavailable', async () => {
   const page = await render();
 
-  expect(page.host.querySelector('h1')?.textContent).toBe('One more tap to protect your data');
+  expect(page.host.querySelector('h1')?.textContent).toBe('One more step: your vault');
 
-  await page.click('Skip for now');
+  await page.click('Not now');
 
   expect(page.navigate).toHaveBeenLastCalledWith('/welcome', { replaceUrl: true });
 
   vi.spyOn(window, 'fetch').mockRejectedValueOnce(new Error('unavailable'));
 
-  await page.click('Create vault passkey');
+  await page.click('Create my passkey');
 
   expect(page.navigate).toHaveBeenCalledTimes(2);
 });
@@ -53,7 +53,7 @@ it('does not continue a signup after the account session has ended', async () =>
 
   page.lifetime.abort();
 
-  await page.click('Skip for now');
+  await page.click('Not now');
 
   expect(page.navigate).not.toHaveBeenCalled();
 });

@@ -216,7 +216,7 @@
     } @else if (workspace.canPair() && !workspace.hasBinding()) {
       <section appUI="card">
         <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          Link this browser from a device that can open your vault. To recover with your words, open “Vault devices.”
+          Use a linked device or your 12 words to unlock your vault here.
         </p>
 
         <ng-container [ngTemplateOutlet]="linkDevice" />
@@ -281,9 +281,7 @@
 
                   @if (member.canReplace) {
                     @if (member.id === recoveredBackup) {
-                      <p appUI tone="muted" i18n="@@vaultRecoveredBackup">
-                        You used this backup to recover your vault.
-                      </p>
+                      <p appUI tone="muted" i18n="@@vaultRecoveredBackup">You recovered your vault with this backup.</p>
                     }
 
                     <button
@@ -305,7 +303,7 @@
           </ul>
 
           @if (backupRemoved()) {
-            <p role="status" i18n="@@vaultRemovedBackup">Your old backup stopped working. Save new words.</p>
+            <p role="status" i18n="@@vaultRemovedBackup">Save 12 new words to replace your old backup.</p>
           }
 
           @if (householdAccess()) {
@@ -436,7 +434,7 @@
 
         @if (workspace.canPair()) {
           <div appUI="card" padding="sm" class="items-start">
-            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Open this vault on another device.</p>
+            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
 
             <ng-container [ngTemplateOutlet]="linkDevice" />
           </div>
@@ -449,9 +447,7 @@
     <details appUI appearance="subtle">
       <summary i18n="@@vaultPrivacyDetails">Vault privacy</summary>
 
-      <p appUI tone="muted" i18n="@@vaultServerPrivacy">
-        Your vault is stored encrypted, and the server doesn’t have the key.
-      </p>
+      <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
     </details>
   }
 
@@ -480,17 +476,17 @@
 <ng-template #manageRecovery let-replaceId="replaceId">
   @if (canEnrollRecovery()) {
     @if (needsRecoveryBackup()) {
-      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save new recovery words. Older backups no longer work.</p>
+      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
+        Save 12 new words to replace backups that no longer work.
+      </p>
     }
 
     <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()">
       <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">
-        <p appUI tone="muted" i18n="@@vaultAddRecoveryHelp">Save recovery words while you can open this vault.</p>
-
         @if (workspace.primaryPin()) {
-          <app-field control-id="recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+          <app-field control-id="recovery-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
             <app-pin-input
               [digits]="6"
               [disabled]="workspace.busy()"
@@ -501,9 +497,7 @@
         }
 
         @if (replaceId) {
-          <p appUI tone="muted" i18n="@@vaultReplacementHelp">
-            You’ll save new words first. If the key change stops, use this device to finish securing the vault.
-          </p>
+          <p appUI tone="muted" i18n="@@vaultReplacementHelp">Save 12 new words before removing this backup.</p>
 
           <button
             appUI
@@ -514,7 +508,7 @@
             (click)="replaceBackup(replaceId)"
             i18n="@@vaultStartReplacement"
           >
-            Set up new recovery words
+            Set up 12 new words
           </button>
 
           <button

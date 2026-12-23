@@ -513,7 +513,7 @@ test(
 
       release();
 
-      await expect(main.getByRole('button', { name: 'Abrir con PIN', exact: true })).toBeVisible();
+      await expect(main.getByRole('button', { name: 'Desbloquear con PIN', exact: true })).toBeVisible();
 
       await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
     } finally {

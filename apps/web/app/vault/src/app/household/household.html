@@ -233,9 +233,7 @@
       <app-vault-unlock [embedded]="true" />
     } @else if (workspace.enrolled()) {
       <section appUI="card" class="max-w-xl">
-        <p appUI i18n="@@vaultDeviceRestoreOptions">
-          Link this browser from a device that can open your vault. To recover with your words, open “Vault devices.”
-        </p>
+        <p appUI i18n="@@vaultDeviceRestoreOptions">Use a linked device or your 12 words to unlock your vault here.</p>
 
         <a
           appUI="button"
@@ -250,9 +248,7 @@
       <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
     } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
       <section appUI="card" class="max-w-xl">
-        <p appUI i18n="@@householdSeparate">
-          Shared expenses have their own vault here. Your personal finances stay private.
-        </p>
+        <p appUI i18n="@@householdSeparate">Use this vault for shared expenses.</p>
 
         <button
           appUI

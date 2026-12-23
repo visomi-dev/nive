@@ -143,7 +143,7 @@
       }
 
       @if (newLink(); as link) {
-        <p i18n="@@householdInviteCopyOnce">Copy this link now. You can’t retrieve it again after closing it.</p>
+        <p i18n="@@householdInviteCopyOnce">Copy the link before closing this window.</p>
 
         <app-field control-id="household-invite-link" label="Invitation link" i18n-label="@@householdInviteLink">
           <input appUI id="household-invite-link" readonly [value]="link" />
@@ -262,7 +262,7 @@
         </h3>
 
         <p i18n="@@householdApprovalInstruction">
-          Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
+          Approving this device shares the Household’s full transaction history.
         </p>
 
         <app-pairing-request-details [origin]="selected.origin" />
@@ -280,9 +280,19 @@
           </app-field>
 
           @if (primaryPin()) {
-            <app-field control-id="household-approval-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-field
+              control-id="household-approval-pin"
+              label="Household PIN"
+              i18n-label="@@householdRecoveryPinLabel"
+            >
               <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
             </app-field>
+          }
+
+          @if (!primaryPin() && !passkeyAction()) {
+            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+              Your device will ask for your fingerprint, face or PIN.
+            </p>
           }
 
           <div class="flex flex-wrap gap-2">
@@ -311,6 +321,10 @@
         </form>
 
         @if (passkeyAction()) {
+          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+            Your device will ask for your fingerprint, face or PIN.
+          </p>
+
           <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
             Use your passkey
           </button>

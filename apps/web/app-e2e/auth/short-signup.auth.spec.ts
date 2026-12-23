@@ -126,9 +126,9 @@ test(
 
 for (const locale of ['en', 'es'] as const) {
   test(
-    `offers manual setup on a phone and opens the local statement uploader in ${locale}`,
+    `offers manual setup and keeps the selected invoice after saving the RFC in ${locale}`,
     { tag: '@welcome' },
-    async ({ page }) => {
+    async ({ page }, info) => {
       const { copy, take } = await shortSignup(page, 'pin', locale);
       const english = locale === 'en';
 
@@ -152,9 +152,51 @@ for (const locale of ['en', 'es'] as const) {
 
       await expect(heading(page, english ? 'Upload your bank statement' : 'Sube tu estado de cuenta')).toBeFocused();
 
-      await expect(page.getByLabel(english ? 'Local file' : 'Archivo local', { exact: true })).toBeVisible();
+      const file = page.getByLabel(english ? 'Local file' : 'Archivo local', { exact: true });
+      const rfc = page.getByLabel(english ? 'Your RFC' : 'Tu RFC', { exact: true });
+
+      await expect(file).toBeVisible();
+
+      await expect(rfc).toHaveCount(0);
 
       await take('plan-statement');
+
+      const invoice = info.outputPath('synthetic-invoice.xml');
+
+      await mkdir(info.outputDir, { recursive: true });
+
+      await writeFile(
+        invoice,
+        `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
+          MetodoPago="PUE" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+          <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
+          <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
+            UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
+        </c:Comprobante>`,
+      );
+
+      await file.setInputFiles(invoice);
+
+      await rfc.fill('ZZZ010101Z90');
+
+      await button(page, english ? 'Save RFC' : 'Guardar RFC').click();
+
+      const review = page.locator('app-import-review');
+
+      await expect(
+        page.getByText(english ? 'Your RFC was saved.' : 'Guardamos tu RFC.', { exact: true }),
+      ).toBeVisible();
+
+      await expect(review).toBeVisible();
+
+      await expect(
+        review.getByRole('button', {
+          name: english ? 'Approve and save import' : 'Aprobar y guardar importación',
+          exact: true,
+        }),
+      ).toBeDisabled();
+
+      await expect(page).toHaveURL(`/${locale}/welcome`);
 
       await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
 
@@ -205,9 +247,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await expect(button(page, copy.add)).toBeFocused();
 
-      await expect(
-        page.getByText(/Private storage is unavailable|El almacenamiento privado no está disponible/),
-      ).toHaveCount(0);
+      await expect(page.getByText(/We couldn’t open your vault|No pudimos abrir tu bóveda/)).toHaveCount(0);
 
       await take('due');
     },

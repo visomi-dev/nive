@@ -63,10 +63,16 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // Longer content still scrolls; the fix must not hide or truncate the page.
+    // A shorter viewport keeps this check independent of the length of the sign-in copy.
+    await page.setViewportSize({ width: 1280, height: 600 });
+
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+
     await page.mouse.wheel(0, 200);
 
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     await page.getByRole('link', { name: 'English', exact: true }).click();
 

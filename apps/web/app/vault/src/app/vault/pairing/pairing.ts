@@ -1,4 +1,4 @@
-import { Component, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
@@ -20,11 +20,14 @@ export class VaultPairing {
   private readonly profile = inject(VaultProfile);
   private readonly route = inject(ActivatedRoute);
 
+  private readonly devices = viewChild(ExampleVaultDevices);
+
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly rendered = signal(false);
 
   private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
 
+  protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
     const profile = this.vaultProfile();

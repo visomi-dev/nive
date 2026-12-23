@@ -133,7 +133,7 @@ test(
 
         await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
-        await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+        await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
         await button(page, 'Approve this device').click();
 
@@ -222,9 +222,9 @@ test(
 
       await expect(heading(page, 'Unlock your vault')).toBeFocused({ timeout: 35_000 });
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-      await button(page, 'Open with PIN').click();
+      await button(page, 'Unlock with PIN').click();
 
       await expect(waiting).toBeFocused();
 

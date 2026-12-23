@@ -134,7 +134,7 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(card.querySelector('[appUI="card"]')).toBeNull();
   expect(warning()).toBeNull();
 
-  const usePin = button('Use a PIN instead');
+  const usePin = button('Use a PIN');
 
   usePin.focus();
   usePin.click();
@@ -144,13 +144,11 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(workspace.pinSetupSelected()).toBe(true);
   expect(host.ownerDocument.activeElement).toBe(card.querySelector('#vault-pin'));
   expect(card.querySelector('h2')?.textContent?.trim()).toBe('Set up a PIN');
-  expect(warning()?.textContent?.trim().replaceAll(/\s+/g, ' ')).toContain(
-    'A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.',
-  );
+  expect(warning()?.textContent?.trim().replaceAll(/\s+/g, ' ')).toContain('A PIN is easier to guess than a passkey.');
 
   expect(warning()?.querySelector('a')?.getAttribute('href')).toBe('/en/help/#vault-pin');
 
-  expect(warning()?.nextElementSibling?.textContent).toContain('Setup requires a connection.');
+  expect(card.textContent).not.toContain('Go online to create a PIN.');
   expect(card.querySelector('form')?.getAttribute('aria-describedby')).toBe('vault-pin-warning');
   expect(card.querySelector('#vault-pin-confirm')).toBeTruthy();
 
@@ -167,7 +165,7 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(workspace.pinSetupSelected()).toBe(false);
   expect(workspace.pinDraft()).toBe('');
   expect(workspace.pinConfirmation()).toBe('');
-  expect(host.ownerDocument.activeElement).toBe(button('Set up with a passkey'));
+  expect(host.ownerDocument.activeElement).toBe(button('Use fingerprint or face'));
   expect(warning()).toBeNull();
   expect(card.querySelector('form')).toBeNull();
 });
@@ -194,7 +192,7 @@ it('shows 12 numbered words and requires an acknowledgement independent of copyi
   recovery.copyStatus.set('copied');
   harness.detectChanges();
 
-  expect(status.textContent.trim()).toBe('Words copied.');
+  expect(status.textContent.trim()).toBe("They're still on your clipboard.");
   expect(saved.checked).toBe(false);
   expect(confirm.disabled).toBe(true);
 

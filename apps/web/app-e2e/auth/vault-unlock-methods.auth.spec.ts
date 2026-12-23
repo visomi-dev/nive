@@ -14,13 +14,13 @@ import {
 
 const pin = '048261';
 const sectionTitle = 'Ways to unlock your vault';
-const localPin = 'Local unlock PIN';
+const localPin = 'Your PIN';
 const synced = 'Your data is synced';
 
 async function fillPin(page: Page) {
   await page.getByLabel(localPin, { exact: true }).fill(pin);
 
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 }
 
 async function lockAndReload(page: Page) {
@@ -38,11 +38,11 @@ async function lockAndReload(page: Page) {
 
   await expect(locked.getByLabel(localPin, { exact: true })).toHaveCount(0);
 
-  await expect(locked.getByRole('button', { name: 'Use a PIN instead', exact: true })).toBeVisible();
+  await expect(locked.getByRole('button', { name: 'Use a PIN', exact: true })).toBeVisible();
 }
 
 async function selectPin(page: Page) {
-  const select = page.getByRole('button', { name: 'Use a PIN instead', exact: true });
+  const select = page.getByRole('button', { name: 'Use a PIN', exact: true });
 
   const choosing = await select.isVisible();
 
@@ -50,9 +50,9 @@ async function selectPin(page: Page) {
     await select.click();
   }
 
-  await expect(
-    page.getByText('A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.'),
-  ).toBeVisible();
+  await expect(page.getByLabel(localPin, { exact: true })).toBeVisible();
+
+  await expect(page.getByText(/easier to guess than/)).toHaveCount(0);
 }
 
 async function unlock(page: Page, usePin: boolean) {
@@ -77,13 +77,13 @@ async function setUpVault(page: Page, pinPrimary: boolean) {
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
   if (pinPrimary) {
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
     await fillPin(page);
 
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
   } else {
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
   }
 
   await saveRecoveryWords(page);
@@ -99,7 +99,9 @@ async function addAlternate(page: Page, pinPrimary: boolean) {
   } else {
     await methods.getByText('Add a PIN', { exact: true }).click();
 
-    await expect(methods.getByText(/A PIN is easier to guess than a passkey/)).toBeVisible();
+    await expect(methods.locator('#vault-pin-protection-warning')).toContainText(
+      'A PIN is easier to guess than a passkey.',
+    );
 
     await fillPin(page);
 
@@ -243,7 +245,7 @@ test('reports vault discovery failure and retries the directory request', { tag:
 
   await expect(alert).toBeVisible();
 
-  await expect(page.getByText('Private storage is unavailable', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('We couldn’t open your vault.', { exact: false })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Reload your vaults' }).click();
 

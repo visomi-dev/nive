@@ -122,9 +122,9 @@ test(
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-      await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
 
       await page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click();
 
@@ -465,7 +465,7 @@ test(
 
       await member.getByRole('button', { name: 'Set up Household recovery' }).click();
 
-      await member.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+      await member.getByLabel('Household PIN', { exact: true }).fill(localPin);
 
       await member.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
@@ -558,7 +558,7 @@ test(
 
         await member.getByLabel('Pairing code', { exact: true }).fill(code);
 
-        await member.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+        await member.getByLabel('Your PIN', { exact: true }).fill(localPin);
 
         await member.getByRole('button', { name: 'Approve this device', exact: true }).click();
 

@@ -24,6 +24,12 @@
       </app-field>
     }
 
+    @if (method === 'passkey-prf') {
+      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
+      </p>
+    }
+
     <button appUI class="w-full sm:w-fit" type="submit" i18n="@@householdRecoveryUnlock">Unlock Household</button>
 
     <button
@@ -44,10 +50,10 @@
         <h2 appUI uiSize="sm" id="deferred-recovery-title" i18n="@@vaultSaveRecoveryTitle">Save your 12 words</h2>
 
         <p appUI tone="muted" role="status">
-          @if (status.replace) {
-            <ng-container i18n="@@shortRecoveryReplacement">
-              Save new words because the previous backup no longer works.
-            </ng-container>
+          @if (!online()) {
+            <ng-container i18n="@@shortRecoveryOffline">Connect to the internet to save your 12 words.</ng-container>
+          } @else if (status.replace) {
+            <ng-container i18n="@@shortRecoveryReplacement">Your old backup no longer works.</ng-container>
           } @else if (status.due) {
             <ng-container i18n="@@deferredRecoveryWriteBlocked">
               Save your 12 words before making another change.
@@ -61,11 +67,9 @@
       <app-welcome-art kind="words" />
     </div>
 
-    @if (!online()) {
-      <p appUI tone="muted" i18n="@@shortRecoveryOffline">Connect to the internet to save your words.</p>
-    } @else if (confirmingPin()) {
+    @if (online() && confirmingPin()) {
       <form class="grid gap-2" (submit)="pinButton.track(enroll($event))">
-        <app-field control-id="deferred-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+        <app-field control-id="deferred-recovery-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
           <app-pin-input
             translate="no"
             [digits]="6"
@@ -80,7 +84,7 @@
           View my words
         </button>
       </form>
-    } @else {
+    } @else if (online()) {
       <button
         appUI
         #viewWords="appButton"

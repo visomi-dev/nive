@@ -3,7 +3,7 @@ import { CryptoContractError } from '@visomi-stack/shared-db';
 import { vaultFailureState } from '@visomi-stack/web-frontend-db';
 
 const vaultRecoveryExpired = () =>
-  $localize`:@@vaultRecoveryExpired:Recovery setup expired. Keep all the words you’ve saved and set up a new backup.`;
+  $localize`:@@vaultRecoveryExpired:Your backup setup expired. Start backup setup again.`;
 const vaultDeletionPending = () =>
   $localize`:@@vaultDeletionPending:Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.`;
 const vaultPinInvalid = () =>
@@ -14,8 +14,7 @@ const vaultBackupStorageRetry = () =>
   $localize`:@@vaultBackupStorageRetry:We couldn’t verify your backup. Your data is still on this device, and you can try again later.`;
 const vaultOperationExpired = () =>
   $localize`:@@vaultOperationExpired:The time to retry this change expired. Keep the encrypted copy, sync and resolve the pending change before saving another.`;
-const vaultUnavailable = () =>
-  $localize`:@@vaultUnavailable:Private storage is unavailable on this device. Your vault is stored encrypted, and the server doesn’t have the key.`;
+const vaultUnavailable = () => $localize`:@@vaultUnavailable:We couldn’t open your vault. Try again later.`;
 
 const vaultPinRetry = () => $localize`:@@vaultPinRetry:This PIN didn’t unlock your vault. Check it and try again.`;
 

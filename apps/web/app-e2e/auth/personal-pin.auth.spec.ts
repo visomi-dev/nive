@@ -13,7 +13,7 @@ test(
 
     const vault = page.getByRole('region', { name: 'Vault', exact: true });
     const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-    const pin = vault.getByLabel('Local unlock PIN', { exact: true });
+    const pin = vault.getByLabel('Your PIN', { exact: true });
     const accountName = 'Synthetic PIN account';
     const account = accounts.getByRole('listitem').filter({ hasText: accountName });
 
@@ -41,7 +41,7 @@ test(
 
     await expect(pin).toBeVisible();
 
-    await expect(vault.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
+    await expect(vault.getByLabel('Repeat your PIN', { exact: true })).toHaveCount(0);
 
     await pin.fill('999999');
 
@@ -63,7 +63,7 @@ test(
 
     await expect(pin).not.toHaveAttribute('aria-invalid');
 
-    await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
+    await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
 
     const history = page.getByRole('heading', { name: 'Movement history', exact: true });
 

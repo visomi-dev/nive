@@ -8,8 +8,7 @@
 
     @if (!backed()) {
       <p appUI tone="muted" i18n="@@vaultDevicesDescription">
-        Open this page on both devices and sign in to the same account. Approve the new device from the one where you
-        can already open the vault.
+        Approve the link from a device that can already unlock your vault.
       </p>
     }
   </header>
@@ -87,7 +86,7 @@
           <span i18n="@@vaultPairingSendingApproval">Sending approval to the new device…</span>
         }
         @case ('installing') {
-          <span i18n="@@vaultPairingInstalling">Finishing pairing on this device.</span>
+          <span i18n="@@vaultPairingInstalling">Finishing the link on this device.</span>
         }
         @default {
           @if (pairing.verifyingCode()) {
@@ -102,6 +101,10 @@
 
   @if (pairing.passkeyAction(); as action) {
     <div class="flex flex-wrap gap-2">
+      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
+      </p>
+
       <button appUI type="button" #passkeyContinuation (click)="pairing.continueWithPasskey()">
         @switch (action) {
           @case ('approve') {
@@ -338,7 +341,7 @@
                 </p>
               } @else {
                 <p appUI tone="muted" i18n="@@vaultPairingLinkInstructions">
-                  On a device that can already open this vault, choose “Review request” and enter this code.
+                  Enter this code on a device that can already unlock your vault.
                 </p>
               }
             </div>
@@ -405,7 +408,7 @@
               (submit)="$event.preventDefault(); finishBackedButton.track(pairing.finishBacked())"
             >
               @if (request.context.method === 'pin-argon2id') {
-                <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+                <app-field control-id="vault-pairing-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
                   <app-pin-input
                     required
                     [digits]="6"
@@ -413,6 +416,12 @@
                     (valueChange)="pairing.pin.set($event)"
                   />
                 </app-field>
+              }
+
+              @if (request.context.method === 'passkey-prf' && !pairing.passkeyAction()) {
+                <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+                  Your device will ask for your fingerprint, face or PIN.
+                </p>
               }
 
               <button appUI #finishBackedButton="appButton" uiBusyDelay="300" type="submit" class="w-full sm:w-fit">
@@ -466,7 +475,7 @@
           </app-field>
 
           @if (request.context.method === 'pin-argon2id') {
-            <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+            <app-field control-id="vault-pairing-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
               <app-pin-input
                 required
                 [digits]="6"
@@ -486,7 +495,7 @@
             [disabled]="!finishPairingButton.pending() && pairing.busy()"
             i18n="@@vaultDevicesFinish"
           >
-            Finish pairing
+            Finish linking
           </button>
         </form>
       }
@@ -496,7 +505,7 @@
       </p>
     } @else if (pairing.recoveryReauth()) {
       <p appUI tone="muted" i18n="@@vaultRestoreVerifyHelp">
-        Confirm it’s you before entering your recovery words or file.
+        Confirm it’s you before using your 12 words or recovery file.
       </p>
 
       <a appUI="button" [href]="links.reauthenticate(returnTo())" i18n="@@authReauthTitle">Confirm it’s you</a>
@@ -508,7 +517,7 @@
       <div class="grid gap-3">
         @if (!pairing.recoveryVerified()) {
           <p appUI tone="muted" i18n="@@vaultRestoreVerifyHelp">
-            Confirm it’s you before entering your recovery words or file.
+            Confirm it’s you before using your 12 words or recovery file.
           </p>
 
           @if (pairing.message() && !pairing.busy()) {
@@ -621,7 +630,7 @@
             (click)="pairing.selectRecovery('words')"
             i18n="@@vaultRestoreUseWords"
           >
-            Use 12 recovery words
+            Use your 12 words
           </button>
         }
 
@@ -683,6 +692,10 @@
       @if (!usableMethods()) {
         <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
       } @else if (primaryMethod() === 'pin-argon2id') {
+        <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
+
         <button
           appUI
           #enrollMethod="appButton"
@@ -701,14 +714,13 @@
 
           <form class="grid max-w-md gap-4" (submit)="enrollPin.track(enrollAlternate($event))">
             <div appUI="alert" tone="warning" id="vault-pin-protection-warning">
-              <ng-container i18n="@@vaultAlternatePinWarning">
-                A PIN is easier to guess than a passkey. Adding one lowers the protection of your vault on this device.
-              </ng-container>
+              <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
+              &ngsp;
 
               <app-vault-pin-help-link />
             </div>
 
-            <app-field control-id="vault-alternate-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+            <app-field control-id="vault-alternate-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
               <app-pin-input
                 required
                 [digits]="6"
@@ -718,11 +730,7 @@
               />
             </app-field>
 
-            <app-field
-              control-id="vault-alternate-pin-confirm"
-              label="Confirm your new PIN"
-              i18n-label="@@vaultPinConfirm"
-            >
+            <app-field control-id="vault-alternate-pin-confirm" label="Repeat your PIN" i18n-label="@@vaultPinConfirm">
               <app-pin-input
                 required
                 [digits]="6"
@@ -774,7 +782,7 @@
 
 <ng-template #approverPin>
   @if (pairing.existing()?.method === 'pin-argon2id') {
-    <app-field control-id="approve-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+    <app-field control-id="approve-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
       <app-pin-input
         [digits]="6"
         [disabled]="pairing.busy()"
@@ -786,6 +794,12 @@
 </ng-template>
 
 <ng-template #approveButton>
+  @if (pairing.existing()?.method === 'passkey-prf' && !pairing.passkeyAction()) {
+    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+      Your device will ask for your fingerprint, face or PIN.
+    </p>
+  }
+
   <button
     appUI
     type="submit"
@@ -803,14 +817,13 @@
   @if (pairing.capabilities.prf() === 'unavailable' || pairing.pinSelected()) {
     <form class="space-y-3" (submit)="$event.preventDefault(); requestPinButton.track(pairing.request(true))">
       <p appUI tone="muted">
-        <ng-container i18n="@@vaultPairPinHelp">
-          A local PIN opens this vault on this device. It's easier to guess than a passkey.
-        </ng-container>
+        <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
+        &ngsp;
 
         <app-vault-pin-help-link />
       </p>
 
-      <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+      <app-field control-id="vault-pairing-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
         <app-pin-input
           required
           [digits]="6"
@@ -820,7 +833,7 @@
         />
       </app-field>
 
-      <app-field control-id="vault-pairing-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+      <app-field control-id="vault-pairing-confirm" label="Repeat your PIN" i18n-label="@@vaultPinConfirm">
         <app-pin-input
           required
           [digits]="6"
@@ -841,17 +854,16 @@
         @if (pairing.hasUnfinishedRecovery()) {
           <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
         } @else if (pairing.recoveryMode()) {
-          <span i18n="@@vaultRecoverPin">Recover with PIN</span>
+          <span i18n="@@vaultRecoverPin">Recover with a PIN</span>
         } @else {
           <span i18n="@@vaultDevicesRequestWithPin">Request to link with a PIN</span>
         }
       </button>
     </form>
   } @else {
-    @if (!backed()) {
-      <p appUI tone="muted" i18n="@@vaultPairDesktop">
-        If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for
-        both devices. If passkey unlock is unavailable, you can set a PIN on this device.
+    @if (!pairing.passkeyAction()) {
+      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
       </p>
     }
 
@@ -867,7 +879,7 @@
       @if (pairing.hasUnfinishedRecovery()) {
         <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
       } @else if (pairing.recoveryMode()) {
-        <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
+        <span i18n="@@vaultRecoverPasskey">Recover with fingerprint or face</span>
       } @else {
         <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>
       }
@@ -883,7 +895,7 @@
         (click)="pairing.pinSelected.set(true)"
         i18n="@@vaultAlternativePin"
       >
-        Use a PIN instead
+        Use a PIN
       </button>
 
       <details appUI>
@@ -892,6 +904,10 @@
         <div class="grid gap-3">
           <p appUI tone="muted" i18n="@@vaultPairingPhoneHelp">
             To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.
+          </p>
+
+          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+            Your device will ask for your fingerprint, face or PIN.
           </p>
 
           <button

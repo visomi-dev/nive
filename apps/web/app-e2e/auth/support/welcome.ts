@@ -8,13 +8,13 @@ export const radio = (page: Page, name: string) => page.getByRole('radio', { nam
 export const pin = '048261';
 
 export async function completeGuidedPinSetup(page: Page, { saveWords = true } = {}): Promise<void> {
-  await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+  await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 
-  await button(page, 'Set up with PIN').click();
+  await button(page, 'Create PIN').click();
 
   if (saveWords) {
     await saveRecoveryWords(page);
@@ -65,9 +65,9 @@ export async function startHandoff(page: Page): Promise<void> {
 export async function reloadGuidedVault(page: Page): Promise<void> {
   await page.reload();
 
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-  await button(page, 'Open with PIN').click();
+  await button(page, 'Unlock with PIN').click();
 }
 
 export const householdQuestion = 'Do you organize expenses with family?';

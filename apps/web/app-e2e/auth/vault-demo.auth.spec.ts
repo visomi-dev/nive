@@ -25,18 +25,8 @@ test(
     await signup(page);
 
     const copies = [
-      [
-        '/en/vault',
-        'Set up my vault',
-        'Vault privacy',
-        'Your vault is stored encrypted, and the server doesn’t have the key.',
-      ],
-      [
-        '/es/vault',
-        'Configurar mi bóveda',
-        'Privacidad de la bóveda',
-        'Tu bóveda se guarda cifrada y el servidor no tiene la llave.',
-      ],
+      ['/en/vault', 'Set up my vault', 'Vault privacy', 'Your data is encrypted on your device.'],
+      ['/es/vault', 'Configurar mi bóveda', 'Privacidad de la bóveda', 'Tus datos se cifran en tu dispositivo.'],
     ];
 
     for (const [path, setup, summary] of copies) {
@@ -142,10 +132,10 @@ test(
     await page.goto('/en/vault');
 
     const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
-    const pinOption = page.getByRole('button', { name: 'Use a PIN on this device', exact: true });
-    const pin = page.getByLabel('Local unlock PIN', { exact: true });
-    const confirmation = page.getByLabel('Confirm your new PIN', { exact: true });
-    const unlock = page.getByRole('button', { name: 'Open with PIN', exact: true });
+    const pinOption = page.getByRole('button', { name: 'Use a PIN', exact: true });
+    const pin = page.getByLabel('Your PIN', { exact: true });
+    const confirmation = page.getByLabel('Repeat your PIN', { exact: true });
+    const unlock = page.getByRole('button', { name: 'Unlock with PIN', exact: true });
     const note = 'SYNTHETIC_NOTE_IN_THE_SYNCED_VAULT';
 
     await expect(setup).toHaveCount(1);
@@ -160,7 +150,7 @@ test(
 
     await expect(page.getByText('Passkey unlock is unavailable here.', { exact: true })).toBeVisible();
 
-    await expect(page.locator('#vault-pin-warning')).toBeVisible();
+    await expect(page.locator('#vault-pin-warning')).toHaveCount(0);
 
     await expect(page.locator('app-pin-input')).toHaveCount(0);
 
@@ -170,7 +160,9 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Set up a PIN', exact: true })).toBeVisible();
 
-    await expect(page.getByText('Passkey unlock is unavailable here.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Passkey unlock is unavailable here.', { exact: true })).toHaveCount(0);
+
+    await expect(page.locator('#vault-pin-warning')).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Use a passkey instead', exact: true })).toHaveCount(0);
 
@@ -178,7 +170,7 @@ test(
 
     await confirmation.fill('048261');
 
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
     await saveRecoveryWords(page);
 
@@ -285,6 +277,6 @@ test(
 
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 
-    await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
   },
 );

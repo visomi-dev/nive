@@ -70,7 +70,7 @@
         <form class="grid gap-4" (submit)="unlockPinButton.track(unlock($event))">
           <app-field
             control-id="guided-unlock-pin"
-            label="Local unlock PIN"
+            label="Your PIN"
             i18n-label="@@vaultPinLabel"
             description="6 digits"
             i18n-description="@@vaultPinLength"
@@ -94,10 +94,14 @@
             [disabled]="!unlockPinButton.pending() && workspace.busy()"
             i18n="@@vaultPanelPinUnlock"
           >
-            Open with PIN
+            Unlock with PIN
           </button>
         </form>
       } @else if (workspace.showPrf()) {
+        <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
+
         <button
           appUI
           #unlockPasskey="appButton"
@@ -219,7 +223,7 @@
               <p id="short-plan-unit" class="sr-only" i18n="@@shortPlanCurrency">In Mexican pesos</p>
 
               <p appUI tone="muted" uiSize="sm" i18n="@@shortPlanLoss">
-                If you lose this device before saving your 12 words, you could lose your plan and transactions.
+                If you lose this device before saving your 12 words, you lose your plan.
               </p>
 
               <button appUI class="primary-action" type="submit" [disabled]="advanceBusy" i18n="@@shortPlanSubmit">

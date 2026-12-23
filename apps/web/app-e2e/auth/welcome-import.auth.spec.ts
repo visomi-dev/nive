@@ -208,6 +208,25 @@ test(
     const requestIds = await welcomeRequestIds(page);
     const rfc = page.getByLabel('Your RFC', { exact: true });
 
+    await expect(rfc).toHaveCount(0);
+
+    const file = await writeImportFixture(
+      info,
+      'invoice.xml',
+      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I" MetodoPago="PUE"
+        Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+      <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
+      <c:Conceptos><c:Concepto Descripcion="Synthetic settled invoice"/></c:Conceptos>
+      <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
+    </c:Comprobante>`,
+    );
+
+    const fileInput = page.getByLabel('Local file', { exact: true });
+
+    await fileInput.setInputFiles(file);
+
+    await expect(rfc).toBeVisible();
+
     await rfc.fill('ZZZ010101Z90');
 
     await Promise.all([
@@ -215,13 +234,23 @@ test(
       button(page, 'Save RFC').click(),
     ]);
 
+    await expect(page.getByRole('status').filter({ hasText: 'Your RFC was saved.' })).toBeVisible();
+
+    await expect(page.locator('app-import-review')).toBeVisible();
+
+    await expect(button(page, 'Approve and save import')).toBeDisabled();
+
+    await button(page, 'Reject plan').click();
+
     const abandoned = await writeImportFixture(
       info,
       'abandoned.csv',
       'date,kind,amount,currency,note\n2026-12-14,income,50,MXN,Unapproved synthetic row',
     );
 
-    await page.getByLabel('Local file', { exact: true }).setInputFiles(abandoned);
+    await fileInput.setInputFiles(abandoned);
+
+    await expect(rfc).toHaveCount(0);
 
     await button(page, 'Review assigned rows').click();
 
@@ -235,20 +264,11 @@ test(
 
     expect(restoredIds).toEqual(requestIds);
 
+    await expect(rfc).toHaveCount(0);
+
+    await fileInput.setInputFiles(file);
+
     await expect(rfc).toHaveValue('ZZZ010101Z90');
-
-    const file = await writeImportFixture(
-      info,
-      'invoice.xml',
-      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I" MetodoPago="PUE"
-        Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
-      <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
-      <c:Conceptos><c:Concepto Descripcion="Synthetic settled invoice"/></c:Conceptos>
-      <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
-    </c:Comprobante>`,
-    );
-
-    await page.getByLabel('Local file', { exact: true }).setInputFiles(file);
 
     const review = page.locator('app-import-review');
     const approve = button(page, 'Approve and save import');

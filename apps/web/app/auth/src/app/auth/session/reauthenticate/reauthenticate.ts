@@ -72,7 +72,7 @@ export class Reauthenticate {
   readonly requirePasskeyOrFactor = input(false, { alias: 'require-passkey-or-factor' });
   readonly heading = input($localize`:@@authReauthTitle:Confirm it’s you`);
   readonly description = input(
-    $localize`:@@authReauthDescription:Use one of your sign-in methods to confirm it’s you. You can review the security change again afterward.`,
+    $localize`:@@authReauthDescription:You can review the change after confirming it’s you.`,
   );
   readonly completed = output<void>();
   readonly cancelled = output<void>();

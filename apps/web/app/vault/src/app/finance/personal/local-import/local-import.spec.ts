@@ -286,3 +286,190 @@ it('requires selecting the CFDI again after an RFC change during review', async 
     expect(review()?.before().ownerRfc).toBe(recipient);
   });
 });
+
+const invoiceIssuer = 'ZZZ010101Z90';
+const invoiceRecipient = 'QQQ010101Q90';
+
+function invoiceFile(total = '250.00') {
+  const xml = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
+    MetodoPago="PUE" Total="${total}" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+    <c:Emisor Rfc="${invoiceIssuer}"/><c:Receptor Rfc="${invoiceRecipient}"/>
+    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
+      UUID="10000000-0000-4000-8000-000000000005"/></c:Complemento>
+    </c:Comprobante>`;
+
+  return new File([xml], 'invoice.xml');
+}
+
+async function invoiceFixture() {
+  const ledger = signal(emptyLedger());
+  const revision = signal(4);
+  const update = vi.fn(async (change: (current: ReturnType<typeof emptyLedger>) => ReturnType<typeof emptyLedger>) => {
+    ledger.update(change);
+    revision.update((value) => value + 1);
+  });
+
+  TestBed.configureTestingModule({
+    providers: [{ provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } }],
+  });
+
+  const fixture = TestBed.createComponent(LocalImport);
+  const applied = vi.fn();
+
+  fixture.componentInstance.applied.subscribe(applied);
+
+  await fixture.whenStable();
+
+  const select = (file: File) =>
+    fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
+      isTrusted: true,
+      target: { files: [file], value: file.name },
+    });
+  const saveRfc = (value: string) => {
+    const field = fixture.debugElement.query(By.css('input[name=rfc]'));
+    const form = fixture.debugElement.query(By.css('form:has(input[name=rfc])'));
+
+    field.nativeElement.value = value;
+    form.triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  };
+  const review = () =>
+    fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
+
+  return { fixture, applied, ledger, update, select, saveRfc, review };
+}
+
+it('rebuilds review for the retained invoice after each RFC save and preserves it after a failed save', async () => {
+  const f = await invoiceFixture();
+
+  f.select(invoiceFile());
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  f.saveRfc(invoiceIssuer);
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  const before = f.review()?.batch();
+
+  expect(before?.groups[0].rows[0].kind).toBe('income');
+  expect(f.fixture.nativeElement.textContent).toContain('Your RFC was saved.');
+
+  f.update.mockRejectedValueOnce(new Error('synthetic save failure'));
+  f.saveRfc(invoiceRecipient);
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  expect(f.review()?.batch()).toBe(before);
+  expect(f.fixture.nativeElement.textContent).toContain('We couldn’t save your RFC. Try again.');
+
+  f.saveRfc(invoiceRecipient);
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  expect(f.review()?.batch().groups[0].rows[0].kind).toBe('expense');
+  expect(f.review()?.before().ownerRfc).toBe(invoiceRecipient);
+  expect(f.update).toHaveBeenCalledTimes(3);
+  expect(f.ledger().movements).toEqual([]);
+  expect(f.applied).not.toHaveBeenCalled();
+
+  f.review()?.rejected.emit();
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  expect(f.review()).toBeUndefined();
+  expect(f.fixture.debugElement.query(By.css('input[name=rfc]'))).toBeNull();
+});
+
+it('reviews the newer file with the saved RFC when the file changes during the save', async () => {
+  const f = await invoiceFixture();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  f.select(invoiceFile());
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  const update = f.update.getMockImplementation()!;
+
+  f.update.mockImplementationOnce(async (change) => {
+    await gate;
+
+    await update(change);
+  });
+
+  f.saveRfc(invoiceIssuer);
+  f.fixture.detectChanges();
+
+  const picker = f.fixture.debugElement.query(By.css('input[type=file]'));
+
+  expect(picker.nativeElement.disabled).toBe(false);
+  f.select(invoiceFile('90.00'));
+  release();
+
+  await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+  f.fixture.detectChanges();
+
+  expect(f.review()?.batch().groups[0].rows[0]).toMatchObject({ kind: 'income', amountMinor: '9000' });
+  expect(f.update).toHaveBeenCalledOnce();
+  expect(f.ledger().movements).toEqual([]);
+  expect(f.applied).not.toHaveBeenCalled();
+});
+
+it.each(['clear', 'destroy'])(
+  'does not reread an invoice if the user triggers %s during an RFC save',
+  async (action) => {
+    const f = await invoiceFixture();
+    const invoice = invoiceFile();
+    const read = vi.spyOn(invoice, 'arrayBuffer');
+
+    f.select(invoice);
+
+    await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+    f.fixture.detectChanges();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    f.update.mockImplementationOnce(() => gate);
+    f.saveRfc(invoiceIssuer);
+
+    if (action === 'clear') {
+      f.review()?.rejected.emit();
+    } else {
+      f.fixture.destroy();
+    }
+
+    release();
+
+    await vi.waitFor(() => expect(f.fixture.componentInstance.busy()).toBe(false));
+
+    expect(read).toHaveBeenCalledOnce();
+    expect(f.update).toHaveBeenCalledOnce();
+    expect(f.applied).not.toHaveBeenCalled();
+
+    if (!(action === 'clear')) {
+      return;
+    }
+
+    f.fixture.detectChanges();
+    expect(f.review()).toBeUndefined();
+  },
+);

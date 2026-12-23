@@ -71,13 +71,13 @@ async function setupPinVault(page: Page) {
 
   await setupVault(page);
 
-  await page.getByRole('button', { name: 'Use a PIN on this device', exact: true }).click();
+  await page.getByRole('button', { name: 'Use a PIN', exact: true }).click();
 
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+  await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+  await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
 
-  await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+  await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
   await saveRecoveryWords(page);
 
@@ -141,7 +141,7 @@ test(
 
     await setupVault(page);
 
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
     await saveRecoveryWords(page);
 
@@ -188,7 +188,9 @@ test(
 
     await expect(unlock).toBeEnabled();
 
-    await expect(locked.getByText('Unlock your vault to see your money.', { exact: true })).toBeVisible();
+    await expect(
+      locked.getByText('Your device will ask for your fingerprint, face or PIN.', { exact: true }),
+    ).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
@@ -310,7 +312,7 @@ test(
 
     await setupVault(page);
 
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
     await saveRecoveryWords(page);
 
@@ -368,7 +370,7 @@ test(
 
     const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
-    const pin = page.getByLabel('PIN de desbloqueo local', { exact: true });
+    const pin = page.getByLabel('Tu PIN', { exact: true });
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -406,8 +408,8 @@ test(
     const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
     const locked = page.getByRole('region', { name: 'Desbloquea tu bóveda', exact: true });
-    const pin = locked.getByLabel('PIN de desbloqueo local', { exact: true });
-    const unlock = locked.getByRole('button', { name: 'Abrir con PIN', exact: true });
+    const pin = locked.getByLabel('Tu PIN', { exact: true });
+    const unlock = locked.getByRole('button', { name: 'Desbloquear con PIN', exact: true });
     const personal = openPersonal(page);
 
     await page.setViewportSize({ width: 390, height: 844 });

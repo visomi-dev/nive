@@ -154,7 +154,7 @@ test(
 
     await expect(page.getByText('Use your passkey to sign in and a PIN to unlock your vault.')).toBeVisible();
 
-    await button(page, 'Set up a vault PIN').click();
+    await button(page, 'Use a PIN').click();
 
     await completeShortPin(page, 'en');
 
@@ -189,7 +189,7 @@ test(
 
     await button(page, 'See my plan').click();
 
-    await button(page, 'Create your vault').click();
+    await button(page, 'Use fingerprint or face').click();
 
     await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
 
@@ -401,7 +401,7 @@ test(
 
     await verifyEmail(page, email);
 
-    await button(page, 'Set up a vault PIN').click();
+    await button(page, 'Use a PIN').click();
 
     await completeShortPin(page, 'en');
 
@@ -446,7 +446,7 @@ test(
 
         await link(page, 'Unlock your vault').click();
 
-        await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+        await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
         await expect(openPersonal(page)).toBeVisible();
 
@@ -456,7 +456,7 @@ test(
 
         await page.getByLabel('Pairing code', { exact: true }).fill(pairing);
 
-        await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+        await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
         await button(page, 'Approve this device').click();
 
@@ -571,7 +571,7 @@ test(
 
     await verifyEmail(page, email);
 
-    await expect(button(page, 'Set up a vault PIN')).toBeVisible();
+    await expect(button(page, 'Use a PIN')).toBeVisible();
 
     const keys = await credentialIds();
 
@@ -620,7 +620,7 @@ test(
 
     await verifyEmail(page, email);
 
-    await expect(button(page, 'Set up a vault PIN')).toBeVisible();
+    await expect(button(page, 'Use a PIN')).toBeVisible();
 
     const vault = new URL(surfacePath('vault', '/')).origin;
     const app = new URL(surfacePath('app', '/')).origin;

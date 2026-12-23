@@ -31,8 +31,8 @@ import {
 const directory = '/en/vault';
 const pin = '048261';
 const legacyAccount = 'Synthetic legacy note';
-const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
-const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
+const localPin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
+const confirmPin = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });
 
 async function selectRecover(peer: Page, phrase: string, peerPin: string) {
   await peer.getByLabel('Your 12 words', { exact: true }).fill(phrase);
@@ -41,7 +41,7 @@ async function selectRecover(peer: Page, phrase: string, peerPin: string) {
 
   await confirmPin(peer).fill(peerPin);
 
-  await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+  await peer.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 }
 
 async function saveDeviceBackup(page: Page, url: string): Promise<string> {
@@ -51,7 +51,7 @@ async function saveDeviceBackup(page: Page, url: string): Promise<string> {
 
   await page.getByText('Manage vault backup', { exact: true }).click();
 
-  await page.getByLabel('Confirm local PIN', { exact: true }).fill('208146');
+  await page.getByLabel('Your PIN', { exact: true }).fill('208146');
 
   await page.getByRole('button', { name: 'Set up a vault backup', exact: true }).click();
 
@@ -89,13 +89,13 @@ async function beginVault(page: Page, label: string) {
 
   await page.getByRole('button', { name: label, exact: true }).click();
 
-  await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+  await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
   await localPin(page).fill(pin);
 
   await confirmPin(page).fill(pin);
 
-  await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+  await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
   await page.getByRole('heading', { name: 'Save your 12 words', exact: true }).waitFor();
 
@@ -199,7 +199,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-        await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+        await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
         await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 
@@ -404,7 +404,7 @@ test(
       await startVaultRecovery(peer);
 
       const words = peer.getByLabel('Your 12 words', { exact: true });
-      const recover = peer.getByRole('button', { name: 'Recover with PIN', exact: true });
+      const recover = peer.getByRole('button', { name: 'Recover with a PIN', exact: true });
       const retry = peer.getByRole('button', { name: 'Retry unfinished vaults', exact: true });
 
       await words.fill(other.passphrase);
@@ -588,7 +588,7 @@ async function beginExistingVaultRecovery(page: Page) {
 
   await page.getByText('Manage vault backup', { exact: true }).click();
 
-  await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
   const recoverySetup = page.getByRole('button', { name: 'Set up a vault backup', exact: true });
 
@@ -622,8 +622,8 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
       await Promise.all([page.waitForRequest('**/devices/approve'), saveRecoveryWords(page)]);
 
       await expect(
-        page.getByText('Keep all the words you’ve saved and set up a new backup.', { exact: true }),
-      ).toBeVisible();
+        page.getByText('Keep your 12 words until you can check your backup online.', { exact: true }),
+      ).toHaveCount(0);
 
       await openPersonal(page).click();
 
@@ -658,9 +658,9 @@ test(
     const { email, vault } = await beginExistingVaultRecovery(page);
     const phrase = await completeVaultPull(page, () => saveRecoveryWords(page));
 
-    await expect(
-      page.getByText('Keep all the words you’ve saved and set up a new backup.', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText('Your vault backup is ready to use.', { exact: true })).toBeVisible();
+
+    await expect(page.getByText('Keep your 12 words and set up a new backup.', { exact: true })).toHaveCount(0);
 
     const updated = 'Synthetic edit after enrolling recovery';
 
@@ -701,7 +701,7 @@ test(
 
       await peer.getByLabel('Your 12 words', { exact: true }).fill(phrase);
 
-      await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
+      await peer.getByRole('button', { name: 'Recover with fingerprint or face', exact: true }).click();
 
       await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 

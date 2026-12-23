@@ -135,7 +135,11 @@ export class ExampleRecoverySetup {
 
       abortSignal.throwIfAborted();
 
-      const latest = await this.readMembership(path, binding, storage, abortSignal);
+      const latest = await this.readMembership(path, binding, storage, abortSignal).catch((error: unknown) => {
+        this.status.resume(path, binding.ownerId);
+
+        throw error;
+      });
 
       this.status.confirm(path, binding.ownerId, latest);
 
@@ -283,6 +287,8 @@ export class ExampleRecoverySetup {
         return undefined;
       }
 
+      this.status.resume(path, binding.ownerId);
+
       throw result.ok ? error : result.error;
     });
 
@@ -380,8 +386,8 @@ export class ExampleRecoverySetup {
       throw cancellation();
     }
 
-    this.status.resume(path, record.payload.ownerId);
     this.status.stage(path, record, false);
+    this.status.resume(path, record.payload.ownerId);
     this.passphrase.set(passphrase);
 
     return new Promise<void>((resolve, reject) => {

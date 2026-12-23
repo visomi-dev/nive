@@ -376,7 +376,7 @@ export async function joinRuntimeVault(
 
     await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill(browserPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(browserPin);
 
     await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 

@@ -20,7 +20,7 @@ export const localPin = '063894';
 export const householdSync = { timeout: 45_000 };
 
 export async function openHousehold(page: Page, pin: string) {
-  const unlock = page.getByLabel('Local unlock PIN', { exact: true });
+  const unlock = page.getByLabel('Your PIN', { exact: true });
 
   await expect(unlock.or(page.getByRole('heading', { name: 'Monthly totals' })).first()).toBeVisible(householdSync);
 
@@ -83,11 +83,11 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await recipient.getByRole('button', { name: 'Accept invitation' }).click();
 
-  await recipient.getByRole('button', { name: 'Use a local PIN' }).click();
+  await recipient.getByRole('button', { name: 'Use a PIN' }).click();
 
-  await recipient.getByLabel('Local PIN', { exact: true }).fill(localPin);
+  await recipient.getByLabel('Household PIN', { exact: true }).fill(localPin);
 
-  await recipient.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+  await recipient.getByLabel('Repeat your Household PIN', { exact: true }).fill(localPin);
 
   await recipient.getByRole('button', { name: 'Set PIN and request approval' }).click();
 
@@ -113,7 +113,7 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await owner
     .getByRole('region', { name: `Approve ${name}’s device` })
-    .getByLabel('Confirm local PIN')
+    .getByLabel('Household PIN')
     .fill(householdPin);
 
   await owner.getByRole('button', { name: 'Approve device' }).click();
@@ -132,13 +132,13 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 export async function createHousehold(owner: Page) {
   await owner.getByRole('button', { name: 'Create Household' }).click();
 
-  await owner.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+  await owner.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-  await owner.getByLabel('Local unlock PIN', { exact: true }).fill(householdPin);
+  await owner.getByLabel('Your PIN', { exact: true }).fill(householdPin);
 
-  await owner.getByLabel('Confirm your new PIN', { exact: true }).fill(householdPin);
+  await owner.getByLabel('Repeat your PIN', { exact: true }).fill(householdPin);
 
-  await owner.getByRole('button', { name: 'Set up with PIN' }).click();
+  await owner.getByRole('button', { name: 'Create PIN' }).click();
 
   await owner.getByLabel('Display name').fill('Synthetic owner');
 
@@ -207,7 +207,7 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
   // Start a new document and unlock only Personal. Household remains cold.
   await page.goto(surfacePath('vault', '/en/vault?open=personal'));
 
-  const personalPin = page.getByLabel('Local unlock PIN', { exact: true });
+  const personalPin = page.getByLabel('Your PIN', { exact: true });
 
   await expect(personalPin).toBeVisible(householdSync);
 
@@ -225,7 +225,7 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
 
   await page.getByRole('button', { name: 'View my words', exact: true }).click();
 
-  await page.getByLabel('Confirm local PIN', { exact: true }).fill(householdPin);
+  await page.getByLabel('Your PIN', { exact: true }).fill(householdPin);
 
   await page.getByRole('button', { name: 'View my words', exact: true }).click();
 
@@ -251,7 +251,7 @@ async function unlockHouseholdForBackup(page: Page, method: 'pin' | 'passkey') {
 async function createPasskeyHousehold(page: Page) {
   await page.getByRole('button', { name: 'Create Household', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
   await page.getByLabel('Display name').fill('Synthetic owner');
 

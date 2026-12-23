@@ -200,13 +200,13 @@ test(
 
     await panel.getByRole('button', { name: 'Set up my vault' }).click();
 
-    await panel.getByRole('button', { name: 'Use a PIN on this device' }).click();
+    await panel.getByRole('button', { name: 'Use a PIN' }).click();
 
-    await panel.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await panel.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await panel.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+    await panel.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 
-    await panel.getByRole('button', { name: 'Set up with PIN' }).click();
+    await panel.getByRole('button', { name: 'Create PIN' }).click();
 
     await saveRecoveryWords(page);
 
@@ -384,7 +384,9 @@ test(
 
       expect(registered).toHaveLength(2);
 
-      await expect(recipient.getByText(/Link this browser from a device that can open your vault/)).toBeVisible();
+      await expect(
+        recipient.getByText('Use a linked device or your 12 words to unlock your vault here.', { exact: true }),
+      ).toBeVisible();
 
       await expect(openPersonal(recipient)).toHaveCount(0);
 
@@ -506,7 +508,7 @@ test(
 
       await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
       await page.getByRole('button', { name: 'Approve this device' }).click();
 
@@ -570,7 +572,7 @@ test(
 
       await page.goto(workspace.href);
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
       await openPersonal(page).click();
 
@@ -671,7 +673,9 @@ test(
 
       const locked = recipient.getByRole('region', { name: 'Desbloquea tu bóveda', exact: true });
 
-      await expect(locked.getByText('Desbloquea tu bóveda para ver tu dinero.', { exact: true })).toBeVisible();
+      await expect(
+        locked.getByText('Tu dispositivo te pedirá tu huella, tu rostro o su PIN.', { exact: true }),
+      ).toBeVisible();
 
       await locked.getByRole('button', { name: 'Usar llave de acceso', exact: true }).click();
 

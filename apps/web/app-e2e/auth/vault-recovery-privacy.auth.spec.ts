@@ -15,12 +15,12 @@ import { saveShortPlan, shortSignup } from './support/short-signup';
 import { pin as shortPin } from './support/welcome';
 
 const pin = '048261';
-const pinInput = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
-const confirmation = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
+const pinInput = (page: Page) => page.getByLabel('Your PIN', { exact: true });
+const confirmation = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });
 const wordsList = (page: Page) => page.locator('[data-vault-recovery-words]');
 
 async function submitSetupPin(page: Page) {
-  await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+  await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
   await expect(wordsList(page)).toBeVisible({ timeout: 20_000 });
 }
@@ -30,7 +30,7 @@ async function startSetup(page: Page) {
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-  await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+  await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
   await pinInput(page).fill(pin);
 
@@ -95,7 +95,7 @@ test(
 
       await expect(words).toHaveAttribute('translate', 'no');
 
-      await peer.getByRole('button', { name: 'Use a PIN instead', exact: true }).or(pinInput(peer)).first().click();
+      await peer.getByRole('button', { name: 'Use a PIN', exact: true }).or(pinInput(peer)).first().click();
 
       await pinInput(peer).fill(pin);
 
@@ -173,8 +173,8 @@ test(
 
     await expect(wordsList(page)).toHaveCount(0);
 
-    await expect(page.getByRole('status').filter({ hasText: 'Recovery setup expired.' })).toHaveText(
-      'Recovery setup expired. Keep all the words you’ve saved and set up a new backup.',
+    await expect(page.getByRole('status').filter({ hasText: 'Your backup setup expired.' })).toHaveText(
+      'Your backup setup expired. Start backup setup again.',
     );
 
     await pinInput(page).fill(pin);

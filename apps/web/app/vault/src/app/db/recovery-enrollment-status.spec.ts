@@ -7,8 +7,9 @@ const path = '/synthetic-vault';
 const ownerId = '00000000-0000-4000-8000-000000000001';
 const recoveryOwnerId = '00000000-0000-4000-8000-000000000002';
 const ready = 'Your vault backup is ready to use.';
-const pending = 'Your backup is pending.';
-const keep = 'Keep all the words you’ve saved and set up a new backup.';
+const pending = 'Keep your 12 words until you can check your backup online.';
+const keepAll = "Keep all the words you've saved until you check your backup.";
+const keep = 'Keep your 12 words and set up a new backup.';
 const states = ['unsubmitted', 'unresolved', 'absent', 'revoked', 'no copy', 'ready'] as const;
 
 type Attempt = (typeof states)[number];
@@ -71,10 +72,15 @@ it.each(states.flatMap((first) => states.map((second) => [first, second] as cons
   (first, second) => {
     const { restarted, roster } = setup([first, second]);
 
-    expect(restarted.notice()).toBe(keep);
+    expect(restarted.notice()).toBe(keepAll);
     restarted.confirm(path, recoveryOwnerId, roster);
-    expect(restarted.notice()).toBe(first === 'ready' && second === 'ready' ? ready : keep);
-    expect(sessionStorage.length).toBe(Number(first === 'unresolved' || second === 'unresolved'));
+    expect(restarted.notice()).toBe(second === 'ready' ? ready : keepAll);
+    expect(sessionStorage.length).toBe(
+      Number(second === 'unresolved' || (first === 'unresolved' && second !== 'ready')),
+    );
+
+    restarted.resume(path, recoveryOwnerId);
+    expect(restarted.notice()).toBe(second === 'ready' ? ready : keepAll);
   },
 );
 

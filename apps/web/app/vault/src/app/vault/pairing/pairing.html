@@ -10,7 +10,13 @@
       Back to your vault
     </a>
 
-    <h1 appUI appNavigationHeading i18n="@@vaultLinkDevice">Link a device</h1>
+    <h1 appUI appNavigationHeading>
+      @if (recovering()) {
+        <ng-container i18n="@@vaultRestoreStart">Recover your vault</ng-container>
+      } @else {
+        <ng-container i18n="@@vaultLinkDevice">Link a device</ng-container>
+      }
+    </h1>
   </header>
 
   @if (pairingRelyingParty(); as rpId) {

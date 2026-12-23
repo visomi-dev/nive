@@ -25,13 +25,13 @@ const reviewNotice = (page: Page, url: URL) =>
     .and(page.locator(`[href="${url.pathname}${url.search}"]`));
 
 async function selectPairingPin(page: Page) {
-  const localPin = page.getByLabel('Local unlock PIN', { exact: true });
+  const localPin = page.getByLabel('Your PIN', { exact: true });
   const requestWithPasskey = page.getByRole('button', { name: 'Request to link with a passkey', exact: true });
 
   // The passkey button is disabled while the browser's capability check is pending.
   await expect(localPin.or(requestWithPasskey)).toBeEnabled();
 
-  const alternative = page.getByRole('button', { name: 'Use a PIN instead', exact: true });
+  const alternative = page.getByRole('button', { name: 'Use a PIN', exact: true });
   const visible = await alternative.isVisible();
 
   if (visible) {
@@ -74,13 +74,13 @@ test(
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(approverPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(approverPin);
 
-    await page.getByLabel('Confirm your new PIN', { exact: true }).fill(approverPin);
+    await page.getByLabel('Repeat your PIN', { exact: true }).fill(approverPin);
 
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
     await saveRecoveryWords(page);
 
@@ -120,14 +120,14 @@ test(
 
       await selectPairingPin(peer);
 
-      const localPin = peer.getByLabel('Local unlock PIN', { exact: true });
+      const localPin = peer.getByLabel('Your PIN', { exact: true });
       const displayedCode = peer.getByRole('status', { name: /^Pairing code, / });
       const reviewLink = peer.getByRole('link', { name: 'Review link for the other device', exact: true });
       const openNote = peer.getByRole('link', { name: 'Unlock your vault', exact: true });
       const requestPairing = async () => {
         await localPin.fill(recipientPin);
 
-        await peer.getByLabel('Confirm your new PIN', { exact: true }).fill(recipientPin);
+        await peer.getByLabel('Repeat your PIN', { exact: true }).fill(recipientPin);
 
         await requestPairingWithPin(peer);
 
@@ -154,7 +154,7 @@ test(
 
         await input.fill(code.replace(' ', ' - '));
 
-        await page.getByLabel('Confirm local PIN', { exact: true }).fill(approverPin);
+        await page.getByLabel('Your PIN', { exact: true }).fill(approverPin);
 
         await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
       };
@@ -222,7 +222,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up my vault' }).click();
 
-    await page.getByRole('button', { name: 'Set up with a passkey' }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face' }).click();
 
     await saveRecoveryWords(page);
 
@@ -262,15 +262,15 @@ test(
 
       await expect(openPersonal(peer)).toHaveCount(0);
 
-      await expect(peer.getByRole('button', { name: 'Set up with a passkey', exact: true })).toHaveCount(0);
+      await expect(peer.getByRole('button', { name: 'Use fingerprint or face', exact: true })).toHaveCount(0);
 
       await peer.getByRole('link', { name: 'Link a device' }).click();
 
-      const pin = peer.getByLabel('Local unlock PIN', { exact: true });
+      const pin = peer.getByLabel('Your PIN', { exact: true });
 
       await pin.fill('208146');
 
-      await peer.getByLabel('Confirm your new PIN').fill('208146');
+      await peer.getByLabel('Repeat your PIN').fill('208146');
 
       const request = peer.getByRole('button', { name: 'Request to link with a PIN' });
       const waitForPublication = () => peer.waitForResponse((response) => response.url().endsWith('/devices/pairing'));
@@ -287,7 +287,7 @@ test(
 
       await pin.fill('208146');
 
-      await peer.getByLabel('Confirm your new PIN').fill('208146');
+      await peer.getByLabel('Repeat your PIN').fill('208146');
 
       const [next] = await Promise.all([waitForPublication(), request.click()]);
       const resumedRequest = next.request().postDataJSON();
@@ -337,7 +337,7 @@ test(
 
       await pin.fill('208146');
 
-      await peer.getByLabel('Confirm your new PIN').fill('208146');
+      await peer.getByLabel('Repeat your PIN').fill('208146');
 
       const [retry] = await Promise.all([waitForPublication(), request.click()]);
 
@@ -466,7 +466,7 @@ for (const firstOutputOnly of [false, true]) {
 
       await page.getByRole('button', { name: 'Set up my vault' }).click();
 
-      await page.getByRole('button', { name: 'Set up with a passkey' }).click();
+      await page.getByRole('button', { name: 'Use fingerprint or face' }).click();
 
       await saveRecoveryWords(page);
 
