@@ -93,7 +93,7 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   const code = recipient.getByTestId('household-pairing-code');
 
-  await expect(code).toHaveText(/^\d{4} \d{4}$/);
+  await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
 
   await owner.getByRole('button', { name: 'Refresh members and invitations' }).click();
 

@@ -134,10 +134,10 @@ export async function publishLedgerAccount(page: Page, name: string) {
   await expect(openPersonal(page)).toBeVisible();
 }
 
-export async function expectLedgerAccount(page: Page, name: string) {
+export async function expectLedgerAccount(page: Page, name: string, unlockOptions?: { timeout: number }) {
   const personal = openPersonal(page);
 
-  await expect(personal).toBeVisible();
+  await expect(personal).toBeVisible(unlockOptions);
 
   const vaultUrl = page.url();
 

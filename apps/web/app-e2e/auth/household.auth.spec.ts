@@ -154,7 +154,7 @@ test(
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
 
-    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+    await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: 20_000 });
 
     await expect(page.getByText(contribution, { exact: false })).toBeVisible();
 

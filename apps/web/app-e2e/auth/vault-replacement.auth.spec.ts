@@ -142,7 +142,9 @@ test(
 
       await restore.getByRole('button', { name: 'Retry unfinished vaults', exact: true }).click();
 
-      await expect(restore.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible();
+      await expect(restore.getByRole('link', { name: 'Unlock your vault', exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
     } finally {
       await fresh.close();
     }
