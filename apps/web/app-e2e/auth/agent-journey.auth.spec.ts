@@ -383,7 +383,7 @@ test(
               oneOf: [
                 { const: 'post', title: 'Post' },
                 { const: 'skip', title: 'Skip' },
-                { const: 'link_1', title: `Link 1 · ${previous} · ${history.note}` },
+                { const: 'link_1', title: `Link 1 · ${previous} · "${history.note}"` },
               ],
             },
           },

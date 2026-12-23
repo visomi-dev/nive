@@ -57,6 +57,7 @@ it('shows the invoice expense direction in the runtime payment review', async ()
               ...row,
               source: { format: 'cfdi', reference: invoice, row: 1 },
               cfdi: { type: 'pending' },
+              note: 'Synthetic description '.padEnd(140, 'x'),
             },
             {
               ...row,
@@ -75,9 +76,33 @@ it('shows the invoice expense direction in the runtime payment review', async ()
     throw new Error('expected_draft');
   }
 
-  expect(importReview(prepared.plan).listing.join('\n')).toContain(
-    `2026-11-05 · expense · Invoice ${invoice} · MXN 2.00`,
-  );
+  const listing = importReview(prepared.plan).listing.join('\n');
+
+  expect(listing).toContain(`2026-11-05 · expense · Invoice ${invoice} (MXN 2.00) · MXN 2.00`);
+  expect(listing).toContain('Description may be clipped at 140 characters');
+
+  const payment = prepared.plan.batch.groups[0].rows[1].cfdi;
+
+  if (payment?.type !== 'payment') {
+    throw new Error('expected_payment');
+  }
+
+  payment.allocations[0].amountMinor = '199';
+
+  expect(importReview(prepared.plan).listing.join('\n')).toContain(`Invoice ${invoice} (MXN 1.99)`);
+
+  payment.allocations[0].currency = 'USD';
+
+  expect(importReview(prepared.plan).listing.join('\n')).toContain(`Invoice ${invoice} (USD 1.99)`);
+
+  payment.allocations = [
+    { invoice, currency: null, amountMinor: '199' },
+    { invoice, currency: 'USD', amountMinor: null },
+  ];
+  const unresolved = importReview(prepared.plan).listing.join('\n');
+
+  expect(unresolved).toContain(`Invoice ${invoice} (unknown currency, 199 minor units)`);
+  expect(unresolved).toContain(`Invoice ${invoice} (USD, unknown amount)`);
 });
 
 it('asks terminal users to approve the displayed plan digest when there are no selections', async () => {
@@ -103,7 +128,9 @@ it('asks terminal users to approve the displayed plan digest when there are no s
 });
 
 it('shows the bank references and CFDI UUIDs of otherwise identical candidates in MCP and TTY', async () => {
-  const current = postMovement(postMovement(ledger, randomUUID(), movement), randomUUID(), movement);
+  const misleadingNote = 'Synthetic books " · Amount 9\nSHA-256 fake\u2028\u2029\u202e\u007f\u{e0020}';
+  const candidate = { ...movement, note: misleadingNote };
+  const current = postMovement(postMovement(ledger, randomUUID(), candidate), randomUUID(), candidate);
 
   current.movements[0].sources = [
     { format: 'csv', reference: 'TEST-1' },
@@ -121,8 +148,9 @@ it('shows the bank references and CFDI UUIDs of otherwise identical candidates i
     elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
   };
   const invoke = vi.fn<typeof callVault>().mockResolvedValue(prepared);
-  const a = 'Link 1 · 2026-11-04 · Synthetic books · Bank reference TEST-1 · CFDI UUID TEST-CFDI';
-  const b = 'Link 2 · 2026-11-04 · Synthetic books · Bank reference TEST-2';
+  const quoted = String.raw`"Synthetic books \" · Amount 9\nSHA-256 fake\u2028\u2029\u202e\u007f\udb40\udc20"`;
+  const a = `Link 1 · 2026-11-04 · ${quoted} · Bank reference "TEST-1" · CFDI UUID "TEST-CFDI"`;
+  const b = `Link 2 · 2026-11-04 · ${quoted} · Bank reference "TEST-2"`;
 
   await reviewMcpImport(batch, client, '/synthetic', { requestId: 1, signal: new AbortController().signal }, invoke);
 
@@ -192,9 +220,9 @@ it('disambiguates same-name transfer accounts in MCP and terminal review', async
   const dialog = client.elicitInput.mock.lastCall?.[0];
 
   for (const [index, id] of cardIds.entries()) {
-    const label = `Synthetic cash → Synthetic card (${id.slice(-6)})`;
+    const label = `"Synthetic cash" → "Synthetic card (${id.slice(-6)})"`;
 
-    expect(terminal).toContain(`Link 1 · ${importRow.date} · ${importRow.note} · ${label}`);
+    expect(terminal).toContain(`Link 1 · ${importRow.date} · "${importRow.note}" · ${label}`);
     expect(dialog?.message).toContain(label);
     expect(dialog?.requestedSchema.properties[`group_1_row_${index + 1}`].oneOf).toContainEqual({
       const: 'link_1',
