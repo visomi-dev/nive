@@ -345,6 +345,7 @@ it.each(['success', 'lost receipt', 'old gateway'] as const)(
       { ...api, approveRecovery } as unknown as DatabaseHttp,
       vault as unknown as VaultSession,
       {} as ClientDatabase,
+      document,
     );
 
     api.vault.mockImplementation(async (url, body) => {
@@ -422,43 +423,68 @@ it.each(['success', 'lost receipt', 'old gateway'] as const)(
   30_000,
 );
 
-it('clears words and acknowledgement after cancellation and ignores a pending clipboard write', async () => {
-  const { api, vault, path, context } = await fixture(false);
-  const recovery = new ExampleRecoverySetup(
-    api as unknown as DatabaseHttp,
-    vault as unknown as VaultSession,
-    {} as ClientDatabase,
-  );
-  const lifetime = new AbortController();
-  const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
-  const cancelled = expect(issue).rejects.toMatchObject({ code: 'cancelled' });
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
+it.each(['cancellation', 'pagehide', 'idle'] as const)(
+  'clears words after %s and ignores a pending clipboard write',
+  async (reason) => {
+    const { api, vault, path, context } = await fixture(false);
+    const recovery = new ExampleRecoverySetup(
+      api as unknown as DatabaseHttp,
+      vault as unknown as VaultSession,
+      {} as ClientDatabase,
+      document,
+    );
+    const lifetime = new AbortController();
+    const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
+    const code = reason === 'cancellation' ? 'cancelled' : 'recovery_setup_expired';
+    const cancelled = expect(issue).rejects.toMatchObject({ code });
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
 
-  try {
-    await vi.waitFor(() => expect(recovery.passphrase().length > 0).toBe(true), { timeout: 15_000 });
+    try {
+      await vi.waitFor(() => expect(recovery.passphrase().length > 0).toBe(true), { timeout: 15_000 });
 
-    const late = recovery.copyWords({ writeText: () => promise });
+      const late = recovery.copyWords({ writeText: () => promise });
 
-    lifetime.abort();
+      switch (reason) {
+        case 'pagehide':
+          window.dispatchEvent(new Event('pagehide'));
+          break;
+        case 'idle': {
+          const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_000);
 
-    await cancelled;
+          try {
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            time.mockRestore();
+          }
+          break;
+        }
+        case 'cancellation':
+          lifetime.abort();
+          break;
+      }
 
-    resolve();
+      expect(recovery.passphrase().length).toBe(0);
 
-    await late;
+      await cancelled;
 
-    expect(recovery.passphrase().length).toBe(0);
-    expect(recovery.wordsSaved()).toBe(false);
-    expect(recovery.copyStatus()).toBeNull();
-  } finally {
-    lifetime.abort();
+      resolve();
 
-    await cancelled;
-  }
-}, 30_000);
+      await late;
+
+      expect(recovery.passphrase().length).toBe(0);
+      expect(recovery.wordsSaved()).toBe(false);
+      expect(recovery.copyStatus()).toBeNull();
+    } finally {
+      lifetime.abort();
+
+      await cancelled;
+    }
+  },
+  30_000,
+);
 
 it('defers a signed passkey rotation during refresh and applies it on explicit unlock', async () => {
   const { api, vault, path, context, peer, head, refresh } = await fixture(true);
@@ -518,6 +544,7 @@ it('leaves a vault uninitialized when the older gateway rejects the recovery cop
     api as unknown as DatabaseHttp,
     vault as unknown as VaultSession,
     { replica: async () => storage } as unknown as ClientDatabase,
+    document,
     () => sessionStorage,
   );
 
@@ -581,6 +608,7 @@ it('reconciles a route-level 404 before backing up with the same primary, even w
     api as unknown as DatabaseHttp,
     vault as unknown as VaultSession,
     { replica: async () => storage } as unknown as ClientDatabase,
+    document,
     () => sessionStorage,
   );
 
@@ -625,34 +653,43 @@ it('reconciles a route-level 404 before backing up with the same primary, even w
     }
   });
 
-  const stage = recovery.status.stage.bind(recovery.status);
-  const wordsStaged = new Promise<void>((resolve) => {
-    vi.spyOn(recovery.status, 'stage').mockImplementation((targetPath, record, submitted) => {
-      stage(targetPath, record, submitted);
-
-      if (!submitted) {
-        resolve();
-      }
+  const bootstrap = () =>
+    recovery.bootstrap(path, context.binding, context.custody, {
+      abortSignal: context.signal,
+      backed: true,
+      deferred: true,
+      initialKey: new Uint8Array(32),
     });
-  });
-  const bootstrap = recovery.bootstrap(path, context.binding, context.custody, {
-    abortSignal: context.signal,
-    backed: true,
-    deferred: true,
-    initialKey: new Uint8Array(32),
-  });
-  const result = bootstrap.catch((error: unknown) => error);
+  const cancelled = expect(bootstrap()).rejects.toMatchObject({ code: 'recovery_setup_expired' });
 
-  await Promise.race([wordsStaged, result]);
+  await vi.waitFor(() => expect(recovery.passphrase().split(' ')).toHaveLength(12), { timeout: 20_000 });
 
-  expect(recovery.passphrase().split(' ')).toHaveLength(12);
+  const staged = saved;
+  const enrollmentKey = `vault-recovery-enrollment:${context.binding.ownerId}:${path}`;
+
+  expect(sessionStorage.getItem(enrollmentKey)).not.toBeNull();
+  window.dispatchEvent(new Event('pagehide'));
+
+  await cancelled;
+
+  expect(recovery.passphrase()).toBe('');
+  expect(sessionStorage.getItem(enrollmentKey)).toBeNull();
+  expect(saved).toBe(staged);
+  expect(storage.stageBootstrap).toHaveBeenCalledOnce();
+
+  const result = expect(bootstrap()).resolves.toMatchObject({ registry: { epoch: 2 } });
+
+  await vi.waitFor(() => expect(recovery.passphrase().split(' ')).toHaveLength(12), { timeout: 20_000 });
 
   recovery.wordsSaved.set(true);
   expect(recovery.confirmRecovery()).toBe(true);
 
-  await expect(result).resolves.toMatchObject({ registry: { epoch: 2 } });
+  await result;
 
   expect(api.vault.mock.calls.map(([url]) => url.slice(path.length))).toEqual([
+    '/devices/request',
+    '/recovery-deferral',
+    '/devices',
     '/devices/request',
     '/recovery-deferral',
     '/devices',
@@ -662,4 +699,5 @@ it('reconciles a route-level 404 before backing up with the same primary, even w
   ]);
 
   expect(storage.stageBootstrap.mock.calls[0][1].primary).toEqual(storage.stageBootstrap.mock.calls[1][1].primary);
+  expect(recovery.status.notice()).toBe('Your vault backup is ready to use.');
 });

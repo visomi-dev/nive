@@ -11,7 +11,7 @@ import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
-import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
+import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
@@ -711,8 +711,9 @@ export class VaultWorkspace {
 
     const failure = vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method);
     const recovery = this.privateResource.recovery.status?.notice();
+    const needsRecoveryNotice = recovery === keepRecoveryWords() && vaultErrorCode(error) !== 'recovery_setup_expired';
 
-    this.noticeState.set(recovery === keepRecoveryWords() ? `${failure} ${recovery}` : failure);
+    this.noticeState.set(needsRecoveryNotice ? `${failure} ${recovery}` : failure);
   }
 
   private finishOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {

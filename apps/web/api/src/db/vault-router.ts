@@ -48,14 +48,19 @@ export function registerVaultRoutes(
       handler: async (req, res, { params }) => {
         res.set('Cache-Control', 'private, no-store').vary('Cookie');
         const session = actor(req);
+        const scopeTarget = target(params);
 
         requireRecoveryAuthentication(session.principal);
 
-        const result = await access.withScope(session, target(params), 'read', async (scope) => {
-          await auth.flows.limit('vault-recovery-copies', session.principal.id, 5);
+        // Denied scopes must not expose or consume quota. Release the connection before counting,
+        // then recheck access in the transaction that reads the copies.
+        await access.withScope(session, scopeTarget, 'read', async () => undefined);
 
-          return readRecoveryCopies(scope, params.domain);
-        });
+        await auth.flows.limit('vault-recovery-copies', session.principal.id, 5);
+
+        const result = await access.withScope(session, scopeTarget, 'read', (scope) =>
+          readRecoveryCopies(scope, params.domain),
+        );
 
         return res.json(result);
       },

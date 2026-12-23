@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   Component,
+  ChangeDetectorRef,
   DestroyRef,
   afterNextRender,
   afterRenderEffect,
@@ -20,6 +21,7 @@ import { recoveryDeferralKey } from '../../db/deferred-recovery';
 import { vaultPrivatePath } from '../../db/vault-contracts';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { LedgerStore } from '../../finance/personal/ledger-store';
+import { watchVaultActivity } from '../../shared/vault/vault-auto-lock';
 import { VaultSyncStatus } from '../../shared/vault/vault-sync-status';
 
 import { VaultCeremony } from './vault-ceremony';
@@ -31,13 +33,18 @@ import { VaultCeremony } from './vault-ceremony';
 })
 export class RecoveryReminder {
   private readonly store = inject(LedgerStore, { optional: true });
-  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
   private readonly destroy = inject(DestroyRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   private readonly pinControl = viewChild(PinInput);
 
   private readonly reevaluate = signal(0);
   private readonly rendered = signal(false);
+
+  private readonly view = this.document.defaultView;
+
+  private pinActivity?: ReturnType<typeof watchVaultActivity>;
 
   protected readonly online = inject(VaultSyncStatus).networkOnline;
   protected readonly workspace = inject(VaultWorkspace);
@@ -65,12 +72,29 @@ export class RecoveryReminder {
 
     if (!event && this.workspace.primaryPin()) {
       this.confirmingPin.set(true);
+      this.pinActivity ??= watchVaultActivity(this.document, () => {
+        this.clearPin();
+        this.changeDetector.detectChanges();
+      });
 
       return;
     }
 
-    await this.workspace.enrollRecovery();
+    try {
+      await this.workspace.enrollRecovery();
+    } finally {
+      this.clearPin();
+    }
+  }
 
+  private clearPin(): void {
+    if (!this.pinActivity) {
+      return;
+    }
+
+    this.pinActivity.stop();
+    this.pinActivity = undefined;
+    this.workspace.recoveryPin.set('');
     this.confirmingPin.set(false);
   }
 
@@ -88,6 +112,7 @@ export class RecoveryReminder {
     this.view?.addEventListener('storage', onStorage);
     this.view?.addEventListener('focus', refresh);
     this.destroy.onDestroy(() => {
+      this.clearPin();
       this.view?.removeEventListener('storage', onStorage);
       this.view?.removeEventListener('focus', refresh);
     });

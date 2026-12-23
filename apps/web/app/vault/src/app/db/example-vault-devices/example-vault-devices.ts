@@ -1,5 +1,6 @@
 import type { ElementRef } from '@angular/core';
 import {
+  ChangeDetectorRef,
   Component,
   afterNextRender,
   afterRenderEffect,
@@ -47,7 +48,11 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
 
 @Component({
   selector: 'app-example-vault-devices',
-  host: { class: 'grid min-w-0 gap-4' },
+  host: {
+    class: 'grid min-w-0 gap-4',
+    '(window:pagehide)': 'suspendRecoveryForm()',
+    '(window:pageshow)': 'recoveryFormSuspended.set(false)',
+  },
   imports: [
     LoadingSkeleton,
     Alert,
@@ -76,6 +81,7 @@ export class ExampleVaultDevices {
   private readonly route = inject(Router);
   private readonly notices = inject(ExampleVaultPairingNotices, { optional: true });
   private readonly document = inject(DOCUMENT);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly session = inject(Session);
   private readonly navigation = inject(Navigation);
   private readonly vault = inject(VaultSession);
@@ -92,6 +98,7 @@ export class ExampleVaultDevices {
   protected readonly links = inject(SurfaceLinks);
   protected readonly pairing = inject(ExampleVaultPairing);
 
+  protected readonly recoveryFormSuspended = signal(false);
   protected readonly alternate = signal<WrappingContext | undefined>(undefined);
   protected readonly methodBusy = signal(false);
   protected readonly methodNotice = signal('');
@@ -241,6 +248,17 @@ export class ExampleVaultDevices {
         this.methodBusy.set(false);
       }
     }
+  }
+
+  protected suspendRecoveryForm(): void {
+    if (!this.pairing.recoveryMode()) {
+      return;
+    }
+
+    this.pairing.clearRecoveryInputs();
+    // Remove the native controls before the browser can cache the page or restore their values.
+    this.recoveryFormSuspended.set(true);
+    this.changeDetector.detectChanges();
   }
 
   private canEnrollAlternate(load: AbortSignal): boolean {

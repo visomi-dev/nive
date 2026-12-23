@@ -11,6 +11,7 @@ import { membershipCrypto, isVaultPin, replicaId, type DeviceCustody } from '@vi
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { ClientDatabase } from '../shared/db/database';
+import { watchVaultActivity } from '../shared/vault/vault-auto-lock';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { rosterSchema } from './vault-contracts';
@@ -21,8 +22,11 @@ import { prepareCheckpointRecovery } from './example-vault-recovery';
 type BootstrapStorage = MembershipOperation['storage'];
 type BootstrapAttempt = NonNullable<Awaited<ReturnType<BootstrapStorage['bootstrapAttempt']>>>;
 
+const recoverySetupExpired = () => Object.assign(new Error(), { code: 'recovery_setup_expired' });
+
 export class ExampleRecoverySetup {
   private saved?: () => void;
+  private interrupt?: () => void;
 
   readonly passphrase = signal('');
   readonly pin = signal('');
@@ -35,6 +39,7 @@ export class ExampleRecoverySetup {
     private readonly api: DatabaseHttp,
     private readonly vault: VaultSession,
     private readonly database: ClientDatabase,
+    private readonly document: Document,
     storage?: () => Storage | undefined,
   ) {
     this.status = new RecoveryEnrollmentStatus(storage);
@@ -47,10 +52,13 @@ export class ExampleRecoverySetup {
       return false;
     }
 
-    this.saved = undefined;
     confirm();
 
     return true;
+  }
+
+  interruptWords(): void {
+    this.interrupt?.();
   }
 
   async copyWords(clipboard: Pick<Clipboard, 'writeText'> | undefined): Promise<void> {
@@ -113,10 +121,7 @@ export class ExampleRecoverySetup {
         generations: registry.history,
       });
 
-      this.status.resume(path, binding.ownerId);
-      this.status.stage(path, recovery.record, false);
-
-      await this.confirmWords(recovery, abortSignal);
+      await this.confirmWords(path, recovery, abortSignal);
 
       abortSignal.throwIfAborted();
 
@@ -182,10 +187,7 @@ export class ExampleRecoverySetup {
           pin,
         });
 
-        this.status.resume(path, binding.ownerId);
-        this.status.stage(path, prepared.record, false);
-
-        await this.confirmWords(prepared, abortSignal);
+        await this.confirmWords(path, prepared, abortSignal);
 
         recovery = prepared;
       }
@@ -335,35 +337,56 @@ export class ExampleRecoverySetup {
     return { registry, verified };
   }
 
-  private async confirmWords(
-    { passphrase, deadline }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
+  private confirmWords(
+    path: string,
+    { passphrase, deadline, record }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
     lifetime: AbortSignal,
   ): Promise<void> {
-    const timeout = AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())));
+    const remaining = Math.ceil(deadline - performance.now());
+
+    if (remaining <= 0) {
+      throw recoverySetupExpired();
+    }
+
+    const timeout = AbortSignal.timeout(remaining);
     const abortSignal = AbortSignal.any([lifetime, timeout]);
-    const cancellation = () =>
-      timeout.aborted ? Object.assign(new Error(), { code: 'recovery_setup_expired' }) : new VaultError('cancelled');
+    const cancellation = () => (timeout.aborted ? recoverySetupExpired() : new VaultError('cancelled'));
 
     if (abortSignal.aborted) {
       throw cancellation();
     }
 
+    this.status.resume(path, record.payload.ownerId);
+    this.status.stage(path, record, false);
     this.passphrase.set(passphrase);
-    let abort: () => void;
 
-    try {
-      await new Promise<void>((resolve, reject) => {
-        this.saved = resolve;
-        abort = () => reject(cancellation());
+    return new Promise<void>((resolve, reject) => {
+      const clear = () => {
+        activity.stop();
+        abortSignal.removeEventListener('abort', abort);
+        this.saved = undefined;
+        this.interrupt = undefined;
+        this.wordsSaved.set(false);
+        this.copyStatus.set(null);
+        this.passphrase.set('');
+      };
+      const cancel = (error: Error) => {
+        clear();
+        this.status.discardUnsubmitted(path, record);
+        reject(error);
+      };
+      const abort = () => cancel(cancellation());
 
-        abortSignal.addEventListener('abort', abort, { once: true });
-      });
-    } finally {
-      abortSignal.removeEventListener('abort', abort!);
-      this.saved = undefined;
-      this.wordsSaved.set(false);
-      this.copyStatus.set(null);
-      this.passphrase.set('');
-    }
+      this.saved = () => {
+        clear();
+        resolve();
+      };
+
+      this.interrupt = () => cancel(recoverySetupExpired());
+
+      const activity = watchVaultActivity(this.document, this.interrupt);
+
+      abortSignal.addEventListener('abort', abort, { once: true });
+    });
   }
 }

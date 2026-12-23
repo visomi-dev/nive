@@ -234,6 +234,38 @@ it('limits download requests per account across fresh sessions', async () => {
   }
 
   await expect(f.download()).resolves.toMatchObject({ status: 429 });
+
+  await expect(f.download(f.owner, Date.now(), foreign.path)).resolves.toMatchObject({ status: 403 });
+});
+
+it('counts concurrent downloads without exhausting the database pool', async () => {
+  const f = await setup();
+  const unrelated = await client();
+  const verified = await browserSession({
+    ...f.owner.actor.principal,
+    authenticatedAt: Date.now(),
+    secondFactor: 'email',
+  });
+  const count = resource.pool.options.max + 5;
+  const requests = Array.from({ length: count }, () =>
+    f.owner.call(
+      `${f.path}/recovery-copies`,
+      'POST',
+      {},
+      {
+        cookie: `visomi.sid=${verified.cookie}`,
+        'x-csrf-token': verified.csrf,
+      },
+    ),
+  );
+  const [downloads, directory] = await Promise.all([Promise.all(requests), unrelated.call('/vault/workspaces')]);
+
+  expect(directory.status).toBe(200);
+  expect(downloads.map(({ status }) => status).sort()).toEqual([
+    ...Array<number>(5).fill(200),
+    ...Array<number>(count - 5).fill(429),
+  ]);
+  expect(downloads.every(({ cache }) => cache === 'private, no-store')).toBe(true);
 });
 
 it.each(['success', 'invalid rotation', 'last stored backup', 'frozen backup'] as const)(

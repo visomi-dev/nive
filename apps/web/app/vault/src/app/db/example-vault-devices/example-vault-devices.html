@@ -456,11 +456,12 @@
               Verify your account
             </button>
           }
-        } @else if (mode === 'words') {
+        } @else if (!recoveryFormSuspended() && mode === 'words') {
           <app-field control-id="recover-vault-words" label="Your 12 words" i18n-label="@@vaultRestoreWordsLabel">
             <textarea
               appUI
               id="recover-vault-words"
+              translate="no"
               rows="3"
               autocomplete="off"
               autocapitalize="off"
@@ -486,11 +487,12 @@
           >
             I have a recovery file
           </button>
-        } @else {
+        } @else if (!recoveryFormSuspended()) {
           <app-field control-id="recover-vault-file" label="Recovery file (.txt)" i18n-label="@@vaultRecoveryFile">
             <input
               appUI
               id="recover-vault-file"
+              translate="no"
               type="file"
               accept=".txt,.json,text/plain,application/json"
               #file
@@ -507,6 +509,7 @@
             <textarea
               appUI
               id="recover-vault-text"
+              translate="no"
               rows="3"
               autocomplete="off"
               autocapitalize="off"
@@ -530,6 +533,7 @@
                 appUI
                 #recoveryPhrase
                 id="recover-vault-phrase"
+                translate="no"
                 type="password"
                 autocomplete="off"
                 maxlength="256"
@@ -746,7 +750,7 @@
           [digits]="6"
           [disabled]="pairing.busy()"
           [value]="pairing.pin()"
-          (valueChange)="pairing.pin.set($event)"
+          (valueChange)="pairing.setRequestPin($event)"
         />
       </app-field>
 
@@ -756,7 +760,7 @@
           [digits]="6"
           [disabled]="pairing.busy()"
           [value]="pairing.confirmPin()"
-          (valueChange)="pairing.confirmPin.set($event)"
+          (valueChange)="pairing.setRequestPin($event, true)"
         />
       </app-field>
 

@@ -20,6 +20,7 @@ import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
+import { watchVaultActivity } from '../shared/vault/vault-auto-lock';
 import { VaultSession } from '../shared/vault/vault-session';
 import { vaultPrimaryMessage, vaultMessage } from '../shared/vault/vault-messages';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
@@ -47,12 +48,13 @@ export class ExampleVaultPairing {
   private readonly database = inject(ClientDatabase);
   private readonly session = inject(Session);
   private readonly vault = inject(VaultSession);
-  private readonly view = inject(DOCUMENT).defaultView!;
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
 
   private readonly lifetime = new AbortController();
+  private readonly view = this.document.defaultView!;
   private readonly exchange = new ExamplePairingExchange(
     this.view,
     (proof, abortSignal, message) =>
@@ -71,6 +73,14 @@ export class ExampleVaultPairing {
   readonly clearRecoveryInputs = () => {
     this.recoveryLock?.removeEventListener('abort', this.clearRecoveryInputs);
     this.recoveryLock = undefined;
+    this.recoveryActivity?.stop();
+    this.recoveryActivity = undefined;
+
+    if (this.recoveryMode() || this.recoveryInput()) {
+      this.pin.set('');
+      this.confirmPin.set('');
+    }
+
     this.recoveryMaterial.set(null);
     this.recoveryPassphrase.set('');
   };
@@ -100,6 +110,7 @@ export class ExampleVaultPairing {
   private rpId!: string;
   private backed = false;
   private recoveryLock?: AbortSignal;
+  private recoveryActivity?: ReturnType<typeof watchVaultActivity>;
 
   readonly capabilities = inject(UnlockCapabilities);
 
@@ -263,10 +274,18 @@ export class ExampleVaultPairing {
   }
 
   setRecoveryInput(input: File | string | null): void {
-    this.clearRecoveryInputs();
+    this.recoveryPassphrase.set('');
     this.recoveryMaterial.set(input);
 
     if (input) {
+      this.watchRecoveryLock();
+    }
+  }
+
+  setRequestPin(value: string, confirm = false): void {
+    (confirm ? this.confirmPin : this.pin).set(value);
+
+    if (value && this.recoveryMode()) {
       this.watchRecoveryLock();
     }
   }
@@ -298,6 +317,9 @@ export class ExampleVaultPairing {
       words = checked.normalized;
     }
 
+    // The submitted request owns its inputs even if the draft is cleared while it waits.
+    const file = this.recoveryInput();
+    const passphrase = this.recoveryPassphrase();
     const supplied = this.takePin(usePin, true);
 
     if (usePin && !supplied?.length) {
@@ -313,8 +335,6 @@ export class ExampleVaultPairing {
         if (this.pending() || this.existing()) {
           throw new VaultError('unavailable');
         }
-
-        const file = this.recoveryInput();
 
         // File recovery also checks again at submission. The words endpoint performs this check itself.
         if (file) {
@@ -336,7 +356,7 @@ export class ExampleVaultPairing {
           supplied,
           recovery: file,
           words,
-          passphrase: this.recoveryPassphrase(),
+          passphrase,
           signal: abortSignal,
           preparing: () => this.phase.set('preparing'),
         });
@@ -565,6 +585,7 @@ export class ExampleVaultPairing {
   }
 
   private watchRecoveryLock(): void {
+    this.recoveryActivity ??= watchVaultActivity(this.document, this.clearRecoveryInputs);
     this.recoveryLock?.removeEventListener('abort', this.clearRecoveryInputs);
     this.recoveryLock = this.vault.cancellation();
     this.recoveryLock.addEventListener('abort', this.clearRecoveryInputs, { once: true });

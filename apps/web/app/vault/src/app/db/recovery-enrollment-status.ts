@@ -47,6 +47,16 @@ export class RecoveryEnrollmentStatus {
     }
   }
 
+  discardUnsubmitted(path: string, record: MembershipRecord): void {
+    const key = this.key(path, record.payload.ownerId);
+    const attempts = this.read(key);
+
+    this.write(
+      key,
+      attempts.filter(({ checkpoint, submitted }) => submitted || checkpoint !== record.next),
+    );
+  }
+
   confirm(path: string, ownerId: string, { registry, verified: { head, records } }: CheckedMembership): void {
     const key = this.key(path, ownerId);
     const attempts = this.read(key);

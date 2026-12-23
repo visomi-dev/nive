@@ -14,7 +14,11 @@
       You need these words to recover your vault. Nive can’t recover them for you.
     </p>
 
-    <ol class="grid list-decimal grid-cols-2 gap-x-6 gap-y-2 pl-6 sm:grid-cols-3" data-vault-recovery-words>
+    <ol
+      class="grid list-decimal grid-cols-2 gap-x-6 gap-y-2 pl-6 sm:grid-cols-3"
+      translate="no"
+      data-vault-recovery-words
+    >
       @for (word of recovery.passphrase().split(' '); track $index) {
         <li>
           <code>{{ word }}</code>
@@ -137,11 +141,7 @@
       }
     } @else if (enteringPin || workspace.showPin()) {
       @if (shortSetup()) {
-        <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
-          <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
-
-          <app-welcome-art kind="pin" />
-        </div>
+        <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
       }
 
       @if (workspace.capabilities.prf() === 'unavailable') {

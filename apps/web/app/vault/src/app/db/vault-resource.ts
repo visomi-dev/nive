@@ -152,6 +152,7 @@ export class VaultResource {
     this.api,
     this.vault,
     this.database,
+    this.document,
     () => this.document.defaultView?.sessionStorage,
   );
   readonly pending = this.pendingState.asReadonly();
