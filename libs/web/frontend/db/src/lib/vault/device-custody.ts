@@ -39,6 +39,18 @@ export function deviceCustodyContext(input: WrappingContext): WrappingContext {
   };
 }
 
+function identityContext(binding: WrappingContext): DataContext {
+  return {
+    key: binding.key,
+    target: binding.key.scope,
+    objectId: binding.deviceId,
+    schemaVersion: 1,
+    revision: 1,
+    kind: 'record',
+    previousCheckpoint: null,
+  };
+}
+
 /** Signing/decryption identity is encrypted under an independent local unlock vault, never the shared resource DEK. */
 export class DeviceCustody {
   private readonly binding: WrappingContext;
@@ -57,15 +69,7 @@ export class DeviceCustody {
     channel?: BroadcastChannel,
   ) {
     this.binding = deviceCustodyContext(dataBinding);
-    this.context = {
-      key: this.binding.key,
-      target: this.binding.key.scope,
-      objectId: this.binding.deviceId,
-      schemaVersion: 1,
-      revision: 1,
-      kind: 'record',
-      previousCheckpoint: null,
-    };
+    this.context = identityContext(this.binding);
     this.devices = new WebCryptoDevices(crypto);
     this.vault = new BrowserVault(this.binding.ownerId, storage, unlock, new WebCryptoCipher(crypto), {
       changed: (state) => {
@@ -78,6 +82,44 @@ export class DeviceCustody {
       },
       channel,
     });
+  }
+
+  /** Prepare the same custody records for an atomic installation alongside a replacement stage. */
+  static async prepare(dataBinding: WrappingContext, unlock: VaultUnlock, crypto: Crypto, signal: AbortSignal) {
+    const binding = deviceCustodyContext(dataBinding);
+    const cipher = new WebCryptoCipher(crypto);
+    const raw = cipher.randomBytes(32);
+    let secret: Uint8Array | undefined;
+    let identity: DataEnvelope | undefined;
+
+    try {
+      const key = await cipher.importDataKey(raw);
+
+      await provisionDeviceIdentity(crypto, async (bytes) => {
+        signal.throwIfAborted();
+        const envelope = await cipher.seal(key, identityContext(binding), bytes);
+
+        identity = envelope;
+      });
+
+      signal.throwIfAborted();
+      const unlocked = await unlock.secret(binding);
+
+      secret = unlocked;
+      signal.throwIfAborted();
+      const wrapper = await cipher.wrap(secret, raw, binding);
+
+      signal.throwIfAborted();
+
+      if (!identity) {
+        throw new VaultError('corrupt');
+      }
+
+      return { wrapper, identity };
+    } finally {
+      raw.fill(0);
+      secret?.fill(0);
+    }
   }
 
   get ready(): boolean {

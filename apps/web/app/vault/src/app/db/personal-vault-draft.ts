@@ -18,6 +18,10 @@ const maxPartCharacters = 128 * 1024;
 
 type Draft = Omit<z.infer<typeof draftSchema>, 'scope'> & { envelope: DataEnvelope | DataEnvelope[] };
 
+export function personalVaultDraftKey(replicaId: string, deviceId: string): string {
+  return JSON.stringify([replicaId, deviceId, personalLedgerObjectId]);
+}
+
 export class PersonalVaultDraft {
   readonly key: string;
 
@@ -28,7 +32,7 @@ export class PersonalVaultDraft {
     binding: WrappingContext,
     private readonly lifetime: { crypto: Crypto; current: () => void },
   ) {
-    this.key = JSON.stringify([replicaId, binding.deviceId, personalLedgerObjectId]);
+    this.key = personalVaultDraftKey(replicaId, binding.deviceId);
   }
 
   async read(): Promise<Draft | undefined> {

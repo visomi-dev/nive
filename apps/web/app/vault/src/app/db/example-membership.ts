@@ -62,6 +62,20 @@ export async function checkMembership(
   expected: Omit<WrappingContext['key'], 'generation'>,
   { anchor }: { anchor?: MembershipPin } = {},
 ): Promise<VerifiedMembership> {
+  const { verified, id, prior } = await verifyRosterMembership(registry, ownerId, storage, expected, { anchor });
+
+  await storage.advanceMembership(id, prior, verified.head.pin);
+
+  return verified;
+}
+
+export async function verifyRosterMembership(
+  registry: VaultRoster,
+  ownerId: string,
+  storage: IndexedDbReplicaStorage,
+  expected: Omit<WrappingContext['key'], 'generation'>,
+  { anchor }: { anchor?: MembershipPin } = {},
+) {
   const id = replicaId(ownerId, expected, expected.scope);
   const prior = await storage.membershipPin(id);
   let pin = prior ?? anchor;
@@ -107,9 +121,7 @@ export async function checkMembership(
       })),
   );
 
-  await storage.advanceMembership(id, prior, head.pin);
-
-  return { head, records: registry.membership.records };
+  return { id, prior, verified: { head, records: registry.membership.records } };
 }
 
 function requireRegistryHead(

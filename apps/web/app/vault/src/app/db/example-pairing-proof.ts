@@ -10,7 +10,7 @@ import type { DeviceCustody } from '@visomi-stack/web-frontend-db';
 import type { DatabaseHttp } from '../shared/db/http';
 
 export async function requestPairingProof(
-  api: DatabaseHttp,
+  api: Pick<DatabaseHttp, 'vault'>,
   path: string,
   custody: DeviceCustody,
   {

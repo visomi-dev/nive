@@ -52,6 +52,43 @@ export function storageError(error: unknown): VaultError {
   return new VaultError(name === 'QuotaExceededError' ? 'quota' : 'unavailable');
 }
 
+/** Abort an in-flight write even after its last request succeeds, until IndexedDB commits it. */
+export async function writeVault<T>(database: VaultDatabase, signal: AbortSignal, write: () => Promise<T>): Promise<T> {
+  let abort: (() => void) | undefined;
+
+  try {
+    signal.throwIfAborted();
+
+    const committed = await database.transaction('rw', database.keys, database.units, async (transaction) => {
+      signal.throwIfAborted();
+      abort = () => {
+        try {
+          transaction.idbtrans.abort();
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'InvalidStateError')) {
+            throw error;
+          }
+        }
+      };
+      signal.addEventListener('abort', abort, { once: true });
+
+      const result = await write();
+
+      signal.throwIfAborted();
+
+      return result;
+    });
+
+    return committed;
+  } catch (error) {
+    throw signal.aborted ? new VaultError('cancelled') : storageError(error);
+  } finally {
+    if (abort) {
+      signal.removeEventListener('abort', abort);
+    }
+  }
+}
+
 function validate(database: IDBDatabase, stores: readonly string[], keyPath: string | null): void {
   if (
     database.version !== 1 ||

@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
   localEncryptionLimit,
+  keyDomainId,
   VaultError,
   wrappedKeySchema,
   type EncryptionReservation,
+  type KeyDomain,
+  type WrappedKey,
 } from '@visomi-stack/shared-db';
 
 export const storedKeySchema = z.strictObject({
@@ -14,6 +17,17 @@ export const storedKeySchema = z.strictObject({
 });
 
 export type StoredKey = z.infer<typeof storedKeySchema>;
+
+export const bindingPrefix = (ownerId: string, key: Omit<KeyDomain, 'generation'>) =>
+  keyDomainId(ownerId, { ...key, generation: 1 }).slice(0, -2);
+export const wrapperId = ({ context }: WrappedKey) => keyDomainId(context.ownerId, context.key);
+export const matchesWrapper = (value: unknown, envelope: WrappedKey) => {
+  const row = storedKeySchema.safeParse(value);
+
+  return (
+    row.success && row.data.id === wrapperId(envelope) && JSON.stringify(row.data.envelope) === JSON.stringify(envelope)
+  );
+};
 
 export function reserveKey(
   value: StoredKey | undefined,
