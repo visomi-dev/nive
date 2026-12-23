@@ -133,6 +133,39 @@ it('opens the local approver view without downloading a roster before approval',
   expect(roster).not.toHaveBeenCalled();
 });
 
+it.each(['idle', 'pagehide'] as const)('clears recovery drafts on %s with no open custody', async (reason) => {
+  const { pairing } = await setup();
+
+  vi.useFakeTimers();
+
+  try {
+    pairing.selectRecovery('file');
+    pairing.setRecoveryInput(new File([], 'synthetic-recovery.txt'));
+    pairing.setRecoveryWords('synthetic words');
+    pairing.setRequestPin('123456');
+    pairing.setRequestPin('123456', true);
+
+    vi.advanceTimersByTime(299_999);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(pairing.recoveryPassphrase().length).toBeGreaterThan(0);
+
+    if (reason === 'idle') {
+      vi.advanceTimersByTime(1);
+    } else {
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pageshow'));
+    }
+
+    expect(pairing.recoveryPassphrase()).toBe('');
+    expect(pairing.recoveryInput()).toBeNull();
+    expect(pairing.pin()).toBe('');
+    expect(pairing.confirmPin()).toBe('');
+  } finally {
+    pairing.clearRecoveryInputs();
+    vi.useRealTimers();
+  }
+});
+
 it.each([
   { source: 'file', input: new File(['synthetic invalid recovery'], 'recovery.txt', { type: 'text/plain' }) },
   { source: 'pasted text', input: 'synthetic invalid recovery' },
@@ -199,7 +232,7 @@ it.each(['cancel', 'lock', 'exit'])('clears recovery inputs on %s', async (actio
 });
 
 it.each([true, false])('warns after successful recovery only for a legacy file (%s)', async (legacy) => {
-  const { pairing, context } = await setup(true);
+  const { pairing, api, context } = await setup(true);
   const recover = vi.spyOn(ExamplePairingEnrollment.prototype, 'recover').mockResolvedValue(true);
   const draft = {
     context,
@@ -208,12 +241,28 @@ it.each([true, false])('warns after successful recovery only for a legacy file (
     authority: { legacy, recipient: { deviceId: proof.deviceId } },
   } as Awaited<ReturnType<ExamplePairingDraft['openRequest']>>;
 
-  vi.spyOn(ExamplePairingDraft.prototype, 'openRequest').mockResolvedValue(draft);
+  const open = vi.spyOn(ExamplePairingDraft.prototype, 'openRequest').mockResolvedValue(draft);
+
   vi.spyOn(ExamplePairingDraft.prototype, 'save').mockImplementation(() => undefined);
   pairing.restartRequest();
   pairing.setRecoveryInput('synthetic contents');
+  pairing.setRecoveryWords('synthetic file phrase');
+  let authenticated!: () => void;
+  const authentication = new Promise<void>((resolve) => {
+    authenticated = resolve;
+  });
 
-  await pairing.request();
+  api.vault.mockReturnValueOnce(authentication);
+  const submitted = pairing.request();
+
+  window.dispatchEvent(new Event('pagehide'));
+  authenticated();
+
+  await submitted;
+
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({ recovery: 'synthetic contents', passphrase: 'synthetic file phrase' }),
+  );
 
   expect(recover).toHaveBeenCalledOnce();
   expect(pairing.paired()).toBe(true);

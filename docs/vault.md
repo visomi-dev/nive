@@ -107,7 +107,15 @@ Each backup has its own ECDSA P-256 and RSA-OAEP-3072 recovery identity. The cli
 
 Save the words in order and confirm the backup. Nive stores version 1 of the encrypted recovery copy in the same transaction as the signed approval of the recovery identity. During initial setup that transaction also includes the device bootstrap. Nive never receives the words, the derived key or the plaintext private identity. The client confirms that the backup is ready when the signed membership roster includes the recovery identity and the server reports its encrypted copy is present. If several attempts are unresolved or had different outcomes, keep all the words saved so far and set up a new backup.
 
+The words shown during setup clear when the page is left or after five minutes without activity. An unconfirmed setup can continue on the same vault. Keep any words already saved until the outcome is known. Switching tabs before the deadline leaves the words available for copying. The clipboard can retain its own copy.
+
 On a new device, sign in, choose **Link a device** and select **Recover your vault**. Confirm your account with a recent passkey or verified second factor, then enter the 12 words and choose a local unlock method. The client ignores capitals and extra whitespace and checks the word count and word list before requesting a copy. The client downloads only the account’s active encrypted copies for the selected vault and opens the matching one locally. The copy pins the original approver and recipient independently of the roster. The signed roster must still contain the active recovery identity and the verified grants for the current key and retained history.
+
+The server allows five download attempts per account every ten minutes. It checks access before counting an attempt and again when reading the copies. Responses use `Cache-Control: private, no-store`.
+
+Unsubmitted recovery words, the selected file, pasted file contents and typed PINs clear after five minutes without activity or when the page is left, including when it is saved in the browser’s back/forward cache. Switching tabs before the deadline leaves the draft available. A submitted recovery attempt uses the values it already received.
+
+The words and recovery controls use `translate="no"` so translators that honor the attribute leave them alone. Surrounding text can still be translated. Text typed in a textarea lives in the control’s current value, which scripts and extensions with page access can read and transmit. The attribute cannot prevent that access or guarantee what a translation service receives.
 
 **I have a recovery file** still accepts TXT v4 with its six words and plaintext TXT v3. TXT v2, old JSON and files headed `# Visomi Vault recovery key` are unsupported. With TXT v4, a person with the words also needed the file. With words-only recovery, someone with the words needs recently verified account access or a copy of the encrypted record from a stolen database. Database backups can retain a deleted record until the backups expire.
 

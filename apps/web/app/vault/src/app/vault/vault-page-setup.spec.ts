@@ -185,6 +185,8 @@ it('shows 12 numbered words and requires an acknowledgement independent of copyi
   const saved = step.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 
   expect(step.querySelectorAll('ol li')).toHaveLength(12);
+  expect(step.querySelector('ol')?.getAttribute('translate')).toBe('no');
+  expect(step.querySelector('h2')?.closest('[translate="no"]')).toBeNull();
   expect(copy.textContent.trim()).toBe('Copy words');
   expect(confirm.disabled).toBe(true);
 

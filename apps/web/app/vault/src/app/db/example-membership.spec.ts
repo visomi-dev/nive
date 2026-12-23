@@ -344,6 +344,7 @@ it.each(['success', 'lost receipt', 'old gateway'] as const)(
       { ...api, approveRecovery } as unknown as DatabaseHttp,
       vault as unknown as VaultSession,
       {} as ClientDatabase,
+      document,
     );
 
     api.vault.mockImplementation(async (url, body) => {
@@ -421,43 +422,68 @@ it.each(['success', 'lost receipt', 'old gateway'] as const)(
   30_000,
 );
 
-it('clears words and acknowledgement after cancellation and ignores a pending clipboard write', async () => {
-  const { api, vault, path, context } = await fixture(false);
-  const recovery = new ExampleRecoverySetup(
-    api as unknown as DatabaseHttp,
-    vault as unknown as VaultSession,
-    {} as ClientDatabase,
-  );
-  const lifetime = new AbortController();
-  const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
-  const cancelled = expect(issue).rejects.toMatchObject({ code: 'cancelled' });
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
+it.each(['cancellation', 'pagehide', 'idle'] as const)(
+  'clears words after %s and ignores a pending clipboard write',
+  async (reason) => {
+    const { api, vault, path, context } = await fixture(false);
+    const recovery = new ExampleRecoverySetup(
+      api as unknown as DatabaseHttp,
+      vault as unknown as VaultSession,
+      {} as ClientDatabase,
+      document,
+    );
+    const lifetime = new AbortController();
+    const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
+    const code = reason === 'cancellation' ? 'cancelled' : 'recovery_setup_expired';
+    const cancelled = expect(issue).rejects.toMatchObject({ code });
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
 
-  try {
-    await vi.waitFor(() => expect(recovery.passphrase().length > 0).toBe(true), { timeout: 15_000 });
+    try {
+      await vi.waitFor(() => expect(recovery.passphrase().length > 0).toBe(true), { timeout: 15_000 });
 
-    const late = recovery.copyWords({ writeText: () => promise });
+      const late = recovery.copyWords({ writeText: () => promise });
 
-    lifetime.abort();
+      switch (reason) {
+        case 'pagehide':
+          window.dispatchEvent(new Event('pagehide'));
+          break;
+        case 'idle': {
+          const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_000);
 
-    await cancelled;
+          try {
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            time.mockRestore();
+          }
+          break;
+        }
+        case 'cancellation':
+          lifetime.abort();
+          break;
+      }
 
-    resolve();
+      expect(recovery.passphrase().length).toBe(0);
 
-    await late;
+      await cancelled;
 
-    expect(recovery.passphrase().length).toBe(0);
-    expect(recovery.wordsSaved()).toBe(false);
-    expect(recovery.copyStatus()).toBeNull();
-  } finally {
-    lifetime.abort();
+      resolve();
 
-    await cancelled;
-  }
-}, 30_000);
+      await late;
+
+      expect(recovery.passphrase().length).toBe(0);
+      expect(recovery.wordsSaved()).toBe(false);
+      expect(recovery.copyStatus()).toBeNull();
+    } finally {
+      lifetime.abort();
+
+      await cancelled;
+    }
+  },
+  30_000,
+);
 
 it('defers a signed passkey rotation during refresh and applies it on explicit unlock', async () => {
   const { api, vault, path, context, peer, head, refresh } = await fixture(true);
@@ -513,6 +539,7 @@ it('leaves a vault uninitialized when the older gateway rejects the recovery cop
     api as unknown as DatabaseHttp,
     vault as unknown as VaultSession,
     { replica: async () => storage } as unknown as ClientDatabase,
+    document,
     () => sessionStorage,
   );
 
