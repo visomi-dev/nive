@@ -7,6 +7,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
 import { VaultProfile } from '../../db/vault-profile';
+import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { ClientDatabase } from '../../shared/db/database';
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -47,6 +48,7 @@ function render(role: HouseholdDirectory['role']) {
       { provide: AuthHttp, useValue: {} },
       { provide: VaultSession, useValue: {} },
       { provide: VaultProfile, useValue: {} },
+      { provide: VaultWorkspaces, useValue: {} },
       {
         provide: VaultWorkspace,
         useValue: {
@@ -118,7 +120,9 @@ it('explains the history limit when the server refuses a new invitation', async 
   api.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: 'household_history_limit' } }));
 
   host.querySelector<HTMLInputElement>('input[name=label]')!.value = 'Synthetic label';
-  host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  host
+    .querySelector('form:has(input[name="label"])')
+    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
   await fixture.whenStable();
 

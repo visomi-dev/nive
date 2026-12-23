@@ -226,7 +226,7 @@ export class ExamplePairingEnrollment {
     },
   ): Promise<boolean> {
     const { database, vault, rpId, backed, crypto } = this.options;
-    const { current, membership, grants, next, grant } = await this.verifyDelivery(context, proof, {
+    const { current, membership, grants, next, grant, invitation } = await this.verifyDelivery(context, proof, {
       signer,
       signal,
       registry,
@@ -265,11 +265,16 @@ export class ExamplePairingEnrollment {
           backed,
           roster: async () => current,
           epoch: membership.head.pin.epoch,
-          install: async () => {
+          invitation,
+          install: async (resume) => {
             signal.throwIfAborted();
 
             try {
-              await vault.install(next, rpId, raw, pin, wrap ?? replacement);
+              if (resume) {
+                await vault.connect(next, rpId, false, { pin, unlock });
+              } else {
+                await vault.install(next, rpId, raw, pin, wrap ?? replacement);
+              }
             } finally {
               raw.fill(0);
             }
@@ -477,7 +482,7 @@ export class ExamplePairingEnrollment {
       throw new VaultError('recovery-required');
     }
 
-    return { current, membership, grants, next, grant };
+    return { current, membership, grants, next, grant, invitation: exactSigner ? membership.head : undefined };
   }
 
   private enrollmentRecord(registry: VaultRoster, deviceId: string) {

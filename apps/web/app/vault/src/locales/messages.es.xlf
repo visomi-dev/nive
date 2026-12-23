@@ -4903,27 +4903,27 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeBudgetProgressWeekly" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this week </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this week </source>
         <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados esta semana</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">17,20</context>
+          <context context-type="linenumber">213,216</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeBudgetProgressBiweekly" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this half-month </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this half-month </source>
         <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados esta quincena</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">24,27</context>
+          <context context-type="linenumber">220,223</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeBudgetProgress" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this month </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this month </source>
         <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados este mes</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">31,34</context>
+          <context context-type="linenumber">227,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedEditBudget" datatype="html">
@@ -4935,13 +4935,13 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeSavingsProgress" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> saved </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> saved </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : 'narrowSymbol' }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : 'narrowSymbol' }}" />
           <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}" /> ahorrados</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">53,57</context>
+          <context context-type="linenumber">260,264</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedViewSavingsGoal" datatype="html">
@@ -4953,23 +4953,23 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeDebtBalance" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}"/> outstanding </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}"/> outstanding </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }}" />
           <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}" /> pendientes</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">71,74</context>
+          <context context-type="linenumber">285,288</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHomeDebtProgress" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> paid this month </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; : true }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> paid this month </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : 'narrowSymbol' }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }}" />
           <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}" /> pagados este mes</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">77,81</context>
+          <context context-type="linenumber">291,294</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedResume" datatype="html">
@@ -6078,16 +6078,16 @@
         <source>Household backup</source>
         <target>Respaldo del Hogar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">98,100</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">3,5</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecoverySetup" datatype="html">
         <source> Set up Household recovery </source>
         <target>Configura el respaldo del Hogar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">177,179</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">47,52</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveConfirm" datatype="html">
@@ -8757,6 +8757,10 @@
         <source>Recovery backup</source>
         <target>Respaldo de recuperación</target>
         <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+        <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">234,235</context>
         </context-group>
@@ -8808,22 +8812,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">308,310</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultConfirmAffected" datatype="html">
-        <source> The devices and recovery backups listed below will lose access to new data. </source>
-        <target>Los dispositivos y respaldos de esta lista perderán acceso a los datos nuevos.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">311,312</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultConfirmRecoveryReplacement" datatype="html">
-        <source>The listed recovery backups will stop working.</source>
-        <target>Los respaldos de esta lista dejarán de funcionar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">345,347</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAccessRetry" datatype="html">
@@ -9219,11 +9207,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdBackupDate" datatype="html">
-        <source>· <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;medium&apos; }}"/></source>
-        <target> · <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;medium&apos; }}"/></target>
+        <source> · <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;shortDate&apos; }}"/>, <x id="INTERPOLATION_1" equiv-text="{{ backup.approvedAt | date: &apos;shortTime&apos; }}"/> </source>
+        <target> · <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;shortDate&apos; }}"/>, <x id="INTERPOLATION_1" equiv-text="{{ backup.approvedAt | date: &apos;shortTime&apos; }}"/> </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">108,109</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">15,17</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveredBackup" datatype="html">
@@ -9519,11 +9507,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shortHomeRemaining" datatype="html">
-        <source>You have <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> left</source>
+        <source> You have <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; : true }}"/> left </source>
         <target state="translated">Te quedan <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">44,45</context>
+          <context context-type="linenumber">96,99</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shortHomeRecent" datatype="html">
@@ -9597,6 +9585,334 @@
       <trans-unit id="shortRecoveryReplacement" datatype="html">
         <source>Save new words because the previous backup no longer works.</source>
         <target>Guarda nuevas palabras porque el respaldo anterior ya no funciona.</target>
+      </trans-unit>
+      <trans-unit id="householdBackupRemove" datatype="html">
+        <source> Remove backup </source>
+        <target>Quitar respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">128,130</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBackupRetire" datatype="html">
+        <source>Remove a member’s old backup</source>
+        <target>Quitar el respaldo anterior</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">109,111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBackupRetired" datatype="html">
+        <source>Household backup removed.</source>
+        <target>Quitaste el respaldo del hogar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.ts</context>
+          <context context-type="linenumber">160</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryBothReady" datatype="html">
+        <source>Your Personal and Household backups are ready.</source>
+        <target>Tus respaldos de Personal y Hogar están listos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">6,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryFinish" datatype="html">
+        <source>Finish your Household backup</source>
+        <target>Termina el respaldo del hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryHome" datatype="html">
+        <source>Go to Home</source>
+        <target>Ir a Inicio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">56,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryLater" datatype="html">
+        <source> Finish later </source>
+        <target>Terminar después</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">30,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryMemberReplacement" datatype="html">
+        <source>Ask an owner or co-admin to remove your old backup.</source>
+        <target>Pide a quien administra el hogar que quite tu respaldo anterior.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">62,65</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryPendingPersonal" datatype="html">
+        <source>Save your 12 words on Home to back up Personal and Household.</source>
+        <target>Guarda tus 12 palabras en Inicio para respaldar tus finanzas personales y el hogar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">54,56</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryPinLabel" datatype="html">
+        <source>Household PIN</source>
+        <target>PIN del hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoverySave" datatype="html">
+        <source> Set up backup </source>
+        <target>Configurar respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">97,99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryUncovered" datatype="html">
+        <source> Your Personal backup is ready. Open Household to finish setting up its backup. </source>
+        <target>Tu respaldo personal está listo. Abre Hogar para terminar su respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryUnlock" datatype="html">
+        <source>Unlock Household</source>
+        <target>Desbloquear Hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
+          <context context-type="linenumber">27,29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryUsePersonal" datatype="html">
+        <source>Use your Personal words to recover both spaces.</source>
+        <target>Usa tus palabras de Personal para recuperar ambos espacios.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">66,68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryWordsWrong" datatype="html">
+        <source>Check your 12 Personal words and try again.</source>
+        <target>Revisa tus 12 palabras de Personal y vuelve a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.ts</context>
+          <context context-type="linenumber">189</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRetirementUnavailable" datatype="html">
+        <source>Ask the member to set up a new backup first.</source>
+        <target>Pídele a la persona que configure su nuevo respaldo primero.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultDeviceQuota" datatype="html">
+        <source>This vault has reached its limit of 64 devices and backups.</source>
+        <target>Esta bóveda llegó al límite de 64 dispositivos y respaldos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultScopeRecovered" datatype="html">
+        <source>Recovered</source>
+        <target>Recuperada</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">33,36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultScopeWrongWords" datatype="html">
+        <source>These words don’t match.</source>
+        <target>Estas palabras no coinciden.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultScopeMissingBackup" datatype="html">
+        <source>Needs a recovery file or has no backup.</source>
+        <target>Necesitas un archivo de recuperación o no hay respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultScopeTryLater" datatype="html">
+        <source>Try again later.</source>
+        <target>Intenta más tarde.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">53,55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRetryUnfinished" datatype="html">
+        <source>Retry unfinished vaults</source>
+        <target>Volver a intentar las bóvedas pendientes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">842,843</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">868,869</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryDiscoveryFailed" datatype="html">
+        <source>We couldn’t check all your vaults. Try again.</source>
+        <target>No pudimos revisar todas tus bóvedas. Vuelve a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">690</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdManageDevices" datatype="html">
+        <source> Manage your devices </source>
+        <target>Administra tus dispositivos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdReplacementPersonal" datatype="html">
+        <source> Household uses your Personal words, so change them in Personal first. </source>
+        <target>Hogar usa tus palabras de Personal, así que cámbialas primero ahí.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">74,78</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdChangePersonalWords" datatype="html">
+        <source> Change your words in Personal </source>
+        <target>Cambia tus palabras en Personal</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">86,90</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">321,323</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBackupNotNow" datatype="html">
+        <source> Not now </source>
+        <target>Ahora no</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">144,148</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSelectBackupHelp" datatype="html">
+        <source>Ask the member for the date and time on their old backup.</source>
+        <target>Pregúntale a la persona qué fecha y hora aparecen en su respaldo anterior.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">153,155</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdOldBackup" datatype="html">
+        <source>Old backup</source>
+        <target>Respaldo anterior</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSelectBackup" datatype="html">
+        <source>Choose a backup</source>
+        <target>Elige un respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">165,167</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBackupOption" datatype="html">
+        <source> Saved <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;shortDate&apos; }}"/> at <x id="INTERPOLATION_1" equiv-text="{{ backup.approvedAt | date: &apos;shortTime&apos; }}"/> </source>
+        <target> Guardado el <x id="INTERPOLATION" equiv-text="{{ backup.approvedAt | date: &apos;shortDate&apos; }}"/> a las <x id="INTERPOLATION_1" equiv-text="{{ backup.approvedAt | date: &apos;shortTime&apos; }}"/> </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">169,170</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdNoOldBackups" datatype="html">
+        <source>There are no older backups to remove.</source>
+        <target>No hay respaldos anteriores para quitar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
+          <context context-type="linenumber">186,191</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReloadTryAgain" datatype="html">
+        <source>Reload the page and try again.</source>
+        <target>Recarga la página y vuelve a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoveryLimit" datatype="html">
+        <source>You already have two Household backups.</source>
+        <target>Ya tienes dos respaldos del Hogar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultOpenHousehold" datatype="html">
+        <source> Open Household </source>
+        <target>Abrir Hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">210,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRemovedBackup" datatype="html">
+        <source>Your old backup stopped working. Save new words.</source>
+        <target>Tu respaldo anterior dejó de funcionar. Guarda palabras nuevas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">308,311</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultWhyRemoveDevice" datatype="html">
+        <source> Why remove this device? </source>
+        <target>¿Por qué quitas este dispositivo?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">359,360</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultLostBackupWarning" datatype="html">
+        <source> If it was lost or stolen, backups set up from it will stop working. </source>
+        <target>Si lo perdiste o te lo robaron, los respaldos que configuraste desde ese dispositivo dejarán de funcionar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">364,365</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultUnusedDevice" datatype="html">
+        <source> I no longer use it </source>
+        <target>Ya no lo uso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">404,405</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultLostDevice" datatype="html">
+        <source> It was lost or stolen </source>
+        <target>Lo perdí o me lo robaron</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">416,417</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

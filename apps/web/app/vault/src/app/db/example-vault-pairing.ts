@@ -22,15 +22,21 @@ import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { watchVaultActivity } from '../shared/vault/vault-auto-lock';
 import { VaultSession } from '../shared/vault/vault-session';
-import { vaultPrimaryMessage, vaultMessage } from '../shared/vault/vault-messages';
+import { vaultPrimaryMessage, vaultMessage, vaultReload } from '../shared/vault/vault-messages';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
 import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enrollment';
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
-import { RecoveryCopiesRateLimited, RecoveryWordsRejected, UnsupportedRecoveryFile } from './example-vault-recovery';
+import {
+  RecoveryCopiesMissing,
+  RecoveryCopiesRateLimited,
+  RecoveryWordsRejected,
+  UnsupportedRecoveryFile,
+} from './example-vault-recovery';
 import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
+import { VaultWorkspaces } from './vault-workspaces';
 
 type PendingPairing = {
   context: WrappingContext;
@@ -40,6 +46,10 @@ type PendingPairing = {
   token: string;
   reviewLink?: string;
 };
+
+type WordRecoveryStatus = 'recovered' | 'wrong-words' | 'missing' | 'try-later' | 'verify';
+
+type WordRecoveryResult = { target: VaultTarget; path: string; status: WordRecoveryStatus };
 
 @Service({ autoProvided: false })
 export class ExampleVaultPairing {
@@ -52,6 +62,7 @@ export class ExampleVaultPairing {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
+  private readonly workspaces = inject(VaultWorkspaces, { optional: true });
 
   private readonly lifetime = new AbortController();
   private readonly view = this.document.defaultView!;
@@ -97,6 +108,7 @@ export class ExampleVaultPairing {
   });
 
   private readonly recoveryMaterial = signal<File | string | null>(null);
+  private readonly recoveryDiscoveryFailed = signal(false);
 
   private readonly passkey = new ExamplePairingPasskey(this.view, (prompted) =>
     this.phase.set(prompted ? 'passkey' : null),
@@ -122,6 +134,7 @@ export class ExampleVaultPairing {
   readonly recoveryPassphrase = signal('');
   readonly recoveryReauth = signal(false);
   readonly recoveryVerified = signal(false);
+  readonly recoveryResults = signal<WordRecoveryResult[]>([]);
   readonly recoveryMode = signal<'words' | 'file' | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);
@@ -133,6 +146,9 @@ export class ExampleVaultPairing {
   readonly pin = signal('');
   readonly confirmPin = signal('');
 
+  readonly hasUnfinishedRecovery = computed(
+    () => this.recoveryDiscoveryFailed() || this.recoveryResults().some(({ status }) => status !== 'recovered'),
+  );
   readonly approverReady = computed(() => {
     const existing = this.existing();
 
@@ -149,6 +165,7 @@ export class ExampleVaultPairing {
 
   async initialize(target: VaultTarget, rpId: string, backed: boolean): Promise<void> {
     this.target = target;
+    this.recoveryResults.set([]);
     this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api });
     this.rpId = rpId;
     this.backed = backed;
@@ -261,6 +278,11 @@ export class ExampleVaultPairing {
   selectRecovery(mode: 'words' | 'file' | null): void {
     this.clearRecoveryInputs();
     this.recoveryMode.set(mode);
+
+    if (mode !== 'words') {
+      this.recoveryResults.set([]);
+    }
+
     this.recoveryReauth.set(false);
 
     if (mode && !this.recoveryVerified()) {
@@ -336,6 +358,12 @@ export class ExampleVaultPairing {
           throw new VaultError('unavailable');
         }
 
+        if (words !== undefined) {
+          await this.recoverWords(words, { ownerId, usePin, createNew, supplied, signal: abortSignal });
+
+          return;
+        }
+
         // File recovery also checks again at submission. The words endpoint performs this check itself.
         if (file) {
           await this.api.vault('/recovery-authentication', undefined, abortSignal);
@@ -355,7 +383,6 @@ export class ExampleVaultPairing {
           createNew,
           supplied,
           recovery: file,
-          words,
           passphrase,
           signal: abortSignal,
           preparing: () => this.phase.set('preparing'),
@@ -582,6 +609,208 @@ export class ExampleVaultPairing {
       this.reviewOrigin.set(null);
       this.reviewFailure.set('ended');
     });
+  }
+
+  private async recoverWords(
+    words: string,
+    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
+  ) {
+    const { signal: abortSignal } = options;
+    const previous = new Map(this.recoveryResults().map((result) => [result.path, result]));
+    const targets = new Map<string, VaultTarget>([[this.path(), this.target]]);
+    let discoveryFailed = false;
+
+    try {
+      const available = await this.workspaces?.recoveryTargets(abortSignal);
+
+      for (const target of available ?? []) {
+        const path = vaultPrivatePath(target);
+
+        targets.set(path, target);
+      }
+    } catch {
+      discoveryFailed = true;
+    }
+
+    // Keep the selected URL's object ID when its scope is also in the directory.
+    targets.set(this.path(), this.target);
+
+    abortSignal.throwIfAborted();
+    this.recoveryResults.set(
+      [...targets].map(([path, target]) => previous.get(path) ?? { path, target, status: 'try-later' }),
+    );
+
+    const update = (path: string, status: WordRecoveryStatus) =>
+      this.recoveryResults.update((results) =>
+        results.map((result) => (result.path === path ? { ...result, status } : result)),
+      );
+    let blocked: WordRecoveryStatus | undefined;
+
+    for (const [path, target] of targets) {
+      if (abortSignal.aborted) {
+        return;
+      }
+
+      if (previous.get(path)?.status === 'recovered') {
+        continue;
+      }
+
+      const selected = path === this.path();
+      const enrollment = selected
+        ? this.enrollment
+        : new ExamplePairingEnrollment({
+            api: this.api,
+            database: this.database,
+            vault: this.vault,
+            crypto: this.view.crypto,
+            rpId: this.rpId,
+            path,
+            backed: true,
+            target,
+          });
+      const drafts = selected
+        ? this.drafts
+        : new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api });
+
+      try {
+        const status = await this.recoverScope(words, options, drafts, enrollment, blocked);
+
+        update(path, status);
+      } catch (error) {
+        if (abortSignal.aborted) {
+          return;
+        }
+
+        blocked = this.recoveryBlock(error) ?? blocked;
+
+        update(path, this.wordRecoveryFailure(error));
+      }
+    }
+
+    this.recoveryDiscoveryFailed.set(discoveryFailed);
+
+    if (discoveryFailed) {
+      this.message.set($localize`:@@vaultRecoveryDiscoveryFailed:We couldn’t check all your vaults. Try again.`);
+    }
+  }
+
+  private recoveryBlock(error: unknown): WordRecoveryStatus | undefined {
+    if (this.requiresRecoveryAuthentication(error)) {
+      return 'verify';
+    }
+
+    if (error instanceof RecoveryCopiesRateLimited) {
+      this.message.set($localize`:@@vaultRecoveryCopiesRateLimited:Wait ten minutes before trying again.`);
+
+      return 'try-later';
+    }
+
+    if (error instanceof HttpErrorResponse && error.error?.error === 'scope_access_denied') {
+      this.message.set(vaultReload());
+    }
+
+    if (error instanceof VaultError && ['pin-retry', 'unsupported-prf', 'cancelled'].includes(error.code)) {
+      this.showFailure(error, true);
+    }
+
+    return undefined;
+  }
+
+  private async recoverScope(
+    words: string,
+    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
+    drafts: ExamplePairingDraft,
+    enrollment: ExamplePairingEnrollment,
+    blocked: WordRecoveryStatus | undefined,
+  ): Promise<WordRecoveryStatus> {
+    const { ownerId, signal: abortSignal } = options;
+    const recover = async () => {
+      const registry = await enrollment.roster(ownerId, abortSignal);
+      const installed = await enrollment.registeredBinding(registry);
+
+      if (installed) {
+        return 'recovered';
+      }
+
+      if (registry.devices.every((device) => device.ownerId !== ownerId || !device.recoveryCopyAvailable)) {
+        return 'missing';
+      }
+
+      if (blocked) {
+        return blocked;
+      }
+
+      await this.installWords(words, options, drafts, enrollment);
+
+      return 'recovered';
+    };
+    const locks = this.view.navigator?.locks;
+
+    return locks ? locks.request(drafts.draftKey(ownerId), { signal: abortSignal }, recover) : recover();
+  }
+
+  private wordRecoveryFailure(error: unknown): WordRecoveryStatus {
+    if (error instanceof RecoveryWordsRejected) {
+      return 'wrong-words';
+    }
+
+    if (
+      error instanceof RecoveryCopiesMissing ||
+      (error instanceof HttpErrorResponse && error.error?.error === 'key_scope_uninitialized')
+    ) {
+      return 'missing';
+    }
+
+    return this.requiresRecoveryAuthentication(error) ? 'verify' : 'try-later';
+  }
+
+  private async installWords(
+    words: string,
+    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
+    drafts: ExamplePairingDraft,
+    enrollment: ExamplePairingEnrollment,
+  ) {
+    const { signal: abortSignal } = options;
+    const request = await drafts.openRequest({
+      ...options,
+      auth: this.auth,
+      enrollment,
+      passkey: this.passkey,
+      vault: this.vault,
+      rpId: this.rpId,
+      backed: this.backed,
+      recovery: null,
+      words,
+      preparing: () => this.phase.set('preparing'),
+    });
+    const { context, custody, proof, authority, prepared } = request;
+
+    try {
+      if (!authority) {
+        throw new RecoveryWordsRejected();
+      }
+
+      drafts.save(context, { proof, recovering: true });
+
+      const installed = await enrollment.recover(authority, proof, request.registry, {
+        context,
+        enrolled: request.enrolled,
+        signal: abortSignal,
+        reset: () => drafts.save(context),
+        pin: options.supplied,
+        prepared,
+        custodyReady: custody.ready,
+        prf: this.passkeyFor(context, abortSignal, true),
+      });
+
+      if (!installed) {
+        throw new VaultError('unavailable');
+      }
+
+      drafts.clearRecovery(context, proof);
+    } finally {
+      prepared?.discard();
+    }
   }
 
   private watchRecoveryLock(): void {

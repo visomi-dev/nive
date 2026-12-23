@@ -55,11 +55,11 @@ test(
       await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
 
       await page.getByRole('button', { name: 'Set up with PIN' }).click();
-
-      await saveRecoveryWords(page);
     };
 
     await setUpPin(personalPin);
+
+    await saveRecoveryWords(page);
 
     await expect(heading(page, householdQuestion)).toBeFocused();
 
@@ -419,7 +419,7 @@ test(
 
     await button(page, 'Create Household').click();
 
-    await completeGuidedPinSetup(page);
+    await completeGuidedPinSetup(page, { saveWords: false });
 
     await page.getByLabel('Household name', { exact: true }).fill('Synthetic shared home');
 

@@ -125,9 +125,7 @@ async function removalDecision(context: ScopeAccess, userId: string) {
     throw new HttpError(409, 'key_scope_uninitialized');
   }
 
-  const ids = [...head.members]
-    .filter(([, item]) => item.challenge.ownerId === userId || item.memberKind === 'recovery')
-    .map(([id]) => id);
+  const ids = [...head.members].filter(([, item]) => item.challenge.ownerId === userId).map(([id]) => id);
 
   return { ids, checkpoint: head.pin.checkpoint };
 }

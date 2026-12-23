@@ -33,10 +33,10 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
-import { openLocalVault } from '../shared/vault/local-unlock';
+import { openLocalVault, openVaultDevice } from '../shared/vault/local-unlock';
 import { isTransientVaultFailure } from '../shared/db/vault-retry';
 
-import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
+import { personalLedgerObjectId, rosterSchema, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import type { VaultTarget } from './vault-contracts';
 import { rememberRevokedDevice } from './vault-workspaces';
 import {
@@ -161,7 +161,12 @@ export class VaultResource {
   readonly verifiedCursor = this.verifiedCursorState.asReadonly();
   readonly membership = this.membershipState.asReadonly();
 
-  async enrollWithMethod(target: VaultTarget, method?: WrappingContext['method'], replaceId?: string) {
+  async enrollWithMethod(
+    target: VaultTarget,
+    method?: WrappingContext['method'],
+    replaceId?: string,
+    options?: { words?: string; coverHouseholds?: (words: string) => Promise<void> },
+  ) {
     const access = this.active(target);
 
     this.vault.requirePrimary(access.binding);
@@ -177,7 +182,7 @@ export class VaultResource {
     // Opening the ledger during approval must read the roster after the membership write settles.
     personalMembership.delete(this.session.cancellation());
 
-    const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
+    const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method, options);
 
     this.current(access.signal);
     // Recovery enrollment advances the epoch even when no realtime hint arrives.
@@ -211,6 +216,85 @@ export class VaultResource {
     this.openingRegistry = refreshed.registry;
 
     await this.synchronize(target, false);
+  }
+
+  async coverHouseholds(
+    personal: VaultTarget,
+    households: VaultTarget[],
+    rpId: string,
+    words: string,
+    unlock: (method: WrappingContext['method'], signal: AbortSignal) => Promise<string | null>,
+  ) {
+    const { binding: original, signal: abortSignal } = this.active(personal);
+    const setup = new ExampleRecoverySetup(this.api, this.vault, this.database, this.document);
+    let uncovered = 0;
+
+    for (const target of households) {
+      abortSignal.throwIfAborted();
+      const path = vaultPrivatePath(target);
+
+      try {
+        const raw = await this.api.vault(`${path}/devices`, undefined, abortSignal);
+        const registry = rosterSchema.parse(raw);
+        const alreadyCovered = registry.membership.records.some(
+          ({ payload: { change } }) =>
+            change.kind === 'approve' &&
+            change.memberKind === 'recovery' &&
+            change.proof.ownerId === original.ownerId &&
+            registry.devices.some(
+              ({ id, revokedAt, removalRequested }) => id === change.proof.deviceId && !revokedAt && !removalRequested,
+            ),
+        );
+
+        if (alreadyCovered) {
+          continue;
+        }
+
+        const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
+
+        if (binding?.ownerId !== original.ownerId || binding.key.generation !== registry.key.generation) {
+          uncovered++;
+
+          continue;
+        }
+
+        const needsUnlock = binding.method === 'pin-argon2id' || !this.vault.canResume(binding);
+        const confirmed = await (needsUnlock ? unlock(binding.method, abortSignal) : '');
+
+        if (confirmed === null) {
+          uncovered++;
+
+          continue;
+        }
+
+        const pin = binding.method === 'pin-argon2id' ? new TextEncoder().encode(confirmed) : undefined;
+        const storage = await this.database.replica(original.ownerId, abortSignal);
+
+        try {
+          const custody = await openVaultDevice(this.vault, binding, rpId, {
+            pin,
+            combinePrf: true,
+            signal: abortSignal,
+            current: () => abortSignal.throwIfAborted(),
+          });
+          const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+          setup.pin.set(confirmed);
+
+          await setup.enroll(path, { binding, custody, storage, id, signal: abortSignal }, binding.method, { words });
+        } finally {
+          pin?.fill(0);
+          storage.close();
+        }
+      } catch {
+        abortSignal.throwIfAborted();
+        uncovered++;
+      } finally {
+        this.vault.resume(original);
+      }
+    }
+
+    return uncovered;
   }
 
   async watchProof(target: VaultTarget) {
@@ -1027,6 +1111,7 @@ export class VaultResource {
       auth: this.auth,
       vault: this.vault,
       backedSample: this.backupPage,
+      household: this.onlineHousehold,
       deferred,
       recovery: this.recovery,
       signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
@@ -1429,7 +1514,7 @@ export class VaultResource {
 
   private readonly accountChanged = effect(() => {
     this.session.operationVersion();
-    const ready = this.vault.ready();
+    const ready = this.binding ? this.vault.isOpen(this.binding) : this.vault.ready();
 
     if (!this.vaultOwner() || (this.binding && !ready)) {
       this.close();

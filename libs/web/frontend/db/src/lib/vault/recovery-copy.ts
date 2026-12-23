@@ -9,19 +9,33 @@ import {
 
 import { decodeBytes, encodeBytes } from '../crypto/cipher';
 
-import { generateRecoveryPassphrase, normalizePassphrase, recoveryKey } from './recovery-phrase';
+import { checkRecoveryWords, generateRecoveryPassphrase, normalizePassphrase, recoveryKey } from './recovery-phrase';
 
 type CopyBinding = Pick<RecoveryCopy, 'origin' | 'recipient' | 'signer' | 'membership'>;
 
 export async function writeRecoveryCopy(
   binding: CopyBinding,
   bytes: Uint8Array<ArrayBuffer>,
+  words?: string,
 ): Promise<{ copy: RecoveryCopy; passphrase: string }> {
   if (!bytes.length || bytes.length > 8192) {
     throw new VaultError('corrupt');
   }
 
-  const passphrase = generateRecoveryPassphrase(crypto, 12);
+  let passphrase: string;
+
+  if (words === undefined) {
+    passphrase = generateRecoveryPassphrase(crypto, 12);
+  } else {
+    const checked = checkRecoveryWords(words);
+
+    if (checked.kind !== 'valid') {
+      throw new VaultError('recovery-required');
+    }
+
+    passphrase = checked.normalized;
+  }
+
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const header = {

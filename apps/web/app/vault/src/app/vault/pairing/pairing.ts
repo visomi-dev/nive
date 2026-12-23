@@ -8,11 +8,12 @@ import { Heading, Link } from '@nive/web-angular/ui';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
 import { vaultTargetSchema } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
+import { VaultWorkspaces } from '../../db/vault-workspaces';
 
 @Component({
   selector: 'app-vault-pairing',
   imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices],
-  providers: [VaultProfile],
+  providers: [VaultProfile, VaultWorkspaces],
   templateUrl: './pairing.html',
 })
 export class VaultPairing {

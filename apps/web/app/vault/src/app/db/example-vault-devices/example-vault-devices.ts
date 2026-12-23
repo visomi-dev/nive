@@ -41,7 +41,7 @@ import { VaultSession } from '../../shared/vault/vault-session';
 import { PairingRequestDetails } from '../../shared/vault/pairing-request-details/pairing-request-details';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
-import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
+import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath, type VaultTarget } from '../vault-contracts';
 import { withVaultPin } from '../vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
@@ -162,6 +162,25 @@ export class ExampleVaultDevices {
   readonly backed = input(false);
   readonly review = input<string>();
   readonly rpId = input.required<string>();
+
+  protected recoveryPath(target: VaultTarget): string {
+    if (vaultPrivatePath(target) === vaultPrivatePath(this.target())) {
+      return this.workspacePath();
+    }
+
+    return target.objectId === personalLedgerObjectId ? '/vault' : '/household';
+  }
+
+  protected recoveryReauthentication(target: VaultTarget): string {
+    const queryParams = {
+      ...target,
+      sample: 'vault-backup',
+      ...(this.recoveryPath(target) === '/household' && { kind: 'family' }),
+    };
+    const pairing = this.route.createUrlTree(['/vault/pairing'], { queryParams });
+
+    return this.links.reauthenticate(this.route.serializeUrl(pairing));
+  }
 
   protected readonly returnTo = () => this.route.url;
 

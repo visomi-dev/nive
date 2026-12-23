@@ -7,7 +7,7 @@ export const button = (page: Page, name: string) => page.getByRole('button', { n
 export const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 export const pin = '048261';
 
-export async function completeGuidedPinSetup(page: Page): Promise<void> {
+export async function completeGuidedPinSetup(page: Page, { saveWords = true } = {}): Promise<void> {
   await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
   await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
@@ -16,7 +16,9 @@ export async function completeGuidedPinSetup(page: Page): Promise<void> {
 
   await button(page, 'Set up with PIN').click();
 
-  await saveRecoveryWords(page);
+  if (saveWords) {
+    await saveRecoveryWords(page);
+  }
 }
 
 export async function resumeLegacyWelcome(page: Page): Promise<void> {

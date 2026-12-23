@@ -1,4 +1,4 @@
-import { vaultSchema } from '@visomi-stack/backend-db';
+import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
@@ -231,4 +231,50 @@ it('denies vault operations without a signed bootstrap', async () => {
   ).resolves.toMatchObject(denied);
 
   await expect(f.owner.call(`${path}/sync/push`, 'POST', push(primary, signer))).resolves.toMatchObject(denied);
+});
+
+it('rejects a device revoke that includes another account in a backed Personal vault', async () => {
+  const f = await fixture();
+  const primary = identity();
+  const path = `${vaultBase(f.target)}/devices`;
+
+  await resource.db
+    .update(persistenceSchema.scopes)
+    .set({ objectBackup: true })
+    .where(eq(persistenceSchema.scopes.id, f.target.scopeId));
+
+  await boot(f, primary);
+
+  await grant(f, 'manager');
+
+  const applicant = identity(primary.encryption);
+  const otherDevice = await request(f.member, f.target, applicant);
+  const before = await membershipHead(f.owner, f.target);
+  const approval = await transition(primary, before, {
+    kind: 'approve',
+    memberKind: 'device',
+    proof: otherDevice,
+    delivery: deliver(otherDevice),
+  });
+
+  await expect(f.owner.call(`${path}/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
+
+  const head = await membershipHead(f.owner, f.target);
+  const revoke = await transition(primary, head, { kind: 'revoke', deviceIds: [applicant.id] });
+
+  await expect(f.owner.call(`${path}/revoke`, 'POST', revoke)).resolves.toMatchObject({
+    status: 403,
+    body: { error: 'scope_access_denied' },
+  });
+
+  const current = await membershipHead(f.owner, f.target);
+
+  expect(current.pin).toEqual(head.pin);
+
+  await grant(f, 'editor');
+
+  await expect(f.member.call(`${path}/revoke`, 'POST', revoke)).resolves.toMatchObject({
+    status: 403,
+    body: { error: 'scope_access_denied' },
+  });
 });

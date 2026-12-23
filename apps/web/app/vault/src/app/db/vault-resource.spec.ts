@@ -231,7 +231,9 @@ async function fixture(
   };
 
   vi.spyOn(IndexedDbReplicaStorage, 'open').mockResolvedValue(storage as unknown as IndexedDbReplicaStorage);
+  const ready = signal(true);
   const vault = {
+    isOpen: ready,
     localBinding: vi.fn(async () => binding),
     localLatestBinding: vi.fn(async () => binding),
     canResume: vi.fn(() => true),
@@ -249,7 +251,7 @@ async function fixture(
       ready: true,
       lock: vi.fn(),
     })),
-    ready: signal(true),
+    ready,
     prepare: vi.fn<VaultSession['prepare']>(async (context) => ({ ...envelope, context })),
     writer: () => ({ begin: vi.fn(), reconcile: vi.fn(async () => undefined) }),
     readEnvelope: vi.fn(async () => undefined),

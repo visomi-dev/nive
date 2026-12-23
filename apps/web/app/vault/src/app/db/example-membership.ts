@@ -30,6 +30,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { retryVaultRequest } from '../shared/db/vault-retry';
 
 import { rosterSchema } from './vault-contracts';
+import { membershipRemoval } from './vault-membership-removal';
 
 export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
 export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
@@ -196,9 +197,9 @@ export async function installScopeHistory(
 }
 
 export type AccessDecision =
-  | { ids: readonly string[]; checkpoint: string; householdMemberId?: string }
+  | { ids: readonly string[]; checkpoint: string; householdMemberId?: string; lostOrStolen?: boolean }
   | { budgetGeneration: number }
-  | { recoveryReplacement: { oldId: string; newId: string; checkpoint: string } };
+  | { recoveryReplacement: { oldId: string; newId: string; checkpoint: string; memberBackup?: true } };
 
 type LocalAccess = {
   binding: WrappingContext;
@@ -453,7 +454,13 @@ export async function updateVaultMembership(
       ? `${path}/devices/household/members/${removal.householdMemberId}/remove`
       : undefined;
 
-    const updated = await commit(initial, record, endpoint);
+    const updated = await commit(initial, record, endpoint).catch((error: unknown) => {
+      if (registry.household && error instanceof HttpErrorResponse && [403, 409].includes(error.status)) {
+        throw Object.assign(new Error(), { code: 'vault_reload' });
+      }
+
+      throw error;
+    });
 
     current = updated;
   } else if (registry.phase !== 'rotating' && budgetGeneration !== registry.key.generation) {
@@ -511,11 +518,13 @@ async function replaceRecovery(
   signal.throwIfAborted();
 
   const latest = await refresh();
+  const backup = latest.registry.devices.find(({ id, revokedAt }) => id === replacement.newId && !revokedAt);
 
   if (
     [revoke, rotate].every(({ next }) => latest.verified.records.some((record) => record.next === next)) &&
     latest.registry.phase === 'ready' &&
-    latest.registry.devices.some(({ id, recoveryCopyAvailable }) => id === replacement.newId && recoveryCopyAvailable)
+    backup &&
+    (replacement.memberBackup ?? backup.recoveryCopyAvailable)
   ) {
     return latest.registry;
   }
@@ -545,27 +554,10 @@ async function signRotation({ binding, custody, signal }: MembershipOperation, h
   }
 }
 
-function membershipRemoval(
-  { verified: { head } }: CheckedMembership,
-  decision: AccessDecision,
-): { ids: string[]; householdMemberId?: string } | undefined {
-  if (!('ids' in decision) || !decision.ids.length) {
-    return;
-  }
-
-  if (decision.checkpoint !== head.pin.checkpoint) {
-    throw new VaultError('revision-conflict');
-  }
-
-  const recovery = [...head.members].filter(([, member]) => member.memberKind === 'recovery').map(([id]) => id);
-
-  return { ids: [...new Set([...decision.ids, ...recovery])].sort(), householdMemberId: decision.householdMemberId };
-}
-
 function replacementIds(
   binding: WrappingContext,
   head: MembershipHead,
-  { oldId, newId }: { oldId: string; newId: string },
+  { oldId, newId, memberBackup }: { oldId: string; newId: string; memberBackup?: true },
 ): string[] {
   const oldBackup = head.members.get(oldId);
   const newBackup = head.members.get(newId);
@@ -575,8 +567,8 @@ function replacementIds(
     oldId === newId ||
     oldBackup?.memberKind !== 'recovery' ||
     newBackup?.memberKind !== 'recovery' ||
-    oldBackup.challenge.ownerId !== binding.ownerId ||
-    newBackup.challenge.ownerId !== binding.ownerId
+    oldBackup.challenge.ownerId !== newBackup.challenge.ownerId ||
+    (!memberBackup && oldBackup.challenge.ownerId !== binding.ownerId)
   ) {
     throw new VaultError('revision-conflict');
   }
