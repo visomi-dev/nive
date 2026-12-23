@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { readFile } from 'node:fs/promises';
 
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
@@ -216,6 +217,14 @@ it('locks the household and revokes the enrollment when reconciliation reports l
   } finally {
     cleanup();
   }
+});
+
+it('documents a supported Household unlock duration', async () => {
+  const docs = await readFile(new URL('../../../../docs/runtime.md', import.meta.url), 'utf8');
+  const example = /`nive household unlock \[--for (\S+)\]`/.exec(docs);
+
+  expect(example).not.toBeNull();
+  expect(parseDuration(example![1])).toBe(maxUnlockDuration);
 });
 
 it('caps an active runtime session at one hour even with continued vault use', async () => {

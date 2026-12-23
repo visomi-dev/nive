@@ -105,7 +105,7 @@ it('binds both transfer endpoints and an opposite-leg link to MCP and terminal a
   ).resolves.toBeDefined();
 
   expect(output.mock.calls.flat().join('')).toContain(
-    'Link 1 · 2026-10-12 · Synthetic books · Synthetic cash → Synthetic card',
+    'Link 1 · 2026-10-12 · "Synthetic books" · "Synthetic cash" → "Synthetic card"',
   );
 
   // A write from another writer invalidates the review without saving partial evidence or a receipt.
@@ -124,12 +124,12 @@ it('binds both transfer endpoints and an opposite-leg link to MCP and terminal a
 
   expect(ledger().imports).toHaveLength(1);
   expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({
-    message: expect.stringContaining('Synthetic cash → Synthetic card'),
+    message: expect.stringContaining('"Synthetic cash" → "Synthetic card"'),
     requestedSchema: {
       properties: {
         group_2_row_1: {
           oneOf: expect.arrayContaining([
-            { const: 'link_1', title: expect.stringContaining('Synthetic cash → Synthetic card') },
+            { const: 'link_1', title: expect.stringContaining('"Synthetic cash" → "Synthetic card"') },
           ]),
         },
       },
@@ -144,6 +144,13 @@ it('binds both transfer endpoints and an opposite-leg link to MCP and terminal a
   };
 
   await expect(reviewMcpImport(withFiles, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'already_applied',
+  });
+
+  expect(ledger().imports).toHaveLength(1);
+
+  // Terminal preparation retains its existing replay behavior.
+  await expect(invoke('/synthetic', { kind: 'prepare-import', batch: withFiles }, request.signal)).resolves.toEqual({
     status: 'already_applied',
   });
 
@@ -322,8 +329,8 @@ it('exports the draft privately and collects unresolved choices and final approv
     await expect(reviewInTerminal({ kind: 'import', plan: draft }, terminal)).resolves.toBeUndefined();
 
     expect(ledger().imports).toEqual([]);
-    expect(output.mock.calls.flat().join('')).toContain('sheet Statement row 17');
-    expect(output.mock.calls.flat().join('')).toContain('Link 1 · 2026-10-12 · Synthetic matching purchase');
+    expect(output.mock.calls.flat().join('')).toContain('sheet "Statement" row 17');
+    expect(output.mock.calls.flat().join('')).toContain('Link 1 · 2026-10-12 · "Synthetic matching purchase"');
 
     question.mockResolvedValueOnce('invalid').mockResolvedValueOnce('3').mockResolvedValueOnce('y');
     const approved = await reviewInTerminal({ kind: 'import', plan: draft }, terminal);

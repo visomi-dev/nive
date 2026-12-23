@@ -2,12 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
 
 import { VaultAgent } from './vault-agent';
+import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
 
 it('serves signed-vault tools and MCP App resources over official stdio', async () => {
@@ -147,7 +149,10 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
   const invoke = vi
     .spyOn(VaultAgent.prototype, 'invoke')
     .mockImplementation(async (command, _notify, _confirm, signal, options) => {
-      expect(command).toEqual({ kind: 'household-write', operations: [{ kind: 'void-expense', id: expenseId }] });
+      expect(command).toEqual({
+        kind: 'household-write',
+        operations: [{ kind: 'void-expense', id: expenseId }],
+      });
       const approved = await options?.approve?.(digest, signal, review);
 
       if (approved !== digest) {
@@ -206,8 +211,43 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
   }
 });
 
-it('asks the MCP client to approve the exact plan before calling the vault agent', async () => {
+it('reviews bootstrap and then applies a daily expense without a second form', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-bootstrap-'));
+  const plan = bootstrapPlanSchema.parse({
+    accounts: [{ name: 'Synthetic bootstrap checking', currency: 'MXN', openingMinor: '123' }],
+    transactions: [],
+    budgets: [],
+  });
+  const digest = await bootstrapDigest(plan);
+  const movementId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const movement = {
+    kind: 'expense',
+    accountId: crypto.randomUUID(),
+    amountMinor: '100',
+    date: new Date().toISOString().slice(0, 10),
+    note: 'Synthetic daily expense',
+  };
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (command, _notify, _confirm, signal, options) => {
+      if (vaultCommand.parse(command).kind === 'bootstrap') {
+        expect(command).toEqual({ kind: 'bootstrap', plan });
+
+        await expect(options?.approve?.(digest, signal)).resolves.toBe(digest);
+
+        return { status: 'applied' };
+      }
+
+      expect(command).toEqual({
+        kind: 'finance-write',
+        requestId,
+        operation: { kind: 'add_transaction', movement, category: 'Books' },
+      });
+
+      return { status: 'applied', data: { results: [{ movementId }] } };
+    });
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
   const client = new Client(
     { name: 'nive-bootstrap-test', version: '1.0.0' },
     {
@@ -220,21 +260,18 @@ it('asks the MCP client to approve the exact plan before calling the vault agent
     env: { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: 'https://nive.example.test' },
     stderr: 'pipe',
   });
-  const plan = {
-    accounts: [{ name: 'Synthetic bootstrap checking', currency: 'MXN', openingMinor: '123' }],
-    transactions: [],
-    budgets: [],
-  };
   const call = () => client.callTool({ name: 'nive_bootstrap', arguments: { plan } });
   let action: 'accept' | 'decline' | 'cancel' = 'decline';
 
-  client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+  const elicit = vi.fn(({ params }: { params: { mode?: string; message: string } }) => {
     expect(params).toMatchObject({ mode: 'form', requestedSchema: { type: 'object', properties: {} } });
     expect(params.message).toContain('Synthetic bootstrap checking');
-    expect(params.message).toMatch(/SHA-256 [a-f0-9]{64}/);
+    expect(params.message).toContain(`SHA-256 ${digest}`);
 
     return { action };
   });
+
+  client.setRequestHandler(ElicitRequestSchema, elicit);
 
   try {
     await client.connect(transport);
@@ -245,10 +282,23 @@ it('asks the MCP client to approve the exact plan before calling the vault agent
 
     await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'cancel' } });
 
+    expect(invoke).not.toHaveBeenCalled();
+
     action = 'accept';
 
-    await expect(call()).resolves.toMatchObject({ structuredContent: { error: 'locked' } });
+    await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'applied' } });
+
+    await expect(
+      client.callTool({ name: 'nive_add_transaction', arguments: { requestId, movement, category: 'Books' } }),
+    ).resolves.toMatchObject({
+      structuredContent: { status: 'applied', data: { results: [{ movementId }] } },
+    });
+
+    expect(elicit).toHaveBeenCalledTimes(3);
   } finally {
+    invoke.mockRestore();
+    stop();
+
     await client.close();
 
     await rm(directory, { recursive: true, force: true });

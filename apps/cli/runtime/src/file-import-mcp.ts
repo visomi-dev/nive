@@ -15,6 +15,7 @@ import {
   readImportCfdi,
   readImportCsv,
   readImportWorkbook,
+  reviewLine,
   sha256,
 } from '@nive/finance';
 import { DOMParser } from '@xmldom/xmldom';
@@ -111,15 +112,13 @@ async function approveFile(
 
   request.signal.throwIfAborted();
 
-  const displayPath = JSON.stringify(approved.path).replaceAll(
-    /[\p{Cc}\p{Cf}]/gu,
-    (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
-  );
+  request.markImportedText?.();
+
   const answer = await client
     .elicitInput(
       {
         mode: 'form',
-        message: `${message}\n${displayPath}`,
+        message: `${message}\n${reviewLine(approved.path)}`,
         requestedSchema: { type: 'object', properties: {} },
       },
       { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
@@ -300,6 +299,7 @@ export async function importMcpFiles(
     const { files, account, requestId, exportPlan } = financeInput(importFileInput, input);
     const formats = files.map(({ path }) => importFileFormat(path));
     const rows: RuntimeImportBatch['groups'][number]['rows'] = [];
+    const clippedInvoiceRows = new Set<number>();
     let skipped = 0;
     let rfc: string | null = null;
 
@@ -328,6 +328,10 @@ export async function importMcpFiles(
       const digest = await sha256(bytes);
       const parsed = await parseImportFile(format, bytes, { delimiter, sheet, mapping }, rfc);
 
+      if ('clippedDescription' in parsed && parsed.clippedDescription) {
+        clippedInvoiceRows.add(rows.length + 1);
+      }
+
       skipped += parsed.skipped;
       rows.push(
         ...parsed.rows.map((row) => ({
@@ -348,13 +352,11 @@ export async function importMcpFiles(
       return { status: 'skipped', skipped };
     }
 
-    request.markImportedText?.();
-
     const result = await reviewMcpImport(
       { requestId, exportPlan, groups: [{ account, rows, budgets: [] }] },
       client,
       directory,
-      { ...request, requiresApproval: true, ...(includesCfdi && { expectedOwnerRfc: rfc }) },
+      { ...request, clippedInvoiceRows, ...(includesCfdi && { expectedOwnerRfc: rfc }) },
       apply,
     );
 

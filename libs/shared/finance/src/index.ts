@@ -20,7 +20,7 @@ export * from './lib/import-reconciliation-targets';
 export * from './lib/bootstrap';
 
 export * from './lib/change-plan';
-export { canonicalFinanceInput, safeTerminalText, sha256 } from './lib/digest';
+export { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './lib/digest';
 export { movementKind, type HouseholdCopy } from './lib/household-movements';
 
 export * from './lib/import-file-table';

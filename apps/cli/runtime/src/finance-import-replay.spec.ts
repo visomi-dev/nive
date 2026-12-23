@@ -21,6 +21,7 @@ import {
   request,
 } from './finance-import.fixture';
 import { importReview, runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
+import { McpSession } from './mcp-session';
 
 it('reserves request IDs for replays of saved file outcomes and legacy receipts', async () => {
   const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
@@ -99,7 +100,7 @@ it('reserves request IDs for replays of saved file outcomes and legacy receipts'
   expect(write).toHaveBeenCalledTimes(3);
 });
 
-it('records a file alias when retrying a saved Skip under the same request ID', async () => {
+it('exposes a fresh MCP connection before a structured replay and leaves the saved receipt alone', async () => {
   const { ledger, save, prepare, apply, client, invoke, write } = importFixture();
   const { file: _file, ...row } = referenceLess;
   const group = { ...ambiguousBatch.groups[0], rows: [row] };
@@ -109,25 +110,26 @@ it('records a file alias when retrying a saved Skip under the same request ID', 
 
   await expect(apply(draft, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
 
-  const retry = () => reviewMcpImport(ambiguousBatch, client, '/synthetic', request, invoke);
+  const before = ledger();
+  const session = new McpSession();
+  const retry = () =>
+    session.run(request.signal, (requiresApproval, markImportedText) =>
+      reviewMcpImport(ambiguousBatch, client, '/synthetic', { ...request, requiresApproval, markImportedText }, invoke),
+    );
 
   await expect(retry()).resolves.toEqual({ status: 'already_applied' });
 
-  expect(ledger().imports[1].rowOutcomes).toEqual([{ sourceIdentity: { kind: 'file', ...file }, outcome: 'skip' }]);
+  expect(ledger()).toEqual(before);
+  expect(invoke.mock.lastCall?.[1]).toMatchObject({ kind: 'prepare-import', readOnly: true });
 
-  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
-
-  expect(write).toHaveBeenCalledTimes(2);
-  expect(client.elicitInput).not.toHaveBeenCalled();
-
-  save(voidMovement(ledger(), movementId));
-  const extracted = await prepare({
-    requestId: randomUUID(),
-    groups: [{ ...group, rows: [{ ...referenceLess, note: 'Synthetic updated extraction' }] }],
+  await expect(session.run(request.signal, async (requiresApproval) => ({ requiresApproval }))).resolves.toEqual({
+    requiresApproval: true,
   });
 
-  expect(extracted.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
-  expect(extracted.rows[0].decision).toBeUndefined();
+  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
+
+  expect(write).toHaveBeenCalledOnce();
+  expect(client.elicitInput).not.toHaveBeenCalled();
 });
 
 it('recognizes a re-extracted Skip without file metadata after an approved replay', async () => {

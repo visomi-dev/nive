@@ -11,7 +11,7 @@ import {
   type debtPlanProposal,
   type DebtPlanSnapshot,
 } from './debt-plan-schema';
-import { canonicalFinanceInput, safeTerminalText, sha256 } from './digest';
+import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import { distinctLedgerLabel, formatMoney, type Currency, type Ledger } from './ledger';
 import { accountBalances } from './ledger-queries';
 
@@ -396,7 +396,7 @@ export function debtPlanReview(input: z.infer<typeof debtPlanInput>, forecast: F
           ? `Estimated payoff ${estimatedPayoffDate} · Estimated remaining interest ${money(estimatedInterestMinor)}`
           : 'Payoff date and remaining interest unavailable';
 
-      const label = safeTerminalText(distinctLedgerLabel(accounts, accounts[index]));
+      const label = reviewLine(distinctLedgerLabel(accounts, accounts[index]));
 
       return `${label} · Recorded amount owed ${money(owedMinor)} · First payment ${money(firstPaymentMinor)} · ${estimate}`;
     }),

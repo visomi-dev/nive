@@ -485,7 +485,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
     if (parsed.planOut !== undefined && 'data' in result && 'plan' in result.data && result.data.plan) {
       const { plan } = result.data;
 
-      return exportPlan(parsed.planOut, serializeChangePlan(plan), changePlanSummary(plan));
+      return exportPlan(parsed.planOut, serializeChangePlan(plan), changePlanSummary(plan), signal);
     }
 
     return result;
@@ -521,7 +521,12 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
     }
 
     if (parsed.planOut !== undefined) {
-      return exportPlan(parsed.planOut, serializeRuntimeImportPlan(prepared.plan), importReview(prepared.plan).summary);
+      return exportPlan(
+        parsed.planOut,
+        serializeRuntimeImportPlan(prepared.plan),
+        importReview(prepared.plan).summary,
+        signal,
+      );
     }
 
     return applyPlan(directory, prepared.plan, signal, parsed.json);
@@ -530,8 +535,10 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
   return runFinanceWrite(directory, parsed.plan, parsed.planOut, parsed.json, signal);
 }
 
-async function exportPlan(path: string, contents: string, summary: string): Promise<Result> {
-  await writeExportedPlan(path, contents).catch(() => {
+async function exportPlan(path: string, contents: string, summary: string, signal: AbortSignal): Promise<Result> {
+  await writeExportedPlan(path, contents, signal).catch(() => {
+    signal.throwIfAborted();
+
     throw new Error('plan_export_failed');
   });
 
@@ -549,7 +556,7 @@ async function runFinanceWrite(
   const prepareValuation = plan.operations.length === 1 && operation.kind === 'record_valuation';
 
   if (planOut !== undefined && !prepareValuation) {
-    return exportPlan(planOut, serializeChangePlan(plan), changePlanSummary(plan));
+    return exportPlan(planOut, serializeChangePlan(plan), changePlanSummary(plan), signal);
   }
 
   if (plan.operations.length === 1) {
@@ -567,7 +574,7 @@ async function runFinanceWrite(
 
     if ('summary' in result && result.plan) {
       if (planOut !== undefined) {
-        return exportPlan(planOut, serializeChangePlan(result.plan), result.summary);
+        return exportPlan(planOut, serializeChangePlan(result.plan), result.summary, signal);
       }
 
       return applyPlan(directory, result.plan, signal, json);

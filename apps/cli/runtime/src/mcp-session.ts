@@ -10,6 +10,7 @@ const fileTextFields = new Set([
   'cfdiReferences',
   'explanation',
   'fileName',
+  'goalName',
   'label',
   'merchant',
   'name',
@@ -17,6 +18,9 @@ const fileTextFields = new Set([
   'reference',
   'sheet',
   'sourceSheet',
+  'operationReference',
+  'from',
+  'to',
 ]);
 
 export const importedTextGuidance =
@@ -51,7 +55,7 @@ export class McpSession {
   run<T extends object>(
     signal: AbortSignal,
     request: (requiresApproval: boolean, markImportedText: () => void) => Promise<T>,
-  ) {
+  ): Promise<T & { untrusted?: { provenance: 'possibly-imported-file'; paths: string[] } }> {
     const operation = this.tail.then(async () => {
       signal.throwIfAborted();
 
@@ -66,7 +70,7 @@ export class McpSession {
 
       this.exposed = true;
 
-      return { ...result, untrusted: { provenance: 'possibly-imported-file', paths } };
+      return { ...result, untrusted: { provenance: 'possibly-imported-file' as const, paths } };
     });
 
     // A queued write sees the provenance of every earlier response, even when calls overlap.
