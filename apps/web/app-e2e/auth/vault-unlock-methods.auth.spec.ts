@@ -124,10 +124,52 @@ async function verifyAlternateRetry(page: Page, pinPrimary: boolean) {
 
   await page.getByLabel(localPin, { exact: true }).fill('999999');
 
-  await expect(page.getByRole('status').filter({ hasText: 'That PIN didn’t unlock the vault.' })).toBeVisible();
+  const input = page.getByLabel(localPin, { exact: true });
+  const retry = page.locator('#vault-pin-error');
+
+  await expect(retry).toHaveText('That PIN didn’t unlock the vault. Try again or use your passkey.', {
+    timeout: 20_000,
+  });
+
+  await expect(retry).toBeVisible();
+
+  await expect(input).toHaveAttribute('aria-describedby', /(?:^| )vault-pin-error(?: |$)/);
+
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+
+  await expect(page.getByRole('link', { name: 'I forgot my PIN', exact: true })).toHaveAttribute(
+    'href',
+    /vault\/pairing.*#forgot-pin$/,
+  );
 
   await expect(page.getByRole('button', { name: 'Use a passkey', exact: true })).toBeEnabled();
 }
+
+test('explains recovery after a forgotten PIN', { tag: '@unlock-methods' }, async ({ page }) => {
+  await setUpVault(page, true);
+
+  await page.goto('/en/vault?open=personal');
+
+  const field = page.getByLabel(localPin, { exact: true });
+
+  await expect(field).toBeEnabled({ timeout: 20_000 });
+
+  await field.fill('999999');
+
+  await expect(page.locator('#vault-pin-error')).toBeVisible({ timeout: 20_000 });
+
+  await expect(field).toHaveAttribute('aria-describedby', /(?:^| )vault-pin-error(?: |$)/);
+
+  await page.getByRole('link', { name: 'I forgot my PIN', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Recover your vault', exact: true })).toBeVisible();
+
+  await expect(
+    page.getByText('Open Nive in another browser or on another device and recover your vault with your 12 words.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
 
 for (const primary of ['PIN', 'passkey']) {
   test(

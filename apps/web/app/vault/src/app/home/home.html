@@ -113,6 +113,7 @@
         <button
           appUI
           #addExpense
+          [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
           class="min-h-11 w-full sm:w-auto"
           type="button"
           [uiBusy]="openingExpense()"
@@ -159,8 +160,8 @@
   }
 </div>
 
-<div class="mt-5">
-  <app-recovery-reminder [after-expense]="justSetUp()" />
+<div class="mt-5 has-[[data-vault-recovery-words]]:mt-0">
+  <app-recovery-reminder #backupReminder [after-expense]="justSetUp()" [has-other-primary]="!!expenseDefaults()" />
 
   @if (workspace.notice(); as notice) {
     <p appUI role="status">{{ notice }}</p>

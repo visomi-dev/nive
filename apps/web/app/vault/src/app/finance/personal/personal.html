@@ -129,6 +129,19 @@
           Unlock with PIN
         </button>
       </form>
+
+      @if (workspace.canPair() && workspace.pairingParams(); as target) {
+        <a
+          appUI
+          variant="muted"
+          routerLink="/vault/pairing"
+          fragment="forgot-pin"
+          [queryParams]="target"
+          i18n="@@vaultForgotPin"
+        >
+          I forgot my PIN
+        </a>
+      }
     } @else if (store.configured() === true) {
       <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
         Your device will ask for your fingerprint, face or PIN.

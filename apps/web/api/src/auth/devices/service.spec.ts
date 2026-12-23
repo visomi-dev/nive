@@ -23,6 +23,21 @@ describe('device approval revocation and races', () => {
     expiresAt: flow.expiresAt,
   };
 
+  it.each([
+    ['pending', 'expired'],
+    ['approved', 'expired'],
+    ['consumed', 'consumed'],
+    ['denied', 'denied'],
+  ])('reports an elapsed %s approval as %s in review', async (status, expected) => {
+    const f = storage([[user], [session], [{ ...request, kind: 'local-agent', status, expiresAt: new Date(0) }]]);
+    const devices = authService(Devices, f.db, config);
+
+    await expect(devices.review('approver', current, flow.id)).resolves.toMatchObject({
+      status: expected,
+      kind: 'local-agent',
+    });
+  });
+
   it('consumes an agent approval without creating an enrollment grant', async () => {
     const agentRequest = { ...request, kind: 'local-agent' };
     const f = storage([[agentRequest], [user], [session], [agentRequest], [session], [agentRequest]]);

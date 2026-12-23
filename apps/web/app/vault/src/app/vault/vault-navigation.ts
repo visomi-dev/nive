@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { ActivatedRoute, Router, type UrlTree } from '@angular/router';
+import { ActivatedRoute, Router, type NavigationBehaviorOptions, type UrlTree } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import type { VaultTarget } from '../db/vault-contracts';
@@ -97,25 +97,24 @@ export class VaultNavigation {
         returnTo: vaultSetupReturn(params.get('returnTo')),
       },
     });
-    const destination = { tree, target };
+    const chained = locked && params.get('open') === 'personal';
+    const replaceRecoveryId = this.router.lastSuccessfulNavigation()?.extras.state?.['replaceRecoveryId'];
 
-    this.destination = destination;
+    await this.navigateWithinTarget(tree, target, {
+      ...(chained && { info: chainedVaultUnlock }),
+      ...(typeof replaceRecoveryId === 'string' && { state: { replaceRecoveryId } }),
+    });
+  }
 
-    try {
-      const chained = locked && this.route.snapshot.queryParamMap.get('open') === 'personal';
+  consumeHouseholdBackup(target: VaultTarget): Promise<boolean> {
+    const tree = this.router.createUrlTree([], {
+      relativeTo: this.route,
+      queryParams: { backup: null },
+      queryParamsHandling: 'merge',
+      preserveFragment: true,
+    });
 
-      const replaceRecoveryId = this.router.lastSuccessfulNavigation()?.extras.state?.['replaceRecoveryId'];
-
-      await this.router.navigateByUrl(tree, {
-        replaceUrl: true,
-        ...(chained && { info: chainedVaultUnlock }),
-        ...(typeof replaceRecoveryId === 'string' && { state: { replaceRecoveryId } }),
-      });
-    } finally {
-      if (this.destination === destination) {
-        this.destination = undefined;
-      }
-    }
+    return this.navigateWithinTarget(tree, target);
   }
 
   acceptView(target: VaultTarget | null, eligible: boolean): boolean {
@@ -139,5 +138,25 @@ export class VaultNavigation {
 
   preservesTarget(id: number): boolean {
     return id === this.viewNavigationId;
+  }
+
+  private async navigateWithinTarget(
+    tree: UrlTree,
+    target: VaultTarget,
+    options?: NavigationBehaviorOptions,
+  ): Promise<boolean> {
+    const destination = { tree, target };
+
+    this.destination = destination;
+
+    try {
+      const navigated = await this.router.navigateByUrl(tree, { ...options, replaceUrl: true });
+
+      return navigated;
+    } finally {
+      if (this.destination === destination) {
+        this.destination = undefined;
+      }
+    }
   }
 }

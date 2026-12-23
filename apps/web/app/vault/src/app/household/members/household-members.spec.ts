@@ -12,6 +12,7 @@ import { VaultWorkspace } from '../../db/vault-workspace';
 import { ClientDatabase } from '../../shared/db/database';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { DatabaseHttp } from '../../shared/db/http';
+import { VaultNavigation } from '../../vault/vault-navigation';
 import { HouseholdApi } from '../household-api';
 import { HouseholdStore } from '../household-store';
 import { HouseholdDirectoryState } from '../household-directory';
@@ -41,6 +42,7 @@ function render(role: HouseholdDirectory['role']) {
     providers: [
       provideRouter([]),
       HouseholdApi,
+      VaultNavigation,
       { provide: HouseholdStore, useValue: { ledger: () => null } },
       { provide: Session, useValue: { user: () => ({ id: ownerId }) } },
       { provide: DatabaseHttp, useValue: { vault: api } },

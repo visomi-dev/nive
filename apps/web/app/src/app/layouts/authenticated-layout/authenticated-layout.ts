@@ -1,9 +1,12 @@
+import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
+import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Logout } from '@nive/web-angular/auth/session/logout';
 import { Session, isAdminSession } from '@nive/web-angular/auth/session/session';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { SignInRequired } from '@nive/web-angular/auth/shared/sign-in-required/sign-in-required';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
@@ -13,6 +16,9 @@ import { AppShell, Button, Link, ThemeSwitcher } from '@nive/web-angular/ui';
 @Component({
   selector: 'app-authenticated-layout',
   imports: [
+    AuthShell,
+    BrandMark,
+    SignInRequired,
     AppShell,
     RouterLink,
     RouterLinkActive,

@@ -1,8 +1,9 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, DestroyRef, afterRenderEffect, computed, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Field, Heading, LinkButton, PinInput, Select, Textarea } from '@nive/web-angular/ui';
@@ -14,6 +15,7 @@ import { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { watchVaultActivity } from '../../shared/vault/vault-auto-lock';
 import { vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
+import { VaultNavigation } from '../../vault/vault-navigation';
 import { HouseholdDirectoryState } from '../household-directory';
 
 type Setup = { replaceId?: string } & (
@@ -22,23 +24,38 @@ type Setup = { replaceId?: string } & (
 
 @Component({
   selector: 'app-household-recovery',
-  imports: [Button, DatePipe, Field, Heading, LinkButton, PinInput, RouterLink, Select, Textarea, WelcomeArt],
+  imports: [
+    Button,
+    DatePipe,
+    Field,
+    Heading,
+    LinkButton,
+    NavigationHeading,
+    PinInput,
+    RouterLink,
+    Select,
+    Textarea,
+    WelcomeArt,
+  ],
   templateUrl: './household-recovery.html',
 })
 export class HouseholdRecovery {
   private readonly document = inject(DOCUMENT);
   private readonly directory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
-  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly links = inject(SurfaceLinks);
+  private readonly navigation = inject(VaultNavigation);
 
   private readonly lifetime = new AbortController();
+
   private readonly cleanup = inject(DestroyRef).onDestroy(() => {
     this.lifetime.abort();
     this.clear();
   });
 
   private activity?: ReturnType<typeof watchVaultActivity>;
+  private resumeStarted = false;
 
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly roster = inject(HouseholdDirectoryState);
@@ -48,9 +65,21 @@ export class HouseholdRecovery {
   protected readonly retireId = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly resumed = signal(false);
 
   protected readonly canRetire = computed(() => this.roster.canManage());
-  protected readonly returnTo = computed(() => this.links.reauthenticate(this.router.url));
+  protected readonly returnTo = computed(() => {
+    const target = this.workspace.target();
+
+    if (!target) {
+      return this.links.reauthenticate('/household');
+    }
+
+    const { tenantId, scopeId } = target;
+    const backup = this.form()?.replaceId ?? 'new';
+
+    return this.links.reauthenticate(`/household?${new URLSearchParams({ tenantId, scopeId, backup })}`);
+  });
   protected readonly backups = computed(() => {
     const owner = this.session.user()?.id;
     const access = this.workspace.privateResource.membership();
@@ -95,6 +124,8 @@ export class HouseholdRecovery {
     });
   });
 
+  readonly backupPrimary = computed(() => !this.backups().length || this.form() !== null);
+
   protected begin(replaceId?: string): Promise<void> {
     return this.run(async () => {
       this.clear();
@@ -106,7 +137,7 @@ export class HouseholdRecovery {
       }
 
       this.form.set({ ...setup, replaceId });
-    });
+    }, replaceId);
   }
 
   protected draftChanged(): void {
@@ -159,7 +190,7 @@ export class HouseholdRecovery {
       await this.workspace.enrollRecovery(retire, { words: checked.normalized });
 
       this.clear();
-    });
+    }, this.form()?.replaceId);
   }
 
   protected retire(event: Event): Promise<void> {
@@ -194,7 +225,7 @@ export class HouseholdRecovery {
     });
   }
 
-  private async run(work: () => Promise<void>) {
+  private async run(work: () => Promise<void>, replaceId?: string) {
     if (this.busy()) {
       return;
     }
@@ -212,7 +243,7 @@ export class HouseholdRecovery {
 
       if (error instanceof HttpErrorResponse && error.status === 401) {
         this.clear();
-        this.form.set({ mode: 'verify' });
+        this.form.set({ mode: 'verify', replaceId });
       } else if (error instanceof RecoveryWordsRejected) {
         this.error.set($localize`:@@householdRecoveryWordsWrong:Check your 12 Personal words and try again.`);
       } else {
@@ -222,4 +253,40 @@ export class HouseholdRecovery {
       this.busy.set(false);
     }
   }
+
+  private async resumeBackup(): Promise<void> {
+    const { queryParamMap: params } = this.route.snapshot;
+    const backup = params.get('backup');
+    const target = this.workspace.target();
+
+    if (!backup || target?.tenantId !== params.get('tenantId') || target?.scopeId !== params.get('scopeId')) {
+      return;
+    }
+
+    if (!(backup === 'new' ? this.backups().length === 0 : this.backups().some(({ id }) => id === backup))) {
+      return;
+    }
+
+    const consumed = await this.navigation.consumeHouseholdBackup(target);
+
+    if (!consumed || this.lifetime.signal.aborted) {
+      return;
+    }
+
+    this.resumed.set(true);
+
+    await this.begin(backup === 'new' ? undefined : backup);
+  }
+
+  private readonly resumeAfterRender = afterRenderEffect({
+    write: () => {
+      // Changing the URL can preserve the open vault once the unlock has finished.
+      if (this.resumeStarted || this.workspace.busy()) {
+        return;
+      }
+
+      this.resumeStarted = true;
+      untracked(() => void this.resumeBackup());
+    },
+  });
 }

@@ -3,7 +3,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { syntheticHybridPolicy, type WrappingContext } from '@visomi-stack/shared-db';
+import { syntheticHybridPolicy, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
@@ -24,6 +24,7 @@ it.each([
   { device: 'rotating', outcome: 'validated' },
   { device: 'surviving', outcome: 'rate-limited' },
   { device: 'recovered', outcome: 'invalid' },
+  { device: 'locked', outcome: 'wrong PIN' },
 ])('reloads the generation-two $device vault with policy $outcome', async ({ outcome }) => {
   const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
   const binding: WrappingContext = {
@@ -142,6 +143,23 @@ it.each([
     await harness.fixture.whenStable();
 
     expect(input()?.disabled).toBe(false);
+  } else if (outcome === 'wrong PIN') {
+    unlock.mockRejectedValueOnce(new VaultError('pin-retry'));
+    workspace.pinDraft.set('999999');
+
+    await workspace.unlockWithPin();
+
+    harness.fixture.detectChanges();
+
+    const error = harness.routeNativeElement?.querySelector('#vault-pin-error');
+
+    expect(error?.textContent).toContain('This PIN didn’t unlock your vault.');
+    expect(input()?.getAttribute('aria-describedby')).toContain('vault-pin-error');
+    expect(input()?.getAttribute('aria-invalid')).toBe('true');
+    expect(router.url).toBe(`/vault/unlock${query}`);
+    acceptPolicy({ policy: syntheticHybridPolicy, origin: 'https://invalid.example' });
+
+    return;
   }
 
   workspace.pinDraft.set('012345');

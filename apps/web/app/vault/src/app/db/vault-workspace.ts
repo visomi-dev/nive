@@ -52,7 +52,7 @@ export class VaultWorkspace {
 
   private readonly rendered = signal(false);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
-  private readonly noticeState = signal<{ message: string; withRecovery?: boolean } | null>(null);
+  private readonly noticeState = signal<{ message: string; withRecovery?: boolean; wrongPin?: boolean } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly methodLoaded = signal(false);
@@ -194,6 +194,7 @@ export class VaultWorkspace {
       ? `${notice.message} ${recovery}`
       : notice.message;
   });
+  readonly pinUnlockError = computed(() => (this.noticeState()?.wrongPin ? (this.noticeState()?.message ?? '') : ''));
 
   readonly backedSample = true;
   readonly hasAlternate = this.alternate.asReadonly();
@@ -418,6 +419,12 @@ export class VaultWorkspace {
 
       await (quiet ? opening.catch(() => undefined) : opening);
     });
+  }
+
+  clearPinUnlockError(): void {
+    if (this.noticeState()?.wrongPin) {
+      this.noticeState.set(null);
+    }
   }
 
   async unlockWithPin(initialize = false): Promise<void> {
@@ -778,6 +785,7 @@ export class VaultWorkspace {
     this.noticeState.set({
       message: vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method),
       withRecovery: vaultErrorCode(error) !== 'recovery_replace_interrupted',
+      wrongPin: vaultErrorCode(error) === 'pin-retry',
     });
   }
 

@@ -71,23 +71,6 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
     }
   });
 
-  // Observe native click listener registration on the account host.
-  await page.addInitScript((accountOrigin) => {
-    if (location.origin !== accountOrigin) {
-      return;
-    }
-
-    const addEventListener = EventTarget.prototype.addEventListener;
-
-    EventTarget.prototype.addEventListener = function (this: EventTarget, type, listener, options) {
-      addEventListener.call(this, type, listener, options);
-
-      if (type === 'click' && this instanceof HTMLButtonElement) {
-        this.setAttribute('data-test-click-listener', '');
-      }
-    };
-  }, origin);
-
   let layoutRequested!: () => void;
   const layout = new Promise<void>((resolve) => {
     layoutRequested = resolve;
@@ -96,8 +79,6 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
   const hydration = new Promise<void>((resolve) => {
     release = resolve;
   });
-
-  await page.clock.install();
 
   await page.route(
     (url) => url.origin === origin && /^\/en\/chunk-[^/]+\.js$/.test(url.pathname),
@@ -121,19 +102,14 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
 
     await layout;
 
-    const now = await page.evaluate(() => Date.now());
-
-    // Let the lazy layout attach its listeners while its scheduled render is paused.
-    await page.clock.pauseAt(now + 1000);
-
-    release();
-
     const signOut = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', {
       name: 'Sign out',
       exact: true,
     });
 
-    await expect(signOut).toHaveAttribute('data-test-click-listener', '');
+    await expect(page.locator('app-root')).toHaveAttribute('ngh');
+
+    await expect(signOut).toBeVisible();
 
     await signOut.click();
 
@@ -142,8 +118,6 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
     expect(requests).toBe(0);
   } finally {
     release();
-
-    await page.clock.resume();
   }
 
   await expect.poll(() => requests, { message: 'POST /logout after the render completes' }).toBe(1);

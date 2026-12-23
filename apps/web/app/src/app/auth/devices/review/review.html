@@ -1,7 +1,9 @@
-<section class="flex max-w-lg min-w-0 flex-col gap-6">
+<section class="flex max-w-lg min-w-0 flex-col gap-3 sm:gap-6">
   <header class="space-y-3">
     @if (!inline()) {
-      <h1 appUI appNavigationHeading i18n="@@authReviewDeviceTitle">Review a device request</h1>
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@authReviewDeviceTitle">
+        Review a device request
+      </h1>
     }
 
     @if (kind() === 'local-agent') {
@@ -16,7 +18,12 @@
   </header>
 
   @if (status() === 'pending') {
-    <form novalidate class="space-y-5" [attr.data-submitted]="attempted() ? '' : null" (submit)="decide($event, true)">
+    <form
+      novalidate
+      class="space-y-3 sm:space-y-5"
+      [attr.data-submitted]="attempted() ? '' : null"
+      (submit)="decide($event, true)"
+    >
       <app-field
         control-id="device-pairing-code"
         [label]="codeLabel"
@@ -53,7 +60,25 @@
       </div>
     </form>
   } @else if (status()) {
-    <p role="status" i18n="@@authDeviceReviewComplete">This request is no longer pending.</p>
+    <p role="status">
+      @switch (status()) {
+        @case ('approved') {
+          <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
+        }
+        @case ('consumed') {
+          <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
+        }
+        @case ('denied') {
+          <ng-container i18n="@@authDeviceReviewDenied">Request denied.</ng-container>
+        }
+        @case ('expired') {
+          <ng-container i18n="@@authDeviceReviewExpired">This request expired.</ng-container>
+        }
+        @case ('cancelled') {
+          <ng-container i18n="@@authDeviceReviewCancelled">This request was cancelled.</ng-container>
+        }
+      }
+    </p>
   } @else if (!requestId()) {
     <p role="status" i18n="@@authDeviceLinkInvalid">Open the link shown on the device that requested access.</p>
   }

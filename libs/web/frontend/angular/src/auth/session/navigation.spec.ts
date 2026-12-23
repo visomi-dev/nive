@@ -177,3 +177,15 @@ it('returns to the inline agent review after reauthentication with only the requ
   expect(safeReturnTo(`${review}&code=000000`, base)).toBeNull();
   expect(safeReturnTo('/welcome/agent?requestId=invalid', base)).toBeNull();
 });
+
+it('accepts only a Household backup action scoped to a Household', () => {
+  const backupTarget =
+    '/household?tenantId=11111111-1111-4111-8111-111111111111' +
+    '&scopeId=22222222-2222-4222-8222-222222222222&backup=new';
+
+  expect(safeReturnTo(`/es${backupTarget}`, '/es/')).toBe(backupTarget);
+  expect(safeReturnTo(`${backupTarget}&returnTo=https://example.test`, '/es/')).toBeNull();
+  expect(safeReturnTo(`https://example.test${backupTarget}`, '/es/')).toBeNull();
+  expect(safeReturnTo('/household?backup=new', '/es/')).toBeNull();
+  expect(safeReturnTo(backupTarget.replace('backup=new', 'backup=/account'), '/es/')).toBeNull();
+});

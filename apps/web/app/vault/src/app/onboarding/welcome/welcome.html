@@ -167,7 +167,7 @@
 
         @switch (draft.step) {
           @case ('plan') {
-            <div class="short-plan-header">
+            <div class="short-plan-header max-sm:[&>app-welcome-art]:w-16">
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortPlanTitle">
                 Your plan
               </h1>
@@ -574,21 +574,23 @@
 </ng-template>
 
 <ng-template #progress>
-  <div class="step-progress">
-    @if (householdStep()) {
-      <p appUI tone="muted" i18n="@@guidedHouseholdProgress">
-        Household · step {{ position() }} of {{ numberedSteps().length }}
-      </p>
-    } @else {
-      <p appUI tone="muted" i18n="@@guidedProgress">Step {{ position() }} of {{ numberedSteps().length }}</p>
-    }
-
-    <div class="step-dots" aria-hidden="true">
-      @for (step of numberedSteps(); track step; let index = $index) {
-        <span [class.reached]="index < position()" [class.current]="index + 1 === position()"></span>
+  @if (position() > 0) {
+    <div class="step-progress">
+      @if (householdStep()) {
+        <p appUI tone="muted" i18n="@@guidedHouseholdProgress">
+          Household · step {{ position() }} of {{ numberedSteps().length }}
+        </p>
+      } @else {
+        <p appUI tone="muted" i18n="@@guidedProgress">Step {{ position() }} of {{ numberedSteps().length }}</p>
       }
+
+      <div class="step-dots" aria-hidden="true">
+        @for (step of numberedSteps(); track step; let index = $index) {
+          <span [class.reached]="index < position()" [class.current]="index + 1 === position()"></span>
+        }
+      </div>
     </div>
-  </div>
+  }
 </ng-template>
 
 <ng-template #decision let-step="step" let-selected="selected">

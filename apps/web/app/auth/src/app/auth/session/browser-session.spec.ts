@@ -104,6 +104,7 @@ it('connects after sign-in, replaces a rotated connection and refreshes on revoc
 
   expect(session.full()).toBe(false);
   expect(closeSecond).toHaveBeenCalledOnce();
+  expect(session.signInRequired?.()).toBe('unknown');
 });
 
 it('does not fetch sign-in options when bootstrapping a full session', async () => {
@@ -350,6 +351,39 @@ it('drops offline custody on a broadcast session change, even before revalidatio
     await vi.waitFor(() => expect(session.status()).toBe('no-connection'));
 
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
+  } finally {
+    otherTab.close();
+  }
+});
+
+it('removes authenticated state on a logout signal before the session read completes', async () => {
+  const session = TestBed.inject(Session);
+  const http = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(CodeEntry);
+  const otherTab = new BroadcastChannel('visomi-auth');
+
+  try {
+    fixture.detectChanges();
+
+    await vi.waitFor(() => http.expectOne('/api/auth/session').flush(full));
+
+    const cancellation = session.cancellation();
+
+    otherTab.postMessage('session-logged-out');
+
+    await vi.waitFor(() => expect(session.signInRequired?.()).toBe('signed-out'));
+
+    expect(session.user()).toBeNull();
+    expect(session.full()).toBe(false);
+    expect(cancellation.aborted).toBe(true);
+    expect(localStorage.getItem(offlineMarker)).toBeNull();
+
+    http.expectOne('/api/auth/providers').flush({ passkey: true });
+    http.expectOne('/api/auth/session').flush(anonymous);
+
+    await fixture.whenStable();
+
+    expect(session.signInRequired?.()).toBe('signed-out');
   } finally {
     otherTab.close();
   }

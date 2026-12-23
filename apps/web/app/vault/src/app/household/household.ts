@@ -73,6 +73,9 @@ export class Household {
   protected readonly discovery = signal<'create' | 'retry' | null>(null);
   protected readonly profileError = signal(false);
 
+  protected readonly backupPrimary = computed(() =>
+    Boolean(this.workspace.privateResource.recovery.passphrase() || this.members()?.backupPrimary()),
+  );
   protected readonly canCreateHousehold = computed(
     () => this.workspace.bindingLoaded() && !this.workspace.target() && this.workspace.objectBackups(),
   );

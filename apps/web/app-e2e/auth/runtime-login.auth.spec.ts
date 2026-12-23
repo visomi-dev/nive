@@ -55,9 +55,15 @@ test(
 
       await page.getByRole('button', { name: 'Approve request', exact: true }).click();
 
-      await expect(page.getByText('This request is no longer pending.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Request approved.', { exact: true })).toBeVisible();
 
       await expect(finished).resolves.toEqual([0, null]);
+
+      await page.reload();
+
+      await expect(page.getByText('Request approved.', { exact: true })).toBeVisible();
+
+      await expect(page.getByRole('button', { name: 'Approve request', exact: true })).toHaveCount(0);
 
       const signedIn = await status();
 

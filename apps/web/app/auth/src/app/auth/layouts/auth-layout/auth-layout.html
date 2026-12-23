@@ -1,10 +1,14 @@
 <app-auth-shell>
-  <ng-content />
-  <router-outlet class="hidden" />
+  @if (sessionInterrupted()) {
+    <app-sign-in-required />
+  } @else {
+    <ng-content />
+    <router-outlet class="hidden" />
 
-  @if (navigation.notificationFailed()) {
-    <div appUI="alert" role="status" class="mt-5" i18n="@@authNotificationFailed">
-      Saved, but we couldn't send the notice email.
-    </div>
+    @if (navigation.notificationFailed()) {
+      <div appUI="alert" role="status" class="mt-5" i18n="@@authNotificationFailed">
+        Saved, but we couldn't send the notice email.
+      </div>
+    }
   }
 </app-auth-shell>

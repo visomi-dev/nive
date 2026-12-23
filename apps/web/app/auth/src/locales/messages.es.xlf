@@ -1310,6 +1310,30 @@
           <context context-type="linenumber">117,119</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authSignedOut" datatype="html">
+        <source>You signed out</source>
+      <target>Cerraste sesión</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">4,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActionOffline" datatype="html">
+        <source> Couldn&apos;t connect. Try again when the connection is back. </source>
+      <target>No hay conexión. Inténtalo de nuevo cuando vuelva.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">11,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSessionEnded" datatype="html">
+        <source>Your session ended</source>
+      <target>Tu sesión terminó</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

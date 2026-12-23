@@ -95,6 +95,8 @@ test(
 
         await expect(page).toHaveURL(/\/welcome\?requestId=/);
 
+        await expect(page.getByText('Step 0 of 0', { exact: true })).toHaveCount(0);
+
         const [review] = await Promise.all([page.waitForEvent('popup'), link(page, 'Review request').click()]);
 
         await review.getByLabel('Pairing code', { exact: true }).fill(code);

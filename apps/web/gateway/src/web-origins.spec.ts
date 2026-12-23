@@ -512,3 +512,38 @@ it('returns vault-origin handoffs only to their named account surface', async ()
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it.each([
+  ['en', 'One moment…'],
+  ['es', 'Un momento…'],
+])('serves branded handoff progress in %s with local assets and no storage or referrer', async (lang, heading) => {
+  const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const page = await hostRequest(port, vaultHost, `/handoff/start?lang=${lang}`);
+
+    expect(page).toMatchObject({
+      status: 200,
+      headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+    });
+    expect(page.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-/);
+    expect(page.body).toContain(`<html lang="${lang}">`);
+    expect(page.body).toContain(`<title>${heading} · Nive</title>`);
+    expect(page.body).toContain(`<h1>${heading}</h1>`);
+    expect(page.body).toContain('<progress');
+    expect(page.body).toContain('src="/static/brand/isotype.svg"');
+    expect(page.body).toContain('href="/handoff/entry.css"');
+    expect(page.body).not.toMatch(/<style|\son\w+=/);
+
+    const css = await hostRequest(port, vaultHost, '/handoff/entry.css');
+
+    expect(css.status).toBe(200);
+    expect(css.headers['content-type']).toContain('text/css');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});

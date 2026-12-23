@@ -38,6 +38,7 @@
               appUI
               type="button"
               [disabled]="!store.canWrite() || ledger.editing()"
+              [variant]="backupPrimary() ? 'secondary' : 'primary'"
               (click)="ledger.startEntry('expense')"
               i18n="@@householdAddExpense"
             >
@@ -156,7 +157,7 @@
           }
           @case ('household-bring') {}
           @default {
-            <app-household-ledger-view [ledger]="ledger" />
+            <app-household-ledger-view [ledger]="ledger" [backup-primary]="backupPrimary()" />
           }
         }
       } @else if (store.needsProfile() && store.canRenameOwner()) {

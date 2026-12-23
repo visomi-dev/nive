@@ -1,51 +1,76 @@
-<app-shell layout="stacked" content-id="workspace-main" skip-label="Skip to content" i18n-skip-label="@@skip">
-  <header data-shell-header class="border-b border-zinc-200 dark:border-zinc-800">
-    <nav
-      class="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3"
-      aria-label="Primary navigation"
-      i18n-aria-label="@@shellPrimary"
-    >
-      <a
-        appUI
-        routerLink="/account"
-        routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
-        ariaCurrentWhenActive="page"
-        i18n="@@authAccount"
-      >
-        Account
-      </a>
+@if (owner(); as currentOwner) {
+  <app-shell layout="stacked" content-id="workspace-main" skip-label="Skip to content" i18n-skip-label="@@skip">
+    <header data-shell-header class="border-b border-zinc-200 dark:border-zinc-800">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 px-4 py-3">
+        <div class="flex w-full items-center gap-3 sm:w-auto">
+          <a
+            [href]="links.href('vault', '/home')"
+            class="inline-flex min-h-11 shrink-0 items-center rounded-lg ui-focus-ring"
+          >
+            <app-brand-mark />
+          </a>
 
-      <a
-        appUI
-        routerLink="/security"
-        routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
-        ariaCurrentWhenActive="page"
-        i18n="@@authSecurity"
-      >
-        Security
-      </a>
+          <app-language-switcher class="ms-auto" />
 
-      @if (isAdmin()) {
-        <a appUI routerLink="/admin/observability" i18n="@@observabilityTitle">Observability</a>
-      }
+          <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
+        </div>
 
-      <a appUI [href]="links.href('vault', '/home')" i18n="@@authOpenVault">Open Nive</a>
+        <nav
+          class="flex flex-wrap items-center gap-x-3 max-sm:text-sm [&>a]:inline-flex [&>a]:min-h-11 [&>a]:min-w-11 [&>a]:items-center"
+          aria-label="Primary navigation"
+          i18n-aria-label="@@shellPrimary"
+        >
+          <a
+            appUI
+            routerLink="/account"
+            routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
+            ariaCurrentWhenActive="page"
+            i18n="@@authAccount"
+          >
+            Account
+          </a>
 
-      <app-language-switcher />
+          <a
+            appUI
+            routerLink="/security"
+            routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
+            ariaCurrentWhenActive="page"
+            i18n="@@authSecurity"
+          >
+            Security
+          </a>
 
-      <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
+          @if (isAdmin()) {
+            <a appUI routerLink="/admin/observability" i18n="@@observabilityTitle">Observability</a>
+          }
 
-      <button appUI type="button" size="sm" variant="ghost" (click)="signOut()" i18n="@@authSignOut">Sign out</button>
-    </nav>
-  </header>
+          <a appUI [href]="links.href('vault', '/home')" i18n="@@authOpenVault">Open Nive</a>
 
-  <div class="mx-auto max-w-5xl">
-    <app-auth-feedback [action]="action" />
+          <button
+            appUI
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="max-sm:px-0"
+            (click)="signOut()"
+            i18n="@@authSignOut"
+          >
+            Sign out
+          </button>
+        </nav>
+      </div>
+    </header>
 
-    @if (owner(); as current) {
-      @for (owner of [current]; track owner) {
+    <div class="mx-auto max-w-5xl">
+      <app-auth-feedback [action]="action" />
+
+      @for (owner of [currentOwner]; track owner) {
         <router-outlet />
       }
-    }
-  </div>
-</app-shell>
+    </div>
+  </app-shell>
+} @else {
+  <app-auth-shell>
+    <app-sign-in-required />
+  </app-auth-shell>
+}

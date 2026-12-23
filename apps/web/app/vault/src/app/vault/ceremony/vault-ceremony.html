@@ -1,8 +1,8 @@
 @let recovery = workspace.privateResource.recovery;
 
 @if (recovery.passphrase()) {
-  <section appUI="card" aria-labelledby="vault-recovery-heading">
-    <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+  <section appUI="card" padding="sm" class="max-sm:gap-2" aria-labelledby="vault-recovery-heading">
+    <div class="grid grid-cols-[1fr_3.5rem] items-center gap-2 sm:grid-cols-[1fr_6rem]">
       <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
         Save your 12 words
       </h2>
@@ -13,7 +13,7 @@
     <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">Save them in order. Nive can't recover them.</p>
 
     <ol
-      class="grid list-decimal grid-cols-2 gap-x-6 gap-y-2 pl-6 sm:grid-cols-3"
+      class="grid list-decimal grid-cols-2 gap-x-6 gap-y-1 pl-6 sm:grid-cols-3 sm:gap-y-2"
       translate="no"
       data-vault-recovery-words
     >
@@ -37,7 +37,7 @@
       Copy words
     </button>
 
-    <p appUI tone="muted" role="status">
+    <p appUI tone="muted" role="status" class="empty:hidden">
       @if (recovery.copyStatus() === 'failed') {
         <ng-container i18n="@@vaultCopyRecoveryFailed">Couldn't copy your 12 words.</ng-container>
       } @else if (recovery.copyStatus() === 'copied') {

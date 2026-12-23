@@ -105,19 +105,20 @@ export class Devices {
       const [request] = await tx
         .select()
         .from(deviceApprovals)
-        .where(
-          and(
-            eq(deviceApprovals.id, id),
-            eq(deviceApprovals.email, user.email!),
-            gt(deviceApprovals.expiresAt, new Date()),
-          ),
-        );
+        .where(and(eq(deviceApprovals.id, id), eq(deviceApprovals.email, user.email!)));
 
       if (!request || request.sessionId === sid) {
         throw unavailable();
       }
 
-      return { requestId: id, status: request.status, expiresAt: request.expiresAt, kind: request.kind };
+      const expired = ['pending', 'approved'].includes(request.status) && request.expiresAt <= new Date();
+
+      return {
+        requestId: id,
+        status: expired ? ('expired' as const) : request.status,
+        expiresAt: request.expiresAt,
+        kind: request.kind,
+      };
     });
   }
 

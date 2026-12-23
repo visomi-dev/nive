@@ -53,8 +53,13 @@ export const button = {
       variant === 'secondary'
         ? 'aria-pressed:border-blue-600 aria-pressed:font-semibold dark:aria-pressed:border-blue-400'
         : '',
-      // Binding aria-busy reserves the trailing slot before loading can wrap the label.
-      "aria-busy:cursor-wait [&[aria-busy]]:after:content-[''] [&[aria-busy]]:after:size-4 [&[aria-busy]]:after:shrink-0 aria-[busy=false]:after:invisible aria-busy:after:ui-loader",
+      // Place the loader in the button padding and keep the content centered.
+      "[&[aria-busy]]:relative [&[aria-busy]]:after:absolute aria-busy:cursor-wait aria-busy:after:pointer-events-none aria-busy:after:size-4 aria-busy:after:content-[''] aria-busy:after:ui-loader aria-[busy=false]:after:invisible",
+      size === 'icon'
+        ? 'aria-busy:after:-end-1 aria-busy:after:-top-1 aria-busy:after:scale-50'
+        : `aria-busy:after:top-1/2 aria-busy:after:-translate-y-1/2 ${
+            size === 'sm' ? 'aria-busy:after:-end-0.5 aria-busy:after:scale-75' : 'aria-busy:after:end-0'
+          }`,
     ]
       .filter(Boolean)
       .join(' ');

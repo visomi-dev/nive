@@ -27,6 +27,7 @@ export class BrowserSession implements Session {
 
   private readonly value = signal<SessionSnapshot>(anonymousSession);
   private readonly state = signal<SessionStatus>('loading');
+  private readonly endReason = signal<'signed-out' | 'unknown' | null>(null);
   private readonly offlineOwner = signal<string | undefined>(undefined);
   private readonly capabilities = signal<Providers | null>(null);
   private readonly providerLoading = signal(true);
@@ -58,6 +59,7 @@ export class BrowserSession implements Session {
   readonly providersLoading = computed(() => this.available && this.providerLoading());
 
   readonly snapshot = this.value.asReadonly();
+  readonly signInRequired = this.endReason.asReadonly();
   readonly offlineOwnerId = this.offlineOwner.asReadonly();
   readonly status = this.state.asReadonly();
   readonly providers = this.capabilities.asReadonly();
@@ -167,6 +169,7 @@ export class BrowserSession implements Session {
     const fullOwner = isFullSession('ready', result) ? user?.id : undefined;
     const leavingOfflineVault = offlineOwner !== undefined && fullOwner !== offlineOwner;
 
+    this.observeSessionEnd(authenticated, Boolean(offlineOwner));
     this.acceptTransition(result, broadcast, fullOwner);
 
     this.revision++;
@@ -255,6 +258,14 @@ export class BrowserSession implements Session {
     }
   }
 
+  private observeSessionEnd(authenticated: boolean, wasOffline: boolean): void {
+    if (authenticated) {
+      this.endReason.set(null);
+    } else if (this.value().authenticated || wasOffline) {
+      this.endReason.update((reason) => reason ?? 'unknown');
+    }
+  }
+
   private acceptTransition(result: SessionView, broadcast: boolean, fullOwner: string | undefined): void {
     const offlineOwner = this.offlineOwner();
 
@@ -339,6 +350,10 @@ export class BrowserSession implements Session {
     if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
       const offline = this.offlineOwner();
       const wasEligible = Boolean(this.eligibility.read());
+
+      if (this.value().authenticated || offline) {
+        this.endReason.update((reason) => reason ?? 'unknown');
+      }
 
       this.clearSession();
 
@@ -492,7 +507,11 @@ export class BrowserSession implements Session {
       try {
         this.channel = new BroadcastChannel('visomi-auth');
         this.channel.onmessage = (event: MessageEvent<unknown>) => {
-          if (event.data === 'session-changed' || event.data === 'session-logged-out') {
+          if (event.data === 'session-logged-out') {
+            this.endReason.set('signed-out');
+            this.clearSession();
+            void this.invalidate();
+          } else if (event.data === 'session-changed') {
             void this.invalidate();
           }
         };

@@ -42,14 +42,6 @@
           <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authDeviceReviewComplete" datatype="html">
-        <source>This request is no longer pending.</source>
-      <target>Esta solicitud ya no está pendiente.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
-          <context context-type="linenumber">56,58</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authDeviceLinkInvalid" datatype="html">
         <source>Open the link shown on the device that requested access.</source>
       <target>Abre el enlace que aparece en el dispositivo desde el que pediste acceso.</target>
@@ -2115,6 +2107,82 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/feedback/feedback.html</context>
           <context context-type="linenumber">6,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewApproved" datatype="html">
+        <source>Request approved.</source>
+      <target>Aprobaste la solicitud.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">59,61</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewDenied" datatype="html">
+        <source>Request denied.</source>
+      <target>Rechazaste la solicitud.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">65,67</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewExpired" datatype="html">
+        <source>This request expired.</source>
+      <target>La solicitud venció.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">68,70</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceReviewCancelled" datatype="html">
+        <source>This request was cancelled.</source>
+      <target>Se canceló la solicitud.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
+          <context context-type="linenumber">71,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignedOut" datatype="html">
+        <source>You signed out</source>
+      <target>Cerraste sesión</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">4,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActionOffline" datatype="html">
+        <source> Couldn&apos;t connect. Try again when the connection is back. </source>
+      <target>No hay conexión. Inténtalo de nuevo cuando vuelva.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">11,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRetry" datatype="html">
+        <source>Try again</source>
+      <target>Intentar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">15,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSessionEnded" datatype="html">
+        <source>Your session ended</source>
+      <target>Tu sesión terminó</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignIn" datatype="html">
+        <source>Sign in</source>
+      <target>Entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
+          <context context-type="linenumber">27,30</context>
         </context-group>
       </trans-unit>
     </body>

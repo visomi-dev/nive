@@ -1,6 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { authClientHeaders, continueAfterSignup, expect, signup, surfacePath, test } from './support/fixtures';
+import type { Route } from '@playwright/test';
+
+import { authClientHeaders, continueAfterSignup, expect, logout, signup, surfacePath, test } from './support/fixtures';
+import { completeShortPin } from './support/short-signup';
 
 test(
   'starts the cross-host handoff after the source document loads',
@@ -130,6 +133,212 @@ test(
       expect(session).toMatchObject({ access: 'full' });
     } finally {
       await context.close();
+    }
+  },
+);
+
+test('shows localized handoff progress and refuses an external retry target', { tag: '@session' }, async ({ page }) => {
+  const entry = surfacePath('vault', '/handoff/entry.js');
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route(entry, async (route) => {
+    await paused;
+
+    await route.continue();
+  });
+
+  try {
+    await page.goto(surfacePath('vault', '/handoff/return?lang=es&returnTo=https%3A%2F%2Fexample.test'), {
+      waitUntil: 'commit',
+    });
+
+    await expect(page.getByRole('heading', { name: 'Un momento…', exact: true })).toBeVisible();
+
+    await expect(page.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+
+    await expect(page.getByRole('progressbar')).toBeVisible();
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+
+    await expect(page).toHaveTitle('Un momento… · Nive');
+  } finally {
+    release();
+  }
+
+  await expect(page.getByRole('heading', { name: 'No pudimos continuar', exact: true })).toBeVisible();
+
+  await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toHaveAttribute(
+    'href',
+    surfacePath('auth', '/es/auth/sign-in?returnTo=%2Fes%2F'),
+  );
+});
+
+test(
+  'drops protected content and navigation across hosts when another tab signs out',
+  { tag: '@session' },
+  async ({ page, context }) => {
+    await signup(page);
+
+    await completeShortPin(page, 'en');
+
+    await page.getByRole('button', { name: 'See my plan', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
+
+    const note = 'Synthetic expense before sign-out';
+
+    await page.getByRole('button', { name: 'Add expense', exact: true }).click();
+
+    await page.getByLabel('Amount', { exact: true }).fill('85');
+
+    await page.getByLabel('Note (optional)', { exact: true }).fill(note);
+
+    await page.getByRole('button', { name: 'Save expense', exact: true }).click();
+
+    await expect(page.getByText(note, { exact: true })).toBeVisible();
+
+    const account = await context.newPage();
+    const auth = await context.newPage();
+    const vault = await context.newPage();
+
+    await account.goto(surfacePath('app', '/en/security'));
+
+    await auth.goto(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity'));
+
+    await vault.goto(surfacePath('vault', '/en/home'));
+
+    await expect(account.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+
+    await expect(auth.getByRole('heading', { name: 'Add a passkey', exact: true })).toBeVisible();
+
+    await expect(vault.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+    await logout(vault);
+
+    for (const [tab, target, previous, reason] of [
+      [account, '/security', 'Security', 'Your session ended'],
+      [auth, '/security', 'Add a passkey', 'Your session ended'],
+      [page, '/home', 'Home', 'You signed out'],
+    ] as const) {
+      await tab.bringToFront();
+
+      await tab.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+      await expect(tab.getByRole('heading', { name: reason, exact: true })).toBeVisible();
+
+      await expect(tab.getByRole('heading', { name: previous, exact: true })).toHaveCount(0);
+
+      await expect(tab.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
+
+      await expect(tab.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+        'href',
+        surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo: target })}`),
+      );
+    }
+
+    await expect(page.getByText(note, { exact: true })).toHaveCount(0);
+  },
+);
+
+test(
+  'waits for a changed session and offers retry when the session check fails',
+  { tag: '@session' },
+  async ({ page, context }) => {
+    await signup(page);
+
+    await completeShortPin(page, 'en');
+
+    await page.getByRole('button', { name: 'See my plan', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
+
+    const surfaces = [
+      ['app', '/en/security', 'Security'],
+      ['auth', '/en/auth/passkeys/enroll', 'Add a passkey'],
+      ['vault', '/en/home', 'Home'],
+    ] as const;
+
+    for (const [host, path, title] of surfaces) {
+      const tab = await context.newPage();
+
+      try {
+        await tab.goto(surfacePath(host, path));
+
+        const heading = tab.getByRole('heading', { name: title, exact: true });
+        const signIn = tab.getByRole('link', { name: 'Sign in', exact: true });
+        const sessionEndpoint = surfacePath(host, host === 'auth' ? '/auth/session' : '/api/auth/session');
+
+        await expect(heading).toBeVisible();
+
+        await expect(tab.locator('app-root')).not.toHaveAttribute('ngh');
+
+        const sendChange = () =>
+          tab.evaluate(() => {
+            const sender = new BroadcastChannel('visomi-auth');
+
+            sender.postMessage('session-changed');
+            sender.close();
+          });
+
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+
+        await tab.route(
+          sessionEndpoint,
+          async (route) => {
+            await waiting;
+
+            await route.continue();
+          },
+          { times: 1 },
+        );
+
+        try {
+          await sendChange();
+
+          await expect(tab.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+
+          await expect(heading).toHaveCount(0);
+
+          await expect(signIn).toHaveCount(0);
+
+          await expect(tab.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
+        } finally {
+          release();
+        }
+
+        await expect(heading).toBeVisible();
+
+        await expect(signIn).toHaveCount(0);
+
+        for (const [fail, message] of [
+          [(route: Route) => route.fulfill({ status: 503 }), 'Sign-in is temporarily unavailable.'],
+          [(route: Route) => route.abort(), "Couldn't connect."],
+        ] as const) {
+          await tab.route(sessionEndpoint, fail);
+
+          await sendChange();
+
+          await expect(tab.getByRole('status').filter({ hasText: message }), host).toBeVisible();
+
+          await expect(heading).toHaveCount(0);
+
+          await expect(signIn).toHaveCount(0);
+
+          await tab.unroute(sessionEndpoint, fail);
+
+          await tab.getByRole('button', { name: 'Try again', exact: true }).click();
+
+          await expect(heading).toBeVisible();
+        }
+      } finally {
+        await tab.close();
+      }
     }
   },
 );
