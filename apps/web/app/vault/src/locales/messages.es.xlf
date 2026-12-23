@@ -9586,6 +9586,214 @@
         <source>Save new words because the previous backup no longer works.</source>
         <target>Guarda nuevas palabras porque el respaldo anterior ya no funciona.</target>
       </trans-unit>
+      <trans-unit id="combinedVerifyEmail" datatype="html">
+        <source>Verify your email</source>
+        <target>Verifica tu correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignUpHeading" datatype="html">
+        <source>Create your account</source>
+        <target>Crea tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">9,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedPasskeyHeading" datatype="html">
+        <source>Your Nive passkey</source>
+        <target>Tu llave de acceso de Nive</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedEmailCode" datatype="html">
+        <source>Enter the code we sent to your email.</source>
+        <target>Escribe el código que enviamos a tu correo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">22,24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedSendCode" datatype="html">
+        <source> Send an email code </source>
+        <target>Enviar un código por correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">29,30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedPinFallback" datatype="html">
+        <source>Use your passkey to sign in and a PIN to unlock your vault.</source>
+        <target>Entra con tu llave de acceso y usa un PIN para desbloquear tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">34,36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedCheckPasskeyHelp" datatype="html">
+        <source>Use the same passkey once more to set up vault unlock.</source>
+        <target>Usa la misma llave de acceso una vez más para configurar el desbloqueo de tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedCheckPasskey" datatype="html">
+        <source> Use the same passkey </source>
+        <target>Usar la misma llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">39,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedUsePin" datatype="html">
+        <source> Set up a vault PIN </source>
+        <target>Configurar un PIN para la bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">44,46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedResume" datatype="html">
+        <source> Resume account setup </source>
+        <target>Retomar la creación de mi cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">49,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedCreateHelp" datatype="html">
+        <source>Sign in and unlock with one passkey.</source>
+        <target>Una llave para tu cuenta y tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">52,54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortSignupPassword" datatype="html">
+        <source>Use a password</source>
+        <target state="translated">Usar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">58,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignInPasskey" datatype="html">
+        <source> Sign in with a passkey </source>
+        <target>Entrar con llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">61,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedOtherSignIn" datatype="html">
+        <source>See other sign-in options</source>
+        <target>Ver otras formas de entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">64,68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedCreatePasskey" datatype="html">
+        <source>Create my passkey</source>
+        <target>Crear mi llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
+          <context context-type="linenumber">51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedRemoveHelp" datatype="html">
+        <source>Keep another way to sign in and unlock your vault.</source>
+        <target>Conserva otra forma de entrar y desbloquear tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
+          <context context-type="linenumber">49,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerify" datatype="html">
+        <source> Verify </source>
+        <target>Verificar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
+          <context context-type="linenumber">46,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerifyingCode" datatype="html">
+        <source>Verifying code…</source>
+        <target>Verificando el código…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
+          <context context-type="linenumber">56,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerificationCode" datatype="html">
+        <source>Verification code</source>
+        <target>Código de verificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.ts</context>
+          <context context-type="linenumber">45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmail" datatype="html">
+        <source>Email address</source>
+        <target>Correo electrónico</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRequired" datatype="html">
+        <source>Complete this field.</source>
+        <target>Completa este campo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmailInvalid" datatype="html">
+        <source>Enter a valid email address.</source>
+        <target>Escribe un correo electrónico válido.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeInvalid" datatype="html">
+        <source>Enter the 6-digit code.</source>
+        <target>Escribe el código de 6 dígitos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeLength" datatype="html">
+        <source>6 digits</source>
+        <target>6 dígitos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResend" datatype="html">
+        <source>Send a new code</source>
+        <target>Enviar otro código</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/resend/resend.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeSent" datatype="html">
+        <source>Check your email for a new code.</source>
+        <target>Revisa tu correo para ver el nuevo código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/resend/resend.ts</context>
+          <context context-type="linenumber">53</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdBackupRemove" datatype="html">
         <source> Remove backup </source>
         <target>Quitar respaldo</target>
@@ -9912,6 +10120,22 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">416,417</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedStartOver" datatype="html">
+        <source> Start over </source>
+        <target>Empezar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedConfirmShort" datatype="html">
+        <source>Confirm with your passkey</source>
+        <target>Confirma con tu llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">92,93</context>
         </context-group>
       </trans-unit>
     </body>

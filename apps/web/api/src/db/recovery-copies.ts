@@ -43,7 +43,7 @@ export async function saveRecoveryCopy(
   });
 }
 
-function activeRecoveryCopy({ tx, target }: ScopeAccess, domain: string, ownerId: string) {
+function activeRecoveryCopy({ tx, target }: Pick<ScopeAccess, 'tx' | 'target'>, domain: string, ownerId: string) {
   const device = tx
     .select({ id: keyDevices.id })
     .from(keyDevices)
@@ -65,6 +65,20 @@ function activeRecoveryCopy({ tx, target }: ScopeAccess, domain: string, ownerId
     eq(recoveryCopies.domain, domain),
     exists(device),
   );
+}
+
+export async function hasActiveRecoveryCopy(
+  context: Pick<ScopeAccess, 'tx' | 'target'>,
+  domain: string,
+  ownerId: string,
+): Promise<boolean> {
+  const [row] = await context.tx
+    .select({ id: recoveryCopies.deviceId })
+    .from(recoveryCopies)
+    .where(activeRecoveryCopy(context, domain, ownerId))
+    .limit(1);
+
+  return Boolean(row);
 }
 
 export async function recoveryCopyIds(context: ScopeAccess, domain: string, ownerId = context.actor.principal.id) {

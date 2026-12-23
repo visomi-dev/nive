@@ -2,7 +2,9 @@
   <header class="space-y-2">
     <h1 appUI i18n="@@vaultUnlockPasskeys">Vault passkeys</h1>
 
-    <p appUI tone="muted" i18n="@@vaultUnlockPasskeysDescription">Use a separate passkey to open your vault.</p>
+    @if (!hasCombined()) {
+      <p appUI tone="muted" i18n="@@vaultUnlockPasskeysDescription">Use a separate passkey to open your vault.</p>
+    }
 
     <a appUI [href]="links.href('app', '/security/passkeys')" i18n="@@vaultSignInPasskeys">Manage sign-in passkeys</a>
   </header>
@@ -45,6 +47,10 @@
             Save your 12 words
           </a>
         } @else {
+          @if (passkey.combined) {
+            <p appUI i18n="@@combinedRemoveHelp">Keep another way to sign in and unlock your vault.</p>
+          }
+
           <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
             Before removing this passkey, keep another way to open your vault or save your recovery words.
           </p>

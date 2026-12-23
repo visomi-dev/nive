@@ -84,7 +84,11 @@ export function verifyVaultPasskey(view: Window) {
       return undefined;
     }
 
-    let options: { challengeId: string; options: { challenge: string; rpId: string } };
+    let options: {
+      challengeId: string;
+      options: { challenge: string; rpId: string };
+      combinedCredentialIds?: string[];
+    };
 
     try {
       const data = await vaultRequest(view, '/authentication/options', {}, signal);
@@ -105,6 +109,7 @@ export function verifyVaultPasskey(view: Window) {
 
     return {
       challenge: options.options.challenge,
+      combinedCredentialIds: options.combinedCredentialIds,
       verify: async (key: PublicKeyCredential) => {
         const assertion = key.response as AuthenticatorAssertionResponse;
 

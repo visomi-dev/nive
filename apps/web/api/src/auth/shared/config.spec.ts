@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { authConfig } from './config';
+import { authConfig, singlePasskeySignupMode } from './config';
 
 const secret = 'synthetic-session-key-32-bytes-minimum';
 
@@ -30,5 +30,23 @@ describe('trusted authentication configuration', () => {
     expect(() => authConfig({ origin: 'http://localhost', rpId: 'localhost', secret: 'short' })).toThrow(
       'auth_configuration_invalid',
     );
+  });
+});
+
+describe('combined passkey signup switch', () => {
+  it.each(['off', 'preview', 'on'])('accepts %s', (mode) => {
+    expect(singlePasskeySignupMode(mode)).toBe(mode);
+  });
+
+  it('defaults to off and rejects invalid values', () => {
+    vi.stubEnv('SINGLE_PASSKEY_SIGNUP', undefined);
+
+    try {
+      expect(singlePasskeySignupMode()).toBe('off');
+      expect(() => singlePasskeySignupMode('')).toThrow('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
+      expect(() => singlePasskeySignupMode('ON')).toThrow('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -58,6 +58,7 @@ describe('API process and compiled boundaries', () => {
           'createApp',
           'createAuthentication',
           'createBackupObjects',
+          'singlePasskeySignupMode',
           'vaultApiVersion',
         ],
       });

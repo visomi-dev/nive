@@ -10,7 +10,7 @@ import { requireFresh } from '../shared/security';
 
 import { normalizeEmail } from './normalization';
 
-const { users, flows } = authSchema;
+const { users, flows, credentials } = authSchema;
 
 export class EmailIdentity {
   private readonly database = inject<Database>(DATABASE);
@@ -95,6 +95,70 @@ export class EmailIdentity {
     return { flowId: flow.id, expiresAt: flow.expiresAt };
   }
 
+  async resumeCombinedVerification(sid: string, current: Express.User) {
+    if (current.level !== 'unverified' || current.method !== 'passkey' || !current.methodId) {
+      return undefined;
+    }
+
+    const methodId = current.methodId;
+
+    return this.database.transaction(async (tx) => {
+      const user = await lockIdentity(tx, sid, current);
+
+      if (!user.email || user.emailVerifiedAt) {
+        return undefined;
+      }
+
+      const [combined] = await tx
+        .select({ id: credentials.id })
+        .from(credentials)
+        .where(
+          and(
+            eq(credentials.id, methodId),
+            eq(credentials.userId, user.id),
+            eq(credentials.purpose, 'combined'),
+            eq(credentials.rpId, this.config.vaultRpId),
+            isNull(credentials.revokedAt),
+          ),
+        );
+
+      if (!combined) {
+        return undefined;
+      }
+
+      const [flow] = await tx
+        .select()
+        .from(flows)
+        .where(
+          and(
+            eq(flows.userId, user.id),
+            eq(flows.authVersion, user.authVersion),
+            eq(flows.email, user.email),
+            eq(flows.purpose, 'email_verify'),
+            isNull(flows.consumedAt),
+            gt(flows.expiresAt, new Date()),
+          ),
+        )
+        .orderBy(desc(flows.createdAt))
+        .limit(1)
+        .for('update');
+
+      if (!flow) {
+        return undefined;
+      }
+
+      if (flow.attempts >= 5) {
+        throw unavailable();
+      }
+
+      if (flow.sessionId !== sid) {
+        await tx.update(flows).set({ sessionId: sid }).where(eq(flows.id, flow.id));
+      }
+
+      return { flowId: flow.id, expiresAt: flow.expiresAt };
+    });
+  }
+
   async emailComplete(sid: string, current: Express.User, id: string, code: string, change = false) {
     if (change) {
       requireFull(current);
@@ -129,8 +193,19 @@ export class EmailIdentity {
 
       const updated = await invalidate(tx, user.id, sid);
 
+      let keepAuthTime = change;
+
+      if (!change && current.method === 'passkey' && current.methodId) {
+        const [combined] = await tx
+          .select({ id: credentials.id })
+          .from(credentials)
+          .where(and(eq(credentials.id, current.methodId), eq(credentials.purpose, 'combined')));
+
+        keepAuthTime = Boolean(combined);
+      }
+
       return {
-        user: change ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),
+        user: keepAuthTime ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),
         previousEmail: change ? user.email : null,
       };
     });

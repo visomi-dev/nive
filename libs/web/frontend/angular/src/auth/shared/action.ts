@@ -1,11 +1,14 @@
 import { DOCUMENT, Location, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, afterNextRender, computed, inject, signal, PLATFORM_ID } from '@angular/core';
+import { DestroyRef, Service, afterNextRender, computed, Injector, inject, signal, PLATFORM_ID } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { webSurface } from '../../shared/web-surface';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
 import { destination, safeReturnTo } from '../session/navigation';
+
+import { CombinedStepUp } from './combined-step-up';
 
 type ActionOptions = {
   signal?: AbortSignal;
@@ -21,12 +24,14 @@ export class Action {
   private readonly location = inject(Location);
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   private readonly busyState = signal(false);
   private readonly ready = signal(false);
   private readonly errorState = signal('');
   private readonly errorFocusState = signal(0);
   private readonly noticeState = signal('');
+  private readonly vaultBackupState = signal<string | null>(null);
   private readonly pendingState = signal<string | null>(null);
 
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -40,6 +45,7 @@ export class Action {
 
   readonly error = this.errorState.asReadonly();
   readonly errorFocus = this.errorFocusState.asReadonly();
+  readonly vaultBackupLink = this.vaultBackupState.asReadonly();
   readonly notice = this.noticeState.asReadonly();
 
   setProcessing(active: boolean): void {
@@ -71,6 +77,7 @@ export class Action {
     this.busyState.set(false);
     this.pendingState.set(null);
     this.errorState.set('');
+    this.vaultBackupState.set(null);
     this.noticeState.set('');
   }
 
@@ -92,6 +99,7 @@ export class Action {
     this.busyState.set(true);
     this.pendingState.set(name ?? null);
     this.errorState.set('');
+    this.vaultBackupState.set(null);
     this.noticeState.set('');
 
     try {
@@ -132,9 +140,38 @@ export class Action {
     const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : null;
 
     switch (code) {
+      case 'vault_backup_required': {
+        const target = (error as HttpErrorResponse).error.body as { tenantId: string; scopeId: string };
+        const { tenantId, scopeId } = target;
+
+        this.vaultBackupState.set(
+          this.links.href(
+            'vault',
+            `/vault?${new URLSearchParams({
+              tenantId,
+              scopeId,
+              objectId: scopeId,
+            })}#vault-backup`,
+          ),
+        );
+
+        this.errorState.set(
+          $localize`:@@vaultRemovePasskeyBackupFirst:Save your 12 words before removing this passkey.`,
+        );
+
+        this.errorFocusState.update((value) => value + 1);
+
+        break;
+      }
       case 'reauthentication_required': {
         if (this.session.full()) {
           const returnTo = safeReturnTo(this.router.url, this.location.prepareExternalUrl('/'));
+
+          const started = await this.startStepUp(returnTo);
+
+          if (started) {
+            return;
+          }
 
           const target = this.router.createUrlTree(['/auth/reauthenticate'], { queryParams: { returnTo } });
 
@@ -161,6 +198,25 @@ export class Action {
       default:
         this.errorState.set(errorMessage(error));
         this.errorFocusState.update((value) => value + 1);
+    }
+  }
+
+  private async startStepUp(returnTo: string | null): Promise<boolean> {
+    const surface = webSurface(this.document);
+
+    if ((surface !== 'vault' && surface !== 'app') || !returnTo) {
+      return false;
+    }
+
+    try {
+      const started = await this.injector.get(CombinedStepUp).start(returnTo, surface);
+
+      return started;
+    } catch (failure) {
+      this.errorState.set(errorMessage(failure));
+      this.errorFocusState.update((value) => value + 1);
+
+      return true;
     }
   }
 

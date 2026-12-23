@@ -42,7 +42,13 @@
           </button>
         }
       } @else {
-        @if (methods()?.passkeys?.length) {
+        @if (hasCombinedPasskey()) {
+          <button appUI type="button" [disabled]="action.busy()" (click)="combined()" i18n="@@combinedConfirm">
+            Confirm with your sign-in and vault passkey
+          </button>
+        }
+
+        @if (hasLegacyPasskey()) {
           <button
             appUI
             class="w-full"

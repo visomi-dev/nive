@@ -346,7 +346,7 @@ function angularPath(surface: 'auth' | 'app' | 'vault', path: string, asset: boo
     return asset || publicAuthDocument(path);
   }
 
-  return !vaultDocument(path) && !publicAuthDocument(path);
+  return !vaultDocument(path) && !publicAuthDocument(path) && !/^\/(en|es)\/passkey\//.test(path);
 }
 
 function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOrigins): RequestHandler {
@@ -395,6 +395,7 @@ const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods
 const accountWrites = new Set([
   '/auth/logout',
   '/auth/handoff/exchange',
+  '/auth/handoff/step-up',
   '/auth/email/change/request',
   '/auth/email/change/verify',
   '/auth/challenges/resend',
@@ -429,15 +430,29 @@ function isAccountApi(method: string, path: string): boolean {
   }
 }
 
+const vaultAuthWrites = new Set([
+  '/auth/logout',
+  '/auth/handoff/exchange',
+  '/auth/handoff/issue',
+  '/auth/handoff/step-up',
+  '/auth/email/request',
+  '/auth/email/verify',
+  '/auth/challenges/resend',
+]);
+
 function isVaultApi(method: string, path: string): boolean {
   if (path.startsWith('/vault/') || path === '/vault' || (method === 'POST' && path === '/telemetry/runtime')) {
     return true;
   }
 
-  return (
-    (method === 'GET' && ['/auth/session', '/auth/providers', '/auth/passkeys/vault-credentials'].includes(path)) ||
-    (method === 'POST' && ['/auth/logout', '/auth/handoff/exchange'].includes(path))
-  );
+  if (method === 'POST') {
+    return (
+      vaultAuthWrites.has(path) ||
+      /^\/auth\/passkeys\/combined\/(?:registration|authentication)\/(?:options|verify)$/.test(path)
+    );
+  }
+
+  return method === 'GET' && ['/auth/session', '/auth/providers', '/auth/passkeys/vault-credentials'].includes(path);
 }
 
 function registerTelemetry(app: Router, options: GatewayOptions): void {

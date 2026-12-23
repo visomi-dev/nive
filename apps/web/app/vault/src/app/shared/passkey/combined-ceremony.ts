@@ -1,0 +1,423 @@
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
+import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
+import { Email } from '@nive/web-angular/auth/email/email';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import type { Pending } from '@nive/web-angular/auth/session/models';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
+import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
+
+import { preferCombinedPin, retainCombinedPrf } from './combined-prf';
+import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
+
+const registrationKey = 'nive:combined-registration:v1';
+const emailKey = 'nive:combined-email:v1';
+
+@Component({
+  selector: 'app-combined-ceremony',
+  imports: [
+    AuthShell,
+    WelcomeArt,
+    NavigationHeading,
+    Heading,
+    Button,
+    Link,
+    Text,
+    EmailEntry,
+    CodeEntry,
+    AuthFeedback,
+    ResendCode,
+  ],
+  providers: [Action, AuthHttp, AuthNavigation, Email, Journey, CombinedPasskey],
+  templateUrl: './combined-ceremony.html',
+})
+export class CombinedCeremony {
+  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly session = inject(Session);
+  private readonly keys = inject(CombinedPasskey);
+  private readonly email = inject(Email);
+  private readonly journey = inject(Journey);
+  private readonly navigation = inject(AuthNavigation);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  private readonly lifetime = new AbortController();
+
+  private secret?: Uint8Array;
+  private secretTimer?: number;
+  private signInCredential?: string;
+  private stepUpIntent?: string;
+
+  protected readonly links = inject(SurfaceLinks);
+  protected readonly action = inject(Action);
+
+  protected readonly ready = signal(false);
+  protected readonly registered = signal<CombinedRegistration | null>(null);
+  protected readonly usePin = signal(false);
+  protected readonly restartAvailable = signal(false);
+  protected readonly confirming = signal(false);
+
+  protected readonly access = computed(() => this.session.snapshot().access);
+
+  protected readonly signup = this.route.snapshot.data['signup'] === true;
+  protected readonly createLabel = $localize`:@@combinedCreatePasskey:Create my passkey`;
+  protected readonly pending = this.journey.challenge;
+
+  protected register(email: string): void {
+    this.run('register', async (view) => {
+      const preview = this.route.snapshot.queryParamMap.get('preview') === '1';
+      const { registration, secret } = await this.keys.create(view, email, preview, this.lifetime.signal);
+
+      this.holdSecret(view, secret);
+      this.registered.set(registration);
+      view.sessionStorage.setItem(registrationKey, JSON.stringify(registration));
+
+      await this.verifyRegistration(view, registration);
+    });
+  }
+
+  protected resume(): void {
+    this.run('resume', async (view) => {
+      const pending = this.registered();
+
+      if (pending) {
+        try {
+          await this.verifyRegistration(view, pending, true);
+        } catch (error) {
+          const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : undefined;
+
+          if (code === 'registration_uncommitted') {
+            this.restartAvailable.set(true);
+
+            return;
+          }
+
+          if (code !== 'challenge_invalid') {
+            throw error;
+          }
+
+          await this.authenticate(view, pending.response.id);
+        }
+      }
+    });
+  }
+
+  protected startOver(): void {
+    this.clearSecret();
+    this.view?.sessionStorage.removeItem(registrationKey);
+    this.view?.sessionStorage.removeItem(emailKey);
+    this.journey.clear();
+    this.registered.set(null);
+    this.restartAvailable.set(false);
+    this.action.reset();
+  }
+
+  protected requestCode(): void {
+    this.run('email', (view) => this.requestVerificationIfNeeded(view));
+  }
+
+  protected saveResentCode(): void {
+    const pending = this.pending();
+
+    if (this.view && pending) {
+      this.recordEmail(this.view, pending);
+    }
+  }
+
+  protected verifyEmail(code: string): void {
+    this.run('verify', async (view) => {
+      const pending = this.pending();
+
+      if (!pending) {
+        return;
+      }
+
+      await this.email.verify(pending.flowId, code);
+
+      view.sessionStorage.removeItem(emailKey);
+      this.journey.clear();
+
+      if (this.signup && this.secret) {
+        await this.finishSignup(view);
+      } else if (!this.signup) {
+        const id = this.signInCredential;
+
+        await this.completeSignIn(view, id);
+      }
+    });
+  }
+
+  protected evaluate(): void {
+    this.run('evaluate', async (view) => {
+      const id = this.registered()?.response.id;
+
+      if (id) {
+        await this.authenticate(view, id);
+      }
+
+      if (this.secret) {
+        await this.finishSignup(view);
+      } else {
+        this.usePin.set(true);
+      }
+    });
+  }
+
+  protected finishWithPin(): void {
+    this.run('pin', (view) => this.finishSignup(view));
+  }
+
+  protected signIn(): void {
+    this.run('sign-in', async (view) => {
+      const destination = this.destination();
+      const id = await this.authenticate(view, undefined, Boolean(this.stepUpIntent ?? destination));
+
+      this.signInCredential = id;
+
+      if (this.session.snapshot().access === 'unverified') {
+        await this.requestVerificationIfNeeded(view);
+
+        return;
+      }
+
+      await this.completeSignIn(view, id);
+    });
+  }
+
+  private async completeSignIn(view: Window, id: string | undefined): Promise<void> {
+    if (!this.session.full()) {
+      return;
+    }
+
+    const returnTo = this.navigation.returnPath();
+    const destination = this.destination();
+
+    if (destination) {
+      this.clearSecret();
+      this.handoff(view, destination, returnTo);
+
+      return;
+    }
+
+    if (id) {
+      this.transferSecret(view, id);
+    }
+
+    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : '/vault?open=combined';
+
+    await this.router.navigateByUrl(target, { replaceUrl: true });
+  }
+
+  private run(name: string, work: (view: Window) => Promise<void>): void {
+    const view = this.view;
+
+    if (view && this.ready()) {
+      void this.action.run(() => work(view), { name });
+    }
+  }
+
+  private async verifyRegistration(view: Window, registration: CombinedRegistration, resume = false): Promise<void> {
+    const result = await this.keys.register(registration, this.lifetime.signal, resume);
+
+    if (result.flowId && result.expiresAt) {
+      this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
+    }
+  }
+
+  private async authenticate(view: Window, only?: string, accountOnly = false): Promise<string> {
+    const { id, secret } = await this.keys.authenticate(
+      view,
+      this.lifetime.signal,
+      only,
+      accountOnly,
+      this.stepUpIntent,
+    );
+
+    if (accountOnly) {
+      secret?.fill(0);
+    } else {
+      this.holdSecret(view, secret);
+    }
+
+    if (only && this.access() === 'unverified') {
+      await this.requestVerificationIfNeeded(view);
+    }
+
+    return id;
+  }
+
+  private async requestVerificationIfNeeded(view: Window): Promise<void> {
+    if (this.pending()) {
+      return;
+    }
+
+    const pending = await this.email.request();
+
+    this.recordEmail(view, pending);
+  }
+
+  private recordEmail(view: Window, pending: Pending): void {
+    this.journey.start('email', pending);
+    view.sessionStorage.setItem(emailKey, JSON.stringify({ ...pending, ownerId: this.session.user()?.id }));
+  }
+
+  private async finishSignup(view: Window): Promise<void> {
+    const owner = this.session.user()?.id;
+
+    if (!owner || !this.session.full()) {
+      return;
+    }
+
+    const destination = this.destination();
+    const returnTo = this.navigation.returnPath();
+
+    if (destination) {
+      this.clearSecret();
+      view.sessionStorage.removeItem(registrationKey);
+      this.handoff(view, destination, returnTo);
+
+      return;
+    }
+
+    const id = this.registered()?.response.id;
+
+    if (id && this.secret) {
+      this.transferSecret(view, id);
+    } else if (this.signup) {
+      preferCombinedPin(view, owner);
+    }
+
+    view.sessionStorage.removeItem(registrationKey);
+
+    await this.router.navigateByUrl(returnTo ?? '/welcome', { replaceUrl: true });
+  }
+
+  private destination(): 'auth' | 'app' | null {
+    const requested = this.route.snapshot.queryParamMap.get('to');
+
+    if (requested === 'auth') {
+      return 'auth';
+    }
+
+    const returnTo = this.navigation.returnPath();
+    const account = returnTo && /^\/(?:account|security|admin)(?:[/?]|$)/.test(returnTo);
+
+    return account || requested === 'app' ? 'app' : null;
+  }
+
+  private handoff(view: Window, destination: 'auth' | 'app', returnTo: string | null): void {
+    const origin = this.links.origin(destination);
+
+    if (!origin) {
+      return;
+    }
+
+    const lang = view.location.pathname.split('/')[1];
+    const path = destination === 'auth' ? '/auth/sign-in' : (returnTo ?? '/account');
+    const query = new URLSearchParams({ lang, from: 'vault', returnTo: `/${lang}${path}` });
+
+    const intent = this.stepUpIntent ? `#${this.stepUpIntent}` : '';
+
+    view.location.replace(`${origin}/handoff/start?${query}${intent}`);
+  }
+
+  private transferSecret(view: Window, credentialId: string): void {
+    const ownerId = this.session.user()?.id;
+    const secret = this.secret;
+
+    if (!(ownerId && secret)) {
+      return;
+    }
+
+    this.secret = undefined;
+    this.clearSecret();
+    retainCombinedPrf(view, ownerId, credentialId, secret, this.session.cancellation());
+  }
+
+  private holdSecret(view: Window, secret: Uint8Array | undefined): void {
+    this.clearSecret();
+    this.secret = secret;
+
+    if (secret) {
+      this.secretTimer = view.setTimeout(this.clearSecret, 5 * 60_000);
+    }
+  }
+
+  private readonly clearSecret = () => {
+    this.secret?.fill(0);
+    this.secret = undefined;
+
+    if (!(this.secretTimer !== undefined)) {
+      return;
+    }
+
+    this.view?.clearTimeout(this.secretTimer);
+    this.secretTimer = undefined;
+  };
+
+  private readonly initialize = afterNextRender(() => {
+    const view = this.view;
+
+    if (!view) {
+      return;
+    }
+
+    if (!this.signup && /^#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(view.location.hash)) {
+      this.stepUpIntent = view.location.hash.slice(1);
+      this.confirming.set(true);
+      view.history.replaceState(view.history.state, '', view.location.pathname + view.location.search);
+    }
+
+    view.addEventListener(
+      'pagehide',
+      () => {
+        this.clearSecret();
+      },
+      { signal: this.lifetime.signal },
+    );
+
+    this.destroyRef.onDestroy(() => {
+      this.lifetime.abort();
+      this.clearSecret();
+    });
+
+    void this.session.load().then(() => {
+      if (this.lifetime.signal.aborted) {
+        return;
+      }
+
+      if (this.signup) {
+        this.registered.set(readSaved<CombinedRegistration>(view, registrationKey));
+      }
+
+      const pending = readSaved<Pending & { ownerId: string }>(view, emailKey);
+
+      if (pending && this.session.user()?.id === pending.ownerId && Date.parse(pending.expiresAt) > Date.now()) {
+        this.journey.start('email', pending);
+      }
+
+      this.ready.set(true);
+    });
+  });
+}
+
+function readSaved<T>(view: Window, key: string): T | null {
+  try {
+    return JSON.parse(view.sessionStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}

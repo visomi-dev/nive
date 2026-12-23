@@ -17,6 +17,7 @@ import {
 } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
+import { pendingCombinedCredential, takeCombinedPrf } from '../shared/passkey/combined-prf';
 import type { ClientDatabase } from '../shared/db/database';
 import { enrollVaultPasskey, ensureVaultPasskeys, listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
@@ -116,6 +117,18 @@ async function createVaultBinding({
   } satisfies Omit<WrappingContext, 'methodId'>;
 
   if (backedSample && !pin) {
+    const combinedId = pendingCombinedCredential(view, ownerId);
+
+    if (combinedId) {
+      const { credentialIds } = await listVaultPasskeyIds(auth, signal);
+      const binding = { ...context, methodId: combinedId, prfInput: 'combined-v1' as const };
+      const evaluated = credentialIds.includes(combinedId) ? takeCombinedPrf(view, binding, signal) : undefined;
+
+      if (evaluated) {
+        return { binding, evaluated };
+      }
+    }
+
     const prf = browserPrfUnlock(view, rpId);
     const credentialIds = await ensureVaultPasskeys(view, auth, signal);
     const selected = await registeredVaultMethod(prf, context, auth, signal, { credentialIds });

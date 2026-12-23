@@ -23,7 +23,7 @@ import { createRuntimeIntake } from './observability/runtime-intake';
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
-export { authConfig } from './auth/shared/config';
+export { authConfig, singlePasskeySignupMode } from './auth/shared/config';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 

@@ -36,6 +36,9 @@
         {
           "env": "E2E_AUTH"
         },
+        {
+          "env": "SINGLE_PASSKEY_SIGNUP"
+        },
         "{workspaceRoot}/tools/development/ports.mjs",
         {
           "env": "TEST_COMPOSE_CLI"

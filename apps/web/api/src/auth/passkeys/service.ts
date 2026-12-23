@@ -8,19 +8,33 @@ import type {
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
-  verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 
+import { requirePersonalVaultBackup } from '../../db/passkey-removal';
 import { completeEnrollment } from '../recovery/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { lastMethod, lockIdentity, principal, type Principal } from '../shared/identity';
 import { requireFresh } from '../shared/security';
 
+import {
+  authenticationPurpose,
+  combinedAuthenticationCredentials,
+  hasCombinedRegistration,
+  boundChallenge,
+  isCombinedCeremony,
+  requireBackupEligibility,
+  requireCombinedVaultAssertion,
+  requireUserHandle,
+  requireChallenge,
+  requireTopLevel,
+  vaultAssertionOptions,
+  verifyPasskeyAssertion,
+} from './combined-ceremony';
 import { passkeyProviderName } from './provider-name';
 
 const { challenges, credentials, sessions, users } = authSchema;
@@ -95,7 +109,7 @@ export class Passkeys {
     challengeId: string,
     response: RegistrationResponseJSON,
     label: string | undefined,
-    context?: { user?: Express.User; origin?: string; purpose?: 'sign-in' },
+    context?: { user?: Express.User; origin?: string; purpose?: 'sign-in' | 'combined' },
   ): Promise<Principal & { credentialId: string }>;
   async register(
     sid: string,
@@ -114,7 +128,16 @@ export class Passkeys {
     const { user, origin = this.config.origin, purpose = 'sign-in' } = context;
 
     this.requireEnrollment(user, purpose);
-    const pending = await this.consume(sid, challengeId, this.enrollmentPurpose(purpose, user));
+    const ceremony = this.enrollmentPurpose(purpose, user);
+    const combined = isCombinedCeremony(ceremony);
+    const read = combined
+      ? this.readCombinedChallenge(sid, challengeId, ceremony)
+      : this.consume(sid, challengeId, ceremony);
+    const pending = await read;
+
+    if (combined) {
+      requireTopLevel(response.response.clientDataJSON);
+    }
 
     if (user && pending.subjectId !== user.id) {
       throw new HttpError(400, 'challenge_invalid');
@@ -146,10 +169,14 @@ export class Passkeys {
 
     return this.database.transaction(async (tx) => {
       if (user) {
-        await this.lockUser(tx, user, sid);
+        await lockIdentity(tx, sid, user);
       }
 
       await this.lockSession(tx, sid);
+
+      if (combined) {
+        await this.deleteChallenge(tx, sid, challengeId, ceremony);
+      }
 
       if (!user) {
         await tx.insert(users).values({ id: pending.subjectId!, email: pending.email });
@@ -186,9 +213,34 @@ export class Passkeys {
     });
   }
 
-  async authenticationOptions(sid: string) {
-    const options = await generateAuthenticationOptions({ rpID: this.config.rpId, userVerification: 'required' });
-    const challengeId = await this.challenge(sid, 'authentication', options.challenge);
+  hasCombinedRegistration(credentialId: string) {
+    return hasCombinedRegistration(this.database, credentialId);
+  }
+
+  async authenticationOptions(
+    sid: string,
+    purpose: 'sign-in' | 'combined' = 'sign-in',
+    constraint?: { credentialId?: string; subjectId?: string },
+  ) {
+    let allowed: Awaited<ReturnType<typeof combinedAuthenticationCredentials>> | undefined;
+
+    if (constraint) {
+      const candidates = await combinedAuthenticationCredentials(this.database, this.config.vaultRpId, constraint);
+
+      allowed = candidates;
+    }
+
+    const options = await generateAuthenticationOptions({
+      rpID: this.relyingParty(purpose),
+      userVerification: 'required',
+      ...(allowed && { allowCredentials: allowed.map(({ credentialId }) => ({ id: credentialId })) }),
+    });
+    const challengeId = await this.challenge(
+      sid,
+      authenticationPurpose(purpose),
+      options.challenge,
+      allowed?.[0].userId,
+    );
 
     return { challengeId, options };
   }
@@ -197,15 +249,24 @@ export class Passkeys {
     sid: string,
     challengeId: string,
     response: AuthenticationResponseJSON,
-    enrollment?: Express.User,
-    origin = this.config.origin,
+    context: { enrollment?: Express.User; origin?: string; purpose?: 'sign-in' | 'combined' } = {},
   ) {
-    const pending = await this.consume(sid, challengeId, 'authentication');
+    const { enrollment, origin = this.config.origin, purpose = 'sign-in' } = context;
+    const pending = await this.consume(sid, challengeId, authenticationPurpose(purpose));
+    const rpId = this.relyingParty(purpose);
+
+    if (purpose === 'combined') {
+      requireTopLevel(response.response.clientDataJSON);
+    }
 
     const [candidate] = await this.database.select().from(credentials).where(eq(credentials.credentialId, response.id));
 
-    if (candidate?.purpose !== 'sign-in') {
+    if (candidate?.purpose !== purpose) {
       throw new HttpError(400, 'passkey_invalid');
+    }
+
+    if (pending.subjectId && pending.subjectId !== candidate.userId) {
+      throw new AuthHttpError(403, 'identity_mismatch');
     }
 
     const pendingGrant = candidate.pendingGrantId;
@@ -227,49 +288,26 @@ export class Passkeys {
         .where(and(eq(credentials.credentialId, response.id), isNull(credentials.revokedAt)))
         .for('update');
 
-      if (
-        credential?.rpId !== this.config.rpId ||
-        credential.purpose !== 'sign-in' ||
-        (response.response.userHandle &&
-          response.response.userHandle !== Buffer.from(credential.userId).toString('base64url'))
-      ) {
+      if (credential?.rpId !== rpId || credential.purpose !== purpose) {
         throw new HttpError(400, 'passkey_invalid');
       }
 
-      let verified;
+      requireUserHandle(response.response.userHandle, credential.userId, purpose === 'combined' && !pending.subjectId);
+      const info = await verifyPasskeyAssertion(
+        response,
+        credential,
+        origin,
+        rpId,
+        (value) => hash(value) === pending.challengeHash,
+      );
 
-      try {
-        const result = await verifyAuthenticationResponse({
-          response,
-          credential: {
-            id: credential.credentialId,
-            publicKey: Buffer.from(credential.publicKey, 'base64url'),
-            counter: credential.counter,
-            transports: credential.transports,
-          },
-          expectedChallenge: (value) => hash(value) === pending.challengeHash,
-          expectedOrigin: origin,
-          expectedRPID: this.config.rpId,
-          requireUserVerification: true,
-        });
-
-        verified = result;
-      } catch {
-        throw new HttpError(400, 'passkey_invalid');
-      }
-
-      if (
-        !verified.verified ||
-        (verified.authenticationInfo.credentialDeviceType === 'multiDevice') !== credential.backupEligible
-      ) {
-        throw new HttpError(400, 'passkey_invalid');
-      }
+      requireBackupEligibility(info.credentialDeviceType, credential.backupEligible);
 
       await tx
         .update(credentials)
         .set({
-          counter: verified.authenticationInfo.newCounter,
-          backupState: verified.authenticationInfo.credentialBackedUp,
+          counter: info.newCounter,
+          backupState: info.credentialBackedUp,
           lastUsedAt: new Date(),
           updatedAt: new Date(),
         })
@@ -305,6 +343,7 @@ export class Passkeys {
       .select({
         id: credentials.id,
         credentialId: credentials.credentialId,
+        purpose: credentials.purpose,
         label: credentials.label,
         labelIsCustom: credentials.labelIsCustom,
         aaguid: credentials.aaguid,
@@ -314,36 +353,34 @@ export class Passkeys {
         backupState: credentials.backupState,
       })
       .from(credentials)
-      .where(this.activeForRp(user.id, purpose));
+      .where(this.visibleCredentials(user.id, purpose));
 
-    return result.map(({ aaguid, credentialId, ...credential }) => ({
+    return result.map(({ aaguid, credentialId, purpose: credentialPurpose, ...credential }) => ({
       ...credential,
       providerName: passkeyProviderName(aaguid),
       ...(purpose === 'vault-unlock' && { credentialId }),
+      ...(credentialPurpose === 'combined' && { combined: true }),
     }));
   }
 
   async vaultCredentialIds(user: Express.User): Promise<string[]> {
-    const result = await this.database
-      .select({ credentialId: credentials.credentialId })
-      .from(credentials)
-      .where(this.activeForRp(user.id, 'vault-unlock'));
+    const rows = await this.vaultCredentials(user.id);
 
-    return result.map(({ credentialId }) => credentialId);
+    return rows.map(({ credentialId }) => credentialId);
   }
 
   async rename(sid: string, user: Express.User, id: string, label: string, purpose: CredentialPurpose = 'sign-in') {
     requireFresh(user, this.config);
 
     await this.database.transaction(async (tx) => {
-      await this.lockUser(tx, user, sid);
+      await lockIdentity(tx, sid, user);
 
       await this.lockSession(tx, sid);
 
       const updated = await tx
         .update(credentials)
         .set({ label, labelIsCustom: true, updatedAt: new Date() })
-        .where(and(eq(credentials.id, id), this.activeForRp(user.id, purpose)))
+        .where(and(eq(credentials.id, id), this.manageableCredentials(user.id, purpose)))
         .returning({ id: credentials.id });
 
       if (!updated.length) {
@@ -356,17 +393,24 @@ export class Passkeys {
     requireFresh(user, this.config);
 
     await this.database.transaction(async (tx) => {
-      await this.lockUser(tx, user, sid);
+      await lockIdentity(tx, sid, user);
 
       await this.lockSession(tx, sid);
 
-      const owned = await tx.select().from(credentials).where(this.activeForRp(user.id, purpose));
+      const [owned] = await tx
+        .select()
+        .from(credentials)
+        .where(and(eq(credentials.id, id), this.manageableCredentials(user.id, purpose)));
 
-      if (owned.every((credential) => !(credential.id === id))) {
+      if (!owned) {
         throw new HttpError(404, 'credential_not_found');
       }
 
-      if (purpose === 'sign-in') {
+      if (owned.purpose === 'combined') {
+        await requirePersonalVaultBackup(tx, user.id);
+      }
+
+      if (owned.purpose !== 'vault-unlock') {
         const [identity] = await tx.select().from(users).where(eq(users.id, user.id));
 
         await lastMethod(tx, identity, 'passkey', id, Boolean(this.config.googleClientId));
@@ -374,7 +418,7 @@ export class Passkeys {
 
       await tx.update(credentials).set({ revokedAt: new Date(), updatedAt: new Date() }).where(eq(credentials.id, id));
 
-      if (purpose === 'vault-unlock') {
+      if (owned.purpose === 'vault-unlock') {
         return;
       }
 
@@ -392,15 +436,11 @@ export class Passkeys {
   }
 
   async vaultAuthenticationOptions(sid: string, user: Express.User) {
-    const credentialIds = await this.vaultCredentialIds(user);
-    const options = await generateAuthenticationOptions({
-      rpID: this.config.vaultRpId,
-      userVerification: 'required',
-      allowCredentials: credentialIds.map((id) => ({ id })),
-    });
-    const challengeId = await this.challenge(sid, 'vault-authentication', options.challenge, user.id);
+    const rows = await this.vaultCredentials(user.id);
+    const result = await vaultAssertionOptions(this.config.vaultRpId, rows);
+    const challengeId = await this.challenge(sid, 'vault-authentication', result.options.challenge, user.id);
 
-    return { challengeId, options };
+    return { challengeId, ...result };
   }
 
   async verifyVaultAuthentication(sid: string, user: Express.User, id: string, response: AuthenticationResponseJSON) {
@@ -420,7 +460,7 @@ export class Passkeys {
           and(
             eq(credentials.credentialId, response.id),
             eq(credentials.rpId, this.config.vaultRpId),
-            activeCredentials(user.id, 'vault-unlock'),
+            this.visibleCredentials(user.id, 'vault-unlock'),
           ),
         )
         .for('update');
@@ -429,31 +469,28 @@ export class Passkeys {
         throw new HttpError(400, 'passkey_invalid');
       }
 
-      const verified = await verifyAuthenticationResponse({
-        response,
-        credential: {
-          id: key.credentialId,
-          publicKey: Buffer.from(key.publicKey, 'base64url'),
-          counter: key.counter,
-          transports: key.transports,
-        },
-        expectedChallenge: (value) => hash(value) === pending.challengeHash,
-        expectedOrigin: this.config.origin,
-        expectedRPID: this.config.vaultRpId,
-        requireUserVerification: true,
-      }).catch(() => {
-        throw new HttpError(400, 'passkey_invalid');
-      });
+      if (key.purpose === 'combined') {
+        requireCombinedVaultAssertion(response);
+        requireUserHandle(response.response.userHandle, key.userId);
+      }
 
-      if (!verified.verified) {
-        throw new HttpError(400, 'passkey_invalid');
+      const info = await verifyPasskeyAssertion(
+        response,
+        key,
+        this.config.origin,
+        this.config.vaultRpId,
+        (value) => hash(value) === pending.challengeHash,
+      );
+
+      if (key.purpose === 'combined') {
+        requireBackupEligibility(info.credentialDeviceType, key.backupEligible);
       }
 
       await tx
         .update(credentials)
         .set({
-          counter: verified.authenticationInfo.newCounter,
-          backupState: verified.authenticationInfo.credentialBackedUp,
+          counter: info.newCounter,
+          backupState: info.credentialBackedUp,
           lastUsedAt: new Date(),
           updatedAt: new Date(),
         })
@@ -462,6 +499,10 @@ export class Passkeys {
   }
 
   private requireEnrollment(user: Express.User | undefined, purpose: CredentialPurpose) {
+    if (purpose === 'combined' && (user || this.config.singlePasskeySignup === 'off')) {
+      throw new AuthHttpError(403, 'permission_denied');
+    }
+
     if (purpose === 'vault-unlock' && user?.level !== 'full') {
       throw new AuthHttpError(403, 'permission_denied');
     }
@@ -476,7 +517,7 @@ export class Passkeys {
   }
 
   private relyingParty(purpose: CredentialPurpose): string {
-    return purpose === 'vault-unlock' ? this.config.vaultRpId : this.config.rpId;
+    return purpose === 'sign-in' ? this.config.rpId : this.config.vaultRpId;
   }
 
   private enrollmentPurpose(purpose: CredentialPurpose, user?: Express.User): Purpose {
@@ -484,11 +525,11 @@ export class Passkeys {
       return 'vault-enrollment';
     }
 
-    return user ? 'enrollment' : 'signup';
-  }
+    if (purpose === 'combined') {
+      return 'combined-signup';
+    }
 
-  private async lockUser(tx: Transaction, user: Express.User, sid: string) {
-    await lockIdentity(tx, sid, user);
+    return user ? 'enrollment' : 'signup';
   }
 
   private async lockSession(tx: Transaction, sid: string) {
@@ -518,6 +559,7 @@ export class Passkeys {
         subjectId,
         email,
         challengeHash: hash(value),
+        ...(isCombinedCeremony(purpose) && { rpId: this.config.vaultRpId, origin: this.config.origin }),
         expiresAt: new Date(Date.now() + this.config.challengeMaxAge),
       });
     });
@@ -530,23 +572,42 @@ export class Passkeys {
     return this.database.transaction(async (tx) => {
       await this.lockSession(tx, sid);
 
-      const [pending] = await tx
-        .delete(challenges)
-        .where(
-          and(
-            eq(challenges.id, id),
-            eq(challenges.sessionId, sid),
-            eq(challenges.purpose, purpose),
-            gt(challenges.expiresAt, new Date()),
-          ),
-        )
-        .returning();
-
-      if (!pending) {
-        throw new HttpError(400, 'challenge_invalid');
-      }
-
-      return pending;
+      return this.deleteChallenge(tx, sid, id, purpose);
     });
+  }
+
+  private vaultCredentials(userId: string) {
+    return this.database
+      .select({ credentialId: credentials.credentialId, purpose: credentials.purpose })
+      .from(credentials)
+      .where(this.visibleCredentials(userId, 'vault-unlock'));
+  }
+
+  private visibleCredentials(userId: string, purpose: CredentialPurpose) {
+    return or(this.activeForRp(userId, purpose), this.activeForRp(userId, 'combined'));
+  }
+
+  private manageableCredentials(userId: string, purpose: CredentialPurpose) {
+    // Combined removal runs through vault settings so it receives the local backup check.
+    return purpose === 'vault-unlock' ? this.visibleCredentials(userId, purpose) : this.activeForRp(userId, purpose);
+  }
+
+  private async readCombinedChallenge(sid: string, id: string, purpose: Purpose) {
+    // Finish registration and consume its challenge together, so a transient database failure can be retried.
+    const [pending] = await this.database
+      .select()
+      .from(challenges)
+      .where(boundChallenge(this.config, sid, id, purpose));
+
+    return requireChallenge(pending);
+  }
+
+  private async deleteChallenge(tx: Transaction, sid: string, id: string, purpose: Purpose) {
+    const [pending] = await tx
+      .delete(challenges)
+      .where(boundChallenge(this.config, sid, id, purpose))
+      .returning();
+
+    return requireChallenge(pending);
   }
 }

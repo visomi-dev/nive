@@ -256,6 +256,8 @@ async function bootstrap() {
     return;
   }
 
+  api.singlePasskeySignupMode?.();
+
   if (process.env.DATABASE_URL) {
     await configureAuthentication(api, process.env.DATABASE_URL, origins);
   }
@@ -300,7 +302,11 @@ async function bootstrap() {
   });
 }
 
-void bootstrap().catch(() => {
+void bootstrap().catch((error: unknown) => {
+  if (error instanceof Error && error.message === 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on') {
+    console.error('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
+  }
+
   if (!stopping) {
     void stop(1);
   }

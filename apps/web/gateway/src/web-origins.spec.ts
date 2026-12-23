@@ -468,3 +468,47 @@ it('redirects handoff navigation only to the configured peer', async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it('returns vault-origin handoffs only to their named account surface', async () => {
+  const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    for (const [destination, host] of [
+      ['auth', authHost],
+      ['app', appHost],
+    ]) {
+      for (const phase of ['start', 'return']) {
+        const document = await hostRequest(port, host, `/handoff/${phase}?from=vault&lang=es`);
+
+        expect(document.status).toBe(200);
+        expect(document.body).toContain(`name="handoff-target" content="${destination}"`);
+        expect(document.body).toContain(`name="peer-origin" content="${origins.vault}"`);
+      }
+
+      const toVault = await hostRequest(port, host, '/handoff/send?from=vault&lang=es');
+
+      expect(toVault.headers.location).toBe(`${origins.vault}/handoff/send?lang=es&from=vault&to=${destination}`);
+
+      const issue = await hostRequest(port, vaultHost, `/handoff/send?from=vault&to=${destination}`);
+      const back = await hostRequest(port, vaultHost, `/handoff/return?from=vault&to=${destination}&lang=es`);
+
+      expect(issue.status).toBe(200);
+      expect(issue.body).toContain(`name="peer-origin" content="https://${host}"`);
+      expect(back.headers.location).toBe(`https://${host}/handoff/return?lang=es&from=vault`);
+    }
+
+    const fallback = await hostRequest(port, vaultHost, '/handoff/return?from=vault');
+
+    expect(fallback.headers.location).toBe(`${origins.app}/handoff/return?lang=en&from=vault`);
+
+    const ordinary = await hostRequest(port, authHost, '/handoff/start');
+
+    expect(ordinary.status).toBe(404);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

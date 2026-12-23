@@ -1,0 +1,104 @@
+<app-auth-shell>
+  <section data-signup-step class="flex min-w-0 flex-col gap-5">
+    <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
+      @if (confirming()) {
+        <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
+
+        <app-welcome-art kind="passkey" />
+      } @else if (access() === 'unverified') {
+        <h1 appUI appNavigationHeading i18n="@@combinedVerifyEmail">Verify your email</h1>
+
+        <app-welcome-art kind="account" />
+      } @else if (signup && access() !== 'full') {
+        <h1 appUI appNavigationHeading i18n="@@authSignUpHeading">Create your account</h1>
+
+        <app-welcome-art kind="account" />
+      } @else {
+        <h1 appUI appNavigationHeading i18n="@@combinedPasskeyHeading">Your Nive passkey</h1>
+
+        <app-welcome-art kind="passkey" />
+      }
+    </header>
+
+    @if (ready()) {
+      @if (access() === 'unverified') {
+        @if (pending()) {
+          <p appUI tone="muted" i18n="@@combinedEmailCode">Enter the code we sent to your email.</p>
+
+          <app-code-entry
+            auto-submit
+            [busy]="action.busy()"
+            [loading]="action.pending() === 'verify'"
+            (confirmed)="verifyEmail($event)"
+          />
+
+          <app-resend-code (sent)="saveResentCode()" />
+        } @else {
+          <button appUI type="button" [disabled]="action.busy()" (click)="requestCode()" i18n="@@combinedSendCode">
+            Send an email code
+          </button>
+        }
+      } @else if (signup && access() === 'full') {
+        @if (!action.busy()) {
+          @if (usePin()) {
+            <p appUI tone="muted" i18n="@@combinedPinFallback">
+              Use your passkey to sign in and a PIN to unlock your vault.
+            </p>
+          } @else {
+            <p appUI tone="muted" i18n="@@combinedCheckPasskeyHelp">
+              Use the same passkey once more to set up vault unlock.
+            </p>
+
+            <button appUI type="button" [disabled]="action.busy()" (click)="evaluate()" i18n="@@combinedCheckPasskey">
+              Use the same passkey
+            </button>
+          }
+
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            [disabled]="action.busy()"
+            (click)="finishWithPin()"
+            i18n="@@combinedUsePin"
+          >
+            Set up a vault PIN
+          </button>
+        }
+      } @else if (signup) {
+        @if (restartAvailable()) {
+          <button appUI type="button" [disabled]="action.busy()" (click)="startOver()" i18n="@@combinedStartOver">
+            Start over
+          </button>
+        } @else if (registered()) {
+          <button appUI type="button" [disabled]="action.busy()" (click)="resume()" i18n="@@combinedResume">
+            Resume account setup
+          </button>
+        } @else {
+          <p appUI tone="muted" i18n="@@combinedCreateHelp">Sign in and unlock with one passkey.</p>
+
+          <app-email-entry
+            [busy]="action.busy()"
+            [label]="createLabel"
+            (confirmed)="register($event)"
+            [loading]="action.pending() === 'register'"
+          />
+        }
+
+        <a appUI [href]="links.href('auth', '/auth/sign-up/password')" i18n="@@shortSignupPassword">Use a password</a>
+      } @else {
+        <button appUI type="button" [disabled]="action.busy()" (click)="signIn()">
+          @if (confirming()) {
+            <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>
+          } @else {
+            <ng-container i18n="@@authSignInPasskey">Sign in with a passkey</ng-container>
+          }
+        </button>
+
+        <a appUI [href]="links.href('auth', '/auth/sign-in')" i18n="@@combinedOtherSignIn">See other sign-in options</a>
+      }
+    }
+
+    <app-auth-feedback [action]="action" />
+  </section>
+</app-auth-shell>

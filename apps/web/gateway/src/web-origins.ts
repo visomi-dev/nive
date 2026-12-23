@@ -78,6 +78,8 @@ const publicReads = new Set(['/auth/session', '/auth/providers', '/auth/methods'
 const publicWrites = new Set([
   '/auth/logout',
   '/auth/handoff/issue',
+  '/auth/handoff/step-up',
+  '/auth/handoff/exchange',
   '/auth/reauth/password/start',
   '/auth/reauth/password/complete',
   '/auth/passkeys/registration/options',
@@ -139,11 +141,45 @@ export function handoffRoutes(
   surface: 'auth' | 'app' | 'vault',
   directory?: string,
 ) {
+  if (surface !== 'vault') {
+    router.get('/handoff/start', (request, response, next) => {
+      if (request.query['from'] !== 'vault') {
+        return next();
+      }
+
+      return document(
+        response,
+        origins.vault,
+        '/handoff/entry.js',
+        request.query['lang'],
+        combinedHandoffMetadata(surface),
+      );
+    });
+    router.get('/handoff/return', (request, response, next) => {
+      if (request.query['from'] !== 'vault') {
+        return next();
+      }
+
+      return document(
+        response,
+        origins.vault,
+        '/handoff/entry.js',
+        request.query['lang'],
+        combinedHandoffMetadata(surface),
+      );
+    });
+  }
+
   if (surface === 'auth') {
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
       const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
       const to = request.query['to'];
+
+      if (request.query['from'] === 'vault') {
+        return redirectHandoff(response, origins.vault, '/handoff/send', { lang: language, from: 'vault', to: 'auth' });
+      }
+
       const path = target.split(/[?#]/, 1)[0];
       const fallback = to === 'vault' && !accountDocument(path);
       const destination = vaultDocument(path) || fallback ? 'vault' : 'app';
@@ -168,12 +204,45 @@ export function handoffRoutes(
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
       const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
 
+      if (request.query['from'] === 'vault') {
+        if (surface === 'app') {
+          return redirectHandoff(response, origins.vault, '/handoff/send', {
+            lang: language,
+            from: 'vault',
+            to: 'app',
+          });
+        }
+
+        const destination = request.query['to'] === 'auth' ? 'auth' : 'app';
+
+        return document(
+          response,
+          origins[destination],
+          '/handoff/entry.js',
+          language,
+          combinedHandoffMetadata(destination),
+        );
+      }
+
       return redirectHandoff(response, origins.auth, '/handoff/send', {
         lang: language,
         to: surface,
         returnTo: target,
       });
     });
+
+    if (surface === 'vault') {
+      router.get('/handoff/return', (request, response, next) => {
+        if (request.query['from'] !== 'vault') {
+          return next();
+        }
+
+        const destination = request.query['to'] === 'auth' ? 'auth' : 'app';
+        const lang = request.query['lang'] === 'es' ? 'es' : 'en';
+
+        return redirectHandoff(response, origins[destination], '/handoff/return', { lang, from: 'vault' });
+      });
+    }
 
     router.get(['/handoff/start', '/handoff/return'], (request, response) =>
       document(
@@ -191,6 +260,10 @@ export function handoffRoutes(
       response.set('cache-control', 'no-store').sendFile(join(directory, 'entry.js')),
     );
   }
+}
+
+function combinedHandoffMetadata(destination: 'auth' | 'app'): string {
+  return `<meta name="handoff-target" content="${destination}"><meta name="handoff-source" content="vault">`;
 }
 
 function redirectHandoff(

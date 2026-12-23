@@ -672,3 +672,21 @@ it.each([false, true])(
 );
 
 const noop = () => undefined;
+
+it('rejects the invalid combined sign-up switch before listening', async () => {
+  const message = 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on';
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  boundary.loadApi.mockResolvedValueOnce({
+    ...boundary.api,
+    singlePasskeySignupMode: () => {
+      throw new Error(message);
+    },
+  });
+
+  await start();
+
+  expect(error).toHaveBeenCalledExactlyOnceWith(message);
+  expect(boundary.server.listen).not.toHaveBeenCalled();
+  expect(process.exitCode).toBe(1);
+});

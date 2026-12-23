@@ -4,6 +4,15 @@ import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation
 
 export const appRoutes: Routes = [
   {
+    path: 'passkey/sign-up',
+    data: { signup: true },
+    loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
+  },
+  {
+    path: 'passkey/sign-in',
+    loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
+  },
+  {
     path: '',
     pathMatch: 'full',
     canActivate: [entryGuard],

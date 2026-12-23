@@ -11,7 +11,13 @@ import { ClientDatabase } from '../../shared/db/database';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { DatabaseHttp } from '../../shared/db/http';
 
-export type UnlockPasskey = { id: string; credentialId?: string; label: string; labelIsCustom: boolean | null };
+export type UnlockPasskey = {
+  id: string;
+  credentialId?: string;
+  label: string;
+  labelIsCustom: boolean | null;
+  combined?: true;
+};
 
 @Service({ autoProvided: false })
 export class UnlockPasskeyDirectory {

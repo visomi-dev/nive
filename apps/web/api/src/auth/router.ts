@@ -47,6 +47,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
 
       next();
     });
+    router.post('/handoff/step-up', (request, response) => auth.handoff.startStepUp(request, response));
     router.post('/handoff/issue', (request, response) => auth.handoff.issueRequest(request, response));
     router.post('/handoff/exchange', (request, response) => auth.handoff.exchangeRequest(request, response));
   }

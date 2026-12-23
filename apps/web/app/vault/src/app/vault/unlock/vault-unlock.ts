@@ -68,7 +68,12 @@ export class VaultUnlock {
   }
 
   private readonly tryChainedUnlock = afterRenderEffect(() => {
-    if (!(this.startUnlock && this.workspace.available() && !this.workspace.busy() && this.workspace.showPrf())) {
+    if (!(
+      (this.startUnlock || this.workspace.canUseCombinedPasskey?.()) &&
+      this.workspace.available() &&
+      !this.workspace.busy() &&
+      this.workspace.showPrf()
+    )) {
       return;
     }
 

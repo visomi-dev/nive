@@ -9,9 +9,19 @@ export class MethodsController {
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly methods = inject(Methods);
 
-  getProviders(_request: Request, response: Response): void {
+  async getProviders(_request: Request, response: Response): Promise<void> {
+    let combinedPasskeySignIn = this.config.singlePasskeySignup !== 'off';
+
+    if (!combinedPasskeySignIn) {
+      const exists = await this.methods.hasCombinedPasskeys();
+
+      combinedPasskeySignIn = exists;
+    }
+
     response.json({
       passkey: true,
+      ...(combinedPasskeySignIn && { combinedPasskeySignIn: true }),
+      ...(this.config.singlePasskeySignup === 'on' && { singlePasskeySignup: true }),
       password: true,
       google: { enabled: Boolean(this.config.googleClientId), clientId: this.config.googleClientId ?? null },
       totp: Boolean(this.config.totpKey),

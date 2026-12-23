@@ -1,7 +1,8 @@
-import { Component, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, Injector, input, output, signal } from '@angular/core';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Disclosure } from '@nive/web-angular/ui';
+import { CombinedStepUp } from '@nive/web-angular/auth/shared/combined-step-up';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -44,15 +45,19 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
   templateUrl: './reauthenticate.html',
 })
 export class Reauthenticate {
+  private readonly injector = inject(Injector);
   private readonly methodApi = inject(Methods);
   private readonly passkeys = inject(Passkeys);
   private readonly passwords = inject(Passwords);
   private readonly googleApi = inject(Google);
   private readonly journey = inject(Journey);
 
-  readonly session = inject(Session);
-
   readonly methods = signal<MethodsView | null>(null);
+
+  protected readonly hasCombinedPasskey = computed(() => this.methods()?.passkeys.some((key) => key.combined));
+  protected readonly hasLegacyPasskey = computed(() => this.methods()?.passkeys.some((key) => !key.combined));
+
+  readonly session = inject(Session);
   protected readonly otherMethods = computed(
     () =>
       Boolean(this.methods()?.passkeys.length) ||
@@ -161,6 +166,22 @@ export class Reauthenticate {
       this.backup.set(false);
       this.journey.start('google', result);
     }
+  }
+
+  protected combined(): void {
+    void this.action.run(
+      async () => {
+        const returnTo = this.navigation.returnPath() ?? '/security';
+        const target = /^\/(?:home|personal|household|welcome|vault)(?:[/?]|$)/.test(returnTo) ? 'vault' : 'app';
+
+        const started = await this.injector.get(CombinedStepUp).start(returnTo, target);
+
+        if (!started) {
+          throw new Error('passkey_unavailable');
+        }
+      },
+      { name: 'combined' },
+    );
   }
 
   protected readonly recoveryTarget = () => this.navigation.returnPath()?.startsWith('/vault/pairing') === true;

@@ -26,12 +26,12 @@ const user = {
 const verifier = 'a'.repeat(43);
 const challenge = createHash('sha256').update(verifier).digest('base64url');
 
-function fixture(split: boolean) {
+function fixture(split: boolean, combined?: ReturnType<typeof vi.fn>, hasApp = split) {
   const config = authConfig({
     origin,
     rpId: 'nive.example.test',
     authOrigin: split ? mainOrigin : undefined,
-    appOrigin: split ? appOrigin : undefined,
+    appOrigin: hasApp ? appOrigin : undefined,
     secret: 'synthetic-session-secret-with-32-bytes',
   });
   const query = vi.fn();
@@ -40,7 +40,8 @@ function fixture(split: boolean) {
   const start = vi.fn();
   const complete = vi.fn().mockResolvedValue({ user });
   const emailComplete = vi.fn().mockResolvedValue(user);
-  const injector = authInjector({} as Database, config, [
+  const database = combined ? { select: () => ({ from: () => ({ where: () => ({ limit: combined }) }) }) } : {};
+  const injector = authInjector(database as unknown as Database, config, [
     { provide: DATABASE_POOL, useValue: { query } },
     { provide: SessionResponses, useValue: { send, establish } },
     { provide: Google, useValue: { start, complete, emailComplete } },
@@ -223,4 +224,157 @@ it('rejects handoff requests with an invalid origin, identity, or proof', async 
   await expect(split.handoff.exchangeRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
 
   expect(split.establish).not.toHaveBeenCalled();
+});
+
+it('accepts a vault-origin proof from an active combined credential for auth and app', async () => {
+  const combined = vi.fn().mockResolvedValue([{ id: 'synthetic-key' }]);
+  const split = fixture(true, combined);
+  const vault = exchange(origin);
+  const signedIn = { ...user, method: 'passkey' as const, methodId: 'synthetic-key' };
+
+  vault.request.get = ((header: string) =>
+    ({ origin, host: new URL(origin).host })[header as 'origin']) as Request['get'];
+  vault.request.user = signedIn;
+  vault.request.body = { challenge, target: mainOrigin };
+
+  await split.handoff.issueRequest(vault.request, vault.response);
+
+  expect(vault.json).toHaveBeenCalledWith({ handoffCode: expect.any(String) });
+
+  vault.request.user = { ...signedIn, authenticatedAt: Date.now() - 61_000 };
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  vault.request.user = signedIn;
+  combined.mockResolvedValueOnce([]);
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  vault.request.user = { ...signedIn, methodId: undefined };
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 401 });
+
+  vault.request.user = signedIn;
+  vault.request.body = { challenge, target: appOrigin };
+
+  await split.handoff.issueRequest(vault.request, vault.response);
+
+  const auth = exchange(mainOrigin);
+
+  auth.request.body = { code: 'b'.repeat(43), verifier };
+  vi.spyOn(identity, 'readPrincipal').mockResolvedValue(signedIn);
+  split.query.mockResolvedValueOnce({ rows: [{ principal: signedIn, sid: 'synthetic-source-session' }] });
+
+  await split.handoff.exchangeRequest(auth.request, auth.response);
+
+  expect(auth.cookie).toHaveBeenCalledWith(
+    '__Host-visomi.auth',
+    expect.stringMatching(/^s:synthetic-source-session\.[^=]+$/),
+    expect.objectContaining({ httpOnly: true, secure: true }),
+  );
+});
+
+it('binds a step-up to the initiating account and destination even without a destination session', async () => {
+  const { handoff, query } = fixture(true, vi.fn().mockResolvedValue([{ id: 'synthetic-key' }]));
+  const app = exchange(appOrigin);
+  const account = { ...user, id: '33333333-3333-4333-8333-333333333333' };
+
+  app.request.user = account;
+  app.request.body = { target: 'app' };
+
+  await handoff.startStepUp(app.request, app.response);
+
+  const { intent } = app.json.mock.lastCall![0];
+  const proof = createHash('sha256')
+    .update(JSON.stringify([verifier, intent]))
+    .digest('base64url');
+  const code = await handoff.issue('synthetic-source-session', proof, appOrigin);
+  const key = query.mock.lastCall![1][0];
+  const source = { rows: [{ principal: account, sid: 'synthetic-source-session' }] };
+
+  expect(handoff.readStepUp(intent)).toMatchObject({
+    subjectId: account.id,
+    version: account.version,
+    target: appOrigin,
+  });
+  expect(() => handoff.requireStepUp(intent, account)).not.toThrow();
+  expect(() => handoff.requireStepUp(intent, { ...account, version: account.version + 1 })).toThrow(
+    'identity_mismatch',
+  );
+  expect(() => handoff.requireStepUp(intent, account, origin)).toThrow('identity_mismatch');
+
+  app.request.user = undefined;
+  app.request.body = { code, verifier, intent };
+  query.mockResolvedValue(source);
+  const read = vi.spyOn(identity, 'readPrincipal').mockResolvedValueOnce({ ...account, id: user.id });
+
+  await expect(handoff.exchangeRequest(app.request, app.response)).rejects.toMatchObject({ code: 'identity_mismatch' });
+
+  expect(app.cookie).not.toHaveBeenCalled();
+  expect(query.mock.lastCall![1]).toEqual([key]);
+
+  read.mockResolvedValueOnce(account);
+
+  await handoff.exchangeRequest(app.request, app.response);
+
+  expect(app.cookie).toHaveBeenCalledOnce();
+
+  expect(() => handoff.readStepUp('invalid')).toThrow('challenge_invalid');
+  expect(() => handoff.readStepUp(`${intent}.extra`)).toThrow('challenge_invalid');
+  expect(() => handoff.readStepUp(`${Buffer.from('{}').toString('base64url')}.${intent.split('.')[1]}`)).toThrow(
+    'challenge_invalid',
+  );
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 181_000);
+  expect(() => handoff.readStepUp(intent)).toThrow('challenge_invalid');
+});
+
+it('starts step-up only for a full session on its originating or destination surface', async () => {
+  const keys = vi.fn().mockResolvedValue([]);
+  const { handoff } = fixture(true, keys);
+  const app = exchange(appOrigin);
+  const auth = exchange(mainOrigin);
+  const vault = exchange(origin);
+  const foreign = exchange('https://foreign.example.test');
+  const withoutOrigin = exchange('');
+  const withoutApp = fixture(true, keys, false).handoff;
+
+  for (const { request } of [app, auth, vault, foreign, withoutOrigin]) {
+    request.user = user;
+    request.body = { target: 'vault' };
+  }
+
+  await expect(handoff.startStepUp(app.request, app.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(handoff.startStepUp(foreign.request, foreign.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(handoff.startStepUp(withoutOrigin.request, withoutOrigin.response)).rejects.toMatchObject({
+    status: 403,
+  });
+
+  vault.request.user = { ...user, level: 'unverified' };
+
+  await expect(handoff.startStepUp(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  auth.request.body = { target: 'app' };
+
+  await expect(withoutApp.startStepUp(auth.request, auth.response)).rejects.toMatchObject({ status: 403 });
+
+  auth.request.body = { target: 'vault' };
+
+  await handoff.startStepUp(auth.request, auth.response);
+
+  expect(auth.json).toHaveBeenCalledWith({});
+
+  keys.mockResolvedValueOnce([{ id: 'synthetic-key' }]);
+
+  await handoff.startStepUp(auth.request, auth.response);
+
+  const { intent } = auth.json.mock.lastCall![0];
+
+  expect(() => handoff.readStepUp(intent)).toThrow('challenge_invalid');
+
+  auth.request.body = { target: 'foreign' };
+
+  await expect(handoff.startStepUp(auth.request, auth.response)).rejects.toMatchObject({ status: 400 });
 });

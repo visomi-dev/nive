@@ -5,7 +5,7 @@ import { Router } from 'express';
 import type { Authorization } from '../shared/authorization';
 import { requireFull } from '../shared/identity';
 
-import { passkeysContracts } from './contract';
+import { combinedPasskeyContracts, passkeysContracts } from './contract';
 import type { PasskeysController } from './controller';
 
 export function createPasskeyRouter(
@@ -29,6 +29,10 @@ export function createPasskeyRouter(
       },
       { contract: passkeysContracts.authenticationOptions, handler: controller.authenticationOptions },
       { contract: passkeysContracts.authenticatePasskey, handler: controller.authenticatePasskey },
+      { contract: combinedPasskeyContracts.registrationOptions, handler: controller.combinedRegistrationOptions },
+      { contract: combinedPasskeyContracts.register, handler: controller.registerCombined },
+      { contract: combinedPasskeyContracts.authenticationOptions, handler: controller.combinedAuthenticationOptions },
+      { contract: combinedPasskeyContracts.authenticate, handler: controller.authenticateCombined },
     ],
     controller,
   );

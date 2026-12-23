@@ -34,6 +34,7 @@ import { CopyCode } from '@nive/web-angular/shared/copy-code/copy-code';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
+import { combinedPinSetup } from '../../shared/passkey/combined-prf';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
@@ -680,7 +681,7 @@ export class Welcome {
       !this.hasCheckpoint() &&
       draft.step === 'plan' &&
       (state === 'new' || state === 'pending-setup') &&
-      this.session.snapshot().method === 'password'
+      (this.session.snapshot().method === 'password' || combinedPinSetup(this.view, this.ownerId))
     );
   }
 

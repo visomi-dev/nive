@@ -6,10 +6,14 @@ const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
 const surface = document.querySelector<HTMLMetaElement>('meta[name="handoff-target"]')?.content;
 const returning = location.pathname !== '/handoff/send';
-const api = returning ? '/api/auth' : '/auth';
+const fromVault = Boolean(document.querySelector('meta[name="handoff-source"][content="vault"]'));
+const authDestination = fromVault && surface === 'auth';
+const onAuth = fromVault ? returning && authDestination : !returning;
+const api = onAuth ? '/auth' : '/api/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
+const intentKey = 'nive:handoff-intent';
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -51,6 +55,14 @@ function safePath(requested: string | null): string {
   const vault =
     /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
 
+  if (authDestination) {
+    const allowed = /^\/(en|es)\/auth\/(?:device-approval|passkeys\/enroll|sign-in)\/?$/;
+
+    return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
+      ? url.pathname + url.search
+      : `/${locale}/auth/sign-in`;
+  }
+
   const allowed = surface === 'vault' ? vault : account;
 
   return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
@@ -63,8 +75,12 @@ function navigate(route: string, hash?: string, returnTo?: string) {
 
   target.searchParams.set('lang', locale);
 
-  if (route === '/handoff/return') {
-    target.searchParams.set('to', surface === 'vault' ? 'vault' : 'app');
+  if (fromVault) {
+    target.searchParams.set('from', 'vault');
+  }
+
+  if (route === '/handoff/return' && surface) {
+    target.searchParams.set('to', surface);
   }
 
   if (returnTo) {
@@ -85,7 +101,11 @@ function navigate(route: string, hash?: string, returnTo?: string) {
 
 async function start() {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const intent = fromVault && location.hash ? location.hash.slice(1) : '';
+  const proof = intent ? JSON.stringify([verifier, intent]) : verifier;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof));
+
+  sessionStorage.setItem(intentKey, intent);
 
   sessionStorage.setItem(proofKey, verifier);
   sessionStorage.setItem(returnKey, destination());
@@ -111,10 +131,13 @@ async function exchange() {
   const verifier = secret.parse(sessionStorage.getItem(proofKey));
   const returnTo = sessionStorage.getItem(returnKey);
 
+  const intent = sessionStorage.getItem(intentKey);
+
   sessionStorage.removeItem(proofKey);
   sessionStorage.removeItem(returnKey);
+  sessionStorage.removeItem(intentKey);
 
-  await post('exchange', { code, verifier });
+  await post('exchange', { code, verifier, ...(intent && { intent }) });
 
   location.replace(safePath(returnTo));
 }

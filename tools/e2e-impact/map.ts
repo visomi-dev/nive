@@ -66,6 +66,14 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@sign-in',
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
+  'apps/web/app-e2e/auth/combined-passkey.auth.spec.ts': [
+    '@sign-in',
+    '@sign-up',
+    '@passkeys',
+    '@vault-setup',
+    '@vault-unlock',
+    '@runtime',
+  ],
   'apps/web/app-e2e/auth/vault-passkey-onboarding.auth.spec.ts': [
     '@sign-up',
     '@sign-in',
@@ -214,6 +222,14 @@ export const sourceTags = {
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
   'apps/web/app/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
   'apps/web/app/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],
+  'apps/web/api/src/auth/passkeys/combined-ceremony.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
+  'apps/web/app/vault/src/app/shared/passkey/**': [
+    '@sign-in',
+    '@sign-up',
+    '@passkeys',
+    '@vault-setup',
+    '@vault-unlock',
+  ],
   'apps/web/app/vault/src/app/shared/vault/unlock-passkeys.ts': ['@passkeys', '@unlock-methods'],
   'apps/web/app/vault/src/app/household/members/household-recovery.{ts,html}': ['@household', '@recovery'],
   'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource}.ts':
@@ -263,6 +279,7 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  'apps/web/api/src/db/passkey-removal.ts': ['@passkeys', '@backup', '@vault-unlock'],
   'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,recovery-copies,recovery-replacement,vault-access*,vault-contracts,vault-router}.ts':

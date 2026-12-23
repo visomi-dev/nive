@@ -133,6 +133,7 @@ export const wrappingContextSchema = z.strictObject({
   ownerId: protocolIdSchema,
   deviceId: protocolIdSchema,
   method: z.enum(['passkey-prf', 'pin-argon2id', 'recovery-key']),
+  prfInput: z.literal('combined-v1').optional(),
   methodId: z
     .string()
     .min(1)
@@ -170,6 +171,7 @@ export function wrappingAad(context: WrappingContext): string {
     value.method,
     value.methodId,
     value.origin,
+    ...(value.prfInput ? [value.prfInput] : []),
   ]);
 }
 

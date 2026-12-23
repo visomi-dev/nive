@@ -16,6 +16,7 @@ import {
   type VaultUnlock,
 } from '@visomi-stack/shared-db';
 
+import { combinedPrfInput, takeCombinedPrf } from '../passkey/combined-prf';
 import type { ClientDatabase } from '../db/database';
 
 import { vaultLockChannel } from './vault-auto-lock';
@@ -41,6 +42,7 @@ export function browserPrfUnlock(
     rpId,
     credentials: navigator.credentials,
     crypto,
+    combinedInput: combinedPrfInput,
     ...options,
   });
 }
@@ -186,6 +188,7 @@ export async function openLocalVault(options: {
   try {
     const identity = await openLocalDevice(vault, binding, rpId, {
       alternate,
+      view: options.view,
       explicit: requested !== undefined,
       pin,
       allowPasskey,
@@ -247,6 +250,7 @@ async function openLocalDevice(
   rpId: string,
   {
     alternate,
+    view,
     credentials,
     explicit,
     pin,
@@ -255,6 +259,7 @@ async function openLocalDevice(
     current,
   }: {
     alternate?: WrappingContext;
+    view?: Window | null;
     credentials?: CredentialsContainer;
     explicit: boolean;
     pin?: Uint8Array;
@@ -271,6 +276,18 @@ async function openLocalDevice(
     vault.resume(binding);
 
     return vault.device(binding, rpId);
+  }
+
+  const combined = !pin && takeCombinedPrf(view ?? null, binding, signal);
+
+  if (combined) {
+    try {
+      const opened = await openVaultDevice(vault, binding, rpId, { evaluated: combined, signal, current });
+
+      return opened;
+    } finally {
+      combined.cancel();
+    }
   }
 
   if (!pin && !allowPasskey) {

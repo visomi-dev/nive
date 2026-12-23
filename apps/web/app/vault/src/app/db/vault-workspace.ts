@@ -1,5 +1,6 @@
 import type { Ledger } from '@nive/finance';
 /* eslint-disable max-lines -- The route workspace owns access, sync and cancellation together. */
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -10,6 +11,7 @@ import type { WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
+import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
@@ -37,6 +39,7 @@ import { watchBackedVault } from './vault-transport';
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
 export class VaultWorkspace {
+  private readonly document = inject(DOCUMENT);
   private readonly workspaceDirectory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
   private readonly route = inject(ActivatedRoute);
@@ -384,6 +387,17 @@ export class VaultWorkspace {
     });
 
     return committed;
+  }
+
+  canUseCombinedPasskey(): boolean {
+    const binding = this.binding();
+    const view = this.document.defaultView;
+
+    return Boolean(
+      view &&
+      binding?.method === 'passkey-prf' &&
+      pendingCombinedCredential(view, binding.ownerId) === binding.methodId,
+    );
   }
 
   async unlock(initialize = false, quiet = false): Promise<void> {
@@ -978,7 +992,7 @@ export class VaultWorkspace {
 
         let target = readVaultTarget(params);
 
-        if (!target && params.get('open') === 'personal') {
+        if (!target && ['personal', 'combined'].includes(params.get('open') ?? '')) {
           const personal = await this.workspaceDirectory.personalTarget(abortSignal);
 
           target = personal;
