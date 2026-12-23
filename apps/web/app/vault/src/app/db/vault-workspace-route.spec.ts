@@ -72,7 +72,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   const ready = computed(() => state() === 'ready');
   const guardVault = () => ready;
   const privateResource = {
-    recovery: { pin: signal(''), recoveryDownload: signal('') },
+    recovery: { pin: signal(''), passphrase: signal('') },
     vault: {
       state,
       release: lock,
@@ -371,7 +371,7 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
   await recovery;
 
   expect(f.privateResource.enrollWithMethod).toHaveBeenCalledExactlyOnceWith(a, 'passkey-prf');
-  expect(page.notice()).toBe('Your recovery key is ready to use.');
+  expect(page.notice()).toBe('');
 });
 
 it('releases a locked vault from background reconciliation before the network settles', async () => {

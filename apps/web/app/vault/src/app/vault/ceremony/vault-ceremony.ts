@@ -1,15 +1,15 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { Component, afterNextRender, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import {
   Alert,
   Button,
   Card,
   CenteredLoader,
+  Checkbox,
   Divider,
   Field,
   Heading,
-  LinkButton,
   PinInput,
   Text,
 } from '@nive/web-angular/ui';
@@ -24,10 +24,10 @@ import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-p
     Button,
     Card,
     CenteredLoader,
+    Checkbox,
     Divider,
     Field,
     Heading,
-    LinkButton,
     PinInput,
     Text,
     NgTemplateOutlet,
@@ -47,18 +47,17 @@ export class VaultCeremony {
 
   protected readonly workspace = inject(VaultWorkspace);
 
-  protected readonly prefersRecoveryCopy = signal(false);
-
   readonly guided = input(false);
   readonly recoveryConfirmed = output();
 
-  protected copyRecoveryKey(): Promise<void> {
-    return this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
+  protected copyWords(): Promise<void> {
+    return this.workspace.privateResource.recovery.copyWords(this.document.defaultView?.navigator.clipboard);
   }
 
   protected confirmRecovery(): void {
-    this.recoveryConfirmed.emit();
-    this.workspace.privateResource.recovery.confirmRecovery();
+    if (this.workspace.privateResource.recovery.confirmRecovery()) {
+      this.recoveryConfirmed.emit();
+    }
   }
 
   protected choosePinSetup(): void {
@@ -72,12 +71,6 @@ export class VaultCeremony {
     this.workspace.pinConfirmation.set('');
     this.setupFocus.set('passkey');
   }
-
-  private readonly detectRecoveryCopyPreference = afterNextRender(() => {
-    this.prefersRecoveryCopy.set(
-      this.document.defaultView?.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false,
-    );
-  });
 
   private readonly focusActiveStep = afterRenderEffect({
     write: () => {

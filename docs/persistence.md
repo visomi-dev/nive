@@ -301,7 +301,7 @@ outbox changes that have yet to sync remain on their originating devices.
    the compatible app. Reconcile session and device revocations before any reuse of
    a restored environment.
 3. Verify referenced objects against the stored size and digest. Check with an
-   enrolled synthetic device or a saved synthetic recovery file. Confirm a signed
+   enrolled synthetic device or a synthetic 12-word backup. Confirm a signed
    pull and decoded ledger, denial for an unrelated account, and failure for a
    missing or corrupt object. A surviving newer device checkpoint rejects rollback.
    Account recovery and server snapshots cannot replace a surviving device key or

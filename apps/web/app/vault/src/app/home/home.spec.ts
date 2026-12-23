@@ -72,7 +72,7 @@ function setup() {
               synchronized,
               pending: () => false,
               conflict: () => null,
-              recovery: { recoveryDownload: () => '' },
+              recovery: { passphrase: () => '' },
             },
           },
         },

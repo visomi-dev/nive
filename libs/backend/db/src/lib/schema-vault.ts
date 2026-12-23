@@ -19,6 +19,7 @@ import type {
   MembershipRecord,
   PairingCodeExchange,
   PairingOrigin,
+  RecoveryCopy,
   SyncStateProof,
   SyncStateUnit,
 } from '@visomi-stack/shared-db';
@@ -133,6 +134,26 @@ export const keyDevices = pgTable(
       columns: [t.tenantId, t.ownerId],
       foreignColumns: [memberships.tenantId, memberships.userId],
     }).onDelete('cascade'),
+  ],
+);
+
+export const recoveryCopies = pgTable(
+  'vault_recovery_copies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    domain: text('domain').notNull(),
+    deviceId: uuid('device_id').notNull(),
+    copy: jsonb('copy').$type<RecoveryCopy>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.deviceId] }),
+    foreignKey({
+      columns: [t.tenantId, t.scopeId, t.domain, t.deviceId],
+      foreignColumns: [keyDevices.tenantId, keyDevices.scopeId, keyDevices.domain, keyDevices.id],
+      name: 'vault_recovery_copies_identity_fk',
+    }).onDelete('cascade'),
+    check('vault_recovery_copy_size', sql`octet_length(${t.copy}::text) <= 16000`),
   ],
 );
 

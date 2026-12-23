@@ -87,6 +87,21 @@ describe('compiled API import in the inherited authentication spec', () => {
 });
 
 describe('Nive auth suite inputs', () => {
+  test.each([
+    'apps/web/api/src/db/recovery-copies.ts',
+    'apps/web/api/src/db/recovery-replacement.ts',
+    'libs/shared/db/src/lib/recovery-copy.ts',
+    'libs/web/frontend/db/src/lib/vault/recovery-copy.ts',
+    'libs/web/frontend/db/src/lib/vault/recovery-phrase.ts',
+  ])('selects recovery and its vault consumers for %s', (file) => {
+    const plan = planSelection([file]);
+
+    expect(plan.full).toBe(false);
+    expect([...plan.tags]).toEqual(
+      expect.arrayContaining(['@recovery', '@vault-setup', '@pairing', '@household', '@runtime']),
+    );
+  });
+
   test('follows the runtime fixture into its two importing specs', () => {
     const fixture = 'apps/web/app-e2e/auth/support/runtime.ts';
     const auth = 'apps/web/app-e2e/auth/';

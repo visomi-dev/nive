@@ -100,7 +100,7 @@ export async function removeHouseholdMember(
       ),
     );
 
-  const final = await appendMembership(vault.access, context, key, record, registry);
+  const final = await appendMembership(vault.access, context, key, { record }, registry);
 
   return {
     generation: final.generation,

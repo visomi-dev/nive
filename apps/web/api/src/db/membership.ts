@@ -8,6 +8,7 @@ import {
   type MembershipHead,
   type MembershipMember,
   type MembershipRecord,
+  type RecoveryCopy,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -17,6 +18,7 @@ import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { membershipCrypto } from './device-proof';
 import { requireHistory, requireHouseholdHistoryCapacity } from './device-history';
+import { saveRecoveryCopy } from './recovery-copies';
 import { keyPredicate, VaultAccess, type PrivatePolicy } from './vault-access';
 
 const { keyDevices, keyMembership, keyScopes } = vaultSchema;
@@ -105,7 +107,7 @@ export async function appendMembership(
   access: Access,
   context: ScopeAccess,
   key: KeyDomain,
-  record: MembershipRecord,
+  { record, backup }: { record: MembershipRecord; backup?: { copy: RecoveryCopy; origin: string } },
   registry: Registry,
 ) {
   const { tx, actor } = context;
@@ -145,6 +147,10 @@ export async function appendMembership(
     rows,
     next,
   });
+
+  if (backup) {
+    await saveRecoveryCopy(context, record, prior?.members.get(payload.signer), backup);
+  }
 
   const [committed] = await tx
     .update(keyScopes)

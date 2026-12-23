@@ -31,7 +31,7 @@
 
       @if (confirm() === passkey.id) {
         <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
-          Keep your recovery key or another way to open your vault before removing this passkey.
+          Before removing this passkey, keep another way to open your vault or save your recovery words.
         </p>
 
         <button appUI type="button" [disabled]="action.busy()" (click)="revoke(passkey.id)" i18n="@@authRemovePasskey">

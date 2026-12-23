@@ -255,7 +255,7 @@ export const sourceTags = {
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
   'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
-  'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
+  'apps/web/api/src/db/{device-history,device-proof*,membership*,recovery-copies,recovery-replacement,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
   'apps/web/app/src/app/db/personal-vault-draft.ts': ['@personal', '@sync'],
   'apps/web/api/src/db/{opaque,sync-device,sync-state,vault-watch}.ts': [
@@ -300,6 +300,15 @@ export const sourceTags = {
     '@backup',
     '@vault-setup',
   ],
+  'libs/web/frontend/db/src/lib/vault/recovery-{copy,phrase}.ts': [
+    '@recovery',
+    '@backup',
+    '@vault-setup',
+    '@pairing',
+    '@household',
+    '@runtime',
+    '@onboarding-agent',
+  ],
   'libs/web/frontend/db/src/lib/vault/{local-passkey,pin,prf*,stored-key}.ts': [
     '@vault-setup',
     '@vault-unlock',
@@ -313,7 +322,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
-  'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,sync-contract,vault-contract,vault-workspace}.ts':
+  'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,
   'libs/shared/db/src/{index.ts,lib/{example,operations*,policy*}.ts}': [...vaultTags],
   'libs/shared/db/fixtures/**': vaultTags,

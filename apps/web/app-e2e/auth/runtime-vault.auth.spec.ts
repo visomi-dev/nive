@@ -66,15 +66,14 @@ test(
 
       await approveRuntimeAccount(page, local.env, email);
 
-      const recovery = join(local.directory, 'recovery.txt');
-      const init = local.command(['init', '--recovery', recovery]);
+      const init = local.command(['init']);
 
       try {
         await init.respond('New vault PIN: ', pin);
 
         await init.respond('Confirm new vault PIN: ', pin);
 
-        await init.respond('Type saved once the recovery key is safe: ', 'saved');
+        await init.respond('Type saved once you’ve saved all 12 words: ', 'saved');
 
         await init.success();
 
@@ -82,7 +81,7 @@ test(
 
         expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
 
-        await expectEncryptedRuntimeRecovery(local, recovery, output);
+        await expectEncryptedRuntimeRecovery(local, output);
       } finally {
         init.child.kill();
       }

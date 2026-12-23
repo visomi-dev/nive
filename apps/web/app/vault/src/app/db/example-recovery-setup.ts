@@ -12,37 +12,43 @@ import type { ClientDatabase } from '../shared/db/database';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { rosterSchema } from './vault-contracts';
-import {
-  checkMembership,
-  commitMembership,
-  type CheckedMembership,
-  type MembershipOperation,
-} from './example-membership';
+import { checkMembership, type CheckedMembership, type MembershipOperation } from './example-membership';
+import { RecoveryEnrollmentStatus } from './recovery-enrollment-status';
 import { prepareCheckpointRecovery } from './example-vault-recovery';
 
 export class ExampleRecoverySetup {
   private saved?: () => void;
-  private recoveryText = '';
 
-  readonly recoveryDownload = signal('');
   readonly passphrase = signal('');
   readonly pin = signal('');
-  readonly recoverySaved = signal(false);
+  readonly wordsSaved = signal(false);
   readonly copyStatus = signal<'copied' | 'failed' | null>(null);
+
+  readonly status: RecoveryEnrollmentStatus;
 
   constructor(
     private readonly api: DatabaseHttp,
     private readonly vault: VaultSession,
     private readonly database: ClientDatabase,
-  ) {}
-
-  confirmRecovery(): void {
-    if (this.recoverySaved()) {
-      this.saved?.();
-    }
+    storage?: () => Storage | undefined,
+  ) {
+    this.status = new RecoveryEnrollmentStatus(storage);
   }
 
-  async copyRecoveryKey(clipboard: Pick<Clipboard, 'writeText'> | undefined): Promise<void> {
+  confirmRecovery(): boolean {
+    const confirm = this.saved;
+
+    if (!confirm || !this.wordsSaved()) {
+      return false;
+    }
+
+    this.saved = undefined;
+    confirm();
+
+    return true;
+  }
+
+  async copyWords(clipboard: Pick<Clipboard, 'writeText'> | undefined): Promise<void> {
     const confirm = this.saved;
 
     if (!confirm) {
@@ -57,10 +63,9 @@ export class ExampleRecoverySetup {
 
     try {
       // Safari requires the write to begin during the click, before any asynchronous work.
-      await clipboard.writeText(this.recoveryText);
+      await clipboard.writeText(this.passphrase());
 
       if (this.saved === confirm) {
-        this.recoverySaved.set(true);
         this.copyStatus.set('copied');
       }
     } catch {
@@ -74,7 +79,7 @@ export class ExampleRecoverySetup {
     path: string,
     context: MembershipOperation,
     method?: WrappingContext['method'],
-  ): Promise<CheckedMembership> {
+  ): Promise<CheckedMembership & { recoveryDeviceId: string }> {
     const { binding, custody, signal: abortSignal, storage } = context;
     const pin = method === 'pin-argon2id' ? new TextEncoder().encode(this.pin()) : undefined;
 
@@ -103,11 +108,39 @@ export class ExampleRecoverySetup {
         generations: registry.history,
       });
 
-      await this.confirmFile(recovery, abortSignal);
+      this.status.resume(path, binding.ownerId);
+      this.status.stage(path, recovery.record, false);
 
-      const committed = await commitMembership(this.api, path, context, { registry, verified }, recovery.record);
+      await this.confirmWords(recovery, abortSignal);
 
-      return committed;
+      abortSignal.throwIfAborted();
+
+      this.status.stage(path, recovery.record, true);
+
+      const approval = await this.api.approveRecovery(path, { ...recovery.record, recoveryCopy: recovery.copy }).then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+
+      abortSignal.throwIfAborted();
+
+      const latest = await this.readMembership(path, binding, storage, abortSignal);
+
+      this.status.confirm(path, binding.ownerId, latest);
+
+      const recoveryDeviceId = recovery.copy.recipient.deviceId;
+
+      if (
+        latest.verified.head.members.get(recoveryDeviceId)?.memberKind !== 'recovery' ||
+        latest.verified.records.every(({ next }) => next !== recovery.record.next) ||
+        latest.registry.devices.every(
+          ({ id, recoveryCopyAvailable }) => id !== recoveryDeviceId || !recoveryCopyAvailable,
+        )
+      ) {
+        throw approval.ok ? new VaultError('recovery-required') : approval.error;
+      }
+
+      return { ...latest, recoveryDeviceId };
     } finally {
       pin?.fill(0);
     }
@@ -146,7 +179,7 @@ export class ExampleRecoverySetup {
       change: { kind: 'bootstrap', proof, memberKind: 'device' },
     });
     const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
-    let recovery;
+    let recovery: Awaited<ReturnType<typeof prepareCheckpointRecovery>> | undefined;
 
     if (backed) {
       const prepared = await prepareCheckpointRecovery(this.api, path, this.vault, {
@@ -158,9 +191,12 @@ export class ExampleRecoverySetup {
         pin,
       });
 
-      await this.confirmFile(prepared, abortSignal);
+      this.status.resume(path, binding.ownerId);
+      this.status.stage(path, prepared.record, false);
 
-      recovery = prepared.record;
+      await this.confirmWords(prepared, abortSignal);
+
+      recovery = prepared;
     }
 
     abortSignal.throwIfAborted();
@@ -171,23 +207,63 @@ export class ExampleRecoverySetup {
       const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
 
       await storage.stageBootstrap(id, head.pin);
+
+      abortSignal.throwIfAborted();
+
+      if (recovery) {
+        this.status.stage(path, recovery.record, true);
+      }
+
+      try {
+        await this.api.vault(
+          `${path}/devices/bootstrap`,
+          { primary, ...(recovery ? { recovery: recovery.record, recoveryCopy: recovery.copy } : {}) },
+          abortSignal,
+        );
+      } catch (error) {
+        abortSignal.throwIfAborted();
+
+        const latest = await this.readMembership(path, binding, storage, abortSignal).catch(() => undefined);
+
+        if (!latest?.verified.records.some(({ next }) => next === primary.next)) {
+          throw error;
+        }
+
+        this.status.confirm(path, binding.ownerId, latest);
+
+        return { registry: latest.registry, anchor: head.pin };
+      }
+
+      const roster = await this.api.vault(`${path}/devices`, undefined, abortSignal);
+
+      abortSignal.throwIfAborted();
+
+      return { registry: rosterSchema.parse(roster), anchor: head.pin };
     } finally {
       storage.close();
     }
-
-    await this.api.vault(`${path}/devices/bootstrap`, { primary, ...(recovery ? { recovery } : {}) }, abortSignal);
-
-    abortSignal.throwIfAborted();
-
-    const roster = await this.api.vault(`${path}/devices`, undefined, abortSignal);
-
-    abortSignal.throwIfAborted();
-
-    return { registry: rosterSchema.parse(roster), anchor: head.pin };
   }
 
-  private async confirmFile(
-    { file, passphrase, expiresAt }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
+  private async readMembership(
+    path: string,
+    binding: WrappingContext,
+    storage: MembershipOperation['storage'],
+    abortSignal: AbortSignal,
+  ): Promise<CheckedMembership> {
+    const raw = await this.api.vault(`${path}/devices`, undefined, abortSignal);
+    const registry = rosterSchema.parse(raw);
+
+    abortSignal.throwIfAborted();
+
+    const verified = await checkMembership(registry, binding.ownerId, storage, binding.key);
+
+    abortSignal.throwIfAborted();
+
+    return { registry, verified };
+  }
+
+  private async confirmWords(
+    { passphrase, expiresAt }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
     lifetime: AbortSignal,
   ): Promise<void> {
     const timeout = AbortSignal.timeout(Math.max(0, Date.parse(expiresAt) - Date.now()));
@@ -199,17 +275,7 @@ export class ExampleRecoverySetup {
       throw cancellation();
     }
 
-    const text = await file.text();
-
-    if (abortSignal.aborted) {
-      throw cancellation();
-    }
-
-    const url = URL.createObjectURL(file);
-
-    this.recoveryText = text;
     this.passphrase.set(passphrase);
-    this.recoveryDownload.set(url);
     let abort: () => void;
 
     try {
@@ -222,12 +288,9 @@ export class ExampleRecoverySetup {
     } finally {
       abortSignal.removeEventListener('abort', abort!);
       this.saved = undefined;
-      this.recoveryText = '';
-      this.recoverySaved.set(false);
+      this.wordsSaved.set(false);
       this.copyStatus.set(null);
-      this.recoveryDownload.set('');
       this.passphrase.set('');
-      URL.revokeObjectURL(url);
     }
   }
 }

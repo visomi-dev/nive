@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,10 +18,12 @@ import {
 import type { ImportBatch } from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
+import { createDatabase, vaultSchema } from '@visomi-stack/backend-db';
+import { and, eq } from 'drizzle-orm';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import {
   effLargeWordlist,
-  readRecoveryText,
+  readRecoveryCopy,
   restoreDeviceIdentity,
   WebCryptoDevices,
 } from '@visomi-stack/web-frontend-db';
@@ -240,46 +242,47 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
 
 type RuntimeFixture = Awaited<ReturnType<typeof runtime>>;
 
-export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, path: string, output: string) {
-  expect([...output.matchAll(/^Recovery passphrase: /gm)]).toHaveLength(1);
-  const phrase = /^Recovery passphrase: (.+)$/m.exec(output)?.[1] ?? '';
+export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, output: string) {
+  const headingCount = output.match(/^Recovery words: /gm)?.length ?? 0;
+
+  expect(headingCount).toBe(1);
+  const phrase = /^Recovery words: (.+)$/m.exec(output)?.[1] ?? '';
   const words = phrase.split(' ');
 
-  expect(
-    words.length === 6 && words.every((word) => effLargeWordlist.includes(word)),
-    'The CLI must show six recovery words',
-  ).toBe(true);
-  expect(output.includes('Move the recovery file off this computer and delete the local copy.')).toBe(true);
-  expect(output.includes('Avoid saving it to a cloud drive linked to the email you use for Nive.')).toBe(true);
-  const info = await stat(path);
-  const contents = await readFile(path, 'utf8');
-
-  expect(info.mode & 0o777).toBe(0o600);
-  expect(contents.startsWith('# Nive recovery key\n')).toBe(true);
-  expect(/^Format: visomi\.vault-recovery\.v4$/m.test(contents)).toBe(true);
-  expect(contents.includes(phrase), 'The recovery file must keep the phrase separate').toBe(false);
+  expect(words.length === 12 && words.every((word) => effLargeWordlist.includes(word))).toBe(true);
+  expect(output.includes('Your backup is pending')).toBe(true);
 
   const snapshot = await readFile(join(local.directory, 'vault.json'), 'utf8');
   const { enrollment } = z
     .object({ enrollment: z.object({ binding: wrappingContextSchema }) })
     .parse(JSON.parse(snapshot));
-  const { key, ownerId, origin } = enrollment.binding;
-  const file = new File([contents], 'recovery.txt', { type: 'text/plain' });
-
-  await expect(readRecoveryText(file, key, ownerId, origin)).rejects.toThrow('recovery-required');
-
-  await expect(readRecoveryText(file, key, ownerId, origin, `wrong ${phrase}`)).rejects.toThrow('recovery-required');
-
-  const recovered = await readRecoveryText(file, key, ownerId, origin, phrase);
+  const { key, ownerId } = enrollment.binding;
+  const fixture = await readFile(join(process.env['E2E_TELEMETRY_DIR']!, 'database.json'), 'utf8');
+  const connection = createDatabase(z.object({ url: z.url() }).parse(JSON.parse(fixture)).url);
 
   try {
-    const identity = await restoreDeviceIdentity(crypto, recovered.bytes);
-    const { encryption } = await new WebCryptoDevices(crypto).publicKeys(identity);
+    const { recoveryCopies } = vaultSchema;
+    const [row] = await connection.db
+      .select()
+      .from(recoveryCopies)
+      .where(and(eq(recoveryCopies.tenantId, key.scope.tenantId), eq(recoveryCopies.domain, key.domain)));
 
-    expect(recovered.legacy).toBe(false);
-    expect(encryption).toBe(recovered.recipient.encryption);
+    expect(Boolean(row)).toBe(true);
+    expect(snapshot.includes(phrase)).toBe(false);
+    expect(JSON.stringify(row.copy).includes(phrase)).toBe(false);
+
+    const recovered = await readRecoveryCopy(row.copy, { key, ownerId, origin: row.copy.origin }, phrase);
+
+    try {
+      const identity = await restoreDeviceIdentity(crypto, recovered.bytes);
+      const { encryption } = await new WebCryptoDevices(crypto).publicKeys(identity);
+
+      expect(encryption).toBe(recovered.recipient.encryption);
+    } finally {
+      recovered.bytes.fill(0);
+    }
   } finally {
-    recovered.bytes.fill(0);
+    await connection.pool.end();
   }
 }
 

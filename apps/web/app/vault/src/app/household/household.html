@@ -65,7 +65,7 @@
       </header>
     }
 
-    @let recovery = workspace.privateResource.recovery.recoveryDownload();
+    @let recovery = workspace.privateResource.recovery.passphrase();
     @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @if (!sync.networkOnline()) {
@@ -234,8 +234,7 @@
     } @else if (workspace.enrolled()) {
       <section appUI="card" class="max-w-xl">
         <p appUI i18n="@@vaultDeviceRestoreOptions">
-          Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
-          devices.”
+          Link this browser from a device that can open your vault. To recover with your words, open “Vault devices.”
         </p>
 
         <a

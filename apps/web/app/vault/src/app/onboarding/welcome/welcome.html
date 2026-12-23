@@ -198,7 +198,7 @@
               <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
             </h1>
 
-            @if (workspace.canInitialize() || workspace.privateResource.recovery.recoveryDownload()) {
+            @if (workspace.canInitialize() || workspace.privateResource.recovery.passphrase()) {
               <app-vault-ceremony [guided]="true" />
 
               @if (workspace.notice()) {

@@ -12,8 +12,8 @@ export const spanishHelpCopy: HelpCopy = {
       body: 'Entra con tu huella, tu rostro o el PIN de tu teléfono. También puedes usar una contraseña.',
     },
     {
-      title: 'Guarda tu clave de recuperación',
-      body: 'Son 6 palabras. Guárdalas fuera de tu teléfono, en un gestor de contraseñas o en papel. Si pierdes la clave y tus dispositivos, nadie puede recuperar tus datos.',
+      title: 'Guarda tus 12 palabras',
+      body: 'Solo tus palabras pueden abrir la copia cifrada que guarda Nive. Nive no puede recuperar tus palabras. Si pierdes tus 12 palabras y todos tus dispositivos, nadie puede recuperar tus datos.',
     },
     {
       title: 'Elige cómo desbloquear tu bóveda',

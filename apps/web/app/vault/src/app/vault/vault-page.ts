@@ -64,6 +64,7 @@ export class VaultPage {
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
   protected readonly focusRecoveryResult = signal(false);
+  protected readonly replacingRecovery = signal<string | undefined>(undefined);
 
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
@@ -79,8 +80,7 @@ export class VaultPage {
   });
 
   readonly workspace = inject(VaultWorkspace);
-
-  protected readonly recoveryDownload = computed(() => this.workspace.privateResource.recovery?.recoveryDownload());
+  protected readonly recoveryWords = computed(() => this.workspace.privateResource.recovery?.passphrase());
   protected readonly hasPersonalWorkspaces = computed(
     () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,
   );
@@ -105,8 +105,7 @@ export class VaultPage {
         ) ?? []
     );
   });
-  protected readonly recoveryMember = computed(() => this.accessMembers().find(({ kind }) => kind === 'recovery'));
-  protected readonly needsRecoveryFile = computed(() => {
+  protected readonly needsRecoveryBackup = computed(() => {
     const head = this.workspace.privateResource.membership()?.verified.head;
 
     return Boolean(
@@ -117,7 +116,14 @@ export class VaultPage {
     );
   });
 
+  protected readonly recoveredBackup = this.router.currentNavigation()?.extras.state?.['replaceRecoveryId'];
   protected readonly setupReturnState = { returningFromVaultSetup: true };
+
+  protected async replaceBackup(deviceId: string): Promise<void> {
+    await this.workspace.enrollRecovery(deviceId);
+
+    this.replacingRecovery.set(undefined);
+  }
 
   protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
@@ -133,7 +139,7 @@ export class VaultPage {
     const ids = deviceId
       ? [deviceId]
       : this.accessMembers()
-          .filter((row) => !row.current && (row.removalRequested === true || row.kind === 'recovery'))
+          .filter((row) => !row.current && row.removalRequested === true)
           .map(({ id }) => id);
     const affected = ids.length
       ? [
@@ -182,10 +188,7 @@ export class VaultPage {
     this.accessSubmitting.set(true);
 
     const done = await this.workspace
-      .changeMembership(
-        decision,
-        $localize`:@@vaultRotationComplete:You’ve secured your vault. Save a new recovery key because older ones no longer work.`,
-      )
+      .changeMembership(decision, $localize`:@@vaultRotationComplete:Vault access updated.`)
       .finally(() => this.accessSubmitting.set(false));
 
     if (done) {
@@ -197,7 +200,7 @@ export class VaultPage {
 
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
-      if (!this.focusRecoveryResult() || this.workspace.busy() || this.recoveryDownload()) {
+      if (!this.focusRecoveryResult() || this.workspace.busy() || this.recoveryWords()) {
         return;
       }
 

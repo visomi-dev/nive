@@ -28,7 +28,7 @@ import {
 } from './support/ledger';
 import {
   authClientHeaders,
-  saveRecoveryKey,
+  saveRecoveryWords,
   expect,
   test,
   signup,
@@ -208,7 +208,7 @@ test(
 
     await panel.getByRole('button', { name: 'Set up with PIN' }).click();
 
-    await saveRecoveryKey(page);
+    await saveRecoveryWords(page);
 
     const workspace = new URL(page.url());
 

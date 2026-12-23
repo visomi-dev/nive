@@ -1,11 +1,14 @@
+import { z } from 'zod';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   membershipRecipient,
   membershipRecordSchema,
+  recoveryApprovalSchema,
   verifyMembershipRecord,
   type DeliveryBinding,
   type DeviceChallenge,
   type MembershipPin,
+  type MembershipRecord,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { encodeBytes, membershipCrypto, WebCryptoDevices, type DeviceCustody } from '@visomi-stack/web-frontend-db';
@@ -26,7 +29,7 @@ import {
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import { ExampleRecoverySetup } from './example-recovery-setup';
 
-async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'passkey-prf') {
+async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'passkey-prf', recoveryCount = 0) {
   const runtime = membershipCrypto(crypto);
   const devices = new WebCryptoDevices(crypto);
   const identity = await devices.createIdentity();
@@ -78,6 +81,22 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
     records.push(record);
   }
 
+  const recoveries = [];
+
+  for (let index = 0; index < recoveryCount; index++) {
+    const proof = await devices.prove(identity, challenge(crypto.randomUUID()));
+    const recipient = await membershipRecipient(runtime, proof, binding.key);
+    const delivery = await devices.seal(new Uint8Array(32), recipient);
+    const payload = membershipChange(binding, head, { kind: 'approve', proof, delivery, memberKind: 'recovery' });
+    const record = await devices.signMembership(identity, payload, head);
+
+    const next = await verifyMembershipRecord(runtime, record, head);
+
+    head = next;
+    recoveries.push(proof.deviceId);
+    records.push(record);
+  }
+
   const roster = {
     key: binding.key,
     epoch: head.pin.epoch,
@@ -103,6 +122,7 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   const custody = {
     publicKeys: async () => keys,
     signMembership: devices.signMembership.bind(devices, identity),
+    prove: devices.prove.bind(devices, identity),
     openMembership: devices.open.bind(devices, identity.encryption.privateKey),
   } as unknown as DeviceCustody;
   const vault = {
@@ -141,7 +161,7 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
       committed,
     });
 
-  return { api, vault, target, path, context, peer, head, refresh, roster };
+  return { api, vault, target, path, context, peer, head, refresh, roster, recoveries };
 }
 
 it('rejects a roster without signed membership before advancing the local pin', async () => {
@@ -227,6 +247,69 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   expect(api.vault.mock.calls[2][1]).toMatchObject({ payload: { previous: revoked.next } });
 });
 
+it.each(['success', 'lost response', 'unverified', 'rejected'] as const)(
+  'targets only the selected backup and reconciles both records (%s)',
+  async (outcome) => {
+    const { api, path, context, head, refresh, roster, recoveries } = await fixture(false, 'pin-argon2id', 3);
+    const [oldId, newId, otherId] = recoveries;
+    const send = api.vault.getMockImplementation()!;
+
+    api.vault.mockImplementation(async (url, body) => {
+      if (!url.endsWith('/replace-recovery')) {
+        return send(url, body);
+      }
+
+      if (outcome === 'rejected') {
+        return Promise.reject(new HttpErrorResponse({ status: 409 }));
+      }
+
+      const { revoke, rotate } = body as { revoke: MembershipRecord; rotate: MembershipRecord };
+      const intermediate = await verifyMembershipRecord(membershipCrypto(crypto), revoke, head);
+      const final = await verifyMembershipRecord(membershipCrypto(crypto), rotate, intermediate);
+
+      expect(revoke.payload.change).toEqual({ kind: 'revoke', deviceIds: [oldId] });
+      expect([...final.members.keys()]).toEqual([context.binding.deviceId, newId, otherId]);
+      roster.membership.records.push(revoke, rotate);
+      roster.epoch = final.pin.epoch;
+      roster.key = final.key;
+      roster.devices = roster.devices
+        .filter(({ id }) => id !== oldId)
+        .map((device) => ({
+          ...device,
+          ...(device.id === newId ? { recoveryCopyAvailable: true } : {}),
+        }));
+
+      if (outcome === 'lost response') {
+        return Promise.reject(new HttpErrorResponse({ status: 0 }));
+      }
+
+      return {};
+    });
+
+    const decision = {
+      recoveryReplacement: {
+        oldId,
+        newId: outcome === 'unverified' ? crypto.randomUUID() : newId,
+        checkpoint: head.pin.checkpoint,
+      },
+    };
+    const operation = updateVaultMembership(api as unknown as DatabaseHttp, path, context, decision, refresh);
+
+    if (outcome === 'success' || outcome === 'lost response') {
+      await expect(operation).resolves.toMatchObject({ phase: 'ready' });
+    } else {
+      await expect(operation).rejects.toBeDefined();
+    }
+
+    expect(api.vault.mock.calls.map(([url]) => url)).toEqual(
+      outcome === 'unverified'
+        ? [`${path}/devices`]
+        : [`${path}/devices`, `${path}/devices/replace-recovery`, `${path}/devices`],
+    );
+  },
+  30_000,
+);
+
 it('rotates an exhausted generation with signed deliveries for the entire current roster', async () => {
   const { api, vault, path, context, head, refresh } = await fixture(true, 'pin-argon2id');
   const registry = await updateVaultMembership(
@@ -250,70 +333,95 @@ it('rotates an exhausted generation with signed deliveries for the entire curren
   expect(wasBudgetRotated({ head, records: registry.membership.records }, 1)).toBe(true);
 });
 
-// Enrollment generates a recovery identity and runs 64 MiB Argon2id before exposing the download.
-it('enables confirmation after copying and updates recovery enrollment from one verified roster', async () => {
-  const { api, vault, path, context, head, refresh } = await fixture(false);
-  const recovery = new ExampleRecoverySetup(
-    api as unknown as DatabaseHttp,
-    vault as unknown as VaultSession,
-    {} as ClientDatabase,
-  );
+it.each(['success', 'lost receipt', 'old gateway'] as const)(
+  'reconciles recovery approval after acknowledgement (%s)',
+  async (outcome) => {
+    const { api, vault, path, context, head, roster } = await fixture(false);
+    const send = api.vault.getMockImplementation()!;
+    const approveRecovery: DatabaseHttp['approveRecovery'] = (scope, body) =>
+      api.vault(`${scope}/devices/approve`, body);
+    const recovery = new ExampleRecoverySetup(
+      { ...api, approveRecovery } as unknown as DatabaseHttp,
+      vault as unknown as VaultSession,
+      {} as ClientDatabase,
+    );
 
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = vi.fn(recoveryAssetUrl);
-      static override revokeObjectURL = vi.fn();
-    },
-  );
+    api.vault.mockImplementation(async (url, body) => {
+      if (!url.endsWith('/approve')) {
+        return send(url, body);
+      }
 
-  try {
-    const issue = recovery.enroll(path, context);
+      if (outcome === 'old gateway') {
+        // The old contract accepts only a strict signed record and rejects the additional copy field.
+        expect(membershipRecordSchema.safeParse(body).success).toBe(false);
 
-    await vi.waitFor(() => expect(recovery.recoveryDownload()).toBe('blob:synthetic-recovery-key'), {
-      timeout: 15_000,
+        return Promise.reject(new HttpErrorResponse({ status: 400, error: { error: 'request_invalid' } }));
+      }
+
+      const { recoveryCopy, ...record } = recoveryApprovalSchema.parse(body);
+      const next = await verifyMembershipRecord(membershipCrypto(crypto), record, head);
+
+      expect(recoveryCopy?.membership).toEqual(next.pin);
+      roster.epoch = next.pin.epoch;
+      roster.membership.records.push(record);
+      roster.devices = [...next.members.values()].map(({ challenge }) => ({
+        id: challenge.deviceId,
+        ownerId: challenge.ownerId,
+        ...challenge.keys,
+        revokedAt: null,
+        ...(challenge.deviceId === recoveryCopy?.recipient.deviceId ? { recoveryCopyAvailable: true } : {}),
+      }));
+
+      if (outcome === 'lost receipt') {
+        return Promise.reject(new HttpErrorResponse({ status: 0 }));
+      }
+
+      return { epoch: next.pin.epoch, generation: next.key.generation };
     });
 
-    expect(recovery.recoverySaved()).toBe(false);
+    const issue = recovery.enroll(path, context);
 
-    const write = deferredWrite();
-    const writeText = vi.fn(() => write.promise);
-    const copying = recovery.copyRecoveryKey({ writeText });
+    await vi.waitFor(() => expect(recovery.passphrase().split(' ').length).toBe(12), { timeout: 15_000 });
 
-    expect(writeText).toHaveBeenCalledOnce();
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^# Nive recovery key\n/));
-    expect(recovery.recoverySaved()).toBe(false);
+    const writeText = vi.fn().mockResolvedValue(undefined);
 
-    write.resolve();
+    await recovery.copyWords({ writeText });
 
-    await copying;
+    expect(writeText.mock.calls[0]?.[0] === recovery.passphrase()).toBe(true);
+    expect(recovery.wordsSaved()).toBe(false);
+    expect(recovery.confirmRecovery()).toBe(false);
+    expect(api.vault).toHaveBeenCalledTimes(2);
 
-    expect(recovery.recoverySaved()).toBe(true);
-    expect(recovery.copyStatus()).toBe('copied');
+    recovery.wordsSaved.set(true);
 
-    recovery.confirmRecovery();
+    expect(recovery.confirmRecovery()).toBe(true);
 
-    const committed = await issue;
-    const applied = await refresh(committed);
+    if (outcome === 'old gateway') {
+      await expect(issue).rejects.toMatchObject({ status: 400, error: { error: 'request_invalid' } });
 
-    expect(applied.verified.head.pin.epoch).toBe(head.pin.epoch + 1);
-    expect(applied.registry.devices).toHaveLength(2);
-    expect(applied.verified.head.members.get(applied.registry.devices[1].id)?.memberKind).toBe('recovery');
-    expect(recovery.recoverySaved()).toBe(false);
-    expect(recovery.copyStatus()).toBeNull();
-    expect(recovery.recoveryDownload()).toBe('');
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic-recovery-key');
+      expect(roster.epoch).toBe(head.pin.epoch);
+      expect(roster.devices).toHaveLength(1);
+      expect(recovery.status.notice()).not.toContain('ready');
+    } else {
+      const committed = await issue;
+
+      expect(committed.verified.head.pin.epoch).toBe(head.pin.epoch + 1);
+      expect(committed.registry.devices).toHaveLength(2);
+    }
+
+    expect(recovery.passphrase().length).toBe(0);
+    expect(recovery.wordsSaved()).toBe(false);
     expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
       `${path}/devices`,
       `${path}/devices/request`,
       `${path}/devices/approve`,
+      `${path}/devices`,
     ]);
-  } finally {
-    vi.unstubAllGlobals();
-  }
-}, 30_000);
+  },
+  30_000,
+);
 
-it('keeps confirmation disabled after a clipboard failure and ignores a copy completed after cancellation', async () => {
+it('clears words and acknowledgement after cancellation and ignores a pending clipboard write', async () => {
   const { api, vault, path, context } = await fixture(false);
   const recovery = new ExampleRecoverySetup(
     api as unknown as DatabaseHttp,
@@ -323,31 +431,26 @@ it('keeps confirmation disabled after a clipboard failure and ignores a copy com
   const lifetime = new AbortController();
   const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
   const cancelled = expect(issue).rejects.toMatchObject({ code: 'cancelled' });
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
 
   try {
-    await vi.waitFor(() => expect(Boolean(recovery.recoveryDownload())).toBe(true), { timeout: 15_000 });
+    await vi.waitFor(() => expect(recovery.passphrase().length > 0).toBe(true), { timeout: 15_000 });
 
-    const failing = { writeText: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')) };
-
-    await recovery.copyRecoveryKey(failing);
-
-    expect(recovery.copyStatus()).toBe('failed');
-    expect(recovery.recoverySaved()).toBe(false);
-    expect(Boolean(recovery.recoveryDownload())).toBe(true);
-
-    const write = deferredWrite();
-    const late = recovery.copyRecoveryKey({ writeText: () => write.promise });
+    const late = recovery.copyWords({ writeText: () => promise });
 
     lifetime.abort();
 
     await cancelled;
 
-    write.resolve();
+    resolve();
 
     await late;
 
-    expect(recovery.recoveryDownload()).toBe('');
-    expect(recovery.recoverySaved()).toBe(false);
+    expect(recovery.passphrase().length).toBe(0);
+    expect(recovery.wordsSaved()).toBe(false);
     expect(recovery.copyStatus()).toBeNull();
   } finally {
     lifetime.abort();
@@ -397,13 +500,61 @@ it('defers a signed passkey rotation during refresh and applies it on explicit u
   );
 });
 
-const recoveryAssetUrl = () => 'blob:synthetic-recovery-key';
+it('leaves a vault uninitialized when the older gateway rejects the recovery copy field', async () => {
+  const { api, vault, path, context } = await fixture(false);
+  const request = api.vault.getMockImplementation()!;
+  const legacyBootstrap = z.strictObject({
+    primary: membershipRecordSchema,
+    recovery: membershipRecordSchema.optional(),
+  });
+  const commitBootstrap = vi.fn();
+  const storage = { ...context.storage, stageBootstrap: vi.fn().mockResolvedValue(undefined) };
+  const recovery = new ExampleRecoverySetup(
+    api as unknown as DatabaseHttp,
+    vault as unknown as VaultSession,
+    { replica: async () => storage } as unknown as ClientDatabase,
+    () => sessionStorage,
+  );
 
-function deferredWrite() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
+  api.vault.mockImplementation(async (url, body) => {
+    if (url.endsWith('/devices/bootstrap')) {
+      if (!legacyBootstrap.safeParse(body).success) {
+        return Promise.reject(new HttpErrorResponse({ status: 400, error: { error: 'request_invalid' } }));
+      }
+
+      commitBootstrap();
+    }
+
+    if (url.endsWith('/devices')) {
+      return Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'key_scope_uninitialized' } }));
+    }
+
+    return request(url, body);
   });
 
-  return { promise, resolve };
-}
+  const bootstrap = recovery
+    .bootstrap(path, context.binding, context.custody, {
+      abortSignal: context.signal,
+      backed: true,
+      initialKey: new Uint8Array(32),
+    })
+    .catch((error: unknown) => error);
+
+  await vi.waitFor(() => expect(recovery.passphrase().split(' ').length).toBe(12), { timeout: 15_000 });
+
+  recovery.wordsSaved.set(true);
+  expect(recovery.confirmRecovery()).toBe(true);
+
+  await expect(bootstrap).resolves.toMatchObject({ status: 400, error: { error: 'request_invalid' } });
+
+  expect(api.vault.mock.calls.map(([url]) => url)).toEqual([
+    `${path}/devices/request`,
+    `${path}/devices/request`,
+    `${path}/devices/bootstrap`,
+    `${path}/devices`,
+  ]);
+
+  expect(commitBootstrap).not.toHaveBeenCalled();
+  expect(recovery.status.notice()).not.toContain('ready');
+  expect(recovery.passphrase().length).toBe(0);
+}, 30_000);

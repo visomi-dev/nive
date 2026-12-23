@@ -24,7 +24,8 @@ function fixture(statusCode = 200, writableFinished = true) {
     json: vi.fn(),
   });
   const next = vi.fn();
-  const invoke = () => httpObservability(observability)({} as Request, response as unknown as Response, next);
+  const invoke = (incoming?: unknown) =>
+    httpObservability(observability)((incoming ?? {}) as Request, response as unknown as Response, next);
 
   return { response, next, beginHttp, correlation, run, finish, invoke };
 }

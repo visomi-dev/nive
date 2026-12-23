@@ -1,5 +1,3 @@
-import { dirname } from 'node:path';
-
 import { ApproverPairingCode, RecipientPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 import {
   deviceProofMessage,
@@ -23,16 +21,10 @@ import {
   type SigningPin,
   type rosterSchema,
 } from '@visomi-stack/shared-db';
-import {
-  encodeBytes,
-  membershipCrypto,
-  provisionDeviceIdentity,
-  writeRecoveryText,
-} from '@visomi-stack/web-frontend-db';
+import { membershipCrypto, provisionDeviceIdentity, writeRecoveryCopy } from '@visomi-stack/web-frontend-db';
 
 import { requestProof, type RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, VaultHttpError, type VaultHttp } from './vault-http';
-import { writePrivateFile, syncDirectory } from './private-path';
 import { type Enrollment, type FileVaultStorage } from './vault-storage';
 
 export type Roster = ReturnType<typeof rosterSchema.parse>;
@@ -90,10 +82,9 @@ export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster
 export async function prepareInitialMembership(
   api: VaultHttp,
   custody: RuntimeCustody,
-  filePath: string,
   confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
   signal: AbortSignal,
-): Promise<Enrollment> {
+) {
   const { binding, device, vault, devices } = custody;
   const { ownerId, key, deviceId } = binding;
   const keys = await device.publicKeys();
@@ -107,57 +98,68 @@ export async function prepareInitialMembership(
     change: { kind: 'bootstrap', proof, memberKind: 'device' },
   });
   const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
-  let material = '';
-  let length = 0;
-  const identity = await provisionDeviceIdentity(crypto, async (bytes) => {
-    material = encodeBytes(bytes);
-    length = bytes.length;
-  });
-  const recoveryKeys = await devices.publicKeys(identity);
-  const recoveryDevice = { deviceId: crypto.randomUUID(), keys: recoveryKeys };
-  const recoveryProof = await requestProof(api, key, recoveryDevice, (value) => devices.prove(identity, value), signal);
-  const recipient = await membershipRecipient(membershipCrypto(crypto), recoveryProof, key);
-  const delivery = await vault.deliver(recipient, devices);
-  const recovery = await device.signMembership(
-    membershipChange(binding, head, {
-      kind: 'approve',
-      memberKind: 'recovery',
-      delivery,
-      proof: recoveryProof,
-    }),
-    head,
-  );
-  const recovered = await verifyMembershipRecord(membershipCrypto(crypto), recovery, head);
-  const signer = { deviceId, signing: proof.keys.signing };
-  const { file, passphrase } = await writeRecoveryText(api.origin, recipient, signer, {
-    material,
-    length,
-    pin: recovered.pin,
-  });
-
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
+  const origin = await api.recoveryOrigin(signal);
 
   try {
-    signal.throwIfAborted();
-
-    await writePrivateFile(filePath, bytes).catch((error: NodeJS.ErrnoException) => {
-      throw new Error(error.code === 'EEXIST' ? 'recovery_exists' : 'recovery_write_failed', { cause: error });
+    const identity = await provisionDeviceIdentity(crypto, async (material) => {
+      bytes = Uint8Array.from(material);
     });
+    const recoveryKeys = await devices.publicKeys(identity);
+    const recoveryDevice = { deviceId: crypto.randomUUID(), keys: recoveryKeys };
+    const recoveryProof = await requestProof(
+      api,
+      key,
+      recoveryDevice,
+      (value) => devices.prove(identity, value),
+      signal,
+    );
+    const recipient = await membershipRecipient(membershipCrypto(crypto), recoveryProof, key);
+    const delivery = await vault.deliver(recipient, devices);
+    const recovery = await device.signMembership(
+      membershipChange(binding, head, {
+        kind: 'approve',
+        memberKind: 'recovery',
+        delivery,
+        proof: recoveryProof,
+      }),
+      head,
+    );
+    const recovered = await verifyMembershipRecord(membershipCrypto(crypto), recovery, head);
+    const signer = { deviceId, signing: proof.keys.signing };
 
-    await syncDirectory(dirname(filePath));
-  } finally {
+    if (!bytes) {
+      throw new VaultError('corrupt');
+    }
+
+    const { copy, passphrase } = await writeRecoveryCopy(
+      { origin, recipient, signer, membership: recovered.pin },
+      bytes,
+    );
+
     bytes.fill(0);
-  }
 
+    await confirmInitialRecovery(proof, recoveryProof, confirmSaved, signal, passphrase);
+
+    return { binding, anchor: recovered.pin, initializing: { primary, recovery, recoveryCopy: copy } };
+  } finally {
+    bytes?.fill(0);
+  }
+}
+
+async function confirmInitialRecovery(
+  proof: DeviceProof,
+  recoveryProof: DeviceProof,
+  confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
+  signal: AbortSignal,
+  passphrase: string,
+) {
   const deadline = Math.min(Date.parse(proof.expiresAt), Date.parse(recoveryProof.expiresAt));
   const wait = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, deadline - Date.now()))]);
 
   await confirmSaved(wait, passphrase);
 
   wait.throwIfAborted();
-
-  return { binding, anchor: recovered.pin, initializing: { primary, recovery } };
 }
 
 export async function requestPairing(
@@ -492,6 +494,12 @@ function pairingLifetime(proof: DeviceProof, signal: AbortSignal) {
 function requireSameProof(expected: DeviceProof, received: DeviceProof) {
   if (deviceProofMessage(expected) !== deviceProofMessage(received) || expected.proof !== received.proof) {
     throw new VaultError('corrupt');
+  }
+}
+
+export function requireInitialRecoveryCopy(roster: Roster, deviceId: string): void {
+  if (roster.devices.every(({ id, recoveryCopyAvailable }) => id !== deviceId || !recoveryCopyAvailable)) {
+    throw new Error('unavailable');
   }
 }
 

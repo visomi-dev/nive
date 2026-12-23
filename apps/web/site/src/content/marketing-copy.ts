@@ -64,7 +64,7 @@ const englishMarketingCopy: MarketingCopy = {
     items: [
       {
         title: 'Create your account',
-        body: 'Sign in with your fingerprint or face and save your recovery key. Those six words are yours to keep.',
+        body: 'Sign in with your fingerprint or face. Save your 12 recovery words.',
       },
       {
         title: 'Bring in your transactions',
@@ -101,11 +101,12 @@ const englishMarketingCopy: MarketingCopy = {
   privacy: {
     eyebrow: 'Your data',
     title: 'Your numbers are yours alone',
-    body: 'Your data lives in an encrypted vault that only you can unlock. We can’t see it.',
+    body: 'Your data is encrypted on your device.',
     points: [
       'We never ask for your bank password.',
       'Nive doesn’t hold or move your money.',
-      'Save your recovery key. If you lose it along with your devices, nobody can recover your data, including us.',
+      'Nive keeps an encrypted recovery copy that only your words can open.',
+      'If you lose your 12 words and every device, no one can recover your data, including Nive.',
     ],
     link: 'Read how we protect your data',
   },
@@ -141,9 +142,9 @@ const englishMarketingCopy: MarketingCopy = {
           'No. A budget or plan helps you decide what to do with your money. Your balances in Nive change when you record a transaction or approve an import.',
       },
       {
-        question: 'What if I lose my recovery key?',
+        question: 'What if I lose my backup?',
         answer:
-          'If you can still sign in on a device, create a new key there. If you lose the key and your devices, even a password reset won’t recover your data.',
+          'To make a new backup, you need a device that can open your vault. Nive can’t recover your words. If you lose your 12 words and every device, no one can recover your data, including Nive.',
       },
       {
         question: 'Can I share expenses with my partner or family?',

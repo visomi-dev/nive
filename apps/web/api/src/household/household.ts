@@ -420,7 +420,7 @@ export class HouseholdVault {
         role: 'editor',
       });
 
-      const final = await appendMembership(this.access, context, key, record, registry);
+      const final = await appendMembership(this.access, context, key, { record }, registry);
 
       await tx
         .delete(invites)

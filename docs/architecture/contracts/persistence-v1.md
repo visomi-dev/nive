@@ -497,7 +497,8 @@ enrollment after total signing-device loss requires surviving signing custody
 or an enrolled recovery identity. The synthetic inline fixture uses
 `recovery: none`. Nive’s backed Vault declares
 `objectBackedRecovery: user-held-recovery-key`, enrolls a separate recovery identity
-and gives its owner a [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
+and stores its [encrypted recovery copy](../../vault.md#recovery-revocation-and-deletion) with the approval.
+The client derives its key from 12 words, authenticates the origin and signed membership bindings, and keeps the words and plaintext outside the server. The optional copy does not alter signed membership records.
 
 [crypto-contract]: ../../../libs/shared/db/src/lib/crypto-contract.ts
 [device-contract]: ../../../libs/shared/db/src/lib/device-contract.ts

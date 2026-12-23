@@ -40,7 +40,7 @@ export const spanishMarketingCopy: MarketingCopy = {
     items: [
       {
         title: 'Crea tu cuenta',
-        body: 'Entra con tu huella o tu rostro y guarda tu clave de recuperación: 6 palabras que solo tú tienes.',
+        body: 'Entra con tu huella o tu rostro. Guarda tus 12 palabras de recuperación.',
       },
       {
         title: 'Trae tus movimientos',
@@ -77,11 +77,12 @@ export const spanishMarketingCopy: MarketingCopy = {
   privacy: {
     eyebrow: 'Tus datos',
     title: 'Tus números son solo tuyos',
-    body: 'Tus datos viven en tu bóveda: un espacio cifrado que solo tú puedes abrir. Nosotros no podemos verlos.',
+    body: 'Tus datos se cifran en tu dispositivo.',
     points: [
       'No pedimos la contraseña de tu banco.',
       'Nive no guarda ni mueve tu dinero.',
-      'Guarda bien tu clave de recuperación: si la pierdes junto con tus dispositivos, nadie puede recuperar tus datos, ni nosotros.',
+      'Nive guarda una copia de recuperación cifrada que solo puedes abrir con tus palabras.',
+      'Si pierdes tus 12 palabras y todos tus dispositivos, nadie puede recuperar tus datos.',
     ],
     link: 'Lee cómo cuidamos tus datos',
   },
@@ -117,9 +118,9 @@ export const spanishMarketingCopy: MarketingCopy = {
           'No. Un presupuesto o un plan solo organiza lo que piensas hacer. Tus saldos cambian cuando registras un movimiento o apruebas una importación.',
       },
       {
-        question: '¿Qué pasa si pierdo mi clave de recuperación?',
+        question: '¿Qué pasa si pierdo mi respaldo?',
         answer:
-          'Si todavía entras desde algún dispositivo, crea una clave nueva ahí. Si pierdes la clave y también tus dispositivos, no podremos recuperar tus datos, ni cambiando tu contraseña.',
+          'Para crear otro respaldo, necesitas un dispositivo que pueda desbloquear tu bóveda. Nive no puede recuperar tus palabras. Si pierdes tus 12 palabras y todos tus dispositivos, nadie puede recuperar tus datos.',
       },
       {
         question: '¿Puedo compartir gastos con mi pareja o mi familia?',

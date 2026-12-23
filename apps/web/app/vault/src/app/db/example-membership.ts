@@ -106,7 +106,7 @@ function requireRegistryHead(
   if (
     head.pin.epoch !== registry.epoch ||
     (head.rotating && registry.phase !== 'rotating') ||
-    (anchor && records.every((record) => !(record.next === anchor.checkpoint && record.payload.epoch === anchor.epoch)))
+    (anchor && records.every((record) => record.next !== anchor.checkpoint || record.payload.epoch !== anchor.epoch))
   ) {
     throw new VaultError('corrupt');
   }
@@ -182,7 +182,9 @@ export async function installScopeHistory(
 }
 
 export type AccessDecision =
-  { ids: readonly string[]; checkpoint: string; householdMemberId?: string } | { budgetGeneration: number };
+  | { ids: readonly string[]; checkpoint: string; householdMemberId?: string }
+  | { budgetGeneration: number }
+  | { recoveryReplacement: { oldId: string; newId: string; checkpoint: string } };
 
 type LocalAccess = {
   binding: WrappingContext;
@@ -391,7 +393,6 @@ export async function updateVaultMembership(
 ): Promise<VaultRoster> {
   const { binding, custody, signal } = context;
   const budgetGeneration = 'budgetGeneration' in decision ? decision.budgetGeneration : undefined;
-  const removal = 'ids' in decision ? decision : undefined;
   const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) =>
     commitMembership(api, path, { ...context, endpoint }, current, record).then(refresh, async (error: unknown) => {
       if (!shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
@@ -423,23 +424,21 @@ export async function updateVaultMembership(
     return registry;
   }
 
+  if ('recoveryReplacement' in decision) {
+    return replaceRecovery(api, path, context, { ...initial, replacement: decision.recoveryReplacement }, refresh);
+  }
+
   let current = initial;
 
-  if (removal?.ids.length) {
-    if (removal.checkpoint !== verified.head.pin.checkpoint) {
-      throw new VaultError('revision-conflict');
-    }
+  const removal = membershipRemoval(initial, decision);
 
-    const recovery = [...verified.head.members]
-      .filter(([, member]) => member.memberKind === 'recovery')
-      .map(([id]) => id);
-    const deviceIds = [...new Set([...removal.ids, ...recovery])].sort();
-    const payload = membershipChange(binding, verified.head, { kind: 'revoke', deviceIds });
+  if (removal) {
+    const payload = membershipChange(binding, verified.head, { kind: 'revoke', deviceIds: removal.ids });
     const record = await custody.signMembership(payload, verified.head);
-
     const endpoint = removal.householdMemberId
       ? `${path}/devices/household/members/${removal.householdMemberId}/remove`
       : undefined;
+
     const updated = await commit(initial, record, endpoint);
 
     current = updated;
@@ -457,6 +456,60 @@ export async function updateVaultMembership(
     throw new VaultError('revision-conflict');
   }
 
+  const record = await signRotation(context, head);
+  const updated = await commit(current, record);
+
+  return updated.registry;
+}
+
+async function replaceRecovery(
+  api: DatabaseHttp,
+  path: string,
+  context: MembershipOperation,
+  {
+    registry,
+    verified,
+    replacement,
+  }: CheckedMembership & {
+    replacement: Extract<AccessDecision, { recoveryReplacement: unknown }>['recoveryReplacement'];
+  },
+  refresh: () => Promise<CheckedMembership>,
+) {
+  const { binding, custody, signal } = context;
+
+  if (replacement.checkpoint !== verified.head.pin.checkpoint || registry.phase !== 'ready') {
+    throw new VaultError('revision-conflict');
+  }
+
+  const deviceIds = replacementIds(binding, verified.head, replacement);
+  const payload = membershipChange(binding, verified.head, { kind: 'revoke', deviceIds });
+  const revoke = await custody.signMembership(payload, verified.head);
+  const revoked = await verifyMembershipRecord(membershipCrypto(crypto), revoke, verified.head);
+  const rotate = await signRotation(context, revoked);
+
+  signal.throwIfAborted();
+
+  const write = await api.vault(`${path}/devices/replace-recovery`, { revoke, rotate }, signal).then(
+    () => ({ ok: true as const }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+
+  signal.throwIfAborted();
+
+  const latest = await refresh();
+
+  if (
+    [revoke, rotate].every(({ next }) => latest.verified.records.some((record) => record.next === next)) &&
+    latest.registry.phase === 'ready' &&
+    latest.registry.devices.some(({ id, recoveryCopyAvailable }) => id === replacement.newId && recoveryCopyAvailable)
+  ) {
+    return latest.registry;
+  }
+
+  throw write.ok ? new VaultError('revision-conflict') : write.error;
+}
+
+async function signRotation({ binding, custody, signal }: MembershipOperation, head: MembershipHead) {
   const key = { ...head.key, generation: head.key.generation + 1 };
   const devices = new WebCryptoDevices(crypto);
   const cryptography = membershipCrypto(crypto);
@@ -469,14 +522,52 @@ export async function updateVaultMembership(
     const deliveries = await devices.sealBatch(raw, recipients, () => signal.throwIfAborted());
 
     const payload = membershipChange(binding, head, { kind: 'rotate', deliveries });
+
     const record = await custody.signMembership(payload, head);
 
-    const updated = await commit(current, record);
-
-    return updated.registry;
+    return record;
   } finally {
     raw.fill(0);
   }
+}
+
+function membershipRemoval(
+  { verified: { head } }: CheckedMembership,
+  decision: AccessDecision,
+): { ids: string[]; householdMemberId?: string } | undefined {
+  if (!('ids' in decision) || !decision.ids.length) {
+    return;
+  }
+
+  if (decision.checkpoint !== head.pin.checkpoint) {
+    throw new VaultError('revision-conflict');
+  }
+
+  const recovery = [...head.members].filter(([, member]) => member.memberKind === 'recovery').map(([id]) => id);
+
+  return { ids: [...new Set([...decision.ids, ...recovery])].sort(), householdMemberId: decision.householdMemberId };
+}
+
+function replacementIds(
+  binding: WrappingContext,
+  head: MembershipHead,
+  { oldId, newId }: { oldId: string; newId: string },
+): string[] {
+  const oldBackup = head.members.get(oldId);
+  const newBackup = head.members.get(newId);
+
+  if (
+    head.rotating ||
+    oldId === newId ||
+    oldBackup?.memberKind !== 'recovery' ||
+    newBackup?.memberKind !== 'recovery' ||
+    oldBackup.challenge.ownerId !== binding.ownerId ||
+    newBackup.challenge.ownerId !== binding.ownerId
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+
+  return [oldId];
 }
 
 function shouldRefreshMembership(error: unknown, signal: AbortSignal, budgetRotation: boolean): boolean {

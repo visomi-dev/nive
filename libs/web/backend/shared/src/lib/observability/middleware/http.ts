@@ -47,7 +47,7 @@ export function markHttpOperation(operation: HttpOperation): RequestHandler {
 }
 
 export function httpObservability(observability: Observability): RequestHandler {
-  return (_request, response: InstrumentedResponse, next) => {
+  return (_incoming, response: InstrumentedResponse, next) => {
     const existing = response[ownershipKey];
 
     if (existing) {

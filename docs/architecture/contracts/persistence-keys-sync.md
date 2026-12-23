@@ -207,7 +207,8 @@ supplies the surviving recipients for the rotation.
   OPAQUE server identifier, alongside the existing approver identity. The
   approver supplies those values from its verified local membership state. The
   recipient checks the OPAQUE exchange before pinning the authenticated values.
-- Recovery TXT v3 adds `Checkpoint:` and `Epoch:` to the recovery data section.
+- Recovery TXT v4 and legacy TXT v3 include `Checkpoint:` and `Epoch:` in the recovery data.
+  V4 encrypts the recovery identity with a key derived from six separately saved words. New backups store a versioned encrypted copy on the server and derive its key from 12 user-held words. The copy authenticates the same recipient binding, approver and membership pin.
   The file pins the checkpoint that enrolled its recovery identity. Recovery
   validates the file's scope and identity, verifies membership from that pin,
   and requires the identity to be active at the verified head. If the identity
@@ -239,12 +240,11 @@ verification against the advanced pin.
 ### Supported vault data
 
 Every vault starts at generation one and epoch one with a signed `bootstrap`
-genesis. Vault data predating signed membership is unsupported. Recovery files
-must use TXT v3 and include the signed membership checkpoint and epoch.
+genesis. Vault data predating signed membership is unsupported. Words-only recovery uses the encrypted copy and an independently authenticated membership checkpoint and epoch. Legacy TXT v3 and v4 pin the same signed membership data.
 
 ### Security review
 
-The PAKE and recovery file anchors authenticate the member set at the pinned
+The PAKE and recovery copy or file anchors authenticate the member set at the pinned
 checkpoint. Replacing an earlier log with one rooted in a server-controlled
 device changes that checkpoint, even if the server replays the genuine approval.
 Canonical member kinds and signed removals prevent the server from changing a
@@ -264,7 +264,7 @@ membership decisions against an honest server. A pin is a freshness floor. A
 malicious server could withhold a revoke and collude with the revoked device to
 induce a stale member to deliver a later key on a fork that still includes it.
 Closing that risk requires independent authenticated freshness evidence.
-A fresh profile using an old recovery file can be shown the earlier prefix in
+A fresh profile using an old recovery copy or file can be shown the earlier prefix in
 which its identity was active. It can recover previously granted keys if the
 server supplies the old deliveries. Once a client verifies a file’s revocation,
 recovery requires a new
@@ -479,4 +479,4 @@ after total signing-device loss requires surviving signing custody or an
 enrolled recovery identity. The inline fixture uses `recovery: none`. Nive’s
 backed Vault requires the manifest grant `objectBackedRecovery: user-held-recovery-key`.
 The owner enrolls a recovery identity and receives a
-[bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
+[encrypted recovery copy opened by 12 user-held words](../../vault.md#recovery-revocation-and-deletion).

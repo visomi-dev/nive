@@ -13,7 +13,8 @@ and inline scopes. The SaaS adapter requires the `internal` classification and
 projects `object-id` and `revision`. The inline fixture uses `recovery: none`.
 The manifest explicitly grants object-backed scopes
 `objectBackedRecovery: user-held-recovery-key`. Nive Vault enrolls the identity
-after the owner confirms saving its [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
+after the owner confirms saving [12 recovery words](../../vault.md#recovery-revocation-and-deletion).
+The optional encrypted copy is committed with the signed recovery approval. It is bound to the approved identity and removed when that identity is revoked or the scope or account is deleted. A verified and recently reauthenticated account can download only its own active copies, with a per-account rate limit and private, no-store caching. Database backups may retain deleted copies for their retention period.
 
 The API stores a hash of the parsed complete manifest at tenant creation. A
 different manifest for an existing tenant returns `policy_migration_required`.
@@ -26,7 +27,7 @@ hash with the explicit recovery grant. Personal and household vaults keep their
 existing setup, memberships, and encrypted data. Other manifest hashes still
 require an explicit migration. An incompatible link returns
 `policy_migration_required` and the app asks the user to keep their encrypted
-copies and recovery files.
+copies and their recovery words.
 
 All operations require a current verified cloud session. The access service
 locks identity/session and then the tenant in the same transaction as the

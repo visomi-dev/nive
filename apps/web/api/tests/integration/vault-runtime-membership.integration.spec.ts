@@ -1,8 +1,26 @@
-import { createOperationId, exampleWorkspaceTargetSchema, rosterSchema, syncReadBody } from '@visomi-stack/shared-db';
+import {
+  verifyMembershipRecord,
+  createOperationId,
+  exampleWorkspaceTargetSchema,
+  rosterSchema,
+  syncReadBody,
+} from '@visomi-stack/shared-db';
 import { expect, it } from 'vitest';
 
+import { membershipCrypto } from '../../src/db/device-proof';
+
 import { browserSession, enableBackupObjects, fixture, pairingNotice } from './support/persistence';
-import { authorize, boot, deliver, identity, membershipHead, request, transition, vaultBase } from './support/vault';
+import {
+  authorize,
+  boot,
+  bootstrapBody,
+  deliver,
+  identity,
+  membershipHead,
+  request,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 enableBackupObjects((objects) => objects);
 
@@ -20,7 +38,21 @@ it.each(['bootstrap', 'join'] as const)('recognizes a runtime vault member after
   const devices = `${vaultBase(target)}/devices`;
 
   if (mode === 'bootstrap') {
-    await boot({ ...f, owner: agent, target }, device);
+    // Published runtime 0.3.0 submits two signed records and keeps the encrypted TXT off server.
+    const deviceProof = await request(agent, target, device);
+    const { primary } = await bootstrapBody(device, deviceProof);
+    const recoveryProof = await request(agent, target, identity(device.encryption));
+    const genesis = await verifyMembershipRecord(membershipCrypto, primary);
+    const recovery = await transition(device, genesis, {
+      kind: 'approve',
+      memberKind: 'recovery',
+      proof: recoveryProof,
+      delivery: deliver(recoveryProof),
+    });
+
+    await expect(agent.call(`${devices}/bootstrap`, 'POST', { primary, recovery })).resolves.toMatchObject({
+      status: 200,
+    });
   } else {
     const browser = identity();
 

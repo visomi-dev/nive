@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 import {
   authClientHeaders,
   enrollVaultPasskey,
-  saveRecoveryKey,
+  saveRecoveryWords,
   expect,
   expireSession,
   observeBrowserActivities,
@@ -152,14 +152,9 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
 
-      await expect(
-        page.getByRole('status').filter({
-          hasText:
-            'Private storage is unavailable on this device. Your vault is stored encrypted, and the server doesn’t have the key.',
-        }),
-      ).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'Your backup is pending.' })).toBeVisible();
 
       await expect(personal).toHaveCount(0);
 
@@ -193,9 +188,15 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
 
-      await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('status').filter({
+          hasText: 'Keep all the words you’ve saved and set up a new backup.',
+        }),
+      ).toBeVisible();
+
+      await expect(personal).toBeVisible();
 
       await expectSeparatePasskeys(credentialIds, signIn, unlock);
 
@@ -416,7 +417,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
 
       await expect(openPersonal(page)).toBeVisible();
 
@@ -493,7 +494,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
 
       await expect(openPersonal(page)).toBeVisible();
 
@@ -567,9 +568,9 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await expect(page.getByText('Step 2 of 3', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Save your 12 words', exact: true })).toBeVisible();
 
-      await saveRecoveryKey(page);
+      await saveRecoveryWords(page);
 
       await expect(openPersonal(page)).toBeVisible();
 

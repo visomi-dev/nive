@@ -10,6 +10,7 @@ import {
   test,
   virtualPasskey,
   addSignInPasskey,
+  startVaultRecovery,
 } from './support/fixtures';
 
 const directory = '/en/vault';
@@ -93,16 +94,13 @@ async function startVault(page: Page, usePasskey: boolean) {
 }
 
 test(
-  'copies a recovery key on mobile and restores the vault by pasting it in another context',
+  'recovers on a phone with only the 12 words after losing every enrolled device',
   { tag: '@recovery' },
   async ({ browser, browserName, page: peer }, info) => {
-    // eslint-disable-next-line playwright/no-skipped-test
-    test.skip(browserName === 'firefox', 'Mobile viewport emulation requires Chromium or WebKit');
-
     const mobile = await browser.newContext({
       baseURL: info.project.use.baseURL,
       hasTouch: true,
-      isMobile: true,
+      isMobile: browserName !== 'firefox',
       viewport: { width: 390, height: 844 },
       extraHTTPHeaders: authClientHeaders(),
     });
@@ -111,26 +109,23 @@ test(
       const page = await mobile.newPage();
       const readClipboard = await clipboardReader(page);
       const email = await startVault(page, browserName === 'chromium');
-      const touchOnly = await page.evaluate(() => matchMedia('(pointer: coarse) and (hover: none)').matches);
-      const recovery = page.getByRole('region', { name: 'Save your recovery key', exact: true });
-      const confirm = recovery.getByRole('button', { name: 'I saved my recovery key', exact: true });
+      const recovery = page.getByRole('region', { name: 'Save your 12 words', exact: true });
+      const confirm = recovery.getByRole('button', { name: 'Confirm vault backup', exact: true });
 
-      expect(touchOnly).toBe(true);
+      await expect(recovery.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+
+      await recovery.getByRole('button', { name: 'Copy words', exact: true }).tap();
+
+      await expect(recovery.getByRole('status')).toHaveText('Words copied.');
 
       await expect(confirm).toBeDisabled();
 
-      await expect(recovery.getByRole('link', { name: 'Download recovery key (.txt)', exact: true })).toHaveCount(0);
+      const words = await readClipboard();
+      const wordCount = words.split(' ').length;
 
-      await recovery.getByRole('button', { name: 'Copy recovery key', exact: true }).tap();
+      expect(wordCount).toBe(12);
 
-      await expect(recovery.getByRole('status')).toHaveText('Recovery key copied.');
-
-      await expect(confirm).toBeEnabled();
-
-      const copied = await readClipboard();
-      const phrase = await recovery.locator('[data-vault-recovery-phrase]').innerText();
-
-      expect(copied.startsWith('# Nive recovery key\n')).toBe(true);
+      await recovery.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
 
       await confirm.tap();
 
@@ -143,6 +138,8 @@ test(
       const workspace = page.url();
 
       await mobile.close();
+
+      await peer.setViewportSize({ width: 390, height: 844 });
 
       await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
@@ -158,11 +155,11 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByText('Use recovery key', { exact: true }).click();
+      await startVaultRecovery(peer);
 
-      await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
-
-      await peer.getByLabel('Recovery key', { exact: true }).fill(phrase);
+      await peer
+        .getByLabel('Your 12 words', { exact: true })
+        .fill(`  ${words.toUpperCase().replaceAll(' ', '  \n\t')}  `);
 
       await localPin(peer).fill(pin);
 

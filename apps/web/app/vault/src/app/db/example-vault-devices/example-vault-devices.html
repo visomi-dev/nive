@@ -88,7 +88,15 @@
       </div>
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Unlock your vault</a>
+        <a
+          appUI
+          [routerLink]="workspacePath()"
+          [queryParams]="target()"
+          [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
+          i18n="@@vaultDevicesOpen"
+        >
+          Unlock your vault
+        </a>
       }
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
@@ -202,7 +210,15 @@
           <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock your vault on this device before approving another.</p>
         }
 
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Unlock your vault</a>
+        <a
+          appUI
+          [routerLink]="workspacePath()"
+          [queryParams]="target()"
+          [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
+          i18n="@@vaultDevicesOpen"
+        >
+          Unlock your vault
+        </a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {
@@ -413,99 +429,159 @@
         Open this review link on a device that can already unlock this vault.
       </p>
     } @else if (pairing.recoveryReauth()) {
+      <p appUI tone="muted" i18n="@@vaultRestoreVerifyHelp">
+        Confirm it’s you before entering your recovery words or file.
+      </p>
+
       <a appUI="button" [href]="links.reauthenticate(returnTo())" i18n="@@authReauthTitle">Confirm it’s you</a>
-    } @else {
-      @if (!pairing.recoveryInput()) {
-        <ng-container [ngTemplateOutlet]="requestActions" />
-      }
 
-      @if (backed() && !runtimePairing()) {
-        <details appUI [open]="!!pairing.recoveryInput()">
-          <summary i18n="@@vaultRestoreFile">Use recovery key</summary>
+      <button appUI type="button" variant="ghost" (click)="pairing.selectRecovery(null)" i18n="@@vaultCancelRecovery">
+        Cancel recovery
+      </button>
+    } @else if (pairing.recoveryMode(); as mode) {
+      <div class="grid gap-3">
+        @if (!pairing.recoveryVerified()) {
+          <p appUI tone="muted" i18n="@@vaultRestoreVerifyHelp">
+            Confirm it’s you before entering your recovery words or file.
+          </p>
 
-          <div class="grid gap-3">
-            <p appUI tone="muted" i18n="@@vaultRestoreHelp">
-              Choose the .txt file or paste your recovery key. Then choose how to open your vault on this device.
-            </p>
+          @if (pairing.message() && !pairing.busy()) {
+            <button
+              appUI
+              type="button"
+              class="w-full sm:w-fit"
+              (click)="pairing.verifyRecovery()"
+              i18n="@@vaultRestoreVerifyAccount"
+            >
+              Verify your account
+            </button>
+          }
+        } @else if (mode === 'words') {
+          <app-field control-id="recover-vault-words" label="Your 12 words" i18n-label="@@vaultRestoreWordsLabel">
+            <textarea
+              appUI
+              id="recover-vault-words"
+              rows="3"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              maxlength="256"
+              #words
+              [disabled]="pairing.busy()"
+              [value]="pairing.recoveryPassphrase()"
+              (input)="pairing.setRecoveryWords(words.value)"
+            ></textarea>
+          </app-field>
 
-            <app-field control-id="recover-vault-file" label="Vault recovery key file" i18n-label="@@vaultRecoveryFile">
+          <ng-container [ngTemplateOutlet]="requestActions" />
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
+            [disabled]="pairing.busy()"
+            (click)="pairing.selectRecovery('file')"
+            i18n="@@vaultRestoreFile"
+          >
+            I have a recovery file
+          </button>
+        } @else {
+          <app-field control-id="recover-vault-file" label="Recovery file (.txt)" i18n-label="@@vaultRecoveryFile">
+            <input
+              appUI
+              id="recover-vault-file"
+              type="file"
+              accept=".txt,.json,text/plain,application/json"
+              #file
+              [disabled]="pairing.busy()"
+              (change)="pairing.setRecoveryInput(file.files?.item(0) ?? null)"
+            />
+          </app-field>
+
+          <app-field
+            control-id="recover-vault-text"
+            label="Or paste the full file contents"
+            i18n-label="@@vaultRecoveryPaste"
+          >
+            <textarea
+              appUI
+              id="recover-vault-text"
+              rows="3"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              #pasted
+              [disabled]="pairing.busy()"
+              [value]="recoveryText()"
+              (input)="pairing.setRecoveryInput(pasted.value || null)"
+            ></textarea>
+          </app-field>
+
+          @if (pairing.recoveryInput()) {
+            <app-field
+              control-id="recover-vault-phrase"
+              label="Six words from your backup"
+              i18n-label="@@vaultRecoveryPhraseLabel"
+              description="If your file came with six words, enter them here."
+              i18n-description="@@vaultRecoveryPhraseHelp"
+            >
               <input
                 appUI
-                id="recover-vault-file"
-                type="file"
-                accept=".txt,text/plain"
-                #file
+                #recoveryPhrase
+                id="recover-vault-phrase"
+                type="password"
+                autocomplete="off"
+                maxlength="256"
                 [disabled]="pairing.busy()"
-                (change)="
-                  pasted.value = '';
-                  pairing.recoveryPassphrase.set('');
-                  pairing.recoveryInput.set(file.files?.item(0) ?? null)
-                "
+                [value]="pairing.recoveryPassphrase()"
+                (input)="pairing.setRecoveryWords(recoveryPhrase.value)"
               />
             </app-field>
 
-            <app-field
-              control-id="recover-vault-text"
-              label="Or paste your recovery key"
-              i18n-label="@@vaultRecoveryPaste"
-            >
-              <textarea
-                appUI
-                id="recover-vault-text"
-                rows="3"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                #pasted
-                [disabled]="pairing.busy()"
-                (input)="
-                  file.value = ''; pairing.recoveryPassphrase.set(''); pairing.recoveryInput.set(pasted.value || null)
-                "
-              ></textarea>
-            </app-field>
+            <ng-container [ngTemplateOutlet]="requestActions" />
+          }
 
-            @if (pairing.recoveryInput()) {
-              <app-field
-                control-id="recover-vault-phrase"
-                label="Recovery key"
-                i18n-label="@@vaultRecoveryPhraseLabel"
-                description="Enter the six words if your file is encrypted."
-                i18n-description="@@vaultRecoveryPhraseHelp"
-              >
-                <input
-                  appUI
-                  #recoveryPhrase
-                  id="recover-vault-phrase"
-                  type="password"
-                  autocomplete="off"
-                  maxlength="256"
-                  [disabled]="pairing.busy()"
-                  [value]="pairing.recoveryPassphrase()"
-                  (input)="pairing.recoveryPassphrase.set(recoveryPhrase.value)"
-                />
-              </app-field>
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
+            [disabled]="pairing.busy()"
+            (click)="pairing.selectRecovery('words')"
+            i18n="@@vaultRestoreUseWords"
+          >
+            Use 12 recovery words
+          </button>
+        }
 
-              <ng-container [ngTemplateOutlet]="requestActions" />
+        <button
+          appUI
+          type="button"
+          variant="ghost"
+          class="w-full sm:w-fit"
+          [disabled]="pairing.busy()"
+          (click)="pairing.selectRecovery(null)"
+          i18n="@@vaultCancelRecovery"
+        >
+          Cancel recovery
+        </button>
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="requestActions" />
 
-              <button
-                appUI
-                variant="ghost"
-                type="button"
-                class="w-full sm:w-fit"
-                [disabled]="pairing.busy()"
-                (click)="
-                  file.value = '';
-                  pasted.value = '';
-                  pairing.recoveryInput.set(null);
-                  pairing.recoveryPassphrase.set('')
-                "
-                i18n="@@vaultPairingUseDevice"
-              >
-                Link a device
-              </button>
-            }
-          </div>
-        </details>
+      @if (backed() && !runtimePairing()) {
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="w-full sm:w-fit"
+          [disabled]="pairing.busy()"
+          (click)="pairing.selectRecovery('words')"
+          i18n="@@vaultRestoreStart"
+        >
+          Recover your vault
+        </button>
       }
     }
   }
@@ -692,7 +768,7 @@
         class="w-full sm:w-fit"
         [disabled]="!requestPinButton.pending() && pairing.busy()"
       >
-        @if (pairing.recoveryInput()) {
+        @if (pairing.recoveryMode()) {
           <span i18n="@@vaultRecoverPin">Recover with PIN</span>
         } @else {
           <span i18n="@@vaultDevicesRequestWithPin">Request to link with a PIN</span>
@@ -716,7 +792,7 @@
       [disabled]="!requestPairing.pending() && (pairing.busy() || pairing.capabilities.prf() === 'checking')"
       (click)="requestPairing.track(pairing.request())"
     >
-      @if (pairing.recoveryInput()) {
+      @if (pairing.recoveryMode()) {
         <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
       } @else {
         <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>

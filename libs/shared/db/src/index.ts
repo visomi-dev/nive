@@ -21,3 +21,4 @@ export * from './lib/operations';
 
 export * from './lib/vault-workspace';
 export * from './lib/membership-grants';
+export * from './lib/recovery-copy';

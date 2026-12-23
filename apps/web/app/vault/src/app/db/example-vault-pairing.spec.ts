@@ -123,7 +123,7 @@ async function setup(recipient = false) {
 
   await pairing.initialize(target, 'localhost', true);
 
-  return { pairing, api, roster };
+  return { pairing, api, roster, cancellation, context };
 }
 
 it('opens the local approver view without downloading a roster before approval', async () => {
@@ -141,16 +141,87 @@ it.each([
 
   roster.mockClear();
   api.vault.mockClear();
-  pairing.recoveryInput.set(input);
   pairing.restartRequest();
+  pairing.setRecoveryInput(input);
+  pairing.recoveryPassphrase.set('synthetic words for a unit test');
   pairing.pin.set('104608');
   pairing.confirmPin.set('104608');
 
   await pairing.request(true);
 
-  expect(pairing.message()).toContain('We couldn’t open the file. Check the file and your recovery key.');
+  expect(pairing.message()).toContain('We couldn’t open the file. Check the file and its six words, then try again.');
+  expect(pairing.recoveryInput()).toBeNull();
+  expect(pairing.recoveryPassphrase().length).toBe(0);
   expect(roster).not.toHaveBeenCalled();
   expect(api.vault).toHaveBeenCalledExactlyOnceWith('/recovery-authentication', undefined, expect.any(AbortSignal));
+});
+
+it.each([
+  ['Format: visomi.vault-recovery.v2', 'This TXT file is version 2. Find a newer backup'],
+  [
+    '{"format":"visomi.vault-recovery.v1"}',
+    'This older JSON file can’t open this vault. Find your Nive recovery TXT file',
+  ],
+  ['# Visomi Vault recovery key', 'This Visomi Vault file is too old. Link from a device'],
+])('explains what to do with unsupported format %s', async (input, message) => {
+  const { pairing, roster } = await setup(true);
+
+  roster.mockClear();
+  pairing.restartRequest();
+  pairing.setRecoveryInput(input);
+
+  await pairing.request();
+
+  expect(pairing.message()).toContain(message);
+  expect(pairing.recoveryInput()).toBeNull();
+  expect(roster).not.toHaveBeenCalled();
+});
+
+it.each(['cancel', 'lock', 'exit'])('clears recovery inputs on %s', async (action) => {
+  const { pairing, cancellation } = await setup(true);
+
+  pairing.setRecoveryInput('synthetic contents');
+  pairing.recoveryPassphrase.set('synthetic words for a unit test');
+
+  switch (action) {
+    case 'cancel':
+      pairing.cancelOperation();
+      break;
+    case 'lock':
+      cancellation.abort();
+      break;
+    default:
+      TestBed.resetTestingModule();
+  }
+
+  expect(pairing.recoveryInput()).toBeNull();
+  expect(pairing.recoveryPassphrase().length).toBe(0);
+});
+
+it.each([true, false])('warns after successful recovery only for a legacy file (%s)', async (legacy) => {
+  const { pairing, context } = await setup(true);
+  const recover = vi.spyOn(ExamplePairingEnrollment.prototype, 'recover').mockResolvedValue(true);
+  const draft = {
+    context,
+    proof,
+    custody: {},
+    authority: { legacy, recipient: { deviceId: proof.deviceId } },
+  } as Awaited<ReturnType<ExamplePairingDraft['openRequest']>>;
+
+  vi.spyOn(ExamplePairingDraft.prototype, 'openRequest').mockResolvedValue(draft);
+  vi.spyOn(ExamplePairingDraft.prototype, 'save').mockImplementation(() => undefined);
+  pairing.restartRequest();
+  pairing.setRecoveryInput('synthetic contents');
+
+  await pairing.request();
+
+  expect(recover).toHaveBeenCalledOnce();
+  expect(pairing.paired()).toBe(true);
+  expect(pairing.message()).toContain(
+    legacy ? 'This older file opens your vault without the six words.' : 'replace this file backup with 12 words.',
+  );
+
+  expect(pairing.recoveryInput()).toBeNull();
 });
 
 it('deletes the server request after reload discards the recipient code', async () => {
@@ -255,4 +326,80 @@ it('keeps the current review available after a transient exchange read failure',
 
   expect(verify).toHaveBeenCalledTimes(2);
   expect(pairing.reviewProof()).toBeNull();
+});
+
+it.each([
+  ['abacus', 'Enter all 12 recovery words.'],
+  [`${'abacus '.repeat(4)}invalid! ${'abacus '.repeat(7)}`, 'Word 5 isn’t on the recovery word list.'],
+])('preserves invalid recovery input and the PIN before making a request', async (phrase, message) => {
+  const { pairing, api } = await setup(true);
+
+  pairing.restartRequest();
+  pairing.selectRecovery('words');
+
+  await vi.waitFor(() => expect(pairing.recoveryVerified()).toBe(true));
+
+  expect(api.vault).toHaveBeenCalledWith('/recovery-authentication', undefined, expect.any(AbortSignal));
+  api.vault.mockClear();
+
+  pairing.setRecoveryWords(phrase);
+  pairing.pin.set('104608');
+  pairing.confirmPin.set('104608');
+
+  await pairing.request(true);
+
+  expect(pairing.message()).toBe(message);
+  expect(pairing.recoveryPassphrase() === phrase).toBe(true);
+  expect(pairing.pin().length).toBe(6);
+  expect(pairing.confirmPin().length).toBe(6);
+  expect(api.vault).not.toHaveBeenCalled();
+});
+
+it.each([503, 401])('only requires reauthentication when account verification asks for it (%s)', async (code) => {
+  const { pairing, api } = await setup(true);
+
+  api.vault.mockRejectedValueOnce(
+    new HttpErrorResponse({
+      status: code,
+      error: { error: code === 401 ? 'reauthentication_required' : 'unavailable' },
+    }),
+  );
+
+  pairing.selectRecovery('words');
+
+  await vi.waitFor(() => expect(pairing.busy()).toBe(false));
+
+  expect(pairing.recoveryVerified()).toBe(false);
+  expect(pairing.recoveryReauth()).toBe(code === 401);
+
+  if (!(code === 503)) {
+    return;
+  }
+
+  expect(Boolean(pairing.message())).toBe(true);
+
+  await pairing.verifyRecovery();
+
+  expect(pairing.recoveryVerified()).toBe(true);
+});
+
+it('asks the person to wait ten minutes when recovery downloads are limited', async () => {
+  const { pairing, api } = await setup(true);
+
+  pairing.restartRequest();
+  pairing.selectRecovery('words');
+
+  await vi.waitFor(() => expect(pairing.recoveryVerified()).toBe(true));
+
+  api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
+
+  pairing.setRecoveryWords(' abacus  '.repeat(12).toUpperCase());
+  pairing.pin.set('104608');
+  pairing.confirmPin.set('104608');
+
+  await pairing.request(true);
+
+  expect(pairing.message()).toBe('Wait ten minutes before trying again.');
+  expect(api.vault.mock.calls.at(-1)?.[0].endsWith('/recovery-copies')).toBe(true);
+  expect(api.vault.mock.calls.at(-1)?.[1]).toEqual({});
 });

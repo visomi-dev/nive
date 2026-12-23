@@ -3,6 +3,7 @@ import {
   deviceProofSchema,
   membershipPinSchema,
   membershipRecordSchema,
+  recoveryCopySchema,
   signingPinSchema,
   syncHeadSchema,
   syncStateUnitSchema,
@@ -21,7 +22,13 @@ export const pinSchema = syncHeadSchema.extend({
 export const enrollment = z.strictObject({
   binding: wrappingContextSchema,
   anchor: membershipPinSchema,
-  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
+  initializing: z
+    .strictObject({
+      primary: membershipRecordSchema,
+      recovery: membershipRecordSchema,
+      recoveryCopy: recoveryCopySchema.optional(),
+    })
+    .optional(),
   joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
 });
 export const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });

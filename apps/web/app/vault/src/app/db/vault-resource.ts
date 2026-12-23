@@ -145,17 +145,33 @@ export class VaultResource {
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
 
-  readonly recovery = new ExampleRecoverySetup(this.api, this.vault, this.database);
+  readonly recovery = new ExampleRecoverySetup(
+    this.api,
+    this.vault,
+    this.database,
+    () => this.document.defaultView?.sessionStorage,
+  );
   readonly pending = this.pendingState.asReadonly();
   readonly draftAuthorizationLost = this.draftAuthorizationLostState.asReadonly();
   readonly synchronized = this.synchronizedState.asReadonly();
   readonly verifiedCursor = this.verifiedCursorState.asReadonly();
   readonly membership = this.membershipState.asReadonly();
 
-  async enrollWithMethod(target: VaultTarget, method?: WrappingContext['method']) {
+  async enrollWithMethod(target: VaultTarget, method?: WrappingContext['method'], replaceId?: string) {
     const access = this.active(target);
 
     this.vault.requirePrimary(access.binding);
+
+    if (replaceId) {
+      const oldBackup = this.membership()?.verified.head.members.get(replaceId);
+
+      if (oldBackup?.memberKind !== 'recovery' || oldBackup.challenge.ownerId !== access.binding.ownerId) {
+        throw new VaultError('revision-conflict');
+      }
+    }
+
+    // Opening the ledger during approval must read the roster after the membership write settles.
+    personalMembership.delete(this.session.cancellation());
 
     const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
 
@@ -163,6 +179,24 @@ export class VaultResource {
     // Recovery enrollment advances the epoch even when no realtime hint arrives.
     access.replica.stop();
     this.synchronizedState.set(false);
+
+    if (replaceId) {
+      try {
+        await this.changeAccess(target, {
+          recoveryReplacement: {
+            oldId: replaceId,
+            newId: committed.recoveryDeviceId,
+            checkpoint: committed.verified.head.pin.checkpoint,
+          },
+        });
+      } catch {
+        throw Object.assign(new Error(), { code: 'recovery_replace_interrupted' });
+      }
+
+      this.recovery.status.replaceReady();
+
+      return;
+    }
 
     const refreshed = await this.refreshMembership(target, committed);
 
@@ -975,6 +1009,7 @@ export class VaultResource {
       current: () => this.current(abortSignal),
     });
 
+    this.recovery.status.confirm(vaultPrivatePath(target), ownerId, { registry, verified });
     this.selectReplica(vaultPrivatePath(target), binding, custody, storage, registry.epoch);
     this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
     this.openingRegistry = registry;
@@ -1116,6 +1151,8 @@ export class VaultResource {
     const { registry, verified } = access;
 
     this.current(abortSignal);
+
+    this.recovery.status.confirm(path, binding.ownerId, { registry, verified });
 
     if (!access.binding) {
       if (this.offlinePersonal) {

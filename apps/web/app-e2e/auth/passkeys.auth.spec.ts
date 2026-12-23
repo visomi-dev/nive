@@ -11,7 +11,7 @@ import {
   passkeySignup,
   virtualPasskey,
   continueAfterSignup,
-  saveRecoveryKey,
+  saveRecoveryWords,
   openAccount,
   surfaceURL,
   surfacePath,
@@ -243,7 +243,7 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
-  await saveRecoveryKey(page);
+  await saveRecoveryWords(page);
 
   await expect(openPersonal(page)).toBeVisible();
 

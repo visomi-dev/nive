@@ -32,7 +32,7 @@ function setup() {
           objectBackups,
           bindingLoaded: () => true,
           canInitialize: () => false,
-          privateResource: { synchronized, pending, conflict: () => null, recovery: { recoveryDownload: () => '' } },
+          privateResource: { synchronized, pending, conflict: () => null, recovery: { passphrase: () => '' } },
         },
       },
       { provide: LedgerStore, useValue: { ledger, upgradeRequired } },

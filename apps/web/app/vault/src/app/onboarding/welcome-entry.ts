@@ -40,7 +40,7 @@ export class WelcomeEntry {
       return 'unavailable';
     }
 
-    if (workspace.canInitialize() || workspace.privateResource.recovery.recoveryDownload()) {
+    if (workspace.canInitialize() || workspace.privateResource.recovery.passphrase()) {
       return 'pending-setup';
     }
 

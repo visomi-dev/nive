@@ -9,7 +9,7 @@ import {
   expectOneTimeCode,
   logout,
   passkeySignup,
-  saveRecoveryKey,
+  saveRecoveryWords,
   surfacePath,
   test,
   verifyPasskeySignup,
@@ -129,7 +129,7 @@ async function setUpPin(page: Page) {
 
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-  await saveRecoveryKey(page);
+  await saveRecoveryWords(page);
 
   await expect(openPersonal(page)).toBeVisible();
 }
@@ -165,7 +165,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
-    await saveRecoveryKey(page);
+    await saveRecoveryWords(page);
 
     await expect(openPersonal(page)).toBeVisible();
 
