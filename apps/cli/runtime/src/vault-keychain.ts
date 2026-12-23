@@ -118,12 +118,12 @@ $inputBytes = [Convert]::FromBase64String($value)
 `;
 const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
-async function readEncrypted(path: string): Promise<string | undefined> {
+async function readEncrypted(path: string, signal: AbortSignal): Promise<string | undefined> {
   const file = await open(path, 'r');
 
   try {
     const info = await file.stat();
-    const privateFile = await isPrivateFile(path, info);
+    const privateFile = await isPrivateFile(path, info, signal);
 
     if (info.size > 4096 || !privateFile) {
       return undefined;
@@ -152,15 +152,17 @@ export function systemKeychain(directory: string): RuntimeKeychain {
 
   async function readWindowsSecret(deviceId: string, signal: AbortSignal): Promise<Buffer | undefined> {
     try {
-      const encrypted = await readEncrypted(secretPath(deviceId));
+      const encrypted = await readEncrypted(secretPath(deviceId), signal);
 
       if (!encrypted || !base64.test(encrypted)) {
         return undefined;
       }
 
-      const plain = await runWindowsPowerShell(unprotect, encrypted, signal);
+      const result = await runWindowsPowerShell(unprotect, encrypted, { signal });
 
-      return plain && /^[a-f0-9]{64}$/.test(plain) ? Buffer.from(plain, 'hex') : undefined;
+      return result.status === 'ok' && /^[a-f0-9]{64}$/.test(result.stdout)
+        ? Buffer.from(result.stdout, 'hex')
+        : undefined;
     } catch {
       return undefined;
     }
@@ -180,13 +182,15 @@ export function systemKeychain(directory: string): RuntimeKeychain {
 
       try {
         const path = secretPath(deviceId);
-        const encrypted = await runWindowsPowerShell(protect, secret.toString('hex'), signal);
+        const result = await runWindowsPowerShell(protect, secret.toString('hex'), { signal });
 
-        if (!encrypted || !base64.test(encrypted) || signal.aborted) {
+        if (result.status !== 'ok' || !base64.test(result.stdout) || signal.aborted) {
           return undefined;
         }
 
-        await writePrivateFile(temporary, encrypted);
+        await writePrivateFile(temporary, result.stdout, signal);
+
+        signal.throwIfAborted();
 
         // A concurrent creator may have published the secret first.
         await link(temporary, path).catch((error: NodeJS.ErrnoException) => {

@@ -26,7 +26,7 @@ export function doNotTrack(): boolean {
   return process.env['DO_NOT_TRACK'] === '1';
 }
 
-export async function runTelemetryCommand(args: string[], directory: string): Promise<number> {
+export async function runTelemetryCommand(args: string[], directory: string, signal?: AbortSignal): Promise<number> {
   const [command] = args;
 
   if (args.length !== 1 || !['enable', 'disable', 'status'].includes(command)) {
@@ -36,13 +36,17 @@ export async function runTelemetryCommand(args: string[], directory: string): Pr
   const path = join(directory, preference);
 
   if (command === 'enable') {
-    await requirePrivateDirectory(directory);
+    await requirePrivateDirectory(directory, signal);
 
     try {
-      const file = await openNewPrivateFile(path);
+      const file = await openNewPrivateFile(path, signal);
 
       await file.close();
     } catch (error) {
+      if (error instanceof Error && error.message === 'private_path_timeout') {
+        throw error;
+      }
+
       const enabled = await runtimeTelemetryEnabled(directory);
 
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !enabled) {
@@ -50,7 +54,7 @@ export async function runTelemetryCommand(args: string[], directory: string): Pr
       }
     }
   } else if (command === 'disable') {
-    await requirePrivateDirectory(directory);
+    await requirePrivateDirectory(directory, signal);
 
     await rm(path, { force: true });
   }

@@ -6,7 +6,7 @@ import packageJson from '../package.json' with { type: 'json' };
 
 import { accountOrigin } from './account-client';
 import { AccountCredentials } from './account-credential';
-import { runtimeDirectory } from './private-path';
+import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { startAgent } from './start-agent';
 import {
   bootstrapInput,
@@ -236,7 +236,12 @@ async function main(): Promise<void> {
   }
 }
 
-void main().catch(() => {
-  process.stderr.write('Nive runtime could not start. Check the private runtime directory.\n');
+void main().catch((error: unknown) => {
+  const message =
+    error instanceof Error && error.message === 'private_path_timeout'
+      ? privatePathTimeoutMessage
+      : 'Nive runtime could not start. Check the private runtime directory.';
+
+  process.stderr.write(`${message}\n`);
   process.exitCode = 1;
 });
