@@ -15,8 +15,8 @@ import {
 
 const directory = '/en/vault';
 const pin = '048261';
-const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
-const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
+const localPin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
+const confirmPin = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });
 
 async function clipboardReader(page: Page) {
   const allowed = await page
@@ -65,7 +65,7 @@ async function startVault(page: Page, usePasskey: boolean) {
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
   if (!usePasskey) {
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
     await localPin(page).fill(pin);
 
@@ -73,7 +73,7 @@ async function startVault(page: Page, usePasskey: boolean) {
   }
 
   const setup = page.getByRole('button', {
-    name: usePasskey ? 'Set up with a passkey' : 'Set up with PIN',
+    name: usePasskey ? 'Use fingerprint or face' : 'Create PIN',
     exact: true,
   });
   let challenges = 0;
@@ -116,7 +116,7 @@ test(
 
       await recovery.getByRole('button', { name: 'Copy words', exact: true }).tap();
 
-      await expect(recovery.getByRole('status')).toHaveText('Words copied.');
+      await expect(recovery.getByRole('status')).toHaveText("They're still on your clipboard.");
 
       await expect(confirm).toBeDisabled();
 
@@ -165,7 +165,7 @@ test(
 
       await confirmPin(peer).fill(pin);
 
-      await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+      await peer.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
       await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 

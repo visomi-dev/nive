@@ -24,7 +24,7 @@ import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-en
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
 import { DeferredRecoveryRequired } from './deferred-recovery';
-import { keepRecoveryWords, recoveryBackupReady } from './recovery-enrollment-status';
+import { keepAllRecoveryWords, keepRecoveryWords, recoveryOutcomeUnknown } from './recovery-enrollment-status';
 import {
   personalLedgerObjectId,
   readVaultTarget,
@@ -52,7 +52,7 @@ export class VaultWorkspace {
 
   private readonly rendered = signal(false);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
-  private readonly noticeState = signal('');
+  private readonly noticeState = signal<{ message: string; withRecovery?: boolean } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly methodLoaded = signal(false);
@@ -181,10 +181,18 @@ export class VaultWorkspace {
       return vaultMessage('draft-authorization-lost');
     }
 
-    const recovery = this.privateResource.recovery.status?.notice() ?? '';
-    const waitingForConfirmation = recovery === recoveryBackupReady() && this.interactiveBusy();
+    const recovery = this.interactiveBusy() ? '' : (this.privateResource.recovery.status?.notice() ?? '');
 
-    return this.noticeState() || (waitingForConfirmation ? '' : recovery);
+    const notice = this.noticeState();
+
+    if (!notice?.message) {
+      return recovery;
+    }
+
+    return notice.withRecovery &&
+      [keepAllRecoveryWords(), keepRecoveryWords(), recoveryOutcomeUnknown()].includes(recovery)
+      ? `${notice.message} ${recovery}`
+      : notice.message;
   });
 
   readonly backedSample = true;
@@ -383,7 +391,7 @@ export class VaultWorkspace {
       await this.privateResource.changeAccess(this.requiredTarget(), decision);
 
       committed = true;
-      this.noticeState.set(this.privateResource.ready() ? success : vaultMessage('unlock-to-update'));
+      this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
     });
 
     return committed;
@@ -682,7 +690,7 @@ export class VaultWorkspace {
       return;
     }
 
-    this.noticeState.set('');
+    this.noticeState.set(null);
 
     this.privateResource.close();
     this.vault.release();
@@ -750,7 +758,7 @@ export class VaultWorkspace {
       return;
     }
 
-    this.noticeState.set('');
+    this.noticeState.set(null);
     this.privateResource.recovery.status?.notice.set('');
   }
 
@@ -767,11 +775,10 @@ export class VaultWorkspace {
       return;
     }
 
-    const failure = vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method);
-    const recovery = this.privateResource.recovery.status?.notice();
-    const needsRecoveryNotice = recovery === keepRecoveryWords() && vaultErrorCode(error) !== 'recovery_setup_expired';
-
-    this.noticeState.set(needsRecoveryNotice ? `${failure} ${recovery}` : failure);
+    this.noticeState.set({
+      message: vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method),
+      withRecovery: vaultErrorCode(error) !== 'recovery_replace_interrupted',
+    });
   }
 
   private finishOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {

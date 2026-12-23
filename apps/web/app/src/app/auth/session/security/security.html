@@ -1,8 +1,6 @@
 <section class="flex max-w-4xl min-w-0 flex-col gap-6">
   <header class="space-y-2">
     <h1 appUI appNavigationHeading i18n="@@authSecurity">Security</h1>
-
-    <p appUI tone="muted" i18n="@@authSecurityDescription">Manage sign-in methods, verification, and open sessions.</p>
   </header>
 
   <app-auth-feedback [action]="action" />
@@ -14,7 +12,7 @@
       <section appUI="card">
         <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
 
-        <p appUI tone="muted" i18n="@@authPasskeysDescription">The devices and keys you can sign in with.</p>
+        <p appUI tone="muted" i18n="@@authPasskeysDescription">Manage the passkeys you use to sign in.</p>
 
         <a
           appUI

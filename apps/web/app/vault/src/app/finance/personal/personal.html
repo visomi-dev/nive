@@ -101,7 +101,7 @@
       <form class="grid max-w-[33rem] gap-4" (submit)="unlockPin.track(open($event))">
         <app-field
           control-id="personal-pin"
-          label="Local unlock PIN"
+          label="Your PIN"
           i18n-label="@@vaultPinLabel"
           description="6 digits"
           i18n-description="@@vaultPinLength"
@@ -126,10 +126,14 @@
           [disabled]="!unlockPin.pending() && busy()"
           i18n="@@vaultPanelPinUnlock"
         >
-          Open with PIN
+          Unlock with PIN
         </button>
       </form>
     } @else if (store.configured() === true) {
+      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
+      </p>
+
       <button
         #vaultButton
         appUI

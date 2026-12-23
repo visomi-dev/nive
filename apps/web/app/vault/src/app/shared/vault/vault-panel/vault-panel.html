@@ -1,8 +1,8 @@
 <section class="space-y-5" [attr.aria-busy]="busy()">
   <header class="space-y-2">
-    <h2 appUI i18n="@@vaultHeading">Private resource</h2>
+    <h2 appUI i18n="@@vaultHeading">Vault</h2>
 
-    <p appUI tone="muted" i18n="@@vaultSeparation">You’re signed in. Unlock this resource separately on this device.</p>
+    <p appUI tone="muted" i18n="@@vaultSeparation">Unlock your vault on this device.</p>
   </header>
 
   <p role="status" aria-live="polite">{{ status() }}</p>
@@ -12,7 +12,7 @@
 
     <app-field
       [control-id]="controlId() + '-pin'"
-      label="Local unlock PIN"
+      label="Your PIN"
       i18n-label="@@vaultPinLabel"
       description="6 digits"
       i18n-description="@@vaultPinLength"
@@ -21,7 +21,7 @@
     </app-field>
 
     @if (allowInitialize()) {
-      <app-field [control-id]="controlId() + '-confirm'" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+      <app-field [control-id]="controlId() + '-confirm'" label="Repeat your PIN" i18n-label="@@vaultPinConfirm">
         <app-pin-input
           required
           [digits]="6"
@@ -31,6 +31,12 @@
         />
       </app-field>
     }
+  }
+
+  @if (binding().method === 'passkey-prf' && !ready()) {
+    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+      Your device will ask for your fingerprint, face or PIN.
+    </p>
   }
 
   <div class="flex flex-wrap gap-3">
@@ -44,7 +50,7 @@
         (click)="unlockVault.track(unlock())"
       >
         @if (binding().method === 'pin-argon2id') {
-          <span i18n="@@vaultPanelPinUnlock">Open with PIN</span>
+          <span i18n="@@vaultPanelPinUnlock">Unlock with PIN</span>
         } @else {
           <span i18n="@@vaultUsePasskey">Use a passkey</span>
         }
@@ -64,12 +70,12 @@
         @if (sample() === undefined) {
           <span i18n="@@vaultInitialize">Set up an empty vault on this device</span>
         } @else {
-          <span i18n="@@vaultDemoCreate">Set up the example vault</span>
+          <span i18n="@@vaultDemoCreate">Set up the vault</span>
         }
       </button>
     }
 
-    <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@vaultLock">Lock private resources</button>
+    <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@vaultLock">Lock your vault</button>
   </div>
 
   @if (ready()) {
@@ -84,16 +90,16 @@
         (click)="readVault.track(read())"
         i18n="@@vaultDemoRead"
       >
-        Open the example note
+        Open the note
       </button>
     } @else {
       <form class="space-y-4" (submit)="$event.preventDefault(); saveVault.track(save())">
         <app-field
           [control-id]="controlId()"
           #field="appField"
-          label="Private text"
+          label="Private note"
           i18n-label="@@vaultPrivateText"
-          description="This content is stored encrypted on this device. Keep a recovery method or an encrypted backup if your product supports one."
+          description="Your data is encrypted on your device."
           i18n-description="@@vaultLocalDescription"
         >
           <textarea
@@ -111,6 +117,12 @@
             (input)="editPrivateText(privateText.value)"
           ></textarea>
         </app-field>
+
+        @if (binding().method === 'passkey-prf' && !ready()) {
+          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+            Your device will ask for your fingerprint, face or PIN.
+          </p>
+        }
 
         <div class="flex flex-wrap gap-3">
           <button

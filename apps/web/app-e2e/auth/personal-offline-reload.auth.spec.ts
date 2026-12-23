@@ -141,9 +141,9 @@ async function inspectCache(page: Page, plaintext: string[]) {
 async function enterPin(page: Page): Promise<void> {
   const vault = page.getByRole('region', { name: 'Vault', exact: true });
 
-  await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+  await vault.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-  await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
+  await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
 }
 
 test(
@@ -407,9 +407,9 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+      await peer.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-      await peer.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+      await peer.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 
       await requestPairingWithPin(peer);
 
@@ -425,7 +425,7 @@ test(
 
       await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
       await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 
@@ -441,7 +441,7 @@ test(
 
       await page.goto(workspace);
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
       await completeVaultPull(page, () => openPersonal(page).click());
 

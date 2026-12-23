@@ -111,9 +111,9 @@ test(
 
       const vault = page.getByRole('region', { name: 'Vault', exact: true });
 
-      await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+      await vault.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
+      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -331,13 +331,13 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
 
 const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
   page.getByRole('button', {
-    name: method === 'passkey' ? 'Unlock your vault' : 'Open with PIN',
+    name: method === 'passkey' ? 'Unlock your vault' : 'Unlock with PIN',
     exact: true,
   });
 
 async function unlock(page: Page, method: 'passkey' | 'pin') {
   if (method === 'pin') {
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
   }
 
   await unlockButton(page, method).click();

@@ -53,6 +53,10 @@
       Sign in with the new passkey to finish recovering your account.
     </p>
 
+    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+      Your device will ask for your fingerprint, face or PIN.
+    </p>
+
     <button
       appUI
       class="w-full"
@@ -64,6 +68,10 @@
       Verify new passkey
     </button>
   } @else {
+    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+      Your device will ask for your fingerprint, face or PIN.
+    </p>
+
     <button
       appUI
       class="w-full"

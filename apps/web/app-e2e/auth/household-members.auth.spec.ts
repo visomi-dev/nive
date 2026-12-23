@@ -57,9 +57,9 @@ function deferred<T>() {
 async function enterRecoveryWords(page: Page, words: string) {
   await page.getByLabel('Your 12 words', { exact: true }).fill(words);
 
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(localPin);
+  await page.getByLabel('Your PIN', { exact: true }).fill(localPin);
 
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(localPin);
+  await page.getByLabel('Repeat your PIN', { exact: true }).fill(localPin);
 }
 
 async function recoverPersonalWhenHouseholdNeedsAFile(
@@ -80,7 +80,7 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
 
   await enterRecoveryWords(page, words);
 
-  await page.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+  await page.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
   await expect(page.getByText('Needs a recovery file or has no backup.', { exact: true })).toBeVisible();
 
@@ -183,7 +183,7 @@ test(
 
       await survivor.getByLabel('Your 12 words', { exact: true }).fill(words);
 
-      await survivor.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+      await survivor.getByLabel('Household PIN', { exact: true }).fill(localPin);
 
       await survivor.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
@@ -298,7 +298,7 @@ test(
       try {
         await enterRecoveryWords(fresh, words);
 
-        await fresh.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+        await fresh.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
         const approvalStatus = await committed.promise;
 
@@ -310,7 +310,7 @@ test(
 
         await enterRecoveryWords(otherTab, words);
 
-        await otherTab.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+        await otherTab.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
         // Cancel the response wait from the first tab. The other tab resumes the stored draft.
         await fresh.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -10,9 +10,7 @@
       <app-welcome-art kind="words" />
     </div>
 
-    <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
-      You need these words to recover your vault. Nive can’t recover them for you.
-    </p>
+    <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">Save them in order. Nive can't recover them.</p>
 
     <ol
       class="grid list-decimal grid-cols-2 gap-x-6 gap-y-2 pl-6 sm:grid-cols-3"
@@ -33,26 +31,19 @@
       variant="secondary"
       type="button"
       class="w-full sm:w-fit"
-      aria-describedby="vault-recovery-copy-help"
       (click)="copyWordsButton.track(copyWords())"
       i18n="@@vaultCopyRecovery"
     >
       Copy words
     </button>
 
-    <p appUI tone="muted" id="vault-recovery-copy-help" i18n="@@vaultCopyRecoveryHelp">
-      The words can stay on your clipboard after you paste them.
-    </p>
-
     <p appUI tone="muted" role="status">
       @if (recovery.copyStatus() === 'failed') {
-        <ng-container i18n="@@vaultCopyRecoveryFailed">Couldn’t copy the words. Write them down in order.</ng-container>
+        <ng-container i18n="@@vaultCopyRecoveryFailed">Couldn't copy your 12 words.</ng-container>
       } @else if (recovery.copyStatus() === 'copied') {
-        <ng-container i18n="@@vaultRecoveryCopied">Words copied.</ng-container>
+        <ng-container i18n="@@vaultRecoveryCopied">They're still on your clipboard.</ng-container>
       }
     </p>
-
-    <p appUI tone="muted" i18n="@@vaultRecoveryPendingHelp">Your backup is pending until Nive confirms it.</p>
 
     <label class="flex min-h-11 items-center gap-3">
       <input
@@ -94,8 +85,10 @@
     }
 
     @if (workspace.showPrf() && !enteringPin) {
-      <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
-        Use your fingerprint or face to unlock your vault, the encrypted space that holds your data.
+      <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
+
+      <p appUI tone="muted" uiSize="sm" id="vault-passkey-help" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
       </p>
 
       <button
@@ -109,11 +102,7 @@
         [disabled]="!setupPasskey.pending() && workspace.busy()"
         (click)="setupPasskey.track(workspace.unlock(true))"
       >
-        @if (guided()) {
-          <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
-        } @else {
-          <ng-container i18n="@@vaultPrfSetup">Set up with a passkey</ng-container>
-        }
+        <ng-container i18n="@@vaultPrfSetup">Use fingerprint or face</ng-container>
       </button>
 
       @if (!workspace.hasBinding()) {
@@ -136,34 +125,29 @@
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >
-          <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
+          <span i18n="@@vaultAlternativePin">Use a PIN</span>
         </button>
       }
     } @else if (enteringPin || workspace.showPin()) {
-      @if (shortSetup()) {
+      @if (enteringPin) {
         <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
-      }
 
-      @if (workspace.capabilities.prf() === 'unavailable') {
-        <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
-      }
+        <div appUI="alert" tone="warning" id="vault-pin-warning">
+          <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
+          &ngsp;
 
-      <div appUI="alert" tone="warning" id="vault-pin-warning">
-        @if (shortSetup()) {
-          <ng-container i18n="@@shortPinWarning">A PIN is easier to guess than a passkey.</ng-container>
-        } @else {
-          <ng-container i18n="@@vaultPinWarning">
-            A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.
-          </ng-container>
+          <app-vault-pin-help-link />
+        </div>
+
+        @if (!networkOnline()) {
+          <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">Go online to create a PIN.</p>
         }
+      } @else {
+        <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
 
-        <app-vault-pin-help-link />
-      </div>
-
-      @if (!workspace.household && !shortSetup()) {
-        <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
-          Setup requires a connection. After setup, you can open your vault offline if you’re already signed in.
-        </p>
+        @if (workspace.capabilities.prf() === 'unavailable') {
+          <p appUI role="status" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+        }
       }
 
       @if (enteringPin) {
@@ -187,7 +171,7 @@
             [disabled]="!setupPinButton.pending() && workspace.busy()"
             i18n="@@vaultPinSetup"
           >
-            Set up with PIN
+            Create PIN
           </button>
         </form>
 
@@ -212,11 +196,10 @@
           class="w-full sm:w-fit"
           [variant]="guided() ? 'ghost' : 'primary'"
           [class.underline]="guided()"
-          aria-describedby="vault-pin-warning"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >
-          <span i18n="@@vaultDemoUsePin">Use a PIN on this device</span>
+          <span i18n="@@vaultDemoUsePin">Use a PIN</span>
         </button>
       }
     }
@@ -226,7 +209,7 @@
 <ng-template #localPin>
   <app-field
     control-id="vault-pin"
-    label="Local unlock PIN"
+    label="Your PIN"
     i18n-label="@@vaultPinLabel"
     description="6 digits"
     i18n-description="@@vaultPinLength"
@@ -243,7 +226,7 @@
 </ng-template>
 
 <ng-template #confirmPin>
-  <app-field control-id="vault-pin-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+  <app-field control-id="vault-pin-confirm" label="Repeat your PIN" i18n-label="@@vaultPinConfirm">
     <app-pin-input
       required
       [digits]="6"

@@ -128,6 +128,7 @@ export class Welcome {
   private readonly today = inject(LedgerDay).today;
 
   private readonly debtFields = viewChild(WelcomeDebtFields);
+  private readonly importer = viewChild(LocalImport);
 
   private readonly rendered = signal(false);
   private readonly savingsReview = signal<SavingsReview | null>(null);
@@ -185,7 +186,12 @@ export class Welcome {
 
     return draft?.short === true && draft.step === 'create' && draft.security === 'pin' && !this.workspace.target();
   });
-  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
+  protected readonly vaultIssue = computed(() => {
+    const state = this.state();
+
+    // Keep the selected invoice while the RFC write is being synchronized.
+    return state === 'pending-sync' && this.importer()?.savingRfc() ? '' : welcomeEntryIssue(state);
+  });
   protected readonly debtAccount = computed(() => savedWelcomeDebt(this.store.ledger(), this.draft()));
   protected readonly savedPlan = computed(() => {
     const draft = this.draft();

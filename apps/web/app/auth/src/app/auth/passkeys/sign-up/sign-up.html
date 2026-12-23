@@ -26,6 +26,10 @@
         [class.invisible]="googlePending"
         [attr.inert]="googlePending ? '' : null"
       />
+
+      <p appUI tone="muted" uiSize="sm" [class.invisible]="googlePending" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
+      </p>
     }
   </div>
 
@@ -55,8 +59,6 @@
       Use a password
     </a>
   }
-
-  <p appUI tone="muted" uiSize="sm" i18n="@@shortSignupEncryption">Your data is encrypted on your device.</p>
 
   <footer
     class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-5 text-center text-sm dark:border-zinc-800"

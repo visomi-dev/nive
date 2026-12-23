@@ -103,7 +103,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await page.getByRole('button', { name: 'Not now', exact: true }).click();
 
   await continueAfterSignup(page);
 
@@ -243,7 +243,7 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
   await saveRecoveryWords(page);
 

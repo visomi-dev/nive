@@ -12,7 +12,7 @@ Nive speaks like a friend who’s good with money. Write clearly and calmly, wit
 4. **Lead with the result.** Then say how to proceed. For errors, say what failed and give the next step. «No pudimos abrir tus datos en este equipo. Vuelve a sincronizar.» (ES) “We couldn’t open your data on this device. Try syncing again.” (EN)
 5. **Write Mexican Spanish first, from scratch.** Write English separately for the same intent. «Elige cómo desbloquear tu bóveda» (ES) “Choose how to unlock your vault.” (EN)
 6. **Cut stock phrases.** Use a concrete file type, amount, step, or limit. «Tu asistente de IA lee tu CSV.» (ES) “Your AI assistant reads your CSV file.” (EN) Use the [review checklist](#banned-phrases-and-patterns) for common patterns.
-7. **Put technical detail where it affects a decision.** At the vault PIN choice, one line is enough. «Es más fácil de adivinar que una llave de acceso.» (ES) “It’s easier to guess than a passkey.” (EN) Put the full explanation in Help.
+7. **Put technical detail where it affects a decision.** At the vault PIN choice, one line is enough. «Un PIN es más fácil de adivinar que una llave de acceso.» (ES) “A PIN is easier to guess than a passkey.” (EN) Put the full explanation in Help.
 8. **Give buttons a verb and an object.** Use «Entrar con llave de acceso» or «Importar estado de cuenta» (ES) and “Sign in with a passkey” or “Import bank statement” (EN). Name each action when there are two paths. Avoid «Continuar» or “Continue” in that case.
 9. **Cap titles at six words, descriptions at 20 words, and errors at two sentences.** An example title is «Revisa los movimientos de tu cuenta» (ES) or “Review your account transactions” (EN).
 

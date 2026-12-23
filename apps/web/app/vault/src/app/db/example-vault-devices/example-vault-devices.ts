@@ -163,6 +163,8 @@ export class ExampleVaultDevices {
   readonly review = input<string>();
   readonly rpId = input.required<string>();
 
+  readonly recovering = computed(() => Boolean(this.pairing.recoveryMode() ?? this.pairing.recoveryReauth()));
+
   protected recoveryPath(target: VaultTarget): string {
     if (vaultPrivatePath(target) === vaultPrivatePath(this.target())) {
       return this.workspacePath();

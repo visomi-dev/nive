@@ -111,7 +111,7 @@
         }
 
         @if (workspace.primaryPin()) {
-          <app-field control-id="household-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+          <app-field control-id="household-recovery-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
             <app-pin-input
               translate="no"
               [value]="workspace.recoveryPin()"

@@ -2,9 +2,9 @@
   <header class="space-y-3">
     <h1 appUI appNavigationHeading i18n="@@authPasskeys">Passkeys</h1>
 
-    <p appUI tone="muted" i18n="@@authPasskeysManageDescription">
-      Add a passkey or rename one so you can recognize it. Removing a passkey ends sessions that used it.
-    </p>
+    @if (keys().length) {
+      <p appUI tone="muted" i18n="@@authPasskeysManageDescription">Removing a passkey ends sessions that used it.</p>
+    }
   </header>
 
   <a
@@ -19,9 +19,7 @@
   <app-auth-feedback [action]="action" />
 
   @if (!keys().length && !action.busy() && !action.error()) {
-    <p appUI tone="muted" i18n="@@authNoPasskeys">
-      You don’t have any passkeys. Add one to sign in with your device’s screen lock.
-    </p>
+    <p appUI tone="muted" i18n="@@authNoPasskeys">Add a passkey to sign in with your fingerprint, face or phone PIN.</p>
   }
 
   @if (action.loading()) {
@@ -128,7 +126,7 @@
           @if (removing() === key.id) {
             <div class="space-y-4" [id]="'passkey-confirmation-' + key.id">
               <p role="status" i18n="@@authRemovePasskeyConfirm">
-                Remove this passkey? This ends sessions that used it. Keep another way to sign in.
+                Keep another way to sign in before removing this passkey.
               </p>
 
               <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">

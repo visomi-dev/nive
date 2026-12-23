@@ -123,11 +123,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authAccountEmailDescription" datatype="html">
-        <source> Use your verified email to recover access. To change it, confirm that it’s you. </source>
-      <target>Tu correo verificado te ayuda a recuperar el acceso. Para cambiarlo, confirma que eres tú.</target>
+        <source>Use your verified email to recover your account.</source>
+        <target>Usa tu correo verificado para recuperar tu cuenta.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
-          <context context-type="linenumber">6,10</context>
+          <context context-type="linenumber">5,8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authNewEmailCode" datatype="html">
@@ -263,8 +263,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeysManageDescription" datatype="html">
-        <source> Add a passkey or rename one so you can recognize it. Removing a passkey ends sessions that used it. </source>
-      <target>Agrega una llave de acceso o cámbiale el nombre para reconocerla. Si la eliminas, se cierran las sesiones que la usaron.</target>
+        <source>Removing a passkey ends sessions that used it.</source>
+        <target>Si quitas una llave de acceso, se cierran las sesiones que la usaron.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">6,11</context>
@@ -279,11 +279,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authNoPasskeys" datatype="html">
-        <source> You don’t have any passkeys. Add one to sign in with your device’s screen lock. </source>
-      <target>Todavía no tienes llaves de acceso. Agrega una para entrar con el bloqueo de pantalla de tu dispositivo.</target>
+        <source>Add a passkey to sign in with your fingerprint, face or phone PIN.</source>
+        <target>Agrega una llave de acceso para entrar con tu huella, tu rostro o el PIN de tu teléfono.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">23,27</context>
+          <context context-type="linenumber">22,25</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeyCreatedWith" datatype="html">
@@ -351,11 +351,11 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authRemovePasskeyConfirm" datatype="html">
-        <source> Remove this passkey? This ends sessions that used it. Keep another way to sign in. </source>
-      <target>¿Quieres eliminar esta llave de acceso? Se cerrarán las sesiones que la usaron. Conserva otra forma de entrar.</target>
+        <source> Keep another way to sign in before removing this passkey. </source>
+        <target>Conserva otra forma de entrar antes de quitar esta llave de acceso.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">127,130</context>
+          <context context-type="linenumber">129,132</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConfirmRemove" datatype="html">
@@ -515,8 +515,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordPolicy" datatype="html">
-        <source>Use 12–128 characters. You can use spaces and phrases.</source>
-      <target>Usa entre 12 y 128 caracteres. Puedes incluir espacios y frases.</target>
+        <source>Use 12–128 characters, with spaces if you like.</source>
+        <target>Usa de 12 a 128 caracteres, con espacios si quieres.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">72</context>
@@ -562,20 +562,12 @@
           <context context-type="linenumber">25,28</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSecurityDescription" datatype="html">
-        <source>Manage sign-in methods, verification, and open sessions.</source>
-      <target>Administra tus formas de entrar, la verificación y las sesiones abiertas.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">5,8</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authPasskeysDescription" datatype="html">
-        <source>The devices and keys you can sign in with.</source>
-      <target>Los dispositivos y llaves con los que puedes entrar.</target>
+        <source>Manage the passkeys you use to sign in.</source>
+        <target>Administra las llaves de acceso que usas para entrar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">17,21</context>
+          <context context-type="linenumber">15,19</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authManagePasskeys" datatype="html">

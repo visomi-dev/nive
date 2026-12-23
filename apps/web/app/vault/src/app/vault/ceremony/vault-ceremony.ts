@@ -25,6 +25,7 @@ import {
 } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { VaultSyncStatus } from '../../shared/vault/vault-sync-status';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 
 @Component({
@@ -59,6 +60,7 @@ export class VaultCeremony {
   private readonly recoveryHeading = viewChild<ElementRef<HTMLHeadingElement>>('recoveryHeading');
 
   protected readonly workspace = inject(VaultWorkspace);
+  protected readonly networkOnline = inject(VaultSyncStatus).networkOnline;
 
   readonly guided = input(false);
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.

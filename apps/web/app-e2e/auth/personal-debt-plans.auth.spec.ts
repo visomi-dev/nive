@@ -190,9 +190,9 @@ test(
 
       const vault = page.getByRole('region', { name: 'Vault', exact: true });
 
-      await vault.getByLabel('Local unlock PIN', { exact: true }).fill(browserPin);
+      await vault.getByLabel('Your PIN', { exact: true }).fill(browserPin);
 
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
+      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 

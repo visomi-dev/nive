@@ -48,13 +48,13 @@ test(
     await expect(page.getByText('Step 1 of 2', { exact: true })).toBeVisible();
 
     const setUpPin = async (pin: string) => {
-      await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+      await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-      await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 
-      await page.getByRole('button', { name: 'Set up with PIN' }).click();
+      await page.getByRole('button', { name: 'Create PIN' }).click();
     };
 
     await setUpPin(personalPin);
@@ -152,7 +152,7 @@ test(
 
     await page.reload();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(familyPin);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: 20_000 });
 
@@ -168,9 +168,9 @@ test(
 
     await navigate('Personal');
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(personalPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(personalPin);
 
-    await page.getByRole('button', { name: 'Open with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
 
     await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
 
@@ -238,7 +238,7 @@ test(
       await page.context().setOffline(false);
     }
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(familyPin);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
@@ -246,7 +246,7 @@ test(
 
     await navigate('Personal');
 
-    await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
@@ -300,7 +300,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Syncing your data…');
 
-    await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 

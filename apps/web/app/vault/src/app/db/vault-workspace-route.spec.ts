@@ -23,6 +23,7 @@ import { vaultRoutes } from '../vault/vault-routes';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
 import { VaultWorkspace } from './vault-workspace';
+import { RecoveryEnrollmentStatus, keepAllRecoveryWords, recoveryBackupReady } from './recovery-enrollment-status';
 import { VaultProfile } from './vault-profile';
 import { vaultLocalKey } from './vault-contracts';
 import { VaultWorkspaces } from './vault-workspaces';
@@ -72,7 +73,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   const ready = computed(() => state() === 'ready');
   const guardVault = () => ready;
   const privateResource = {
-    recovery: { pin: signal(''), passphrase: signal('') },
+    recovery: { pin: signal(''), passphrase: signal(''), status: new RecoveryEnrollmentStatus() },
     vault: {
       state,
       release: lock,
@@ -481,6 +482,26 @@ it('retains a staged ledger when its immediate backup conflicts', async () => {
   expect(page.notice()).toContain('resolve the conflict');
   expect(f.privateResource.useSynchronized).not.toHaveBeenCalled();
   expect(page.canWriteObject()).toBe(false);
+});
+
+it('preserves the operation error and shows the recovery advice only while it applies', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  f.privateResource.unlock.mockImplementationOnce(async () => {
+    f.privateResource.recovery.status.notice.set(keepAllRecoveryWords());
+
+    throw new VaultError('revision-conflict');
+  });
+
+  await page.unlock();
+
+  const failure = 'There’s a newer encrypted change. Sync and resolve the conflict before trying again.';
+
+  expect(page.notice()).toBe(`${failure} ${keepAllRecoveryWords()}`);
+  f.privateResource.recovery.status.notice.set(recoveryBackupReady());
+  expect(page.notice()).toBe(failure);
 });
 
 it('reports a pending upload when the reviewed ledger loses its editable draft', async () => {

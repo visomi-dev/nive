@@ -208,8 +208,8 @@ export async function saveRecoveryWords(page: Page): Promise<string> {
 }
 
 export async function chooseRecoveryPin(page: Page): Promise<void> {
-  const alternative = page.getByRole('button', { name: 'Use a PIN instead', exact: true });
-  const pin = page.getByLabel('Local unlock PIN', { exact: true });
+  const alternative = page.getByRole('button', { name: 'Use a PIN', exact: true });
+  const pin = page.getByLabel('Your PIN', { exact: true });
 
   await expect(alternative.or(pin)).toBeVisible();
 
@@ -275,7 +275,7 @@ export async function expireSession(email: string): Promise<void> {
 export async function passkeySignup(page: Page, email = address()): Promise<string> {
   await verifyPasskeySignup(page, email);
 
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await page.getByRole('button', { name: 'Not now', exact: true }).click();
 
   await continueAfterSignup(page);
 

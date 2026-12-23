@@ -109,7 +109,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const directory = '/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
       const open = page.getByRole('button', { name: /^Unlock your vault/ });
-      const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
+      const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
       const personal = openPersonal(page);
 
       await page.goto(directory);
@@ -160,7 +160,11 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await saveRecoveryWords(page);
 
-      await expect(page.getByRole('status').filter({ hasText: 'Your backup is pending.' })).toBeVisible();
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Keep your 12 words until you can check your backup online.' }),
+      ).toHaveText(
+        'We couldn’t open your vault. Try again later. Keep your 12 words until you can check your backup online.',
+      );
 
       await expect(personal).toHaveCount(0);
 
@@ -291,7 +295,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await cancelVaultCeremony(page, 'create');
 
-      const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
+      const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
 
       await passkey.click();
 
@@ -307,7 +311,12 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(passkey).toBeVisible();
 
-      await expect(page.getByRole('button', { name: 'Use a PIN on this device', exact: true })).toHaveCount(0);
+      await expect(
+        page
+          .getByRole('region', { name: 'Choose how to unlock your vault', exact: true })
+          .filter({ hasNot: passkey })
+          .getByRole('button', { name: 'Use a PIN', exact: true }),
+      ).toHaveCount(0);
 
       const workspace = new URL(page.url());
       const returnTo = workspace.pathname.replace('/en', '') + workspace.search;
@@ -400,7 +409,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
 
-      const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
+      const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
 
       await passkey.click();
 
@@ -415,7 +424,12 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(afterRejection).toEqual(registered);
 
-      await expect(page.getByRole('button', { name: 'Use a PIN on this device', exact: true })).toHaveCount(0);
+      await expect(
+        page
+          .getByRole('region', { name: 'Choose how to unlock your vault', exact: true })
+          .filter({ hasNot: passkey })
+          .getByRole('button', { name: 'Use a PIN', exact: true }),
+      ).toHaveCount(0);
 
       await page.reload();
 
@@ -466,11 +480,15 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await prepare(page);
 
-      const pinOption = page.getByRole('button', { name: 'Use a PIN on this device', exact: true });
+      const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
+      const pinOption = page
+        .getByRole('region', { name: 'Choose how to unlock your vault', exact: true })
+        .filter({ hasNot: passkey })
+        .getByRole('button', { name: 'Use a PIN', exact: true });
 
       await expect(pinOption).toHaveCount(0);
 
-      await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+      await passkey.click();
 
       await expect(pinOption).toBeVisible();
 
@@ -494,11 +512,11 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await pinOption.click();
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-      await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
 
-      await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+      await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
       await saveRecoveryWords(page);
 
@@ -537,10 +555,10 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       const method = page.getByRole('region', { name: 'Choose how to unlock your vault', exact: true });
       const pinSetup = page.getByRole('region', { name: 'Set up a PIN', exact: true });
-      const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
-      const choosePin = method.getByRole('button', { name: 'Use a PIN instead', exact: true });
+      const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
+      const choosePin = method.getByRole('button', { name: 'Use a PIN', exact: true });
       const choosePasskey = pinSetup.getByRole('button', { name: 'Use a passkey instead', exact: true });
-      const pin = page.getByLabel('Local unlock PIN', { exact: true });
+      const pin = page.getByLabel('Your PIN', { exact: true });
       const warning = page.locator('#vault-pin-warning');
 
       await expect(method.getByText('Step 1 of 3', { exact: true })).toHaveCount(0);
@@ -551,16 +569,24 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(pin).toBeFocused();
 
-      await expect(warning).toContainText(
-        'A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.',
-      );
+      await expect(warning).toContainText('A PIN is easier to guess than a passkey.');
 
       await expect(warning.getByRole('link', { name: 'Read about PIN risks' })).toHaveAttribute(
         'href',
         '/en/help/#vault-pin',
       );
 
-      await expect(pinSetup.getByText('Setup requires a connection.', { exact: false })).toBeVisible();
+      const connectionHelp = pinSetup.getByText('Go online to create a PIN.', { exact: true });
+
+      await expect(connectionHelp).toHaveCount(0);
+
+      await page.context().setOffline(true);
+
+      await expect(connectionHelp).toBeVisible();
+
+      await page.context().setOffline(false);
+
+      await expect(connectionHelp).toHaveCount(0);
 
       await expect(passkey).toHaveCount(0);
 
@@ -604,7 +630,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
 
-      await expect(locked.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+      await expect(locked.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
 
       await expect(usePasskey).toBeEnabled();
 

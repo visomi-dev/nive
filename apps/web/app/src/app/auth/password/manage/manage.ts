@@ -69,7 +69,7 @@ export class ManagePassword {
   readonly showLabel = $localize`:@@authShowPassword:Show`;
   readonly hideLabel = $localize`:@@authHidePassword:Hide`;
   readonly passwordLabel = $localize`:@@authNewPassword:New password`;
-  readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters. You can use spaces and phrases.`;
+  readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;
   readonly confirmationTitle = $localize`:@@authPasswordConfirmTitle:Confirm your identity`;
   readonly confirmationDescription = $localize`:@@authPasswordConfirmDescription:Confirm it’s you, then enter your new password.`;
 

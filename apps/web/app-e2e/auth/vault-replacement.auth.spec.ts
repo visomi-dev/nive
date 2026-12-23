@@ -22,13 +22,13 @@ test(
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+    await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-    await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+    await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
 
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
     const originalWords = await saveRecoveryWords(page);
     const access = page.getByRole('region', { name: 'Vault access', exact: true });
@@ -71,9 +71,9 @@ test(
 
     await backups.getByRole('button', { name: 'Replace this backup', exact: true }).click();
 
-    await access.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+    await access.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-    await access.getByRole('button', { name: 'Set up new recovery words', exact: true }).click();
+    await access.getByRole('button', { name: 'Set up 12 new words', exact: true }).click();
 
     await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12, { timeout: 20_000 });
 
@@ -118,11 +118,11 @@ test(
       await startVaultRecovery(restore);
 
       const words = restore.getByLabel('Your 12 words', { exact: true });
-      const recover = restore.getByRole('button', { name: 'Recover with PIN', exact: true });
+      const recover = restore.getByRole('button', { name: 'Recover with a PIN', exact: true });
 
-      await restore.getByLabel('Local unlock PIN', { exact: true }).fill('294618');
+      await restore.getByLabel('Your PIN', { exact: true }).fill('294618');
 
-      await restore.getByLabel('Confirm your new PIN', { exact: true }).fill('294618');
+      await restore.getByLabel('Repeat your PIN', { exact: true }).fill('294618');
 
       await words.fill(originalWords);
 
@@ -134,9 +134,9 @@ test(
 
       expect(enteredWords.length === 0).toBe(true);
 
-      await restore.getByLabel('Local unlock PIN', { exact: true }).fill('294618');
+      await restore.getByLabel('Your PIN', { exact: true }).fill('294618');
 
-      await restore.getByLabel('Confirm your new PIN', { exact: true }).fill('294618');
+      await restore.getByLabel('Repeat your PIN', { exact: true }).fill('294618');
 
       await words.fill(newWords);
 

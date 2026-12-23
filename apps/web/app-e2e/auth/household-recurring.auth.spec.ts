@@ -28,13 +28,13 @@ test(
 
     await page.getByRole('button', { name: 'Create Household' }).click();
 
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(householdPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(householdPin);
 
-    await page.getByLabel('Confirm your new PIN', { exact: true }).fill(householdPin);
+    await page.getByLabel('Repeat your PIN', { exact: true }).fill(householdPin);
 
-    await page.getByRole('button', { name: 'Set up with PIN' }).click();
+    await page.getByRole('button', { name: 'Create PIN' }).click();
 
     await page.getByLabel('Display name').fill(owner);
 
@@ -130,7 +130,7 @@ test(
 
     expect(historyHasMovement).toBe(false);
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(householdPin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(householdPin);
 
     const share = page.locator('app-household-copy-form');
 

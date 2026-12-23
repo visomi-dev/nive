@@ -42,16 +42,16 @@ const monthlyPlans = [
     web: 'I’ll build it myself',
     shape: 'How much do you want to spend each month?',
     secure: 'Create your vault',
-    usePin: 'Use a PIN on this device',
+    usePin: 'Use a PIN',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
     category: 'My spending',
-    pin: 'Local unlock PIN',
-    confirmPin: 'Confirm your new PIN',
-    setPin: 'Set up with PIN',
+    pin: 'Your PIN',
+    confirmPin: 'Repeat your PIN',
+    setPin: 'Create PIN',
     locked: 'Unlock your vault',
-    unlock: 'Open with PIN',
+    unlock: 'Unlock with PIN',
     acknowledge: 'Confirm vault backup',
     wordsSaved: 'I saved all 12 words',
     achievement: 'Your budget is ready',
@@ -76,16 +76,16 @@ const monthlyPlans = [
     web: 'Yo lo armo',
     shape: '¿Cuánto quieres gastar al mes?',
     secure: 'Crea tu bóveda',
-    usePin: 'Usar un PIN en este dispositivo',
+    usePin: 'Usar un PIN',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
     category: 'Mis gastos',
-    pin: 'PIN de desbloqueo local',
-    confirmPin: 'Confirma tu nuevo PIN',
-    setPin: 'Configurar con PIN',
+    pin: 'Tu PIN',
+    confirmPin: 'Repite tu PIN',
+    setPin: 'Crear PIN',
     locked: 'Desbloquea tu bóveda',
-    unlock: 'Abrir con PIN',
+    unlock: 'Desbloquear con PIN',
     acknowledge: 'Confirma el respaldo',
     wordsSaved: 'Ya guardé las 12 palabras',
     achievement: 'Tu presupuesto está listo',
@@ -255,7 +255,7 @@ for (const copy of plans) {
 
       await page.getByLabel(copy.pin, { exact: true }).fill(pin);
 
-      await button(page, copy.unlock).click();
+      await button(page, copy.unlock).click({ timeout: 20_000 });
 
       await expect(heading(page, copy.achievement)).toBeVisible({ timeout: 20_000 });
 
@@ -325,19 +325,19 @@ test(
 
     await page.reload();
 
-    await expect(button(page, 'Open with PIN')).toBeVisible();
+    await expect(button(page, 'Unlock with PIN')).toBeVisible();
 
     await page.goto('/en/welcome');
 
     await expect(heading(page, 'Unlock your vault')).toBeFocused();
 
-    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Repeat your PIN', { exact: true })).toHaveCount(0);
 
     await expect(radio(page, 'Make it to payday')).toHaveCount(0);
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Open with PIN').click();
+    await button(page, 'Unlock with PIN').click();
 
     await expect(page).toHaveURL('/en/home');
 
@@ -431,9 +431,9 @@ test(
 
     await expect(heading(page, 'Unlock your vault')).toBeVisible();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Open with PIN').click();
+    await button(page, 'Unlock with PIN').click();
 
     await expect(achievement).toBeVisible();
 
@@ -566,7 +566,7 @@ test(
 
     await verifyPasskeySignup(page);
 
-    await button(page, 'Create vault passkey').click();
+    await button(page, 'Create my passkey').click();
 
     await continueAfterSignup(page);
 
@@ -588,9 +588,9 @@ test(
 
     await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
 
-    await expect(button(page, 'Use a PIN instead')).toBeVisible();
+    await expect(button(page, 'Use a PIN')).toBeVisible();
 
-    await button(page, 'Create your vault').click();
+    await button(page, 'Use fingerprint or face').click();
 
     await saveRecoveryWords(page);
 

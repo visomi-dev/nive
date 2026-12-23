@@ -168,15 +168,15 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
   if (method === 'pin') {
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
 
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+    await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
   } else {
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
   }
 
   const words = await saveRecoveryWords(page);

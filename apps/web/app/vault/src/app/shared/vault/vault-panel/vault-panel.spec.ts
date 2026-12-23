@@ -101,7 +101,7 @@ it.each([
   { error: new CryptoContractError('key-invalid'), notice: 'We couldn’t verify the encrypted data.' },
   {
     error: new DOMException('Synthetic private diagnostic', 'InvalidStateError'),
-    notice: 'Private storage is unavailable',
+    notice: 'We couldn’t open your vault. Try again later.',
   },
 ])('shows a safe unlock notice for $error.name', async ({ error, notice }) => {
   const f = fixture();

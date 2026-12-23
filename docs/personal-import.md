@@ -182,8 +182,9 @@ candidate matches the amount to settle. A movement can link to one payment,
 even when that payment settles several invoices.
 Voiding the movement or changing its amount, date, account or direction clears the link
 and keeps the invoice settlement. An RFC correction keeps each recorded invoice’s
-direction. If your RFC is missing or doesn’t match either party, check it and import
-the file again.
+direction. If your RFC is missing or doesn’t match either party, save the correct RFC
+while the XML file is selected. Nive refreshes the review with your saved RFC and waits
+for your approval before importing anything.
 Check uncertain statement values against the source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
 it to the encrypted vault. If the ledger changes before saving, review the refreshed

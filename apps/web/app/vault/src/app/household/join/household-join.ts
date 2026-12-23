@@ -34,6 +34,7 @@ import { type ExamplePairingDraft } from '../../db/example-pairing-draft';
 import { type ExamplePairingEnrollment, withPairingPin } from '../../db/example-pairing-enrollment';
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
+import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
 import { DatabaseHttp } from '../../shared/db/http';
@@ -60,7 +61,7 @@ function expiredInvite(error: unknown) {
 
 @Component({
   selector: 'app-household-join',
-  imports: [LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
+  imports: [VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
   providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
   templateUrl: './household-join.html',
 })

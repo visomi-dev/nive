@@ -8,8 +8,13 @@ const attemptSchema = membershipPinSchema.extend({ deviceId: z.uuid(), submitted
 
 export const recoveryBackupReady = () => $localize`:@@vaultRecoveryEnabled:Your vault backup is ready to use.`;
 
-export const keepRecoveryWords = () =>
-  $localize`:@@vaultRecoveryKeepWords:Keep all the words you’ve saved and set up a new backup.`;
+export const keepRecoveryWords = () => $localize`:@@vaultRecoveryKeepWords:Keep your 12 words and set up a new backup.`;
+
+export const recoveryOutcomeUnknown = () =>
+  $localize`:@@vaultRecoveryOutcomePending:Keep your 12 words until you can check your backup online.`;
+
+export const keepAllRecoveryWords = () =>
+  $localize`:@@vaultRecoveryKeepAllWords:Keep all the words you've saved until you check your backup.`;
 
 export class RecoveryEnrollmentStatus {
   private scope?: string;
@@ -26,7 +31,12 @@ export class RecoveryEnrollmentStatus {
       this.notice.set('');
     }
 
-    this.pending(this.read(key));
+    const attempts = this.read(key);
+    const latest = attempts.at(-1);
+
+    if (latest) {
+      this.warn(attempts.length, latest.submitted);
+    }
   }
 
   stage(path: string, record: MembershipRecord, submitted: boolean): void {
@@ -41,50 +51,47 @@ export class RecoveryEnrollmentStatus {
 
     attempts.push({ checkpoint: record.next, epoch, deviceId: change.proof.deviceId, submitted });
     this.write(key, attempts);
-
-    if (submitted) {
-      this.pending(attempts);
-    }
   }
 
   discardUnsubmitted(path: string, record: MembershipRecord): void {
     const key = this.key(path, record.payload.ownerId);
-    const attempts = this.read(key);
+    const attempts = this.read(key).filter(({ checkpoint, submitted }) => submitted || checkpoint !== record.next);
 
-    this.write(
-      key,
-      attempts.filter(({ checkpoint, submitted }) => submitted || checkpoint !== record.next),
-    );
+    this.write(key, attempts);
+
+    if (this.scope === key && !attempts.length) {
+      this.notice.set('');
+    }
   }
 
   confirm(path: string, ownerId: string, { registry, verified: { head, records } }: CheckedMembership): void {
     const key = this.key(path, ownerId);
     const attempts = this.read(key);
 
-    if (!attempts.length) {
+    const latest = attempts.at(-1);
+
+    if (!latest) {
       return;
     }
 
-    if (attempts.some(({ submitted, epoch }) => submitted && epoch > head.pin.epoch)) {
-      this.pending(attempts);
+    const ready =
+      latest.submitted &&
+      records.some(({ next }) => next === latest.checkpoint) &&
+      head.members.get(latest.deviceId)?.memberKind === 'recovery' &&
+      registry.devices.some(({ id, recoveryCopyAvailable }) => id === latest.deviceId && recoveryCopyAvailable);
 
-      return;
+    const usable = ready && registry.phase === 'ready';
+
+    const unresolved = attempts.some(({ submitted, epoch }) => submitted && epoch > head.pin.epoch);
+
+    if (usable || !unresolved) {
+      this.write(key, []);
     }
 
-    this.write(key, []);
-
-    const ready = attempts.every(
-      ({ checkpoint, deviceId, submitted }) =>
-        submitted &&
-        records.some(({ next }) => next === checkpoint) &&
-        head.members.get(deviceId)?.memberKind === 'recovery' &&
-        registry.devices.some(({ id, recoveryCopyAvailable }) => id === deviceId && recoveryCopyAvailable),
-    );
-
-    if (ready && registry.phase === 'ready') {
+    if (usable) {
       this.notice.set(recoveryBackupReady());
     } else {
-      this.keepWords();
+      this.warn(attempts.length, unresolved);
     }
   }
 
@@ -94,18 +101,14 @@ export class RecoveryEnrollmentStatus {
     }
   }
 
-  private pending(attempts: z.infer<typeof attemptSchema>[]): void {
-    if (attempts.length > 1 || attempts.some(({ submitted }) => !submitted)) {
-      this.keepWords();
-    } else if (attempts.length) {
-      this.notice.set(
-        $localize`:@@vaultRecoveryOutcomePending:Your backup is pending. Keep the words. Unlock your vault online to check the backup.`,
-      );
-    }
-  }
+  private warn(count: number, unresolved: boolean): void {
+    if (count > 1) {
+      this.notice.set(keepAllRecoveryWords());
 
-  private keepWords(): void {
-    this.notice.set(keepRecoveryWords());
+      return;
+    }
+
+    this.notice.set(unresolved ? recoveryOutcomeUnknown() : keepRecoveryWords());
   }
 
   private read(key: string) {

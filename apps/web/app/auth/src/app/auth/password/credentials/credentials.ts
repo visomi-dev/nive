@@ -63,12 +63,10 @@ export class PasswordCredentials {
   readonly title = this.signup
     ? $localize`:@@authPasswordSignUpTitle:Create your account`
     : $localize`:@@authPasswordSignInTitle:Sign in with a password`;
-  readonly description = this.signup
-    ? $localize`:@@authPasswordSignupDescription:Choose a password, then verify your email.`
-    : $localize`:@@authPasswordSigninDescription:Enter your password first. Then we’ll ask for a verification code.`;
+  readonly description = $localize`:@@authPasswordSigninDescription:We’ll ask for a verification code next.`;
   readonly emailLabel = $localize`:@@authEmail:Email address`;
   readonly passwordLabel = $localize`:@@authPassword:Password`;
-  readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters. You can use spaces and phrases.`;
+  readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;
   readonly showLabel = $localize`:@@authShowPassword:Show`;
   readonly hideLabel = $localize`:@@authHidePassword:Hide`;
   readonly createLabel = $localize`:@@authCreateAccount:Create an account`;

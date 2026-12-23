@@ -94,7 +94,7 @@ async function setupVault(
       return;
     }
 
-    const name = method === 'pin-argon2id' ? 'Open with PIN' : 'Unlock your vault';
+    const name = method === 'pin-argon2id' ? 'Unlock with PIN' : 'Unlock your vault';
 
     expect(button(name)?.disabled).toBe(false);
   });
@@ -179,7 +179,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   open.mockRejectedValueOnce(new VaultError('pin-retry'));
 
   fill('personal-pin', '999999');
-  button('Open with PIN')?.click();
+  button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -204,7 +204,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   expect(pin?.getAttribute('aria-invalid')).toBeNull();
   expect(pin?.getAttribute('aria-describedby')).toBe('personal-pin-help');
   expect(host.querySelector('#personal-pin-error')?.textContent).toBe('');
-  button('Open with PIN')?.click();
+  button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -224,7 +224,7 @@ it('shows the saved half-month budget when the vault opens', async () => {
   });
 
   fill('personal-pin', '048261');
-  button('Open with PIN')?.click();
+  button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -267,7 +267,7 @@ it('keeps the account name field focused when unlock finishes after the ledger r
   });
 
   fill('personal-pin', '048261');
-  button('Open with PIN')?.click();
+  button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -293,7 +293,7 @@ it.each([
 
   open.mockRejectedValueOnce(error);
   fill('personal-pin', '048261');
-  button('Open with PIN')?.click();
+  button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
 

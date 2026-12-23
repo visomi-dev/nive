@@ -167,7 +167,7 @@ test(
 
     await verifyEmail(page, email);
 
-    await expect(button(page, 'Set up a vault PIN')).toBeVisible();
+    await expect(button(page, 'Use a PIN')).toBeVisible();
 
     await expireAuthentication(email);
 
@@ -212,7 +212,7 @@ test(
 
     await verifyEmail(page, email);
 
-    await expect(button(page, 'Set up a vault PIN')).toBeVisible();
+    await expect(button(page, 'Use a PIN')).toBeVisible();
 
     await page.goto('/en/passkey/sign-in?to=app');
 
@@ -251,7 +251,7 @@ test(
 
       await verifyEmail(wrong, email2);
 
-      await expect(button(wrong, 'Set up a vault PIN')).toBeVisible();
+      await expect(button(wrong, 'Use a PIN')).toBeVisible();
 
       const verifier = randomBytes(32).toString('base64url');
       const challenge = createHash('sha256')

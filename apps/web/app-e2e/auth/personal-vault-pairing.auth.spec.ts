@@ -119,9 +119,9 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByLabel('Local unlock PIN', { exact: true }).fill('208146');
+      await peer.getByLabel('Your PIN', { exact: true }).fill('208146');
 
-      await peer.getByLabel('Confirm your new PIN', { exact: true }).fill('208146');
+      await peer.getByLabel('Repeat your PIN', { exact: true }).fill('208146');
 
       await requestPairingWithPin(peer);
 
@@ -135,7 +135,7 @@ test(
 
       await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-      await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
       await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 
@@ -151,7 +151,7 @@ test(
 
       await page.goto(workspace);
 
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
       await completeVaultPull(page, () => openPersonal(page).click());
 

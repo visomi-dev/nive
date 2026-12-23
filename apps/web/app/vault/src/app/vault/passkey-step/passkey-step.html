@@ -3,14 +3,16 @@
     <header class="space-y-3">
       <app-welcome-art kind="passkey" class="block w-28" />
 
-      <h1 appUI appNavigationHeading i18n="@@vaultPasskeyStepHeading">One more tap to protect your data</h1>
+      <h1 appUI appNavigationHeading i18n="@@vaultPasskeyStepHeading">One more step: your vault</h1>
 
-      <p appUI tone="muted" uiSize="sm" i18n="@@vaultPasskeyStepDescription">
-        Create a passkey to open your vault with your fingerprint, face or screen lock.
-      </p>
+      <p appUI tone="muted" uiSize="sm" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
     </header>
 
     <div class="flex flex-col gap-3">
+      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+        Your device will ask for your fingerprint, face or PIN.
+      </p>
+
       <button
         appUI
         #createButton="appButton"
@@ -18,7 +20,7 @@
         (click)="createButton.track(create())"
         i18n="@@vaultPasskeyStepCreate"
       >
-        Create vault passkey
+        Create my passkey
       </button>
 
       <button
@@ -29,7 +31,7 @@
         (click)="finish()"
         i18n="@@vaultPasskeyStepSkip"
       >
-        Skip for now
+        Not now
       </button>
     </div>
   </section>

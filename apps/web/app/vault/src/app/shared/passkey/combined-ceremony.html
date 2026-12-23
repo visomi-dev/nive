@@ -49,6 +49,10 @@
               Use the same passkey once more to set up vault unlock.
             </p>
 
+            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+              Your device will ask for your fingerprint, face or PIN.
+            </p>
+
             <button appUI type="button" [disabled]="action.busy()" (click)="evaluate()" i18n="@@combinedCheckPasskey">
               Use the same passkey
             </button>
@@ -62,7 +66,7 @@
             (click)="finishWithPin()"
             i18n="@@combinedUsePin"
           >
-            Set up a vault PIN
+            Use a PIN
           </button>
         }
       } @else if (signup) {
@@ -83,10 +87,18 @@
             (confirmed)="register($event)"
             [loading]="action.pending() === 'register'"
           />
+
+          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+            Your device will ask for your fingerprint, face or PIN.
+          </p>
         }
 
         <a appUI [href]="links.href('auth', '/auth/sign-up/password')" i18n="@@shortSignupPassword">Use a password</a>
       } @else {
+        <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
+
         <button appUI type="button" [disabled]="action.busy()" (click)="signIn()">
           @if (confirming()) {
             <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>

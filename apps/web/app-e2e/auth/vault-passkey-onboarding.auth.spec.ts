@@ -17,7 +17,7 @@ import {
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
 
-const offer = 'One more tap to protect your data';
+const offer = 'One more step: your vault';
 const pin = '468012';
 
 async function signupLayout(page: Page, descriptionText: string) {
@@ -65,7 +65,7 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await expect(page.locator('app-welcome-art[kind=account]')).toBeVisible();
 
-  const first = await signupLayout(page, 'Your data is encrypted on your device.');
+  const first = await signupLayout(page, 'Your device will ask for your fingerprint, face or PIN.');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -88,17 +88,14 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
 
-  const createName = 'Create vault passkey';
-  const skipName = 'Skip for now';
+  const createName = 'Create my passkey';
+  const skipName = 'Not now';
 
   await expect(page.getByRole('button', { name: createName, exact: true })).toBeVisible();
 
   await expect(page.getByRole('button', { name: skipName, exact: true })).toBeVisible();
 
-  const third = await signupLayout(
-    page,
-    'Create a passkey to open your vault with your fingerprint, face or screen lock.',
-  );
+  const third = await signupLayout(page, 'Your data is encrypted on your device.');
   const { body } = third;
   const primary = third.buttons.find(({ name }) => name === createName);
   const secondary = third.buttons.find(({ name }) => name === skipName);
@@ -123,10 +120,10 @@ async function setUpPin(page: Page) {
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-  await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+  await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
-  const localPin = page.getByLabel('Local unlock PIN', { exact: true });
-  const confirmation = page.getByLabel('Confirm your new PIN', { exact: true });
+  const localPin = page.getByLabel('Your PIN', { exact: true });
+  const confirmation = page.getByLabel('Repeat your PIN', { exact: true });
 
   await expect(localPin).toHaveAttribute('autocomplete', 'off');
 
@@ -136,7 +133,7 @@ async function setUpPin(page: Page) {
 
   await confirmation.fill(pin);
 
-  await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
+  await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
   await saveRecoveryWords(page);
 
@@ -159,7 +156,7 @@ test(
 
     await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Create vault passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Create my passkey', exact: true }).click();
 
     await continueAfterSignup(page);
 
@@ -174,7 +171,7 @@ test(
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
     await saveRecoveryWords(page);
 
@@ -282,9 +279,9 @@ async function cancelVaultPasskeyCreation(page: Page): Promise<void> {
 }
 
 const signupFallbacks = [
-  { fallback: 'cancelled', button: 'Create vault passkey', prepare: cancelVaultPasskeyCreation },
-  { fallback: 'unsupported', button: 'Create vault passkey', prepare: undefined },
-  { fallback: 'skipped', button: 'Skip for now', prepare: undefined },
+  { fallback: 'cancelled', button: 'Create my passkey', prepare: cancelVaultPasskeyCreation },
+  { fallback: 'unsupported', button: 'Create my passkey', prepare: undefined },
+  { fallback: 'skipped', button: 'Not now', prepare: undefined },
 ] as const;
 
 for (const { fallback, button, prepare } of signupFallbacks) {
@@ -328,7 +325,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
     await expect(openPersonal(page)).toBeVisible();
   },

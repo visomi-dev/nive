@@ -904,7 +904,7 @@ export class ExampleVaultPairing {
     this.pending.set(null);
     this.clearRecoveryInputs();
     this.paired.set(true);
-    this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
+    this.message.set($localize`:@@vaultDevicesPaired:Device linked. You can unlock your vault here.`);
   }
 
   private fingerprintMismatch(): void {
