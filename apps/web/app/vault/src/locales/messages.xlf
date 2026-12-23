@@ -855,14 +855,14 @@
         <source>Your new words are ready. The selected backup was removed.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
-          <context context-type="linenumber">90</context>
+          <context context-type="linenumber">93</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryOutcomePending" datatype="html">
         <source>Your backup is pending. Keep the words. Unlock your vault online to check the backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/recovery-enrollment-status.ts</context>
-          <context context-type="linenumber">99</context>
+          <context context-type="linenumber">102</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanTitle" datatype="html">
