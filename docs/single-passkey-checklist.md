@@ -5,7 +5,7 @@ Use a synthetic account and synthetic ledger on a deployment with
 `https://vault.gonive.com/es/passkey/sign-up?preview=1` or use the corresponding
 English page and configured vault host. The preview URL enables new signup only
 when the server runs in preview or on. In preview, the ordinary auth signup
-continues to offer the original flow.
+continues to offer the original flow. Preview is public by link. Anyone with the link can enroll.
 
 | Device         | Use and record                                                                                                                                  |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -44,7 +44,27 @@ For each device:
 - `preview` enables combined signup through the explicit vault link above.
 - `on` uses combined signup for new passkey accounts from the normal auth page.
 
-To roll back once combined accounts exist, set the switch to `off`. Keep the
-additive migration and deploy a server that includes the combined verifier.
-Never redeploy a server without that verifier, because a combined-only account
-would lose its passkey sign-in.
+1. Apply the additive migration and deploy this version everywhere with the switch
+   set to `off`. Deploy the compatible browser assets and drain all old replicas.
+2. Set `preview` after every replica can read and verify combined credentials.
+   Run the device checklist.
+3. Set `on` when ready to offer combined signup from the ordinary auth page.
+
+Roll back by setting `off` while serving a compatible version of the server and
+browser assets. Keep the migration and combined readers and verifiers available
+for credentials already issued.
+
+## Vault authority and removal
+
+For 60 seconds after a combined ceremony, the vault origin can use that session
+to issue a handoff to the auth or app origin for the same identity. The receiver
+requires a one-time code for its exact origin and proof held in the browser tab.
+Combined step-up also carries the initiating account and destination for three
+minutes. A successful step-up returns to the settings screen for a new action.
+
+The removal transaction checks every initialized Personal vault owned by the
+account under the account, session and vault tenant locks. Each vault must have
+an active recovery identity with an encrypted copy. Household protection remains
+in the local removal UI. Household membership and recovery can change under
+another account's authority, and that check needs a separate custody rule that
+accounts for multiple members and recovery from their linked devices.

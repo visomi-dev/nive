@@ -2109,6 +2109,22 @@
           <context context-type="linenumber">68,70</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultRemovePasskeyBackupFirst" datatype="html">
+        <source>Save your 12 words before removing this passkey.</source>
+        <target>Guarda tus 12 palabras antes de quitar esta llave de acceso.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultSaveRecoveryTitle" datatype="html">
+        <source>Save your 12 words</source>
+        <target>Guarda tus 12 palabras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/feedback/feedback.html</context>
+          <context context-type="linenumber">6,11</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

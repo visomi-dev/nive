@@ -12,6 +12,16 @@ export class Methods {
 
   readonly factors = inject(Factors);
 
+  async hasCombinedPasskeys(): Promise<boolean> {
+    const [key] = await this.database
+      .select({ id: credentials.id })
+      .from(credentials)
+      .where(and(eq(credentials.purpose, 'combined'), isNull(credentials.revokedAt)))
+      .limit(1);
+
+    return Boolean(key);
+  }
+
   async overview(current: Express.User) {
     requireFull(current);
     const [user] = await this.database.select().from(users).where(eq(users.id, current.id));

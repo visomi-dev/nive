@@ -1,5 +1,11 @@
 @if (action().error()) {
-  <div #error appUI="alert" tone="danger" role="alert" tabindex="-1" data-action-error>{{ action().error() }}</div>
+  <div #error appUI="alert" tone="danger" role="alert" tabindex="-1" data-action-error>
+    {{ action().error() }}
+
+    @if (action().vaultBackupLink(); as href) {
+      <a appUI [href]="href" i18n="@@vaultSaveRecoveryTitle">Save your 12 words</a>
+    }
+  </div>
 }
 
 @if (action().notice()) {

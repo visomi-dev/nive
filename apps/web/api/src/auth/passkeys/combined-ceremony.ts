@@ -1,14 +1,18 @@
-import { generateAuthenticationOptions } from '@simplewebauthn/server';
-import { authSchema } from '@visomi-stack/backend-db';
+import {
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+  type AuthenticationResponseJSON,
+} from '@simplewebauthn/server';
+import { authSchema, type Database } from '@visomi-stack/backend-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { AuthConfig } from '../shared/config';
 
 import { combinedVaultAssertionSchema } from './contract';
 
-const { challenges } = authSchema;
+const { challenges, credentials } = authSchema;
 
 type Challenge = typeof challenges.$inferSelect;
 type Purpose = Challenge['purpose'];
@@ -49,6 +53,18 @@ export function requireTopLevel(encoded: string): void {
   throw new HttpError(400, 'passkey_invalid');
 }
 
+export function requireUserHandle(handle: string | undefined, userId: string, required = false): void {
+  if ((required || handle) && handle !== Buffer.from(userId).toString('base64url')) {
+    throw new HttpError(400, 'passkey_invalid');
+  }
+}
+
+export function requireBackupEligibility(deviceType: string, backupEligible: boolean): void {
+  if ((deviceType === 'multiDevice') !== backupEligible) {
+    throw new HttpError(400, 'passkey_invalid');
+  }
+}
+
 export function requireCombinedVaultAssertion(response: unknown): void {
   const parsed = combinedVaultAssertionSchema.safeParse(response);
 
@@ -81,4 +97,69 @@ export async function vaultAssertionOptions(
     .map(({ credentialId }) => credentialId);
 
   return { options, ...(combinedCredentialIds.length && { combinedCredentialIds }) };
+}
+
+export async function hasCombinedRegistration(database: Database, credentialId: string) {
+  const [key] = await database
+    .select({ id: credentials.id })
+    .from(credentials)
+    .where(and(eq(credentials.credentialId, credentialId), eq(credentials.purpose, 'combined')))
+    .limit(1);
+
+  return Boolean(key);
+}
+
+export async function combinedAuthenticationCredentials(
+  database: Database,
+  rpId: string,
+  { credentialId, subjectId }: { credentialId?: string; subjectId?: string },
+) {
+  const allowed = await database
+    .select({ credentialId: credentials.credentialId, userId: credentials.userId })
+    .from(credentials)
+    .where(
+      and(
+        eq(credentials.purpose, 'combined'),
+        eq(credentials.rpId, rpId),
+        isNull(credentials.revokedAt),
+        credentialId ? eq(credentials.credentialId, credentialId) : undefined,
+        subjectId ? eq(credentials.userId, subjectId) : undefined,
+      ),
+    );
+
+  if (!allowed.length) {
+    throw new HttpError(400, 'passkey_invalid');
+  }
+
+  return allowed;
+}
+
+export async function verifyPasskeyAssertion(
+  response: AuthenticationResponseJSON,
+  credential: typeof credentials.$inferSelect,
+  expectedOrigin: string,
+  expectedRPID: string,
+  expectedChallenge: (value: string) => boolean,
+) {
+  const result = await verifyAuthenticationResponse({
+    response,
+    credential: {
+      id: credential.credentialId,
+      publicKey: Buffer.from(credential.publicKey, 'base64url'),
+      counter: credential.counter,
+      transports: credential.transports,
+    },
+    expectedChallenge,
+    expectedOrigin,
+    expectedRPID,
+    requireUserVerification: true,
+  }).catch(() => {
+    throw new HttpError(400, 'passkey_invalid');
+  });
+
+  if (!result.verified) {
+    throw new HttpError(400, 'passkey_invalid');
+  }
+
+  return result.authenticationInfo;
 }

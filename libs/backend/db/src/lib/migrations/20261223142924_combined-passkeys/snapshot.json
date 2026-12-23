@@ -108,7 +108,7 @@
       "op": "alter",
       "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_subject_check\"]",
       "set": {
-        "value": "(\"purpose\" IN ('authentication', 'combined-authentication')) = (\"subject_id\" IS NULL)"
+        "value": "\"purpose\" = 'combined-authentication' OR ((\"purpose\" = 'authentication') = (\"subject_id\" IS NULL))"
       }
     },
     {

@@ -279,6 +279,7 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  'apps/web/api/src/db/passkey-removal.ts': ['@passkeys', '@backup', '@vault-unlock'],
   'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,recovery-copies,recovery-replacement,vault-access*,vault-contracts,vault-router}.ts':

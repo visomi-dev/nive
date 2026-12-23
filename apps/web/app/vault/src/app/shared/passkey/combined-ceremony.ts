@@ -19,7 +19,7 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
-import { combinedInputs, preferCombinedPin, retainCombinedPrf, saveCombinedInput } from './combined-prf';
+import { preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
 
 const registrationKey = 'nive:combined-registration:v1';
@@ -59,6 +59,7 @@ export class CombinedCeremony {
   private secret?: Uint8Array;
   private secretTimer?: number;
   private signInCredential?: string;
+  private stepUpIntent?: string;
 
   protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
@@ -66,7 +67,8 @@ export class CombinedCeremony {
   protected readonly ready = signal(false);
   protected readonly registered = signal<CombinedRegistration | null>(null);
   protected readonly usePin = signal(false);
-  protected readonly canChooseAnotherPasskey = signal(false);
+  protected readonly restartAvailable = signal(false);
+  protected readonly confirming = signal(false);
 
   protected readonly access = computed(() => this.session.snapshot().access);
 
@@ -77,17 +79,9 @@ export class CombinedCeremony {
   protected register(email: string): void {
     this.run('register', async (view) => {
       const preview = this.route.snapshot.queryParamMap.get('preview') === '1';
-      const { registration, input, secret } = await this.keys.create(view, email, preview, this.lifetime.signal);
+      const { registration, secret } = await this.keys.create(view, email, preview, this.lifetime.signal);
 
-      const saved = saveCombinedInput(view, registration.response.id, input);
-
-      if (saved) {
-        this.holdSecret(view, secret);
-      } else {
-        secret?.fill(0);
-        this.usePin.set(true);
-      }
-
+      this.holdSecret(view, secret);
       this.registered.set(registration);
       view.sessionStorage.setItem(registrationKey, JSON.stringify(registration));
 
@@ -101,9 +95,17 @@ export class CombinedCeremony {
 
       if (pending) {
         try {
-          await this.verifyRegistration(view, pending);
+          await this.verifyRegistration(view, pending, true);
         } catch (error) {
-          if (!(error instanceof HttpErrorResponse) || error.error?.error !== 'challenge_invalid') {
+          const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : undefined;
+
+          if (code === 'registration_uncommitted') {
+            this.restartAvailable.set(true);
+
+            return;
+          }
+
+          if (code !== 'challenge_invalid') {
             throw error;
           }
 
@@ -111,6 +113,16 @@ export class CombinedCeremony {
         }
       }
     });
+  }
+
+  protected startOver(): void {
+    this.clearSecret();
+    this.view?.sessionStorage.removeItem(registrationKey);
+    this.view?.sessionStorage.removeItem(emailKey);
+    this.journey.clear();
+    this.registered.set(null);
+    this.restartAvailable.set(false);
+    this.action.reset();
   }
 
   protected requestCode(): void {
@@ -168,10 +180,10 @@ export class CombinedCeremony {
     this.run('pin', (view) => this.finishSignup(view));
   }
 
-  protected signIn(accountOnly = false): void {
+  protected signIn(): void {
     this.run('sign-in', async (view) => {
       const destination = this.destination();
-      const id = await this.authenticate(view, undefined, accountOnly || Boolean(destination));
+      const id = await this.authenticate(view, undefined, Boolean(this.stepUpIntent ?? destination));
 
       this.signInCredential = id;
 
@@ -204,7 +216,7 @@ export class CombinedCeremony {
       this.transferSecret(view, id);
     }
 
-    const target = returnTo && returnTo !== '/vault' ? returnTo : '/vault?open=combined';
+    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : '/vault?open=combined';
 
     await this.router.navigateByUrl(target, { replaceUrl: true });
   }
@@ -217,8 +229,8 @@ export class CombinedCeremony {
     }
   }
 
-  private async verifyRegistration(view: Window, registration: CombinedRegistration): Promise<void> {
-    const result = await this.keys.register(registration, this.lifetime.signal);
+  private async verifyRegistration(view: Window, registration: CombinedRegistration, resume = false): Promise<void> {
+    const result = await this.keys.register(registration, this.lifetime.signal, resume);
 
     if (result.flowId && result.expiresAt) {
       this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
@@ -226,7 +238,13 @@ export class CombinedCeremony {
   }
 
   private async authenticate(view: Window, only?: string, accountOnly = false): Promise<string> {
-    const { id, secret } = await this.keys.authenticate(view, this.lifetime.signal, only, accountOnly);
+    const { id, secret } = await this.keys.authenticate(
+      view,
+      this.lifetime.signal,
+      only,
+      accountOnly,
+      this.stepUpIntent,
+    );
 
     if (accountOnly) {
       secret?.fill(0);
@@ -311,7 +329,9 @@ export class CombinedCeremony {
     const path = destination === 'auth' ? '/auth/sign-in' : (returnTo ?? '/account');
     const query = new URLSearchParams({ lang, from: 'vault', returnTo: `/${lang}${path}` });
 
-    view.location.replace(`${origin}/handoff/start?${query}`);
+    const intent = this.stepUpIntent ? `#${this.stepUpIntent}` : '';
+
+    view.location.replace(`${origin}/handoff/start?${query}${intent}`);
   }
 
   private transferSecret(view: Window, credentialId: string): void {
@@ -355,6 +375,12 @@ export class CombinedCeremony {
       return;
     }
 
+    if (!this.signup && /^#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(view.location.hash)) {
+      this.stepUpIntent = view.location.hash.slice(1);
+      this.confirming.set(true);
+      view.history.replaceState(view.history.state, '', view.location.pathname + view.location.search);
+    }
+
     view.addEventListener(
       'pagehide',
       () => {
@@ -375,8 +401,6 @@ export class CombinedCeremony {
 
       if (this.signup) {
         this.registered.set(readSaved<CombinedRegistration>(view, registrationKey));
-      } else if (!this.destination()) {
-        this.canChooseAnotherPasskey.set(Object.keys(combinedInputs(view)).length > 0);
       }
 
       const pending = readSaved<Pending & { ownerId: string }>(view, emailKey);

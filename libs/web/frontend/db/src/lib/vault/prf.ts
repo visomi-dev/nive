@@ -75,16 +75,14 @@ async function prfEvaluations(
   encoder: TextEncoder,
   configured: readonly WrappingContext[] | undefined,
   device?: boolean,
-  inputForCredential?: (id: string) => BufferSource | undefined,
+  combinedInput?: BufferSource,
 ) {
   const salt = (context: WrappingContext) =>
     crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(['visomi.prf', 1, wrappingAad(context)])));
   const evaluations = await Promise.all(
     (configured ?? []).map(async (context) => {
-      const input = inputForCredential?.(context.methodId);
-
-      if (input) {
-        return [context.methodId, { first: input }] as const;
+      if (context.prfInput === 'combined-v1' && combinedInput) {
+        return [context.methodId, { first: combinedInput }] as const;
       }
 
       const [first, secondAssertion] = await Promise.all([
@@ -189,10 +187,11 @@ export class PrfUnlock implements VaultUnlock {
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
       cancellation?: AbortSignal;
-      inputForCredential?: (id: string) => BufferSource | undefined;
+      combinedInput?: BufferSource;
       verification?: (signal: AbortSignal) => Promise<
         | {
             challenge: string;
+            combinedCredentialIds?: readonly string[];
             verify: (credential: PublicKeyCredential) => Promise<void>;
           }
         | undefined
@@ -229,9 +228,10 @@ export class PrfUnlock implements VaultUnlock {
       contexts: credentialIds.map((methodId) => ({ ...context, methodId })),
       device: true,
       registered: true,
+      enrollment: true,
       cancellation: signal,
     });
-    const binding = { ...context, methodId: result.credentialId };
+    const binding = result.binding!;
 
     try {
       if (consumeResource) {
@@ -345,8 +345,8 @@ export class PrfUnlock implements VaultUnlock {
     await verification?.verify(key);
   }
 
-  private deviceResult(id: string, first: Uint8Array, second?: Uint8Array, device?: boolean) {
-    if (device && (second || this.environment.inputForCredential?.(id))) {
+  private deviceResult(binding: WrappingContext | undefined, first: Uint8Array, second?: Uint8Array, device?: boolean) {
+    if (device && (second || binding?.prfInput === 'combined-v1')) {
       return Uint8Array.from(second ?? first);
     }
 
@@ -357,6 +357,7 @@ export class PrfUnlock implements VaultUnlock {
     contexts?: readonly WrappingContext[];
     device?: boolean;
     registered?: boolean;
+    enrollment?: boolean;
     cancellation?: AbortSignal;
     continuation?: boolean;
   }) {
@@ -365,7 +366,7 @@ export class PrfUnlock implements VaultUnlock {
 
     requirePrfOrigin(origin, rpId);
 
-    const configured = request.contexts?.map((context) => registeredBinding(context, origin));
+    const bindings = request.contexts?.map((context) => registeredBinding(context, origin));
 
     requirePrfSupport(credentials, crypto);
     const controller = new AbortController();
@@ -383,12 +384,19 @@ export class PrfUnlock implements VaultUnlock {
       const verification = await this.environment.verification?.(signal);
       const challenge = assertionChallenge(crypto, verification?.challenge);
       const encoder = new TextEncoder();
+      const configured = bindings?.map((binding): WrappingContext =>
+        request.enrollment &&
+        verification?.combinedCredentialIds?.includes(binding.methodId) &&
+        this.environment.combinedInput
+          ? { ...binding, prfInput: 'combined-v1' }
+          : binding,
+      );
       const prfInput = await prfEvaluations(
         crypto,
         encoder,
         configured,
         request.device,
-        this.environment.inputForCredential,
+        this.environment.combinedInput,
       );
 
       const gesture = this.environment.beforeAssertion?.(signal, request.continuation === true);
@@ -419,10 +427,13 @@ export class PrfUnlock implements VaultUnlock {
 
       this.requireCurrentAssertion(signal, controller);
 
+      const binding = configured?.find(({ methodId }) => methodId === assertion.id);
+
       return {
         credentialId: assertion.id,
+        binding,
         secret: Uint8Array.from(prf),
-        second: this.deviceResult(assertion.id, prf, second, request.device),
+        second: this.deviceResult(binding, prf, second, request.device),
       };
     } catch (error) {
       throw prfFailure(error, signal);

@@ -21,6 +21,7 @@ import { PasswordController } from '../../src/auth/password/controller';
 import { RecoveryController } from '../../src/auth/recovery/controller';
 import { authErrorHandler, createAuthRouter } from '../../src/auth/router';
 import type { AuthRuntime } from '../../src/auth/runtime';
+import { SessionHandoff } from '../../src/auth/sessions/handoff';
 import { SessionsController } from '../../src/auth/sessions/controller';
 import { Sessions } from '../../src/auth/sessions/service';
 import { Authorization } from '../../src/auth/shared/authorization';
@@ -66,6 +67,7 @@ export function routerFixture(
   surface?: AppOptions['surface'],
 ) {
   const passkeys = {
+    hasCombinedRegistration: vi.fn().mockResolvedValue(false),
     registrationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
     authenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
     vaultAuthenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
@@ -91,11 +93,15 @@ export function routerFixture(
     resumeCombinedVerification: vi.fn().mockResolvedValue(undefined),
   };
   const handoff = {
+    startStepUp: vi.fn((_request: Request, result: Response) => result.json({ intent: 'synthetic-intent' })),
+    readStepUp: vi.fn(() => ({ subjectId: user.id })),
+    requireStepUp: vi.fn(),
     issueRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
     exchangeRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
   };
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
+    { provide: SessionHandoff, useValue: handoff },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
     ...(surface

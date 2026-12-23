@@ -78,6 +78,7 @@ const publicReads = new Set(['/auth/session', '/auth/providers', '/auth/methods'
 const publicWrites = new Set([
   '/auth/logout',
   '/auth/handoff/issue',
+  '/auth/handoff/step-up',
   '/auth/handoff/exchange',
   '/auth/reauth/password/start',
   '/auth/reauth/password/complete',

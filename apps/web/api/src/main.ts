@@ -20,6 +20,8 @@ import { invalidSinglePasskeySignup, singlePasskeySignupMode } from './auth/shar
 import type { AuthRuntime } from './auth/runtime';
 import { createBackupObjects } from './db/s3-backup';
 
+const standaloneSignupError = 'SINGLE_PASSKEY_SIGNUP must be off for the standalone API';
+
 const observability = initializeObservability({
   service: 'web-api',
   version: packageJson.version,
@@ -34,7 +36,9 @@ let application: ReturnType<typeof createApp> | undefined;
 let backupObjects: BackupObjects | undefined;
 
 try {
-  singlePasskeySignupMode();
+  if (singlePasskeySignupMode() !== 'off') {
+    throw new Error(standaloneSignupError);
+  }
 
   if (process.env.DATABASE_URL) {
     const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
@@ -75,8 +79,8 @@ try {
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),
   });
 } catch (error) {
-  if (error instanceof Error && error.message === invalidSinglePasskeySignup) {
-    console.error(invalidSinglePasskeySignup);
+  if (error instanceof Error && [invalidSinglePasskeySignup, standaloneSignupError].includes(error.message)) {
+    console.error(error.message);
   }
 
   startupFailed = true;

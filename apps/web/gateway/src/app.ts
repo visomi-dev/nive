@@ -395,6 +395,7 @@ const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods
 const accountWrites = new Set([
   '/auth/logout',
   '/auth/handoff/exchange',
+  '/auth/handoff/step-up',
   '/auth/email/change/request',
   '/auth/email/change/verify',
   '/auth/challenges/resend',
@@ -433,6 +434,7 @@ const vaultAuthWrites = new Set([
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/issue',
+  '/auth/handoff/step-up',
   '/auth/email/request',
   '/auth/email/verify',
   '/auth/challenges/resend',

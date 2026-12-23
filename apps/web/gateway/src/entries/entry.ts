@@ -13,6 +13,7 @@ const api = onAuth ? '/auth' : '/api/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
+const intentKey = 'nive:handoff-intent';
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -100,7 +101,11 @@ function navigate(route: string, hash?: string, returnTo?: string) {
 
 async function start() {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const intent = fromVault && location.hash ? location.hash.slice(1) : '';
+  const proof = intent ? JSON.stringify([verifier, intent]) : verifier;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof));
+
+  sessionStorage.setItem(intentKey, intent);
 
   sessionStorage.setItem(proofKey, verifier);
   sessionStorage.setItem(returnKey, destination());
@@ -126,10 +131,13 @@ async function exchange() {
   const verifier = secret.parse(sessionStorage.getItem(proofKey));
   const returnTo = sessionStorage.getItem(returnKey);
 
+  const intent = sessionStorage.getItem(intentKey);
+
   sessionStorage.removeItem(proofKey);
   sessionStorage.removeItem(returnKey);
+  sessionStorage.removeItem(intentKey);
 
-  await post('exchange', { code, verifier });
+  await post('exchange', { code, verifier, ...(intent && { intent }) });
 
   location.replace(safePath(returnTo));
 }

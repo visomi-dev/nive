@@ -120,6 +120,10 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
           <context context-type="linenumber">65,67</context>
         </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingPreparing" datatype="html">
         <source>Preparing to link the device…</source>
@@ -845,88 +849,88 @@
         <source>We couldn’t check all your vaults. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">690</context>
+          <context context-type="linenumber">693</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryCopiesRateLimited" datatype="html">
         <source>Wait ten minutes before trying again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">700</context>
+          <context context-type="linenumber">703</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">996</context>
+          <context context-type="linenumber">999</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingCodeApproved" datatype="html">
         <source>Device approved. The new device can finish linking.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">887</context>
+          <context context-type="linenumber">890</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesApproved" datatype="html">
         <source>Device approved. Finish on the other device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">888</context>
+          <context context-type="linenumber">891</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesPaired" datatype="html">
         <source>Device paired. You can open the test private resource here.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">904</context>
+          <context context-type="linenumber">907</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesFingerprintMismatch" datatype="html">
         <source>The fingerprints don’t match. Check the fingerprint on the other device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">909</context>
+          <context context-type="linenumber">912</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryWordsRetry" datatype="html">
         <source>We couldn’t use those words. Check the order and spelling, then try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1003</context>
+          <context context-type="linenumber">1006</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryUnsupportedVisomi" datatype="html">
         <source>This Visomi Vault file is too old. Link from a device that can open this vault and save a new backup there.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1011</context>
+          <context context-type="linenumber">1014</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryUnsupportedV2" datatype="html">
         <source>This TXT file is version 2. Find a newer backup or link from a device that can open this vault.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1012</context>
+          <context context-type="linenumber">1015</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryUnsupportedJson" datatype="html">
         <source>This older JSON file can’t open this vault. Find your Nive recovery TXT file or link a device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1013</context>
+          <context context-type="linenumber">1016</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingResumePin" datatype="html">
         <source>We couldn’t verify the key on this device. Enter the PIN from your previous attempt.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1029</context>
+          <context context-type="linenumber">1032</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryFileRetry" datatype="html">
         <source>We couldn’t open the file. Check the file and its six words, then try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">1037</context>
+          <context context-type="linenumber">1040</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryEnabled" datatype="html">
@@ -7427,112 +7431,119 @@
         <source>Verify your email</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">5,7</context>
+          <context context-type="linenumber">9,11</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
         <source>Create your account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">9,11</context>
+          <context context-type="linenumber">13,15</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedPasskeyHeading" datatype="html">
         <source>Your Nive passkey</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">13,15</context>
+          <context context-type="linenumber">17,19</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedEmailCode" datatype="html">
         <source>Enter the code we sent to your email.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">22,25</context>
+          <context context-type="linenumber">26,29</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedSendCode" datatype="html">
         <source> Send an email code </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">34,35</context>
+          <context context-type="linenumber">38,39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedPinFallback" datatype="html">
         <source> Use your passkey to sign in and a PIN to unlock your vault. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">41,43</context>
+          <context context-type="linenumber">45,47</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedCheckPasskeyHelp" datatype="html">
         <source> Use the same passkey once more to set up vault unlock. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">45,48</context>
+          <context context-type="linenumber">49,52</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedCheckPasskey" datatype="html">
         <source> Use the same passkey </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">49,50</context>
+          <context context-type="linenumber">53,54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedUsePin" datatype="html">
         <source> Set up a vault PIN </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">61,62</context>
+          <context context-type="linenumber">65,66</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedStartOver" datatype="html">
+        <source> Start over </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">71,73</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedResume" datatype="html">
         <source> Resume account setup </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">67,68</context>
+          <context context-type="linenumber">75,76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedCreateHelp" datatype="html">
         <source>Sign in and unlock with one passkey.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">70,73</context>
+          <context context-type="linenumber">78,81</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shortSignupPassword" datatype="html">
         <source>Use a password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">80,82</context>
+          <context context-type="linenumber">88,90</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedConfirmShort" datatype="html">
+        <source>Confirm with your passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">92,93</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignInPasskey" datatype="html">
-        <source> Sign in with a passkey </source>
+        <source>Sign in with a passkey</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">83,86</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="combinedDifferentPasskey" datatype="html">
-        <source> Use a different passkey </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">95,97</context>
+          <context context-type="linenumber">94,96</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedOtherSignIn" datatype="html">
         <source>See other sign-in options</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">99,103</context>
+          <context context-type="linenumber">98,102</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedCreatePasskey" datatype="html">
         <source>Create my passkey</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
-          <context context-type="linenumber">74</context>
+          <context context-type="linenumber">76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceReported" datatype="html">
@@ -8005,6 +8016,10 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">47,49</context>
         </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/feedback/feedback.html</context>
+          <context context-type="linenumber">6,11</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="shortRecoveryReplacement" datatype="html">
         <source> Save new words because the previous backup no longer works. </source>
@@ -8296,6 +8311,10 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">37,41</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">159</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedRemoveHelp" datatype="html">
@@ -8751,74 +8770,74 @@
         <source>This verification can’t continue. Sign out and start recovery again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">144</context>
+          <context context-type="linenumber">181</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source>Sign-in is temporarily unavailable. Try again later.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">192</context>
+          <context context-type="linenumber">248</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">214</context>
+          <context context-type="linenumber">270</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCancelled" datatype="html">
         <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">196</context>
+          <context context-type="linenumber">252</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeyUnavailable" datatype="html">
         <source>This browser can&apos;t use passkeys. Sign in with a code by email instead.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">203</context>
+          <context context-type="linenumber">259</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authNetworkError" datatype="html">
         <source>We couldn’t connect to the sign-in service. Check your connection and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">210</context>
+          <context context-type="linenumber">266</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRateLimited" datatype="html">
         <source>Too many attempts. Wait a moment and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">218</context>
+          <context context-type="linenumber">274</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCsrf" datatype="html">
         <source>Your session changed. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">222</context>
+          <context context-type="linenumber">278</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConflict" datatype="html">
         <source>We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">226</context>
+          <context context-type="linenumber">282</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authProofInvalid" datatype="html">
         <source>We couldn’t verify these details. Check them and try again, or start over if your request expired.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">229</context>
+          <context context-type="linenumber">285</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOperationFailed" datatype="html">
         <source>That didn&apos;t work. Try again or sign in another way.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">232</context>
+          <context context-type="linenumber">288</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authVerify" datatype="html">

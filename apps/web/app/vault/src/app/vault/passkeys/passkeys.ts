@@ -63,10 +63,7 @@ export class UnlockPasskeys {
           return;
         }
 
-        await this.directory.revoke(
-          id,
-          this.passkeys().find((key) => key.id === id),
-        );
+        await this.directory.revoke(id);
 
         this.confirm.set(null);
 

@@ -102,7 +102,12 @@ async function wrapLocalPair(
   }
 
   const unlock = await devicePrfUnlock(view, primary, rpId, signal);
-  const binding = { ...primary, method: 'pin-argon2id' as const, methodId: createPinMethodId(view.crypto) };
+  const binding = {
+    ...primary,
+    method: 'pin-argon2id' as const,
+    prfInput: undefined,
+    methodId: createPinMethodId(view.crypto),
+  };
 
   try {
     assertEnrollmentCurrent(current);

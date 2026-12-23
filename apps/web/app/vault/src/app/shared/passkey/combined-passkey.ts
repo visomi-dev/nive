@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
 
-import { combinedInput, combinedInputs } from './combined-prf';
+import { combinedPrfInput } from './combined-prf';
 import { createCombinedCredential, getCombinedCredential, type registrationFields } from './combined-webauthn';
 
 type Options<T> = { challengeId: string; options: T };
@@ -21,42 +21,35 @@ export class CombinedPasskey {
       { email, ...(preview && { preview: true }) },
       signal,
     );
-    const input = view.crypto.getRandomValues(new Uint8Array(32));
-    const { response, secret } = await createCombinedCredential(view, options, input, signal);
+    const { response, secret } = await createCombinedCredential(view, options, combinedPrfInput, signal);
 
-    return { registration: { challengeId, response }, input, secret };
+    return { registration: { challengeId, response }, secret };
   }
 
-  register(registration: CombinedRegistration, signal: AbortSignal) {
+  register(registration: CombinedRegistration, signal: AbortSignal, resume: boolean) {
     return this.http.request<SessionView & Partial<Pending>>(
       'POST',
       `${endpoint}/registration/verify`,
-      registration,
+      { ...registration, ...(resume && { resume: true }) },
       signal,
     );
   }
 
-  async authenticate(view: Window, signal: AbortSignal, only?: string, accountOnly = false) {
+  async authenticate(view: Window, signal: AbortSignal, only?: string, accountOnly = false, intent?: string) {
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialRequestOptionsJSON>>(
       'POST',
       `${endpoint}/authentication/options`,
-      {},
+      { ...(only && { credentialId: only }), ...(intent && { intent }) },
       signal,
     );
-    const first = only && !accountOnly && combinedInput(view, only);
-    const inputs = only || accountOnly ? {} : combinedInputs(view);
-
-    if (only && first) {
-      inputs[only] = { first };
-    }
-
-    const { response, secret } = await getCombinedCredential(view, options, signal, inputs, only);
+    const input = accountOnly ? undefined : combinedPrfInput;
+    const { response, secret } = await getCombinedCredential(view, options, signal, input, only);
 
     try {
       await this.http.request<SessionView>(
         'POST',
         `${endpoint}/authentication/verify`,
-        { challengeId, response },
+        { challengeId, response, ...(intent && { intent }) },
         signal,
       );
 

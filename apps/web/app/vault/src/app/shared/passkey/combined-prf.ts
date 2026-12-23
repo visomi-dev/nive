@@ -1,65 +1,9 @@
-import { base64URLStringToBuffer, bufferToBase64URLString } from '@simplewebauthn/browser';
 import { VaultError, wrappingAad, type VaultUnlock, type WrappingContext } from '@visomi-stack/shared-db';
 import { deviceCustodyContext } from '@visomi-stack/web-frontend-db';
 
-const inputKey = 'nive:combined-prf:v1:';
+// This input belongs only to combined passkeys. Wrappers add their own salt, nonce and context.
+export const combinedPrfInput = new TextEncoder().encode('nive.vault.combined-passkey.prf.v1');
 const pinKey = 'nive:combined-signup-pin:';
-
-export function saveCombinedInput(view: Window, credentialId: string, input: Uint8Array<ArrayBuffer>): boolean {
-  try {
-    view.localStorage.setItem(inputKey + credentialId, bufferToBase64URLString(input.buffer));
-
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function combinedInput(view: Window, credentialId: string): Uint8Array<ArrayBuffer> | undefined {
-  try {
-    const value = view.localStorage.getItem(inputKey + credentialId);
-
-    if (value && /^[a-zA-Z0-9_-]{43}$/.test(value)) {
-      return new Uint8Array(base64URLStringToBuffer(value));
-    }
-  } catch {
-    // Local storage may be disabled, including for an existing account.
-  }
-
-  return undefined;
-}
-
-export function combinedInputs(view: Window): Record<string, AuthenticationExtensionsPRFValues> {
-  const entries = [];
-  let keys: string[];
-
-  try {
-    keys = Object.keys(view.localStorage);
-  } catch {
-    return {};
-  }
-
-  for (const key of keys) {
-    if (key.startsWith(inputKey)) {
-      const id = key.slice(inputKey.length);
-      const first = combinedInput(view, id);
-
-      if (first && /^[a-zA-Z0-9_-]+$/.test(id)) {
-        entries.push([id, { first }] as const);
-      }
-    }
-  }
-
-  return Object.fromEntries(entries);
-}
-
-export function forgetCombinedInput(view: Window, credentialId: string): void {
-  try {
-    view.localStorage.removeItem(inputKey + credentialId);
-  } catch {
-    // Revocation has already succeeded when local storage is unavailable.
-  }
-}
 
 export function combinedPinSetup(view: Window | null, ownerId?: string): boolean {
   return Boolean(view && ownerId && view.sessionStorage.getItem(pinKey + ownerId));

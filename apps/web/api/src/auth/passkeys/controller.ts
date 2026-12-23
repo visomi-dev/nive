@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 
 import { EmailIdentity } from '../email/service';
 import { Passkeys } from '../passkeys/service';
+import { SessionHandoff } from '../sessions/handoff';
 import { SessionResponses } from '../sessions/response';
 import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
@@ -12,6 +13,7 @@ import { SecurityNotifications } from '../shared/notifications';
 import type {
   AuthenticatePasskeyInput,
   CombinedAuthenticationInput,
+  CombinedAuthenticationOptionsInput,
   CombinedRegistrationInput,
   CombinedRegistrationOptionsInput,
   RegisterPasskeyInput,
@@ -25,6 +27,7 @@ export class PasskeysController {
   private readonly passkeys = inject(Passkeys);
   private readonly email = inject(EmailIdentity);
   private readonly notifications = inject(SecurityNotifications);
+  private readonly handoff = inject(SessionHandoff);
   private readonly responses = inject(SessionResponses);
 
   async registrationOptions(request: Request, response: Response, input: RegistrationOptionsInput) {
@@ -110,13 +113,23 @@ export class PasskeysController {
 
   async registerCombined(request: Request, response: Response, { body }: CombinedRegistrationInput) {
     this.requireVaultOrigin(request);
-    const result = await this.passkeys.register(
-      request.sessionID,
-      body.challengeId,
-      { ...body.response, clientExtensionResults: {} },
-      undefined,
-      { user: request.user, origin: this.config.origin, purpose: 'combined' },
-    );
+    const result = await this.passkeys
+      .register(request.sessionID, body.challengeId, { ...body.response, clientExtensionResults: {} }, undefined, {
+        user: request.user,
+        origin: this.config.origin,
+        purpose: 'combined',
+      })
+      .catch(async (error: unknown) => {
+        if (body.resume && HttpError.is(error) && error.code === 'challenge_invalid') {
+          const committed = await this.passkeys.hasCombinedRegistration(body.response.id);
+
+          if (!committed) {
+            throw new HttpError(400, 'registration_uncommitted');
+          }
+        }
+
+        throw error;
+      });
 
     await this.responses.establish(request, result);
 
@@ -125,9 +138,16 @@ export class PasskeysController {
     response.status(201).json({ ...sessionView(request), ...verification });
   }
 
-  async combinedAuthenticationOptions(request: Request, response: Response) {
+  async combinedAuthenticationOptions(
+    request: Request,
+    response: Response,
+    { body }: CombinedAuthenticationOptionsInput,
+  ) {
     this.requireVaultOrigin(request);
-    const options = await this.passkeys.authenticationOptions(request.sessionID, 'combined');
+    const intent = body.intent ? this.handoff.readStepUp(body.intent) : undefined;
+    const constraint =
+      body.credentialId || intent ? { credentialId: body.credentialId, subjectId: intent?.subjectId } : undefined;
+    const options = await this.passkeys.authenticationOptions(request.sessionID, 'combined', constraint);
 
     response.json(options);
   }
@@ -140,6 +160,10 @@ export class PasskeysController {
       { ...body.response, clientExtensionResults: {} },
       { origin: this.config.origin, purpose: 'combined' },
     );
+
+    if (body.intent) {
+      this.handoff.requireStepUp(body.intent, result);
+    }
 
     if (request.user && request.user.id !== result.id) {
       throw new AuthHttpError(403, 'identity_mismatch');

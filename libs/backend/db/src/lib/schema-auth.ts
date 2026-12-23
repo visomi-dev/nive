@@ -136,7 +136,7 @@ export const challenges = pgTable(
     ),
     check(
       'auth_challenges_subject_check',
-      sql`(${t.purpose} IN ('authentication', 'combined-authentication')) = (${t.subjectId} IS NULL)`,
+      sql`${t.purpose} = 'combined-authentication' OR ((${t.purpose} = 'authentication') = (${t.subjectId} IS NULL))`,
     ),
     check('auth_challenges_hash_check', sql`${t.challengeHash} ~ '^[a-f0-9]{64}$'`),
     check('auth_challenges_expiration_check', sql`${t.expiresAt} > ${t.createdAt}`),

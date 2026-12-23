@@ -35,6 +35,8 @@
       } @else if (!googlePending && session.snapshot().access !== 'anonymous') {
         <button appUI class="w-full" (click)="navigation.complete()" i18n="@@authContinue">Continue</button>
       } @else {
+        @let combined = session.providers()?.combinedPasskeySignIn;
+
         <div class="flex flex-col gap-2">
           <button
             appUI
@@ -42,19 +44,24 @@
             (click)="passkey()"
             [disabled]="action.busy() && !(action.pending() === 'passkey')"
             [uiBusy]="action.pending() === 'passkey'"
-            i18n="@@authSignInPasskey"
           >
-            Sign in with a passkey
+            @if (combined) {
+              <ng-container i18n="@@signInOnlyPasskey">Use a sign-in-only passkey</ng-container>
+            } @else {
+              <ng-container i18n="@@authSignInPasskey">Sign in with a passkey</ng-container>
+            }
           </button>
 
-          <a
-            appUI
-            [href]="navigation.combinedPasskeyLink('sign-in')"
-            i18n="@@combinedSignInLink"
-            class="inline-flex min-h-11 items-center justify-center text-center"
-          >
-            Use your sign-in and vault passkey
-          </a>
+          @if (combined) {
+            <a
+              appUI
+              [href]="navigation.combinedPasskeyLink('sign-in')"
+              i18n="@@combinedSignInLink"
+              class="inline-flex min-h-11 items-center justify-center text-center"
+            >
+              Use your sign-in and vault passkey
+            </a>
+          }
         </div>
 
         @if (session.providers()?.google?.enabled || session.providersLoading()) {

@@ -61,6 +61,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   vi.useFakeTimers();
+  vi.stubEnv('SINGLE_PASSKEY_SIGNUP', undefined);
   vi.stubEnv('DATABASE_URL', '');
   vi.stubEnv('REALTIME_REDIS_URL', '');
   vi.stubEnv('AUTH_TRUST_PROXY', '');
@@ -158,6 +159,19 @@ describe('API executable lifecycle', () => {
     await import('./main');
 
     expect(boundary.server.listen).toHaveBeenCalledWith(3000, 'localhost', expect.any(Function));
+  });
+
+  it.each(['preview', 'on'])('refuses combined signup in standalone mode (%s)', async (mode) => {
+    vi.stubEnv('SINGLE_PASSKEY_SIGNUP', mode);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await import('./main');
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(log).toHaveBeenCalledWith('SINGLE_PASSKEY_SIGNUP must be off for the standalone API');
+    expect(boundary.server.listen).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
   });
 
   it('handles composition failure before listening', async () => {

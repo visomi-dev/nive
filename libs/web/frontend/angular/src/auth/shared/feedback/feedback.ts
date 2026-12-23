@@ -1,12 +1,12 @@
 import type { ElementRef } from '@angular/core';
 import { Component, afterRenderEffect, input, viewChild } from '@angular/core';
 
-import { Alert } from '../../../ui';
+import { Alert, Link } from '../../../ui';
 import type { Action } from '../action';
 
 @Component({
   selector: 'app-auth-feedback',
-  imports: [Alert],
+  imports: [Alert, Link],
   templateUrl: './feedback.html',
   host: {
     class: 'block min-w-0 space-y-3',

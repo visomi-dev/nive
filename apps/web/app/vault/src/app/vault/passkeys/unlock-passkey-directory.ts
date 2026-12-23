@@ -1,10 +1,8 @@
-import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { forgetCombinedInput } from '../../shared/passkey/combined-prf';
 import { checkMembership } from '../../db/example-membership';
 import { hasVerifiedBackup } from '../../db/deferred-recovery';
 import { rosterSchema, vaultLocalKey, vaultPrivatePath, type VaultTarget } from '../../db/vault-contracts';
@@ -23,7 +21,6 @@ export type UnlockPasskey = {
 
 @Service({ autoProvided: false })
 export class UnlockPasskeyDirectory {
-  private readonly document = inject(DOCUMENT);
   private readonly http = inject(DatabaseHttp);
   private readonly database = inject(ClientDatabase);
   private readonly vault = inject(VaultSession);
@@ -85,12 +82,8 @@ export class UnlockPasskeyDirectory {
     await this.http.vault(`/unlock-passkeys/${id}`, { label }, undefined, 'PATCH');
   }
 
-  async revoke(id: string, entry?: UnlockPasskey): Promise<void> {
+  async revoke(id: string): Promise<void> {
     await this.http.vault(`/unlock-passkeys/${id}`, undefined, undefined, 'DELETE');
-
-    if (entry?.combined && entry.credentialId && this.document.defaultView) {
-      forgetCombinedInput(this.document.defaultView, entry.credentialId);
-    }
   }
 
   private async requiresBackup(

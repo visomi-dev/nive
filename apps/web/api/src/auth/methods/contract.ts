@@ -28,6 +28,7 @@ export const methodsContracts = {
           'application/json': {
             schema: z.object({
               passkey: z.literal(true),
+              combinedPasskeySignIn: z.literal(true).optional(),
               singlePasskeySignup: z.literal(true).optional(),
               password: z.literal(true),
               google: z.object({ enabled: z.boolean(), clientId: z.string().nullable() }),

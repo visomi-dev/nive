@@ -121,7 +121,7 @@ async function createVaultBinding({
 
     if (combinedId) {
       const { credentialIds } = await listVaultPasskeyIds(auth, signal);
-      const binding = { ...context, methodId: combinedId };
+      const binding = { ...context, methodId: combinedId, prfInput: 'combined-v1' as const };
       const evaluated = credentialIds.includes(combinedId) ? takeCombinedPrf(view, binding, signal) : undefined;
 
       if (evaluated) {

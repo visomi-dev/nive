@@ -1,7 +1,11 @@
 <app-auth-shell>
   <section data-signup-step class="flex min-w-0 flex-col gap-5">
     <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
-      @if (access() === 'unverified') {
+      @if (confirming()) {
+        <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
+
+        <app-welcome-art kind="passkey" />
+      } @else if (access() === 'unverified') {
         <h1 appUI appNavigationHeading i18n="@@combinedVerifyEmail">Verify your email</h1>
 
         <app-welcome-art kind="account" />
@@ -62,7 +66,11 @@
           </button>
         }
       } @else if (signup) {
-        @if (registered()) {
+        @if (restartAvailable()) {
+          <button appUI type="button" [disabled]="action.busy()" (click)="startOver()" i18n="@@combinedStartOver">
+            Start over
+          </button>
+        } @else if (registered()) {
           <button appUI type="button" [disabled]="action.busy()" (click)="resume()" i18n="@@combinedResume">
             Resume account setup
           </button>
@@ -79,22 +87,13 @@
 
         <a appUI [href]="links.href('auth', '/auth/sign-up/password')" i18n="@@shortSignupPassword">Use a password</a>
       } @else {
-        <button appUI type="button" [disabled]="action.busy()" (click)="signIn()" i18n="@@authSignInPasskey">
-          Sign in with a passkey
+        <button appUI type="button" [disabled]="action.busy()" (click)="signIn()">
+          @if (confirming()) {
+            <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>
+          } @else {
+            <ng-container i18n="@@authSignInPasskey">Sign in with a passkey</ng-container>
+          }
         </button>
-
-        @if (canChooseAnotherPasskey()) {
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            [disabled]="action.busy()"
-            (click)="signIn(true)"
-            i18n="@@combinedDifferentPasskey"
-          >
-            Use a different passkey
-          </button>
-        }
 
         <a appUI [href]="links.href('auth', '/auth/sign-in')" i18n="@@combinedOtherSignIn">See other sign-in options</a>
       }

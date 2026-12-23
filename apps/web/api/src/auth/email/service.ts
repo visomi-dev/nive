@@ -193,8 +193,19 @@ export class EmailIdentity {
 
       const updated = await invalidate(tx, user.id, sid);
 
+      let keepAuthTime = change;
+
+      if (!change && current.method === 'passkey' && current.methodId) {
+        const [combined] = await tx
+          .select({ id: credentials.id })
+          .from(credentials)
+          .where(and(eq(credentials.id, current.methodId), eq(credentials.purpose, 'combined')));
+
+        keepAuthTime = Boolean(combined);
+      }
+
       return {
-        user: change ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),
+        user: keepAuthTime ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),
         previousEmail: change ? user.email : null,
       };
     });

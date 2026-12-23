@@ -50,14 +50,13 @@ export async function getCombinedCredential(
   view: Window,
   options: PublicKeyCredentialRequestOptionsJSON,
   signal: AbortSignal,
-  requests: Record<string, AuthenticationExtensionsPRFValues>,
+  first?: Uint8Array<ArrayBuffer>,
   only?: string,
 ) {
   requireVault(view, options.rpId);
 
   const { challenge, rpId, timeout } = options;
-  const inputs = Object.keys(requests);
-  const ids = only ? [only] : inputs;
+  const ids = options.allowCredentials?.map(({ id }) => id) ?? (only ? [only] : []);
   const returned = await view.navigator.credentials.get({
     signal,
     mediation: 'required',
@@ -69,7 +68,7 @@ export async function getCombinedCredential(
       ...(ids.length && {
         allowCredentials: ids.map((id) => ({ id: base64URLStringToBuffer(id), type: 'public-key' })),
       }),
-      ...(inputs.length && { extensions: { prf: { evalByCredential: requests } } }),
+      ...(first && { extensions: { prf: { eval: { first } } } }),
     },
   });
   const key = credential(returned);

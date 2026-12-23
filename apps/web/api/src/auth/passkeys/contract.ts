@@ -251,6 +251,7 @@ const signedCredentialFields = {
 
 const combinedRegistrationBody = z.strictObject({
   challengeId: identifierSchema,
+  resume: z.literal(true).optional(),
   response: z.strictObject({
     ...signedCredentialFields,
     response: z.strictObject({
@@ -263,6 +264,7 @@ const combinedRegistrationBody = z.strictObject({
 
 const combinedAuthenticationBody = z.strictObject({
   challengeId: identifierSchema,
+  intent: z.string().max(1024).optional(),
   response: z.strictObject({
     ...signedCredentialFields,
     response: z.strictObject({
@@ -291,6 +293,9 @@ export const combinedPasskeyContracts = {
     ...passkeysContracts.authenticationOptions,
     path: '/passkeys/combined/authentication/options',
     operationId: 'passkeys_combinedAuthenticationOptions',
+    request: z.object({
+      body: z.strictObject({ credentialId: z.base64url().optional(), intent: z.string().max(1024).optional() }),
+    }),
   }),
   authenticate: defineRoute({
     ...passkeysContracts.authenticatePasskey,
@@ -302,6 +307,9 @@ export const combinedPasskeyContracts = {
 
 export type CombinedRegistrationOptionsInput = z.output<typeof combinedPasskeyContracts.registrationOptions.request>;
 export type CombinedRegistrationInput = z.output<typeof combinedPasskeyContracts.register.request>;
+export type CombinedAuthenticationOptionsInput = z.output<
+  typeof combinedPasskeyContracts.authenticationOptions.request
+>;
 export type CombinedAuthenticationInput = z.output<typeof combinedPasskeyContracts.authenticate.request>;
 
 export const combinedVaultAssertionSchema = combinedAuthenticationBody.shape.response.extend({

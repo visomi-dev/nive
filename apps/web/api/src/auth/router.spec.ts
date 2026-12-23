@@ -513,13 +513,14 @@ describe('combined passkey routes', () => {
     const assertion = await fixture.dispatch('POST', `${path}/authentication/options`, {});
 
     expect(assertion.status).toBe(200);
-    expect(fixture.passkeys.authenticationOptions).toHaveBeenCalledWith('synthetic-session', 'combined');
+    expect(fixture.passkeys.authenticationOptions).toHaveBeenCalledWith('synthetic-session', 'combined', undefined);
 
     const providers = await fixture.dispatch('GET', '/providers');
     const flag = mode === 'on' ? ',"singlePasskeySignup":true' : '';
+    const combined = mode === 'off' ? '' : ',"combinedPasskeySignIn":true';
 
     expect(JSON.stringify(providers.body)).toBe(
-      `{"passkey":true${flag},"password":true,"google":{"enabled":false,"clientId":null},"totp":false}`,
+      `{"passkey":true${combined}${flag},"password":true,"google":{"enabled":false,"clientId":null},"totp":false}`,
     );
   });
 

@@ -16,7 +16,7 @@ import {
   type VaultUnlock,
 } from '@visomi-stack/shared-db';
 
-import { combinedInput, takeCombinedPrf } from '../passkey/combined-prf';
+import { combinedPrfInput, takeCombinedPrf } from '../passkey/combined-prf';
 import type { ClientDatabase } from '../db/database';
 
 import { vaultLockChannel } from './vault-auto-lock';
@@ -42,7 +42,7 @@ export function browserPrfUnlock(
     rpId,
     credentials: navigator.credentials,
     crypto,
-    inputForCredential: (id) => combinedInput(view, id),
+    combinedInput: combinedPrfInput,
     ...options,
   });
 }

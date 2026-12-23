@@ -43,9 +43,9 @@
         }
       } @else {
         @if (hasCombinedPasskey()) {
-          <a appUI="button" [href]="navigation.combinedPasskeyLink('sign-in', '/security')" i18n="@@combinedConfirm">
+          <button appUI type="button" [disabled]="action.busy()" (click)="combined()" i18n="@@combinedConfirm">
             Confirm with your sign-in and vault passkey
-          </a>
+          </button>
         }
 
         @if (hasLegacyPasskey()) {

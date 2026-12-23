@@ -9690,10 +9690,6 @@
           <context context-type="linenumber">61,64</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="combinedDifferentPasskey" datatype="html">
-        <source>Use a different passkey</source>
-        <target>Usar otra llave de acceso</target>
-      </trans-unit>
       <trans-unit id="combinedOtherSignIn" datatype="html">
         <source>See other sign-in options</source>
         <target>Ver otras formas de entrar</target>
@@ -10124,6 +10120,22 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">416,417</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedStartOver" datatype="html">
+        <source> Start over </source>
+        <target>Empezar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedConfirmShort" datatype="html">
+        <source>Confirm with your passkey</source>
+        <target>Confirma con tu llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">92,93</context>
         </context-group>
       </trans-unit>
     </body>

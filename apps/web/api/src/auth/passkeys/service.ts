@@ -8,7 +8,6 @@ import type {
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
-  verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
@@ -16,6 +15,7 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 
+import { requirePersonalVaultBackup } from '../../db/passkey-removal';
 import { completeEnrollment } from '../recovery/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { lastMethod, lockIdentity, principal, type Principal } from '../shared/identity';
@@ -23,12 +23,17 @@ import { requireFresh } from '../shared/security';
 
 import {
   authenticationPurpose,
+  combinedAuthenticationCredentials,
+  hasCombinedRegistration,
   boundChallenge,
   isCombinedCeremony,
+  requireBackupEligibility,
   requireCombinedVaultAssertion,
+  requireUserHandle,
   requireChallenge,
   requireTopLevel,
   vaultAssertionOptions,
+  verifyPasskeyAssertion,
 } from './combined-ceremony';
 import { passkeyProviderName } from './provider-name';
 
@@ -208,12 +213,34 @@ export class Passkeys {
     });
   }
 
-  async authenticationOptions(sid: string, purpose: 'sign-in' | 'combined' = 'sign-in') {
+  hasCombinedRegistration(credentialId: string) {
+    return hasCombinedRegistration(this.database, credentialId);
+  }
+
+  async authenticationOptions(
+    sid: string,
+    purpose: 'sign-in' | 'combined' = 'sign-in',
+    constraint?: { credentialId?: string; subjectId?: string },
+  ) {
+    let allowed: Awaited<ReturnType<typeof combinedAuthenticationCredentials>> | undefined;
+
+    if (constraint) {
+      const candidates = await combinedAuthenticationCredentials(this.database, this.config.vaultRpId, constraint);
+
+      allowed = candidates;
+    }
+
     const options = await generateAuthenticationOptions({
       rpID: this.relyingParty(purpose),
       userVerification: 'required',
+      ...(allowed && { allowCredentials: allowed.map(({ credentialId }) => ({ id: credentialId })) }),
     });
-    const challengeId = await this.challenge(sid, authenticationPurpose(purpose), options.challenge);
+    const challengeId = await this.challenge(
+      sid,
+      authenticationPurpose(purpose),
+      options.challenge,
+      allowed?.[0].userId,
+    );
 
     return { challengeId, options };
   }
@@ -238,6 +265,10 @@ export class Passkeys {
       throw new HttpError(400, 'passkey_invalid');
     }
 
+    if (pending.subjectId && pending.subjectId !== candidate.userId) {
+      throw new AuthHttpError(403, 'identity_mismatch');
+    }
+
     const pendingGrant = candidate.pendingGrantId;
     const enrollmentMismatch =
       pendingGrant && (enrollment?.grantId !== pendingGrant || enrollment.methodId !== candidate.id);
@@ -257,49 +288,26 @@ export class Passkeys {
         .where(and(eq(credentials.credentialId, response.id), isNull(credentials.revokedAt)))
         .for('update');
 
-      if (
-        credential?.rpId !== rpId ||
-        credential.purpose !== purpose ||
-        (response.response.userHandle &&
-          response.response.userHandle !== Buffer.from(credential.userId).toString('base64url'))
-      ) {
+      if (credential?.rpId !== rpId || credential.purpose !== purpose) {
         throw new HttpError(400, 'passkey_invalid');
       }
 
-      let verified;
+      requireUserHandle(response.response.userHandle, credential.userId, purpose === 'combined' && !pending.subjectId);
+      const info = await verifyPasskeyAssertion(
+        response,
+        credential,
+        origin,
+        rpId,
+        (value) => hash(value) === pending.challengeHash,
+      );
 
-      try {
-        const result = await verifyAuthenticationResponse({
-          response,
-          credential: {
-            id: credential.credentialId,
-            publicKey: Buffer.from(credential.publicKey, 'base64url'),
-            counter: credential.counter,
-            transports: credential.transports,
-          },
-          expectedChallenge: (value) => hash(value) === pending.challengeHash,
-          expectedOrigin: origin,
-          expectedRPID: rpId,
-          requireUserVerification: true,
-        });
-
-        verified = result;
-      } catch {
-        throw new HttpError(400, 'passkey_invalid');
-      }
-
-      if (
-        !verified.verified ||
-        (verified.authenticationInfo.credentialDeviceType === 'multiDevice') !== credential.backupEligible
-      ) {
-        throw new HttpError(400, 'passkey_invalid');
-      }
+      requireBackupEligibility(info.credentialDeviceType, credential.backupEligible);
 
       await tx
         .update(credentials)
         .set({
-          counter: verified.authenticationInfo.newCounter,
-          backupState: verified.authenticationInfo.credentialBackedUp,
+          counter: info.newCounter,
+          backupState: info.credentialBackedUp,
           lastUsedAt: new Date(),
           updatedAt: new Date(),
         })
@@ -398,6 +406,10 @@ export class Passkeys {
         throw new HttpError(404, 'credential_not_found');
       }
 
+      if (owned.purpose === 'combined') {
+        await requirePersonalVaultBackup(tx, user.id);
+      }
+
       if (owned.purpose !== 'vault-unlock') {
         const [identity] = await tx.select().from(users).where(eq(users.id, user.id));
 
@@ -459,33 +471,26 @@ export class Passkeys {
 
       if (key.purpose === 'combined') {
         requireCombinedVaultAssertion(response);
+        requireUserHandle(response.response.userHandle, key.userId);
       }
 
-      const verified = await verifyAuthenticationResponse({
+      const info = await verifyPasskeyAssertion(
         response,
-        credential: {
-          id: key.credentialId,
-          publicKey: Buffer.from(key.publicKey, 'base64url'),
-          counter: key.counter,
-          transports: key.transports,
-        },
-        expectedChallenge: (value) => hash(value) === pending.challengeHash,
-        expectedOrigin: this.config.origin,
-        expectedRPID: this.config.vaultRpId,
-        requireUserVerification: true,
-      }).catch(() => {
-        throw new HttpError(400, 'passkey_invalid');
-      });
+        key,
+        this.config.origin,
+        this.config.vaultRpId,
+        (value) => hash(value) === pending.challengeHash,
+      );
 
-      if (!verified.verified) {
-        throw new HttpError(400, 'passkey_invalid');
+      if (key.purpose === 'combined') {
+        requireBackupEligibility(info.credentialDeviceType, key.backupEligible);
       }
 
       await tx
         .update(credentials)
         .set({
-          counter: verified.authenticationInfo.newCounter,
-          backupState: verified.authenticationInfo.credentialBackedUp,
+          counter: info.newCounter,
+          backupState: info.credentialBackedUp,
           lastUsedAt: new Date(),
           updatedAt: new Date(),
         })

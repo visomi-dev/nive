@@ -22,7 +22,18 @@ export function storage(results: unknown[] = []) {
       then: (resolve: (value: unknown) => void, reject: (error: unknown) => void) => run().then(resolve, reject),
     };
 
-    for (const name of ['from', 'where', 'for', 'orderBy', 'values', 'set', 'returning', 'onConflictDoUpdate']) {
+    for (const name of [
+      'from',
+      'innerJoin',
+      'where',
+      'for',
+      'limit',
+      'orderBy',
+      'values',
+      'set',
+      'returning',
+      'onConflictDoUpdate',
+    ]) {
       chain[name] = () => chain;
     }
 
