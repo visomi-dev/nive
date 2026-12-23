@@ -207,6 +207,21 @@ export async function saveRecoveryWords(page: Page): Promise<string> {
   return phrase;
 }
 
+export async function chooseRecoveryPin(page: Page): Promise<void> {
+  const alternative = page.getByRole('button', { name: 'Use a PIN instead', exact: true });
+  const pin = page.getByLabel('Local unlock PIN', { exact: true });
+
+  await expect(alternative.or(pin)).toBeVisible();
+
+  const canChoosePin = await alternative.isVisible();
+
+  if (canChoosePin) {
+    await alternative.click();
+  }
+
+  await expect(pin).toBeVisible();
+}
+
 export async function startVaultRecovery(page: Page) {
   await page.getByRole('button', { name: 'Recover your vault', exact: true }).click();
 

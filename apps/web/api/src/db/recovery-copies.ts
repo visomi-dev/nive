@@ -43,7 +43,7 @@ export async function saveRecoveryCopy(
   });
 }
 
-function activeRecoveryCopy({ tx, actor, target }: ScopeAccess, domain: string) {
+function activeRecoveryCopy({ tx, target }: ScopeAccess, domain: string, ownerId: string) {
   const device = tx
     .select({ id: keyDevices.id })
     .from(keyDevices)
@@ -53,7 +53,7 @@ function activeRecoveryCopy({ tx, actor, target }: ScopeAccess, domain: string) 
         eq(keyDevices.scopeId, recoveryCopies.scopeId),
         eq(keyDevices.domain, recoveryCopies.domain),
         eq(keyDevices.id, recoveryCopies.deviceId),
-        eq(keyDevices.ownerId, actor.principal.id),
+        eq(keyDevices.ownerId, ownerId),
         eq(keyDevices.removalRequested, false),
         isNull(keyDevices.revokedAt),
       ),
@@ -67,11 +67,11 @@ function activeRecoveryCopy({ tx, actor, target }: ScopeAccess, domain: string) 
   );
 }
 
-export async function recoveryCopyIds(context: ScopeAccess, domain: string) {
+export async function recoveryCopyIds(context: ScopeAccess, domain: string, ownerId = context.actor.principal.id) {
   const rows = await context.tx
     .select({ id: recoveryCopies.deviceId })
     .from(recoveryCopies)
-    .where(activeRecoveryCopy(context, domain));
+    .where(activeRecoveryCopy(context, domain, ownerId));
 
   return new Set(rows.map(({ id }) => id));
 }
@@ -80,7 +80,7 @@ export async function readRecoveryCopies(context: ScopeAccess, domain: string) {
   const rows = await context.tx
     .select({ copy: recoveryCopies.copy })
     .from(recoveryCopies)
-    .where(activeRecoveryCopy(context, domain))
+    .where(activeRecoveryCopy(context, domain, context.actor.principal.id))
     .orderBy(desc(sql`(${recoveryCopies.copy}->'membership'->>'epoch')::integer`))
     .limit(64);
 

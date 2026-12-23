@@ -28,7 +28,10 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
               hasMember()
                 ? {
                     registry: { devices: [] },
-                    verified: { head: { pin: { epoch: epoch(), checkpoint: 'synthetic-checkpoint' } } },
+                    verified: {
+                      records: [],
+                      head: { members: new Map(), pin: { epoch: epoch(), checkpoint: 'synthetic-checkpoint' } },
+                    },
                   }
                 : null,
           },

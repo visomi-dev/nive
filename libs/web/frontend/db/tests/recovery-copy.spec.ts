@@ -30,6 +30,30 @@ const binding: Pick<RecoveryCopy, 'origin' | 'recipient' | 'signer' | 'membershi
 };
 const expected = { key, origin, ownerId };
 
+it('uses the same words for independent scope copies', async () => {
+  const first = await writeRecoveryCopy(binding, new Uint8Array([1]));
+  const other = { ...key, scope: { ...key.scope, resourceId: crypto.randomUUID() } };
+  const second = await writeRecoveryCopy(
+    { ...binding, recipient: { ...binding.recipient, key: other, deviceId: crypto.randomUUID() } },
+    new Uint8Array([2]),
+    first.passphrase,
+  );
+
+  expect(second.copy.salt).not.toBe(first.copy.salt);
+  expect(second.copy.nonce).not.toBe(first.copy.nonce);
+  expect(second.copy.ciphertext).not.toBe(first.copy.ciphertext);
+
+  await expect(readRecoveryCopy(second.copy, { ...expected, key: other }, first.passphrase)).resolves.toMatchObject({
+    bytes: new Uint8Array([2]),
+  });
+
+  await expect(readRecoveryCopy(first.copy, { ...expected, key: other }, first.passphrase)).rejects.toThrow();
+
+  const wrongAccount = { ...expected, ownerId: crypto.randomUUID(), key: other };
+
+  await expect(readRecoveryCopy(second.copy, wrongAccount, first.passphrase)).rejects.toThrow();
+});
+
 it('generates 12 words, retains no words in the copy, and accepts case and whitespace', async () => {
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const { copy, passphrase } = await writeRecoveryCopy(binding, bytes);

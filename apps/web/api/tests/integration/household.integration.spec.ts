@@ -20,7 +20,7 @@ import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 import { recoveryCopyFixture } from './support/recovery';
-import { denied, household, invite, inviteEmail, unavailable, joinHousehold } from './support/household';
+import { denied, household, invite, inviteEmail, unavailable, joinHousehold, fresh } from './support/household';
 import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
   authorize,
@@ -182,14 +182,15 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     },
   );
 
-  const recoveryIds: string[] = [];
+  const recoveryProofs = [];
 
-  for (const [admin, approver] of [
+  for (const [account, approver] of [
     [owner, signer],
     [member, added.device],
+    [outsider, survivor.device],
   ] as const) {
     const recovery = identity(approver.encryption);
-    const proof = await request(admin, target, recovery);
+    const proof = await request(account, target, recovery);
     const current = await membershipHead(owner, target);
     const delivery = deliver(proof);
     const record = await transition(approver, current, {
@@ -201,12 +202,20 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
 
     const copy = recoveryCopyFixture(record, approver.keys.signing);
 
-    await expect(
-      admin.call(`${path}/devices/approve`, 'POST', { ...record, recoveryCopy: copy }),
-    ).resolves.toMatchObject({ status: 200 });
+    const verifiedSession = await fresh(account);
+    const approved = await account.call(
+      `${path}/devices/approve`,
+      'POST',
+      { ...record, recoveryCopy: copy },
+      verifiedSession,
+    );
 
-    recoveryIds.push(recovery.id);
+    expect(approved.status).toBe(200);
+
+    recoveryProofs.push(proof);
   }
+
+  const [ownerBackup, departingBackup, survivorBackup] = recoveryProofs;
 
   await expect(owner.call(rolePath, 'POST', { role: 'member' })).resolves.toMatchObject({ status: 200 });
 
@@ -317,8 +326,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const removalReview = await owner.call(`${removalPath}/removal`);
   const decision = householdRemovalSchema.parse(removalReview.body);
 
-  expect(decision.ids).toHaveLength(3);
-  expect(new Set(decision.ids)).toEqual(new Set([added.device.id, ...recoveryIds]));
+  expect(new Set(decision.ids)).toEqual(new Set([added.device.id, departingBackup.deviceId]));
 
   const revoked = await transition(signer, head, { kind: 'revoke', deviceIds: decision.ids });
 
@@ -339,7 +347,9 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     .from(vaultSchema.recoveryCopies)
     .where(eq(vaultSchema.recoveryCopies.scopeId, target.scopeId));
 
-  expect(copies).toHaveLength(0);
+  expect(new Set(copies.map(({ deviceId }) => deviceId))).toEqual(
+    new Set([ownerBackup.deviceId, survivorBackup.deviceId]),
+  );
 
   expect(vaultNotice).toHaveBeenCalledWith(target.scopeId, 'private-resources', 0);
 
@@ -389,7 +399,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const freshKey = randomBytes(32);
   const rotation = await transition(signer, revokedHead, {
     kind: 'rotate',
-    deliveries: [deliver(first, 2, freshKey), deliver(survivor.proof, 2, freshKey)],
+    deliveries: [first, survivor.proof, ownerBackup, survivorBackup].map((proof) => deliver(proof, 2, freshKey)),
   });
 
   await expect(member.call(`${personalPath}/devices/rotate`, 'POST', rotation)).resolves.toMatchObject(denied);

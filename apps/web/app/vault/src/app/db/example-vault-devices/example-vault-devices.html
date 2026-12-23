@@ -18,6 +18,57 @@
     <div appUI="alert" role="status">{{ pairing.message() }}</div>
   }
 
+  @if (pairing.recoveryResults().length) {
+    <ul class="grid gap-3" role="status">
+      @for (result of pairing.recoveryResults(); track result.path) {
+        <li class="grid gap-1 rounded border border-current/20 p-3">
+          @if (recoveryPath(result.target) === '/household') {
+            <strong i18n="@@vaultHouseholdTitle">Household vault</strong>
+          } @else {
+            <strong i18n="@@vaultPersonalTitle">Personal vault</strong>
+          }
+
+          @switch (result.status) {
+            @case ('recovered') {
+              <span i18n="@@vaultScopeRecovered">Recovered</span>
+
+              <a
+                appUI
+                class="w-full sm:w-fit"
+                [routerLink]="recoveryPath(result.target)"
+                [queryParams]="result.target"
+                i18n="@@vaultDevicesOpen"
+              >
+                Unlock your vault
+              </a>
+            }
+            @case ('wrong-words') {
+              <span i18n="@@vaultScopeWrongWords">These words don’t match.</span>
+            }
+            @case ('missing') {
+              <span i18n="@@vaultScopeMissingBackup">Needs a recovery file or has no backup.</span>
+            }
+            @case ('try-later') {
+              @if (!pairing.busy()) {
+                <span i18n="@@vaultScopeTryLater">Try again later.</span>
+              }
+            }
+            @case ('verify') {
+              <a
+                appUI="button"
+                class="w-full sm:w-fit"
+                [href]="recoveryReauthentication(result.target)"
+                i18n="@@authReauthTitle"
+              >
+                Confirm it’s you
+              </a>
+            }
+          }
+        </li>
+      }
+    </ul>
+  }
+
   @if (backed()) {
     <div role="status" class="text-sm">
       @switch (pairing.phase()) {
@@ -77,6 +128,19 @@
     </div>
   }
 
+  @if (pairing.busy() && pairing.recoveryMode() === 'words' && !pairing.passkeyAction()) {
+    <button
+      appUI
+      variant="secondary"
+      type="button"
+      class="w-full sm:w-fit"
+      (click)="pairing.cancelOperation()"
+      i18n="@@vaultPairingCancelOperation"
+    >
+      Cancel
+    </button>
+  }
+
   @if (pairing.ready()) {
     @if (pairing.reviewFailure() === 'ended') {
       <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultPairingReviewEnded">
@@ -86,6 +150,8 @@
       <div appUI="alert" tone="warning" role="status" i18n="@@vaultPairingUnavailable">
         This request is no longer available. Start a new request on the other device.
       </div>
+    } @else if (pairing.recoveryResults().length && !pairing.hasUnfinishedRecovery()) {
+      <!-- Links to recovered vaults are shown above. -->
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
         <a
@@ -772,7 +838,9 @@
         class="w-full sm:w-fit"
         [disabled]="!requestPinButton.pending() && pairing.busy()"
       >
-        @if (pairing.recoveryMode()) {
+        @if (pairing.hasUnfinishedRecovery()) {
+          <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
+        } @else if (pairing.recoveryMode()) {
           <span i18n="@@vaultRecoverPin">Recover with PIN</span>
         } @else {
           <span i18n="@@vaultDevicesRequestWithPin">Request to link with a PIN</span>
@@ -796,7 +864,9 @@
       [disabled]="!requestPairing.pending() && (pairing.busy() || pairing.capabilities.prf() === 'checking')"
       (click)="requestPairing.track(pairing.request())"
     >
-      @if (pairing.recoveryMode()) {
+      @if (pairing.hasUnfinishedRecovery()) {
+        <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
+      } @else if (pairing.recoveryMode()) {
         <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
       } @else {
         <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>

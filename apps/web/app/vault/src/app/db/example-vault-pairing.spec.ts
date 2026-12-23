@@ -18,6 +18,8 @@ import { vaultReviewParams } from './vault-contracts';
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
 import { ExampleVaultPairing } from './example-vault-pairing';
+import { RecoveryWordsRejected } from './example-vault-recovery';
+import { VaultWorkspaces } from './vault-workspaces';
 
 const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
 const bytes = (length: number) => encodeBytes(new Uint8Array(length));
@@ -60,6 +62,7 @@ it('matches the inbox review URL when the requesting device opened a different n
 async function setup(recipient = false) {
   const cancellation = new AbortController();
   const api = { vault: vi.fn().mockResolvedValue(proof) };
+  const recoveryTargets = vi.fn().mockResolvedValue([]);
 
   const roster = vi.spyOn(ExamplePairingEnrollment.prototype, 'roster').mockResolvedValue({
     key: proof.key,
@@ -97,6 +100,7 @@ async function setup(recipient = false) {
     providers: [
       provideRouter([]),
       ExampleVaultPairing,
+      { provide: VaultWorkspaces, useValue: { recoveryTargets } },
       { provide: AuthHttp, useValue: { request: vi.fn().mockResolvedValue({ credentialIds: [] }) } },
       { provide: DatabaseHttp, useValue: api },
       { provide: ClientDatabase, useValue: { replica: vi.fn().mockResolvedValue({ close: vi.fn() }) } },
@@ -123,7 +127,7 @@ async function setup(recipient = false) {
 
   await pairing.initialize(target, 'localhost', true);
 
-  return { pairing, api, roster, cancellation, context };
+  return { pairing, api, roster, cancellation, context, recoveryTargets };
 }
 
 it('opens the local approver view without downloading a roster before approval', async () => {
@@ -433,12 +437,22 @@ it.each([503, 401])('only requires reauthentication when account verification as
 });
 
 it('asks the person to wait ten minutes when recovery downloads are limited', async () => {
-  const { pairing, api } = await setup(true);
+  const { pairing, api, roster } = await setup(true);
 
   pairing.restartRequest();
   pairing.selectRecovery('words');
 
   await vi.waitFor(() => expect(pairing.recoveryVerified()).toBe(true));
+
+  roster.mockResolvedValueOnce({
+    key: proof.key,
+    epoch: 1,
+    phase: 'ready',
+    membership: { ownerId: proof.ownerId, records: [] },
+    devices: [
+      { id: signer.deviceId, ownerId: proof.ownerId, ...proof.keys, revokedAt: null, recoveryCopyAvailable: true },
+    ],
+  });
 
   api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
 
@@ -451,4 +465,64 @@ it('asks the person to wait ten minutes when recovery downloads are limited', as
   expect(pairing.message()).toBe('Wait ten minutes before trying again.');
   expect(api.vault.mock.calls.at(-1)?.[0].endsWith('/recovery-copies')).toBe(true);
   expect(api.vault.mock.calls.at(-1)?.[1]).toEqual({});
+});
+
+it('recovers another scope when the selected vault does not accept the words', async () => {
+  const { pairing, roster, recoveryTargets, context } = await setup(true);
+  const second = { ...target, scopeId: id(9) };
+  const words = 'abacus '.repeat(12).trim();
+
+  recoveryTargets.mockResolvedValue([target, second]);
+  const registered = {
+    ...context,
+    key: { ...context.key, scope: { ...context.key.scope, resourceId: second.scopeId } },
+  };
+  const otherRoster = {
+    key: registered.key,
+    epoch: 1,
+    phase: 'ready' as const,
+    membership: { ownerId: proof.ownerId, records: [] },
+    devices: [
+      {
+        id: signer.deviceId,
+        ownerId: proof.ownerId,
+        signing: signer.signing,
+        encryption: proof.keys.encryption,
+        revokedAt: null,
+        removalRequested: false,
+        recoveryCopyAvailable: true as const,
+      },
+    ],
+  };
+
+  roster.mockResolvedValue(otherRoster);
+  const open = vi
+    .spyOn(ExamplePairingDraft.prototype, 'openRequest')
+    .mockRejectedValueOnce(new RecoveryWordsRejected())
+    .mockResolvedValueOnce({
+      context: registered,
+      proof,
+      fingerprint: 'synthetic-fingerprint',
+      registry: otherRoster,
+      enrolled: false,
+      custody: { ready: true },
+      authority: { recipient: { deviceId: signer.deviceId } },
+    } as unknown as Awaited<ReturnType<ExamplePairingDraft['openRequest']>>);
+  const recover = vi.spyOn(ExamplePairingEnrollment.prototype, 'recover').mockResolvedValue(true);
+
+  pairing.restartRequest();
+  pairing.selectRecovery('words');
+
+  await vi.waitFor(() => expect(pairing.recoveryVerified()).toBe(true));
+
+  pairing.setRecoveryWords(words);
+  pairing.pin.set('104608');
+  pairing.confirmPin.set('104608');
+
+  await pairing.request(true);
+
+  expect(open.mock.calls.map(([request]) => request.words === words)).toEqual([true, true]);
+  expect(recover).toHaveBeenCalledTimes(1);
+  expect(pairing.recoveryResults().map(({ status }) => status)).toEqual(['wrong-words', 'recovered']);
+  expect(pairing.recoveryPassphrase()).toBe('');
 });

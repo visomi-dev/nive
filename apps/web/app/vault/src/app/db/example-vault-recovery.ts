@@ -10,6 +10,7 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import {
+  PinUnlock,
   WebCryptoDevices,
   provisionDeviceIdentity,
   restoreDeviceIdentity,
@@ -59,6 +60,8 @@ export async function prepareCheckpointRecovery(
     initialKey,
     pin,
     generations = [],
+    words,
+    household,
   }: {
     binding: WrappingContext;
     custody: DeviceCustody;
@@ -67,6 +70,8 @@ export async function prepareCheckpointRecovery(
     initialKey?: Uint8Array;
     pin?: Uint8Array;
     generations?: readonly number[];
+    words?: string;
+    household?: boolean;
   },
 ) {
   let material: Uint8Array<ArrayBuffer> | undefined;
@@ -81,8 +86,15 @@ export async function prepareCheckpointRecovery(
       signal,
       initialKey,
       pin,
+      household,
     });
-    const history = await deliverScopeHistory(vault, binding, recipient, generations);
+    const history = await deliverScopeHistory(
+      vault,
+      binding,
+      recipient,
+      generations,
+      pin ? new PinUnlock(async () => Uint8Array.from(pin)) : undefined,
+    );
     const payload = membershipChange(binding, head, {
       kind: 'approve',
       memberKind: 'recovery',
@@ -101,6 +113,7 @@ export async function prepareCheckpointRecovery(
     const recovery = await writeRecoveryCopy(
       { origin: binding.origin, recipient, signer, membership: { epoch: payload.epoch, checkpoint: record.next } },
       material,
+      words,
     );
 
     return { ...recovery, record, deadline };
@@ -120,12 +133,14 @@ async function prepareIdentity(
     signal,
     initialKey,
     pin,
+    household,
   }: {
     binding: WrappingContext;
     custody: DeviceCustody;
     signal: AbortSignal;
     initialKey?: Uint8Array;
     pin?: Uint8Array;
+    household?: boolean;
   },
 ) {
   const devices = new WebCryptoDevices(crypto);
@@ -133,7 +148,16 @@ async function prepareIdentity(
   const deviceId = crypto.randomUUID();
   // Enrollment challenges are issued for five minutes. Use the monotonic clock from request start.
   const deadline = performance.now() + 300_000;
-  const raw = await api.vault(`${path}/devices/request`, { deviceId, keys }, signal);
+  const raw = await api
+    .vault(`${path}/devices/request`, { deviceId, keys, ...(household && { recovery: true }) }, signal)
+    .catch((error: unknown) => {
+      // A base API rejects the new request before issuing a challenge.
+      if (household && error instanceof HttpErrorResponse && error.error?.error === 'request_invalid') {
+        throw Object.assign(new Error(), { code: 'vault_reload' });
+      }
+
+      throw error;
+    });
   const challenge = deviceChallengeSchema.parse(raw);
 
   if (
@@ -201,6 +225,8 @@ export async function readRecovery(
 
 export class RecoveryWordsRejected extends Error {}
 
+export class RecoveryCopiesMissing extends Error {}
+
 export class RecoveryCopiesRateLimited extends Error {}
 
 export async function readRecoveryWords(
@@ -221,6 +247,10 @@ export async function readRecoveryWords(
 
   if (!parsed.success) {
     throw new RecoveryWordsRejected();
+  }
+
+  if (!parsed.data.copies.length) {
+    throw new RecoveryCopiesMissing();
   }
 
   for (const copy of parsed.data.copies.sort((a, b) => b.membership.epoch - a.membership.epoch)) {
@@ -274,6 +304,26 @@ function requirePinnedApproval(
   }
 }
 
+export async function verifyRecoveryIdentity(
+  membership: VerifiedMembership,
+  recovery: Awaited<ReturnType<typeof readRecovery>>,
+) {
+  requirePinnedApproval(membership, recovery);
+
+  const member = membership.head.members.get(recovery.recipient.deviceId);
+  const keys = await new WebCryptoDevices(crypto).publicKeys(recovery.identity);
+
+  if (
+    member?.memberKind !== 'recovery' ||
+    member.challenge.keys.signing !== keys.signing ||
+    member.challenge.keys.encryption !== keys.encryption
+  ) {
+    throw new VaultError('recovery-required');
+  }
+
+  return keys.signing;
+}
+
 export async function recoverCheckpointApproval(
   api: DatabaseHttp,
   path: string,
@@ -289,19 +339,7 @@ export async function recoverCheckpointApproval(
   const devices = new WebCryptoDevices(crypto);
   const { head } = membership;
   const id = recovery.recipient.deviceId;
-  const recoveryMember = head.members.get(id);
-
-  requirePinnedApproval(membership, recovery);
-
-  const { signing, encryption } = await devices.publicKeys(recovery.identity);
-
-  if (
-    recoveryMember?.memberKind !== 'recovery' ||
-    recoveryMember.challenge.keys.signing !== signing ||
-    recoveryMember.challenge.keys.encryption !== encryption
-  ) {
-    throw new VaultError('recovery-required');
-  }
+  const signing = await verifyRecoveryIdentity(membership, recovery);
 
   if (!enrolled) {
     const recipient = await proofRecipient(devices, proof);

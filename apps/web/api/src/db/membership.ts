@@ -7,6 +7,7 @@ import {
   type SigningPin,
   type MembershipHead,
   type MembershipMember,
+  type MembershipPayload,
   type MembershipRecord,
   type RecoveryCopy,
 } from '@visomi-stack/shared-db';
@@ -14,6 +15,7 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
+import { requireFullBrowser } from '../auth/shared/identity';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { membershipCrypto } from './device-proof';
@@ -46,6 +48,29 @@ function devices({ target }: ScopeAccess, domain: string) {
     eq(keyDevices.domain, domain),
     isNull(keyDevices.revokedAt),
   );
+}
+
+export async function requireDeviceCapacity(context: ScopeAccess, domain: string): Promise<void> {
+  const active = await context.tx
+    .select({ id: keyDevices.id })
+    .from(keyDevices)
+    .where(devices(context, domain))
+    .limit(64);
+
+  if (active.length === 64) {
+    throw new HttpError(413, 'device_quota');
+  }
+}
+
+export function requireHouseholdRecoveryCapacity(context: ScopeAccess, head?: MembershipHead): void {
+  const ownerId = context.actor.principal.id;
+  const active = [...(head?.members.values() ?? [])].filter(
+    (member) => member.memberKind === 'recovery' && member.challenge.ownerId === ownerId,
+  );
+
+  if (active.length >= 2) {
+    throw new HttpError(409, 'household_recovery_limit');
+  }
 }
 
 async function verified(record: MembershipRecord, prior?: MembershipHead) {
@@ -117,7 +142,8 @@ export async function appendMembership(
 
   requireMembershipPosition(key, payload, registry);
 
-  const prior = await currentMembership(context, key.domain, registry);
+  const log = await (registry.membershipHead ? membershipRows(context, key.domain) : []);
+  const prior = currentMembership(log, registry);
 
   const rows = await tx.select().from(keyDevices).where(devices(context, key.domain));
   const signer = rows.find((row) => row.id === payload.signer && row.ownerId === actor.principal.id);
@@ -126,19 +152,7 @@ export async function appendMembership(
     throw new HttpError(403, 'device_approval_required');
   }
 
-  if (prior?.members.get(payload.signer)?.memberKind === 'recovery') {
-    requireRecoveryAuthentication(actor.principal);
-  }
-
-  if (change.kind === 'approve') {
-    if (registry.phase !== 'ready') {
-      throw new HttpError(409, 'rotation_required');
-    }
-
-    if (rows.length >= 64) {
-      throw new HttpError(413, 'device_quota');
-    }
-  }
+  requireEnrollmentPolicy(context, record.payload, { registry, active: rows.length, log, prior });
 
   const next = await verified(record, prior);
   const { phase, removalRequested } = await applyMembershipChange(access, context, key, {
@@ -185,12 +199,68 @@ export async function appendMembership(
   return { ...committed, removalRequested };
 }
 
-async function currentMembership(context: ScopeAccess, domain: string, registry: Registry) {
+function requireEnrollmentPolicy(
+  context: ScopeAccess,
+  { signer, change }: MembershipPayload,
+  {
+    registry,
+    active,
+    log,
+    prior,
+  }: {
+    registry: Registry;
+    active: number;
+    log: Awaited<ReturnType<typeof membershipRows>>;
+    prior?: MembershipHead;
+  },
+): void {
+  const recoverySigner = prior?.members.get(signer)?.memberKind === 'recovery';
+
+  if (recoverySigner) {
+    requireRecoveryAuthentication(context.actor.principal);
+  }
+
+  if (change.kind !== 'approve') {
+    return;
+  }
+
+  if (registry.phase !== 'ready') {
+    throw new HttpError(409, 'rotation_required');
+  }
+
+  if (recoverySigner) {
+    const { signing, encryption } = change.proof.keys;
+
+    if (
+      log.some(
+        ({
+          record: {
+            payload: { change: earlier },
+          },
+        }) =>
+          (earlier.kind === 'bootstrap' || earlier.kind === 'approve') &&
+          (earlier.proof.keys.signing === signing || earlier.proof.keys.encryption === encryption),
+      )
+    ) {
+      throw new HttpError(400, 'device_proof_invalid');
+    }
+  }
+
+  if (context.tenant.vaultKind === 'family' && change.memberKind === 'recovery') {
+    requireRecoveryAuthentication(context.actor.principal);
+    requireHouseholdRecoveryCapacity(context, prior);
+  }
+
+  if (active >= 64) {
+    throw new HttpError(413, 'device_quota');
+  }
+}
+
+function currentMembership(log: Awaited<ReturnType<typeof membershipRows>>, registry: Registry) {
   if (!registry.membershipHead) {
     return;
   }
 
-  const log = await membershipRows(context, domain);
   const prior = committedMembership(log);
 
   if (prior?.pin.checkpoint !== registry.membershipHead || prior.pin.epoch !== registry.epoch) {
@@ -266,6 +336,8 @@ async function applyMembershipChange(
 
       break;
     case 'revoke':
+      requireOwnBackedRevocation(context, rows, change.deviceIds);
+
       await tx
         .update(keyDevices)
         .set({ revokedAt: new Date(), removalRequested: false })
@@ -292,6 +364,23 @@ async function applyMembershipChange(
   }
 
   return { phase, removalRequested };
+}
+
+function requireOwnBackedRevocation(
+  { tenant, scope, actor }: ScopeAccess,
+  rows: (typeof keyDevices.$inferSelect)[],
+  ids: readonly string[],
+): void {
+  // Grant removal can mark another account's recipients for eviction before rotation.
+  if (
+    tenant.vaultKind === 'personal' &&
+    scope.objectBackup &&
+    rows.some(
+      ({ id, ownerId, removalRequested }) => ids.includes(id) && ownerId !== actor.principal.id && !removalRequested,
+    )
+  ) {
+    throw new HttpError(403, 'scope_access_denied');
+  }
 }
 
 async function insertMember({ tx, target }: ScopeAccess, domain: string, proof: DeviceProof) {
@@ -343,5 +432,86 @@ export async function requireBrowserSigner(context: ScopeAccess, domain: string,
 
   if (current.pin.checkpoint !== signer.membership.checkpoint || current.pin.epoch !== signer.membership.epoch) {
     throw new HttpError(409, 'device_state_conflict');
+  }
+}
+
+export async function requireHouseholdDirectApproval(
+  context: ScopeAccess,
+  domain: string,
+  { signer, change }: MembershipPayload,
+  hasCopy: boolean,
+) {
+  const rows = await membershipRows(context, domain);
+  const head = committedMembership(rows);
+  const member = head?.members.get(signer);
+
+  if (!head || member?.challenge.ownerId !== context.actor.principal.id || change.kind !== 'approve') {
+    throw new HttpError(403, 'scope_access_denied');
+  }
+
+  if (member.memberKind === 'recovery') {
+    if (change.memberKind !== 'device' || hasCopy) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
+
+    // appendMembership checks recent account verification and the active signer under this lock.
+    return;
+  }
+
+  if ((change.memberKind !== 'recovery' || !hasCopy) && !context.actions.includes('share')) {
+    throw new HttpError(403, 'scope_access_denied');
+  }
+
+  await requireBrowserSigner(context, domain, {
+    deviceId: signer,
+    signing: member.challenge.keys.signing,
+    membership: head.pin,
+  });
+}
+
+export function requireHouseholdDeviceScope(context: ScopeAccess, domain: string) {
+  if (domain !== 'private-resources' || !context.scope.objectBackup || !context.membership.householdRole) {
+    throw new HttpError(403, 'scope_access_denied');
+  }
+}
+
+export async function requireOwnHouseholdMembershipChange(
+  context: ScopeAccess,
+  domain: string,
+  { signer, change }: MembershipPayload,
+) {
+  const actor = requireFullBrowser(context.actor.principal);
+
+  requireHouseholdDeviceScope(context, domain);
+  const rows = await membershipRows(context, domain);
+  const head = committedMembership(rows);
+  const member = head?.members.get(signer);
+
+  if (!head || member?.memberKind !== 'device') {
+    throw new HttpError(403, 'scope_access_denied');
+  }
+
+  if (change.kind === 'revoke') {
+    const removed = change.deviceIds.map((id) => head.members.get(id));
+
+    if (
+      removed.some((entry) => entry?.challenge.ownerId !== actor.id) ||
+      removed.every((entry) => entry?.memberKind !== 'device')
+    ) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
+
+    await requireBrowserSigner(context, domain, {
+      deviceId: signer,
+      signing: member.challenge.keys.signing,
+      membership: head.pin,
+    });
+  } else if (!context.actions.includes('share')) {
+    const last = rows.at(-1)?.record.payload;
+
+    // A member can finish a rotation started by their own browser's revocation.
+    if (last?.change.kind !== 'revoke' || last.signer !== signer) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
   }
 }

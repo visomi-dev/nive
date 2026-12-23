@@ -16,14 +16,25 @@ import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 import { requireFullBrowser } from '../auth/shared/identity';
+import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
 import { keyPredicate, VaultAccess } from './vault-access';
 import { requireHouseholdHistoryCapacity, requiredHistoryGenerations } from './device-history';
-import { appendMembership, committedMembership, membershipRows, requireBrowserSigner } from './membership';
+import {
+  appendMembership,
+  committedMembership,
+  membershipRows,
+  requireBrowserSigner,
+  requireDeviceCapacity,
+  requireHouseholdDirectApproval,
+  requireHouseholdDeviceScope,
+  requireHouseholdRecoveryCapacity,
+  requireOwnHouseholdMembershipChange,
+} from './membership';
 import { recoveryCopyIds } from './recovery-copies';
 import { requireDeferralEligibility } from './recovery-deferral';
-import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
+import { bootstrapSchema, deviceRequestSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
 
@@ -134,7 +145,7 @@ export class KeyDevices {
   }
 
   async request(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
-    const value = input(enrollmentRequestSchema, raw);
+    const { recovery, ...value } = input(deviceRequestSchema, raw);
     const policy = this.vault.policy(domain);
 
     return this.access.withScope(actor, target, 'read', async (context) => {
@@ -150,8 +161,21 @@ export class KeyDevices {
       if (household) {
         requireHouseholdDeviceScope(context, domain);
 
+        if (recovery) {
+          requireFullBrowser(actor.principal);
+          requireRecoveryAuthentication(actor.principal);
+        }
+
         if (registry) {
+          if (recovery) {
+            const rows = await membershipRows(context, domain);
+
+            requireHouseholdRecoveryCapacity(context, committedMembership(rows));
+          }
+
           await requireHouseholdHistoryCapacity(context, { ...initial, generation: registry.generation });
+
+          await requireDeviceCapacity(context, domain);
         } else if (actor.principal.method === 'local-agent') {
           throw new HttpError(403, 'scope_access_denied');
         }
@@ -293,8 +317,8 @@ export class KeyDevices {
 
       if (runtime || 'proof' in challenge.value) {
         await this.requireHouseholdPairingApproval(context, domain, challenge, record);
-      } else if (!context.actions.includes('share')) {
-        throw new HttpError(403, 'scope_access_denied');
+      } else {
+        await requireHouseholdDirectApproval(context, domain, record.payload, Boolean(backup));
       }
 
       const final = await appendMembership(this.access, context, key, { record, backup }, registry);
@@ -429,27 +453,13 @@ export class KeyDevices {
       throw new HttpError(400, 'device_proof_invalid');
     }
 
-    return this.access.withScope(actor, target, 'share', async (context) => {
+    return this.access.withScope(actor, target, 'read', async (context) => {
       const { key, registry } = await this.vault.registry(context, this.vault.policy(domain), true);
-      const { change } = record.payload;
 
       if (context.tenant.vaultKind === 'family') {
-        requireFullBrowser(actor.principal);
-      }
-
-      if (context.tenant.vaultKind === 'family' && change.kind === 'revoke') {
-        const rows = await membershipRows(context, domain);
-        const head = committedMembership(rows);
-        const signer = head?.members.get(record.payload.signer);
-        const permitted = (id: string) => {
-          const member = head?.members.get(id);
-
-          return member && (member.challenge.ownerId === actor.principal.id || member.memberKind === 'recovery');
-        };
-
-        if (signer?.memberKind !== 'device' || !change.deviceIds.every(permitted)) {
-          throw new HttpError(403, 'scope_access_denied');
-        }
+        await requireOwnHouseholdMembershipChange(context, domain, record.payload);
+      } else if (!context.actions.includes('share')) {
+        throw new HttpError(403, 'scope_access_denied');
       }
 
       const final = await appendMembership(this.access, context, key, { record }, registry);
@@ -597,12 +607,6 @@ function publishedProof({ value }: typeof keyChallenges.$inferSelect) {
   const { localAgent: _localAgent, ...proof } = value;
 
   return deviceProofSchema.safeParse(proof);
-}
-
-function requireHouseholdDeviceScope(context: ScopeAccess, domain: string) {
-  if (domain !== 'private-resources' || !context.scope.objectBackup || !context.membership.householdRole) {
-    throw new HttpError(403, 'scope_access_denied');
-  }
 }
 
 function pairingStepUpdate(message: PairingCodeMessage) {

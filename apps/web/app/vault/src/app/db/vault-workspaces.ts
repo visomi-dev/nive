@@ -18,6 +18,9 @@ import { VaultSession } from '../shared/vault/vault-session';
 import { retryVaultRequest } from '../shared/db/vault-retry';
 import { vaultSetupReturn } from '../vault/vault-navigation';
 
+import { recoveryDeferralStatus } from './deferred-recovery';
+import { checkMembership } from './example-membership';
+import { readRecoveryWords, verifyRecoveryIdentity } from './example-vault-recovery';
 import {
   vaultLocalKey,
   personalLedgerObjectId,
@@ -323,15 +326,131 @@ export class VaultWorkspaces {
     });
   }
 
+  async personalRecovery(abortSignal: AbortSignal) {
+    const ownerId = localVaultOwner(this.session);
+    const target = await this.personalTarget(abortSignal);
+
+    if (!ownerId || !target) {
+      return { mode: 'new' as const };
+    }
+
+    const path = vaultPrivatePath(target);
+    const raw = await this.api.vault(`${path}/devices`, undefined, abortSignal);
+    const registry = rosterSchema.parse(raw);
+    const hasCopy = registry.devices.some(
+      (device) =>
+        device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,
+    );
+
+    if (hasCopy) {
+      await this.verifyRecoveryAccount(abortSignal);
+
+      return { mode: 'personal' as const, target };
+    }
+
+    const status = await this.api.vault(`${path}/recovery-deferral`, undefined, abortSignal).catch((error: unknown) => {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        return null;
+      }
+
+      throw error;
+    });
+    const pending = status && recoveryDeferralStatus.parse(status).approvedAt;
+
+    return { mode: pending ? ('pending' as const) : ('new' as const) };
+  }
+
+  async verifyRecoveryAccount(abortSignal: AbortSignal): Promise<void> {
+    await this.api.vault('/recovery-authentication', undefined, abortSignal);
+  }
+
+  async verifyPersonalRecovery(target: VaultTarget, words: string, abortSignal: AbortSignal) {
+    const ownerId = localVaultOwner(this.session);
+    const origin = this.document.defaultView?.location.origin;
+
+    if (!ownerId || !origin) {
+      throw new VaultError('unavailable');
+    }
+
+    const key = vaultLocalKey(target);
+    const path = vaultPrivatePath(target);
+    const authority = await readRecoveryWords(this.api, path, { key, origin, ownerId }, words, abortSignal);
+    const raw = await this.api.vault(`${path}/devices`, undefined, abortSignal);
+    const registry = rosterSchema.parse(raw);
+    const storage = await this.database.replica(ownerId, abortSignal);
+
+    try {
+      const membership = await checkMembership(registry, ownerId, storage, key, { anchor: authority.pin });
+
+      await verifyRecoveryIdentity(membership, authority);
+
+      abortSignal.throwIfAborted();
+    } finally {
+      storage.close();
+    }
+  }
+
+  async recoveryTargets(abortSignal: AbortSignal): Promise<VaultTarget[]> {
+    const households: VaultTarget[] = [];
+    let personal: VaultWorkspacePage['items'][number] | undefined;
+
+    for await (const { items } of this.workspacePages(abortSignal)) {
+      for (const item of items) {
+        if (item.deletingBackup) {
+          continue;
+        }
+
+        const { tenantId, scopeId } = item;
+
+        if (item.kind === 'family') {
+          households.push({ tenantId, scopeId, objectId: householdLedgerObjectId });
+        } else if (preferWorkspace(item, personal, 'personal')) {
+          personal = item;
+        }
+      }
+    }
+
+    if (personal) {
+      households.unshift({ tenantId: personal.tenantId, scopeId: personal.scopeId, objectId: personalLedgerObjectId });
+    }
+
+    return households;
+  }
+
   private async findWorkspace(
     kind: VaultWorkspaceKind,
     abortSignal: AbortSignal,
     selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
   ) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
-    let after: string | null = null;
     let pendingSetup = false;
     let hasPersonal = false;
+
+    for await (const page of this.workspacePages(abortSignal)) {
+      pendingSetup ||= page.pendingSetup === true;
+
+      for (const item of page.items) {
+        hasPersonal ||= preferWorkspace(item, undefined, 'personal');
+
+        if (preferWorkspace(item, primary, kind, selected)) {
+          primary = item;
+        }
+      }
+    }
+
+    if (primary?.deletingBackup) {
+      throw new VaultError('unavailable');
+    }
+
+    return {
+      workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null,
+      pendingSetup,
+      hasPersonal,
+    };
+  }
+
+  private async *workspacePages(abortSignal: AbortSignal) {
+    let after: string | null = null;
 
     do {
       const query = new URLSearchParams({ includeDeleting: 'true' });
@@ -346,28 +465,9 @@ export class VaultWorkspaces {
       );
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 
-      pendingSetup ||= page.pendingSetup === true;
-
-      for (const item of page.items) {
-        hasPersonal ||= preferWorkspace(item, undefined, 'personal');
-
-        if (preferWorkspace(item, primary, kind, selected)) {
-          primary = item;
-        }
-      }
-
+      yield page;
       after = page.next;
     } while (after);
-
-    if (primary?.deletingBackup) {
-      throw new VaultError('unavailable');
-    }
-
-    return {
-      workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null,
-      pendingSetup,
-      hasPersonal,
-    };
   }
 
   private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {

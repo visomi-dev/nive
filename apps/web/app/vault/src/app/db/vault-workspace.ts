@@ -24,7 +24,7 @@ import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-en
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
 import { DeferredRecoveryRequired } from './deferred-recovery';
-import { keepRecoveryWords } from './recovery-enrollment-status';
+import { keepRecoveryWords, recoveryBackupReady } from './recovery-enrollment-status';
 import {
   personalLedgerObjectId,
   readVaultTarget,
@@ -174,13 +174,18 @@ export class VaultWorkspace {
   readonly pairingParams = computed(() => {
     const target = this.targetState();
 
-    return target ? { ...target, sample: 'vault-backup' } : target;
+    return target ? { ...target, sample: 'vault-backup', ...(this.household && { kind: 'family' }) } : target;
   });
-  readonly notice = computed(() =>
-    this.offlinePersonal && this.privateResource.draftAuthorizationLost()
-      ? vaultMessage('draft-authorization-lost')
-      : this.noticeState() || (this.privateResource.recovery.status?.notice() ?? ''),
-  );
+  readonly notice = computed(() => {
+    if (this.offlinePersonal && this.privateResource.draftAuthorizationLost()) {
+      return vaultMessage('draft-authorization-lost');
+    }
+
+    const recovery = this.privateResource.recovery.status?.notice() ?? '';
+    const waitingForConfirmation = recovery === recoveryBackupReady() && this.interactiveBusy();
+
+    return this.noticeState() || (waitingForConfirmation ? '' : recovery);
+  });
 
   readonly backedSample = true;
   readonly hasAlternate = this.alternate.asReadonly();
@@ -310,13 +315,15 @@ export class VaultWorkspace {
     return this.run((abortSignal) => this.workspaceDirectory.deleteSelected(abortSignal));
   }
 
-  enrollRecovery(replaceId?: string) {
+  enrollRecovery(replaceId?: string, options?: { words?: string; coverHouseholds?: (words: string) => Promise<void> }) {
     return this.run(
       async (abortSignal) => {
         const target = this.requiredTarget();
         const method = this.binding()?.method;
 
-        if (replaceId) {
+        if (options) {
+          await this.privateResource.enrollWithMethod(target, method, replaceId, options);
+        } else if (replaceId) {
           await this.privateResource.enrollWithMethod(target, method, replaceId);
         } else {
           await this.privateResource.enrollWithMethod(target, method);
@@ -326,6 +333,47 @@ export class VaultWorkspace {
       },
       { afterBackground: true },
     );
+  }
+
+  enrollPersonalAndHouseholds(
+    unlock: (method: WrappingContext['method'], signal: AbortSignal) => Promise<string | null>,
+    setUncovered: (uncovered: boolean | null) => void,
+  ) {
+    return this.enrollRecovery(undefined, {
+      coverHouseholds: async (words) => {
+        const abortSignal = this.vault.cancellation();
+
+        try {
+          const personal = this.requiredTarget();
+          const targets = await this.workspaceDirectory.recoveryTargets(abortSignal);
+          const households = targets.filter(({ objectId }) => objectId !== personalLedgerObjectId);
+
+          if (!households.length) {
+            setUncovered(null);
+
+            return;
+          }
+
+          // The combined setup reports one outcome after the Household step.
+          this.privateResource.recovery.status?.notice.set('');
+
+          const uncovered = await this.privateResource.coverHouseholds(
+            personal,
+            households,
+            this.rpId(),
+            words,
+            unlock,
+          );
+
+          setUncovered(uncovered > 0);
+        } catch {
+          if (!abortSignal.aborted) {
+            this.privateResource.recovery.status?.notice.set('');
+            setUncovered(true);
+          }
+        }
+      },
+    });
   }
 
   async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {

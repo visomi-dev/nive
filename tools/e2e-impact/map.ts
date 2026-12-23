@@ -88,6 +88,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
   'apps/web/app-e2e/auth/vault-recovery-privacy.auth.spec.ts': ['@recovery', '@vault-setup', '@welcome'],
   'apps/web/app-e2e/auth/agent-journey.auth.spec.ts': ['@runtime', '@personal-import', '@telemetry'],
+  'apps/web/app-e2e/auth/household-members.auth.spec.ts': ['@household', '@personal', '@sync', '@recovery'],
   'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
 };
 
@@ -230,6 +231,9 @@ export const sourceTags = {
     '@vault-unlock',
   ],
   'apps/web/app/vault/src/app/shared/vault/unlock-passkeys.ts': ['@passkeys', '@unlock-methods'],
+  'apps/web/app/vault/src/app/household/members/household-recovery.{ts,html}': ['@household', '@recovery'],
+  'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource}.ts':
+    ['@household', '@recovery', '@welcome', '@passkeys'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
   'apps/web/app/vault/src/app/finance/personal/positive-amount*.ts': ['@welcome', '@personal'],
@@ -294,6 +298,7 @@ export const sourceTags = {
     '@recovery',
     '@runtime',
   ],
+  'apps/web/api/tests/integration/household-recovery.integration.spec.ts': ['@household', '@recovery', '@runtime'],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
   'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock', '@session'],

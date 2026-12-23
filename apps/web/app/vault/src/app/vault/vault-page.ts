@@ -19,6 +19,7 @@ import {
 } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../db/vault-workspace';
+import { recoveryApprovedBy } from '../db/vault-membership-removal';
 
 import { RecoveryReminder } from './ceremony/recovery-reminder';
 import { VaultCeremony } from './ceremony/vault-ceremony';
@@ -64,7 +65,8 @@ export class VaultPage {
 
   protected readonly openBackup = inject(ActivatedRoute).snapshot.fragment === 'vault-backup';
 
-  protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
+  protected readonly decision = signal<{ ids: string[]; backups: number; checkpoint: string } | null>(null);
+  protected readonly backupRemoved = signal(false);
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
   protected readonly focusRecoveryResult = signal(false);
@@ -91,16 +93,24 @@ export class VaultPage {
   protected readonly canEnrollRecovery = computed(
     () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
   );
+  protected readonly householdAccess = computed(() => this.workspace.privateResource.membership()?.registry.household);
   protected readonly accessMembers = computed(() => {
     const access = this.workspace.privateResource.membership();
 
+    const owner = access?.verified.head.members.get(access.deviceId)?.challenge.ownerId;
+
     return (
       access?.registry.devices
-        .filter(({ revokedAt }) => !revokedAt)
+        .filter(({ id, revokedAt }) => !revokedAt && access.verified.head.members.get(id)?.challenge.ownerId === owner)
         .map((row) => ({
           ...row,
           current: row.id === access.deviceId,
           kind: access.verified.head.members.get(row.id)?.memberKind,
+          canReplace:
+            !access.registry.household &&
+            access.registry.phase === 'ready' &&
+            !row.removalRequested &&
+            access.verified.head.members.get(row.id)?.memberKind === 'recovery',
         }))
         .sort(
           (left, right) =>
@@ -145,18 +155,12 @@ export class VaultPage {
       : this.accessMembers()
           .filter((row) => !row.current && row.removalRequested === true)
           .map(({ id }) => id);
-    const affected = ids.length
-      ? [
-          ...new Set([
-            ...ids,
-            ...this.accessMembers()
-              .filter((row) => row.kind === 'recovery')
-              .map(({ id }) => id),
-          ]),
-        ]
-      : [];
 
-    this.decision.set({ ids, affected, checkpoint: access.verified.head.pin.checkpoint });
+    this.decision.set({
+      ids,
+      backups: recoveryApprovedBy(access.verified, ids).length,
+      checkpoint: access.verified.head.pin.checkpoint,
+    });
   }
 
   protected cancelAccess(event: Event): void {
@@ -180,7 +184,7 @@ export class VaultPage {
     this.accessFocus.set(confirmed ? '' : this.accessInvoker);
   }
 
-  protected async confirmAccess(dialog: Dialog): Promise<void> {
+  protected async confirmAccess(dialog: Dialog, lostOrStolen = false): Promise<void> {
     const decision = this.decision();
 
     if (!decision || this.workspace.busy()) {
@@ -192,10 +196,11 @@ export class VaultPage {
     this.accessSubmitting.set(true);
 
     const done = await this.workspace
-      .changeMembership(decision, $localize`:@@vaultRotationComplete:Vault access updated.`)
+      .changeMembership({ ...decision, lostOrStolen }, $localize`:@@vaultRotationComplete:Vault access updated.`)
       .finally(() => this.accessSubmitting.set(false));
 
     if (done) {
+      this.backupRemoved.set(lostOrStolen && decision.backups > 0);
       this.closeAccess(dialog, true);
     } else {
       this.accessError.set(true);

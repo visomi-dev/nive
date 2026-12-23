@@ -1,4 +1,4 @@
-import { DatePipe, DOCUMENT, Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -34,6 +34,8 @@ import { PairingRequestDetails } from '../../shared/vault/pairing-request-detail
 import { HouseholdStore } from '../household-store';
 import { HouseholdApi } from '../household-api';
 
+import { HouseholdRecovery } from './household-recovery';
+
 type Member = HouseholdDirectory['members'][number];
 type Review = { id: string; label: string; proof: DeviceProof } & ReturnType<typeof householdInviteOriginSchema.parse>;
 const roleLabel: Record<HouseholdRole, () => string> = {
@@ -45,7 +47,6 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 @Component({
   selector: 'app-household-members',
   imports: [
-    DatePipe,
     LoadingSkeleton,
     Button,
     Card,
@@ -56,6 +57,7 @@ const roleLabel: Record<HouseholdRole, () => string> = {
     PinInput,
     RouterLink,
     PairingRequestDetails,
+    HouseholdRecovery,
   ],
   templateUrl: './household-members.html',
 })
@@ -87,28 +89,7 @@ export class HouseholdMembers {
 
   protected readonly primaryPin = computed(() => this.workspace.unlockMethod() === 'pin-argon2id');
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
-  protected readonly recoveryBackups = computed(() => {
-    const ownerId = this.session.user()?.id;
-    const access = this.workspace.privateResource.membership();
 
-    return (
-      access?.registry.devices.filter(
-        (device) =>
-          device.ownerId === ownerId &&
-          !device.revokedAt &&
-          !device.removalRequested &&
-          access.verified.head.members.get(device.id)?.memberKind === 'recovery',
-      ) ?? []
-    );
-  });
-  protected readonly needsRecovery = computed(
-    () => this.roster.canManage() && this.phase() === 'ready' && this.recoveryBackups().length === 0,
-  );
-  protected readonly recoveredBackup = computed(
-    () => this.router.lastSuccessfulNavigation()?.extras.state?.['replaceRecoveryId'],
-  );
-
-  protected readonly replacingRecovery = stateSignal<string | undefined>(undefined);
   protected readonly error = stateSignal('');
   protected readonly status = stateSignal('');
   protected readonly newLink = stateSignal('');
@@ -123,12 +104,6 @@ export class HouseholdMembers {
 
   readonly busy = stateSignal(false);
   readonly hasCreatedInvite = stateSignal(false);
-
-  protected async replaceBackup(deviceId: string): Promise<void> {
-    await this.workspace.enrollRecovery(deviceId);
-
-    this.replacingRecovery.set(undefined);
-  }
 
   protected roleName(role: HouseholdRole): string {
     return roleLabel[role]();

@@ -55,7 +55,7 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
   const sync = new OpaqueSync(access);
   const lost = identity();
   const recovery = identity(lost.encryption);
-  const replacement = identity(lost.encryption);
+  const replacement = identity();
   const challenge = async (device: typeof lost) => {
     const raw = await devices.request(actor, target, domain, { deviceId: device.id, keys: device.keys });
 

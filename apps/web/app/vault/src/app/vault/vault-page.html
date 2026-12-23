@@ -199,6 +199,16 @@
       </a>
     } @else if (workspace.vaultReady() && returnToAgent()) {
       <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
+    } @else if (workspace.vaultReady() && householdAccess()) {
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        routerLink="/household"
+        [queryParams]="workspace.target()"
+        i18n="@@vaultOpenHousehold"
+      >
+        Open Household
+      </a>
     } @else if (workspace.vaultReady()) {
       <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
         Open personal finances
@@ -269,7 +279,7 @@
                     }
                   </div>
 
-                  @if (member.kind === 'recovery' && !member.removalRequested && access.registry.phase === 'ready') {
+                  @if (member.canReplace) {
                     @if (member.id === recoveredBackup) {
                       <p appUI tone="muted" i18n="@@vaultRecoveredBackup">
                         You used this backup to recover your vault.
@@ -294,7 +304,24 @@
             }
           </ul>
 
-          @if (replacingRecovery(); as selected) {
+          @if (backupRemoved()) {
+            <p role="status" i18n="@@vaultRemovedBackup">Your old backup stopped working. Save new words.</p>
+          }
+
+          @if (householdAccess()) {
+            @if (backupRemoved()) {
+              <a
+                appUI="button"
+                class="w-full sm:w-fit"
+                routerLink="/vault"
+                [queryParams]="{ open: 'personal' }"
+                fragment="vault-backup"
+                i18n="@@householdChangePersonalWords"
+              >
+                Change your words in Personal
+              </a>
+            }
+          } @else if (replacingRecovery(); as selected) {
             <ng-container [ngTemplateOutlet]="manageRecovery" [ngTemplateOutletContext]="{ replaceId: selected }" />
           } @else {
             <ng-container [ngTemplateOutlet]="manageRecovery" />
@@ -327,23 +354,19 @@
         >
           @if (decision(); as review) {
             <div class="grid gap-4">
-              <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
+              @if (review.ids.length) {
+                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultWhyRemoveDevice">
+                  Why remove this device?
+                </h3>
 
-              @if (review.affected.length) {
-                <p appUI i18n="@@vaultConfirmAffected">
-                  The devices and recovery backups listed below will lose access to new data.
-                </p>
-
-                <ul class="list-disc ps-5">
-                  @for (id of review.affected; track id) {
-                    <li class="break-all">{{ id }}</li>
-                  }
-                </ul>
-              }
-
-              @if (review.affected.length) {
-                <p appUI i18n="@@vaultConfirmRecoveryReplacement">The listed recovery backups will stop working.</p>
+                @if (review.backups) {
+                  <p appUI i18n="@@vaultLostBackupWarning">
+                    If it was lost or stolen, backups set up from it will stop working.
+                  </p>
+                }
               } @else {
+                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
+
                 <p appUI i18n="@@vaultFinishRotationHelp">
                   Finish the key change so you can use your vault and its active recovery backups again.
                 </p>
@@ -368,18 +391,44 @@
                   Cancel
                 </button>
 
-                <button
-                  appUI
-                  #confirmAccessButton="appButton"
-                  uiBusyDelay="300"
-                  type="button"
-                  class="w-full sm:w-fit"
-                  [disabled]="!confirmAccessButton.pending() && (workspace.busy() || accessError())"
-                  (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
-                  i18n="@@vaultAccessConfirm"
-                >
-                  Confirm
-                </button>
+                @if (review.ids.length) {
+                  <button
+                    appUI
+                    variant="secondary"
+                    type="button"
+                    class="w-full sm:w-fit"
+                    [disabled]="workspace.busy() || accessError()"
+                    (click)="confirmAccess(accessDialog)"
+                    i18n="@@vaultUnusedDevice"
+                  >
+                    I no longer use it
+                  </button>
+
+                  <button
+                    appUI
+                    variant="danger"
+                    type="button"
+                    class="w-full sm:w-fit"
+                    [disabled]="workspace.busy() || accessError()"
+                    (click)="confirmAccess(accessDialog, true)"
+                    i18n="@@vaultLostDevice"
+                  >
+                    It was lost or stolen
+                  </button>
+                } @else {
+                  <button
+                    appUI
+                    #confirmAccessButton="appButton"
+                    uiBusyDelay="300"
+                    type="button"
+                    class="w-full sm:w-fit"
+                    [disabled]="!confirmAccessButton.pending() && (workspace.busy() || accessError())"
+                    (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
+                    i18n="@@vaultAccessConfirm"
+                  >
+                    Confirm
+                  </button>
+                }
               </div>
             </div>
           }
@@ -434,7 +483,7 @@
       <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save new recovery words. Older backups no longer work.</p>
     }
 
-    <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup()">
+    <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()">
       <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">
@@ -460,6 +509,7 @@
             appUI
             variant="secondary"
             type="button"
+            class="w-full sm:w-fit"
             [disabled]="workspace.busy()"
             (click)="replaceBackup(replaceId)"
             i18n="@@vaultStartReplacement"
@@ -471,6 +521,7 @@
             appUI
             variant="ghost"
             type="button"
+            class="w-full sm:w-fit"
             [disabled]="workspace.busy()"
             (click)="replacingRecovery.set(undefined)"
             i18n="@@vaultCancelReplacement"
@@ -484,6 +535,7 @@
             uiBusyDelay="300"
             variant="secondary"
             type="button"
+            class="w-full sm:w-fit"
             class="w-full sm:w-fit"
             [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
             (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"

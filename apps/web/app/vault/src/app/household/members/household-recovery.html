@@ -1,0 +1,194 @@
+<section class="grid gap-3" aria-labelledby="household-recovery-heading">
+  <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+    <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">Household backup</h3>
+
+    <app-welcome-art kind="words" />
+  </div>
+
+  @for (backup of backups(); track backup.id) {
+    <div class="grid gap-2">
+      <p [id]="'household-backup-' + backup.id">
+        <span i18n="@@vaultRecoveryMember">Recovery backup</span>
+
+        @if (backup.approvedAt) {
+          <span i18n="@@householdBackupDate">
+            · {{ backup.approvedAt | date: 'shortDate' }}, {{ backup.approvedAt | date: 'shortTime' }}
+          </span>
+        }
+      </p>
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        class="w-full sm:w-fit"
+        [attr.aria-describedby]="'household-backup-' + backup.id"
+        [disabled]="busy() || workspace.busy()"
+        (click)="begin(backup.id)"
+        i18n="@@vaultReplaceBackup"
+      >
+        Replace this backup
+      </button>
+    </div>
+  } @empty {
+    @if (!form()) {
+      <button
+        appUI
+        type="button"
+        class="w-full sm:w-fit"
+        [disabled]="busy() || workspace.busy()"
+        (click)="begin()"
+        i18n="@@householdRecoverySetup"
+      >
+        Set up Household recovery
+      </button>
+    }
+  }
+
+  <a
+    appUI="button"
+    variant="secondary"
+    class="w-full sm:w-fit"
+    routerLink="/vault"
+    [queryParams]="workspace.target()"
+    i18n="@@householdManageDevices"
+  >
+    Manage your devices
+  </a>
+
+  @if (form(); as setup) {
+    @if (setup.mode === 'pending') {
+      <p i18n="@@householdRecoveryPendingPersonal">Save your 12 words on Home to back up Personal and Household.</p>
+
+      <a appUI="button" class="w-full sm:w-fit" routerLink="/" i18n="@@householdRecoveryHome">Go to Home</a>
+    } @else if (setup.mode === 'verify') {
+      <a appUI="button" class="w-full sm:w-fit" [href]="returnTo()" i18n="@@authReauthTitle">Confirm it’s you</a>
+    } @else {
+      <form class="grid gap-2" (submit)="save($event)">
+        @if (setup.replaceId && !canRetire()) {
+          <p i18n="@@householdRecoveryMemberReplacement">Ask an owner or co-admin to remove your old backup.</p>
+        }
+
+        @if (setup.replaceId && setup.mode === 'personal') {
+          <p i18n="@@householdReplacementPersonal">
+            Household uses your Personal words, so change them in Personal first.
+          </p>
+
+          <a
+            appUI="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
+            routerLink="/vault"
+            [queryParams]="{ open: 'personal' }"
+            fragment="vault-backup"
+            i18n="@@householdChangePersonalWords"
+          >
+            Change your words in Personal
+          </a>
+        }
+
+        @if (setup.mode === 'personal') {
+          @if (!setup.replaceId) {
+            <p i18n="@@householdRecoveryUsePersonal">Use your Personal words to recover both spaces.</p>
+          }
+
+          <app-field control-id="household-recovery-words" label="Your 12 words" i18n-label="@@vaultRestoreWordsLabel">
+            <textarea
+              #wordInput
+              appUI
+              id="household-recovery-words"
+              translate="no"
+              rows="3"
+              required
+              maxlength="256"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="none"
+              [value]="words()"
+              (input)="words.set(wordInput.value); draftChanged()"
+            ></textarea>
+          </app-field>
+        }
+
+        @if (workspace.primaryPin()) {
+          <app-field control-id="household-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input
+              translate="no"
+              [value]="workspace.recoveryPin()"
+              (valueChange)="workspace.recoveryPin.set($event); draftChanged()"
+            />
+          </app-field>
+        }
+
+        <button
+          appUI
+          class="w-full sm:w-fit"
+          type="submit"
+          [disabled]="busy() || workspace.busy()"
+          i18n="@@householdRecoverySave"
+        >
+          Set up backup
+        </button>
+      </form>
+    }
+
+    <button
+      appUI
+      class="w-full sm:w-fit"
+      variant="ghost"
+      type="button"
+      [disabled]="busy()"
+      (click)="clear()"
+      i18n="@@householdBackupNotNow"
+    >
+      Not now
+    </button>
+  }
+
+  @if (canRetire()) {
+    <details>
+      <summary i18n="@@householdBackupRetire">Remove a member’s old backup</summary>
+
+      @if (oldBackups().length) {
+        <p i18n="@@householdSelectBackupHelp">Ask the member for the date and time on their old backup.</p>
+
+        <form class="grid gap-2" (submit)="retire($event)">
+          <app-field control-id="household-old-backup" label="Old backup" i18n-label="@@householdOldBackup">
+            <select
+              #oldBackup
+              appUI
+              id="household-old-backup"
+              required
+              [value]="retireId()"
+              (change)="retireId.set(oldBackup.value); draftChanged()"
+            >
+              <option value="" i18n="@@householdSelectBackup">Choose a backup</option>
+
+              @for (backup of oldBackups(); track backup.id) {
+                <option [value]="backup.id" i18n="@@householdBackupOption">
+                  Saved {{ backup.approvedAt | date: 'shortDate' }} at {{ backup.approvedAt | date: 'shortTime' }}
+                </option>
+              }
+            </select>
+          </app-field>
+
+          <button
+            appUI
+            class="w-full sm:w-fit"
+            type="submit"
+            [disabled]="busy() || workspace.busy()"
+            i18n="@@householdBackupRemove"
+          >
+            Remove backup
+          </button>
+        </form>
+      } @else {
+        <p i18n="@@householdNoOldBackups">There are no older backups to remove.</p>
+      }
+    </details>
+  }
+
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+</section>

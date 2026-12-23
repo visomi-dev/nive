@@ -231,6 +231,14 @@ export class ExamplePairingDraft {
     );
   }
 
+  clearRecovery(context: WrappingContext, proof: DeviceProof): void {
+    const draft = this.readDraft(context.ownerId, context.key);
+
+    if (draft?.context.deviceId === context.deviceId && draft.proof?.requestId === proof.requestId) {
+      this.view.localStorage.removeItem(this.draftKey(context.ownerId));
+    }
+  }
+
   retired(error: unknown) {
     return (
       error instanceof HttpErrorResponse && error.status === 404 && error.error?.error === 'device_challenge_invalid'

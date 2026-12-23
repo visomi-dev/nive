@@ -179,11 +179,13 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
   }
 
-  await saveRecoveryWords(page);
+  const words = await saveRecoveryWords(page);
 
   await expect(page).toHaveURL(/\/(en|es)\/personal(?:[?#]|$)/);
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+  return words;
 }
 
 export async function compactBrowserLedger(page: Page) {

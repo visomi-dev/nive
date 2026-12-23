@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import {
   VaultError,
   deviceChallengeSchema,
+  deviceHistoryLimit,
   verifyMembershipRecord,
   type WrappingContext,
   type MembershipRecord,
@@ -92,6 +93,7 @@ export class ExampleRecoverySetup {
     path: string,
     context: MembershipOperation,
     method?: WrappingContext['method'],
+    { words, coverHouseholds }: { words?: string; coverHouseholds?: (words: string) => Promise<void> } = {},
   ): Promise<CheckedMembership & { recoveryDeviceId: string }> {
     const { binding, custody, signal: abortSignal, storage } = context;
     const pin = method === 'pin-argon2id' ? new TextEncoder().encode(this.pin()) : undefined;
@@ -106,12 +108,7 @@ export class ExampleRecoverySetup {
       const response = await this.api.vault(`${path}/devices`, undefined, abortSignal);
       const registry = rosterSchema.parse(response);
 
-      if (registry.phase !== 'ready' || registry.key.generation !== binding.key.generation) {
-        throw new VaultError('recovery-required');
-      }
-
-      const verified = await checkMembership(registry, binding.ownerId, storage, binding.key);
-
+      const verified = await this.enrollmentHead(registry, context);
       const recovery = await prepareCheckpointRecovery(this.api, path, this.vault, {
         binding,
         custody,
@@ -119,9 +116,13 @@ export class ExampleRecoverySetup {
         signal: abortSignal,
         pin,
         generations: registry.history,
+        words,
+        household: registry.household,
       });
 
-      await this.confirmWords(path, recovery, abortSignal);
+      if (words === undefined) {
+        await this.confirmWords(path, recovery, abortSignal);
+      }
 
       abortSignal.throwIfAborted();
 
@@ -150,6 +151,8 @@ export class ExampleRecoverySetup {
         throw approval.ok ? new VaultError('recovery-required') : approval.error;
       }
 
+      await coverHouseholds?.(recovery.passphrase);
+
       return { ...latest, recoveryDeviceId };
     } finally {
       pin?.fill(0);
@@ -162,11 +165,11 @@ export class ExampleRecoverySetup {
     custody: DeviceCustody,
     {
       abortSignal,
-      backed,
+      backupNow,
       deferred,
       initialKey,
       pin,
-    }: { abortSignal: AbortSignal; backed: boolean; deferred?: boolean; initialKey?: Uint8Array; pin?: Uint8Array },
+    }: { abortSignal: AbortSignal; backupNow: boolean; deferred?: boolean; initialKey?: Uint8Array; pin?: Uint8Array },
   ) {
     const storage = await this.database.replica(binding.ownerId, abortSignal);
     const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
@@ -175,7 +178,7 @@ export class ExampleRecoverySetup {
       const primary = await (previous ?? this.requestPrimary(path, binding, custody, abortSignal));
       let recovery: Awaited<ReturnType<typeof prepareCheckpointRecovery>> | undefined;
 
-      if (backed && !defer) {
+      if (backupNow && !defer) {
         const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
 
         const prepared = await prepareCheckpointRecovery(this.api, path, this.vault, {
@@ -226,6 +229,27 @@ export class ExampleRecoverySetup {
     } finally {
       storage.close();
     }
+  }
+
+  private async enrollmentHead(
+    registry: ReturnType<typeof rosterSchema.parse>,
+    { binding, storage }: MembershipOperation,
+  ) {
+    if (registry.phase !== 'ready' || registry.key.generation !== binding.key.generation) {
+      throw new VaultError('recovery-required');
+    }
+
+    const verified = await checkMembership(registry, binding.ownerId, storage, binding.key);
+
+    if (verified.head.members.size >= 64) {
+      throw Object.assign(new Error(), { code: 'device_quota' });
+    }
+
+    if ((registry.history?.length ?? 0) > deviceHistoryLimit) {
+      throw Object.assign(new Error(), { code: 'household_history_limit' });
+    }
+
+    return verified;
   }
 
   private async submitBootstrap(

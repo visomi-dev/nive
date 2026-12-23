@@ -1,9 +1,19 @@
 import type { Page } from '@playwright/test';
+import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, expectOneTimeCode, saveRecoveryWords } from './fixtures';
+import {
+  authClientHeaders,
+  expect,
+  expectOneTimeCode,
+  password,
+  saveRecoveryWords,
+  surfacePath,
+  virtualPasskey,
+} from './fixtures';
 import { vaultSync } from './ledger';
+import { shortSignup, saveShortPlan } from './short-signup';
 
-const householdPin = '048261';
+export const householdPin = '048261';
 
 export const localPin = '063894';
 // A connected vault checks every 30 seconds if it misses a realtime hint.
@@ -12,10 +22,7 @@ export const householdSync = { timeout: 45_000 };
 export async function openHousehold(page: Page, pin: string) {
   const unlock = page.getByLabel('Local unlock PIN', { exact: true });
 
-  await Promise.race([
-    unlock.waitFor({ state: 'visible' }),
-    page.getByRole('heading', { name: 'Monthly totals' }).waitFor({ state: 'visible' }),
-  ]);
+  await expect(unlock.or(page.getByRole('heading', { name: 'Monthly totals' })).first()).toBeVisible(householdSync);
 
   const locked = await unlock.isVisible();
 
@@ -70,7 +77,7 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await recipient.goto(url);
 
-  await expect(recipient.getByText(/see the household’s full transaction history/)).toBeVisible();
+  await expect(recipient.getByText(/see the household’s full transaction history/)).toBeVisible(householdSync);
 
   await expect(recipient.getByRole('heading', { name: 'Monthly totals' })).toHaveCount(0);
 
@@ -133,8 +140,6 @@ export async function createHousehold(owner: Page) {
 
   await owner.getByRole('button', { name: 'Set up with PIN' }).click();
 
-  await saveRecoveryWords(owner);
-
   await owner.getByLabel('Display name').fill('Synthetic owner');
 
   await owner.getByLabel('Household currency').selectOption('MXN');
@@ -156,4 +161,113 @@ export async function removeHouseholdMember(owner: Page, name: string) {
   await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
 
   await expect(owner.getByRole('heading', { name: 'Household backup' })).toBeVisible();
+}
+
+export async function confirmHouseholdAccount(page: Page, email: string, returnTo: string) {
+  const previous = await readMailCode(email);
+
+  await page.goto(surfacePath('auth', `/en/auth/reauthenticate?returnTo=${encodeURIComponent(returnTo)}`));
+
+  await page.getByLabel('Current password', { exact: true }).fill(password);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect
+    .poll(async () => {
+      const latest = await readMailCode(email);
+
+      return latest !== previous;
+    })
+    .toBe(true);
+
+  const code = await readMailCode(email);
+
+  await page.getByLabel('Verification code', { exact: true }).fill(code);
+
+  await page.getByRole('button', { name: 'Verify', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('vault', `/en${returnTo}`));
+}
+
+export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'passkey') {
+  const journey = await shortSignup(page, 'pin', 'en', false);
+
+  await saveShortPlan(page, journey);
+
+  await confirmHouseholdAccount(page, journey.email, '/home');
+
+  await householdAuthenticator(page, method);
+
+  await page.goto(surfacePath('vault', '/en/household'));
+
+  await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+  await createHouseholdForMethod(page, method);
+
+  // Start a new document and unlock only Personal. Household remains cold.
+  await page.goto(surfacePath('vault', '/en/vault?open=personal'));
+
+  const personalPin = page.getByLabel('Local unlock PIN', { exact: true });
+
+  await expect(personalPin).toBeVisible(householdSync);
+
+  await personalPin.fill(householdPin);
+
+  await expect(page.getByRole('link', { name: 'Open personal finances', exact: true })).toBeVisible(householdSync);
+
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click();
+
+  await page.getByLabel('Amount', { exact: true }).fill('85');
+
+  await page.getByRole('button', { name: 'Save expense', exact: true }).click();
+
+  await page.getByRole('button', { name: 'View my words', exact: true }).click();
+
+  await page.getByLabel('Confirm local PIN', { exact: true }).fill(householdPin);
+
+  await page.getByRole('button', { name: 'View my words', exact: true }).click();
+
+  await saveRecoveryWords(page);
+
+  await expect(page.getByRole('heading', { name: 'Finish your Household backup', exact: true })).toBeVisible();
+
+  await unlockHouseholdForBackup(page, method);
+
+  await expect(page.getByText('Your Personal and Household backups are ready.', { exact: true })).toBeVisible(
+    householdSync,
+  );
+}
+
+async function unlockHouseholdForBackup(page: Page, method: 'pin' | 'passkey') {
+  if (method === 'pin') {
+    await page.getByLabel('Household PIN', { exact: true }).fill(householdPin);
+  }
+
+  await page.getByRole('button', { name: 'Unlock Household', exact: true }).click();
+}
+
+async function createPasskeyHousehold(page: Page) {
+  await page.getByRole('button', { name: 'Create Household', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+
+  await page.getByLabel('Display name').fill('Synthetic owner');
+
+  await page.getByLabel('Household currency').selectOption('MXN');
+
+  await page.getByRole('button', { name: 'Save household details', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
+}
+
+function householdAuthenticator(page: Page, method: 'pin' | 'passkey') {
+  return method === 'passkey' ? virtualPasskey(page) : undefined;
+}
+
+function createHouseholdForMethod(page: Page, method: 'pin' | 'passkey') {
+  return method === 'pin' ? createHousehold(page) : createPasskeyHousehold(page);
 }

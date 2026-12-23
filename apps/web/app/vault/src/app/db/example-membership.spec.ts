@@ -567,7 +567,7 @@ it('leaves a vault uninitialized when the older gateway rejects the recovery cop
   const bootstrap = recovery
     .bootstrap(path, context.binding, context.custody, {
       abortSignal: context.signal,
-      backed: true,
+      backupNow: true,
       initialKey: new Uint8Array(32),
     })
     .catch((error: unknown) => error);
@@ -656,7 +656,7 @@ it('reconciles a route-level 404 before backing up with the same primary, even w
   const bootstrap = () =>
     recovery.bootstrap(path, context.binding, context.custody, {
       abortSignal: context.signal,
-      backed: true,
+      backupNow: true,
       deferred: true,
       initialKey: new Uint8Array(32),
     });

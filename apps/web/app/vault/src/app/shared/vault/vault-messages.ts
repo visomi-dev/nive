@@ -47,7 +47,16 @@ export function vaultPrimaryMessage(method: string | undefined): string {
     : $localize`:@@vaultPrimaryPasskeyRequired:Lock the vault and unlock with your primary passkey to continue.`;
 }
 
+export const vaultReload = () => $localize`:@@vaultReloadTryAgain:Reload the page and try again.`;
+
 const messages = new Map<string, () => string>([
+  ['vault_reload', vaultReload],
+  ['household_recovery_limit', () => $localize`:@@householdRecoveryLimit:You already have two Household backups.`],
+  ['device_quota', () => $localize`:@@vaultDeviceQuota:This vault has reached its limit of 64 devices and backups.`],
+  [
+    'household_retirement_unavailable',
+    () => $localize`:@@householdRetirementUnavailable:Ask the member to set up a new backup first.`,
+  ],
   [
     'household_history_limit',
     () =>

@@ -16,6 +16,7 @@ import {
 import { Button, Card, Field, Heading, PinInput, Text } from '@nive/web-angular/ui';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { emptyLedger } from '@nive/finance';
+import type { WrappingContext } from '@visomi-stack/shared-db';
 
 import { recoveryDeferralKey } from '../../db/deferred-recovery';
 import { vaultPrivatePath } from '../../db/vault-contracts';
@@ -50,9 +51,13 @@ export class RecoveryReminder {
   protected readonly workspace = inject(VaultWorkspace);
 
   protected readonly confirmingPin = signal(false);
+  protected readonly uncoveredHouseholds = signal<boolean | null>(null);
+  protected readonly householdUnlock = signal<WrappingContext['method'] | null>(null);
+  protected readonly householdPin = signal('');
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly afterExpense = input(false, { alias: 'after-expense' });
+
   protected readonly reminder = computed(() => {
     this.reevaluate();
 
@@ -66,6 +71,8 @@ export class RecoveryReminder {
 
     return status && (status.due || status.hasExpense || !this.afterExpense()) ? status : null;
   });
+
+  protected finishHouseholdUnlock?: (pin: string | null) => void;
 
   protected async enroll(event?: Event): Promise<void> {
     event?.preventDefault();
@@ -81,10 +88,38 @@ export class RecoveryReminder {
     }
 
     try {
-      await this.workspace.enrollRecovery();
+      await this.workspace.enrollPersonalAndHouseholds(
+        (method, abortSignal) => this.requestHouseholdUnlock(method, abortSignal),
+        (uncovered) => this.uncoveredHouseholds.set(uncovered),
+      );
     } finally {
       this.clearPin();
     }
+  }
+
+  private requestHouseholdUnlock(method: WrappingContext['method'], abortSignal: AbortSignal): Promise<string | null> {
+    if (abortSignal.aborted) {
+      return Promise.resolve(null);
+    }
+
+    this.clearPin();
+    this.householdUnlock.set(method);
+
+    return new Promise((resolve) => {
+      const cancel = () => this.finishHouseholdUnlock?.(null);
+      const activity = watchVaultActivity(this.document, cancel);
+
+      this.finishHouseholdUnlock = (pin) => {
+        abortSignal.removeEventListener('abort', cancel);
+        activity.stop();
+        this.householdPin.set('');
+        this.householdUnlock.set(null);
+        this.finishHouseholdUnlock = undefined;
+        resolve(pin);
+      };
+
+      abortSignal.addEventListener('abort', cancel, { once: true });
+    });
   }
 
   private clearPin(): void {
@@ -112,6 +147,7 @@ export class RecoveryReminder {
     this.view?.addEventListener('storage', onStorage);
     this.view?.addEventListener('focus', refresh);
     this.destroy.onDestroy(() => {
+      this.finishHouseholdUnlock?.(null);
       this.clearPin();
       this.view?.removeEventListener('storage', onStorage);
       this.view?.removeEventListener('focus', refresh);

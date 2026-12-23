@@ -14,7 +14,7 @@ import { expect, it, vi } from 'vitest';
 import type { Access, ScopeAccess } from '../access/service';
 
 import { membershipCrypto } from './device-proof';
-import { appendMembership, committedMembership } from './membership';
+import { appendMembership, committedMembership, requireHouseholdRecoveryCapacity } from './membership';
 
 async function fixture() {
   const target = { tenantId: randomUUID(), scopeId: randomUUID() };
@@ -129,4 +129,10 @@ it('rejects a committed log starting with a membership change', async () => {
   };
 
   expect(committedMembership([{ record: { ...record, payload } }])).toBeUndefined();
+});
+
+it('counts an uninitialized Household as having no recovery identities', async () => {
+  const { context } = await fixture();
+
+  expect(() => requireHouseholdRecoveryCapacity(context)).not.toThrow();
 });
