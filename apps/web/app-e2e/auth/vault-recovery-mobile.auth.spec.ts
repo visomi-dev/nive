@@ -121,8 +121,9 @@ test(
       await expect(confirm).toBeDisabled();
 
       const words = await readClipboard();
+      const wordCount = words.split(' ').length;
 
-      expect(words.split(' ')).toHaveLength(12);
+      expect(wordCount).toBe(12);
 
       await recovery.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
 

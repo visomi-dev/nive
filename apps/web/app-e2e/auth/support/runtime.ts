@@ -243,7 +243,9 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
 type RuntimeFixture = Awaited<ReturnType<typeof runtime>>;
 
 export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, output: string) {
-  expect([...output.matchAll(/^Recovery words: /gm)]).toHaveLength(1);
+  const headingCount = output.match(/^Recovery words: /gm)?.length ?? 0;
+
+  expect(headingCount).toBe(1);
   const phrase = /^Recovery words: (.+)$/m.exec(output)?.[1] ?? '';
   const words = phrase.split(' ');
 
