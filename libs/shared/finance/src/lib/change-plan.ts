@@ -8,7 +8,7 @@ import { ownerRfc } from './cfdi-evidence';
 import { applyGoalContributions, goalContributionReview } from './goal-contributions';
 import { debtPlanCancellation, debtPlanProposal } from './debt-plan-schema';
 import { applyDebtPlan, cancelDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
-import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
+import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
@@ -161,7 +161,13 @@ export function changePlanSummary({ operations }: ChangePlan): string {
 export function changePlanListing(plan: ChangePlan): string[] {
   return plan.operations.flatMap((operation) => {
     if (operation.kind === 'apply_carryover') {
-      return safeTerminalText(carryoverExplanation(operation.proposal));
+      const { accountName, category } = operation.proposal;
+
+      return carryoverExplanation({
+        ...operation.proposal,
+        accountName: reviewLine(accountName),
+        category: reviewLine(category),
+      });
     }
 
     if (operation.kind === 'approve_debt_plan') {

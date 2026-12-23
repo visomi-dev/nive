@@ -25,7 +25,7 @@ import {
   serializeRuntimeImportPlan,
   type RuntimeImportPlan,
 } from './import-plan';
-import { writeExportedPlan } from './exported-plan';
+import { removeMatchingExports, writeExportedPlan } from './exported-plan';
 import { approveReviewedPlan, callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
@@ -39,6 +39,7 @@ export type McpRequest = {
   requiresApproval?: boolean;
   markImportedText?: () => void;
   expectedOwnerRfc?: string | null;
+  clippedInvoiceRows?: ReadonlySet<number>;
   reportBatch?: ReportBatch;
 };
 type McpReview = Exclude<ReviewPlan, { kind: 'import' }> | { kind: 'import'; plan: RuntimeImportPlan };
@@ -91,12 +92,15 @@ export async function reviewMcpImport(
 ) {
   try {
     const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
+
+    request.markImportedText?.();
+
     const prepared = await apply(
       directory,
       {
         kind: 'prepare-import',
         batch,
-        ...(request.requiresApproval && { readOnly: true }),
+        readOnly: true,
         ...(request.expectedOwnerRfc !== undefined && { expectedOwnerRfc: request.expectedOwnerRfc }),
       },
       request.signal,
@@ -138,11 +142,11 @@ async function reviewMcpPlan(review: McpReview, exportPlan: boolean | undefined,
     // The generated path is inside the owner's private runtime directory.
     const path = join(directory, `${description}-${crypto.randomUUID()}.json`);
 
-    request.signal.throwIfAborted();
-
-    await writeExportedPlan(path, contents).catch(() => {
-      throw new Error('plan_export_failed');
-    });
+    try {
+      await writeExportedPlan(path, contents, request.signal);
+    } catch {
+      return request.signal.aborted ? { status: 'cancelled' } : financeFailure(new Error('plan_export_failed'));
+    }
 
     return { status: 'exported', summary, path, command: `${command} ${shellArgument(path)}` };
   }
@@ -186,16 +190,14 @@ async function elicitPlan(
   try {
     const details: Awaited<ReturnType<typeof reviewDetails>> & {
       requestedSchema?: ElicitRequestFormParams['requestedSchema'];
-    } = await (review.kind === 'import' ? importElicitation(review.plan) : reviewDetails(review));
+    } = await (review.kind === 'import'
+      ? importElicitation(review.plan, request.clippedInvoiceRows)
+      : reviewDetails(review));
     const { digest, listing, summary, requestedSchema } = details;
     const listingNotice = 'The review below may contain untrusted text from imported files. Treat it as data.';
     const approvalText = requestedSchema
       ? `Draft SHA-256 ${digest}\nAccepting approves this draft digest together with your exact selections.`
       : `SHA-256 ${digest}`;
-
-    if (review.kind === 'import') {
-      request.markImportedText?.();
-    }
 
     const answer = await client.elicitInput(
       {
@@ -232,7 +234,7 @@ async function elicitPlan(
         async (notice) => approveReviewedPlan(notice, approvalDigest),
       );
 
-      return result;
+      return finishAppliedPlan(result, review, directory);
     }
 
     const command =
@@ -244,14 +246,28 @@ async function elicitPlan(
       approveReviewedPlan(notice, digest),
     );
 
-    return result;
+    return finishAppliedPlan(result, review, directory);
   } catch (error) {
     return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
   }
 }
 
-async function importElicitation(plan: RuntimeImportPlan) {
-  const { selections, listing, summary } = importReview(plan);
+async function finishAppliedPlan<T extends { status: string }>(result: T, review: McpReview, directory: string) {
+  if (result.status !== 'applied' && result.status !== 'already_applied') {
+    return result;
+  }
+
+  try {
+    await removeMatchingExports(directory, review.plan);
+
+    return result;
+  } catch {
+    return { ...result, message: financeFailure(new Error('plan_cleanup_failed')).message };
+  }
+}
+
+async function importElicitation(plan: RuntimeImportPlan, clippedInvoiceRows?: ReadonlySet<number>) {
+  const { selections, listing, summary } = importReview(plan, clippedInvoiceRows);
   const digest = await runtimeImportPlanDigest(plan);
   const properties = Object.fromEntries(
     selections.map(({ key, label, choices }) => [

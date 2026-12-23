@@ -248,7 +248,7 @@ function invoiceRow(
   type: string,
   side: InvoiceSide | undefined,
   source: ImportRow['source'],
-): ImportRow {
+): { rows: ImportRow[]; clippedDescription?: true } {
   const kind = invoiceKind(type, side);
   const method = attribute(root, ...invoiceMethod);
   const currency = invoiceFields.currency(root);
@@ -262,7 +262,7 @@ function invoiceRow(
 
   const paymentMethodKnown = method === 'PUE' || method === 'PPD' || type === 'N';
 
-  return {
+  const row: ImportRow = {
     source: { ...source, row: 1 },
     ...(paymentMethodKnown && { cfdi: { type: method === 'PPD' ? 'pending' : 'standalone' } }),
     kind,
@@ -273,13 +273,15 @@ function invoiceRow(
     note: description.slice(0, 140),
     needsReview: !source.reference || !kind || !invoiceDate || !amountMinor || !paymentMethodKnown,
   };
+
+  return { rows: [row], ...(description.length > 140 && { clippedDescription: true }) };
 }
 
 export function readImportCfdi(
   text: string,
   parseXml: (text: string) => XmlDocument,
   configuredRfc?: string | null,
-): { rows: ImportRow[]; skipped: number } {
+): { rows: ImportRow[]; skipped: number; clippedDescription?: true } {
   const { root, version } = parseInvoice(text, parseXml);
   const namespace = versions[version].invoice;
   const type = attribute(root, ...invoiceType);
@@ -298,13 +300,14 @@ export function readImportCfdi(
   const reference = stamps.length === 1 ? uuid(attribute(stamps[0], 'UUID')) : undefined;
   const source = { format: 'cfdi' as const, ...(reference && { reference }) };
 
-  const rows =
+  const parsed =
     type === 'P'
-      ? paymentRows(complements, version, source, owner?.counterparty, attribute(root, 'Folio', 'folio'))
-      : [invoiceRow(root, namespace, type, owner?.side, source)];
+      ? { rows: paymentRows(complements, version, source, owner?.counterparty, attribute(root, 'Folio', 'folio')) }
+      : invoiceRow(root, namespace, type, owner?.side, source);
 
   return {
-    rows: owner ? rows : rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
+    ...parsed,
+    rows: owner ? parsed.rows : parsed.rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
     skipped: 0,
   };
 }

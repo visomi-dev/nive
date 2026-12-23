@@ -156,7 +156,11 @@ test(
         await expect(
           mcp.call('nive_propose_goal_contributions', { currency: 'MXN', startMonth }),
         ).resolves.toMatchObject({
-          structuredContent: { status: 'ok', data: { estimate: { recommendedFloorMinor: '80000' } } },
+          structuredContent: {
+            status: 'ok',
+            data: { estimate: { recommendedFloorMinor: '80000', allocations: [{ goalName: goal }] } },
+            untrusted: { paths: expect.arrayContaining(['/data/estimate/allocations/0/goalName']) },
+          },
         });
       } finally {
         await mcp.close();

@@ -154,18 +154,21 @@ test(
       expect(mode & 0o777).toBe(0o600);
       expect(exportedPlan.operations).toEqual(plan.operations);
 
+      const apply = () => connected.call('nive_apply_plan', { plan: exportedPlan });
+
       approve = false;
 
-      await expect(connected.call('nive_apply_plan', { plan })).resolves.toMatchObject({
+      await expect(apply()).resolves.toMatchObject({
         structuredContent: { status: 'decline' },
       });
+
+      await expect(stat(path)).resolves.toBeDefined();
 
       await expect(connected.call('nive_list_budgets', { month })).resolves.toMatchObject({
         structuredContent: { data: { debtPayments: [] } },
       });
 
       approve = true;
-      const apply = () => connected.call('nive_apply_plan', { plan });
       const applied = await apply();
 
       expect(prompts.at(-1)).toContain(`Debt payoff · avalanche · Starts ${month}`);
@@ -175,6 +178,9 @@ test(
         status: 'applied',
         data: { results: [{ debtPlanCurrency: 'MXN' }] },
       });
+
+      await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+
       const replay = await apply();
 
       expect(replay.structuredContent).toEqual(applied.structuredContent);

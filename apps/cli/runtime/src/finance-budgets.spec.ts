@@ -310,7 +310,7 @@ it('distinguishes same-named debt accounts and their different payments in termi
   await reviewInTerminal({ kind: 'changes', plan: reply.data.plan }, { isTTY: true, write, question: async () => 'n' });
 
   for (const review of [formatFinanceResult(reply, false), write.mock.calls.flat().join(''), dialog]) {
-    expect(review).toContain('Synthetic Visa (000001) · Recorded amount owed MXN 10.00 · First payment MXN 5.00');
-    expect(review).toContain('Synthetic Visa (000002) · Recorded amount owed MXN 10.00 · First payment MXN 1.00');
+    expect(review).toContain('"Synthetic Visa (000001)" · Recorded amount owed MXN 10.00 · First payment MXN 5.00');
+    expect(review).toContain('"Synthetic Visa (000002)" · Recorded amount owed MXN 10.00 · First payment MXN 1.00');
   }
 });

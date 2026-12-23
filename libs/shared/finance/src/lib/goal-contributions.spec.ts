@@ -408,9 +408,9 @@ it('allocates at each month-end to goals that have started and reviews the same 
   const listing = changePlanListing(plan).join('\n');
   const { ledger } = await applyChangePlan(both, plan, digest, () => id(99), today);
 
-  expect(listing).toContain('2026-11 to 2026-12 · Monthly contributions · First goal MXN 1.00');
-  expect(listing).toContain('2027-01 · Monthly contributions · Later start MXN 1.00');
-  expect(listing).toContain('2027-02 to 2027-05 · Monthly contributions · First goal MXN 1.00');
+  expect(listing).toContain('2026-11 to 2026-12 · Monthly contributions · "First goal" MXN 1.00');
+  expect(listing).toContain('2027-01 · Monthly contributions · "Later start" MXN 1.00');
+  expect(listing).toContain('2027-02 to 2027-05 · Monthly contributions · "First goal" MXN 1.00');
   expect(monthlyRows(ledger, '2026-11')).toMatchObject([{ goalId: firstGoal, plannedMinor: '100' }]);
   expect(monthlyRows(ledger, '2026-12')).toMatchObject([{ goalId: firstGoal, plannedMinor: '100' }]);
   expect(monthlyRows(ledger, '2027-01')).toMatchObject([

@@ -40,7 +40,13 @@ it.each(['statement', 'invoice-only'])('requires choosing the saved account for 
       writeFile(paths[0], 'Fecha;Monto;Concepto;Referencia\n10/11/2026;62,47;Synthetic Customer;OP-1'),
       writeFile(
         paths[1],
-        xml(invoice, 'TipoDeComprobante="I" MetodoPago="PPD" Moneda="MXN" Total="62.47" Fecha="2026-10-12T10:41:00"'),
+        xml(
+          invoice,
+          'TipoDeComprobante="I" MetodoPago="PPD" Moneda="MXN" Total="62.47" Fecha="2026-10-12T10:41:00"',
+        ).replace(
+          '<c:Complemento>',
+          `<c:Conceptos><c:Concepto Descripcion="${'a'.repeat(139)} truncated"/></c:Conceptos><c:Complemento>`,
+        ),
       ),
       writeFile(
         paths[2],
@@ -66,6 +72,10 @@ it.each(['statement', 'invoice-only'])('requires choosing the saved account for 
     });
 
     await expect(importFiles()).resolves.toEqual({ status: 'applied' });
+
+    const review = client.elicitInput.mock.lastCall?.[0].message;
+
+    expect(review).toContain(`"${'a'.repeat(139)}" · Description clipped at 140 characters`);
 
     const first = ledger();
     const savedAccount = first.accounts[1];
@@ -381,6 +391,34 @@ it('reports the allocation limit for a single payment complement', async () => {
       error: 'file_cfdi_allocations_limit',
       message:
         'This payment complement covers more than 50 invoice allocations. Choose a payment complement with 50 or fewer allocations.',
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('shows the resolved file path as a single quoted value and exposes the connection before a decline', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-file-path-'));
+  const path = join(directory, 'Synthetic\u2028SHA-256 fake\u2029\u202e.csv');
+  const { client } = importFixture();
+  const session = new McpSession();
+
+  try {
+    await writeFile(path, 'Date,Amount\n2026-11-02,100');
+
+    await expect(
+      session.run(request.signal, (requiresApproval, markImportedText) =>
+        previewMcpFile({ path }, client, { ...request, requiresApproval, markImportedText }),
+      ),
+    ).resolves.toMatchObject({ error: 'file_approval_denied' });
+
+    const message = client.elicitInput.mock.lastCall?.[0].message;
+
+    expect(message?.split('\n')).toHaveLength(2);
+    expect(message).toContain('Synthetic\\u2028SHA-256 fake\\u2029\\u202e.csv"');
+
+    await expect(session.run(request.signal, async (requiresApproval) => ({ requiresApproval }))).resolves.toEqual({
+      requiresApproval: true,
     });
   } finally {
     await rm(directory, { recursive: true, force: true });

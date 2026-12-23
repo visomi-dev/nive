@@ -9,7 +9,7 @@ import {
   type BudgetPeriod,
 } from './budget-period';
 import { peakDebtPayment } from './debt-plans';
-import { canonicalFinanceInput, safeTerminalText, sha256 } from './digest';
+import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import { movementKind } from './household-movements';
 import { ledgerAccount, type Ledger } from './ledger';
 import {
@@ -422,7 +422,7 @@ export function goalContributionReview(terms: ContributionInput, estimate: Contr
         monthlyNeedMinor,
         targetDateShortfallMinor,
       }) =>
-        `${safeTerminalText(goalName)} · Target date ${targetDate} · Preserved installments still to fund ${money(preservedInstallmentsMinor)} · Projected remaining at start ${money(remainingTargetMinor)} · Monthly need ${money(monthlyNeedMinor)} · Target-date shortfall ${money(targetDateShortfallMinor)}`,
+        `${reviewLine(goalName)} · Target date ${targetDate} · Preserved installments still to fund ${money(preservedInstallmentsMinor)} · Projected remaining at start ${money(remainingTargetMinor)} · Monthly need ${money(monthlyNeedMinor)} · Target-date shortfall ${money(targetDateShortfallMinor)}`,
     ),
     ...estimate.schedule.map(({ startMonth, months, installments }) => {
       const end = monthFromIndex(calendarMonthIndex(startMonth) + months - 1);
@@ -430,7 +430,7 @@ export function goalContributionReview(terms: ContributionInput, estimate: Contr
       const amounts = installments.map(({ goalId, monthlyMinor }) => {
         const goal = estimate.allocations.find((entry) => entry.goalId === goalId);
 
-        return `${safeTerminalText(goal?.goalName ?? goalId)} ${money(monthlyMinor)}`;
+        return `${goal ? reviewLine(goal.goalName) : goalId} ${money(monthlyMinor)}`;
       });
 
       return `${dates} · Monthly contributions · ${amounts.join(' · ')}`;
