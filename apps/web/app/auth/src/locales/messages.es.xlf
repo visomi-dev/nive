@@ -130,30 +130,6 @@
           <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="passkeySignupProgressEmail" datatype="html">
-        <source>Step 2 of 3</source>
-      <target>Paso 2 de 3</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">7,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authVerifyEmailTitle" datatype="html">
-        <source>Verify your email</source>
-      <target>Verifica tu correo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">10,12</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authVerifyEmailDescription" datatype="html">
-        <source> We created your account. Verify your email to finish signing in. </source>
-      <target>Tu cuenta ya está creada. Verifica tu correo para terminar de entrar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">13,17</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authEmailRestart" datatype="html">
         <source>Request a new code to verify your email.</source>
       <target>Pide otro código para verificar tu correo.</target>
@@ -386,36 +362,12 @@
           <context context-type="linenumber">61</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="passkeySignupProgressAccount" datatype="html">
-        <source>Step 1 of 3</source>
-      <target>Paso 1 de 3</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">6,8</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
         <source>Create your account</source>
       <target>Crea tu cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSignUpDescription" datatype="html">
-        <source> Sign in with your fingerprint or face. There’s no password to remember. </source>
-      <target>Entra con tu huella o tu rostro. Sin contraseña que recordar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">11,15</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSignUpPassword" datatype="html">
-        <source> Create an account with a password </source>
-      <target>Crear una cuenta con contraseña</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">55,60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authAlreadyAccount" datatype="html">
@@ -440,14 +392,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
           <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authCreatePasskeyAccount" datatype="html">
-        <source>Create account</source>
-      <target>Crear cuenta</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.ts</context>
-          <context context-type="linenumber">42</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authTogglePassword" datatype="html">
@@ -1308,6 +1252,30 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
           <context context-type="linenumber">5,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedSignInLink" datatype="html">
+        <source> Use your sign-in and vault passkey </source>
+        <target>Usar mi llave de acceso de la bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">51,54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedCreatePasskey" datatype="html">
+        <source> Create my passkey </source>
+        <target>Crear mi llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">18,21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="combinedConfirm" datatype="html">
+        <source> Confirm with your sign-in and vault passkey </source>
+        <target>Confirmar con la llave de acceso de mi bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">47,49</context>
         </context-group>
       </trans-unit>
     </body>

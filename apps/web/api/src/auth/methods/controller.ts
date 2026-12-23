@@ -12,6 +12,7 @@ export class MethodsController {
   getProviders(_request: Request, response: Response): void {
     response.json({
       passkey: true,
+      ...(this.config.singlePasskeySignup === 'on' && { singlePasskeySignup: true }),
       password: true,
       google: { enabled: Boolean(this.config.googleClientId), clientId: this.config.googleClientId ?? null },
       totp: Boolean(this.config.totpKey),

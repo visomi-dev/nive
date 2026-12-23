@@ -1,6 +1,6 @@
 import { authSchema, type Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 const { users, credentials, sessions, federatedIdentities, flows } = authSchema;
 
@@ -157,7 +157,7 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
           and(
             eq(credentials.id, user.methodId!),
             eq(credentials.userId, user.id),
-            eq(credentials.purpose, 'sign-in'),
+            inArray(credentials.purpose, ['sign-in', 'combined']),
             isNull(credentials.revokedAt),
           ),
         );
@@ -286,7 +286,7 @@ export async function lastMethod(
     .where(
       and(
         eq(credentials.userId, user.id),
-        eq(credentials.purpose, 'sign-in'),
+        inArray(credentials.purpose, ['sign-in', 'combined']),
         isNull(credentials.revokedAt),
         isNull(credentials.pendingGrantId),
       ),

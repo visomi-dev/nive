@@ -75,11 +75,18 @@ async function prfEvaluations(
   encoder: TextEncoder,
   configured: readonly WrappingContext[] | undefined,
   device?: boolean,
+  inputForCredential?: (id: string) => BufferSource | undefined,
 ) {
   const salt = (context: WrappingContext) =>
     crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(['visomi.prf', 1, wrappingAad(context)])));
   const evaluations = await Promise.all(
     (configured ?? []).map(async (context) => {
+      const input = inputForCredential?.(context.methodId);
+
+      if (input) {
+        return [context.methodId, { first: input }] as const;
+      }
+
       const [first, secondAssertion] = await Promise.all([
         salt(context),
         device ? salt(deviceCustodyContext(context)) : undefined,
@@ -182,6 +189,7 @@ export class PrfUnlock implements VaultUnlock {
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
       cancellation?: AbortSignal;
+      inputForCredential?: (id: string) => BufferSource | undefined;
       verification?: (signal: AbortSignal) => Promise<
         | {
             challenge: string;
@@ -337,6 +345,14 @@ export class PrfUnlock implements VaultUnlock {
     await verification?.verify(key);
   }
 
+  private deviceResult(id: string, first: Uint8Array, second?: Uint8Array, device?: boolean) {
+    if (device && (second || this.environment.inputForCredential?.(id))) {
+      return Uint8Array.from(second ?? first);
+    }
+
+    return undefined;
+  }
+
   private async assertion(request: {
     contexts?: readonly WrappingContext[];
     device?: boolean;
@@ -367,7 +383,13 @@ export class PrfUnlock implements VaultUnlock {
       const verification = await this.environment.verification?.(signal);
       const challenge = assertionChallenge(crypto, verification?.challenge);
       const encoder = new TextEncoder();
-      const prfInput = await prfEvaluations(crypto, encoder, configured, request.device);
+      const prfInput = await prfEvaluations(
+        crypto,
+        encoder,
+        configured,
+        request.device,
+        this.environment.inputForCredential,
+      );
 
       const gesture = this.environment.beforeAssertion?.(signal, request.continuation === true);
 
@@ -400,7 +422,7 @@ export class PrfUnlock implements VaultUnlock {
       return {
         credentialId: assertion.id,
         secret: Uint8Array.from(prf),
-        second: request.device && second ? Uint8Array.from(second) : undefined,
+        second: this.deviceResult(assertion.id, prf, second, request.device),
       };
     } catch (error) {
       throw prfFailure(error, signal);

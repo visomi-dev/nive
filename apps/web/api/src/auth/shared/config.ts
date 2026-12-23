@@ -18,7 +18,10 @@ export function authConfig(input: {
   secret: string;
   googleClientId?: string;
   totpKey?: string;
+  singlePasskeySignup?: string;
 }) {
+  const singlePasskeySignup = singlePasskeySignupMode(input.singlePasskeySignup);
+
   const origin = parseOrigin(input.origin);
   const surfaces = [input.origin, input.authOrigin, input.appOrigin].filter((value): value is string => Boolean(value));
 
@@ -31,6 +34,7 @@ export function authConfig(input: {
 
   return Object.freeze({
     ...input,
+    singlePasskeySignup,
     vaultRpId: origin.hostname,
     appCookieName: origin.protocol === 'https:' ? '__Host-visomi.app' : 'visomi.app',
     authCookieName: origin.protocol === 'https:' ? '__Host-visomi.auth' : 'visomi.auth',
@@ -41,6 +45,18 @@ export function authConfig(input: {
     challengeMaxAge: 3 * 60_000,
     freshMaxAge,
   });
+}
+
+export const invalidSinglePasskeySignup = 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on';
+
+export function singlePasskeySignupMode(value = process.env['SINGLE_PASSKEY_SIGNUP']) {
+  const mode = value ?? 'off';
+
+  if (mode !== 'off' && mode !== 'preview' && mode !== 'on') {
+    throw new Error(invalidSinglePasskeySignup);
+  }
+
+  return mode;
 }
 
 function parseOrigin(value: string): URL {

@@ -1,4 +1,6 @@
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -34,6 +36,7 @@ import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google
   templateUrl: './sign-up.html',
 })
 export class SignUp {
+  private readonly document = inject(DOCUMENT);
   private readonly keys = inject(Passkeys);
   private readonly journey = inject(Journey);
 
@@ -46,7 +49,19 @@ export class SignUp {
   register(email: string): void {
     void this.action.run(
       async () => {
-        const result = await this.keys.register(email);
+        const result = await this.keys.register(email).catch((error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.error?.error === 'combined_signup_required') {
+            this.document.defaultView?.location.assign(this.navigation.combinedPasskeyLink('sign-up'));
+
+            return null;
+          }
+
+          throw error;
+        });
+
+        if (!result) {
+          return;
+        }
 
         if (result.flowId && result.expiresAt) {
           this.journey.recordSignup(result);

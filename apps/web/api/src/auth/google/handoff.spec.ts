@@ -26,7 +26,7 @@ const user = {
 const verifier = 'a'.repeat(43);
 const challenge = createHash('sha256').update(verifier).digest('base64url');
 
-function fixture(split: boolean) {
+function fixture(split: boolean, combined?: ReturnType<typeof vi.fn>) {
   const config = authConfig({
     origin,
     rpId: 'nive.example.test',
@@ -40,7 +40,8 @@ function fixture(split: boolean) {
   const start = vi.fn();
   const complete = vi.fn().mockResolvedValue({ user });
   const emailComplete = vi.fn().mockResolvedValue(user);
-  const injector = authInjector({} as Database, config, [
+  const database = combined ? { select: () => ({ from: () => ({ where: combined }) }) } : {};
+  const injector = authInjector(database as unknown as Database, config, [
     { provide: DATABASE_POOL, useValue: { query } },
     { provide: SessionResponses, useValue: { send, establish } },
     { provide: Google, useValue: { start, complete, emailComplete } },
@@ -223,4 +224,47 @@ it('rejects handoff requests with an invalid origin, identity, or proof', async 
   await expect(split.handoff.exchangeRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
 
   expect(split.establish).not.toHaveBeenCalled();
+});
+
+it('accepts a vault-origin proof from an active combined credential for auth and app', async () => {
+  const combined = vi.fn().mockResolvedValue([{ id: 'synthetic-key' }]);
+  const split = fixture(true, combined);
+  const vault = exchange(origin);
+  const signedIn = { ...user, method: 'passkey' as const, methodId: 'synthetic-key' };
+
+  vault.request.get = ((header: string) =>
+    ({ origin, host: new URL(origin).host })[header as 'origin']) as Request['get'];
+  vault.request.user = signedIn;
+  vault.request.body = { challenge, target: mainOrigin };
+
+  await split.handoff.issueRequest(vault.request, vault.response);
+
+  expect(vault.json).toHaveBeenCalledWith({ handoffCode: expect.any(String) });
+
+  combined.mockResolvedValueOnce([]);
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  vault.request.user = { ...signedIn, methodId: undefined };
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 401 });
+
+  vault.request.user = signedIn;
+  vault.request.body = { challenge, target: appOrigin };
+
+  await split.handoff.issueRequest(vault.request, vault.response);
+
+  const auth = exchange(mainOrigin);
+
+  auth.request.body = { code: 'b'.repeat(43), verifier };
+  vi.spyOn(identity, 'readPrincipal').mockResolvedValue(signedIn);
+  split.query.mockResolvedValueOnce({ rows: [{ principal: signedIn, sid: 'synthetic-source-session' }] });
+
+  await split.handoff.exchangeRequest(auth.request, auth.response);
+
+  expect(auth.cookie).toHaveBeenCalledWith(
+    '__Host-visomi.auth',
+    expect.stringMatching(/^s:synthetic-source-session\.[^=]+$/),
+    expect.objectContaining({ httpOnly: true, secure: true }),
+  );
 });

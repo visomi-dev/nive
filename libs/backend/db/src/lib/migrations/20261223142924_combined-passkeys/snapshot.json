@@ -1,0 +1,122 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "848fcfed-4517-4cfb-9ecd-a8e9c5b0858e",
+  "prevIds": ["e8a27ae3-31d5-47a9-bc9f-c0cb90bb2b8c"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_challenges", "rp_id"],
+      "writes": [
+        "s|col|public.auth_challenges.rp_id",
+        "n|col|public.auth_challenges.rp_id",
+        "e|col|public.auth_challenges.rp_id"
+      ],
+      "reads": ["n|tbl|public.auth_challenges", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_challenges", "origin"],
+      "writes": [
+        "s|col|public.auth_challenges.origin",
+        "n|col|public.auth_challenges.origin",
+        "e|col|public.auth_challenges.origin"
+      ],
+      "reads": ["n|tbl|public.auth_challenges", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.purpose"
+      ],
+      "sqlHash": "5de67fa3da9aab66"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_subject_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "n|col|public.auth_challenges.subject_id",
+        "e|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.subject_id"
+      ],
+      "sqlHash": "ad4de02bd63cbf36"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_credentials"],
+      "writes": ["s|ck|public.auth_credentials.auth_credentials_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_credentials",
+        "n|sch|public",
+        "n|col|public.auth_credentials.purpose",
+        "e|col|public.auth_credentials.purpose"
+      ],
+      "sqlHash": "5e7d836b1765d1aa"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_challenges",
+        "name": "rp_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_challenges",
+        "name": "origin",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_subject_check\"]",
+      "set": {
+        "value": "(\"purpose\" IN ('authentication', 'combined-authentication')) = (\"subject_id\" IS NULL)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_credentials\",\"auth_credentials_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('sign-in', 'vault-unlock', 'combined')"
+      }
+    }
+  ]
+}

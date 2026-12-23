@@ -11,6 +11,9 @@ import { SecurityNotifications } from '../shared/notifications';
 
 import type {
   AuthenticatePasskeyInput,
+  CombinedAuthenticationInput,
+  CombinedRegistrationInput,
+  CombinedRegistrationOptionsInput,
   RegisterPasskeyInput,
   RegistrationOptionsInput,
   RenamePasskeyInput,
@@ -30,6 +33,10 @@ export class PasskeysController {
     }
 
     const email = 'email' in input.body ? input.body.email : undefined;
+
+    if (!request.user && this.config.singlePasskeySignup === 'on') {
+      throw new HttpError(409, 'combined_signup_required');
+    }
 
     if (!request.user && !email) {
       throw new HttpError(400, 'email_invalid');
@@ -69,13 +76,10 @@ export class PasskeysController {
   }
 
   async authenticatePasskey(request: Request, response: Response, input: AuthenticatePasskeyInput) {
-    const result = await this.passkeys.authenticate(
-      request.sessionID,
-      input.body.challengeId,
-      input.body.response,
-      request.user?.grantId ? request.user : undefined,
-      this.origin(request),
-    );
+    const result = await this.passkeys.authenticate(request.sessionID, input.body.challengeId, input.body.response, {
+      enrollment: request.user?.grantId ? request.user : undefined,
+      origin: this.origin(request),
+    });
 
     if (request.user && request.user.id !== result.id) {
       throw new AuthHttpError(403, 'identity_mismatch');
@@ -88,6 +92,60 @@ export class PasskeysController {
     if (recovering && result.level === 'full') {
       await this.notifications.notify(result.email, 'passkey_recovered', resolveMailLocale(request));
     }
+
+    response.json(sessionView(request));
+  }
+
+  async combinedRegistrationOptions(request: Request, response: Response, { body }: CombinedRegistrationOptionsInput) {
+    this.requireVaultOrigin(request);
+
+    if (this.config.singlePasskeySignup !== 'on' && !(this.config.singlePasskeySignup === 'preview' && body.preview)) {
+      throw new AuthHttpError(403, 'permission_denied');
+    }
+
+    const options = await this.passkeys.registrationOptions(request.sessionID, request.user, body.email, 'combined');
+
+    response.json(options);
+  }
+
+  async registerCombined(request: Request, response: Response, { body }: CombinedRegistrationInput) {
+    this.requireVaultOrigin(request);
+    const result = await this.passkeys.register(
+      request.sessionID,
+      body.challengeId,
+      { ...body.response, clientExtensionResults: {} },
+      undefined,
+      { user: request.user, origin: this.config.origin, purpose: 'combined' },
+    );
+
+    await this.responses.establish(request, result);
+
+    const verification = await this.email.emailStart(request.sessionID, result, resolveMailLocale(request));
+
+    response.status(201).json({ ...sessionView(request), ...verification });
+  }
+
+  async combinedAuthenticationOptions(request: Request, response: Response) {
+    this.requireVaultOrigin(request);
+    const options = await this.passkeys.authenticationOptions(request.sessionID, 'combined');
+
+    response.json(options);
+  }
+
+  async authenticateCombined(request: Request, response: Response, { body }: CombinedAuthenticationInput) {
+    this.requireVaultOrigin(request);
+    const result = await this.passkeys.authenticate(
+      request.sessionID,
+      body.challengeId,
+      { ...body.response, clientExtensionResults: {} },
+      { origin: this.config.origin, purpose: 'combined' },
+    );
+
+    if (request.user && request.user.id !== result.id) {
+      throw new AuthHttpError(403, 'identity_mismatch');
+    }
+
+    await this.responses.establish(request, result);
 
     response.json(sessionView(request));
   }
@@ -176,6 +234,12 @@ export class PasskeysController {
     await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id, 'vault-unlock');
 
     response.status(204).end();
+  }
+
+  private requireVaultOrigin(request: Request) {
+    if (request.get('origin') !== this.config.origin || request.get('host') !== new URL(this.config.origin).host) {
+      throw new AuthHttpError(403, 'permission_denied');
+    }
   }
 
   private origin(request: Request): string {

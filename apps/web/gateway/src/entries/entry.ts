@@ -6,7 +6,10 @@ const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
 const surface = document.querySelector<HTMLMetaElement>('meta[name="handoff-target"]')?.content;
 const returning = location.pathname !== '/handoff/send';
-const api = returning ? '/api/auth' : '/auth';
+const fromVault = Boolean(document.querySelector('meta[name="handoff-source"][content="vault"]'));
+const authDestination = fromVault && surface === 'auth';
+const onAuth = fromVault ? returning && authDestination : !returning;
+const api = onAuth ? '/auth' : '/api/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
@@ -51,6 +54,14 @@ function safePath(requested: string | null): string {
   const vault =
     /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
 
+  if (authDestination) {
+    const allowed = /^\/(en|es)\/auth\/(?:device-approval|passkeys\/enroll|sign-in)\/?$/;
+
+    return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
+      ? url.pathname + url.search
+      : `/${locale}/auth/sign-in`;
+  }
+
   const allowed = surface === 'vault' ? vault : account;
 
   return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
@@ -63,8 +74,12 @@ function navigate(route: string, hash?: string, returnTo?: string) {
 
   target.searchParams.set('lang', locale);
 
-  if (route === '/handoff/return') {
-    target.searchParams.set('to', surface === 'vault' ? 'vault' : 'app');
+  if (fromVault) {
+    target.searchParams.set('from', 'vault');
+  }
+
+  if (route === '/handoff/return' && surface) {
+    target.searchParams.set('to', surface);
   }
 
   if (returnTo) {

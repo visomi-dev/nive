@@ -1,6 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { EmailIdentity } from '../email/service';
 import { SessionResponses } from '../sessions/response';
@@ -16,15 +17,30 @@ import type {
 } from './contract';
 
 export class EmailController {
+  private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly email = inject(EmailIdentity);
   private readonly flows = inject(Flows);
   private readonly notifications = inject(SecurityNotifications);
   private readonly responses = inject(SessionResponses);
 
   async requestVerification(request: Request, response: Response, input: RequestVerificationInput) {
+    const principal = requirePrincipal(request);
+    const vault =
+      request.get('origin') === this.config.origin && request.get('host') === new URL(this.config.origin).host;
+
+    if (vault && principal.level === 'unverified' && principal.method === 'passkey' && !input.body.email) {
+      const resumed = await this.email.resumeCombinedVerification(request.sessionID, principal);
+
+      if (resumed) {
+        response.status(202).json(resumed);
+
+        return;
+      }
+    }
+
     const pending = await this.email.emailStart(
       request.sessionID,
-      requirePrincipal(request),
+      principal,
       resolveMailLocale(request),
       input.body.email,
     );

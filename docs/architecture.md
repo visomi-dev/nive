@@ -246,6 +246,42 @@ revoking the server session invalidates all three cookies.
 The gateway matches the exact configured host and keeps session cookies and
 API traffic on their owning origins.
 
+### Combined passkey ceremonies
+
+The server issues combined credentials only for new passkey signups enabled by
+`SINGLE_PASSKEY_SIGNUP`. The API stores a distinct credential purpose and binds
+the registration and sign-in challenges to the session, ceremony, vault RP ID
+and exact vault origin. It enforces user verification and uses the existing
+one-use challenge and authenticator counter controls. An anonymous combined
+registration consumes its challenge in the transaction that stores the account
+and credential. The browser can retry the pending registration while the same
+challenge is valid or authenticate with the selected credential if it was
+already registered.
+
+Only the vault origin serves the combined ceremony and PRF code. The browser
+builds registration and assertion requests from signed WebAuthn fields. Their
+strict schemas reject client extension results and extra keys. The verifier
+checks the original signed authenticator data. It receives no PRF evaluation
+input or output. Vault CSP continues to constrain scripts, connections and
+embedding. The vault hostname must remain free of delegated child origins.
+[WebAuthn RP IDs and origin verification](https://www.w3.org/TR/webauthn-3/#relying-party-identifier).
+
+The browser generates a random, versioned PRF input before creation and stores
+it locally by credential ID. It passes the 32-byte evaluation into the existing
+HKDF and authenticated wrapping at the point of enrollment or unlock. Resource
+and device wrappers retain separate context and authenticate their origin,
+account, credential, device and key scope. Account-only authentication does not
+request PRF. A verified vault-origin combined session can use the existing
+browser-verifier and CSRF handoff to auth or app. The receiving origin learns
+the session and its allowed return path.
+
+The Runtime device approval and signed vault membership protocols retain their
+wire formats. Account sign-in and vault unlock share revocation of the combined
+credential. Vault settings apply the existing local backup-first check and the
+server transaction applies the existing last-sign-in-method check. Startup
+validates the signup setting. The combined verifiers and readers run in every
+mode after the additive database migration.
+
 ## Personal finance vault
 
 The browser and the Nive runtime operate the same encrypted ledger as signed vault members.

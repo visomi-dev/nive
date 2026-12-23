@@ -38,6 +38,13 @@ export class AuthNavigation {
     return value ? { returnTo: value } : {};
   }
 
+  combinedPasskeyLink(action: 'sign-up' | 'sign-in', fallback?: string): string {
+    const returnTo = this.returnPath() ?? fallback;
+    const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+    return this.links.href('vault', `/passkey/${action}${query.size ? `?${query}` : ''}`);
+  }
+
   returnLink(): string {
     const target = this.returnPath() ?? '/security';
     const vault = /^\/(?:home|personal|household|welcome|vault)(?:[/?]|$)/.test(target);

@@ -71,6 +71,7 @@ const registrationOptionsSchema = z.looseObject({
 const credentialSchema = z.object({
   id: identifierSchema,
   credentialId: z.base64url().optional(),
+  combined: z.literal(true).optional(),
   label: z.string(),
   labelIsCustom: z.boolean().nullable(),
   providerName: z.string().nullable(),
@@ -241,3 +242,68 @@ export type RegisterPasskeyInput = z.output<typeof passkeysContracts.registerPas
 export type AuthenticatePasskeyInput = z.output<typeof passkeysContracts.authenticatePasskey.request>;
 export type RenamePasskeyInput = z.output<typeof passkeysContracts.renamePasskey.request>;
 export type RevokePasskeyInput = z.output<typeof passkeysContracts.revokePasskey.request>;
+
+const signedCredentialFields = {
+  id: z.base64url(),
+  rawId: z.base64url(),
+  type: z.literal('public-key'),
+};
+
+const combinedRegistrationBody = z.strictObject({
+  challengeId: identifierSchema,
+  response: z.strictObject({
+    ...signedCredentialFields,
+    response: z.strictObject({
+      clientDataJSON: z.base64url(),
+      attestationObject: z.base64url(),
+      transports: z.array(z.string()).optional(),
+    }),
+  }),
+});
+
+const combinedAuthenticationBody = z.strictObject({
+  challengeId: identifierSchema,
+  response: z.strictObject({
+    ...signedCredentialFields,
+    response: z.strictObject({
+      clientDataJSON: z.base64url(),
+      authenticatorData: z.base64url(),
+      signature: z.base64url(),
+      userHandle: z.base64url().optional(),
+    }),
+  }),
+});
+
+export const combinedPasskeyContracts = {
+  registrationOptions: defineRoute({
+    ...passkeysContracts.registrationOptions,
+    path: '/passkeys/combined/registration/options',
+    operationId: 'passkeys_combinedRegistrationOptions',
+    request: z.object({ body: z.strictObject({ email: emailSchema, preview: z.literal(true).optional() }) }),
+  }),
+  register: defineRoute({
+    ...passkeysContracts.registerPasskey,
+    path: '/passkeys/combined/registration/verify',
+    operationId: 'passkeys_registerCombined',
+    request: z.object({ body: combinedRegistrationBody }),
+  }),
+  authenticationOptions: defineRoute({
+    ...passkeysContracts.authenticationOptions,
+    path: '/passkeys/combined/authentication/options',
+    operationId: 'passkeys_combinedAuthenticationOptions',
+  }),
+  authenticate: defineRoute({
+    ...passkeysContracts.authenticatePasskey,
+    path: '/passkeys/combined/authentication/verify',
+    operationId: 'passkeys_authenticateCombined',
+    request: z.object({ body: combinedAuthenticationBody }),
+  }),
+};
+
+export type CombinedRegistrationOptionsInput = z.output<typeof combinedPasskeyContracts.registrationOptions.request>;
+export type CombinedRegistrationInput = z.output<typeof combinedPasskeyContracts.register.request>;
+export type CombinedAuthenticationInput = z.output<typeof combinedPasskeyContracts.authenticate.request>;
+
+export const combinedVaultAssertionSchema = combinedAuthenticationBody.shape.response.extend({
+  clientExtensionResults: z.strictObject({}),
+});

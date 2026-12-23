@@ -50,9 +50,12 @@ export class Reauthenticate {
   private readonly googleApi = inject(Google);
   private readonly journey = inject(Journey);
 
-  readonly session = inject(Session);
-
   readonly methods = signal<MethodsView | null>(null);
+
+  protected readonly hasCombinedPasskey = computed(() => this.methods()?.passkeys.some((key) => key.combined));
+  protected readonly hasLegacyPasskey = computed(() => this.methods()?.passkeys.some((key) => !key.combined));
+
+  readonly session = inject(Session);
   protected readonly otherMethods = computed(
     () =>
       Boolean(this.methods()?.passkeys.length) ||

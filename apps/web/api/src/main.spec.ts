@@ -412,3 +412,16 @@ it.each([false, true])(
 );
 
 const noop = () => undefined;
+
+it('rejects an invalid combined sign-up switch without opening a listener', async () => {
+  vi.stubEnv('SINGLE_PASSKEY_SIGNUP', 'invalid');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  await import('./main');
+
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(error).toHaveBeenCalledExactlyOnceWith('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
+  expect(boundary.server.listen).not.toHaveBeenCalled();
+  expect(process.exitCode).toBe(1);
+});

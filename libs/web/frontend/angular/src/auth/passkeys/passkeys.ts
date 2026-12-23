@@ -15,6 +15,7 @@ import type { Pending, SessionView } from '../session/models';
 
 export type Passkey = {
   id: string;
+  combined?: true;
   label: string;
   labelIsCustom?: boolean | null;
   providerName?: string | null;

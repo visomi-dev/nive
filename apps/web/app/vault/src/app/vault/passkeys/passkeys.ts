@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -25,6 +25,8 @@ export class UnlockPasskeys {
   protected readonly passkeys = signal<UnlockPasskey[]>([]);
   protected readonly confirm = signal<string | null>(null);
   protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
+
+  protected readonly hasCombined = computed(() => this.passkeys().some(({ combined }) => combined));
 
   protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;
 
@@ -61,7 +63,10 @@ export class UnlockPasskeys {
           return;
         }
 
-        await this.directory.revoke(id);
+        await this.directory.revoke(
+          id,
+          this.passkeys().find((key) => key.id === id),
+        );
 
         this.confirm.set(null);
 

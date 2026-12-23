@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 // Only the options' persistence boundary is stubbed; real SQL and verification live in integration.
-function optionsFixture() {
+function optionsFixture(options = config) {
   const sessionLock = vi.fn().mockResolvedValue([{ sid: 'synthetic-session' }]);
   const persist = vi.fn().mockResolvedValue(undefined);
   const tx = {
@@ -51,7 +51,7 @@ function optionsFixture() {
     owned,
     sessionLock,
     persist,
-    passkeys: authService(Passkeys, database as unknown as Database, config),
+    passkeys: authService(Passkeys, database as unknown as Database, options),
   };
 }
 
@@ -233,7 +233,54 @@ it('rejects an enrollment grant revoked after assertion verification starts', as
       session.sid,
       flow.id,
       { id: candidate.credentialId, response: {} } as never,
-      enrollment,
+      { enrollment },
     ),
   ).rejects.toMatchObject({ code: 'challenge_invalid' });
+});
+
+it('binds combined enrollment to the vault RP and origin', async () => {
+  const trusted = authConfig({
+    origin: 'https://vault.example.test',
+    authOrigin: 'https://auth.example.test',
+    appOrigin: 'https://app.example.test',
+    rpId: 'example.test',
+    secret: config.secret,
+    singlePasskeySignup: 'preview',
+  });
+  const fixture = optionsFixture(trusted);
+
+  await fixture.passkeys.registrationOptions('synthetic-session', undefined, 'synthetic@example.test', 'combined');
+
+  expect(webAuthn.registration).toHaveBeenCalledWith(
+    expect.objectContaining({
+      rpID: 'vault.example.test',
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    }),
+  );
+  expect(fixture.persist).toHaveBeenCalledWith(
+    expect.objectContaining({
+      purpose: 'combined-signup',
+      sessionId: 'synthetic-session',
+      origin: 'https://vault.example.test',
+      rpId: 'vault.example.test',
+    }),
+  );
+});
+
+it('continues issuing combined sign-in challenges with signup off', async () => {
+  const fixture = optionsFixture({ ...config, singlePasskeySignup: 'off' });
+
+  await expect(
+    fixture.passkeys.registrationOptions('synthetic-session', undefined, 'synthetic@example.test', 'combined'),
+  ).rejects.toMatchObject({ code: 'permission_denied' });
+
+  await fixture.passkeys.authenticationOptions('synthetic-session', 'combined');
+
+  expect(fixture.persist).toHaveBeenCalledWith(
+    expect.objectContaining({
+      purpose: 'combined-authentication',
+      origin: config.origin,
+      rpId: config.vaultRpId,
+    }),
+  );
 });

@@ -66,6 +66,14 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@sign-in',
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
+  'apps/web/app-e2e/auth/combined-passkey.auth.spec.ts': [
+    '@sign-in',
+    '@sign-up',
+    '@passkeys',
+    '@vault-setup',
+    '@vault-unlock',
+    '@runtime',
+  ],
   'apps/web/app-e2e/auth/vault-passkey-onboarding.auth.spec.ts': [
     '@sign-up',
     '@sign-in',
@@ -213,6 +221,14 @@ export const sourceTags = {
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
   'apps/web/app/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
   'apps/web/app/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],
+  'apps/web/api/src/auth/passkeys/combined-ceremony.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
+  'apps/web/app/vault/src/app/shared/passkey/**': [
+    '@sign-in',
+    '@sign-up',
+    '@passkeys',
+    '@vault-setup',
+    '@vault-unlock',
+  ],
   'apps/web/app/vault/src/app/shared/vault/unlock-passkeys.ts': ['@passkeys', '@unlock-methods'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],

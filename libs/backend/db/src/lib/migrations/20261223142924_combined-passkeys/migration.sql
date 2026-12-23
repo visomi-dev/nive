@@ -1,0 +1,5 @@
+ALTER TABLE "auth_challenges" ADD COLUMN "rp_id" text;--> statement-breakpoint
+ALTER TABLE "auth_challenges" ADD COLUMN "origin" text;--> statement-breakpoint
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_purpose_check", ADD CONSTRAINT "auth_challenges_purpose_check" CHECK ("purpose" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication'));--> statement-breakpoint
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_subject_check", ADD CONSTRAINT "auth_challenges_subject_check" CHECK (("purpose" IN ('authentication', 'combined-authentication')) = ("subject_id" IS NULL));--> statement-breakpoint
+ALTER TABLE "auth_credentials" DROP CONSTRAINT "auth_credentials_purpose_check", ADD CONSTRAINT "auth_credentials_purpose_check" CHECK ("purpose" IN ('sign-in', 'vault-unlock', 'combined'));

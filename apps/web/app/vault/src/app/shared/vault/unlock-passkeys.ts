@@ -7,6 +7,8 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
+import { combinedInput, saveCombinedInput } from '../passkey/combined-prf';
+
 const endpoint = '/api/vault/unlock-passkeys';
 
 export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promise<{ credentialIds: string[] }> {
@@ -84,7 +86,11 @@ export function verifyVaultPasskey(view: Window) {
       return undefined;
     }
 
-    let options: { challengeId: string; options: { challenge: string; rpId: string } };
+    let options: {
+      challengeId: string;
+      options: { challenge: string; rpId: string };
+      combinedCredentialIds?: string[];
+    };
 
     try {
       const data = await vaultRequest(view, '/authentication/options', {}, signal);
@@ -101,6 +107,19 @@ export function verifyVaultPasskey(view: Window) {
 
     if (options.options.rpId !== view.location.hostname) {
       throw new VaultError('origin-mismatch');
+    }
+
+    // A freshly paired browser needs its own input before it wraps custody with a combined passkey.
+    for (const id of options.combinedCredentialIds ?? []) {
+      if (combinedInput(view, id)) {
+        continue;
+      }
+
+      const input = view.crypto.getRandomValues(new Uint8Array(32));
+
+      if (!saveCombinedInput(view, id, input)) {
+        throw new VaultError('unsupported-prf');
+      }
     }
 
     return {

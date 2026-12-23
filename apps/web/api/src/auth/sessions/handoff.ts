@@ -1,8 +1,9 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 
-import { DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db';
+import { authSchema, DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db';
 import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Pool } from 'pg';
@@ -24,19 +25,32 @@ export class SessionHandoff {
 
   async issueRequest(request: Request, response: Response) {
     const user = requirePrincipal(request);
-    const body = issueBody.safeParse(request.body);
+    const origin = request.get('origin');
+    const fromAuth = origin === this.config.authOrigin;
+    const fromVault = origin === this.config.origin && request.get('host') === new URL(this.config.origin).host;
 
-    if (!this.config.authOrigin || request.get('origin') !== this.config.authOrigin || user.level !== 'full') {
+    if (!this.config.authOrigin || user.level !== 'full' || !(fromAuth || fromVault)) {
       throw new AuthHttpError(403, 'permission_denied');
     }
+
+    if (fromVault) {
+      const combined = await this.combinedProof(user);
+
+      if (!combined) {
+        throw new AuthHttpError(403, 'permission_denied');
+      }
+    }
+
+    const body = issueBody.safeParse(request.body);
 
     if (!body.success) {
       throw new HttpError(400, 'request_invalid');
     }
 
     const target = body.data.target ?? this.config.origin;
+    const allowedPeer = fromAuth ? this.config.origin : this.config.authOrigin;
 
-    if (!this.destination(target)) {
+    if (target !== allowedPeer && target !== this.config.appOrigin) {
       throw new AuthHttpError(403, 'permission_denied');
     }
 
@@ -62,6 +76,14 @@ export class SessionHandoff {
 
     if (request.user && request.user.id !== user.id) {
       throw new AuthHttpError(403, 'identity_mismatch');
+    }
+
+    if (origin === this.config.authOrigin) {
+      const combined = await this.combinedProof(user);
+
+      if (!combined) {
+        throw new AuthHttpError(403, 'permission_denied');
+      }
     }
 
     const { name, secret: signingKey } = cookieScope(this.config, origin);
@@ -118,8 +140,30 @@ export class SessionHandoff {
     return { user, sourceSession: record.sid };
   }
 
+  private async combinedProof(user: Principal): Promise<boolean> {
+    if (user.method !== 'passkey' || !user.methodId) {
+      return false;
+    }
+
+    const { credentials } = authSchema;
+    const [key] = await this.database
+      .select({ id: credentials.id })
+      .from(credentials)
+      .where(
+        and(
+          eq(credentials.id, user.methodId),
+          eq(credentials.userId, user.id),
+          eq(credentials.rpId, this.config.vaultRpId),
+          eq(credentials.purpose, 'combined'),
+          isNull(credentials.revokedAt),
+        ),
+      );
+
+    return Boolean(key);
+  }
+
   private destination(origin: string): boolean {
-    return origin === this.config.origin || origin === this.config.appOrigin;
+    return [this.config.origin, this.config.appOrigin, this.config.authOrigin].includes(origin);
   }
 
   private key(code: string, challenge: string, target: string): string {

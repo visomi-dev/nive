@@ -5,7 +5,7 @@ import { AuthHttp } from '../shared/http';
 export type MethodsView = {
   password: boolean;
   google: { id: string }[];
-  passkeys: { id: string; label: string }[];
+  passkeys: { id: string; label: string; combined?: true }[];
   totp: boolean;
 };
 export type SessionEntry = { id: string; current: boolean; createdAt: string; expiresAt: string; method?: string };

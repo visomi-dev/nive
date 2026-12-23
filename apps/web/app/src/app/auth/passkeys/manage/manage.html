@@ -63,7 +63,11 @@
           </dd>
         </dl>
 
-        @if (editing() === key.id) {
+        @if (key.combined) {
+          <a appUI [href]="links.href('vault', '/vault/passkeys')" i18n="@@combinedManage">
+            Manage this passkey in Vault
+          </a>
+        } @else if (editing() === key.id) {
           <form
             novalidate
             [attr.data-submitted]="attempted() ? '' : null"

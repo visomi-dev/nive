@@ -1,6 +1,6 @@
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject } from '@visomi-stack/backend-shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { requireFull } from '../shared/identity';
 import { Factors } from '../totp/service';
@@ -20,18 +20,27 @@ export class Methods {
       .from(federatedIdentities)
       .where(and(eq(federatedIdentities.userId, current.id), isNull(federatedIdentities.revokedAt)));
     const keys = await this.database
-      .select({ id: credentials.id, label: credentials.label })
+      .select({ id: credentials.id, label: credentials.label, purpose: credentials.purpose })
       .from(credentials)
       .where(
         and(
           eq(credentials.userId, current.id),
-          eq(credentials.purpose, 'sign-in'),
+          inArray(credentials.purpose, ['sign-in', 'combined']),
           isNull(credentials.revokedAt),
           isNull(credentials.pendingGrantId),
         ),
       );
     const totp = await this.factors.active(this.database, current.id);
 
-    return { password: Boolean(user.passwordHash), google: providers, passkeys: keys, totp: Boolean(totp) };
+    return {
+      password: Boolean(user.passwordHash),
+      google: providers,
+      passkeys: keys.map(({ id, label, purpose }) => ({
+        id,
+        label,
+        ...(purpose === 'combined' && { combined: true }),
+      })),
+      totp: Boolean(totp),
+    };
   }
 }

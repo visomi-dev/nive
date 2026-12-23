@@ -15,6 +15,7 @@ export type Factor = { kind: 'email' | 'totp' | 'recovery_code'; code: string };
 export type FactorPending = Pending & { factor: 'email' | 'totp' };
 export type Providers = {
   passkey: boolean;
+  singlePasskeySignup?: true;
   password: boolean;
   google: { enabled: boolean; clientId: string | null };
   totp: boolean;

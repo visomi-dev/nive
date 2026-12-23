@@ -88,6 +88,7 @@ export function routerFixture(
   const sessions = { listSessions: vi.fn() };
   const email = {
     emailStart: vi.fn().mockResolvedValue({ flowId: challengeId }),
+    resumeCombinedVerification: vi.fn().mockResolvedValue(undefined),
   };
   const handoff = {
     issueRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
