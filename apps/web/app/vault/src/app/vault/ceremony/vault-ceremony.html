@@ -2,9 +2,13 @@
 
 @if (recovery.passphrase()) {
   <section appUI="card" aria-labelledby="vault-recovery-heading">
-    <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
-      Save your 12 words
-    </h2>
+    <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+      <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+        Save your 12 words
+      </h2>
+
+      <app-welcome-art kind="words" />
+    </div>
 
     <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
       You need these words to recover your vault. Nive can’t recover them for you.
@@ -69,14 +73,13 @@
       Confirm vault backup
     </button>
   </section>
-} @else if (workspace.canInitialize()) {
-  @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
-  <section appUI="card" [attr.aria-labelledby]="!guided() || enteringPin ? 'vault-setup-heading' : null">
-    @if (!guided()) {
-      <p appUI tone="muted" i18n="@@vaultSetupProgressMethod">Step 1 of 3</p>
-    }
-
-    @if (!guided() || enteringPin) {
+} @else if (workspace.canInitialize() || preparePin()) {
+  @let enteringPin = preparePin() || workspace.pinSetupSelected() || workspace.resumingPinSetup();
+  <section
+    appUI="card"
+    [attr.aria-labelledby]="!guided() || (enteringPin && !shortSetup()) ? 'vault-setup-heading' : null"
+  >
+    @if (!guided() || (enteringPin && !shortSetup())) {
       <h2 appUI uiSize="sm" id="vault-setup-heading">
         @if (enteringPin) {
           <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
@@ -132,20 +135,32 @@
           <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
         </button>
       }
-    } @else if (workspace.showPin()) {
+    } @else if (enteringPin || workspace.showPin()) {
+      @if (shortSetup()) {
+        <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+          <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
+
+          <app-welcome-art kind="pin" />
+        </div>
+      }
+
       @if (workspace.capabilities.prf() === 'unavailable') {
         <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
       }
 
       <div appUI="alert" tone="warning" id="vault-pin-warning">
-        <ng-container i18n="@@vaultPinWarning">
-          A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.
-        </ng-container>
+        @if (shortSetup()) {
+          <ng-container i18n="@@shortPinWarning">A PIN is easier to guess than a passkey.</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultPinWarning">
+            A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.
+          </ng-container>
+        }
 
         <app-vault-pin-help-link />
       </div>
 
-      @if (!workspace.household) {
+      @if (!workspace.household && !shortSetup()) {
         <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
           Setup requires a connection. After setup, you can open your vault offline if you’re already signed in.
         </p>
@@ -155,7 +170,7 @@
         <form
           class="grid gap-4"
           aria-describedby="vault-pin-warning"
-          (submit)="$event.preventDefault(); setupPinButton.track(workspace.unlockWithPin(true))"
+          (submit)="$event.preventDefault(); setupPinButton.track(setupPin())"
         >
           <ng-container [ngTemplateOutlet]="localPin" />
 
@@ -176,7 +191,7 @@
           </button>
         </form>
 
-        @if (workspace.showPrf()) {
+        @if (workspace.showPrf() && !preparePin()) {
           <button
             appUI
             type="button"

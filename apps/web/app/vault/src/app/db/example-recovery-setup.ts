@@ -1,9 +1,11 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import {
   VaultError,
   deviceChallengeSchema,
   verifyMembershipRecord,
   type WrappingContext,
+  type MembershipRecord,
 } from '@visomi-stack/shared-db';
 import { membershipCrypto, isVaultPin, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 
@@ -15,6 +17,9 @@ import { rosterSchema } from './vault-contracts';
 import { checkMembership, type CheckedMembership, type MembershipOperation } from './example-membership';
 import { RecoveryEnrollmentStatus } from './recovery-enrollment-status';
 import { prepareCheckpointRecovery } from './example-vault-recovery';
+
+type BootstrapStorage = MembershipOperation['storage'];
+type BootstrapAttempt = NonNullable<Awaited<ReturnType<BootstrapStorage['bootstrapAttempt']>>>;
 
 export class ExampleRecoverySetup {
   private saved?: () => void;
@@ -153,10 +158,144 @@ export class ExampleRecoverySetup {
     {
       abortSignal,
       backed,
+      deferred,
       initialKey,
       pin,
-    }: { abortSignal: AbortSignal; backed: boolean; initialKey?: Uint8Array; pin?: Uint8Array },
+    }: { abortSignal: AbortSignal; backed: boolean; deferred?: boolean; initialKey?: Uint8Array; pin?: Uint8Array },
   ) {
+    const storage = await this.database.replica(binding.ownerId, abortSignal);
+    const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+    const prepare = async (defer: boolean, previous?: MembershipRecord) => {
+      const primary = await (previous ?? this.requestPrimary(path, binding, custody, abortSignal));
+      let recovery: Awaited<ReturnType<typeof prepareCheckpointRecovery>> | undefined;
+
+      if (backed && !defer) {
+        const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
+
+        const prepared = await prepareCheckpointRecovery(this.api, path, this.vault, {
+          binding,
+          custody,
+          head,
+          signal: abortSignal,
+          initialKey,
+          pin,
+        });
+
+        this.status.resume(path, binding.ownerId);
+        this.status.stage(path, prepared.record, false);
+
+        await this.confirmWords(prepared, abortSignal);
+
+        recovery = prepared;
+      }
+
+      abortSignal.throwIfAborted();
+
+      return storage.stageBootstrap(
+        id,
+        {
+          primary,
+          deferred: defer,
+          ...(recovery && { recovery: recovery.record, recoveryCopy: recovery.copy }),
+        },
+        Boolean(previous),
+      );
+    };
+
+    try {
+      const staged = await storage.bootstrapAttempt(id);
+      const attempt = await (staged ?? prepare(Boolean(deferred)));
+      const operation = { binding, storage, signal: abortSignal };
+      const latest = await this.submitBootstrap(path, attempt, operation);
+
+      if (latest) {
+        return { registry: latest.registry };
+      }
+
+      const fallback = await prepare(false, attempt.primary);
+      const reconciled = await this.submitBootstrap(path, fallback, operation);
+
+      if (!reconciled) {
+        throw new VaultError('unavailable');
+      }
+
+      return { registry: reconciled.registry };
+    } finally {
+      storage.close();
+    }
+  }
+
+  private async submitBootstrap(
+    path: string,
+    attempt: BootstrapAttempt,
+    { binding, storage, signal: abortSignal }: Pick<MembershipOperation, 'binding' | 'storage' | 'signal'>,
+  ): Promise<CheckedMembership | undefined> {
+    const { deferred, ...body } = attempt;
+
+    if (body.primary.payload.signer !== binding.deviceId) {
+      throw new VaultError('revision-conflict');
+    }
+
+    if (body.recovery) {
+      this.status.stage(path, body.recovery, true);
+    }
+
+    abortSignal.throwIfAborted();
+
+    const result = await this.api
+      .vault(`${path}/${deferred ? 'recovery-deferral' : 'devices/bootstrap'}`, body, abortSignal)
+      .then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+
+    abortSignal.throwIfAborted();
+
+    const latest = await this.readMembership(path, binding, storage, abortSignal).catch((error: unknown) => {
+      if (error instanceof HttpErrorResponse && error.error?.error === 'key_scope_uninitialized') {
+        return undefined;
+      }
+
+      throw result.ok ? error : result.error;
+    });
+
+    if (latest) {
+      this.status.confirm(path, binding.ownerId, latest);
+
+      return latest;
+    }
+
+    if (result.ok) {
+      throw new VaultError('unavailable');
+    }
+
+    const failure = result.error;
+
+    if (failure instanceof HttpErrorResponse) {
+      const code = failure.error?.error;
+
+      if (deferred && failure.status === 404 && (!code || code === 'not_found')) {
+        return undefined;
+      }
+
+      if (code === 'device_challenge_invalid') {
+        // Legacy servers consumed challenges before committing membership, so retain the old anchor.
+        const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+        await storage.retireBootstrap(id, attempt);
+      }
+    }
+
+    return Promise.reject(failure);
+  }
+
+  private async requestPrimary(
+    path: string,
+    binding: WrappingContext,
+    custody: DeviceCustody,
+    abortSignal: AbortSignal,
+  ): Promise<MembershipRecord> {
     const keys = await custody.publicKeys();
 
     abortSignal.throwIfAborted();
@@ -166,11 +305,9 @@ export class ExampleRecoverySetup {
       { deviceId: binding.deviceId, keys },
       abortSignal,
     );
-
-    abortSignal.throwIfAborted();
-
     const proof = await custody.prove(deviceChallengeSchema.parse(requested));
-    const primary = await custody.signMembership({
+
+    return custody.signMembership({
       ownerId: binding.ownerId,
       signer: binding.deviceId,
       key: binding.key,
@@ -178,70 +315,6 @@ export class ExampleRecoverySetup {
       previous: null,
       change: { kind: 'bootstrap', proof, memberKind: 'device' },
     });
-    const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
-    let recovery: Awaited<ReturnType<typeof prepareCheckpointRecovery>> | undefined;
-
-    if (backed) {
-      const prepared = await prepareCheckpointRecovery(this.api, path, this.vault, {
-        binding,
-        custody,
-        head,
-        signal: abortSignal,
-        initialKey,
-        pin,
-      });
-
-      this.status.resume(path, binding.ownerId);
-      this.status.stage(path, prepared.record, false);
-
-      await this.confirmWords(prepared, abortSignal);
-
-      recovery = prepared;
-    }
-
-    abortSignal.throwIfAborted();
-
-    const storage = await this.database.replica(binding.ownerId, abortSignal);
-
-    try {
-      const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
-
-      await storage.stageBootstrap(id, head.pin);
-
-      abortSignal.throwIfAborted();
-
-      if (recovery) {
-        this.status.stage(path, recovery.record, true);
-      }
-
-      try {
-        await this.api.vault(
-          `${path}/devices/bootstrap`,
-          { primary, ...(recovery ? { recovery: recovery.record, recoveryCopy: recovery.copy } : {}) },
-          abortSignal,
-        );
-      } catch (error) {
-        abortSignal.throwIfAborted();
-
-        const latest = await this.readMembership(path, binding, storage, abortSignal).catch(() => undefined);
-
-        if (!latest?.verified.records.some(({ next }) => next === primary.next)) {
-          throw error;
-        }
-
-        this.status.confirm(path, binding.ownerId, latest);
-
-        return { registry: latest.registry, anchor: head.pin };
-      }
-
-      const roster = await this.api.vault(`${path}/devices`, undefined, abortSignal);
-
-      abortSignal.throwIfAborted();
-
-      return { registry: rosterSchema.parse(roster), anchor: head.pin };
-    } finally {
-      storage.close();
-    }
   }
 
   private async readMembership(
@@ -263,10 +336,10 @@ export class ExampleRecoverySetup {
   }
 
   private async confirmWords(
-    { passphrase, expiresAt }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
+    { passphrase, deadline }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
     lifetime: AbortSignal,
   ): Promise<void> {
-    const timeout = AbortSignal.timeout(Math.max(0, Date.parse(expiresAt) - Date.now()));
+    const timeout = AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())));
     const abortSignal = AbortSignal.any([lifetime, timeout]);
     const cancellation = () =>
       timeout.aborted ? Object.assign(new Error(), { code: 'recovery_setup_expired' }) : new VaultError('cancelled');

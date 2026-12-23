@@ -1,6 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test, signup, openAccount, surfacePath } from './support/fixtures';
+import { resumeLegacyWelcome } from './support/welcome';
 
 const area = { tag: ['@shell', '@i18n'] };
 
@@ -270,6 +271,10 @@ for (const locale of ['en', 'es']) {
 
         await signup(page);
 
+        await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeFocused();
+
+        await resumeLegacyWelcome(page);
+
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
         await expect(page.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
@@ -286,7 +291,12 @@ for (const locale of ['en', 'es']) {
           const main = page.getByRole('main');
           const header = page.locator('header[app-topbar]');
 
-          await expect(main.locator('h1')).toBeVisible();
+          await expect(
+            main.getByRole('heading', {
+              name: locale === 'en' ? 'How often do you get paid?' : '¿Cada cuándo recibes tu dinero?',
+              exact: true,
+            }),
+          ).toBeFocused();
 
           await expect(page.locator('[data-language-switcher]')).toHaveText(locale === 'en' ? 'Español' : 'English');
 

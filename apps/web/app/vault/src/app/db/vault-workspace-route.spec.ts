@@ -90,6 +90,8 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     conflict: signal(false),
     verifiedCursor: signal<number | null>(null),
     membership: signal(access ?? null),
+    recoveryReminder: () => null,
+    checkRecoveryReminder: async () => undefined,
     close: vi.fn(),
     resume: vi.fn(async () => undefined),
     unlock: vi.fn(async (_target: VaultTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {

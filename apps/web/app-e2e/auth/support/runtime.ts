@@ -32,13 +32,19 @@ import { z } from 'zod';
 import { authClientHeaders, expect } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
-const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
-const agent = join(workspaceRoot, 'dist/apps/cli/runtime/agent.mjs');
+const workspaceBundle = join(workspaceRoot, 'dist/apps/cli/runtime');
 const network = pathToFileURL(join(workspaceRoot, 'apps/web/app-e2e/auth/support/runtime-network.ts'));
 const execute = promisify(execFile);
 const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
 
+function runtimeEntrypoint(env: NodeJS.ProcessEnv, entrypoint: 'cli.mjs' | 'main.mjs'): string {
+  const published = env['E2E_PUBLISHED_MCP_BUNDLE'];
+
+  return published ? join(published, 'gonive-mcp.mjs') : join(workspaceBundle, entrypoint);
+}
+
 export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal = false) {
+  const cli = runtimeEntrypoint(env, 'cli.mjs');
   const argv = [process.execPath, cli, ...args];
   const child = terminal
     ? spawn('script', ['-qefc', argv.map(quote).join(' '), '/dev/null'], { env: { ...env, SHELL: '/bin/sh' } })
@@ -97,7 +103,10 @@ async function acceptsConnections(path: string, signal: AbortSignal): Promise<bo
   }
 }
 
-export async function runtime(origin: string, { captureTelemetry = false } = {}) {
+export async function runtime(
+  origin: string,
+  { captureTelemetry = false, publishedBundle }: { captureTelemetry?: boolean; publishedBundle?: string } = {},
+) {
   const directory = await mkdtemp(join(process.platform === 'linux' ? '/tmp' : tmpdir(), 'nive-e2e-'));
   const diagnosticsMarker = captureTelemetry ? `nive-fixture-diagnostics-${randomUUID()}` : '';
   const env = {
@@ -113,11 +122,12 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
     E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
     E2E_RUNTIME_DIAGNOSTICS_MARKER: diagnosticsMarker,
     E2E_RUNTIME_OWNED_AGENT: '',
+    E2E_PUBLISHED_MCP_BUNDLE: publishedBundle,
     NODE_OPTIONS: [process.env['NODE_OPTIONS'], `--import=${network.href}`].filter(Boolean).join(' '),
   };
   let diagnostics = '';
   const start = () => {
-    const child = spawn(process.execPath, [agent], {
+    const child = spawn(process.execPath, [join(publishedBundle ?? workspaceBundle, 'agent.mjs')], {
       env: { ...env, E2E_RUNTIME_OWNED_AGENT: 'true' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -215,7 +225,8 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
     directory,
     env,
     command: (args: string[]) => runtimeProcess(env, args, true),
-    status: () => execute(process.execPath, [cli, 'vault-status'], { env, timeout: 15_000 }),
+    status: () =>
+      execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 }),
     diagnostics: () => diagnostics,
     diagnosticsMarker,
     waitUntilReady,
@@ -388,7 +399,7 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     { name: 'nive-runtime-e2e', version: '1.0.0' },
     review ? { capabilities: { elicitation: { form: {} } } } : {},
   );
-  const transport = fixtureMcpTransport(process.execPath, [join(workspaceRoot, 'dist/apps/cli/runtime/main.mjs')], env);
+  const transport = fixtureMcpTransport(process.execPath, [runtimeEntrypoint(env, 'main.mjs')], env);
 
   const stderr: Buffer[] = [];
   const notifications: string[] = [];

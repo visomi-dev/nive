@@ -6,9 +6,12 @@ import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
 import { expect, register, saveRecoveryWords } from './fixtures';
+import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
   await register(page);
+
+  await resumeLegacyWelcome(page);
 
   const next = page.getByRole('button', { name: 'Continue', exact: true });
   let reservations = 0;

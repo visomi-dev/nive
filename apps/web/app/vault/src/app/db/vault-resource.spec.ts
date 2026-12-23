@@ -261,6 +261,10 @@ async function fixture(
   };
   const api = {
     vault: vi.fn(async (path: string, _body?: { head: { cursor: number } }) => {
+      if (path.endsWith('/recovery-deferral')) {
+        return { approvedAt: null, eligible: false, serverTime: new Date().toISOString() };
+      }
+
       if (path.endsWith('/devices')) {
         return {
           key: binding.key,
@@ -386,7 +390,12 @@ it('promotes a staged bootstrap pin after a lost reply and reuses it for the ope
 
   await f.resource.synchronize(f.target, false);
 
-  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['devices', 'pull']);
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual([
+    'devices',
+    'recovery-deferral',
+    'pull',
+  ]);
+
   expect(f.commit).toHaveBeenCalledOnce();
   expect(f.resource.verifiedCursor()).toBe(0);
   expect(f.resource.synchronized()).toBe(true);
@@ -424,7 +433,7 @@ it('keeps the retained PIN vault open while retrying signed membership verificat
 
   await opened;
 
-  expect(f.api.vault).toHaveBeenCalledTimes(2);
+  expect(f.api.vault).toHaveBeenCalledTimes(3);
   expect(f.resource.membership()).not.toBeNull();
 });
 
@@ -497,7 +506,12 @@ it('restores the retained PIN vault locally and verifies membership on the first
 
   await f.resource.synchronize(f.target, false);
 
-  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['devices', 'pull']);
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual([
+    'devices',
+    'recovery-deferral',
+    'pull',
+  ]);
+
   expect(f.resource.synchronized()).toBe(true);
 });
 
@@ -1133,14 +1147,14 @@ it('reuses a freshly verified Personal membership on warm resume and refreshes i
 
   await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 
-  expect(f.api.vault).toHaveBeenCalledOnce();
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(1);
   expect(f.resource.membership()?.registry.epoch).toBe(4);
 
   time.mockReturnValue(checkedAt + 10_000);
 
   await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 
-  expect(f.api.vault).toHaveBeenCalledTimes(2);
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(2);
 });
 
 it('rejects a late navigation resume before it can replace the target or reconnect custody', async () => {

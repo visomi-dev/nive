@@ -129,7 +129,7 @@ it('switches vault setup methods and moves focus to the active control', async (
     [...card.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === label)!;
   const warning = () => card.querySelector('#vault-pin-warning');
 
-  expect(card.firstElementChild?.textContent).toBe('Step 1 of 3');
+  expect(card.textContent).not.toContain('Step 1 of 3');
   expect(card.querySelector('h2')?.textContent?.trim()).toBe('Choose how to unlock your vault');
   expect(card.querySelector('[appUI="card"]')).toBeNull();
   expect(warning()).toBeNull();

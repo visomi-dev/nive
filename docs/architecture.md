@@ -259,6 +259,21 @@ Human approval through MCP form elicitation or a TTY covers a digest of the revi
 The signed write commits the imported rows, budgets and receipt together. The browser also
 supports local file import, with mapping and review on the device.
 
+New guided Personal sign-up bootstraps the primary device before recovery.
+The deferral endpoint exposes the account’s eligibility and the timestamp of
+the committed epoch-one membership for a vault created with deferral. The
+forward migrations leave existing account eligibility and vault markers null.
+The signed membership protocol and runtime sync continue to use their existing
+routes. Enrollment adds the encrypted copy and signed recovery approval together.
+
+The browser evaluates seven elapsed days and ten distinct saved expenses from
+the replica and durable local draft before starting a new Personal finance write.
+Voided expenses still count once. Existing queued operations, atomic imports
+already in progress, and runtime writes continue. Offline browsers reuse the
+locally observed bootstrap time and learn about expenses on other devices when
+their replicas sync. The server receives neither the expense count nor the
+threshold decision.
+
 See [Nive runtime](runtime.md) and [Personal finance imports](personal-import.md).
 
 ## Release evidence

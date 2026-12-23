@@ -61,13 +61,14 @@ export function saveWelcomeBudget(
   draft: WelcomeCheckpoint,
   today: string,
   authorize: () => boolean,
+  limitMinor = `${draft.limit}00`,
 ): Promise<void> {
   return saveWelcomePlan(
     store,
     draft.saveId,
     today,
     (ledger) => {
-      const accountId = crypto.randomUUID();
+      const accountId = draft.saveId;
       const name = distinctLedgerLabel(ledger.accounts, { id: accountId, name: budgetAccountName });
 
       return [
@@ -80,12 +81,47 @@ export function saveWelcomeBudget(
             ...(draft.period === 'monthly'
               ? { month: today.slice(0, 7) }
               : { periodKind: draft.period, periodStart: budgetPeriodContaining(draft.period, today).start }),
-            limitMinor: `${draft.limit}00`,
+            limitMinor,
             basisMonths: [],
           },
         },
       ];
     },
-    authorize,
+    { authorize },
   );
+}
+
+/** The signup writes an account and its first budget in a single receipt. */
+export function welcomeExpenseDefaults(ledger: Ledger) {
+  for (const { requestId, results } of ledger.history ?? []) {
+    const [first, second] = results;
+
+    if (
+      results.length !== 2 ||
+      !('accountId' in first) ||
+      !('accountId' in second) ||
+      first.accountId !== second.accountId
+    ) {
+      continue;
+    }
+
+    const account = ledger.accounts.find(({ id, archived }) => id === first.accountId && !archived);
+    const budget = ledger.budgets.find(
+      ({ accountId, category }) =>
+        accountId === first.accountId &&
+        (category === budgetCategory || category === 'My spending' || category === 'Mis gastos'),
+    );
+
+    if (account && budget && (requestId === account.id || account.currency === 'MXN')) {
+      return {
+        accountId: account.id,
+        accountName: account.name,
+        category: budget.category,
+        currency: account.currency,
+        period: budgetLinePeriod(budget).kind,
+      };
+    }
+  }
+
+  return undefined;
 }

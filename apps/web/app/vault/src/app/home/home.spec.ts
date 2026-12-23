@@ -1,13 +1,24 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { addAccount, addSavingsGoal, emptyLedger, localCalendarDate, postMovement, type Ledger } from '@nive/finance';
+import {
+  addAccount,
+  addSavingsGoal,
+  budgetPeriodContaining,
+  changePlanDigest,
+  type ChangePlan,
+  emptyLedger,
+  localCalendarDate,
+  postMovement,
+  type Ledger,
+} from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { defaultCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
+import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 
 import { Home } from './home';
 
@@ -68,8 +79,12 @@ function setup() {
             canInitialize: () => false,
             pendingPersonalSetup: () => false,
             vaultReady: ready,
+            notice: () => '',
             privateResource: {
               synchronized,
+              membership: () => null,
+              recoveryReminder: () => null,
+              checkRecoveryReminder: async () => undefined,
               pending: () => false,
               conflict: () => null,
               recovery: { passphrase: () => '' },
@@ -188,9 +203,7 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
 
   const progress = host.querySelector<HTMLProgressElement>('article progress');
 
-  expect(progress?.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim()).toBe(
-    '$0.00 of $12,000.00 MXN spent this month',
-  );
+  expect(progress?.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('$0 of $12,000 MXN spent this month');
 
   expect(progress?.value).toBe(0);
   expect(progress?.max).toBe(1200000);
@@ -241,7 +254,77 @@ it('shows attributed savings deposits with a progress bar and a link to the exis
   const goalProgress = goalLink?.closest('article')?.querySelector('progress');
 
   expect(goalLink?.textContent?.trim()).toBe('View savings goal');
-  expect(goalProgress?.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('$250.00 of $6,000.00 MXN saved');
+  expect(goalProgress?.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('$250 of $6,000 MXN saved');
   expect(goalProgress?.value).toBe(25000);
   expect(goalProgress?.max).toBe(600000);
+});
+
+it('uses the signup receipt for the Home balance even when a weekly budget also exists', async () => {
+  const { fixture, host, ledger, loaded, ready, synchronized, target } = setup();
+  const id = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const today = localCalendarDate(new Date());
+
+  loaded.set(true);
+  ready.set(true);
+  synchronized.set(true);
+  target.set({});
+  ledger.set({
+    ...emptyLedger(),
+    accounts: [
+      { id, name: 'Signup account', currency: 'MXN', openingMinor: '0', archived: false },
+      { id: other, name: 'Other account', currency: 'MXN', openingMinor: '0', archived: false },
+    ],
+    budgets: [
+      {
+        accountId: other,
+        category: 'Groceries',
+        periodKind: 'weekly',
+        periodStart: budgetPeriodContaining('weekly', today).start,
+        limitMinor: '20000',
+        basisMonths: [],
+      },
+      {
+        accountId: id,
+        category: 'My spending',
+        periodKind: 'biweekly',
+        periodStart: budgetPeriodContaining('biweekly', today).start,
+        limitMinor: '600000',
+        basisMonths: [],
+      },
+    ],
+    history: [{ requestId: id, digest: 'synthetic', results: [{ accountId: id }, { accountId: id }] }],
+  });
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('.short-remaining')?.textContent?.trim()).toBe('You have $6,000 left');
+});
+
+it('only accepts the original expense when retrying a committed request ID', async () => {
+  const requestId = crypto.randomUUID();
+  const today = localCalendarDate(new Date());
+  const expense = {
+    kind: 'add_transaction',
+    movementId: requestId,
+    movement: { kind: 'expense', accountId: crypto.randomUUID(), date: today, amountMinor: '8500', note: 'Original' },
+  } satisfies ChangePlan['operations'][number];
+  const operations = [expense];
+  const digest = await changePlanDigest({ requestId, operations });
+  const ledger = { ...emptyLedger(), history: [{ requestId, digest, results: [{ movementId: requestId }] }] };
+  const update = vi.fn();
+  const store = {
+    guardReady: vi.fn().mockReturnValue(() => true),
+    runtimeSnapshot: async () => ({ ledger, revision: 1 }),
+    update,
+  } as unknown as LedgerStore;
+  const options = { authorize: () => true, compareReceipt: true };
+
+  await expect(saveWelcomePlan(store, requestId, today, () => operations, options)).resolves.toBeUndefined();
+
+  const changed = { ...expense, movement: { ...expense.movement, amountMinor: '10000' } };
+
+  await expect(saveWelcomePlan(store, requestId, today, () => [changed], options)).rejects.toThrow('request_conflict');
+
+  expect(update).not.toHaveBeenCalled();
 });

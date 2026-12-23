@@ -133,6 +133,6 @@ export function saveWelcomeSavings(
 
       return operations;
     },
-    authorize,
+    { authorize },
   );
 }

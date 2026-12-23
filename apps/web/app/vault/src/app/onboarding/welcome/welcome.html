@@ -2,6 +2,14 @@
 @let state = this.state();
 @let advanceBusy = workspace.busy() || !!operation();
 
+@if (draft?.short && draft?.step !== 'create' && workspace.vaultReady()) {
+  <app-recovery-reminder [after-expense]="true" />
+
+  @if (workspace.notice(); as notice) {
+    <p appUI role="status">{{ notice }}</p>
+  }
+}
+
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
     <ng-container ngProjectAs="[agent-progress]">
@@ -42,7 +50,13 @@
     </section>
   }
 } @else {
-  <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
+  <section
+    appUI="card"
+    layout="plain"
+    class="welcome"
+    [class.short-welcome]="draft?.short"
+    aria-labelledby="welcome-title"
+  >
     @if (!draft || state === 'checking') {
       <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Let’s make your first plan</h1>
 
@@ -135,7 +149,7 @@
 
         <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
       } @else {
-        @if (draft.step !== 'done') {
+        @if (draft.step !== 'done' && !draft.short) {
           <ng-container *ngTemplateOutlet="progress" />
         }
 
@@ -148,6 +162,119 @@
         }
 
         @switch (draft.step) {
+          @case ('plan') {
+            <div class="short-plan-header">
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortPlanTitle">
+                Your plan
+              </h1>
+
+              <app-welcome-art kind="spend" prefix="short-plan" />
+            </div>
+
+            <form class="decision" novalidate (submit)="submitPlan($event)">
+              <fieldset class="options plan-cadences">
+                <legend class="mb-2 font-medium" i18n="@@guidedPeriodTitle">How often do you get paid?</legend>
+
+                @for (choice of choicesFor('period'); track choice.value) {
+                  <label appUI="radio-card">
+                    <input
+                      appUI
+                      class="sr-only"
+                      type="radio"
+                      name="short-pay-cadence"
+                      [checked]="draft.period === choice.value"
+                      (change)="select('period', choice.value)"
+                    />
+
+                    @if (choice.art; as art) {
+                      <app-welcome-art [kind]="art" />
+                    }
+
+                    <span>{{ choice.title }}</span>
+                  </label>
+                }
+              </fieldset>
+
+              <app-field
+                #amountField="appField"
+                control-id="short-plan-amount"
+                label="How much do you want to spend?"
+                i18n-label="@@shortPlanAmount"
+                [manual-error]="error()"
+              >
+                <input
+                  appUI
+                  #amount
+                  id="short-plan-amount"
+                  inputmode="decimal"
+                  required
+                  maxlength="17"
+                  [value]="planAmount()"
+                  [attr.aria-invalid]="error() ? true : null"
+                  [attr.aria-describedby]="'short-plan-unit ' + (amountField.describedBy() ?? '')"
+                  (input)="planAmount.set(amount.value); error.set('')"
+                />
+              </app-field>
+
+              <p id="short-plan-unit" class="sr-only" i18n="@@shortPlanCurrency">In Mexican pesos</p>
+
+              <p appUI tone="muted" uiSize="sm" i18n="@@shortPlanLoss">
+                If you lose this device before saving your 12 words, you could lose your plan and transactions.
+              </p>
+
+              <button appUI class="primary-action" type="submit" [disabled]="advanceBusy" i18n="@@shortPlanSubmit">
+                See my plan
+              </button>
+            </form>
+
+            <section class="grid gap-2" aria-labelledby="short-plan-methods">
+              <h2 appUI uiSize="sm" id="short-plan-methods" i18n="@@shortPlanOptions">Prefer another way?</h2>
+
+              @for (choice of choicesFor('method'); track choice.value) {
+                @if (choice.value === 'agent' || choice.value === 'import') {
+                  <button
+                    appUI
+                    class="plan-option"
+                    variant="secondary"
+                    type="button"
+                    [disabled]="advanceBusy"
+                    (click)="startShort(choice.value === 'agent' ? 'agent' : 'import')"
+                  >
+                    @if (choice.art; as art) {
+                      <app-welcome-art [kind]="art" />
+                    }
+
+                    <span class="choice-copy">
+                      <strong>{{ choice.title }}</strong>
+
+                      @if (choice.value === 'agent') {
+                        <span i18n="@@shortPlanAgentHint">It builds the plan. You approve it.</span>
+                      } @else {
+                        <span i18n="@@shortPlanStatementHint">Use a file from your bank.</span>
+                      }
+                    </span>
+                  </button>
+                }
+              }
+            </section>
+          }
+          @case ('assistant-phone') {
+            <div class="short-plan-header">
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortAssistantTitle">
+                Connect your AI assistant
+              </h1>
+
+              <app-welcome-art kind="agent" />
+            </div>
+
+            <p appUI tone="muted" i18n="@@shortAssistantPhone">
+              You need a computer to connect it. You can make your plan by hand on your phone.
+            </p>
+
+            <button appUI class="primary-action" type="button" (click)="backToPlan()" i18n="@@shortAssistantManual">
+              Continue by hand
+            </button>
+          }
           @case ('goal') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
           }
@@ -194,12 +321,29 @@
             <ng-container *ngTemplateOutlet="decision; context: { step: 'savings-date', selected: draft.horizon }" />
           }
           @case ('create') {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
-              <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
-            </h1>
+            @let creatingPin =
+              draft.short && (awaitsInitialPin() || workspace.pinSetupSelected() || workspace.resumingPinSetup());
 
-            @if (workspace.canInitialize() || workspace.privateResource.recovery.passphrase()) {
-              <app-vault-ceremony [guided]="true" />
+            <div class="short-plan-header">
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+                @if (creatingPin) {
+                  <ng-container i18n="@@shortPinTitle">Create a PIN</ng-container>
+                } @else {
+                  <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
+                }
+              </h1>
+
+              @if (draft.short) {
+                <app-welcome-art [kind]="creatingPin ? 'pin' : 'passkey'" />
+              }
+            </div>
+
+            @if (awaitsInitialPin() || workspace.canInitialize() || workspace.privateResource.recovery.passphrase()) {
+              <app-vault-ceremony
+                [guided]="true"
+                [short-setup]="!!draft.short"
+                [prepare-pin]="awaitsInitialPin() ? prepareInitialPin : undefined"
+              />
 
               @if (workspace.notice()) {
                 <p appUI role="status">{{ workspace.notice() }}</p>
@@ -242,24 +386,29 @@
             </div>
           }
           @case ('import') {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
-              Import movements
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+              @if (draft.short) {
+                <ng-container i18n="@@shortImportTitle">Upload your bank statement</ng-container>
+              } @else {
+                <ng-container i18n="@@guidedImportTitle">Import movements</ng-container>
+              }
             </h1>
+
+            @if (draft.short) {
+              <app-welcome-art class="feature-art" kind="import" />
+            }
 
             <app-local-import #importer [request]="draft.importId" />
 
             <div class="decision-actions">
               <ng-container *ngTemplateOutlet="backAction; context: { busy: importer.busy() }" />
 
-              <button
-                appUI
-                type="button"
-                variant="ghost"
-                [disabled]="importer.busy()"
-                (click)="skipImport()"
-                i18n="@@guidedImportSkip"
-              >
-                Skip import for now
+              <button appUI type="button" variant="ghost" [disabled]="importer.busy()" (click)="skipImport()">
+                @if (draft.short) {
+                  <ng-container i18n="@@shortImportBack">Back to my plan</ng-container>
+                } @else {
+                  <ng-container i18n="@@guidedImportSkip">Skip import for now</ng-container>
+                }
               </button>
             </div>
           }

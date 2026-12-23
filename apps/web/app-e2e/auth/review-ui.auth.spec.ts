@@ -2,6 +2,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, openAccount, signup, test, surfacePath } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
+import { resumeLegacyWelcome } from './support/welcome';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -26,6 +27,8 @@ test(
     await page.addInitScript((key) => localStorage.setItem(key, 'reject'), browserConsentKey);
 
     const email = await signup(page);
+
+    await resumeLegacyWelcome(page);
 
     const sidebar = page.locator('app-sidebar');
     const navigation = sidebar.getByRole('navigation', { name: 'Primary navigation' });
@@ -418,6 +421,8 @@ test(
     await page.setViewportSize({ width: 1366, height: 900 });
 
     await signup(page);
+
+    await resumeLegacyWelcome(page);
 
     const main = page.getByRole('main');
 

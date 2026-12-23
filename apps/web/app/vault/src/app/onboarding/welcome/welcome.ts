@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The welcome route resumes both the previous wizard and the short plan. */
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -31,19 +32,22 @@ import {
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { CopyCode } from '@nive/web-angular/shared/copy-code/copy-code';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { debtPlanFragment, LedgerMoney } from '../../finance/personal/ledger-view';
 import { LocalImport } from '../../finance/personal/local-import/local-import';
 import { Household } from '../../household/household';
+import { RecoveryReminder } from '../../vault/ceremony/recovery-reminder';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
+import { parsePositiveAmount } from '../../finance/personal/positive-amount';
 import { AgentSetup } from '../agent/agent-setup';
 import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
-import { WelcomeArt } from './welcome-art/welcome-art';
 import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
 import {
@@ -102,6 +106,7 @@ type WelcomeStep = WelcomeCheckpoint['step'];
     RadioCard,
     RouterLink,
     Text,
+    RecoveryReminder,
     VaultCeremony,
     WelcomeArt,
     WelcomeDebtFields,
@@ -130,6 +135,8 @@ export class Welcome {
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
+  private pendingLimit: string | undefined;
+
   protected readonly workspace = inject(VaultWorkspace);
 
   protected readonly draft = signal<WelcomeCheckpoint | null>(null);
@@ -137,6 +144,7 @@ export class Welcome {
   protected readonly hasCheckpoint = signal(false);
   protected readonly operation = signal<'secure' | 'save' | 'navigate' | null>(null);
   protected readonly error = signal('');
+  protected readonly planAmount = signal('6000');
   protected readonly unlockPin = signal('');
   protected readonly unlockError = signal('');
   protected readonly savingsAmount = signal(presetSavingsAmount);
@@ -171,9 +179,18 @@ export class Welcome {
   protected readonly showAgent = computed(
     () => this.draft()?.step === 'agent' && (this.state() === 'empty' || this.state() === 'existing'),
   );
+  protected readonly awaitsInitialPin = computed(() => {
+    const draft = this.draft();
+
+    return draft?.short === true && draft.step === 'create' && draft.security === 'pin' && !this.workspace.target();
+  });
   protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
   protected readonly debtAccount = computed(() => savedWelcomeDebt(this.store.ledger(), this.draft()));
-  protected readonly savedPlan = computed(() => welcomeSaveReceipt(this.store.ledger(), this.draft()?.saveId));
+  protected readonly savedPlan = computed(() => {
+    const draft = this.draft();
+
+    return draft && welcomeSaveReceipt(this.store.ledger(), this.planId(draft));
+  });
   protected readonly agentPrompt = computed(() => {
     const draft = this.draft();
 
@@ -190,6 +207,13 @@ export class Welcome {
   protected readonly choices = computed(() => guidedChoices(this.locale, this.draft()?.period ?? 'monthly'));
 
   protected readonly homeState = { returningFromVaultSetup: true };
+
+  protected readonly prepareInitialPin = () => {
+    this.error.set('');
+    this.update({ step: 'create' });
+
+    return this.secure();
+  };
 
   protected readonly titleFor = (step: ChoiceStep) => guidedTitle(step, this.draft()?.period ?? 'monthly');
 
@@ -262,6 +286,42 @@ export class Welcome {
     }
   }
 
+  protected submitPlan(event: Event): void {
+    event.preventDefault();
+
+    try {
+      this.pendingLimit = parsePositiveAmount(this.planAmount(), 'MXN');
+    } catch {
+      this.error.set($localize`:@@guidedSavingsAmountInvalid:Enter a valid amount greater than zero.`);
+
+      return;
+    }
+
+    this.startShort('web');
+  }
+
+  protected startShort(method: WelcomeCheckpoint['method']): void {
+    if (this.operation() || this.workspace.busy()) {
+      return;
+    }
+
+    this.error.set('');
+    const mobile = this.view?.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+
+    if (method === 'agent' && mobile) {
+      this.update({ method, step: 'assistant-phone' });
+    } else {
+      const security = this.session.snapshot().method === 'password' ? 'pin' : null;
+
+      this.update({ method, step: 'create', security });
+    }
+  }
+
+  protected backToPlan(): void {
+    this.error.set('');
+    this.update({ method: 'web', step: 'plan' });
+  }
+
   protected back(): void {
     const previous = this.previousStep();
 
@@ -301,6 +361,12 @@ export class Welcome {
   protected skipImport(): void {
     const draft = this.draft();
 
+    if (draft?.short) {
+      this.backToPlan();
+
+      return;
+    }
+
     if (draft?.step === 'import') {
       this.continueImport(draft);
     }
@@ -314,6 +380,12 @@ export class Welcome {
     const draft = this.draft();
 
     if (!draft) {
+      return;
+    }
+
+    if (draft.short) {
+      this.backToPlan();
+
       return;
     }
 
@@ -492,13 +564,24 @@ export class Welcome {
       } else if (draft.goal === 'saving' && savings) {
         await saveWelcomeSavings(this.store, draft.saveId, savings, authorize);
       } else if (draft.goal === 'spend') {
-        await saveWelcomeBudget(this.store, draft, this.today(), authorize);
+        await saveWelcomeBudget(
+          this.store,
+          { ...draft, saveId: this.planId(draft) },
+          this.today(),
+          authorize,
+          this.pendingLimit,
+        );
       }
-    } catch {
-      this.error.set(welcomeSaveError(draft.goal));
+    } catch (error) {
+      this.error.set(error instanceof DeferredRecoveryRequired ? error.message : welcomeSaveError(draft.goal));
     } finally {
       this.operation.set(null);
     }
+  }
+
+  private planId(draft: WelcomeCheckpoint): string {
+    // Two tabs starting the same Personal workspace share one plan receipt.
+    return (draft.short ? this.workspace.target()?.scopeId : undefined) ?? draft.saveId;
   }
 
   private finishCreation(draft: WelcomeCheckpoint): void {
@@ -518,6 +601,12 @@ export class Welcome {
   }
 
   private reconcileStep(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
+    if (draft.short) {
+      this.reconcileShort(draft, state);
+
+      return;
+    }
+
     const personalSteps = this.steps().slice(0, this.steps().indexOf('household-question'));
 
     const existing = state === 'existing' && personalSteps.includes(draft.step);
@@ -557,6 +646,60 @@ export class Welcome {
     }
   }
 
+  private reconcileShort(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
+    if (this.startPinBeforePlan(draft, state)) {
+      this.draft.set({ ...draft, step: 'create', security: 'pin' });
+
+      return;
+    }
+
+    if (state !== 'empty' && state !== 'existing') {
+      if (!this.awaitsInitialPin()) {
+        void this.secure();
+      }
+
+      return;
+    }
+
+    if (draft.step === 'plan' && state === 'existing' && !this.hasCheckpoint()) {
+      void this.finish();
+    } else if (draft.step === 'import' && this.importCount() !== null) {
+      void this.finish();
+    } else if (
+      draft.step === 'agent-plan' &&
+      hasWelcomeAgentPlan(this.store.ledger(), 'spend', this.today(), draft.period)
+    ) {
+      void this.finish();
+    } else if (draft.step === 'create' && !this.error()) {
+      this.completeShortSetup(draft);
+    }
+  }
+
+  private startPinBeforePlan(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): boolean {
+    return (
+      !this.hasCheckpoint() &&
+      draft.step === 'plan' &&
+      (state === 'new' || state === 'pending-setup') &&
+      this.session.snapshot().method === 'password'
+    );
+  }
+
+  private completeShortSetup(draft: WelcomeCheckpoint): void {
+    if (!draft.vaultCreated) {
+      this.update({ vaultCreated: true });
+    }
+
+    if (draft.method !== 'web') {
+      this.moveTo(draft.method);
+    } else if (this.savedPlan()) {
+      void this.finish();
+    } else if (!this.pendingLimit) {
+      this.backToPlan();
+    } else if (this.workspace.canWriteObject()) {
+      void this.save(draft);
+    }
+  }
+
   private reconcileOpenVault(draft: WelcomeCheckpoint): void {
     if (draft.step === 'create' && !this.error()) {
       this.finishCreation(draft);
@@ -585,6 +728,7 @@ export class Welcome {
 
     this.hasCheckpoint.set(hasCheckpoint);
     this.draft.set(draft);
+    this.workspace.deferRecoverySetup.set(Boolean(draft.short));
     untracked(() => void this.entry.detect());
   });
 

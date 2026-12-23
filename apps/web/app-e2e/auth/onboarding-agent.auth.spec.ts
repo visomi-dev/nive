@@ -2,11 +2,13 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
+import { z } from 'zod';
 
 import { expect, register, test } from './support/fixtures';
 import { completeVaultPull, setLedgerDay, vaultSync } from './support/ledger';
-import { runtime, runtimeProcess } from './support/runtime';
-import { completeGuidedPinSetup, finishWithoutHousehold, householdQuestion } from './support/welcome';
+import { connectRuntimeMcp, reviewRuntimeTransactionPlan, runtime, runtimeProcess } from './support/runtime';
+import { completeShortPin } from './support/short-signup';
+import { completeGuidedPinSetup, finishWithoutHousehold, resumeLegacyWelcome } from './support/welcome';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -16,47 +18,26 @@ test(
   'links an agent in Welcome and detects the budget it builds',
   { tag: '@onboarding-agent' },
   async ({ page, baseURL }) => {
-    test.slow();
-    const local = await runtime(baseURL!);
+    const local = await runtime(baseURL!, { publishedBundle: process.env['VIS331_PUBLISHED_MCP_BUNDLE'] });
 
     try {
       await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
       const email = await register(page);
 
-      await page.goto('/en/home');
+      await completeShortPin(page, 'en');
 
-      await expect(page).toHaveURL('/en/welcome');
-
-      await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
+      await expect(heading(page, 'Your plan')).toBeFocused();
 
       await setLedgerDay(page, '2026-12-14');
 
-      await expect(page.getByText('Step 1 of 6', { exact: true })).toBeVisible();
+      await page.getByText('Every month', { exact: true }).click();
 
-      await button(page, 'Continue').click();
-
-      await expect(page.getByText('Step 2 of 6', { exact: true })).toBeVisible();
-
-      await button(page, 'Continue').click();
-
-      await page.getByRole('radio', { name: 'With my AI assistant', exact: true }).check();
-
-      await expect(page.getByText('Step 3 of 7', { exact: true })).toBeVisible();
-
-      await button(page, 'Continue').click();
-
-      await expect(heading(page, 'Create your vault')).toBeFocused();
-
-      await expect(page.getByText('Step 4 of 7', { exact: true })).toBeVisible();
-
-      await completeGuidedPinSetup(page);
+      await page.getByRole('button', { name: /With my AI assistant/ }).click();
 
       await expect(heading(page, 'Connect your assistant')).toBeFocused();
 
-      await expect(page.getByText('Step 5 of 7', { exact: true })).toBeVisible();
-
-      await expect(heading(page, 'How much do you want to spend each month?')).toHaveCount(0);
+      await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
 
       await expect(page).toHaveURL('/en/welcome');
 
@@ -171,10 +152,6 @@ test(
 
       await expect(heading(page, 'Your AI assistant is connected')).toBeFocused({ timeout: 35_000 });
 
-      const connected = page.getByRole('region', { name: 'Your AI assistant is connected', exact: true });
-
-      await expect(connected.getByText('Step 5 of 7', { exact: true })).toBeVisible();
-
       await expect(page.getByRole('region', { name: 'Copy text for your assistant', exact: true })).toContainText(
         'a budget from my statements',
       );
@@ -185,8 +162,6 @@ test(
       const prompt = page.getByRole('region', { name: 'Copy text for your assistant', exact: true });
 
       await expect(waiting).toBeFocused();
-
-      await expect(page.getByText('Step 6 of 7', { exact: true })).toBeVisible();
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -269,21 +244,47 @@ test(
         approve.child.kill();
       }
 
-      await expect(heading(page, householdQuestion)).toBeFocused();
-
-      await finishWithoutHousehold(page);
-
-      await expect(heading(page, 'Your budget is ready')).toBeFocused();
-
-      await expect(page.getByText('Step 6 of 7', { exact: true })).toHaveCount(0);
-
-      await button(page, 'Go to Home').click();
-
       await expect(page).toHaveURL('/en/home');
 
       await expect(heading(page, 'Groceries')).toHaveCount(1);
 
-      await expect(page.getByRole('progressbar', { name: '$0.00 of $7,432.50 MXN spent this month' })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: '$0 of $7,432.50 MXN spent this month' })).toBeVisible();
+
+      const mcp = await connectRuntimeMcp(local.env);
+
+      try {
+        const state = await mcp.call('nive_list_accounts');
+        const { data } = z
+          .object({
+            status: z.literal('ok'),
+            data: z.object({ accounts: z.array(z.object({ id: z.uuid(), name: z.string() })) }),
+          })
+          .parse(state.structuredContent);
+        const account = data.accounts.find(({ name }) => name === 'Synthetic checking');
+
+        expect(account).toBeDefined();
+
+        const entry = await mcp.call('nive_add_transaction', {
+          requestId: crypto.randomUUID(),
+          movement: {
+            kind: 'expense',
+            accountId: account!.id,
+            date: '2026-12-14',
+            amountMinor: '8500',
+            note: 'Synthetic groceries',
+          },
+          category: 'Groceries',
+        });
+        const exported = z.object({ status: z.literal('exported'), path: z.string() }).parse(entry.structuredContent);
+
+        await expect(reviewRuntimeTransactionPlan(local, exported.path, 'y')).resolves.toMatchObject({
+          status: 'applied',
+        });
+
+        await expect(page.getByRole('progressbar', { name: '$85 of $7,432.50 MXN spent this month' })).toBeVisible();
+      } finally {
+        await mcp.close();
+      }
     } finally {
       await local.stop();
     }
@@ -297,6 +298,8 @@ test(
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
     await register(page);
+
+    await resumeLegacyWelcome(page);
 
     await page.getByRole('radio', { name: 'Save for something', exact: true }).check();
 
@@ -410,3 +413,19 @@ test(
     await expect(link(page, 'Link your AI assistant')).toHaveCount(0);
   },
 );
+
+test('keeps the direct assistant route at a narrow desktop width', { tag: '@onboarding-agent' }, async ({ page }) => {
+  await register(page);
+
+  await completeShortPin(page, 'en');
+
+  await page.setViewportSize({ width: 650, height: 850 });
+
+  const path = '/en/welcome/agent?source=desktop';
+
+  await page.goto(path);
+
+  await expect(heading(page, 'Unlock your vault')).toBeVisible();
+
+  await expect(page).toHaveURL(path);
+});

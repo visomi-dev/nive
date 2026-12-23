@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Membership and bootstrap regressions share signed roster fixtures. */
 import { z } from 'zod';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -508,7 +509,11 @@ it('leaves a vault uninitialized when the older gateway rejects the recovery cop
     recovery: membershipRecordSchema.optional(),
   });
   const commitBootstrap = vi.fn();
-  const storage = { ...context.storage, stageBootstrap: vi.fn().mockResolvedValue(undefined) };
+  const storage = {
+    ...context.storage,
+    bootstrapAttempt: vi.fn().mockResolvedValue(undefined),
+    stageBootstrap: vi.fn((_: string, attempt: unknown) => Promise.resolve(attempt)),
+  };
   const recovery = new ExampleRecoverySetup(
     api as unknown as DatabaseHttp,
     vault as unknown as VaultSession,
@@ -558,3 +563,103 @@ it('leaves a vault uninitialized when the older gateway rejects the recovery cop
   expect(recovery.status.notice()).not.toContain('ready');
   expect(recovery.passphrase().length).toBe(0);
 }, 30_000);
+
+it('reconciles a route-level 404 before backing up with the same primary, even with a fast clock', async () => {
+  const { api, vault, path, context, roster } = await fixture(false);
+  const request = api.vault.getMockImplementation()!;
+  let records: MembershipRecord[] = [];
+  let saved: { primary: MembershipRecord; deferred: boolean } | undefined;
+  const storage = {
+    ...context.storage,
+    bootstrapAttempt: async () => saved,
+    stageBootstrap: vi.fn(async (_id: string, attempt: NonNullable<typeof saved>) => (saved = attempt)),
+    membershipPin: async () => undefined,
+    bootstrapPin: async () => saved && { epoch: 1, checkpoint: saved.primary.next },
+    advanceMembership: vi.fn(),
+  };
+  const recovery = new ExampleRecoverySetup(
+    api as unknown as DatabaseHttp,
+    vault as unknown as VaultSession,
+    { replica: async () => storage } as unknown as ClientDatabase,
+    () => sessionStorage,
+  );
+
+  api.vault.mockImplementation(async (url, body) => {
+    switch (url.slice(path.length)) {
+      case '/recovery-deferral':
+        return Promise.reject(new HttpErrorResponse({ status: 404, error: { error: 'not_found' } }));
+      case '/devices/bootstrap': {
+        const posted = body as { primary: MembershipRecord; recovery: MembershipRecord };
+
+        records = [posted.primary, posted.recovery];
+
+        return;
+      }
+      case '/devices': {
+        if (!records.length) {
+          return Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'key_scope_uninitialized' } }));
+        }
+
+        const devices = records.flatMap(({ payload: { change } }) =>
+          change.kind === 'bootstrap' || change.kind === 'approve'
+            ? [
+                {
+                  id: change.proof.deviceId,
+                  ownerId: change.proof.ownerId,
+                  ...change.proof.keys,
+                  revokedAt: null,
+                  ...(change.memberKind === 'recovery' && { recoveryCopyAvailable: true }),
+                },
+              ]
+            : [],
+        );
+
+        return { ...roster, devices, epoch: 2, membership: { ...roster.membership, records } };
+      }
+      default: {
+        const raw = await request(url, body);
+        const challenge = raw as DeviceChallenge;
+
+        return { ...challenge, expiresAt: '2020-01-01T00:00:00.000Z' };
+      }
+    }
+  });
+
+  const stage = recovery.status.stage.bind(recovery.status);
+  const wordsStaged = new Promise<void>((resolve) => {
+    vi.spyOn(recovery.status, 'stage').mockImplementation((targetPath, record, submitted) => {
+      stage(targetPath, record, submitted);
+
+      if (!submitted) {
+        resolve();
+      }
+    });
+  });
+  const bootstrap = recovery.bootstrap(path, context.binding, context.custody, {
+    abortSignal: context.signal,
+    backed: true,
+    deferred: true,
+    initialKey: new Uint8Array(32),
+  });
+  const result = bootstrap.catch((error: unknown) => error);
+
+  await Promise.race([wordsStaged, result]);
+
+  expect(recovery.passphrase().split(' ')).toHaveLength(12);
+
+  recovery.wordsSaved.set(true);
+  expect(recovery.confirmRecovery()).toBe(true);
+
+  await expect(result).resolves.toMatchObject({ registry: { epoch: 2 } });
+
+  expect(api.vault.mock.calls.map(([url]) => url.slice(path.length))).toEqual([
+    '/devices/request',
+    '/recovery-deferral',
+    '/devices',
+    '/devices/request',
+    '/devices/bootstrap',
+    '/devices',
+  ]);
+
+  expect(storage.stageBootstrap.mock.calls[0][1].primary).toEqual(storage.stageBootstrap.mock.calls[1][1].primary);
+});

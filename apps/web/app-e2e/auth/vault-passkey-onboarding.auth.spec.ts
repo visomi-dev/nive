@@ -20,7 +20,7 @@ import { openPersonal } from './support/ledger';
 const offer = 'One more tap to protect your data';
 const pin = '468012';
 
-async function signupLayout(page: Page) {
+async function signupLayout(page: Page, descriptionText: string) {
   // The auth shell resolves the logo link after its first client render.
   await expect(page.getByRole('link', { name: 'Nive', exact: true })).toHaveAttribute(
     'href',
@@ -29,9 +29,11 @@ async function signupLayout(page: Page) {
 
   await page.evaluate(() => document.fonts.ready);
 
-  return page.locator('#auth-main > section').evaluate((card) => {
+  return page.locator('#auth-main > section').evaluate((card, text) => {
     const banner = document.querySelector('app-auth-shell > div > header')!;
-    const description = card.querySelector('[data-signup-step] header p:last-child')!;
+    const description = [...card.querySelectorAll('[data-signup-step] p')].find(
+      (paragraph) => paragraph.textContent?.trim() === text,
+    )!;
     const style = getComputedStyle(card);
     const bounds = card.getBoundingClientRect();
     const { y: bodyY, height: bodyHeight } = description.getBoundingClientRect();
@@ -49,7 +51,7 @@ async function signupLayout(page: Page) {
       body: { y: bodyY, height: bodyHeight },
       buttons,
     };
-  });
+  }, descriptionText);
 }
 
 test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, async ({ page, context }) => {
@@ -61,17 +63,17 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
-  await expect(page.getByText('Step 1 of 3', { exact: true })).toBeVisible();
+  await expect(page.locator('app-welcome-art[kind=account]')).toBeVisible();
 
-  const first = await signupLayout(page);
+  const first = await signupLayout(page, 'Your data is encrypted on your device.');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
 
-  await expect(page.getByText('Step 2 of 3', { exact: true })).toBeVisible();
+  await expect(page.locator('app-welcome-art[kind=mail]')).toBeVisible();
 
-  const second = await signupLayout(page);
+  const second = await signupLayout(page, 'Enter the 6-digit code.');
   const input = page.getByLabel('Verification code', { exact: true });
 
   await expectOneTimeCode(input);
@@ -82,7 +84,9 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await expect(page).toHaveURL(surfacePath('vault', '/en/vault/onboarding'));
 
-  await expect(page.getByText('Step 3 of 3', { exact: true })).toBeVisible();
+  await expect(page.getByText('Step 3 of 3', { exact: true })).toHaveCount(0);
+
+  await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
 
   const createName = 'Create vault passkey';
   const skipName = 'Skip for now';
@@ -91,7 +95,10 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
 
   await expect(page.getByRole('button', { name: skipName, exact: true })).toBeVisible();
 
-  const third = await signupLayout(page);
+  const third = await signupLayout(
+    page,
+    'Create a passkey to open your vault with your fingerprint, face or screen lock.',
+  );
   const { body } = third;
   const primary = third.buttons.find(({ name }) => name === createName);
   const secondary = third.buttons.find(({ name }) => name === skipName);
@@ -101,6 +108,8 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
   expect(third.gap).toBeCloseTo(second.gap, 0);
   expect(third.lineHeight).toBe(first.lineHeight);
   expect(third.lineHeight).toBe(second.lineHeight);
+  expect(first.overflowing).toBe(false);
+  expect(second.overflowing).toBe(false);
   expect(third.overflowing).toBe(false);
   expect(primary!.y - (body.y + body.height)).toBeGreaterThan(0);
   expect(secondary!.y - (primary!.y + primary!.height)).toBeGreaterThan(0);
@@ -146,7 +155,9 @@ test(
 
     await expect(page.getByRole('heading', { name: offer })).toBeVisible();
 
-    await expect(page.getByText('Step 3 of 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 3 of 3', { exact: true })).toHaveCount(0);
+
+    await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
 
     await page.getByRole('button', { name: 'Create vault passkey', exact: true }).click();
 

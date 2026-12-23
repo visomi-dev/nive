@@ -17,6 +17,7 @@ import {
   surfacePath,
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
+import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -88,14 +89,14 @@ test('registers and authenticates a real virtual passkey through the browser', a
     { times: 1 },
   );
 
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
 
   const options = await registration;
 
   expect(options.options.user).toMatchObject({ name: email, displayName: email });
   expect(Buffer.from(options.options.user.id, 'base64url').toString()).toMatch(/^[a-f0-9-]{36}$/);
 
-  await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
   const code = await readMailCode(email);
 
@@ -327,3 +328,38 @@ async function substituteCredential(page: Page, path: string, id: string): Promi
     { times: 1 },
   );
 }
+
+for (const locale of ['en', 'es'] as const) {
+  test(
+    `finishes the short passkey sign-up and backs up after an expense in ${locale}`,
+    { tag: '@passkeys' },
+    async ({ page }) => {
+      const journey = await shortSignup(page, 'passkey', locale);
+
+      await saveShortPlan(page, journey);
+
+      await saveShortExpense(page, journey);
+
+      await expect(page).toHaveURL(`/${locale}/home`);
+    },
+  );
+}
+
+test('protects the only passkey of an unbacked personal vault', { tag: '@passkeys' }, async ({ page }) => {
+  const journey = await shortSignup(page, 'passkey', 'en', false);
+
+  await saveShortPlan(page, journey);
+
+  await page.goto('/en/vault/passkeys');
+
+  await page.getByRole('button', { name: 'Remove passkey', exact: true }).click();
+
+  await expect(page.getByText('Save your 12 words before removing this passkey.', { exact: true })).toBeVisible();
+
+  await expect(page.getByRole('button', { name: 'Remove passkey', exact: true })).toHaveCount(0);
+
+  await expect(page.getByRole('link', { name: 'Save your 12 words', exact: true })).toHaveAttribute(
+    'href',
+    /#vault-backup$/,
+  );
+});

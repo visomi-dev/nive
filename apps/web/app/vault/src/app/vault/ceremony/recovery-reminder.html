@@ -1,0 +1,58 @@
+@if (workspace.privateResource.recovery.passphrase()) {
+  <app-vault-ceremony />
+} @else if (reminder(); as status) {
+  <article appUI layout="plain" class="max-w-lg space-y-3" aria-labelledby="deferred-recovery-title">
+    <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+      <div>
+        <h2 appUI uiSize="sm" id="deferred-recovery-title" i18n="@@vaultSaveRecoveryTitle">Save your 12 words</h2>
+
+        <p appUI tone="muted" role="status">
+          @if (status.replace) {
+            <ng-container i18n="@@shortRecoveryReplacement">
+              Save new words because the previous backup no longer works.
+            </ng-container>
+          } @else if (status.due) {
+            <ng-container i18n="@@deferredRecoveryWriteBlocked">
+              Save your 12 words before making another change.
+            </ng-container>
+          } @else {
+            <ng-container i18n="@@shortRecoveryReminder">You’ll need them if you lose your devices.</ng-container>
+          }
+        </p>
+      </div>
+
+      <app-welcome-art kind="words" />
+    </div>
+
+    @if (!online()) {
+      <p appUI tone="muted" i18n="@@shortRecoveryOffline">Connect to the internet to save your words.</p>
+    } @else if (confirmingPin()) {
+      <form class="grid gap-2" (submit)="pinButton.track(enroll($event))">
+        <app-field control-id="deferred-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+          <app-pin-input
+            [digits]="6"
+            required
+            [disabled]="workspace.interactiveBusy()"
+            [value]="workspace.recoveryPin()"
+            (valueChange)="workspace.recoveryPin.set($event)"
+          />
+        </app-field>
+
+        <button appUI #pinButton="appButton" class="min-h-11 w-full sm:w-auto" type="submit" i18n="@@shortRecoveryView">
+          View my words
+        </button>
+      </form>
+    } @else {
+      <button
+        appUI
+        #viewWords="appButton"
+        class="min-h-11 w-full sm:w-auto"
+        type="button"
+        (click)="viewWords.track(enroll())"
+        i18n="@@shortRecoveryView"
+      >
+        View my words
+      </button>
+    }
+  </article>
+}

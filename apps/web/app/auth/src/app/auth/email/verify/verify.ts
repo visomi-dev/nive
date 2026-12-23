@@ -1,3 +1,4 @@
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Text } from '@nive/web-angular/ui';
@@ -15,7 +16,7 @@ import { Email } from '@nive/web-angular/auth/email/email';
 
 @Component({
   selector: 'app-email-verify',
-  imports: [NavigationHeading, Button, Heading, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
+  imports: [NavigationHeading, WelcomeArt, Button, Heading, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
   providers: [Action, AuthHttp, Email, Logout],
   templateUrl: './verify.html',
 })

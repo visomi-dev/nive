@@ -54,6 +54,7 @@ export const user: User = {
   passwordHash: 'synthetic',
   authVersion: 1,
   role: 'user',
+  deferredRecoveryEligible: null,
   createdAt: new Date(),
 };
 

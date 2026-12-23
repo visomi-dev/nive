@@ -122,7 +122,7 @@ it('starts at vault creation from the Household menu for a new account', () => {
     returnTo: '/household',
   });
 
-  expect(openWelcomeCheckpoint(null, 'https://example.test/household')).toMatchObject({ goal: 'spend', step: 'goal' });
+  expect(openWelcomeCheckpoint(null, 'https://example.test/household')).toMatchObject({ goal: 'spend', step: 'plan' });
 });
 
 it.each(['goal', 'create', 'household', 'household-invite', 'done'])(

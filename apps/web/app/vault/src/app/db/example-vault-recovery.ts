@@ -75,7 +75,7 @@ export async function prepareCheckpointRecovery(
     const identity = await provisionDeviceIdentity(crypto, async (bytes) => {
       material = Uint8Array.from(bytes);
     });
-    const { proof, recipient, delivery, signer } = await prepareIdentity(api, path, vault, identity, {
+    const { proof, recipient, delivery, signer, deadline } = await prepareIdentity(api, path, vault, identity, {
       binding,
       custody,
       signal,
@@ -103,7 +103,7 @@ export async function prepareCheckpointRecovery(
       material,
     );
 
-    return { ...recovery, record, expiresAt: proof.expiresAt };
+    return { ...recovery, record, deadline };
   } finally {
     material?.fill(0);
   }
@@ -131,6 +131,8 @@ async function prepareIdentity(
   const devices = new WebCryptoDevices(crypto);
   const keys = await devices.publicKeys(identity);
   const deviceId = crypto.randomUUID();
+  // Enrollment challenges are issued for five minutes. Use the monotonic clock from request start.
+  const deadline = performance.now() + 300_000;
   const raw = await api.vault(`${path}/devices/request`, { deviceId, keys }, signal);
   const challenge = deviceChallengeSchema.parse(raw);
 
@@ -150,7 +152,7 @@ async function prepareIdentity(
 
   signal.throwIfAborted();
 
-  return { proof, recipient, delivery, signer };
+  return { proof, recipient, delivery, signer, deadline };
 }
 
 export class UnsupportedRecoveryFile extends Error {

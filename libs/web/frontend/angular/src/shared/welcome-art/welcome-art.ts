@@ -5,6 +5,11 @@ const budgetStacks = { '6000': [0], '12000': [-27, 27], '18000': [-55, 0, 55] };
 const horizonPages = { 'horizon-3': [], 'horizon-6': [8], 'horizon-12': [16, 8] };
 
 export type WelcomeArtKind =
+  | 'mail'
+  | 'words'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
   | 'spend'
   | 'debt'
   | 'credit-card'

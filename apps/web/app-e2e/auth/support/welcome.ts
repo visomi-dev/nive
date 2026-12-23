@@ -19,10 +19,45 @@ export async function completeGuidedPinSetup(page: Page): Promise<void> {
   await saveRecoveryWords(page);
 }
 
+export async function resumeLegacyWelcome(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const response = await fetch('/api/auth/session', { cache: 'no-store' });
+    const body: unknown = await response.json();
+    const session = body as { user: { id: string } };
+
+    if (!session.user?.id) {
+      throw new Error('legacy_checkpoint_requires_signed_in_browser');
+    }
+
+    localStorage.setItem(
+      `nive:welcome:${session.user.id}`,
+      JSON.stringify({
+        version: 2,
+        step: 'goal',
+        goal: 'spend',
+        method: 'web',
+        period: 'monthly',
+        limit: '12000',
+        security: null,
+        saveId: crypto.randomUUID(),
+        importId: crypto.randomUUID(),
+      }),
+    );
+  });
+
+  await page.reload();
+
+  await page
+    .getByRole('heading', { name: /What do you want to tackle first\?|¿Qué quieres resolver primero\?/ })
+    .waitFor();
+}
+
 export async function startHandoff(page: Page): Promise<void> {
   await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
   await register(page);
+
+  await resumeLegacyWelcome(page);
 }
 
 export async function reloadGuidedVault(page: Page): Promise<void> {

@@ -70,6 +70,7 @@ const registrationOptionsSchema = z.looseObject({
 });
 const credentialSchema = z.object({
   id: identifierSchema,
+  credentialId: z.base64url().optional(),
   label: z.string(),
   labelIsCustom: z.boolean().nullable(),
   providerName: z.string().nullable(),

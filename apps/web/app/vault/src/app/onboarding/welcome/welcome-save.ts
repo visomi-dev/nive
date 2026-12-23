@@ -42,12 +42,12 @@ export async function saveWelcomePlan(
   requestId: string,
   today: string,
   operationsFor: (ledger: Ledger) => ChangePlan['operations'],
-  authorize: () => boolean,
+  options: { authorize: () => boolean; compareReceipt?: boolean },
 ): Promise<void> {
   const current = store.guardReady();
   const { ledger, revision } = await store.runtimeSnapshot();
 
-  if (welcomeSaveReceipt(ledger, requestId)) {
+  if (!options.compareReceipt && welcomeSaveReceipt(ledger, requestId)) {
     return;
   }
 
@@ -55,9 +55,13 @@ export async function saveWelcomePlan(
   const digest = await changePlanDigest(plan);
   const result = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
 
+  if (result.ledger === ledger) {
+    return;
+  }
+
   await store.update(
     () => result.ledger,
-    () => current() && authorize(),
+    () => current() && options.authorize(),
     revision,
   );
 }

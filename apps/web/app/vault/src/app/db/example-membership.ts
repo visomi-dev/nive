@@ -63,7 +63,21 @@ export async function checkMembership(
 ): Promise<VerifiedMembership> {
   const id = replicaId(ownerId, expected, expected.scope);
   const prior = await storage.membershipPin(id);
-  const pin = await (prior ?? anchor ?? storage.bootstrapPin(id));
+  let pin = prior ?? anchor;
+
+  if (!pin) {
+    const staged = await storage.bootstrapPin(id);
+    const genesis = registry.membership.records[0]?.next;
+
+    pin = staged;
+
+    if (staged?.checkpoint !== genesis) {
+      const retired = await storage.retiredBootstraps(id);
+
+      pin = retired.find(({ checkpoint }) => checkpoint === genesis);
+    }
+  }
+
   const expectedKey = { ...expected, generation: registry.key.generation };
 
   if (keyDomainId(ownerId, registry.key) !== keyDomainId(ownerId, expectedKey)) {

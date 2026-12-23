@@ -24,7 +24,7 @@ export class WelcomeEntry {
     const discovery = this.discovery();
     const workspace = this.workspace;
 
-    if (discovery !== 'verified') {
+    if (discovery !== 'verified' && !(discovery === 'unavailable' && workspace.vaultReady())) {
       return discovery;
     }
 
@@ -48,29 +48,7 @@ export class WelcomeEntry {
       return 'locked';
     }
 
-    if (this.store.upgradeRequired()) {
-      return 'upgrade-required';
-    }
-
-    if (workspace.privateResource.conflict()) {
-      return 'unavailable';
-    }
-
-    if (workspace.privateResource.pending()) {
-      return 'pending-sync';
-    }
-
-    if (!workspace.privateResource.synchronized()) {
-      return 'unavailable';
-    }
-
-    const ledger = this.store.ledger();
-
-    if (!ledger) {
-      return 'corrupt';
-    }
-
-    return isEmptyOnboardingLedger(ledger) ? 'empty' : 'existing';
+    return this.openedState(workspace);
   });
 
   async detect(): Promise<void> {
@@ -101,6 +79,34 @@ export class WelcomeEntry {
     // The two workspaces share custody. Keep only one selected vault view at a time.
     this.workspace.releaseView();
     this.discovery.set('household');
+  }
+
+  private openedState(workspace: VaultWorkspace) {
+    if (this.store.upgradeRequired()) {
+      return 'upgrade-required';
+    }
+
+    if (workspace.privateResource.conflict()) {
+      return 'unavailable';
+    }
+
+    if (workspace.privateResource.pending()) {
+      return 'pending-sync';
+    }
+
+    const ledger = this.store.ledger();
+
+    const synchronized = workspace.privateResource.synchronized();
+
+    if (!ledger) {
+      return synchronized ? 'corrupt' : 'unavailable';
+    }
+
+    if (!isEmptyOnboardingLedger(ledger)) {
+      return 'existing';
+    }
+
+    return synchronized ? 'empty' : 'checking';
   }
 }
 

@@ -1,8 +1,11 @@
+/* eslint-disable max-lines -- The IndexedDB transactions keep replica control and bootstrap pins consistent. */
 import { z } from 'zod';
 import {
   dataEnvelopeSchema,
   serializeDataEnvelope,
   membershipPinSchema,
+  membershipRecordSchema,
+  recoveryCopySchema,
   syncHeadSchema,
   syncStateUnit,
   syncStateUnitSchema,
@@ -44,6 +47,17 @@ const pinSchema = syncHeadSchema.safeExtend({
   generation: z.number().int().min(1).max(2_147_483_647),
   epoch: z.number().int().min(1).max(2_147_483_647),
 });
+const bootstrapAttemptSchema = z.strictObject({
+  primary: membershipRecordSchema,
+  recovery: membershipRecordSchema.optional(),
+  recoveryCopy: recoveryCopySchema.optional(),
+  deferred: z.boolean(),
+});
+
+type BootstrapAttempt = z.infer<typeof bootstrapAttemptSchema>;
+const attemptKey = (id: string) => JSON.stringify(['bootstrap-attempt', id]);
+const retiredKey = (id: string) => JSON.stringify(['bootstrap-retired', id]);
+
 const fenceSchema = syncStateUnitSchema.extend({ envelope: z.null() });
 const initial = (): ReplicaPin => ({ cursor: 0, checkpoint: null, generation: 1, epoch: 1 });
 const same = (left: ReplicaPin, right: ReplicaPin) =>
@@ -108,19 +122,62 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     return this.membershipPin(JSON.stringify(['bootstrap', id]));
   }
 
-  async stageBootstrap(id: string, pin: MembershipPin): Promise<void> {
-    const parsed = membershipPinSchema.parse(pin);
+  async bootstrapAttempt(id: string): Promise<BootstrapAttempt | undefined> {
+    const raw = await this.read('pins', attemptKey(id));
 
-    await this.transaction(async () => {
-      const existing = await this.membershipPin(id);
+    return bootstrapAttemptSchema.optional().parse(raw);
+  }
 
-      if (existing) {
+  async retiredBootstraps(id: string): Promise<MembershipPin[]> {
+    const raw = await this.read('pins', retiredKey(id));
+
+    return membershipPinSchema.array().parse(raw ?? []);
+  }
+
+  async stageBootstrap(id: string, attempt: BootstrapAttempt, replaceDeferred = false): Promise<BootstrapAttempt> {
+    const parsed = bootstrapAttemptSchema.parse(attempt);
+
+    return this.transaction(async () => {
+      const existing = await this.bootstrapAttempt(id);
+
+      const verified = await this.membershipPin(id);
+
+      if (verified) {
         throw new VaultError('revision-conflict');
       }
 
-      const key = JSON.stringify(['membership', JSON.stringify(['bootstrap', id])]);
+      if (existing && !(replaceDeferred && existing.deferred && existing.primary.next === parsed.primary.next)) {
+        return existing;
+      }
 
-      await this.database.table<MembershipPin, string>('pins').put(parsed, key);
+      const key = JSON.stringify(['membership', JSON.stringify(['bootstrap', id])]);
+      const pin = { checkpoint: parsed.primary.next, epoch: parsed.primary.payload.epoch };
+      const prior = await this.bootstrapPin(id);
+
+      if (prior && prior.checkpoint !== pin.checkpoint) {
+        await this.keepBootstrapPin(id, prior);
+      }
+
+      await this.database.table<MembershipPin, string>('pins').put(pin, key);
+
+      await this.database.table<BootstrapAttempt, string>('pins').put(parsed, attemptKey(id));
+
+      return parsed;
+    });
+  }
+
+  async retireBootstrap(id: string, expected: BootstrapAttempt): Promise<void> {
+    await this.transaction(async () => {
+      const current = await this.bootstrapAttempt(id);
+      const pin = await this.bootstrapPin(id);
+
+      if (!(current?.primary.next === expected.primary.next && current.deferred === expected.deferred && pin)) {
+        return;
+      }
+
+      await this.keepBootstrapPin(id, pin);
+
+      await this.database.pins.delete(attemptKey(id));
     });
   }
 
@@ -143,6 +200,10 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       await this.database.table<MembershipPin, string>('pins').put(parsed, JSON.stringify(['membership', id]));
 
       await this.database.pins.delete(JSON.stringify(['membership', JSON.stringify(['bootstrap', id])]));
+
+      await this.database.pins.delete(attemptKey(id));
+
+      await this.database.pins.delete(retiredKey(id));
     });
   }
 
@@ -497,6 +558,14 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     this.database.close();
   }
 
+  private async keepBootstrapPin(id: string, pin: MembershipPin): Promise<void> {
+    const retired = await this.retiredBootstraps(id);
+
+    if (retired.every(({ checkpoint }) => !(checkpoint === pin.checkpoint))) {
+      await this.database.table<MembershipPin[], string>('pins').put([...retired, pin], retiredKey(id));
+    }
+  }
+
   private async requireRevisions(id: string, value: PendingWrite): Promise<void> {
     for (const { envelope, expectedRevision } of syncWriteMembers(value)) {
       const revision = await this.revision(id, envelope.context.objectId);
@@ -582,7 +651,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     }
   }
 
-  private transaction(work: () => Promise<void>): Promise<void> {
+  private transaction<T>(work: () => Promise<T>): Promise<T> {
     return this.runTransaction('rw', work);
   }
 

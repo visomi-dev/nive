@@ -27,6 +27,7 @@ import type { VaultResource } from './vault-resource';
 import type { VaultWorkspace } from './vault-workspace';
 import type { VaultWorkspaces } from './vault-workspaces';
 import type { ExampleRecoverySetup } from './example-recovery-setup';
+import { recoveryDeferralStatus } from './deferred-recovery';
 
 export async function openWorkspaceDevice(options: {
   view: Window;
@@ -221,7 +222,7 @@ export async function installApprovedKey(options: {
   }
 }
 
-export async function initializeVault(options: {
+type InitializeVaultOptions = {
   path: string;
   target: VaultTarget;
   view: Window;
@@ -232,10 +233,21 @@ export async function initializeVault(options: {
   auth: AuthHttp;
   vault: VaultSession;
   backedSample: boolean;
+  deferred?: boolean;
   recovery: ExampleRecoverySetup;
   signal: AbortSignal;
   current: () => void;
-}) {
+};
+
+export async function initializeVault(options: InitializeVaultOptions) {
+  const { view, ownerId, target, signal } = options;
+  const lock = `nive:bootstrap:${keyDomainId(ownerId, { ...vaultLocalKey(target), generation: 1 })}`;
+  const initialize = () => initializeVaultLocked(options);
+
+  return view.navigator.locks ? view.navigator.locks.request(lock, { signal }, initialize) : initialize();
+}
+
+async function initializeVaultLocked(options: InitializeVaultOptions) {
   const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
   const registry = await initialRegistry(api, path, signal, current);
   const key: KeyDomain = registry?.key ?? { ...vaultLocalKey(target), generation: 1 };
@@ -268,13 +280,15 @@ export async function initializeVault(options: {
     current();
 
     if (registry) {
-      return { binding, custody, registry, anchor: undefined };
+      return { binding, custody, registry };
     }
 
     try {
+      const deferred = await canDeferRecovery(api, path, signal, options.deferred);
       const committed = await recovery.bootstrap(path, binding, custody, {
         abortSignal: signal,
         backed: backedSample,
+        deferred,
         initialKey,
         pin,
       });
@@ -289,6 +303,24 @@ export async function initializeVault(options: {
     }
   } finally {
     initialKey?.fill(0);
+  }
+}
+
+async function canDeferRecovery(api: DatabaseHttp, path: string, signal: AbortSignal, requested?: boolean) {
+  if (!requested) {
+    return false;
+  }
+
+  try {
+    const response = await api.vault(`${path}/recovery-deferral`, undefined, signal);
+
+    return recoveryDeferralStatus.parse(response).eligible;
+  } catch (error) {
+    if (error instanceof HttpErrorResponse && error.status === 404) {
+      return false;
+    }
+
+    throw error;
   }
 }
 
@@ -362,6 +394,7 @@ export function openVaultBinding({
   rpId,
   initialize,
   backed,
+  deferred,
   deferServer,
   pin,
   refresh,
@@ -373,6 +406,7 @@ export function openVaultBinding({
   rpId: string;
   initialize: boolean;
   backed: boolean;
+  deferred?: boolean;
   deferServer: boolean;
   pin?: Uint8Array;
   refresh: () => Promise<void>;
@@ -388,6 +422,7 @@ export function openVaultBinding({
       resource.unlock(target, rpId, initialize, pin, {
         mode: deferServer ? 'local' : syncMode,
         method: explicit ? method : undefined,
+        ...(deferred && { deferred }),
       }),
     refresh,
     current,
@@ -407,7 +442,6 @@ export async function pinInitializedVault({
   binding,
   custody,
   registry,
-  anchor,
   abortSignal,
   current,
 }: {
@@ -418,7 +452,6 @@ export async function pinInitializedVault({
   binding: WrappingContext;
   custody: DeviceCustody;
   registry: VaultRoster;
-  anchor: Awaited<ReturnType<typeof initializeVault>>['anchor'];
   abortSignal: AbortSignal;
   current: () => void;
 }) {
@@ -438,7 +471,7 @@ export async function pinInitializedVault({
     current();
     const { key } = binding;
     const id = replicaId(ownerId, key, key.scope);
-    const verified = await checkMembership(registry, ownerId, storage, vaultLocalKey(target), { anchor });
+    const verified = await checkMembership(registry, ownerId, storage, vaultLocalKey(target));
 
     await storage.advanceControl(id, { epoch: registry.epoch, generation: key.generation });
 

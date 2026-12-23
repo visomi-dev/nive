@@ -1,3 +1,10 @@
+.short-remaining {
+  font-size: clamp(2.25rem, 10vw, 3rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
 .ledger-progress {
   appearance: none;
   inline-size: 100%;

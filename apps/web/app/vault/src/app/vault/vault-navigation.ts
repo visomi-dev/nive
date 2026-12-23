@@ -90,6 +90,7 @@ export class VaultNavigation {
     const path = locked ? '/vault/unlock' : '/vault';
     const params = this.route.snapshot.queryParamMap;
     const tree = this.router.createUrlTree([path], {
+      fragment: this.route.snapshot.fragment === 'vault-backup' ? 'vault-backup' : undefined,
       queryParams: {
         ...target,
         personalSetup: params.get('personalSetup'),

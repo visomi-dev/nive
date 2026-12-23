@@ -20,6 +20,7 @@ import {
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
+import { RecoveryReminder } from './ceremony/recovery-reminder';
 import { VaultCeremony } from './ceremony/vault-ceremony';
 import { vaultSetupReturn } from './vault-navigation';
 
@@ -27,6 +28,7 @@ import { vaultSetupReturn } from './vault-navigation';
   selector: 'app-vault-page',
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
+    RecoveryReminder,
     LoadingSkeleton,
     Alert,
     Card,
@@ -59,6 +61,8 @@ export class VaultPage {
   private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
 
   private accessInvoker = '';
+
+  protected readonly openBackup = inject(ActivatedRoute).snapshot.fragment === 'vault-backup';
 
   protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
   protected readonly accessError = signal(false);

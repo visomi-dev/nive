@@ -1129,6 +1129,48 @@
           <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="shortCreatePasskeyAccount" datatype="html">
+        <source>Create with fingerprint or face</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.ts</context>
+          <context context-type="linenumber">43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortSignupPassword" datatype="html">
+        <source> Use a password </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">50,54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortSignupEncryption" datatype="html">
+        <source>Your data is encrypted on your device.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">54,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortVerifyTitle" datatype="html">
+        <source>Check your email</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">6,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortVerifyCode" datatype="html">
+        <source>Enter the 6-digit code.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortPasswordTitle" datatype="html">
+        <source>Choose a password</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">5,6</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

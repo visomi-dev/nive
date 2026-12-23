@@ -144,9 +144,15 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(workspace);
 
+      let stagedBody: string | null = null;
+
       await page.route(
         '**/devices/bootstrap',
-        (route) => route.fulfill({ status: 503, json: { error: 'persistence_unavailable' } }),
+        (route) => {
+          stagedBody = route.request().postData();
+
+          return route.fulfill({ status: 503, json: { error: 'persistence_unavailable' } });
+        },
         { times: 1 },
       );
 
@@ -177,6 +183,10 @@ test.describe('Vault passkey setup in Chromium', () => {
       await page.route(
         '**/devices/bootstrap',
         async (route) => {
+          const sameBootstrap = stagedBody !== null && route.request().postData() === stagedBody;
+
+          expect(sameBootstrap).toBe(true);
+
           const committed = await route.fetch();
 
           expect(committed.ok()).toBe(true);
@@ -188,13 +198,9 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await saveRecoveryWords(page);
+      await expect(page.getByRole('status').filter({ hasText: 'Your vault backup is ready to use.' })).toBeVisible();
 
-      await expect(
-        page.getByRole('status').filter({
-          hasText: 'Keep all the words you’ve saved and set up a new backup.',
-        }),
-      ).toBeVisible();
+      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(0);
 
       await expect(personal).toBeVisible();
 
@@ -537,7 +543,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const pin = page.getByLabel('Local unlock PIN', { exact: true });
       const warning = page.locator('#vault-pin-warning');
 
-      await expect(method.getByText('Step 1 of 3', { exact: true })).toBeVisible();
+      await expect(method.getByText('Step 1 of 3', { exact: true })).toHaveCount(0);
 
       await expect(warning).toHaveCount(0);
 

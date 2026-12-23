@@ -17,6 +17,7 @@ import { Alert, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinIn
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
+import { RecoveryReminder } from '../../vault/ceremony/recovery-reminder';
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
@@ -34,6 +35,7 @@ import { TodaySummary } from './today/today-summary';
 @Component({
   selector: 'app-personal-finance',
   imports: [
+    RecoveryReminder,
     Alert,
     LoadingSkeleton,
     TodaySummary,

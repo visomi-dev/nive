@@ -19,17 +19,29 @@ const account = 'synthetic-account';
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-async function welcome(initialState = 'new', initialLedger: ReturnType<typeof emptyLedger> | null = null) {
+async function welcome(
+  initialState = 'new',
+  initialLedger: ReturnType<typeof emptyLedger> | null = null,
+  method = 'passkey',
+) {
   const state = signal(initialState);
   const ledger = signal(initialLedger);
   const busy = signal(false);
+  const startPersonalSetup = vi.fn(async () => undefined);
   const workspace = {
     busy,
+    deferRecoverySetup: signal(false),
     pinDraft: signal(''),
     pinConfirmation: signal(''),
     target: () => null,
     canWriteObject: () => false,
     canInitialize: () => false,
+    preparingVault: () => false,
+    notice: () => '',
+    pinSetupSelected: () => false,
+    resumingPinSetup: () => false,
+    startPersonalSetup,
+    vaultReady: () => false,
     showPin: () => false,
     showPrf: () => false,
     capabilities: { prf: () => 'unavailable' },
@@ -40,7 +52,10 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
   TestBed.overrideComponent(Welcome, {
     set: {
       providers: [
-        { provide: Session, useValue: { full: () => true, user: () => ({ id: account }) } },
+        {
+          provide: Session,
+          useValue: { full: () => true, snapshot: () => ({ method }), user: () => ({ id: account }) },
+        },
         { provide: VaultWorkspace, useValue: workspace },
         { provide: LedgerStore, useValue: { ledger, ready: () => false } },
         { provide: LedgerDay, useValue: { today: () => '2026-12-14' } },
@@ -52,7 +67,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
 
   await fixture.whenStable();
 
-  return { fixture, state, ledger, busy, host: fixture.nativeElement as HTMLElement };
+  return { fixture, state, ledger, busy, startPersonalSetup, host: fixture.nativeElement as HTMLElement };
 }
 
 function savedBudget(step: WelcomeCheckpoint['step']) {
@@ -88,7 +103,9 @@ it.each([
   expect(readCheckpoint(window, account)).toBeNull();
 });
 
-it('preselects the spending, web and MXN 12,000 choices and discloses the scope', async () => {
+it('resumes an old checkpoint with its spending, cadence and amount choices', async () => {
+  writeCheckpoint(window, account, defaultCheckpoint(crypto.randomUUID()));
+
   const { fixture, host } = await welcome();
   const choice = () => host.querySelector<HTMLInputElement>('input:checked')?.value;
   const next = async () => {
@@ -321,6 +338,8 @@ it('continues to import when an older checkpoint has saved its goal during vault
 });
 
 it('persists a biweekly choice and shows the matching budget labels after resuming', async () => {
+  writeCheckpoint(window, account, defaultCheckpoint(crypto.randomUUID()));
+
   const { fixture, host } = await welcome();
   const next = async () => {
     host.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -342,4 +361,12 @@ it('persists a biweekly choice and shows the matching budget labels after resumi
   expect(host.querySelector('h1')?.textContent).toContain('How much do you want to spend each half-month?');
   expect(host.textContent).toContain('Per half-month');
   expect(host.textContent).toContain('This half-month only');
+});
+
+it('shows the PIN step without reserving a workspace or saving a checkpoint on entry', async () => {
+  const { host, startPersonalSetup } = await welcome('new', null, 'password');
+
+  expect(host.querySelector('h1')?.textContent).toContain('Create a PIN');
+  expect(startPersonalSetup).not.toHaveBeenCalled();
+  expect(readCheckpoint(window, account)).toBeNull();
 });

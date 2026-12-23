@@ -9,6 +9,7 @@ const legacyStep = z.enum(['goal', 'method', 'shape', 'secure', 'agent', 'agent-
 const checkpoint = z
   .object({
     version: z.literal(2),
+    short: z.literal(true).optional(),
     step: z.enum(welcomeSteps),
     goal: z.enum(welcomeGoals),
     method: z.enum(welcomeMethods),
@@ -60,6 +61,10 @@ export function chooseWelcomeBranch(
   draft: WelcomeCheckpoint,
   { goal, method }: Pick<WelcomeCheckpoint, 'goal' | 'method'>,
 ): WelcomeCheckpoint {
+  if (draft.short) {
+    return { ...draft, goal, method };
+  }
+
   if (draft.goal === goal && draft.method === method) {
     return draft;
   }
@@ -84,13 +89,17 @@ export function openWelcomeCheckpoint(saved: WelcomeCheckpoint | null, requested
     return { ...draft, step: 'create', returnTo: entry, entry: 'household', household: 'yes' };
   }
 
+  if (!saved && !entry) {
+    return { ...draft, short: true, step: 'plan', period: 'biweekly', limit: '6000' };
+  }
+
   return returnTo && returnTo !== draft.returnTo ? { ...draft, returnTo } : draft;
 }
 
 export function loadWelcomeCheckpoint(view: Window, accountId: string, requested: string | null) {
   const saved = readCheckpoint(view, accountId);
   const draft = openWelcomeCheckpoint(saved, requested);
-  const hasCheckpoint = Boolean(saved) || draft.step !== 'goal';
+  const hasCheckpoint = Boolean(saved) || Boolean(draft.entry);
 
   if (hasCheckpoint && draft !== saved) {
     writeCheckpoint(view, accountId, draft);
@@ -149,7 +158,7 @@ export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoi
       draft = checkpoint.parse(previous);
     }
 
-    if (draft.step === 'done' && !draft.household) {
+    if (legacyUnfinished(draft)) {
       draft.step = 'household-question';
     }
 
@@ -177,4 +186,8 @@ export function writeCheckpoint(view: Window, accountId: string, draft: WelcomeC
   } catch {
     // The flow can still finish in this tab when browser storage is blocked.
   }
+}
+
+function legacyUnfinished(draft: WelcomeCheckpoint): boolean {
+  return draft.step === 'done' && !draft.household && !draft.short;
 }

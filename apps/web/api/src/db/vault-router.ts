@@ -6,9 +6,10 @@ import type { Router, Request } from 'express';
 import type { Access } from '../access/service';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 import type { AuthRuntime } from '../auth/runtime';
-import { requireFull } from '../auth/shared/identity';
+import { requireFull, requireFullBrowser } from '../auth/shared/identity';
 
 import { KeyDevices } from './devices';
+import { readRecoveryDeferral } from './recovery-deferral';
 import { pairingOrigin } from './pairing-origin';
 import { readRecoveryCopies } from './recovery-copies';
 import { replaceRecovery } from './recovery-replacement';
@@ -144,7 +145,7 @@ export function registerVaultRoutes(
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
           value.body,
-          auth.config.origin,
+          { origin: auth.config.origin },
         );
 
         return res.json(result);
@@ -165,6 +166,28 @@ export function registerVaultRoutes(
         notifyMembership(value.params);
 
         return res.json(approval);
+      },
+    },
+    {
+      contract: contracts.bootstrapDeferred,
+      handler: async (req, res, { params, body }) => {
+        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const result = await devices.bootstrap(session, target(params), params.domain, body, {
+          origin: auth.config.origin,
+          deferred: true,
+        });
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.recoveryDeferral,
+      handler: async (req, res, { params }) => {
+        res.set('Cache-Control', 'private, no-store').vary('Cookie');
+        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const result = await readRecoveryDeferral(access, session, target(params), params.domain);
+
+        return res.json(result);
       },
     },
     {

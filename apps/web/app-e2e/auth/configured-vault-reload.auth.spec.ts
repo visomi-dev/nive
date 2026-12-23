@@ -555,7 +555,7 @@ test(
 
     await expect(page).toHaveURL('/en/welcome');
 
-    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
   },

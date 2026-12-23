@@ -31,7 +31,7 @@ test(
 
     await page.getByRole('button', { name: 'Create an account', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
     const restricted = await context.request.get(surfacePath('auth', '/en/auth/sign-in'));
 
@@ -50,7 +50,7 @@ test(
 
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 
     for (const [width, personal] of [
       [360, 'Personal'],
@@ -127,7 +127,7 @@ test(
 
     await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
   },
 );
 
@@ -220,7 +220,7 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
 
   await page.getByLabel('Verification code', { exact: true }).fill(factor);
 
-  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 });
 
 const publicAuthResumeCases = [
