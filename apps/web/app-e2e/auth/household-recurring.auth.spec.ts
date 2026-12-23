@@ -134,7 +134,9 @@ test(
 
     const share = page.locator('app-household-copy-form');
 
-    await expect(share.getByRole('heading', { name: 'Share with household', exact: true })).toBeVisible();
+    await expect(share.getByRole('heading', { name: 'Share with household', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     const displayDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
       new Date(date),

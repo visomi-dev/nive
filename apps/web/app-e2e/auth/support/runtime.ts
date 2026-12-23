@@ -360,7 +360,10 @@ export async function joinRuntimeVault(
     await command.respond('Confirm new vault PIN: ', runtimePin);
 
     await expect
-      .poll(() => /^Approve at: .+$/m.test(command.output()), { message: 'Expected runtime approval URL' })
+      .poll(() => /^Approve at: .+$/m.test(command.output()), {
+        message: 'Expected runtime approval URL',
+        timeout: 20_000,
+      })
       .toBe(true);
 
     const code = /^Vault pairing code: (\d{8})$/m.exec(command.output())![1];

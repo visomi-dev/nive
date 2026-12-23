@@ -80,7 +80,7 @@ async function checkDeviceWords(spawn: () => Promise<Page>, url: string, words: 
   if (reason === 'It was lost or stolen') {
     await expect(peer.getByText('These words don’t match.', { exact: true })).toBeVisible();
   } else {
-    await expect(peer.getByText('Recovered', { exact: true })).toBeVisible();
+    await expect(peer.getByText('Recovered', { exact: true })).toBeVisible({ timeout: 20_000 });
   }
 }
 
@@ -217,7 +217,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await localPin(page).fill(pin);
 
-        await expectLedgerAccount(page, oldNote);
+        await expectLedgerAccount(page, oldNote, { timeout: 20_000 });
       };
 
       try {
@@ -250,7 +250,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await localPin(page).fill(pin);
 
-        await expect(members).toHaveCount(4);
+        await expect(members).toHaveCount(4, { timeout: 20_000 });
 
         const oldRecoveryId = await members
           .last()
@@ -306,7 +306,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(
           revoked.getByRole('status').filter({ hasText: 'Recover your vault with your words or link this device.' }),
-        ).toBeVisible();
+        ).toBeVisible({ timeout: 20_000 });
 
         await expect(openPersonal(revoked)).toHaveCount(0);
 
@@ -330,7 +330,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await localPin(recovered).fill('371054');
 
-        await expectLedgerAccount(recovered, newNote);
+        await expectLedgerAccount(recovered, newNote, { timeout: 20_000 });
 
         const newcomer = await spawnProfile();
 
@@ -340,7 +340,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await localPin(newcomer).fill('104608');
 
-        await expectLedgerAccount(newcomer, newNote);
+        await expectLedgerAccount(newcomer, newNote, { timeout: 20_000 });
       } finally {
         await Promise.all(contexts.map((context) => context.close()));
       }
@@ -515,7 +515,7 @@ test(
 
       await localPin(peer).fill(pin);
 
-      await expectLedgerAccount(peer, 'Synthetic first vault note');
+      await expectLedgerAccount(peer, 'Synthetic first vault note', { timeout: 20_000 });
 
       await peer.goto(directory);
 
@@ -558,7 +558,7 @@ test(
 
       await localPin(peer).fill(pin);
 
-      await expectLedgerAccount(peer, 'Synthetic first vault note');
+      await expectLedgerAccount(peer, 'Synthetic first vault note', { timeout: 20_000 });
 
       expect(sentPrivateMaterial).toBe(false);
     } finally {

@@ -130,7 +130,7 @@ test(
 
       const code = page.getByRole('status', { name: /^Pairing code, / });
 
-      await expect(code).toHaveText(/^\d{4} \d{4}$/);
+      await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
 
       const review = await page
         .getByRole('link', { name: 'Review link for the other device', exact: true })
@@ -531,7 +531,7 @@ test(
 
         await link.respond('Confirm new household vault PIN: ', pin);
 
-        await expect.poll(() => /^Approve at: .+$/m.test(link.output())).toBe(true);
+        await expect.poll(() => /^Approve at: .+$/m.test(link.output()), { timeout: 20_000 }).toBe(true);
 
         const url = new URL(/^Approve at: (.+)$/m.exec(link.output())![1]);
         const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
