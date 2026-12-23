@@ -17,6 +17,16 @@ const target = {
   objectId: '33333333-3333-4333-8333-333333333333',
 };
 
+it('excludes legacy recovery controls while leaving their labels translatable', async () => {
+  const { element } = await fixture(false);
+
+  for (const id of ['recover-vault-phrase', 'recover-vault-text', 'recover-vault-file']) {
+    expect(element.querySelector(`#${id}`)?.getAttribute('translate')).toBe('no');
+    expect(element.querySelector(`label[for="${id}"]`)).not.toBeNull();
+    expect(element.querySelector(`label[for="${id}"]`)?.closest('[translate="no"]')).toBeNull();
+  }
+});
+
 async function fixture(enrolled: boolean) {
   const account = new AbortController();
   const initialNavigation = new AbortController();

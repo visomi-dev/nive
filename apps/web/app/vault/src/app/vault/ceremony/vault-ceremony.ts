@@ -1,5 +1,14 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { Component, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  afterRenderEffect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import {
   Alert,
@@ -19,6 +28,7 @@ import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-p
 
 @Component({
   selector: 'app-vault-ceremony',
+  host: { '(window:pagehide)': 'hideRecoveryWords()' },
   imports: [
     Alert,
     Button,
@@ -37,6 +47,7 @@ import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-p
 })
 export class VaultCeremony {
   private readonly document = inject(DOCUMENT);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   private readonly localPinControl = viewChild<PinInput>('localPinControl');
 
@@ -58,6 +69,15 @@ export class VaultCeremony {
     if (this.workspace.privateResource.recovery.confirmRecovery()) {
       this.recoveryConfirmed.emit();
     }
+  }
+
+  protected hideRecoveryWords(): void {
+    if (!this.recoveryHeading()) {
+      return;
+    }
+
+    this.workspace.privateResource.recovery.interruptWords();
+    this.changeDetector.detectChanges();
   }
 
   protected choosePinSetup(): void {
