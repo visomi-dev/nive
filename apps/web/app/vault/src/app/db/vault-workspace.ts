@@ -437,17 +437,13 @@ export class VaultWorkspace {
     this.watchCursor.set(this.canSync() ? 0 : null);
   };
 
-  private async saveWrites(
+  private saveWrites(
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
   ): Promise<void> {
-    if (this.busyState() === 'background') {
-      await this.reconciling;
-    }
-
-    await this.run(
+    return this.run(
       async (abortSignal) => {
         const target = this.requiredTarget(true);
 
@@ -488,7 +484,7 @@ export class VaultWorkspace {
           }
         }
       },
-      { propagate: true },
+      { propagate: true, afterBackground: true },
     );
   }
 

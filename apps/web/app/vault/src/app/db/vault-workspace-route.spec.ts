@@ -100,6 +100,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
+    savePersonalLedger: vi.fn<VaultResource['savePersonalLedger']>(async () => undefined),
     enrollWithMethod: vi.fn(async () => undefined),
     guard: guardVault,
     readObject: vi.fn<() => Promise<void>>(async () => undefined),
@@ -374,6 +375,52 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
 
   expect(f.privateResource.enrollWithMethod).toHaveBeenCalledExactlyOnceWith(a, 'passkey-prf');
   expect(page.notice()).toBe('');
+});
+
+it('saves a Personal ledger change between two background pulls', async () => {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  const resource = f.privateResource;
+  const first = deferred<undefined>();
+  const second = deferred<undefined>();
+  const hint = f.watchVault.mock.lastCall![1];
+
+  resource.synchronized.set(true);
+  resource.synchronize.mockClear();
+  resource.synchronize.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  hint(0);
+  TestBed.tick();
+
+  expect(page.busy()).toBe(true);
+  expect(page.interactiveBusy()).toBe(false);
+
+  const ledger = emptyLedger();
+  const authorize = vi.fn();
+  const saved = page.savePersonalLedger(ledger, 1, authorize).catch((error: unknown) => error);
+
+  hint(0);
+  first.resolve(undefined);
+
+  // Process the queued hint as soon as the first pull releases the workspace.
+  for (let turn = 0; turn < 20 && page.busy() && !page.interactiveBusy(); turn++) {
+    await Promise.resolve();
+  }
+
+  TestBed.tick();
+  second.resolve(undefined);
+
+  await expect(saved).resolves.toBeUndefined();
+
+  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
 });
 
 it('releases a locked vault from background reconciliation before the network settles', async () => {

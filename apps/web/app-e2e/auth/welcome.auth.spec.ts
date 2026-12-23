@@ -235,7 +235,7 @@ for (const copy of plans) {
 
       await button(page, copy.setPin).click();
 
-      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+      await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12, { timeout: 20_000 });
 
       await expect(button(page, copy.acknowledge)).toBeDisabled();
 

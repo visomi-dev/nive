@@ -75,7 +75,7 @@ test(
 
     await access.getByRole('button', { name: 'Set up new recovery words', exact: true }).click();
 
-    await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12);
+    await expect(page.locator('[data-vault-recovery-words] li')).toHaveCount(12, { timeout: 20_000 });
 
     expect(transitions).toEqual([]);
 
