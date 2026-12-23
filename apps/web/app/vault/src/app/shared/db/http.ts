@@ -2,13 +2,14 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, takeUntil, timeout, TimeoutError } from 'rxjs';
-import { VaultError } from '@visomi-stack/shared-db';
+import { VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 const cooldown = new WeakMap<AbortSignal, number>();
+const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
 /** Same-origin, non-transferable persistence calls; the existing interceptor supplies CSRF on mutations. */
 @Service({ autoProvided: false })
@@ -25,6 +26,56 @@ export class DatabaseHttp {
     method = body === undefined ? 'GET' : 'POST',
     timeoutMs?: number,
   ): Promise<unknown> {
+    const session = this.session.cancellation();
+    const approval = method === 'GET' ? recoveryApprovals.get(session)?.get(path) : undefined;
+
+    if (approval) {
+      // Read the committed roster even if the approval response fails or is lost.
+      await approval.catch(() => undefined);
+
+      session.throwIfAborted();
+    }
+
+    if (this.destroyRef.destroyed) {
+      throw new VaultError('stale-operation');
+    }
+
+    return this.send(path, { body, signal, method, timeoutMs, destroyRef: this.destroyRef });
+  }
+
+  async approveRecovery(path: string, body: MembershipRecord & { recoveryCopy: RecoveryCopy }): Promise<unknown> {
+    const session = this.session.cancellation();
+    const approvals = recoveryApprovals.get(session) ?? new Map<string, Promise<unknown>>();
+    const roster = `${path}/devices`;
+
+    recoveryApprovals.set(session, approvals);
+
+    // The user already confirmed the backup. Let this write finish across route changes in the same session.
+    const approval = this.send(`${roster}/approve`, { body, method: 'POST' });
+
+    approvals.set(roster, approval);
+
+    try {
+      const result = await approval;
+
+      return result;
+    } finally {
+      if (approvals.get(roster) === approval) {
+        approvals.delete(roster);
+      }
+    }
+  }
+
+  private async send(
+    path: string,
+    {
+      body,
+      signal,
+      method,
+      timeoutMs,
+      destroyRef,
+    }: { body?: unknown; signal?: AbortSignal; method: string; timeoutMs?: number; destroyRef?: DestroyRef },
+  ): Promise<unknown> {
     if (!this.document.defaultView || !this.session.full() || !validPath(path) || signal?.aborted) {
       throw new VaultError('unavailable');
     }
@@ -40,7 +91,7 @@ export class DatabaseHttp {
 
     current.addEventListener('abort', cancel, { once: true });
     signal?.addEventListener('abort', cancel, { once: true });
-    const removeDestroy = this.destroyRef.onDestroy(cancel);
+    const removeDestroy = destroyRef?.onDestroy(cancel);
 
     try {
       const result = await this.request(path, method, body, { session: current, signal: controller.signal, timeoutMs });
@@ -58,7 +109,7 @@ export class DatabaseHttp {
     } finally {
       current.removeEventListener('abort', cancel);
       signal?.removeEventListener('abort', cancel);
-      removeDestroy();
+      removeDestroy?.();
     }
   }
 

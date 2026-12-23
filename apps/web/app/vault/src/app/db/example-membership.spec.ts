@@ -338,8 +338,10 @@ it.each(['success', 'lost receipt', 'old gateway'] as const)(
   async (outcome) => {
     const { api, vault, path, context, head, roster } = await fixture(false);
     const send = api.vault.getMockImplementation()!;
+    const approveRecovery: DatabaseHttp['approveRecovery'] = (scope, body) =>
+      api.vault(`${scope}/devices/approve`, body);
     const recovery = new ExampleRecoverySetup(
-      api as unknown as DatabaseHttp,
+      { ...api, approveRecovery } as unknown as DatabaseHttp,
       vault as unknown as VaultSession,
       {} as ClientDatabase,
     );

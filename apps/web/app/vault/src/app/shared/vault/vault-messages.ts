@@ -3,7 +3,7 @@ import { CryptoContractError } from '@visomi-stack/shared-db';
 import { vaultFailureState } from '@visomi-stack/web-frontend-db';
 
 const vaultRecoveryExpired = () =>
-  $localize`:@@vaultRecoveryExpired:Recovery setup expired. Discard those words and start again.`;
+  $localize`:@@vaultRecoveryExpired:Recovery setup expired. Keep all the words you’ve saved and set up a new backup.`;
 const vaultDeletionPending = () =>
   $localize`:@@vaultDeletionPending:Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.`;
 const vaultPinInvalid = () =>

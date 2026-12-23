@@ -170,6 +170,9 @@ export class VaultResource {
       }
     }
 
+    // Opening the ledger during approval must read the roster after the membership write settles.
+    personalMembership.delete(this.session.cancellation());
+
     const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
 
     this.current(access.signal);

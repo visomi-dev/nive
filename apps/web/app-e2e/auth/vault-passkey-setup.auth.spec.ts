@@ -192,7 +192,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(
         page.getByRole('status').filter({
-          hasText: 'Your new backup is ready. Discard the words from the earlier attempt.',
+          hasText: 'Keep all the words you’ve saved and set up a new backup.',
         }),
       ).toBeVisible();
 

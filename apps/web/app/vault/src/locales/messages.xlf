@@ -7107,7 +7107,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryExpired" datatype="html">
-        <source>Recovery setup expired. Discard those words and start again.</source>
+        <source>Recovery setup expired. Keep all the words you’ve saved and set up a new backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">6</context>

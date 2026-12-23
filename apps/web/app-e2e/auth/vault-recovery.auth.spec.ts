@@ -1,9 +1,16 @@
+/* eslint-disable max-lines -- Keep the existing-vault recovery scenarios together in the same auth shard. */
 import { randomUUID } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { completeVaultPull, expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
+import {
+  completeVaultPull,
+  expectLedgerAccount,
+  ledgerAccount,
+  openPersonal,
+  publishLedgerAccount,
+} from './support/ledger';
 import {
   completeAuthRequest,
   authClientHeaders,
@@ -22,6 +29,7 @@ import {
 
 const directory = '/en/vault';
 const pin = '048261';
+const legacyAccount = 'Synthetic legacy note';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
 
@@ -531,6 +539,87 @@ test(
   },
 );
 
+async function beginExistingVaultRecovery(page: Page) {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+  const email = await signup(page);
+
+  // Start with a signed bootstrap containing only the primary member.
+  await page.route(
+    '**/devices/bootstrap',
+    async (route) => {
+      const { primary } = route.request().postDataJSON();
+      const response = await route.fetch({ postData: { primary } });
+
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+
+  const vault = await makeVault(page, 'Set up my vault', legacyAccount);
+
+  await page.getByText('Manage vault backup', { exact: true }).click();
+
+  await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+
+  const recoverySetup = page.getByRole('button', { name: 'Set up a vault backup', exact: true });
+
+  await expect(recoverySetup).toBeEnabled();
+
+  await recoverySetup.press('Enter');
+
+  return { email, vault };
+}
+
+test('finishes recovery approval when the user opens personal finances', { tag: '@recovery' }, async ({ page }) => {
+  let forwardApproval!: () => void;
+  const heldApproval = new Promise<void>((resolve) => {
+    forwardApproval = resolve;
+  });
+
+  await beginExistingVaultRecovery(page);
+
+  await page.route(
+    '**/devices/approve',
+    async (route) => {
+      await heldApproval;
+
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  const navigate = async () => {
+    try {
+      await Promise.all([page.waitForRequest('**/devices/approve'), saveRecoveryWords(page)]);
+
+      await expect(
+        page.getByText('Keep all the words you’ve saved and set up a new backup.', { exact: true }),
+      ).toBeVisible();
+
+      await openPersonal(page).click();
+
+      await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
+    } finally {
+      forwardApproval();
+    }
+  };
+
+  const [approved, pull] = await Promise.all([
+    page.waitForResponse('**/devices/approve'),
+    page.waitForResponse('**/sync/pull'),
+    navigate(),
+  ]);
+
+  expect(approved.ok()).toBe(true);
+  expect(pull.ok(), `Vault pull returned HTTP ${pull.status()}`).toBe(true);
+  expect(pull.request().postDataJSON().authorization.epoch).toBe(approved.request().postDataJSON().payload.epoch);
+
+  await expect(ledgerAccount(page, legacyAccount)).toBeVisible();
+
+  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+});
+
 test(
   'enrolls recovery on an existing vault and restores it with an existing passkey',
   { tag: '@recovery' },
@@ -538,35 +627,8 @@ test(
     // eslint-disable-next-line playwright/no-skipped-test
     test.skip(browserName !== 'chromium', 'Requires a Chromium virtual PRF authenticator');
 
-    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
-
-    const email = await signup(page);
-
-    // Start with a signed bootstrap containing only the primary member.
-    await page.route(
-      '**/devices/bootstrap',
-      async (route) => {
-        const { primary } = route.request().postDataJSON();
-        const response = await route.fetch({ postData: { primary } });
-
-        await route.fulfill({ response });
-      },
-      { times: 1 },
-    );
-
-    const vault = await makeVault(page, 'Set up my vault', 'Synthetic legacy note');
-
-    await page.getByText('Manage vault backup', { exact: true }).click();
-
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
-
-    const recoverySetup = page.getByRole('button', { name: 'Set up a vault backup', exact: true });
-
-    await expect(recoverySetup).toBeEnabled();
-
-    await recoverySetup.press('Enter');
-
-    const phrase = await saveRecoveryWords(page);
+    const { email, vault } = await beginExistingVaultRecovery(page);
+    const phrase = await completeVaultPull(page, () => saveRecoveryWords(page));
 
     await expect(
       page.getByText('Keep all the words you’ve saved and set up a new backup.', { exact: true }),

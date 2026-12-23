@@ -117,12 +117,10 @@ export class ExampleRecoverySetup {
 
       this.status.stage(path, recovery.record, true);
 
-      const approval = await this.api
-        .vault(`${path}/devices/approve`, { ...recovery.record, recoveryCopy: recovery.copy }, abortSignal)
-        .then(
-          () => ({ ok: true as const }),
-          (error: unknown) => ({ ok: false as const, error }),
-        );
+      const approval = await this.api.approveRecovery(path, { ...recovery.record, recoveryCopy: recovery.copy }).then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
 
       abortSignal.throwIfAborted();
 
