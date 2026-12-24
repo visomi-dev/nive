@@ -192,7 +192,7 @@ test(
   },
 );
 
-async function openHomeRecoveryPin(page: Page) {
+async function saveHomeExpense(page: Page) {
   const journey = await shortSignup(page, 'pin', 'en', false);
   const { copy } = journey;
 
@@ -206,8 +206,16 @@ async function openHomeRecoveryPin(page: Page) {
 
   await expect(page.getByRole('status').filter({ hasText: copy.saved })).toBeAttached();
 
-  await page.clock.install();
+  return copy;
+}
 
+async function openHomeRecoveryPin(page: Page, simulateIdle: boolean) {
+  if (simulateIdle) {
+    // Install before loading the app so signed requests never see the clock's initial epoch.
+    await page.clock.install();
+  }
+
+  const copy = await saveHomeExpense(page);
   const reminder = page.locator('app-recovery-reminder');
   const viewWords = reminder.getByRole('button', { name: copy.viewWords, exact: true });
   const recoveryPin = reminder.getByLabel(copy.confirmPin, { exact: true });
@@ -221,6 +229,53 @@ async function openHomeRecoveryPin(page: Page) {
   return { viewWords, recoveryPin };
 }
 
+test.describe('Home recovery reminder', () => {
+  test.use({ hasTouch: true });
+
+  test('keeps the recovery action in place when a sync notice arrives', { tag: '@recovery' }, async ({ page }) => {
+    const copy = await saveHomeExpense(page);
+    const reminder = page.locator('app-recovery-reminder');
+    const viewWords = reminder.getByRole('button', { name: copy.viewWords, exact: true });
+    const buttonCenter = () =>
+      viewWords.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+
+        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+      });
+
+    await expect(viewWords).toBeVisible();
+
+    const target = await buttonCenter();
+
+    const pullRoute = '**/sync/pull';
+    const notice = page.getByRole('status').filter({ hasText: 'The time to retry this change expired.' });
+
+    await page.route(pullRoute, (route) => route.fulfill({ status: 409, json: { error: 'operation_expired' } }));
+
+    try {
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+
+      await expect(notice).toBeVisible();
+
+      await expect(page.getByRole('button', { name: 'Sync data again' })).toBeVisible();
+
+      await expect(viewWords).toBeVisible();
+
+      const targetAfterNotice = await buttonCenter();
+
+      expect(targetAfterNotice).toEqual(target);
+
+      await page.touchscreen.tap(target.x, target.y);
+
+      await expect(reminder.getByLabel(copy.confirmPin, { exact: true })).toBeFocused();
+
+      await expect(notice).toBeVisible();
+    } finally {
+      await page.unroute(pullRoute);
+    }
+  });
+});
+
 const privacyEvents = {
   pagehide: (page: Page) => hidePage(page, '#deferred-recovery-pin, [data-vault-recovery-words]'),
   idle: (page: Page) => page.clock.fastForward(300_000),
@@ -228,7 +283,7 @@ const privacyEvents = {
 
 for (const [reason, interrupt] of Object.entries(privacyEvents)) {
   test(`clears the Home recovery PIN on ${reason}`, { tag: ['@recovery', '@welcome'] }, async ({ page }) => {
-    const { recoveryPin } = await openHomeRecoveryPin(page);
+    const { recoveryPin } = await openHomeRecoveryPin(page, reason === 'idle');
 
     await interrupt(page);
 
@@ -236,7 +291,7 @@ for (const [reason, interrupt] of Object.entries(privacyEvents)) {
   });
 
   test(`clears the Home recovery words on ${reason}`, { tag: ['@recovery', '@welcome'] }, async ({ page }) => {
-    const { viewWords } = await openHomeRecoveryPin(page);
+    const { viewWords } = await openHomeRecoveryPin(page, reason === 'idle');
     const words = wordsList(page);
 
     await viewWords.click();

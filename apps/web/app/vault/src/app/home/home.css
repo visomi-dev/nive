@@ -1,56 +1,173 @@
-.short-remaining {
-  font-size: clamp(2.25rem, 10vw, 3rem);
+:host {
+  display: block;
+  --home-gutter: 1.5rem;
+  --home-width: 38rem;
+}
+
+.home-view,
+.quick-entry,
+.home-attention {
+  max-inline-size: var(--home-width);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-field {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--home-gutter);
+  border-radius: 1.25rem;
+  background: var(--color-feature);
+  color: var(--color-blue-50);
+}
+
+.home-field.home-field-unavailable {
+  padding-block-end: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.home-field h1 {
+  inline-size: fit-content;
+  margin-block-end: 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.home-balance,
+.home-prompt {
+  font-size: 1.25rem;
   font-weight: 650;
+}
+
+.home-balance strong {
+  display: block;
+  font-size: clamp(2.25rem, 14vw, 3.75rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
   letter-spacing: -0.035em;
 }
 
-.ledger-progress {
-  appearance: none;
+.home-days {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.home-count,
+.expense-context {
+  font-size: 0.875rem;
+}
+
+.home-body {
+  display: grid;
+  gap: 1.25rem;
+  padding-block-start: 1.25rem;
+}
+
+.home-primary {
   inline-size: 100%;
-  block-size: 0.5rem;
-  overflow: hidden;
-  border: 0;
-  border-radius: 9999px;
-  background: var(--nive-raised);
-  color: var(--nive-brand);
-}
-
-.ledger-progress::-webkit-progress-bar {
-  background: transparent;
-}
-
-.ledger-progress::-webkit-progress-value {
-  background: currentColor;
-}
-
-.ledger-progress::-moz-progress-bar {
-  background: currentColor;
-}
-
-@media (forced-colors: active) {
-  .ledger-progress {
-    appearance: auto;
-  }
-}
-
-.setup-links {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 0.75rem;
-  max-width: 29rem;
-  margin-block-start: 1rem;
-}
-
-.setup-link {
-  display: grid;
-  min-height: 44px;
-  height: auto;
-  padding: 0.75rem;
-  text-align: center;
+  min-block-size: 3.125rem;
+  border-radius: 0.875rem;
   white-space: normal;
 }
 
-.setup-link app-welcome-art {
-  width: min(100%, 10rem);
+.home-add-secondary {
+  justify-self: center;
+}
+
+.recent-heading,
+.quiet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+
+.recent-heading {
+  justify-content: space-between;
+  margin-block-end: 0.25rem;
+}
+
+.quiet-link {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  color: var(--nive-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.quiet-link:disabled {
+  cursor: default;
+  color: var(--nive-muted);
+}
+
+.expense-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 4rem;
+  padding-block: 0.625rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--nive-muted) 28%, transparent);
+}
+
+.expense-context {
+  color: var(--nive-muted);
+}
+
+.expense-value {
+  min-inline-size: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.quick-entry,
+.home-attention-quick {
+  max-inline-size: 31rem;
+}
+
+.quick-entry {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.quick-amount {
+  min-block-size: 4rem;
+  font-size: 2rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-attention {
+  margin-block-start: 0.75rem;
+}
+
+.home-attention-words {
+  margin-block-start: 0;
+}
+
+@media (width < 64rem) {
+  .home-view,
+  .home-attention {
+    max-inline-size: none;
+  }
+
+  .home-field,
+  .home-body {
+    padding-inline: max(var(--home-gutter), env(safe-area-inset-left))
+      max(var(--home-gutter), env(safe-area-inset-right));
+  }
+
+  .home-field {
+    padding-block-start: calc(var(--home-gutter) + env(safe-area-inset-top));
+    border-radius: 0;
+  }
+
+  :host:has([data-home-view]) .home-attention {
+    padding-inline: max(var(--home-gutter), env(safe-area-inset-left))
+      max(var(--home-gutter), env(safe-area-inset-right));
+  }
 }

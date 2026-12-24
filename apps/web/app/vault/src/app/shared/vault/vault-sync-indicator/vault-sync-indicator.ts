@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Alert, Button, Link } from '@nive/web-angular/ui';
@@ -27,7 +27,15 @@ export class VaultSyncIndicator {
 
     return phase === 'retry' || phase === 'waiting' || phase === 'offline' || this.sync.hasPendingChanges();
   });
+
+  readonly notice = input('');
   protected readonly label = computed(() => {
+    const notice = this.notice();
+
+    if (notice) {
+      return notice;
+    }
+
     switch (this.sync.displayPhase()) {
       case 'syncing':
         return $localize`:@@vaultSyncInProgress:Syncing your data…`;

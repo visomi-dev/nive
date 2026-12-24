@@ -216,14 +216,14 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await page.goto('/en/home');
 
-  await expect(page.getByRole('status').filter({ hasText: 'Your data is unavailable right now.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'We couldn’t load your data.' })).toBeVisible();
 
   await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
 
   const retry = await holdVaultDirectory(page);
 
   try {
-    await page.getByRole('button', { name: 'Check vault again', exact: true }).click();
+    await page.getByRole('button', { name: 'Try loading again', exact: true }).click();
 
     await retry.started;
 
@@ -238,7 +238,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeFocused();
 
   await expect(page).toHaveURL('/en/home');
 

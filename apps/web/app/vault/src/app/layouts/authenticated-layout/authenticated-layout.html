@@ -20,7 +20,7 @@
     i18n-skip-label="@@skip"
     [layout]="setup() ? 'stacked' : 'sidebar'"
     [sidebar-compact]="sidebarCompact()"
-    class="max-lg:[&.workspace-frame_[data-slot=page-content]]:pt-4 max-sm:[&:has(app-personal-finance)_[data-slot=page-content]]:py-4"
+    class="max-lg:[&.workspace-frame_[data-slot=page-content]]:pt-4 max-lg:[&.workspace-frame:has([data-home-view])_[data-slot=page-content]]:pt-0 max-lg:[&:has([data-home-view])_[data-slot=page-content]]:max-w-none max-lg:[&:has([data-home-view])_[data-slot=page-content]]:px-0 max-sm:[&:has(app-personal-finance)_[data-slot=page-content]]:py-4"
   >
     <ng-container ngProjectAs="app-sidebar">
       @if (!setup() && !frameHidden()) {
@@ -98,7 +98,9 @@
           </header>
         }
 
-        <app-vault-sync-indicator />
+        @if (destination() !== '/home') {
+          <app-vault-sync-indicator />
+        }
       }
     </ng-container>
 
@@ -160,6 +162,12 @@
 
       @for (owner of [currentOwner]; track owner) {
         <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
+      }
+
+      @if (destination() === '/home' && !frameHidden()) {
+        <div class="home-sync">
+          <app-vault-sync-indicator class="[&_[appUI=alert]]:mx-0" [notice]="syncNotice()" />
+        </div>
       }
     </div>
 

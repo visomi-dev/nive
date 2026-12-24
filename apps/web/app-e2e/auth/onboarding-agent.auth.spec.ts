@@ -248,9 +248,18 @@ test(
 
       await expect(page).toHaveURL('/en/home');
 
-      await expect(heading(page, 'Groceries')).toHaveCount(1);
+      await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-      await expect(page.getByRole('progressbar', { name: '$0 of $7,432.50 MXN spent this month' })).toBeVisible();
+      const budget = page
+        .locator('app-personal-budgets')
+        .getByRole('listitem')
+        .filter({
+          has: heading(page, 'Groceries'),
+        });
+
+      await expect(budget).toHaveCount(1);
+
+      await expect(budget.locator('dd')).toHaveText(['MXN 7,432.50', 'MXN 0.00', 'MXN 0.00', 'MXN 7,432.50']);
 
       const mcp = await connectRuntimeMcp(local.env);
 
@@ -283,7 +292,7 @@ test(
           status: 'applied',
         });
 
-        await expect(page.getByRole('progressbar', { name: '$85 of $7,432.50 MXN spent this month' })).toBeVisible();
+        await expect(budget.locator('dd')).toHaveText(['MXN 7,432.50', 'MXN 85.00', 'MXN 0.00', 'MXN 7,347.50']);
       } finally {
         await mcp.close();
       }

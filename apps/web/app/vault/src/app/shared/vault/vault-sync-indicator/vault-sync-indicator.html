@@ -1,10 +1,10 @@
 <div
   appUI="alert"
   tone="warning"
-  [class.sr-only]="!needsSyncAttention() && !sessionOffline() && !requests().length"
+  [class.sr-only]="!notice() && !needsSyncAttention() && !sessionOffline() && !requests().length"
   class="mx-4 mt-2 grid max-h-[33dvh] gap-1 overflow-y-auto sm:mx-8"
 >
-  <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!needsSyncAttention()">
+  <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!notice() && !needsSyncAttention()">
     <span data-sync-status role="status" [attr.aria-label]="label() || null">{{ label() }}</span>
 
     @if (sync.displayPhase() === 'retry') {
@@ -14,7 +14,7 @@
     }
   </div>
 
-  @if (needsSyncAttention()) {
+  @if (!notice() && needsSyncAttention()) {
     @if (sync.lastSyncedAt(); as syncedAt) {
       <p class="text-sm">
         <span i18n="@@vaultSyncLastSuccess">Last synced</span>

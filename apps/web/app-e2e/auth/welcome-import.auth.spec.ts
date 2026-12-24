@@ -167,9 +167,18 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
+    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Edit budget', exact: true }).click();
+    const budget = page
+      .locator('app-personal-budgets')
+      .getByRole('listitem')
+      .filter({
+        has: page.getByRole('button', { name: 'Edit budget', exact: true }),
+      });
+
+    await expect(budget.locator('dd')).toHaveText(['MXN 12,000.00', 'MXN 0.00', 'MXN 0.00', 'MXN 12,000.00']);
+
+    await budget.getByRole('button', { name: 'Edit budget', exact: true }).click();
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -305,11 +314,13 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0 of $6,000 MXN saved' })).toBeVisible();
+    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    await expect(heading(page, 'My savings goal')).toHaveCount(1);
+    const goal = heading(page, 'My savings goal');
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal', exact: true }).click();
+    await expect(goal).toHaveCount(1);
+
+    await expect(goal.locator('..')).toContainText('MXN 0.00 of MXN 6,000.00');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -362,5 +373,5 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await button(page, 'Go to Home').click();
 
-  await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
+  await expect(page.getByText('Left to spend $12,000', { exact: true })).toBeVisible();
 });

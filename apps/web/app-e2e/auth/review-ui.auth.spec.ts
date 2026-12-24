@@ -275,7 +275,7 @@ test(
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
-    await expect(main.getByText('Here’s where your money stands today.')).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Set up spending' })).toHaveCount(0);
 
     await capture(page, info, 'home-desktop-en.png');
 
@@ -302,7 +302,9 @@ test(
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
-    const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
+    const personal = page
+      .getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('link', { name: 'Personal', exact: true });
 
     await expect(personal).toHaveAttribute('href', '/es/personal');
 
