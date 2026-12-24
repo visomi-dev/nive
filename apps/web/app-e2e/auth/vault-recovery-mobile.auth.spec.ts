@@ -5,6 +5,7 @@ import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   signup,
   test,
@@ -149,7 +150,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(workspace);
 

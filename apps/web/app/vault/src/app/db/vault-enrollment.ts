@@ -453,6 +453,7 @@ export function openVaultBinding({
   deferred,
   deferServer,
   pin,
+  returnRequest,
   refresh,
   current,
   unsupportedPrf,
@@ -465,6 +466,7 @@ export function openVaultBinding({
   deferred?: boolean;
   deferServer: boolean;
   pin?: Uint8Array;
+  returnRequest?: AbortSignal;
   refresh: () => Promise<void>;
   current: () => void;
   unsupportedPrf: () => void;
@@ -479,14 +481,11 @@ export function openVaultBinding({
         mode: deferServer ? 'local' : syncMode,
         method: explicit ? method : undefined,
         ...(deferred && { deferred }),
+        ...(returnRequest && { returnRequest }),
       }),
     refresh,
     current,
-    () => {
-      if (!pin) {
-        unsupportedPrf();
-      }
-    },
+    pin ? () => undefined : unsupportedPrf,
   );
 }
 

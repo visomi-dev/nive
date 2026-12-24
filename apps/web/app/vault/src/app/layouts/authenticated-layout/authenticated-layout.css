@@ -38,3 +38,7 @@
   max-height: calc(100dvh - 5rem);
   overflow-y: auto;
 }
+
+.vault-return-hidden {
+  display: none;
+}

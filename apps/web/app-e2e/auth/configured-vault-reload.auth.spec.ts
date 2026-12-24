@@ -1,6 +1,6 @@
 import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
-import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
+import { expectLedgerAccount, ledgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   saveRecoveryWords,
@@ -24,39 +24,21 @@ const note = 'Synthetic note already opened before reload';
 const vaultPath = '/en/vault';
 const vaultApi = '/api/vault/';
 
-async function hardReload(page: Page, url: string) {
-  // Routing bypasses Playwright's HTTP cache on engines without Chromium's Page.reload command.
-  await page.route(
-    url,
-    (route) =>
-      route.continue({
-        headers: { ...route.request().headers(), 'cache-control': 'no-cache' },
-      }),
-    { times: 1 },
-  );
+async function captureLockedScreen(page: Page, info: TestInfo, state: string): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator(colorScheme === 'dark' ? 'app-root.dark' : 'app-root:not(.dark)')).toHaveCount(1);
+
+    await page.evaluate(() => document.fonts.ready);
+
+    await page.screenshot({ path: info.outputPath(`${state}-${colorScheme}.png`), animations: 'disabled' });
+  }
 }
 
 test.beforeEach(async ({ context }) => {
   await observeHydration(context);
 });
-
-async function reloadHomeFromOpenVault(page: Page, info: TestInfo, label: string) {
-  await page.getByRole('link', { name: label, exact: true }).first().click();
-
-  await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
-
-  const url = page.url();
-
-  expect(new URL(url).pathname.endsWith('/home')).toBe(true);
-
-  await expectAuthenticatedDocument(page, info, url, note, () => page.reload());
-
-  await expect(page).toHaveURL(url);
-
-  await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
-}
 
 async function setupVault(page: Page) {
   await page.goto(vaultPath);
@@ -296,12 +278,12 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Unlock your private resources', exact: true })).toHaveCount(0);
 
-    expect(assertions).toHaveLength(beforeHome);
+    await expect.poll(() => assertions.slice(beforeHome)).toEqual(registered);
   },
 );
 
 test(
-  'ordinary reload retains the session before and after passkey unlock on Vault and Home',
+  'automatically opens a returning Personal vault and preserves its deep link',
   { tag: ['@vault-unlock', '@session'] },
   async ({ page, browserName }, info) => {
     // eslint-disable-next-line playwright/no-skipped-test
@@ -318,207 +300,349 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    const url = page.url();
-    const locked = vaultUnlockUrl(url);
-    const unlock = page.getByRole('button', { name: 'Use a passkey', exact: true });
-
-    await page.setViewportSize({ width: 390, height: 844 });
-
-    await page.reload();
-
-    await expect(page).toHaveURL(locked);
-
     let assertions = 0;
 
     cdp.on('WebAuthn.credentialAsserted', () => assertions++);
+    const personal = surfacePath('vault', '/en/personal#personal-movements');
 
-    await expectAuthenticatedDocument(page, info, locked, note, () => page.reload());
+    await expectAuthenticatedDocument(page, info, personal, note, () => page.goto(personal));
 
-    await expect(unlock).toBeEnabled();
+    await expect(page).toHaveURL(personal);
 
-    expect(assertions).toBe(0);
+    await expect(ledgerAccount(page, note)).toBeVisible();
 
-    await unlock.click();
-
-    await expectLedgerAccount(page, note);
-
-    await expect(page).toHaveURL(url);
-
-    await expectAuthenticatedDocument(page, info, url, note, () => page.reload());
-
-    await expect(page).toHaveURL(locked);
+    await expect(page.getByRole('heading', { name: 'Movement history', exact: true })).toBeInViewport();
 
     expect(assertions).toBe(1);
 
-    await unlock.click();
+    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
 
-    await expectLedgerAccount(page, note);
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 
-    await reloadHomeFromOpenVault(page, info, 'Home');
+    await expect(page.getByRole('button', { name: 'Unlock', exact: true })).toBeEnabled();
 
-    expect(assertions).toBe(2);
+    await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
+
+    expect(assertions).toBe(1);
+
+    const home = surfacePath('vault', '/en/home');
+
+    await expectAuthenticatedDocument(page, info, home, note, () => page.goto(home));
+
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+    await expect(page).toHaveURL(home);
+
+    await expect.poll(() => assertions).toBe(2);
   },
 );
 
 test(
-  'ordinary reload retains the session before and after PIN unlock on Vault and Home',
+  'offers one quiet button when the browser refuses a returning passkey',
+  { tag: '@vault-unlock' },
+  async ({ page, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
+    await virtualPasskey(page);
+
+    await passkeySignup(page);
+
+    await setupVault(page);
+
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
+
+    await saveRecoveryWords(page);
+
+    await publishLedgerAccount(page, note);
+
+    await page.addInitScript(() => {
+      const original = navigator.credentials.get.bind(navigator.credentials);
+      let refused = false;
+
+      navigator.credentials.get = async (options) => {
+        if (!refused) {
+          refused = true;
+          document.documentElement.dataset['passkeyRefused'] = 'true';
+
+          throw new DOMException('Synthetic browser refusal', 'NotAllowedError');
+        }
+
+        return original(options);
+      };
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto('/es/home');
+
+    const locked = page.getByRole('region', { name: 'Hola de nuevo' });
+
+    await expect(page.locator('html')).toHaveAttribute('data-passkey-refused', 'true');
+
+    await expect(locked.getByRole('button')).toHaveText('Desbloquear');
+
+    await expect(locked.getByRole('link')).toHaveCount(0);
+
+    await expect(locked.getByRole('status')).toHaveCount(0);
+
+    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveCount(0);
+
+    await expect(page.getByRole('main')).toHaveCount(1);
+
+    await captureLockedScreen(page, info, 'after');
+
+    await page.setViewportSize({ width: 320, height: 664 });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const unlock = locked.getByRole('button', { name: 'Desbloquear', exact: true });
+
+    await expect(unlock).toBeInViewport();
+
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+    expect(scrollWidth).toBe(320);
+
+    await unlock.focus();
+
+    await expect(unlock).toBeFocused();
+
+    await unlock.press('Enter');
+
+    await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
+
+    await expect(page).toHaveURL('/es/home');
+  },
+);
+
+test(
+  'offers 12-word recovery after the local passkey is removed and a manual attempt ends',
+  { tag: '@vault-unlock' },
+  async ({ page, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF and credential removal');
+    const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
+
+    await passkeySignup(page);
+
+    await setupVault(page);
+
+    await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
+
+    await saveRecoveryWords(page);
+
+    await publishLedgerAccount(page, note);
+
+    const ids = await credentialIds('vault.nive.localhost');
+
+    expect(ids).toHaveLength(1);
+
+    await cdp.send('WebAuthn.removeCredential', { authenticatorId, credentialId: ids[0] });
+
+    const remaining = await credentialIds('vault.nive.localhost');
+
+    expect(remaining).toHaveLength(0);
+
+    await page.addInitScript(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
+      let attempts = 0;
+
+      navigator.credentials.get = async (options) => {
+        if (!options?.publicKey) {
+          return get(options);
+        }
+
+        // Dismiss the native chooser if it stays open for the missing credential.
+        const dismissal = new AbortController();
+        const cancellation = AbortSignal.any(options.signal ? [options.signal, dismissal.signal] : [dismissal.signal]);
+        const timer = window.setTimeout(
+          () => dismissal.abort(new DOMException('Synthetic chooser dismissal', 'NotAllowedError')),
+          1200,
+        );
+
+        try {
+          const credential = await get({ ...options, signal: cancellation });
+
+          return credential;
+        } finally {
+          window.clearTimeout(timer);
+          document.documentElement.dataset['passkeyAttempts'] = String(++attempts);
+        }
+      };
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto('/es/home');
+
+    const locked = page.getByRole('region', { name: 'Hola de nuevo' });
+    const unlock = locked.getByRole('button', { name: 'Desbloquear', exact: true });
+    const help = locked.getByRole('button', { name: '¿No puedes entrar?', exact: true });
+    const words = locked.getByRole('link', { name: 'Usa tus 12 palabras', exact: true });
+
+    await expect(page.locator('html')).toHaveAttribute('data-passkey-attempts', '1');
+
+    await expect(locked.getByRole('button')).toHaveText(['Desbloquear']);
+
+    await expect(locked.getByRole('link')).toHaveCount(0);
+
+    await unlock.click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-passkey-attempts', '2');
+
+    await expect(help).toBeVisible();
+
+    await captureLockedScreen(page, info, 'help-link');
+
+    await help.press('Enter');
+
+    await expect(locked.getByRole('heading', { name: '¿No puedes entrar?' })).toBeFocused();
+
+    await expect(locked.getByRole('link')).toHaveText(['Usa tus 12 palabras', 'Conectar con otro dispositivo']);
+
+    const connect = locked.getByRole('link', { name: 'Conectar con otro dispositivo', exact: true });
+
+    await expect(connect).toHaveAttribute('href', /#another-browser$/);
+
+    const connectUrl = await connect.getAttribute('href');
+
+    await expect(locked.getByRole('button').last()).toHaveText('Cerrar sesión');
+
+    await captureLockedScreen(page, info, 'help-options');
+
+    await page.setViewportSize({ width: 320, height: 664 });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+    expect(scrollWidth).toBe(320);
+
+    await locked.getByRole('button', { name: 'Volver a desbloquear', exact: true }).press('Enter');
+
+    await expect(unlock).toBeFocused();
+
+    await expect(help).toBeInViewport();
+
+    await help.press('Enter');
+
+    await expect(words).toBeInViewport();
+
+    await words.press('Enter');
+
+    await expect(page).toHaveURL(/\/es\/vault\/pairing\?.*#12-words$/);
+
+    await expect(page.getByRole('heading', { name: 'Crea un PIN nuevo', exact: true })).toBeVisible();
+
+    await expect(page.getByLabel('Tus 12 palabras', { exact: true })).toBeVisible();
+
+    await page.goto(new URL(connectUrl!, page.url()).href);
+
+    await expect(
+      page.getByText('Entra a Nive en otro navegador y elige «Conectar con otro dispositivo».', { exact: true }),
+    ).toBeVisible();
+  },
+);
+
+test(
+  'PIN return opens Home from the standalone unlock route and retains the signed-in session on reload',
   { tag: ['@vault-unlock', '@session'] },
   async ({ page }, info) => {
     await setupPinVault(page);
 
     await publishLedgerAccount(page, note);
 
-    const url = page.url().replace('/en/', '/es/');
-    const unlockUrl = vaultUnlockUrl(url);
-    const pin = page.getByLabel('Tu PIN', { exact: true });
+    const unlockUrl = surfacePath('vault', '/es/vault/unlock');
+    const home = surfacePath('vault', '/es/home');
+    const locked = page.getByRole('region', { name: 'Hola de nuevo' });
+    const pin = locked.getByLabel('Tu PIN', { exact: true });
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // Finish the initial session and policy reads before reloading the unlock document.
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.reload());
 
     await expect(page).toHaveURL(unlockUrl);
 
-    await pin.fill('048261');
+    await expect(locked.getByRole('link')).toHaveText('Olvidé mi PIN');
 
-    await expectLedgerAccount(page, note);
+    await expect(locked.getByRole('button')).toHaveCount(0);
 
-    await expectAuthenticatedDocument(page, info, url, note, () => page.reload());
-
-    await expect(page).toHaveURL(unlockUrl);
-
-    await pin.fill('048261');
-
-    await expectLedgerAccount(page, note);
-
-    await reloadHomeFromOpenVault(page, info, 'Inicio');
-  },
-);
-
-test(
-  'a directly opened PIN vault stays in the localized shell after hard reload and opens the same ledger',
-  { tag: '@vault-unlock' },
-  async ({ page }, info) => {
-    await setupPinVault(page);
-
-    await publishLedgerAccount(page, note);
-
-    const url = page.url().replace('/en/', '/es/');
-    const unlockUrl = vaultUnlockUrl(url);
-    const locked = page.getByRole('region', { name: 'Desbloquea tu bóveda', exact: true });
-    const pin = locked.getByLabel('Tu PIN', { exact: true });
-    const unlock = locked.getByRole('button', { name: 'Desbloquear con PIN', exact: true });
-    const personal = openPersonal(page);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-
-    await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
-
-    await expect(page).toHaveURL(unlockUrl);
-
-    await pin.fill('04826');
-
-    await expect(pin).toHaveValue('04826');
-
-    await expect(personal).toHaveCount(0);
-
-    await pin.pressSequentially('1');
-
-    await expectLedgerAccount(page, note);
-
-    await expectAuthenticatedDocument(page, info, url, note, () => hardReload(page, url));
-
-    await expect(page).toHaveURL(unlockUrl);
-
-    await expect(personal).toHaveCount(0);
-
-    await expect(locked.getByRole('button', { name: 'Usar llave de acceso', exact: true })).toHaveCount(0);
-
-    await expect(unlock).toHaveCount(0);
-
-    await expect(locked.getByText('Usa tu PIN para ver tus datos.', { exact: true })).toBeVisible();
-
-    await expect(locked.getByText('6 dígitos', { exact: true })).toHaveClass(/\bsr-only\b/);
+    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveCount(0);
 
     await expect(pin).toHaveAccessibleDescription('6 dígitos');
 
     await expect(pin).toHaveAttribute('maxlength', '6');
 
-    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
+    await captureLockedScreen(page, info, 'pin');
 
-    await pin.focus();
+    await pin.fill('04826');
 
-    await expect(pin).toBeFocused();
+    await expect(pin).toHaveValue('04826');
 
-    await pin.evaluate((element) => {
-      (element as HTMLInputElement).value = '048261';
-      element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
-    });
+    await pin.pressSequentially('1');
 
-    await expectLedgerAccount(page, note);
+    await expect(page).toHaveURL(home);
 
-    await expect(page).toHaveURL(url);
+    await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
 
-    await page.context().setOffline(true);
+    await expectAuthenticatedDocument(page, info, home, note, () => page.reload());
 
-    try {
-      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await expect(locked).toBeVisible();
 
-      await expect(page).toHaveURL(unlockUrl);
+    await pin.fill('048261');
 
-      await pin.fill('048261');
+    await expect(page).toHaveURL(home);
 
-      await expectLedgerAccount(page, note);
+    await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
 
-      await expect(page).toHaveURL(url);
-    } finally {
-      await page.context().setOffline(false);
-    }
+    await page.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await expect(ledgerAccount(page, note)).toBeVisible();
   },
 );
 
 test(
-  'a locked vault links to its device pairing instructions by keyboard',
+  'shows recovery and linking on a browser without the enrolled vault',
   { tag: '@vault-unlock' },
-  async ({ page }, info) => {
+  async ({ page, browser }) => {
     await setupPinVault(page);
 
-    const url = page.url().replace('/en/', '/es/');
-    const unlockUrl = vaultUnlockUrl(url);
-    const target = new URL(url).searchParams;
+    const storageState = await page.context().storageState();
+    const peer = await browser.newContext({
+      storageState,
+      extraHTTPHeaders: authClientHeaders(),
+    });
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      const returning = await peer.newPage();
 
-    await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
+      await returning.goto(surfacePath('vault', '/en/home'));
 
-    await expect(page.getByRole('heading', { name: 'Desbloquea tu bóveda', exact: true })).toBeVisible();
+      const locked = returning.getByRole('region', { name: 'Welcome back' });
 
-    const pairing = page.getByRole('link', { name: 'Vincular otro dispositivo', exact: true });
+      await expect(locked.getByRole('link')).toHaveText(['Use your 12 words', 'Connect with another device']);
 
-    await pairing.focus();
+      await expect(locked.getByRole('button')).toHaveText(['Sign out']);
 
-    await expect(pairing).toBeFocused();
+      await expect(returning.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
 
-    await page.screenshot({ path: info.outputPath('vault-pin-es-mobile.png'), animations: 'disabled' });
+      const words = locked.getByRole('link', { name: 'Use your 12 words', exact: true });
 
-    await pairing.press('Enter');
+      await words.focus();
 
-    await expect(page.getByRole('heading', { name: 'Vincular un dispositivo', exact: true })).toBeVisible();
+      await words.press('Enter');
 
-    await expect(page.getByRole('link', { name: 'Volver a tu bóveda', exact: true })).toBeVisible();
-
-    const security = new URL(page.url());
-
-    for (const field of ['tenantId', 'scopeId', 'objectId']) {
-      expect(target.has(field)).toBe(true);
-      expect(security.searchParams.get(field)).toBe(target.get(field));
+      await expect(returning.getByRole('heading', { name: 'Recover your vault', exact: true })).toBeVisible();
+    } finally {
+      await peer.close();
     }
-
-    await expect(
-      page.getByText('Desbloquea tu bóveda en este dispositivo antes de aprobar otro.', { exact: true }),
-    ).toBeVisible();
   },
 );
 

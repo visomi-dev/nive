@@ -82,6 +82,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       ready: computed(() => state() === 'ready'),
       plaintext,
       lock,
+      lockExplicitly: lock,
     },
     object: signal<{ text: string | null; revision: number; draft?: string }>({ text: null, revision: 0 }),
     pending: signal(false),

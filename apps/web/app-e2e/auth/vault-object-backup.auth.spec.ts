@@ -30,6 +30,7 @@ import {
   authClientHeaders,
   saveRecoveryWords,
   expect,
+  expectLockedHome,
   test,
   signup,
   passwordStart,
@@ -367,7 +368,7 @@ test(
 
       await recipient.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(recipient);
 
       await addSignInPasskey(recipient);
 
@@ -637,7 +638,9 @@ test(
 
       await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
 
-      await expect(recipient.getByRole('button', { name: 'Unlock your vault' })).toBeVisible();
+      const returning = recipient.getByRole('region', { name: 'Welcome back', exact: true });
+
+      await expect(returning.getByRole('button', { name: 'Unlock', exact: true })).toBeVisible();
 
       await publishLedgerAccount(page, offlineNote);
 
@@ -647,7 +650,9 @@ test(
 
       expect(hints).toEqual([nextHint]);
 
-      await recipient.getByRole('button', { name: 'Unlock your vault' }).click();
+      await recipient.bringToFront();
+
+      await recipient.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
 
       await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
 

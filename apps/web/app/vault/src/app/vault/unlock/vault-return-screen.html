@@ -1,0 +1,187 @@
+@if (waiting() || locked()) {
+  @let vault = workspace();
+  @let target = vault.pairingParams();
+  @let enteringPin = pinMode();
+  @let canResetPin = target && vault.canPair();
+  @let recoveryOptions = recovery() || helpOpen();
+  <main
+    class="grid min-h-dvh place-items-center px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+  >
+    <section
+      class="grid min-h-72 w-full max-w-sm min-w-0 content-start justify-items-center gap-4 text-center"
+      [attr.aria-labelledby]="waiting() ? null : 'vault-return-heading'"
+    >
+      <app-brand-mark />
+
+      @if (waiting()) {
+        <div role="status" class="grid justify-items-center" data-vault-return-waiting>
+          @if (announceWaiting()) {
+            <span appUI="loader" aria-hidden="true"></span>
+
+            <span class="sr-only" i18n="@@pageLoading">Loading page…</span>
+          }
+        </div>
+      } @else {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="vault-return-heading" i18n="@@vaultReturnGreeting">
+          Welcome back
+        </h1>
+
+        @if (recoveryOptions) {
+          @if (helpOpen() && !recovery()) {
+            <h2 appUI uiSize="sm" appNavigationHeading [appHeadingFocus]="true">{{ helpLabel }}</h2>
+          }
+
+          @if (target) {
+            @if (vault.recoveryWordsAvailable() !== false) {
+              <a
+                appUI="button"
+                class="min-h-11 w-full"
+                routerLink="/vault/pairing"
+                [queryParams]="wordsParams()"
+                fragment="12-words"
+                i18n="@@vaultReturnWords"
+              >
+                Use your 12 words
+              </a>
+            }
+
+            <a
+              appUI
+              variant="muted"
+              class="inline-grid min-h-11 place-items-center"
+              routerLink="/vault/pairing"
+              [queryParams]="vault.hasBinding() ? { ...target, from: pairingFrom() } : target"
+              [fragment]="vault.hasBinding() ? 'another-browser' : undefined"
+              i18n="@@vaultReturnConnect"
+            >
+              Connect with another device
+            </a>
+          }
+
+          @if (helpOpen() && !recovery()) {
+            <button
+              appUI
+              variant="ghost"
+              type="button"
+              class="min-h-11 whitespace-normal underline underline-offset-4"
+              (click)="backToUnlock()"
+              i18n="@@vaultReturnHelpBack"
+            >
+              Back to unlock
+            </button>
+          }
+        } @else if (enteringPin) {
+          <app-field
+            class="w-full min-w-0"
+            control-id="vault-return-pin"
+            label="Your PIN"
+            i18n-label="@@vaultPinLabel"
+            description="6 digits"
+            i18n-description="@@vaultPinLength"
+            description-hidden
+            data-show-error
+            [manual-error]="vault.pinUnlockError()"
+          >
+            <app-pin-input
+              required
+              [digits]="6"
+              [disabled]="!vault.canUnlockPin() || vault.busy()"
+              [value]="vault.pinDraft()"
+              (valueChange)="vault.pinDraft.set($event); vault.clearPinUnlockError()"
+              (completed)="unlockPin()"
+            />
+          </app-field>
+
+          @if (canResetPin) {
+            <a
+              appUI
+              variant="muted"
+              class="inline-grid min-h-11 place-items-center"
+              routerLink="/vault/pairing"
+              [queryParams]="{ ...target, from: pairingFrom() }"
+              fragment="forgot-pin"
+              i18n="@@vaultForgotPin"
+            >
+              I forgot my PIN
+            </a>
+          }
+
+          <p role="status" [class.sr-only]="!pinPending()">
+            @if (pinPending()) {
+              <ng-container i18n="@@vaultOpening">Unlocking your vault…</ng-container>
+            }
+          </p>
+        } @else {
+          <button
+            #unlockButton
+            appUI
+            type="button"
+            class="min-h-11 w-full"
+            [uiBusy]="manualPending()"
+            [disabled]="manualPending() || !vault.canUnlockPasskey()"
+            (click)="unlockPasskey()"
+            i18n="@@vaultReturnUnlock"
+          >
+            Unlock
+          </button>
+
+          @if (vault.showPin()) {
+            <button
+              appUI
+              variant="ghost"
+              type="button"
+              class="min-h-11 underline underline-offset-4"
+              [disabled]="manualPending()"
+              (click)="selectPin()"
+              i18n="@@vaultReturnUsePin"
+            >
+              Use my PIN
+            </button>
+          }
+
+          @if (helpAvailable()) {
+            <button
+              appUI
+              variant="ghost"
+              type="button"
+              class="min-h-11 whitespace-normal underline underline-offset-4"
+              [disabled]="manualPending()"
+              (click)="helpOpen.set(true)"
+            >
+              {{ helpLabel }}
+            </button>
+          }
+        }
+
+        <p class="sr-only" aria-live="polite">
+          @if (helpAvailable() && !recoveryOptions && !enteringPin) {
+            {{ helpLabel }}
+          }
+        </p>
+
+        @if (recoveryOptions || (enteringPin && !canResetPin)) {
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="min-h-11 whitespace-normal underline underline-offset-4"
+            [disabled]="action.busy()"
+            [attr.aria-busy]="action.pending() === 'logout'"
+            (click)="signOut.emit()"
+            i18n="@@authSignOut"
+          >
+            Sign out
+          </button>
+
+          @if (action.error() || action.notice()) {
+            <app-auth-feedback [action]="action" />
+          }
+        }
+
+        @if (vault.returnUnlockNotice() && !(pinMode() && vault.pinUnlockError())) {
+          <p role="status" class="wrap-anywhere">{{ vault.returnUnlockNotice() }}</p>
+        }
+      }
+    </section>
+  </main>
+}

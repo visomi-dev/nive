@@ -168,9 +168,13 @@ test(
 
     await navigate('Personal');
 
-    await page.getByLabel('Your PIN', { exact: true }).fill(personalPin);
+    await expect(heading(page, 'Welcome back')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+    const personalUnlock = page.getByLabel('Your PIN', { exact: true });
+
+    await expect(personalUnlock).toHaveCount(1);
+
+    await personalUnlock.fill(personalPin);
 
     await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
 

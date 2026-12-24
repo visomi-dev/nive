@@ -13,7 +13,8 @@ test(
 
     const vault = page.getByRole('region', { name: 'Vault', exact: true });
     const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-    const pin = vault.getByLabel('Your PIN', { exact: true });
+    const locked = page.getByRole('region', { name: 'Welcome back' });
+    const pin = locked.getByLabel('Your PIN', { exact: true });
     const accountName = 'Synthetic PIN account';
     const account = accounts.getByRole('listitem').filter({ hasText: accountName });
 
@@ -31,7 +32,7 @@ test(
 
     await vault.getByRole('button', { name: 'Lock vault', exact: true }).click();
 
-    await expect(pin).toBeFocused();
+    await expect(locked.getByRole('heading')).toBeFocused();
 
     await expect(account).toHaveCount(0);
 
@@ -41,11 +42,9 @@ test(
 
     await expect(pin).toBeVisible();
 
-    await expect(vault.getByLabel('Repeat your PIN', { exact: true })).toHaveCount(0);
+    await expect(locked.getByLabel('Repeat your PIN', { exact: true })).toHaveCount(0);
 
     await pin.fill('999999');
-
-    await pin.press('Enter');
 
     await expect(pin).toBeFocused();
 
@@ -55,15 +54,9 @@ test(
       '6 digits This PIN didn’t unlock your vault. Check it and try again.',
     );
 
-    await expect(vault.getByText(/restore from a trusted backup/)).toHaveCount(0);
+    await expect(locked.getByRole('link')).toHaveText('I forgot my PIN');
 
     await pin.fill('048261');
-
-    await expect(pin).toHaveAccessibleDescription('6 digits');
-
-    await expect(pin).not.toHaveAttribute('aria-invalid');
-
-    await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
 
     const history = page.getByRole('heading', { name: 'Movement history', exact: true });
 

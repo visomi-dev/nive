@@ -162,8 +162,10 @@ test(
       .getByRole('listitem')
       .filter({ hasText: 'This device (this browser)' })
       .locator('[id^=vault-member-]')
-      .innerText();
+      .getAttribute('id');
     const newPin = '372658';
+
+    expect(oldDevice).toMatch(/^vault-member-/);
 
     await publishLedgerAccount(page, original);
 
@@ -209,7 +211,9 @@ test(
       timeout: 20_000,
     });
 
-    await expect(page.getByText(oldDevice, { exact: true })).toHaveCount(0, { timeout: 20_000 });
+    await expect(page).toHaveURL(workspace);
+
+    await expect(page.locator(`[id="${oldDevice}"]`)).toHaveCount(0, { timeout: 20_000 });
 
     await expect(page.locator('#vault-finish-securing')).toHaveCount(0, { timeout: 20_000 });
 

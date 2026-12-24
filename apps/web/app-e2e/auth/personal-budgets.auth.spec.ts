@@ -188,8 +188,7 @@ test(
     await test.step('Reopen the vault and verify the saved budgets and movement', async () => {
       await page.reload();
 
-      const vault = page.getByRole('region', { name: 'Vault', exact: true });
-      const pin = vault.getByLabel('Your PIN', { exact: true });
+      const pin = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
       await expect(pin).toBeVisible();
 
@@ -198,8 +197,6 @@ test(
       await expect(movements).toBeHidden();
 
       await pin.fill(vaultPin);
-
-      await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 

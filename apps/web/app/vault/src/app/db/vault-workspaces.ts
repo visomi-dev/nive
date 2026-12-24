@@ -56,6 +56,13 @@ function revokedDeviceKey(binding: WrappingContext): string {
   return `nive:revoked-personal-device:${binding.ownerId}`;
 }
 
+function hasOwnerRecoveryCopy(registry: ReturnType<typeof rosterSchema.parse>, ownerId: string): boolean {
+  return registry.devices.some(
+    (device) =>
+      device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,
+  );
+}
+
 export function rememberRevokedDevice(view: Window | null, binding: WrappingContext): void {
   try {
     view?.localStorage.setItem(revokedDeviceKey(binding), binding.deviceId);
@@ -81,6 +88,31 @@ export class VaultWorkspaces {
   readonly loadFailure = signal<{ after?: string } | null>(null);
 
   readonly page = this.result.asReadonly();
+
+  canResumePersonal(): boolean {
+    const bindings = this.vault.knownBindings();
+    const ownerId = localVaultOwner(this.session);
+
+    if (!bindings.length || !ownerId) {
+      return false;
+    }
+
+    const target = this.rememberedWorkspace(`nive:personal-workspace:${ownerId}`);
+
+    return Boolean(
+      target &&
+      bindings.some((binding) => {
+        const scope = binding.key.scope;
+
+        return (
+          scope.kind === 'resource' &&
+          scope.tenantId === target.tenantId &&
+          scope.resourceId === target.scopeId &&
+          this.vault.canResume(binding)
+        );
+      }),
+    );
+  }
 
   async deleteSelected(abortSignal: AbortSignal) {
     const item = this.deleting();
@@ -277,7 +309,7 @@ export class VaultWorkspaces {
     const local = await (binding && this.previouslyEnrolled(binding, abortSignal));
 
     if (binding && local) {
-      return { phase: 'enrolled', binding } as const;
+      return { phase: 'enrolled', binding, recoveryWordsAvailable: undefined } as const;
     }
 
     return undefined;
@@ -302,7 +334,13 @@ export class VaultWorkspaces {
         ({ id, ownerId, revokedAt }) => id === binding?.deviceId && ownerId === binding.ownerId && !revokedAt,
       );
 
-      return { phase: 'enrolled', binding: enrolledHere ? binding : undefined } as const;
+      const ownerId = localVaultOwner(this.session);
+
+      return {
+        phase: 'enrolled',
+        binding: enrolledHere ? binding : undefined,
+        recoveryWordsAvailable: ownerId ? hasOwnerRecoveryCopy(registry, ownerId) : undefined,
+      } as const;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.error?.error === 'key_scope_uninitialized') {
         return { phase: 'empty', binding } as const;
@@ -337,12 +375,8 @@ export class VaultWorkspaces {
     const path = vaultPrivatePath(target);
     const raw = await this.api.vault(`${path}/devices`, undefined, abortSignal);
     const registry = rosterSchema.parse(raw);
-    const hasCopy = registry.devices.some(
-      (device) =>
-        device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,
-    );
 
-    if (hasCopy) {
+    if (hasOwnerRecoveryCopy(registry, ownerId)) {
       await this.verifyRecoveryAccount(abortSignal);
 
       return { mode: 'personal' as const, target };

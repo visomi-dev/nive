@@ -24,6 +24,7 @@ import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage, vaultOpenFailed } from '../../shared/vault/vault-messages';
 import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retirement';
 import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
+import { needsVaultReturn } from '../../vault/unlock/vault-return-screen';
 
 import { Accounts } from './accounts/accounts';
 import { Budgets } from './budgets/budgets';
@@ -88,6 +89,7 @@ export class PersonalFinance {
   protected readonly pinDraft = signal('');
   protected readonly pinError = signal('');
   protected readonly month = signal('');
+  protected readonly returnHeadingFocus = signal(false);
 
   protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
   protected readonly movementCapacity = computed(() =>
@@ -145,7 +147,30 @@ export class PersonalFinance {
     return requested;
   });
 
+  readonly returnVault = computed(() => (this.webSetup() ? null : this.workspace));
+  protected readonly managedVaultLocked = computed(() => {
+    const workspace = this.returnVault();
+
+    return workspace ? needsVaultReturn(workspace) : false;
+  });
+
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
+
+  readonly returnPending = computed(() => !this.checkedVault());
+
+  focusAfterVaultReturn(): void {
+    if (this.fragment()) {
+      return;
+    }
+
+    if (this.navigation.headingFocus() || this.navigation.documentHeadingFocus()) {
+      this.returnHeadingFocus.set(true);
+
+      return;
+    }
+
+    this.vaultFocus.set(true);
+  }
 
   protected open(event?: Event): Promise<void> {
     event?.preventDefault();

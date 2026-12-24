@@ -82,7 +82,9 @@ test(
         await peer.getByLabel('Verification code', { exact: true }).fill(code);
       });
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expect(peer).toHaveURL(/\/en\/home$/);
+
+      await expect(peer.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
 
       await peer.goto(page.url());
 

@@ -57,6 +57,12 @@ export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: st
   return surfaceURL(test.info().project.use.baseURL!, surface, path);
 }
 
+export async function expectLockedHome(page: Page): Promise<void> {
+  await expect(page).toHaveURL(surfacePath('vault', '/en/home'));
+
+  await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+}
+
 export function address(): string {
   return `${randomUUID()}@example.test`;
 }

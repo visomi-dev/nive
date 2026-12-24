@@ -109,11 +109,9 @@ test(
 
       await page.goto(personalUrl);
 
-      const vault = page.getByRole('region', { name: 'Vault', exact: true });
+      const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
-      await vault.getByLabel('Your PIN', { exact: true }).fill(pin);
-
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+      await completeVaultPull(page, () => pinField.fill(pin));
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -329,18 +327,58 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
   return signup(page);
 }
 
-const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
-  page.getByRole('button', {
-    name: method === 'passkey' ? 'Unlock your vault' : 'Unlock with PIN',
-    exact: true,
-  });
+const lockedScreen = (page: Page) => page.getByRole('heading', { name: 'Welcome back', exact: true });
 
 async function unlock(page: Page, method: 'passkey' | 'pin') {
   if (method === 'pin') {
-    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+    const locked = page.getByRole('region', { name: 'Welcome back' });
+
+    await locked.getByLabel('Your PIN', { exact: true }).fill(pin);
   }
 
-  await unlockButton(page, method).click();
+  await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeVisible();
+}
+
+async function trackPasskeyReturnAssertions(page: Page, method: 'passkey' | 'pin') {
+  if (method === 'passkey') {
+    await page.evaluate(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
+
+      navigator.credentials.get = (options) => {
+        const root = document.documentElement;
+
+        root.dataset['returnAssertions'] = String(Number(root.dataset['returnAssertions'] ?? 0) + 1);
+
+        return get(options);
+      };
+    });
+  }
+}
+
+async function expectPinLockedOnReturn(page: Page, method: 'passkey' | 'pin') {
+  if (method !== 'pin') {
+    return;
+  }
+
+  await expect(lockedScreen(page)).toBeVisible();
+
+  await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
+
+  await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
+}
+
+async function expectSinglePasskeyReturnAssertion(page: Page, method: 'passkey' | 'pin') {
+  if (method === 'passkey') {
+    await expect(page.locator('html')).toHaveAttribute('data-return-assertions', '1');
+  }
+}
+
+async function expectVaultAfterReload(page: Page, method: 'passkey' | 'pin') {
+  if (method === 'pin') {
+    await expect(lockedScreen(page)).toBeVisible();
+  } else {
+    await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeVisible();
+  }
 }
 
 test(
@@ -563,7 +601,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Import in Nive', exact: true })).toHaveCount(0);
 
-    await expect(unlockButton(page, method)).toBeVisible();
+    await expect(lockedScreen(page)).toBeVisible();
 
     await page.reload();
 
@@ -586,7 +624,7 @@ test(
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     const welcome = page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true });
-    const locked = unlockButton(page, method);
+    const locked = lockedScreen(page);
     const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 
     await expect(welcome).toBeVisible();
@@ -609,6 +647,8 @@ test(
 
     await expect(page.getByRole('link', { name: 'Import transactions', exact: true })).toBeVisible();
 
+    await trackPasskeyReturnAssertions(page, method);
+
     // Measure from the hidden transition after setup, without running scheduled timeout callbacks.
     const hiddenAt = await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -630,21 +670,19 @@ test(
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    await expect(locked).toBeVisible();
-
-    await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
+    await expectPinLockedOnReturn(page, method);
 
     await expect(page).toHaveURL(/\/en\/personal$/);
-
-    await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 
     await unlock(page, method);
 
     await expect(open).toBeVisible();
 
+    await expectSinglePasskeyReturnAssertion(page, method);
+
     await page.reload();
 
-    await expect(locked).toBeVisible();
+    await expectVaultAfterReload(page, method);
 
     await expireSession(email);
 

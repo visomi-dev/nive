@@ -90,8 +90,14 @@ export class PendingUploadError extends Error {
 
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
+  returnRequest?: AbortSignal;
 };
-type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method']; deferred?: boolean };
+type UnlockOptions = {
+  mode?: OpenMode;
+  method?: WrappingContext['method'];
+  deferred?: boolean;
+  returnRequest?: AbortSignal;
+};
 
 const personalMembershipFreshFor = 10_000;
 const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
@@ -1154,7 +1160,7 @@ export class VaultResource {
     rpId: string,
     initialize: boolean,
     pin: Uint8Array | undefined,
-    { mode = 'sync', method, deferred, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
+    { mode = 'sync', method, deferred, abortSignal, returnRequest }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
     this.target = { ...target };
     this.version = this.session.operationVersion();
@@ -1174,6 +1180,7 @@ export class VaultResource {
           pin,
           ownerId,
           abortSignal,
+          returnRequest,
           allowPasskey: mode === 'verify' || !pin,
           method,
         });
@@ -1425,7 +1432,7 @@ export class VaultResource {
   private async restoreLocal(
     target: VaultTarget,
     rpId: string,
-    { abortSignal, ...options }: RestoreOptions,
+    { abortSignal, returnRequest, ...options }: RestoreOptions,
   ): Promise<void> {
     const {
       binding: local,
@@ -1439,8 +1446,11 @@ export class VaultResource {
       rpId,
       view: this.document.defaultView,
       ...options,
-      signal: abortSignal,
-      current: () => this.current(abortSignal),
+      signal: returnRequest ? AbortSignal.any([abortSignal, returnRequest]) : abortSignal,
+      current: () => {
+        returnRequest?.throwIfAborted();
+        this.current(abortSignal);
+      },
     });
 
     const id = replicaId(local.ownerId, local.key, local.key.scope);

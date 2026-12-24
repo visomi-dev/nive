@@ -16,6 +16,7 @@ import {
   chooseRecoveryPin,
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   requestPairingWithPin,
   startVaultRecovery,
@@ -156,9 +157,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         expect(handoff.status()).toBe(200);
 
-        await peer.waitForURL('/en/home');
-
-        await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+        await expectLockedHome(peer);
 
         return peer;
       };
@@ -237,9 +236,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
           await expect(member.getByText(label, { exact: true })).toBeVisible();
 
-          await expect(id).toHaveCSS('white-space', 'nowrap');
-
-          await expect(id).toHaveCSS('text-overflow', 'ellipsis');
+          await expect(id).toHaveCount(0);
         }
 
         await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
@@ -254,8 +251,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         const oldRecoveryId = await members
           .last()
-          .getByTitle(/^[\da-f-]{36}$/i)
-          .getAttribute('title');
+          .locator('[id^="vault-member-"]')
+          .getAttribute('id')
+          .then((id) => id?.replace('vault-member-', ''));
 
         const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
         const dialog = page.getByRole('dialog', { name: 'Why remove this device?', exact: true });
@@ -395,7 +393,7 @@ test(
         peer.getByLabel('Verification code', { exact: true }).fill(code),
       );
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(first.url);
 
@@ -519,15 +517,15 @@ test(
 
       await peer.goto(directory);
 
-      const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
+      const otherRow = peer.locator(`[data-vault-workspace="${otherId}"]`);
 
       await expect(otherRow.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
 
-      await expect(otherRow.getByText(otherId, { exact: false })).toBeHidden();
+      await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
 
       await otherRow.getByText('Manage vault', { exact: true }).press('Enter');
 
-      await expect(otherRow.getByText(otherId, { exact: false })).toBeVisible();
+      await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
@@ -549,8 +547,7 @@ test(
       await expect(otherRow).toHaveCount(0);
 
       await peer
-        .getByRole('listitem')
-        .filter({ hasText: firstId })
+        .locator(`[data-vault-workspace="${firstId}"]`)
         .getByRole('button', { name: /Unlock your vault/ })
         .click();
 
@@ -685,7 +682,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await addSignInPasskey(peer);
 
@@ -742,7 +739,9 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expect(peer).toHaveURL('/en/welcome');
+
+      await expect(peer.getByRole('heading', { name: 'We’re setting up your vault', exact: true })).toBeVisible();
 
       await beginVault(peer, 'Continue vault setup');
 

@@ -22,7 +22,7 @@ async function setupLayout() {
   const vault = {
     knownBindings: () => [{}],
     canResume: resumable,
-    lock: vi.fn(() => resumable.set(false)),
+    lockExplicitly: vi.fn(() => resumable.set(false)),
   };
 
   TestBed.configureTestingModule({
@@ -86,6 +86,6 @@ it('offers to lock an open vault in the account menu', async () => {
 
   await harness.fixture.whenStable();
 
-  expect(vault.lock).toHaveBeenCalledOnce();
+  expect(vault.lockExplicitly).toHaveBeenCalledOnce();
   expect(lockButtons()).toHaveLength(0);
 });

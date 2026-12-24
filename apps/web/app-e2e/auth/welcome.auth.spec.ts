@@ -325,7 +325,7 @@ test(
 
     await page.reload();
 
-    await expect(button(page, 'Unlock with PIN')).toBeVisible();
+    await expect(heading(page, 'Welcome back')).toBeVisible();
 
     await page.goto('/en/welcome');
 

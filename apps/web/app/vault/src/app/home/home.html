@@ -337,6 +337,19 @@
       <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
     } @else if (vaultIssue(); as message) {
       <p appUI role="status" class="mt-4">{{ message }}</p>
+
+      @if (state() === 'unavailable') {
+        <button
+          appUI
+          #retry="appButton"
+          type="button"
+          variant="secondary"
+          (click)="retry.track(detectVault())"
+          i18n="@@onboardingRetryVault"
+        >
+          Check vault again
+        </button>
+      }
     }
   }
 </div>

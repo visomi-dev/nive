@@ -32,7 +32,13 @@
         }
       </p>
     } @else {
-      <h1 appUI appNavigationHeading [appHeadingFocusOnDocumentEntry]="true" i18n="@@personalPageTitle">
+      <h1
+        appUI
+        appNavigationHeading
+        [appHeadingFocusOnDocumentEntry]="true"
+        [appHeadingFocus]="returnHeadingFocus() && store.ready() && !fragment()"
+        i18n="@@personalPageTitle"
+      >
         Personal finances
       </h1>
     }
@@ -97,6 +103,8 @@
       <button #vaultButton appUI type="button" variant="secondary" (click)="lock()" i18n="@@personalVaultLock">
         Lock vault
       </button>
+    } @else if (managedVaultLocked()) {
+      <!-- The authenticated layout owns unlock for this view. -->
     } @else if (usePin()) {
       <form class="grid max-w-[33rem] gap-4" (submit)="unlockPin.track(open($event))">
         <app-field

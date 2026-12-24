@@ -204,3 +204,46 @@ it.each([
 
   expect(request).toHaveBeenCalledOnce();
 });
+
+it('returns from a direct unlock to the requested Personal fragment', async () => {
+  const ready = signal(false);
+  const workspace = {
+    busy: () => false,
+    bindingLoaded: () => true,
+    enrolled: () => true,
+    hasBinding: () => true,
+    vaultReady: ready,
+    target: () => undefined,
+    workspaces: () => null,
+    canUnlockPin: () => true,
+  };
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([
+        {
+          path: 'vault',
+          component: VaultShell,
+          children: [{ path: 'unlock', component: TestVaultContent, data: { vaultUnlock: true } }],
+        },
+        { path: 'personal', component: TestVaultContent },
+      ]),
+    ],
+  }).overrideComponent(VaultShell, {
+    set: {
+      providers: [
+        { provide: VaultWorkspace, useValue: workspace },
+        { provide: VaultNavigation, useValue: {} },
+      ],
+    },
+  });
+
+  const harness = await RouterTestingHarness.create('/vault/unlock?returnTo=%2Fpersonal%23personal-movements');
+  const router = TestBed.inject(Router);
+
+  expect(router.url).toBe('/vault/unlock?returnTo=%2Fpersonal%23personal-movements');
+  ready.set(true);
+  harness.detectChanges();
+
+  await vi.waitFor(() => expect(router.url).toBe('/personal#personal-movements'));
+});
