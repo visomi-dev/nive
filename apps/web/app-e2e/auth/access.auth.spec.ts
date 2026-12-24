@@ -54,9 +54,12 @@ test(
     await continueAfterSignup(page);
 
     const rendered = await context.request.get('/en/home');
-    const result3 = await rendered.text();
+    const homeDocument = await rendered.text();
 
-    expect(result3).toMatch(/<h1\b[^>]*>\s*Home\s*<\/h1>/);
+    expect(rendered.status()).toBe(200);
+    expect(homeDocument).toMatch(/<app-home\b/);
+    expect(homeDocument).not.toContain('Set up spending');
+    expect(homeDocument).not.toContain('Left to spend');
     expect(rendered.headers()['cache-control']).toBe('no-store');
 
     await page.reload();

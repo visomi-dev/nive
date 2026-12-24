@@ -34,6 +34,7 @@ const labels = {
     repeatPin: 'Repeat your PIN',
     submitPin: 'Create PIN',
     home: 'Home',
+    unavailable: 'We couldn’t load your data.',
     add: 'Add expense',
     amount: 'Amount',
     save: 'Save expense',
@@ -41,7 +42,7 @@ const labels = {
     confirmPin: 'Your PIN',
     saved: 'Expense saved.',
     blocked: 'Save your 12 words before making another change.',
-    cancel: 'Back to Home',
+    cancel: 'Cancel',
   },
   es: {
     email: 'Correo electrónico',
@@ -61,6 +62,7 @@ const labels = {
     repeatPin: 'Repite tu PIN',
     submitPin: 'Crear PIN',
     home: 'Inicio',
+    unavailable: 'No pudimos cargar tus datos.',
     add: 'Agregar gasto',
     amount: 'Monto',
     save: 'Guardar gasto',
@@ -68,7 +70,7 @@ const labels = {
     confirmPin: 'Tu PIN',
     saved: 'Gasto guardado.',
     blocked: 'Guarda tus 12 palabras antes de hacer otro cambio.',
-    cancel: 'Volver a Inicio',
+    cancel: 'Cancelar',
   },
 } as const;
 
@@ -264,9 +266,7 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
 
   await expect(button(page, copy.add)).toBeVisible();
 
-  await expect(
-    page.getByText(/Your data is unavailable right now|Tus datos no están disponibles en este momento/),
-  ).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: copy.unavailable })).toHaveCount(0);
 
   await take('07-home');
 }
@@ -276,7 +276,9 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await button(page, copy.add).click();
 
-  await expect(heading(page, copy.add)).toBeFocused();
+  await expect(heading(page, copy.add)).toBeVisible();
+
+  await expect(page.getByLabel(copy.amount, { exact: true })).toBeFocused();
 
   await take('08-expense');
 
@@ -290,7 +292,7 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await expect(button(page, copy.add)).toBeFocused();
 
-  await expect(page.getByRole('heading', { name: /5,915(?![.\d])/ })).toBeVisible();
+  await expect(page.getByText(/5,915(?![.\d])/)).toBeVisible();
 
   await expect(button(page, copy.viewWords)).toBeVisible();
 
@@ -330,9 +332,7 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await expect(button(page, copy.viewWords)).toHaveCount(0);
 
-  await expect(
-    page.getByText(/Your data is unavailable right now|Tus datos no están disponibles en este momento/),
-  ).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: copy.unavailable })).toHaveCount(0);
 
   await take('11-words-saved');
 }

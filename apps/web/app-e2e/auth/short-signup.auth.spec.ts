@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-import { ageDeferredBootstrap, expect, saveRecoveryWords, test } from './support/fixtures';
+import { ageDeferredBootstrap, authClientHeaders, expect, saveRecoveryWords, test } from './support/fixtures';
 import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
 import { setLedgerDay } from './support/ledger';
 import { button, heading, pin } from './support/welcome';
@@ -78,7 +78,7 @@ test(
 
     await expect(page.getByText(copy.blocked, { exact: true })).toBeVisible();
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.getByRole('link', { name: 'Personal', exact: true }).click();
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -243,7 +243,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await button(page, copy.cancel).click();
 
-      await expect(page.getByRole('heading', { name: /6,000(?![.\d])/ })).toBeVisible();
+      await expect(page.getByText(/6,000(?![.\d])/)).toBeVisible();
 
       await expect(button(page, copy.add)).toBeFocused();
 
@@ -265,26 +265,60 @@ test(
 
     await saveShortPlan(page, journey);
 
-    await expect(page.getByRole('heading', { name: 'You have $6,000 left' })).toBeVisible();
+    await expect(page.getByText('Left to spend $6,000', { exact: true })).toBeVisible();
 
     await button(page, copy.add).click();
+
+    const amount = page.getByLabel(copy.amount, { exact: true });
+
+    await amount.fill('30');
 
     const storageKey = await page.evaluate(() =>
       Object.keys(sessionStorage).find((key) => key.startsWith('nive:quick-expense:'))!,
     );
-    const committed = await page.evaluate((key) => sessionStorage.getItem(key)!, storageKey);
+    const pendingId = () => page.evaluate((key) => sessionStorage.getItem(key), storageKey);
 
-    await page.getByLabel(copy.amount, { exact: true }).fill('85,50');
+    await button(page, copy.cancel).click();
+
+    await expect(button(page, copy.add)).toBeFocused();
+
+    const idAfterCancel = await pendingId();
+
+    expect(idAfterCancel).toBeNull();
+
+    await button(page, copy.add).click();
+
+    await amount.fill('40');
+
+    await page.getByRole('link', { name: 'More details', exact: true }).click();
+
+    await expect(page).toHaveURL('/en/personal#personal-movements');
+
+    const idAfterNavigation = await pendingId();
+
+    expect(idAfterNavigation).toBeNull();
+
+    await page.setExtraHTTPHeaders(authClientHeaders());
+
+    await page.getByRole('link', { name: copy.home, exact: true }).first().click();
+
+    await button(page, copy.add).click();
+
+    await amount.fill('85,50');
+
+    const committed = await pendingId();
+
+    expect(committed).toBeTruthy();
 
     await page.locator('#quick-note').fill('Synthetic first expense');
 
     await button(page, copy.save).click();
 
-    await expect(page.getByRole('heading', { name: 'You have $5,914.50 left' })).toBeVisible();
+    await expect(page.getByText('Left to spend $5,914.50', { exact: true })).toBeVisible();
 
     await page.evaluate(({ key, requestId }) => sessionStorage.setItem(key, requestId), {
       key: storageKey,
-      requestId: committed,
+      requestId: committed!,
     });
 
     await page.getByRole('link', { name: 'Personal', exact: true }).click();
@@ -293,7 +327,7 @@ test(
 
     await setLedgerDay(page, '2026-12-16');
 
-    await expect(page.getByRole('link', { name: 'Set your plan for this period' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Set your plan' })).toBeVisible();
 
     await button(page, copy.add).click();
 
