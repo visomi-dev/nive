@@ -2,6 +2,7 @@ import {
   CryptoContractError,
   deviceHistoryLimit,
   keyDomainId,
+  syncWriteMembers,
   VaultError,
   verifiedGrants,
   wrappingAad,
@@ -31,7 +32,7 @@ import {
   requireRecoveryGeneration,
   verifyRecoveryIdentity,
 } from './example-vault-recovery';
-import { personalVaultDraftKey } from './personal-vault-draft';
+import { deviceDraftDigest, personalVaultDraftKey } from './personal-vault-draft';
 import { rosterSchema, vaultLocalKey, vaultPrivatePath, vaultTargetSchema, type VaultTarget } from './vault-contracts';
 
 type RecoveryOptions = {
@@ -47,7 +48,13 @@ type Authority = Awaited<ReturnType<typeof readRecoveryWords>>;
 type PinReplacement = NonNullable<Awaited<ReturnType<IndexedDbVaultStorage['pinReplacement']>>>;
 type StagedPin = Extract<PinReplacement, { status: 'staged' }>;
 type Completed = Extract<PinReplacement, { status: 'committed' }>;
-type Blocked = { status: 'blocked'; reason: 'device-draft'; pendingGenerations: readonly number[] };
+export type DeviceDraftConsent = { discardDeviceDraft: string };
+type Blocked = {
+  status: 'blocked';
+  reason: 'device-draft';
+  draftConsent: DeviceDraftConsent;
+  pendingGenerations: readonly number[];
+};
 type CurrentPin = { status: 'current-pin' };
 type Ready = {
   status: 'ready';
@@ -57,7 +64,11 @@ type Ready = {
 };
 
 /** One selected enrollment, using open stores so preflight never creates a database. */
-export async function preflightVaultPin(options: RecoveryOptions, words: string): Promise<Ready | Blocked> {
+export async function preflightVaultPin(
+  options: RecoveryOptions,
+  words: string,
+  consent?: DeviceDraftConsent,
+): Promise<Ready | Blocked> {
   const { vault, ownerId, origin } = options;
   const target = vaultTargetSchema.parse(options.target);
   const key = vaultLocalKey(target);
@@ -82,7 +93,15 @@ export async function preflightVaultPin(options: RecoveryOptions, words: string)
     key,
     preferredRecoveryDeviceId: matchesPrevious ? stage.recoveryDeviceId : undefined,
   };
-  const selected = { ...options, key, path, signal, previous, expected: stage };
+  const selected = {
+    ...options,
+    key,
+    path,
+    signal,
+    previous,
+    expected: stage,
+    draftConsent: consent?.discardDeviceDraft,
+  };
   const authority = await readAuthority(options.api, path, context, words, signal);
   const resume = matchesPrevious && stage.recoveryDeviceId === authority.recipient.deviceId ? stage : undefined;
   const check = await inspectRecovery(selected, authority, resume?.recipient);
@@ -125,6 +144,7 @@ type Selected = RecoveryOptions & {
   path: string;
   previous: WrappedKey;
   expected: PinReplacement | undefined;
+  draftConsent?: string;
 };
 
 async function inspectRecovery(selected: Selected, authority: Authority, recipient?: WrappingContext) {
@@ -155,7 +175,7 @@ async function inspectRecovery(selected: Selected, authority: Authority, recipie
 
   await verifyRecoveryIdentity(verified, authority);
 
-  const pendingWrites = pending?.protocol === 2 ? pending.writes : [pending].filter((write) => write !== undefined);
+  const pendingWrites = pending ? syncWriteMembers(pending) : [];
 
   if (
     pendingWrites.some(
@@ -194,11 +214,18 @@ async function inspectRecovery(selected: Selected, authority: Authority, recipie
 
   await verifyRecoveryGrants(verified, authority, [...history, generation], signal);
 
-  const blocked: Blocked | undefined = draft
-    ? { status: 'blocked', reason: 'device-draft', pendingGenerations }
-    : undefined;
+  const draftDigest = await deviceDraftDigest(draft);
+  const blocked: Blocked | undefined =
+    draftDigest && selected.draftConsent !== draftDigest
+      ? {
+          status: 'blocked',
+          reason: 'device-draft',
+          draftConsent: { discardDeviceDraft: draftDigest },
+          pendingGenerations,
+        }
+      : undefined;
 
-  return { id, verified, enrolled, history, pendingGenerations, blocked, roster };
+  return { id, verified, enrolled, history, pendingGenerations, blocked, roster, draftDigest };
 }
 
 async function verifyRecoveryGrants(
@@ -462,24 +489,39 @@ async function approveAndInstall(
     const grants = verifiedGrants(current.verified, staged.deviceId);
     const wrappers = await wrapGrants(recipient, grants, current.history, { unlock, custody, signal });
 
-    const lateDraft = await selected.replica.localDraft(personalVaultDraftKey(current.id, previous.context.deviceId));
-
-    if (lateDraft) {
-      throw new VaultError('revision-conflict');
-    }
-
     const committed = await vault.commitPinReplacement({
       previous,
       recipient,
       wrappers,
       roster: current.roster,
       signal,
+      draft: { deviceId: previous.context.deviceId, digest: current.draftDigest },
+      validatePending: () => validateAtSwap(selected, current, recipient),
     });
 
     return committed;
   } finally {
     signal.removeEventListener('abort', cancel);
     cancel();
+  }
+}
+
+async function validateAtSwap(
+  { replica, previous }: Selected,
+  { id, draftDigest, history }: Awaited<ReturnType<typeof inspectRecovery>>,
+  recipient: WrappingContext,
+) {
+  const [pending, draft] = await Promise.all([
+    replica.pending(id),
+    replica.localDraft(personalVaultDraftKey(id, previous.context.deviceId)),
+  ]);
+  const retained = new Set([...history, recipient.key.generation]);
+  const hasUnwrappedGeneration =
+    pending && syncWriteMembers(pending).some(({ envelope: { context } }) => !retained.has(context.key.generation));
+  const digest = await deviceDraftDigest(draft);
+
+  if (hasUnwrappedGeneration || digest !== draftDigest) {
+    throw new VaultError('revision-conflict');
   }
 }
 

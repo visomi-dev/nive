@@ -1,7 +1,13 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpContextToken,
+  HttpErrorResponse,
+  type HttpInterceptorFn,
+} from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
-import { firstValueFrom, fromEvent, takeUntil, timeout, TimeoutError } from 'rxjs';
+import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError } from 'rxjs';
 import { VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
@@ -9,7 +15,29 @@ import { retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 const cooldown = new WeakMap<AbortSignal, number>();
+const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
+
+type RequestFence = <T>(start: () => Promise<T>) => Promise<T>;
+type RequestOptions = { timeoutMs?: number; fence?: RequestFence; retirement?: boolean };
+const requestFence = new HttpContextToken<RequestFence | undefined>(() => undefined);
+
+/** Run after the auth interceptor has obtained a CSRF token, immediately before transport starts. */
+export const vaultRequestFence: HttpInterceptorFn = (request, next) => {
+  const fence = request.context.get(requestFence);
+
+  if (!fence) {
+    return next(request);
+  }
+
+  return new Observable((subscriber) => {
+    void fence(async () => {
+      if (!subscriber.closed) {
+        next(request).subscribe(subscriber);
+      }
+    }).catch((error: unknown) => subscriber.error(error));
+  });
+};
 
 /** Same-origin, non-transferable persistence calls; the existing interceptor supplies CSRF on mutations. */
 @Service({ autoProvided: false })
@@ -24,7 +52,7 @@ export class DatabaseHttp {
     body?: unknown,
     signal?: AbortSignal,
     method = body === undefined ? 'GET' : 'POST',
-    timeoutMs?: number,
+    options?: number | RequestOptions,
   ): Promise<unknown> {
     const session = this.session.cancellation();
     const approval = method === 'GET' ? recoveryApprovals.get(session)?.get(path) : undefined;
@@ -40,7 +68,9 @@ export class DatabaseHttp {
       throw new VaultError('stale-operation');
     }
 
-    return this.send(path, { body, signal, method, timeoutMs, destroyRef: this.destroyRef });
+    const request = typeof options === 'number' ? { timeoutMs: options } : options;
+
+    return this.send(path, { body, signal, method, ...request, destroyRef: this.destroyRef });
   }
 
   async approveRecovery(path: string, body: MembershipRecord & { recoveryCopy: RecoveryCopy }): Promise<unknown> {
@@ -73,8 +103,10 @@ export class DatabaseHttp {
       signal,
       method,
       timeoutMs,
+      fence,
+      retirement,
       destroyRef,
-    }: { body?: unknown; signal?: AbortSignal; method: string; timeoutMs?: number; destroyRef?: DestroyRef },
+    }: RequestOptions & { body?: unknown; signal?: AbortSignal; method: string; destroyRef?: DestroyRef },
   ): Promise<unknown> {
     if (!this.document.defaultView || !this.session.full() || !validPath(path) || signal?.aborted) {
       throw new VaultError('unavailable');
@@ -94,7 +126,13 @@ export class DatabaseHttp {
     const removeDestroy = destroyRef?.onDestroy(cancel);
 
     try {
-      const result = await this.request(path, method, body, { session: current, signal: controller.signal, timeoutMs });
+      const result = await this.request(path, method, body, {
+        session: current,
+        signal: controller.signal,
+        timeoutMs,
+        fence,
+        retirement,
+      });
 
       if (
         controller.signal.aborted ||
@@ -117,14 +155,25 @@ export class DatabaseHttp {
     path: string,
     method: string,
     body: unknown,
-    { session, signal, timeoutMs = 15_000 }: { session: AbortSignal; signal: AbortSignal; timeoutMs?: number },
+    {
+      session,
+      signal,
+      timeoutMs = 15_000,
+      fence,
+      retirement,
+    }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
+    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
+      return Promise.reject(new HttpErrorResponse({ status: 429 }));
+    }
+
     for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
       await waitForVaultRetry(delay, signal);
     }
 
     signal.throwIfAborted();
-    const request = this.http.request<unknown>(method, `/api/vault${path}`, { body, transferCache: false });
+    const context = new HttpContext().set(requestFence, fence);
+    const request = this.http.request<unknown>(method, `/api/vault${path}`, { body, context, transferCache: false });
 
     try {
       const result = await firstValueFrom(
@@ -136,7 +185,10 @@ export class DatabaseHttp {
       if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
         const until = Date.now() + retryAfter(error);
 
-        cooldown.set(session, Math.max(cooldown.get(session) ?? 0, until));
+        // Background device removal has its own retry window. Leave the ordinary sync queue available.
+        const limits = retirement ? retirementCooldown : cooldown;
+
+        limits.set(session, Math.max(limits.get(session) ?? 0, until));
       }
 
       if (error instanceof TimeoutError) {
@@ -148,8 +200,8 @@ export class DatabaseHttp {
   }
 }
 
-function remainingCooldown(session: AbortSignal): number {
-  return (cooldown.get(session) ?? 0) - Date.now();
+function remainingCooldown(session: AbortSignal, limits = cooldown): number {
+  return (limits.get(session) ?? 0) - Date.now();
 }
 
 function validPath(path: string): boolean {

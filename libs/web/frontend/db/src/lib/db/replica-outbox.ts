@@ -4,12 +4,20 @@ import {
   deviceActionSchema,
   maxSyncBatchWrites,
   operationIdSchema,
+  serializeDataEnvelope,
   syncPendingWriteSchema,
   syncWriteSchema,
   VaultError,
+  type SyncEvent,
+  type SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
-import { outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
+import {
+  observePendingWrite,
+  outboxVersion,
+  recoverPendingWrite,
+  requireSameWriteTargets,
+} from '../sync/pending-write';
 import type { PendingWrite } from '../sync/replica';
 
 import type { ReplicaDatabase } from './database';
@@ -49,6 +57,29 @@ export async function putOutbox(database: ReplicaDatabase, id: string, entry: St
   const { value, seen, draft, needsRebase } = entry;
 
   await database.outbox.put(value.protocol === 1 ? { value, seen, draft, needsRebase } : entry, id);
+}
+
+export function recoverBrowserOutbox(
+  entry: StoredOutbox,
+  units: readonly SyncStateUnit[],
+  events: readonly SyncEvent[],
+) {
+  const { value } = entry;
+
+  if (value.protocol === 2) {
+    return recoverPendingWrite(value, entry, units, events);
+  }
+
+  const unit = units.find(({ objectId }) => objectId === value.envelope.context.objectId);
+  const exactEnvelope =
+    unit?.envelope && serializeDataEnvelope(unit.envelope) === serializeDataEnvelope(value.envelope);
+
+  // Acknowledgment survives a snapshot only with authenticated evidence of the exact write.
+  if (entry.seen || exactEnvelope || observePendingWrite(value, events).seen) {
+    return { seen: true, observed: 1, needsRebase: undefined };
+  }
+
+  return { seen: false, observed: 0, needsRebase: true as const };
 }
 
 const draftAssociationSchema = z.strictObject({ operationId: operationIdSchema, draftId: z.uuid() });

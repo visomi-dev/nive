@@ -63,6 +63,7 @@ import {
 } from './personal-ledger-replica';
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
+import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
 import { ExampleRecoverySetup } from './example-recovery-setup';
 import { DeferredRecovery, DeferredRecoveryRequired } from './deferred-recovery';
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
@@ -113,6 +114,7 @@ export class VaultResource {
   private readonly synchronizedState = signal(false);
   private readonly draftAuthorizationLostState = signal(false);
   private readonly conflictState = signal<VaultWriteConflict | null>(null);
+  private readonly pinRetirementState = signal<PinRetirementDeferral | null>(null);
   private readonly verifiedCursorState = signal<number | null>(null);
   private readonly membershipState = signal<VaultAccessView | null>(null);
   private readonly verifyingUnlock = signal(false);
@@ -148,6 +150,7 @@ export class VaultResource {
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
 
+  readonly pinRetirement = this.pinRetirementState.asReadonly();
   readonly recovery = new ExampleRecoverySetup(
     this.api,
     this.vault,
@@ -577,7 +580,12 @@ export class VaultResource {
     this.synchronizedState.set(!remaining);
   }
 
-  async synchronize(target: VaultTarget, flush = true, allowPasskey = false): Promise<void> {
+  async synchronize(
+    target: VaultTarget,
+    flush = true,
+    allowPasskey = false,
+    retirementConsent?: RetirementDraftConsent,
+  ): Promise<void> {
     const openingRegistry = this.openingRegistry;
 
     this.openingRegistry = undefined;
@@ -586,12 +594,14 @@ export class VaultResource {
       ? { registry: openingRegistry }
       : this.refreshMembership(target, undefined, allowPasskey));
 
-    if (registry.phase === 'rotating') {
-      return;
-    }
-
     try {
-      await this.syncReplica(target, flush);
+      const membership = this.membershipState();
+
+      if (membership) {
+        await this.resumePinRetirement(target, membership, flush, retirementConsent);
+      } else if (registry.phase === 'ready') {
+        await this.syncReplica(target, flush);
+      }
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
         throw this.lockRevokedPersonal();
@@ -625,6 +635,7 @@ export class VaultResource {
     this.objectState.set(null);
     this.localDraftId = undefined;
     this.conflictState.set(null);
+    this.pinRetirementState.set(null);
     this.controller.abort();
     this.controller = new AbortController();
     this.replica?.stop();
@@ -680,16 +691,28 @@ export class VaultResource {
   }
 
   async changeAccess(target: VaultTarget, decision: AccessDecision): Promise<void> {
-    const context = this.active(target);
+    await this.updateAccess(target, decision);
+  }
 
-    this.vault.requirePrimary(context.binding);
-    const path = vaultPrivatePath(target);
+  async reviewPinRecoveryWrite(target: VaultTarget) {
+    const operationId = this.conflictState()?.operationId;
+    const { binding, storage, id, signal: abortSignal } = this.active(target);
+    const pending = await storage.pending(id);
 
-    const refresh = (committed?: CheckedMembership) => this.refreshMembership(target, committed);
+    if (!pending || pending.operationId !== operationId || pending.authorization.deviceId === binding.deviceId) {
+      return;
+    }
 
-    const registry = await updateVaultMembership(this.api, path, context, decision, refresh);
+    const edits = [];
 
-    this.openingRegistry = this.ready() ? registry : undefined;
+    for (const { envelope, expectedRevision } of syncWriteMembers(pending)) {
+      const text = await this.vault.readTextEnvelope(envelope);
+
+      this.current(abortSignal);
+      edits.push({ objectId: envelope.context.objectId, expectedRevision, kind: envelope.context.kind, text });
+    }
+
+    return { operationId, edits, outcomeUnknown: this.conflictState()?.outcomeUnknown === true };
   }
 
   recoveryReminder(target: VaultTarget, ledger: Ledger) {
@@ -704,6 +727,65 @@ export class VaultResource {
     const { signal: abortSignal } = this.active(target);
 
     return this.deferral.read(vaultPrivatePath(target), this.membershipState(), abortSignal, online, refresh);
+  }
+
+  private async updateAccess(target: VaultTarget, decision: AccessDecision, retirement = false) {
+    const context = this.active(target);
+
+    this.vault.requirePrimary(context.binding);
+    const path = vaultPrivatePath(target);
+    const refresh = (committed?: CheckedMembership) => this.refreshMembership(target, committed, false, retirement);
+    const registry = await updateVaultMembership(this.api, path, { ...context, retirement }, decision, refresh);
+
+    this.openingRegistry = this.ready() ? registry : undefined;
+  }
+
+  private async resumePinRetirement(
+    target: VaultTarget,
+    membership: CheckedMembership,
+    flush: boolean,
+    consent?: RetirementDraftConsent,
+  ) {
+    const access = this.active(target);
+    const { binding, signal: abortSignal, replica } = access;
+    const current = () => this.current(abortSignal);
+    const vault = this.vault.pinReplacementStorage(binding);
+    const { deferred } = await resumePinRetirement(
+      {
+        ...access,
+        vault,
+        current,
+        consent,
+        synchronize: () => this.syncReplica(target, flush),
+        pull: () => pullVaultPages(replica, this.completePull(target), current),
+        flush: () => this.flushPersonalBatch(target, access),
+        openEnvelope: (envelope) => this.vault.readTextEnvelope(envelope),
+        prepare: (objects) => this.prepareObjectWrites(access, objects),
+        replace: (operationId, prepared) => replica.resolve(operationId, prepared, true),
+        onConflict: (conflict) => {
+          this.pendingState.set(true);
+          this.synchronizedState.set(false);
+          this.conflictState.set(conflict);
+        },
+        primary: () => this.vault.openedWithPrimary(this.active(target).binding),
+        refresh: () => this.refreshMembership(target, undefined, false, true),
+        changeAccess: async (decision) => {
+          await this.updateAccess(target, decision, true);
+
+          const updated = this.membershipState();
+
+          if (!updated) {
+            throw new VaultError('stale-operation');
+          }
+
+          return updated;
+        },
+      },
+      membership,
+    );
+
+    current();
+    this.pinRetirementState.set(deferred ?? null);
   }
 
   private async requirePersonalWrite(target: VaultTarget, online: boolean, authorize: () => void) {
@@ -1220,7 +1302,12 @@ export class VaultResource {
     return true;
   }
 
-  private async refreshMembership(target: VaultTarget, committed?: CheckedMembership, allowPasskey = false) {
+  private async refreshMembership(
+    target: VaultTarget,
+    committed?: CheckedMembership,
+    allowPasskey = false,
+    retirement = false,
+  ) {
     this.openingRegistry = undefined;
     const { binding, storage, id, signal: abortSignal, custody } = this.active(target);
     const session = this.session.cancellation();
@@ -1235,7 +1322,7 @@ export class VaultResource {
       this.vault,
       path,
       { binding, storage, signal: abortSignal, custody },
-      { expected: vaultLocalKey(target), committed, allowPasskey },
+      { expected: vaultLocalKey(target), committed, allowPasskey, retirement },
     ).catch((error: unknown) => {
       this.current(abortSignal);
 
@@ -1381,6 +1468,7 @@ export class VaultResource {
     this.binding = binding;
     this.custody = custody;
     this.storage = storage;
+    storage.fenceWrites?.((work) => custody.withCurrentBinding(work));
     this.replica?.stop();
     this.vault.writer().begin(binding);
     this.draftAuthorizationLostState.set(false);

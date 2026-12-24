@@ -334,6 +334,32 @@ it('rotates an exhausted generation with signed deliveries for the entire curren
   expect(wasBudgetRotated({ head, records: registry.membership.records }, 1)).toBe(true);
 });
 
+it.each([false, true])(
+  'rotates within the 64-delivery limit after a full roster (retire=%s)',
+  async (retire) => {
+    const { api, path, context, peer, head, refresh, recoveries } = await fixture(true, 'pin-argon2id', 62);
+    const result = await updateVaultMembership(
+      api as unknown as DatabaseHttp,
+      path,
+      context,
+      retire ? { ids: [peer.deviceId], checkpoint: head.pin.checkpoint } : { budgetGeneration: 1 },
+      refresh,
+    );
+
+    const change = result.membership.records.at(-1)?.payload.change;
+
+    if (change?.kind !== 'rotate') {
+      throw new Error('Missing signed rotation');
+    }
+
+    expect(change.deliveries).toHaveLength(retire ? 63 : 64);
+    expect(change.deliveries.map(({ binding: recipient }) => recipient.deviceId)).toEqual(
+      expect.arrayContaining(recoveries),
+    );
+  },
+  45_000,
+);
+
 it.each(['success', 'lost receipt', 'old gateway'] as const)(
   'reconciles recovery approval after acknowledgement (%s)',
   async (outcome) => {

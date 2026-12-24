@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Vault keys, alternates, and replacement receipts share IndexedDB transactions. */
 import { z } from 'zod';
 import type { Table } from 'dexie';
 import {
@@ -29,11 +30,13 @@ import {
   wrapperId,
 } from './vault-key-row';
 import {
+  advancePinRetirements,
   commitPinReplacement,
   deletePinReplacement,
   markPinApproval,
   readPinReplacement,
   stagePinReplacement,
+  withCurrentCustody,
 } from './pin-replacement';
 
 const storedUnitSchema = z.strictObject({ id: z.string(), envelope: dataEnvelopeSchema });
@@ -116,6 +119,10 @@ export class IndexedDbVaultStorage implements VaultStorage {
     return readPinReplacement(this.database, ownerId, key);
   }
 
+  withCurrentBinding<T>(binding: WrappingContext, work: () => Promise<T>): Promise<T> {
+    return withCurrentCustody(this.database, binding, work);
+  }
+
   stagePinReplacement(options: Parameters<typeof stagePinReplacement>[1]) {
     return stagePinReplacement(this.database, options);
   }
@@ -126,6 +133,10 @@ export class IndexedDbVaultStorage implements VaultStorage {
 
   commitPinReplacement(options: Parameters<typeof commitPinReplacement>[1]) {
     return commitPinReplacement(this.database, options, (ids) => this.removeKeys(ids));
+  }
+
+  advancePinRetirements(options: Parameters<typeof advancePinRetirements>[1]) {
+    return advancePinRetirements(this.database, options);
   }
 
   /** Active binding selection cannot follow cloud metadata back to a locally retained historical wrapper. */
@@ -246,6 +257,13 @@ export class IndexedDbVaultStorage implements VaultStorage {
 
     try {
       await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
+        const { ownerId, key, deviceId } = result.data.context;
+        const replacement = await readPinReplacement(this.database, ownerId, key);
+
+        if (replacement?.status === 'committed' && replacement.recipient.deviceId !== deviceId) {
+          throw new VaultError('stale-operation');
+        }
+
         const existing = await this.database.keys.get(id);
 
         if (existing) {

@@ -25,6 +25,7 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
       const storage = await api.IndexedDbVaultStorage.open(indexedDB, ownerId, { localPasskeys: true });
       const second = await api.IndexedDbVaultStorage.open(indexedDB, ownerId, { localPasskeys: true });
       const replica = await api.IndexedDbReplicaStorage.open(indexedDB, ownerId);
+      const replacementReplica = await api.IndexedDbReplicaStorage.open(indexedDB, ownerId);
       const cipher = new api.WebCryptoCipher(crypto);
       const active = new api.BrowserVault(ownerId, storage, unlock(oldPin), cipher);
       const oldCustody = new api.DeviceCustody(storage, old, unlock(oldPin), crypto);
@@ -61,6 +62,7 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
 
         const otherWrapper = await cipher.wrap(raw, raw, other);
         const id = api.replicaId(ownerId, old.key, old.key.scope);
+        const draftKey = JSON.stringify([id, old.deviceId, crypto.randomUUID()]);
         const checkpoint = api.encodeBytes(new Uint8Array(32).fill(8));
         const pin = { epoch: 3, checkpoint };
         const context = {
@@ -97,6 +99,14 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
         await replica.advanceControl(id, { epoch: pin.epoch, generation: 2 });
 
         await replica.advanceMembership(id, undefined, pin);
+
+        replica.fenceWrites((work) => oldCustody.withCurrentBinding(work));
+
+        const encryptedDraft = await oldCustody.encryptLocalDraft(context.objectId, new Uint8Array([1]));
+        const newerDraft = await oldCustody.encryptLocalDraft(context.objectId, new Uint8Array([2]));
+        const consent = await api.webCryptoDigest(crypto)(JSON.stringify(encryptedDraft));
+
+        await replica.saveLocalDraft(draftKey, undefined, encryptedDraft, () => undefined, id);
 
         await replica.enqueue(id, write);
 
@@ -171,11 +181,54 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
           const stagedAfterAbort = await second.pinReplacement(ownerId, old.key);
 
           IDBObjectStore.prototype.put = put;
+
+          const rejectedWithoutConsent = await outcome(
+            storage.commitPinReplacement({
+              previous,
+              recipient: next,
+              wrappers,
+              roster,
+              signal,
+              validatePending: async () => {
+                const draft = await replica.localDraft(draftKey);
+
+                if (draft) {
+                  throw new contracts.VaultError('revision-conflict');
+                }
+              },
+            }),
+          );
+          let lateSave: Promise<string> | undefined;
+          const validatePending = async () => {
+            // The encrypted draft already exists in memory. Queue its replica write from another
+            // connection while the swap owns the vault transaction, after its last draft read.
+            const savedDraft = await replica.localDraft(draftKey);
+            const digest = await api.webCryptoDigest(crypto)(JSON.stringify(savedDraft));
+
+            if (digest !== consent) {
+              throw new contracts.VaultError('revision-conflict');
+            }
+
+            lateSave ??= outcome(replica.saveLocalDraft(draftKey, encryptedDraft, newerDraft, () => undefined, id));
+          };
           const race = await Promise.all(
             [storage, second].map((tab) =>
-              outcome(tab.commitPinReplacement({ previous, recipient: next, wrappers, roster, signal })),
+              outcome(
+                tab.commitPinReplacement({
+                  previous,
+                  recipient: next,
+                  wrappers,
+                  roster,
+                  signal,
+                  validatePending,
+                  draft: { deviceId: old.deviceId, digest: consent },
+                }),
+              ),
             ),
           );
+          const staleDraft = await lateSave;
+          const staleSign = await outcome(oldCustody.sign(write.authorization));
+          const staleEnqueue = await outcome(replica.enqueue(id, write));
           const afterCommit = await allUnits();
           const activeWrapper = await second.getLatestKey(ownerId, next.key);
 
@@ -192,23 +245,52 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
             await installed.unlock(activeWrapper.context);
 
             const history = await installed.hasHistory({ ...next.key, generation: 1 });
-            const retirement = await second.pinReplacement(ownerId, old.key);
+            const receipt = await second.pinReplacement(ownerId, old.key);
             const oldCustodyWrapper = await second.getKey(contracts.keyDomainId(ownerId, oldContext.key));
             const otherAfter = await second.getKey(keyId(other));
             const retainedMembership = await replica.membershipPin(id);
             const retainedPin = await replica.pin(id);
             const retainedWrite = await replica.pending(id);
             const retainedUnit = await second.getUnit(unitId);
+            const savedDraft = await replica.localDraft(draftKey);
+
+            replacementReplica.fenceWrites((work) => staged.withCurrentBinding(work));
+
+            const wrongDraftDelete = await outcome(
+              replacementReplica.saveLocalDraft(draftKey, newerDraft, undefined, () => undefined, id),
+            );
+
+            await replacementReplica.saveLocalDraft(draftKey, encryptedDraft, undefined, () => undefined, id);
+
+            const deleted = await replica.localDraft(draftKey);
+            const committed = receipt as Extract<typeof receipt, { status: 'committed' }>;
+            const started = await storage.advancePinRetirements({ expected: committed, finished: new Set(), signal });
+            const reloaded = await second.pinReplacement(ownerId, old.key);
+            const staleRetirement = await outcome(
+              second.advancePinRetirements({ expected: committed, finished: new Set([old.deviceId]), signal }),
+            );
+            const finished = await second.advancePinRetirements({
+              expected: started,
+              finished: new Set([old.deviceId]),
+              signal,
+            });
 
             return {
               aborted,
               interrupted,
+              rejectedWithoutConsent,
               oldAfterAbort,
               stagedAfterAbort: stagedAfterAbort?.status,
               unitsRolledBack: JSON.stringify(before) === JSON.stringify(afterAbort),
               race: race.sort(),
               oldRejected,
               newAccepted: installed.state,
+              staleDraft,
+              staleSign,
+              staleEnqueue,
+              exactDraftRetained: JSON.stringify(savedDraft) === JSON.stringify(encryptedDraft),
+              wrongDraftDelete,
+              draftDeletedAfterSwap: deleted === undefined,
               history,
               alternatesRemoved: before.some(oldUnit) && afterCommit.every((unit) => !oldUnit(unit)),
               oldCustodyRemoved: oldCustodyWrapper === undefined,
@@ -216,7 +298,10 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
               pinsPreserved: retainedMembership?.checkpoint === checkpoint && retainedPin.epoch === pin.epoch,
               outboxPreserved: JSON.stringify(retainedWrite) === JSON.stringify(write),
               unitPreserved: retainedUnit?.ciphertext === envelope.ciphertext,
-              retirement: retirement?.status === 'committed' && retirement.retirements[0]?.deviceId === old.deviceId,
+              retirement: receipt?.status === 'committed' && committed.retirements[0]?.deviceId === old.deviceId,
+              retirementResumed: reloaded?.status === 'committed' && reloaded.pendingAccounted,
+              staleRetirement,
+              retirementFinished: finished.retirements.length === 0 && finished.draft?.deviceId === old.deviceId,
             };
           } finally {
             installed.close();
@@ -234,18 +319,26 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
         second.close();
         storage.close();
         replica.close();
+        replacementReplica.close();
       }
     }, vector);
 
     expect(result).toEqual({
       aborted: 'cancelled',
       interrupted: true,
+      rejectedWithoutConsent: 'revision-conflict',
       oldAfterAbort: 'ready',
       stagedAfterAbort: 'staged',
       unitsRolledBack: true,
       race: ['ok', 'revision-conflict'],
       oldRejected: 'pin-retry',
       newAccepted: 'ready',
+      staleDraft: 'stale-operation',
+      staleSign: 'stale-operation',
+      staleEnqueue: 'stale-operation',
+      exactDraftRetained: true,
+      wrongDraftDelete: 'revision-conflict',
+      draftDeletedAfterSwap: true,
       history: true,
       alternatesRemoved: true,
       oldCustodyRemoved: true,
@@ -254,6 +347,9 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
       outboxPreserved: true,
       unitPreserved: true,
       retirement: true,
+      retirementResumed: true,
+      staleRetirement: 'revision-conflict',
+      retirementFinished: true,
     });
   } finally {
     await page.close();

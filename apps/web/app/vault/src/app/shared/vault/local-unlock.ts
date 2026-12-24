@@ -314,6 +314,8 @@ async function requestedAlternate(
 
 type OpenStorage = () => ReturnType<ClientDatabase['vault']>;
 
+export type BrowserVaultScope = { vault: BrowserVault; storage: Awaited<ReturnType<OpenStorage>> };
+
 export async function openBrowserScope({
   scopes,
   id,
@@ -327,7 +329,7 @@ export async function openBrowserScope({
   onLock,
   onState,
 }: {
-  scopes: Map<string, BrowserVault>;
+  scopes: Map<string, BrowserVaultScope>;
   id: string;
   context: WrappingContext;
   view: Window;
@@ -344,7 +346,7 @@ export async function openBrowserScope({
   }
 
   if ((alternate ?? context).method === 'pin-argon2id' || changedMethod) {
-    scopes.get(id)?.close(false);
+    scopes.get(id)?.vault.close(false);
     scopes.delete(id);
   }
 
@@ -362,9 +364,11 @@ export async function openBrowserScope({
     onState: (state) => onState(vault, state),
   });
 
-  scopes.set(id, vault);
+  const scope = { vault, storage };
 
-  return vault;
+  scopes.set(id, scope);
+
+  return scope;
 }
 
 type DeviceUnlock = VaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock };

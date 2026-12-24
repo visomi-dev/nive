@@ -16,6 +16,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { BrowserErrors } from '@nive/web-angular/observability/browser-errors';
 
 import { BrowserRealtimeSession } from './shared/realtime/browser-realtime-session';
+import { vaultRequestFence } from './shared/db/http';
 import { appConfig } from './app.config';
 
 const surface = typeof document === 'undefined' ? undefined : webSurface(document);
@@ -31,7 +32,7 @@ const browserConfig: ApplicationConfig = {
     { provide: ErrorHandler, useExisting: BrowserErrors },
     provideBrowserGlobalErrorListeners(),
     ...(surface ? [{ provide: APP_BASE_HREF, useValue: baseHref }] : []),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, vaultRequestFence])),
     provideServiceWorker(surface === 'vault' ? `${baseHref}app-shell-worker.js` : 'app-shell-worker.js', {
       enabled: !isDevMode() && surface !== 'auth',
       registrationStrategy: 'registerImmediately',

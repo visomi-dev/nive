@@ -12,8 +12,8 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { encodeBytes, membershipCrypto } from '@visomi-stack/web-frontend-db';
-import { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
+import { encodeBytes, membershipCrypto, replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
+import { IndexedDbReplicaStorage, type IndexedDbVaultStorage } from '@visomi-stack/web-frontend-db/storage';
 import {
   VaultError,
   createOperationId,
@@ -23,6 +23,7 @@ import {
   membershipRecipient,
   nextMembership,
   syncCheckpointMessage,
+  syncWriteMembers,
   type DataEnvelope,
   type SyncBatch,
   type DeviceChallenge,
@@ -37,9 +38,10 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
+import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 
-import { PersonalVaultDraft } from './personal-vault-draft';
+import { deviceDraftDigest, PersonalVaultDraft, personalVaultDraftKey } from './personal-vault-draft';
 import { PendingUploadError, VaultResource } from './vault-resource';
 
 afterEach(() => {
@@ -119,6 +121,7 @@ async function fixtureMembership(binding: WrappingContext, budgetRotation: boole
 
     return {
       pin: genesis.head.pin,
+      retiredDevice: peer.challenge.deviceId,
       keys: primary.challenge.keys,
       log: { ownerId: binding.ownerId, records: [genesis.record, rotated.record] },
     };
@@ -128,6 +131,7 @@ async function fixtureMembership(binding: WrappingContext, budgetRotation: boole
 
   return {
     pin: genesis.head.pin,
+    retiredDevice: peer.challenge.deviceId,
     keys: primary.challenge.keys,
     log: { ownerId: binding.ownerId, records: [genesis.record, joined.record, removed.record, rotated.record] },
   };
@@ -190,7 +194,7 @@ async function fixture(
     new TextEncoder().encode(syncCheckpointMessage(1, null, envelope)),
   );
   const checkpoint = encodeBytes(new Uint8Array(digest));
-  const { keys, log, pin: genesisPin } = await fixtureMembership(binding, budgetRotation);
+  const { keys, log, pin: genesisPin, retiredDevice } = await fixtureMembership(binding, budgetRotation);
   const epoch = lostBootstrapReply ? 1 : log.records.length;
   let pin = lostBootstrapReply ? undefined : genesisPin;
   const initial = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
@@ -225,12 +229,21 @@ async function fixture(
     requiresRebase: vi.fn(async () => false),
     enqueue: vi.fn<IndexedDbReplicaStorage['enqueue']>(),
     resolve: vi.fn<IndexedDbReplicaStorage['resolve']>(),
-    localDraft: vi.fn(async () => undefined),
+    localDraft: vi.fn<IndexedDbReplicaStorage['localDraft']>(async () => undefined),
+    saveLocalDraft: vi.fn<IndexedDbReplicaStorage['saveLocalDraft']>(),
     pendingEntry: vi.fn<IndexedDbReplicaStorage['pendingEntry']>(async () => undefined),
     close: vi.fn(),
   };
 
   vi.spyOn(IndexedDbReplicaStorage, 'open').mockResolvedValue(storage as unknown as IndexedDbReplicaStorage);
+  const vaultStorage = {
+    pinReplacement: vi.fn<IndexedDbVaultStorage['pinReplacement']>(async () => undefined),
+    advancePinRetirements: vi.fn<IndexedDbVaultStorage['advancePinRetirements']>(async ({ expected, finished }) => ({
+      ...expected,
+      retirements: expected.retirements.filter(({ deviceId }) => !finished.has(deviceId)),
+    })),
+    close: vi.fn(),
+  };
   const ready = signal(true);
   const vault = {
     isOpen: ready,
@@ -238,6 +251,7 @@ async function fixture(
     localLatestBinding: vi.fn(async () => binding),
     canResume: vi.fn(() => true),
     withSelected: vi.fn(async () => undefined),
+    pinReplacementStorage: () => vaultStorage,
     openedWithPrimary: vi.fn(() => true),
     requirePrimary: vi.fn(),
     resume: vi.fn(() => true),
@@ -312,6 +326,12 @@ async function fixture(
       { provide: DOCUMENT, useValue: { defaultView: { crypto, indexedDB: {} } } },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { backedSample, ...routeData } } } },
       { provide: DatabaseHttp, useValue: api },
+      {
+        provide: ClientDatabase,
+        useValue: {
+          replica: () => Promise.resolve(storage),
+        },
+      },
       { provide: AuthHttp, useValue: {} },
       { provide: VaultSession, useValue: vault },
     ],
@@ -325,6 +345,8 @@ async function fixture(
     binding,
     envelope,
     vault,
+    vaultStorage,
+    retiredDevice,
     commit,
     initial,
     checkpoint,
@@ -374,6 +396,32 @@ it('reopens the fresh index when another tab commits a block revision during a r
   await f.resource.readObject(f.target);
 
   expect(f.resource.object()).toMatchObject({ revision: 2, text: JSON.stringify(updated) });
+});
+
+it('opens through the normal vault path and authenticates history before cleaning up a committed PIN swap', async () => {
+  const f = await fixture(2);
+  const oldId = crypto.randomUUID();
+  const id = replicaId(f.binding.ownerId, f.binding.key, f.binding.key.scope);
+  const digest = await deviceDraftDigest(f.envelope);
+  const key = personalVaultDraftKey(id, oldId);
+
+  f.vaultStorage.pinReplacement.mockResolvedValue({
+    status: 'committed',
+    recipient: f.binding,
+    retirements: [],
+    draft: { deviceId: oldId, digest },
+  });
+
+  f.storage.localDraft.mockImplementation(async (draftKey) => (draftKey === key ? f.envelope : undefined));
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+  expect(f.storage.saveLocalDraft).not.toHaveBeenCalled();
+
+  await f.resource.synchronize(f.target, false);
+
+  expect(f.storage.saveLocalDraft).toHaveBeenCalledWith(key, f.envelope, undefined, expect.any(Function), id);
+  expect(f.commit.mock.invocationCallOrder[0]).toBeLessThan(f.storage.saveLocalDraft.mock.invocationCallOrder[0]);
 });
 
 it('promotes a staged bootstrap pin after a lost reply and reuses it for the opening pull', async () => {
@@ -1232,4 +1280,140 @@ it('rejects unsigned removal of the local device without committing new sync sta
   await expect(f.resource.unlock(f.target, 'synthetic.example.test', false)).rejects.toMatchObject({ code: 'corrupt' });
 
   expect(f.commit).not.toHaveBeenCalled();
+});
+
+it('pushes and pulls ordinary changes while exact consent for a late recovery draft is pending', async () => {
+  const f = await fixture(2, 1, false, false, { protocol: 2 });
+  const id = replicaId(f.binding.ownerId, f.binding.key, f.binding.key.scope);
+  const key = personalVaultDraftKey(id, f.retiredDevice);
+  const queued = pendingBatch(f);
+
+  f.vaultStorage.pinReplacement.mockResolvedValue({
+    status: 'committed',
+    recipient: f.binding,
+    retirements: [{ deviceId: f.retiredDevice }],
+    draft: { deviceId: f.retiredDevice },
+  });
+
+  f.storage.localDraft.mockImplementation(async (candidate) => (candidate === key ? f.envelope : undefined));
+  f.storage.saveLocalDraft.mockImplementation(async () => {
+    f.storage.localDraft.mockResolvedValue(undefined);
+  });
+
+  f.storage.pending.mockResolvedValue(queued);
+  f.storage.pendingEntry.mockResolvedValue({ version: 2, value: queued, seen: false });
+  f.storage.acknowledged.mockImplementation(async () => {
+    f.storage.pending.mockResolvedValue(undefined);
+    f.storage.pendingEntry.mockResolvedValue(undefined);
+  });
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+  await f.resource.synchronize(f.target);
+
+  const paths = f.api.vault.mock.calls.map(([path]) => path);
+
+  expect(paths).toContainEqual(expect.stringMatching(/\/sync\/push$/));
+  expect(paths).toContainEqual(expect.stringMatching(/\/sync\/pull$/));
+  expect(f.storage.acknowledged).toHaveBeenCalledWith(id, queued.operationId);
+  expect(f.storage.saveLocalDraft).not.toHaveBeenCalled();
+  expect(f.vaultStorage.advancePinRetirements).not.toHaveBeenCalled();
+
+  const state = f.resource.pinRetirement();
+
+  if (state?.reason !== 'draft-consent-required') {
+    throw new Error('Expected a late draft to require consent');
+  }
+
+  await f.resource.synchronize(f.target, true, false, state.consent);
+
+  expect(f.storage.saveLocalDraft).toHaveBeenCalledWith(key, f.envelope, undefined, expect.any(Function), id);
+  expect(f.vaultStorage.advancePinRetirements).toHaveBeenCalledOnce();
+  expect(f.resource.pinRetirement()).toBeNull();
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it.each([
+  [1, 'retry'],
+  [1, 'discard'],
+  [2, 'retry'],
+  [2, 'discard'],
+] as const)('reviews an old protocol %s write after signed rotation and can %s it', async (protocol, action) => {
+  const f = await fixture(2, 1, false, false, { protocol });
+  const batch = pendingBatch(f);
+  const key = { ...batch.authorization.key, generation: 1 };
+  const authorization = { ...batch.authorization, key, deviceId: f.retiredDevice };
+  const writes = batch.writes.map(({ envelope, expectedRevision }) => ({
+    envelope: { ...envelope, context: { ...envelope.context, key } },
+    expectedRevision,
+  }));
+  const { operationId, head } = batch;
+  const pending: PendingWrite =
+    protocol === 1 ? { protocol, operationId, head, authorization, ...writes[0] } : { ...batch, writes, authorization };
+
+  f.vaultStorage.pinReplacement.mockResolvedValue({
+    status: 'committed',
+    recipient: f.binding,
+    pendingAccounted: true,
+    retirements: [{ deviceId: f.retiredDevice }],
+  });
+
+  f.storage.pending.mockResolvedValue(pending);
+  f.storage.pendingEntry.mockResolvedValue({ version: 2, value: pending, seen: false, needsRebase: true });
+  f.vault.readTextEnvelope.mockImplementation(async (envelope) =>
+    envelope.context.key.generation === 1 ? 'Retained synthetic edit' : 'Synced synthetic object',
+  );
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+  await f.resource.synchronize(f.target);
+
+  expect(f.resource.membership()?.verified.head.key.generation).toBe(2);
+  expect(f.resource.membership()?.verified.head.members.has(f.retiredDevice)).toBe(false);
+  expect(f.vaultStorage.advancePinRetirements).toHaveBeenCalledOnce();
+  expect(f.resource.conflict()).toBe(true);
+  expect(f.resource.batchOutcomeUnknown()).toBe(true);
+
+  await expect(f.resource.reviewPinRecoveryWrite(f.target)).resolves.toMatchObject({
+    operationId,
+    outcomeUnknown: true,
+    edits: syncWriteMembers(pending).map(({ envelope, expectedRevision }) => ({
+      objectId: envelope.context.objectId,
+      expectedRevision,
+      text: 'Retained synthetic edit',
+    })),
+  });
+
+  expect(f.storage.resolve).not.toHaveBeenCalled();
+  expect(f.storage.acknowledged).not.toHaveBeenCalled();
+
+  const clear = async () => {
+    f.storage.pending.mockResolvedValue(undefined);
+    f.storage.pendingEntry.mockResolvedValue(undefined);
+  };
+
+  if (action === 'discard') {
+    f.storage.resolve.mockImplementation(clear);
+
+    await f.resource.useSynchronized(f.target);
+
+    expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(expect.any(String), operationId, null, false);
+  } else {
+    f.vaultStorage.pinReplacement.mockResolvedValue({ status: 'committed', recipient: f.binding, retirements: [] });
+    f.commit.mockImplementationOnce(async () => {
+      f.storage.pendingEntry.mockResolvedValue({ version: 2, value: pending, seen: true });
+    });
+
+    f.storage.acknowledged.mockImplementation(clear);
+
+    await f.resource.synchronize(f.target);
+
+    expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), operationId);
+    expect(f.storage.resolve).not.toHaveBeenCalled();
+  }
+
+  expect(f.api.vault.mock.calls.some(([path]) => path.endsWith('/sync/push'))).toBe(false);
+  expect(f.resource.object()?.text).toBe('Synced synthetic object');
+  expect(f.resource.conflict()).toBe(false);
+  expect(f.resource.pending()).toBe(false);
 });

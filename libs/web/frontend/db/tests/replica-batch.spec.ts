@@ -9,14 +9,23 @@ import { z } from 'zod';
 
 import { browser, prepare, vector, type FixtureWindow } from './support/browser';
 
-it.each([1, 2] as const)('keeps protocol-%s outbox and draft rows compatible with origin/main', async (version) => {
+const histories = [
+  [1, 'events'],
+  [2, 'events'],
+  [1, 'snapshot'],
+  [2, 'snapshot'],
+  [1, 'different snapshot ciphertext'],
+  [1, 'previously observed before snapshot'],
+] as const;
+
+it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async (version, source) => {
   const page = await browser.newPage();
-  const fixture = { ...vector.data, protocol: version };
+  const fixture = { ...vector.data, protocol: version, history: source };
 
   try {
     await prepare(page);
 
-    const rows = await page.evaluate(async ({ context, protocol }) => {
+    const rows = await page.evaluate(async ({ context, protocol, history }) => {
       const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
       const owner = crypto.randomUUID();
       const storage = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
@@ -73,15 +82,60 @@ it.each([1, 2] as const)('keeps protocol-%s outbox and draft rows compatible wit
         await storage.claimPending(stream);
 
         const claimed = await read(stream);
-        const checkpoint = await api.webCryptoDigest(crypto)(contracts.syncCheckpointMessage(1, null, envelope));
+        const digest = api.webCryptoDigest(crypto);
+        const checkpoint = await digest(contracts.syncCheckpointMessage(1, null, envelope));
         const next = { ...pin, cursor: 1, checkpoint };
 
-        await storage.commit(stream, pin, next, [{ cursor: 1, checkpoint, previousCheckpoint: null, envelope }]);
+        const event = { cursor: 1, checkpoint, previousCheckpoint: null, envelope };
+        const observedBeforeSnapshot = history === 'previously observed before snapshot';
+        const mismatch = history === 'different snapshot ciphertext';
+
+        if (history === 'events' || observedBeforeSnapshot) {
+          await storage.commit(stream, pin, next, [event]);
+        }
+
+        if (history !== 'events') {
+          let snapshotEnvelope = envelope;
+          let snapshotPin = next;
+
+          if (mismatch || observedBeforeSnapshot) {
+            const snapshotContext = observedBeforeSnapshot
+              ? { ...context, revision: context.revision + 1, previousCheckpoint: checkpoint }
+              : context;
+            const different = await cipher.seal(
+              key,
+              snapshotContext,
+              new TextEncoder().encode('Synthetic different write'),
+            );
+            const cursor = observedBeforeSnapshot ? 2 : 1;
+            const snapshotCheckpoint = await digest(
+              contracts.syncCheckpointMessage(cursor, snapshotContext.previousCheckpoint, different),
+            );
+
+            snapshotEnvelope = different;
+            snapshotPin = { ...pin, cursor, checkpoint: snapshotCheckpoint };
+          }
+
+          await storage.commit(stream, observedBeforeSnapshot ? next : pin, snapshotPin, [], {
+            units: [
+              {
+                objectId: context.objectId,
+                revision: snapshotEnvelope.context.revision,
+                generation: context.key.generation,
+                envelope: snapshotEnvelope,
+              },
+            ],
+            signal: new AbortController().signal,
+          });
+        }
 
         const observed = await read(stream);
         const association = await read(associationKey);
 
-        await storage.acknowledged(stream, operationId);
+        const acknowledged = await storage.acknowledged(stream, operationId).then(
+          () => true,
+          (error: { code: string }) => error.code,
+        );
 
         const afterAck = await read(associationKey);
 
@@ -93,6 +147,7 @@ it.each([1, 2] as const)('keeps protocol-%s outbox and draft rows compatible wit
           operationId,
           localDraftId,
           afterAck,
+          acknowledged,
         };
       } finally {
         database.close();
@@ -115,14 +170,17 @@ it.each([1, 2] as const)('keeps protocol-%s outbox and draft rows compatible wit
     const previousOutbox = version === 1 ? singleOutbox : currentOutbox;
     const previousDraft = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
 
+    const mismatch = source === 'different snapshot ciphertext';
+
     expect(rows.writes.map((row) => previousOutbox.parse(row))).toMatchObject([
       { seen: false, draft: version === 1 },
       { seen: false, draft: false },
-      { seen: true, draft: false },
+      mismatch ? { seen: false, needsRebase: true, draft: false } : { seen: true, draft: false },
     ]);
     expect(previousDraft.parse(rows.storedDraft)).toEqual(rows.draft);
     expect(rows.association).toEqual({ operationId: rows.operationId, draftId: rows.localDraftId });
-    expect(rows.afterAck).toBeUndefined();
+    expect(rows.acknowledged).toBe(mismatch ? 'corrupt' : true);
+    expect(rows.afterAck).toEqual(mismatch ? rows.association : undefined);
   } finally {
     await page.close();
   }

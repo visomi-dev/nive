@@ -48,7 +48,7 @@ type TransportOptions = {
   session: Pick<Session, 'token'>;
   path: string;
   crypto: Crypto;
-  custody: Pick<DeviceCustody, 'ready' | 'sign'>;
+  custody: Pick<DeviceCustody, 'ready' | 'sign'> & Partial<Pick<DeviceCustody, 'withCurrentBinding'>>;
   binding: WrappingContext;
   registry: () => VaultRoster | undefined;
   membership?: () => VerifiedMembership | undefined;
@@ -194,7 +194,6 @@ export async function pullVaultPages(replica: SyncReplica, complete: boolean, cu
 }
 
 function vaultTransport(options: TransportOptions): ReplicaTransport {
-  const { api, path } = options;
   const supported = syncProtocol.supported.filter((version) => version >= syncProtocol.minimum);
 
   return {
@@ -217,7 +216,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       const request = { ...body, authorization };
 
       // Stay inside the pull so verified pages remain available for the replica's atomic commit.
-      const response = await retryVaultRequest(() => api.vault(`${path}/sync/pull`, request, signal), signal);
+      const response = await retryVaultRequest(() => sendSyncRequest(options, 'pull', request, signal), signal);
 
       requireSyncProtocol(response, supported);
 
@@ -226,14 +225,15 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
     async push(value, signal) {
       requireSyncProtocol(value, supported);
 
-      // The outbox already binds its version in the signature. Offer that version for this retry.
-      const protocols = [value.protocol];
-      const request = { ...value, protocols };
+      const request = { ...value, protocols: [value.protocol] };
+
+      if (value.authorization.deviceId !== options.binding.deviceId) {
+        throw new VaultError('revision-conflict');
+      }
+
+      const timeout = value.protocol === 2 ? syncBatchPushTimeoutMs : undefined;
       const response = await retryVaultRequest(
-        () =>
-          value.protocol === 2
-            ? api.vault(`${path}/sync/push`, request, signal, 'POST', syncBatchPushTimeoutMs)
-            : api.vault(`${path}/sync/push`, request, signal),
+        () => sendSyncRequest(options, 'push', request, signal, timeout),
         signal,
       ).catch((error: unknown) => {
         let rejection = error;
@@ -265,15 +265,32 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
         throw rejection;
       });
 
-      requireSyncProtocol(response, protocols);
+      requireSyncProtocol(response, request.protocols);
 
       return response;
     },
   };
 }
 
+function sendSyncRequest(
+  { api, path, custody }: TransportOptions,
+  action: 'pull' | 'push' | 'checkpoint',
+  request: unknown,
+  signal: AbortSignal,
+  timeoutMs?: number,
+) {
+  const endpoint = `${path}/sync/${action}`;
+  const fence = custody.withCurrentBinding?.bind(custody);
+
+  if (fence) {
+    return api.vault(endpoint, request, signal, 'POST', { timeoutMs, fence });
+  }
+
+  return timeoutMs ? api.vault(endpoint, request, signal, 'POST', timeoutMs) : api.vault(endpoint, request, signal);
+}
+
 async function publishCheckpoint(options: TransportOptions, head: SyncHead, stateDigest: string, signal: AbortSignal) {
-  const { binding, crypto, path, api, custody } = options;
+  const { binding, crypto, custody } = options;
   const membership = options.membership?.();
   const registry = options.registry();
 
@@ -291,7 +308,7 @@ async function publishCheckpoint(options: TransportOptions, head: SyncHead, stat
     signal.throwIfAborted(),
   );
 
-  await api.vault(`${path}/sync/checkpoint`, { ...proof, authorization }, signal).catch((error: unknown) => {
+  await sendSyncRequest(options, 'checkpoint', { ...proof, authorization }, signal).catch((error: unknown) => {
     if (
       signal.aborted ||
       !(error instanceof HttpErrorResponse) ||
