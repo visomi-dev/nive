@@ -427,7 +427,13 @@ test('keeps the direct assistant route at a narrow desktop width', { tag: '@onbo
 
   await page.goto(path);
 
-  await expect(heading(page, 'Unlock your vault')).toBeVisible();
+  await expect(heading(page, 'Welcome back')).toBeVisible();
+
+  await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
+
+  await page.getByRole('main').getByLabel('Your PIN', { exact: true }).fill('048261');
+
+  await expect(heading(page, 'Connect your assistant')).toBeVisible();
 
   await expect(page).toHaveURL(path);
 });

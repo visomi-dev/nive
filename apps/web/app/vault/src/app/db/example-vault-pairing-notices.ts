@@ -29,7 +29,8 @@ export class ExampleVaultPairingNotices {
     const url = this.router.lastSuccessfulNavigation()?.finalUrl;
 
     if (
-      url?.root.children[PRIMARY_OUTLET]?.segments[0]?.path === 'security' &&
+      url?.root.children[PRIMARY_OUTLET]?.segments[0]?.path === 'vault' &&
+      url.root.children[PRIMARY_OUTLET]?.segments[1]?.path === 'pairing' &&
       url.queryParamMap.get('sample') === 'vault-backup'
     ) {
       return url.queryParamMap.get('requestId');

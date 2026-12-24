@@ -98,8 +98,9 @@ export class VaultNavigation {
   async switchView(locked: boolean, target: VaultTarget): Promise<void> {
     const path = locked ? '/vault/unlock' : '/vault';
     const params = this.route.snapshot.queryParamMap;
+    const fragment = this.route.snapshot.fragment;
     const tree = this.router.createUrlTree([path], {
-      fragment: this.route.snapshot.fragment === 'vault-backup' ? 'vault-backup' : undefined,
+      fragment: fragment === 'vault-backup' || fragment === 'vault-access-heading' ? fragment : undefined,
       queryParams: {
         ...target,
         personalSetup: params.get('personalSetup'),

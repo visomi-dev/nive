@@ -174,7 +174,7 @@ test(
       locked.getByText('Your device will ask for your fingerprint, face or PIN.', { exact: true }),
     ).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
 
     await expect(page.locator('app-pin-input')).toHaveCount(0);
 
@@ -386,7 +386,7 @@ test(
 
     await expect(locked.getByRole('status')).toHaveCount(0);
 
-    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Menú', exact: true })).toHaveCount(0);
 
     await expect(page.getByRole('main')).toHaveCount(1);
 
@@ -574,7 +574,7 @@ test(
 
     await expect(locked.getByRole('button')).toHaveCount(0);
 
-    await expect(page.getByRole('button', { name: 'Menú', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Menú', exact: true })).toHaveCount(0);
 
     await expect(pin).toHaveAccessibleDescription('6 dígitos');
 

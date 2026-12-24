@@ -10,6 +10,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -93,6 +94,7 @@ export class AgentSetup {
   private readonly signedIn = signal<boolean | null>(null);
   private readonly agentEnrolled = signal<boolean | null>(null);
   private readonly origin = signal('');
+  private readonly checkedVault = signal(false);
 
   private readonly sessionSignal = this.session.cancellation();
 
@@ -150,6 +152,8 @@ export class AgentSetup {
 
   readonly inline = input(false);
   readonly connected = output<boolean>();
+
+  readonly vaultDiscoveryPending = computed(() => !this.checkedVault());
 
   protected review(event: Event, link: HTMLInputElement): Promise<boolean> | void {
     event.preventDefault();
@@ -214,6 +218,7 @@ export class AgentSetup {
         await this.workspace.detectPersonal();
 
         this.enrollmentChanged = false;
+        this.checkedVault.set(true);
       }
 
       const target = this.target();
@@ -228,6 +233,7 @@ export class AgentSetup {
       this.setupError.set(false);
     } catch {
       if (!abortSignal.aborted) {
+        this.checkedVault.set(true);
         this.setupError.set(true);
       }
     }
@@ -294,7 +300,15 @@ export class AgentSetup {
   providers: vaultWorkspaceProviders,
   template: '<app-agent-setup />',
 })
-export class AgentSetupPage {}
+export class AgentSetupPage {
+  private readonly workspace = inject(VaultWorkspace);
+
+  private readonly agentSetup = viewChild(AgentSetup);
+
+  readonly returnPending = computed(() => this.agentSetup()?.vaultDiscoveryPending() ?? true);
+  readonly returnVault = computed(() => (this.returnPending() || this.workspace.hasBinding() ? this.workspace : null));
+  readonly hideAppNavigation = computed(() => !this.workspace.bindingLoaded() || !this.workspace.enrolled());
+}
 
 function parseApprovalLink(value: string, origin: string): string | null {
   if (!URL.canParse(value)) {

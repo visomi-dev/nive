@@ -108,13 +108,13 @@ async function makeVault(page: Page, label: string, account?: string) {
 
   const passphrase = await saveRecoveryWords(page);
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
   if (account) {
     await publishLedgerAccount(page, account);
   }
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
   return { url: page.url(), passphrase };
 }
@@ -642,7 +642,7 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
 
   await expect(ledgerAccount(page, legacyAccount)).toBeVisible();
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 });
 
 test(
@@ -663,7 +663,7 @@ test(
 
     await publishLedgerAccount(page, updated);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     await page.context().close();
 
@@ -749,13 +749,13 @@ test(
 
       const phrase = await completeVaultPull(page, () => saveRecoveryWords(page));
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const note = 'Synthetic winning setup';
 
       await publishLedgerAccount(page, note);
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const [loser] = await Promise.all([
         peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),

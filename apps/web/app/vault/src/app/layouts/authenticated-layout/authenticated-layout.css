@@ -1,42 +1,77 @@
-:host:has(.mobile-navigation:modal) .mobile-brand {
-  visibility: hidden;
+.workspace-frame {
+  background: var(--nive-canvas);
+  color: var(--nive-ink);
 }
 
-/* Switch navigation foregrounds and backgrounds together to preserve contrast during theme changes. */
-:host nav[appUI='navbar'],
-:host nav[appUI='navbar'] * {
+@media (width < 64rem) {
+  .workspace-frame {
+    padding-block-start: env(safe-area-inset-top);
+  }
+}
+
+.frame-sidebar,
+.setup-header,
+nav[appUI='navbar'] {
+  border-color: color-mix(in srgb, var(--nive-muted) 28%, transparent);
+  background: var(--nive-surface);
+  color: var(--nive-ink);
+}
+
+.setup-header {
+  min-height: 3.5rem;
+  padding-block-start: max(0.375rem, env(safe-area-inset-top));
+  padding-block-end: 0.375rem;
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.frame-sidebar {
+  padding-block-start: max(0.75rem, env(safe-area-inset-top));
+  padding-inline-start: max(0.75rem, env(safe-area-inset-left));
+}
+
+nav[appUI='navbar'] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+}
+
+a[appUI='nav-item'] {
+  color: var(--nive-muted);
+  overflow-wrap: anywhere;
   transition: none;
 }
 
-:host nav[appUI='navbar'] > [appUI='nav-item'] {
-  flex: 1 0 auto;
-  min-width: 2.75rem;
-  white-space: nowrap;
+a[appUI='nav-item'][aria-current='page'] {
+  color: var(--nive-ink);
+  background: var(--nive-raised);
+  box-shadow: none;
 }
 
-:host .mobile-navigation {
-  margin: 0;
-  height: 100dvh;
-  max-height: none;
-  width: 100dvw;
-  max-width: none;
-  border-radius: 0;
-  padding-top: max(1.5rem, env(safe-area-inset-top));
-  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+.nav-icon {
+  display: grid;
+  min-width: 2.5rem;
+  min-height: 1.75rem;
+  place-items: center;
+  border-radius: 0.75rem;
 }
 
-:host .mobile-navigation:open {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
+nav[appUI='navbar'] a[appUI='nav-item'] {
+  min-width: 44px;
+  padding-inline: 2px;
+  font-size: 0.8125rem;
 }
 
-:host .sidebar-account-popover {
-  inset: auto auto 4rem calc(var(--ui-shell-sidebar-width, 17rem) + 0.25rem);
-  margin: 0;
-  width: min(18rem, calc(100vw - var(--ui-shell-sidebar-width, 17rem) - 1rem));
-  max-height: calc(100dvh - 5rem);
-  overflow-y: auto;
+nav[appUI='navbar'] .nav-icon {
+  min-width: 36px;
+}
+
+nav[appUI='navbar'] a[aria-current='page'] {
+  background: transparent;
+}
+
+a[aria-current='page'] .nav-icon {
+  background: var(--color-accent);
+  color: #173f30;
 }
 
 .vault-return-hidden {

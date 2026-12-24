@@ -178,7 +178,7 @@ test(
 
     const email = await signup(page);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -375,7 +375,7 @@ test(
 
     await signup(page);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 

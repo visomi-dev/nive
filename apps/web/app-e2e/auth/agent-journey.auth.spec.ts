@@ -177,7 +177,7 @@ test(
 
         const address = await signup(page);
 
-        await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+        await page.goto('/en/personal');
 
         await setupPersonalVault(page, 'pin', browserPin);
 

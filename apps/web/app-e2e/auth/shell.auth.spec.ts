@@ -1,386 +1,413 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { expect, test, signup, openAccount, surfacePath } from './support/fixtures';
-import { resumeLegacyWelcome } from './support/welcome';
+import { expect, openVaultSecurity, test, signup, surfacePath } from './support/fixtures';
+import { completeShortPin, saveShortPlan, shortSignup } from './support/short-signup';
+import { button, heading, resumeLegacyWelcome } from './support/welcome';
 
 const area = { tag: ['@shell', '@i18n'] };
+const widths = [320, 390, 430, 844, 1280];
+const labels = {
+  en: {
+    nav: ['Home', 'Personal', 'Household', 'Menu'],
+    menu: 'Menu',
+    signOut: 'Sign out',
+    skip: 'Skip to content',
+    payday: 'How often do you get paid?',
+  },
+  es: {
+    nav: ['Inicio', 'Personal', 'Hogar', 'Menú'],
+    menu: 'Menú',
+    signOut: 'Cerrar sesión',
+    skip: 'Saltar al contenido',
+    payday: '¿Cada cuándo recibes tu dinero?',
+  },
+};
 
-function observeMenuTransition(element: Element) {
-  // Resolve the starting style before changing the theme class.
-  void getComputedStyle(element).backgroundColor;
-  let result:
-    { duration: EffectTiming['duration']; easing: EffectTiming['easing']; interpolatesColor: boolean } | undefined;
+async function assertFrameGeometry(page: Page, singleLine = true) {
+  const navigation = page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
 
-  // WebKit can deliver transitionrun after the theme transition marker is cleared.
-  const observer = new MutationObserver(() => {
-    const animation = element
-      .getAnimations()
-      .find((value) => value instanceof CSSTransition && value.transitionProperty === 'background-color');
+  await expect(navigation).toHaveCount(1);
 
-    if (!animation?.effect) {
-      return;
-    }
+  await expect
+    .poll(() =>
+      navigation.getByRole('link').evaluateAll(
+        (links, checkSingleLine) =>
+          links.every((link) => {
+            const { width, height } = link.getBoundingClientRect();
+            const label = link.querySelector('[data-slot="label"]')!;
+            const text = document.createRange();
 
-    observer.disconnect();
+            text.selectNodeContents(label);
 
-    const timing = animation.effect.getTiming();
+            return (
+              width >= 44 &&
+              height >= 44 &&
+              link.scrollWidth <= link.clientWidth &&
+              (!checkSingleLine || text.getClientRects().length === 1)
+            );
+          }),
+        singleLine,
+      ),
+    )
+    .toBe(true);
 
-    animation.pause();
+  const documentScroll = await page.evaluate(() => ({
+    top: document.scrollingElement!.scrollTop,
+    fits: document.documentElement.scrollWidth <= innerWidth,
+    height: document.scrollingElement!.scrollHeight <= innerHeight,
+  }));
 
-    const [start, middle, end] = [0, 200, 399].map((time) => {
-      animation.currentTime = time;
+  expect(documentScroll).toEqual({ top: 0, fits: true, height: true });
+}
 
-      return getComputedStyle(element).backgroundColor;
-    });
+async function assertPinnedNavigation(page: Page, items: string[]) {
+  const main = page.getByRole('main');
+  const navigation = page.locator('nav[appUI="navbar"]');
 
-    animation.finish();
+  await main.evaluate((element) => {
+    const fixture = document.createElement('div');
 
-    result = {
-      duration: timing.duration,
-      easing: timing.easing,
-      interpolatesColor: middle !== start && middle !== end,
-    };
+    fixture.style.minHeight = '2000px';
+    fixture.textContent = 'Synthetic long content';
+    element.append(fixture);
   });
 
-  observer.observe(element.closest('app-root')!, { attributeFilter: ['class'] });
+  for (const [width, height] of [
+    [390, 844],
+    [390, 724],
+    [390, 844],
+    [844, 390],
+    [844, 270],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
 
-  return { sample: () => result, disconnect: () => observer.disconnect() };
-}
+    await expect(navigation.getByRole('link')).toHaveText(items);
 
-test('animates an open mobile menu when the system theme changes', area, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+    await expect(navigation.locator('[aria-hidden="true"] svg')).toHaveCount(4);
 
-  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+    await assertFrameGeometry(page);
 
-  await signup(page);
+    const before = await navigation.boundingBox();
 
-  await page.goto('/en/home');
+    expect(Math.round(before!.y + before!.height)).toBe(height);
 
-  await expect(page).toHaveURL('/en/welcome');
+    await main.hover();
 
-  await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.mouse.wheel(0, 450);
 
-  const dialog = page.getByRole('dialog').and(page.locator('#mobile-navigation'));
+    await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
-  await expect(dialog).toBeVisible();
+    const after = await navigation.boundingBox();
 
-  for (const colorScheme of ['dark', 'light'] as const) {
-    const transition = await dialog.evaluateHandle(observeMenuTransition);
+    expect(after).toEqual(before);
 
-    try {
-      await page.emulateMedia({ colorScheme });
+    await main.evaluate((element) => element.scrollTo(0, 0));
 
-      await expect
-        .poll(() => transition.evaluate((probe) => probe.sample()))
-        .toEqual({ duration: 400, easing: 'ease-in-out', interpolatesColor: true });
-    } finally {
-      await transition.evaluate((probe) => probe.disconnect());
+    await navigation.hover();
 
-      await transition.dispose();
-    }
-
-    await expect(page.locator('[data-theme-transition]')).toHaveCount(0);
-
-    await expect(dialog).toBeVisible();
-  }
-
-  await page.keyboard.press('Escape');
-
-  await expect(dialog).toBeHidden();
-});
-
-async function checkMobilePosition(page: Page, width: number): Promise<void> {
-  if (width >= 1024) {
-    return;
-  }
-
-  const bounds = await page.locator('nav[appUI="navbar"]').boundingBox();
-  const height = await page.evaluate(() => innerHeight);
-
-  expect(Math.round(bounds!.y + bounds!.height)).toBe(height);
-}
-
-async function checkHeaderLanguage(page: Page): Promise<void> {
-  await page.evaluate(() => document.fonts.ready);
-
-  const language = page.locator('[data-language-switcher]');
-  const geometry = await language.evaluate((element) => {
-    const link = element.getBoundingClientRect();
-    const current = element.closest('nav')!.querySelector('[aria-current="true"]')!;
-    const selected = current.getBoundingClientRect();
-    const style = getComputedStyle(element);
-
-    return {
-      usable: link.width >= 44 && link.height >= 44,
-      equalOptions: Math.abs(link.width - selected.width) < 1 && link.height === selected.height,
-      underline: style.textDecorationLine,
-      distinctSelection: style.backgroundColor !== getComputedStyle(current).backgroundColor,
-    };
-  });
-
-  expect(geometry).toEqual({ usable: true, equalOptions: true, underline: 'none', distinctSelection: true });
-
-  await language.focus();
-
-  await expect(language).toBeFocused();
-
-  const focus = await language.evaluate((element) => getComputedStyle(element).outlineWidth);
-
-  expect(focus).not.toBe('0px');
-}
-
-async function checkMobileViewport(page: Page, width: number, route: string): Promise<void> {
-  if (width >= 1024 || route !== 'home') {
-    return;
-  }
-
-  const height = width === 844 ? 390 : 844;
-  const navbar = page.locator('nav[appUI="navbar"]');
-
-  for (const visibleHeight of [height, height - 120, height]) {
-    await page.setViewportSize({ width, height: visibleHeight });
-
-    await checkMobilePosition(page, width);
-
-    const bounds = await navbar.boundingBox();
-
-    await navbar.hover();
-
-    await page.mouse.wheel(0, 600);
+    await page.mouse.wheel(0, 450);
 
     await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
 
-    const after = await navbar.boundingBox();
+    const afterWheel = await navigation.boundingBox();
 
-    expect(after?.y).toBe(bounds?.y);
+    expect(afterWheel).toEqual(before);
   }
 }
 
-async function checkNavigation(page: Page, locale: string, width: number, info: TestInfo): Promise<void> {
-  const navbar = page.locator('nav[appUI="navbar"]');
-  const dialog = page.getByRole('dialog');
+for (const locale of ['en', 'es'] as const) {
+  const copy = labels[locale];
 
-  if (width < 1024) {
-    const labels =
-      locale === 'en' ? ['Home', 'Personal', 'Household', 'Vault'] : ['Inicio', 'Personal', 'Hogar', 'Bóveda'];
+  test(`keeps the ${locale} frame usable across sizes and themes`, area, async ({ page }) => {
+    const journey = await shortSignup(page, 'pin', locale, false);
 
-    await expect(navbar.getByRole('link')).toHaveText(labels);
+    await saveShortPlan(page, journey);
 
-    await expect(navbar.getByRole('button')).toHaveText(locale === 'en' ? 'Menu' : 'Menú');
+    const main = page.getByRole('main');
+    const navigation = page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
 
-    await expect(navbar.locator('[aria-current="page"]')).toHaveCount(0);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
 
-    await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(5);
+      await expect(navigation.getByRole('link')).toHaveText(copy.nav);
 
-    await page.evaluate(() => document.fonts.ready);
+      await expect(navigation.getByRole('link', { name: copy.nav[0], exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
 
-    const usable = await navbar.locator('a, button').evaluateAll((items) =>
-      items.every((item) => {
-        const bounds = item.getBoundingClientRect();
-        const label = item.querySelector('span')!;
-        const range = document.createRange();
+      await expect(page.locator('header[app-topbar]')).toHaveCount(0);
 
-        range.selectNodeContents(label);
+      await assertFrameGeometry(page);
+    }
 
-        return (
-          bounds.width >= 44 &&
-          bounds.height >= 44 &&
-          range.getClientRects().length === 1 &&
-          label.offsetWidth <= bounds.width
-        );
-      }),
-    );
-
-    expect(usable).toBe(true);
-
-    const menu = navbar.getByRole('button');
-
-    await menu.focus();
-
-    await page.keyboard.press('Enter');
-
-    await expect(dialog).toBeVisible();
-
-    await expect(dialog.getByRole('button', { name: /Close navigation|Cerrar navegación/ })).toBeFocused();
-
-    await page.keyboard.press('Tab');
-
-    await expect(dialog.getByRole('link').first()).toBeFocused();
-
-    await page.keyboard.press('Shift+Tab');
-
-    await expect(dialog.getByRole('button', { name: /Close navigation|Cerrar navegación/ })).toBeFocused();
-
-    await page.screenshot({ path: info.outputPath('mobile-menu.png'), animations: 'disabled' });
-
-    await page.keyboard.press('Escape');
-
-    await expect(dialog).toBeHidden();
-
-    await expect(menu).toBeFocused();
-
-    await menu.click();
-
-    const account = await openAccount(page);
-
-    await account.getByRole('link', { name: locale === 'en' ? 'Account' : 'Cuenta', exact: true }).click();
-
-    await expect(page).toHaveURL(surfacePath('app', `/${locale}/account`));
-
-    await expect(dialog).toBeHidden();
-
-    await page.goto(surfacePath('vault', `/${locale}/home`));
-
-    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/welcome`));
-
-    await menu.click();
-
-    await expect(dialog).toBeVisible();
-
-    await page.setViewportSize({ width: 1280, height: 844 });
-
-    await expect(dialog).toBeHidden();
+    await expect(page.locator('nav[appUI="navbar"]')).toBeHidden();
 
     await expect(page.locator('app-sidebar')).toBeVisible();
 
-    await page.setViewportSize({ width, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
 
-    await menu.click();
+    await expect(page.locator('app-sidebar')).toBeHidden();
 
-    const exit = await openAccount(page);
+    await navigation.getByRole('link', { name: copy.menu, exact: true }).press('Enter');
 
-    await exit.getByRole('button', { name: /Sign out|Cerrar sesión/ }).click();
-  } else {
-    await expect(navbar).toBeHidden();
+    await expect(page).toHaveURL(`/${locale}/menu`);
 
-    const exit = await openAccount(page);
+    await expect(main.getByRole('heading', { name: copy.menu, level: 1 })).toBeFocused();
 
-    await exit.getByRole('button', { name: /Sign out|Cerrar sesión/ }).click();
-  }
+    await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+    await expect(main.getByRole('listitem')).toHaveCount(6);
+
+    await expect(main.getByRole('listitem').last()).toHaveText(copy.signOut);
+
+    await expect(main.getByRole('button', { name: copy.signOut }).locator('.menu-chevron')).toHaveCount(0);
+
+    await page.getByRole('link', { name: copy.skip, exact: true }).press('Enter');
+
+    await expect(main).toBeFocused();
+
+    await expect(navigation.getByRole('link', { name: copy.menu })).toHaveAttribute('aria-current', 'page');
+
+    for (const [colorScheme, root] of [
+      ['light', 'app-root:not(.dark)'],
+      ['dark', 'app-root.dark'],
+    ] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+      await expect(page.locator(root)).toHaveCount(1);
+
+      await expect(page.locator('[data-theme-transition]')).toHaveCount(0);
+
+      await expect(main.getByRole('heading', { name: copy.menu })).toBeVisible();
+
+      await assertFrameGeometry(page);
+
+      const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+      await expect(page.locator('app-shell')).toHaveCSS('background-color', canvas);
+
+      await navigation.getByRole('link', { name: copy.nav[0], exact: true }).click();
+
+      await expect(main.getByRole('heading', { name: copy.nav[0], exact: true })).toBeVisible();
+
+      await expect(page.locator('app-shell')).toHaveCSS('background-color', canvas);
+
+      await navigation.getByRole('link', { name: copy.menu, exact: true }).click();
+    }
+
+    await page.setViewportSize({ width: 320, height: 844 });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    await assertFrameGeometry(page, false);
+
+    const signOut = main.getByRole('button', { name: copy.signOut, exact: true });
+
+    await signOut.scrollIntoViewIfNeeded();
+
+    await expect(signOut).toBeInViewport();
+
+    await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+
+    await assertPinnedNavigation(page, copy.nav);
+
+    await main.getByRole('button', { name: copy.signOut, exact: true }).click();
+
+    await expect(page).toHaveURL(surfacePath('auth', `/${locale}/auth/sign-in`));
+  });
+
+  test(`scrolls the ${locale} password sign-up page at short heights`, area, async ({ page }) => {
+    const path = surfacePath('auth', `/${locale}/auth/sign-up/password`);
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 390 });
+
+      await page.goto(path);
+
+      await expect(page).toHaveURL(path);
+
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+      await page.mouse.move(width / 2, 200);
+
+      await page.mouse.wheel(0, 1200);
+
+      await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+    }
+  });
 }
 
-for (const locale of ['en', 'es']) {
-  for (const width of [320, 390, 430, 844, 1280]) {
-    test(
-      `${locale} shell at ${width}px keeps its header visible and navigation reachable`,
-      area,
-      async ({ page }, info) => {
-        await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+test('locks from Security and returns to the same screen after PIN unlock', area, async ({ page }) => {
+  const journey = await shortSignup(page, 'pin', 'en', false);
 
-        await page.emulateMedia({ colorScheme: width === 390 || width === 1280 ? 'dark' : 'light' });
+  await saveShortPlan(page, journey);
 
-        await signup(page);
+  const security = await openVaultSecurity(page);
 
-        await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeFocused();
+  const lock = security.getByRole('button', { name: 'Lock now', exact: true });
 
-        await resumeLegacyWelcome(page);
+  await expect(lock.locator('svg')).toHaveCount(0);
 
-        await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await lock.click();
 
-        await expect(page.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
+  await expect(heading(page, 'Welcome back')).toBeFocused();
 
-        for (const route of ['home', 'personal', 'household', 'home']) {
-          await page.goto(`/${locale}/${route}`);
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
 
-          await expect(page).toHaveURL(
-            (url) =>
-              url.pathname === `/${locale}/welcome` &&
-              url.searchParams.get('returnTo') === (route === 'home' ? null : `/${route}`),
-          );
+  await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-          const main = page.getByRole('main');
-          const header = page.locator('header[app-topbar]');
+  await expect(page).toHaveURL('/en/menu/security');
 
-          await expect(
-            main.getByRole('heading', {
-              name: locale === 'en' ? 'How often do you get paid?' : '¿Cada cuándo recibes tu dinero?',
-              exact: true,
-            }),
-          ).toBeFocused();
+  await expect(heading(page, 'Security')).toBeFocused();
 
-          await expect(page.locator('[data-language-switcher]')).toHaveText(locale === 'en' ? 'Español' : 'English');
+  await expect(page.getByRole('link', { name: 'Menu', exact: true })).toHaveAttribute('aria-current', 'page');
+});
 
-          await expect(page.locator('app-language-switcher nav > svg[aria-hidden="true"]')).toHaveCount(1);
+test('reaches the vault backup, device linking and passkeys from Security', area, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
 
-          await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText(
-            locale === 'en' ? 'English' : 'Español',
-          );
+  const journey = await shortSignup(page, 'pin', 'en', false);
 
-          await checkHeaderLanguage(page);
+  await saveShortPlan(page, journey);
 
-          const initial = await header.boundingBox();
+  const main = await openVaultSecurity(page);
+  const back = main.getByRole('link', { name: 'Back to security', exact: true });
 
-          await checkMobileViewport(page, width, route);
+  await expect(main.getByRole('listitem')).toHaveCount(5);
 
-          await main.evaluate((element) => {
-            const fixture = document.createElement('div');
+  const words = main.getByRole('link', { name: 'Your 12 words', exact: true });
 
-            fixture.setAttribute('data-scroll-fixture', '');
-            fixture.style.minHeight = '2000px';
-            fixture.textContent = 'Synthetic long content';
-            element.append(fixture);
-          });
+  await expect(words).toHaveAccessibleDescription('Backup pending');
 
-          await main.hover();
+  await words.press('Enter');
 
-          await page.mouse.wheel(0, 1200);
+  await expect(page).toHaveURL('/en/vault?open=personal#vault-backup');
 
-          await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(main.locator('#vault-backup')).toHaveAttribute('open', '');
 
-          const after = await header.boundingBox();
-          const documentScroll = await page.evaluate(() => ({
-            top: document.scrollingElement!.scrollTop,
-            fits: document.documentElement.scrollWidth <= innerWidth,
-            height: document.scrollingElement!.scrollHeight <= innerHeight,
-          }));
+  await expect(back).toHaveText('Security');
 
-          expect(after?.y).toBe(initial?.y);
-          expect(after!.y).toBeGreaterThanOrEqual(0);
-          expect(documentScroll).toEqual({ top: 0, fits: true, height: true });
+  await expect(back.locator('svg')).toHaveAttribute('aria-hidden', 'true');
 
-          await checkMobilePosition(page, width);
+  await expect(back).toHaveCSS('text-decoration-line', 'none');
 
-          await main.evaluate((element) => {
-            element.scrollTop = element.scrollHeight;
-          });
+  await back.press('Enter');
 
-          await expect(header).toBeInViewport();
+  await expect(heading(page, 'Security')).toBeFocused();
 
-          await page.screenshot({ path: info.outputPath(`${route}-scrolled.png`), animations: 'disabled' });
-        }
+  await main.getByRole('link', { name: 'Devices', exact: true }).press('Enter');
 
-        await checkNavigation(page, locale, width, info);
+  await expect(page).toHaveURL('/en/vault?open=personal#vault-access-heading');
 
-        await expect(page).toHaveURL(
-          (url) => url.hostname === 'auth.nive.localhost' && url.pathname === `/${locale}/auth/sign-in`,
-        );
+  const access = main.getByRole('region', { name: 'Vault access', exact: true });
 
-        await page.setViewportSize({ width, height: 390 });
+  await expect(access.getByRole('heading')).toBeFocused();
 
-        await page.goto(surfacePath('auth', `/${locale}/auth/sign-up/password`));
+  const linkDevice = access.getByRole('link', { name: 'Link a device', exact: true });
 
-        await page.mouse.move(width / 2, 200);
+  await expect(linkDevice).toBeInViewport();
 
-        await page.mouse.wheel(0, 1200);
+  await linkDevice.press('Enter');
 
-        await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
-      },
-    );
-  }
-}
+  await expect(heading(page, 'Link a device')).toBeVisible();
 
-test('keeps the language link focused when Vault hydrates', area, async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await back.press('Enter');
 
+  await main.getByRole('link', { name: 'PIN and fingerprint or face', exact: true }).press('Enter');
+
+  await expect(page).toHaveURL(/\/en\/vault\/pairing\?.*#vault-local-methods$/);
+
+  const methods = main.getByRole('region', { name: 'Ways to unlock your vault', exact: true });
+
+  await expect(methods.getByRole('heading')).toBeFocused();
+
+  const passkeys = methods.getByRole('link', { name: 'Vault passkeys', exact: true });
+
+  await expect(passkeys).toBeInViewport();
+
+  await passkeys.press('Enter');
+
+  await expect(page).toHaveURL('/en/vault/passkeys');
+
+  await expect(heading(page, 'Vault passkeys')).toBeFocused();
+});
+
+test('keeps setup and deep-link redirects outside the app frame', area, async ({ page }) => {
   await signup(page);
 
+  await expect(heading(page, 'Create a PIN')).toBeFocused();
+
+  await resumeLegacyWelcome(page);
+
+  await button(page, 'Continue').click();
+
+  await expect(heading(page, 'How often do you get paid?')).toBeFocused();
+
+  for (const locale of ['en', 'es'] as const) {
+    for (const [route, returnTo] of [
+      ['home', null],
+      ['personal', '/personal'],
+      ['household', '/household'],
+    ] as const) {
+      await page.goto(`/${locale}/${route}`);
+
+      await expect(page).toHaveURL(
+        (url) => url.pathname === `/${locale}/welcome` && url.searchParams.get('returnTo') === returnTo,
+      );
+
+      await expect(heading(page, labels[locale].payday)).toBeFocused();
+
+      await expect(page.locator('app-sidebar, nav[appUI="navbar"]')).toHaveCount(0);
+
+      await expect(
+        page.locator('header[app-topbar]').getByRole('button', { name: labels[locale].signOut }),
+      ).toBeVisible();
+    }
+  }
+
+  const header = page.locator('header[app-topbar]');
+  const main = page.getByRole('main');
+
+  await main.evaluate((element) => {
+    const fixture = document.createElement('div');
+
+    fixture.style.minHeight = '2000px';
+    element.append(fixture);
+  });
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 390 });
+
+    const before = await header.boundingBox();
+
+    await main.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+
+    await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+    const after = await header.boundingBox();
+
+    expect(after).toEqual(before);
+
+    expect(after!.y).toBeGreaterThanOrEqual(0);
+
+    await expect(header).toBeInViewport();
+
+    await main.evaluate((element) => element.scrollTo(0, 0));
+  }
+});
+
+test('keeps the language link and its query focused when Preferences hydrates', area, async ({ page }) => {
+  await signup(page);
+
+  await completeShortPin(page, 'en');
+
   let release!: () => void;
-  let finishDiscovery!: () => void;
   const hydration = new Promise<void>((resolve) => {
     release = resolve;
-  });
-  const discovery = new Promise<void>((resolve) => {
-    finishDiscovery = resolve;
   });
 
   await page.route('**/main-*.js', async (route) => {
@@ -389,19 +416,15 @@ test('keeps the language link focused when Vault hydrates', area, async ({ page 
     await route.continue();
   });
 
-  await page.route('**/api/vault/workspaces?*', async (route) => {
-    await discovery;
-
-    await route.continue();
-  });
-
   try {
-    await page.goto('/en/vault', { waitUntil: 'commit' });
+    await page.goto('/en/menu/preferences?source=synthetic', { waitUntil: 'commit' });
 
-    const theme = page.locator('header [data-theme-switcher]');
+    const theme = page.getByRole('button', { name: 'Dark theme' });
     const language = page.getByRole('link', { name: 'Español', exact: true });
 
     await expect(theme).toBeDisabled();
+
+    await expect(language).toHaveAttribute('href', '/es/menu/preferences?source=synthetic');
 
     await language.focus();
 
@@ -413,15 +436,33 @@ test('keeps the language link focused when Vault hydrates', area, async ({ page 
 
     await expect(language).toBeFocused();
 
-    finishDiscovery();
+    const geometry = await language.evaluate((element) => {
+      const link = element.getBoundingClientRect();
+      const current = element.closest('nav')!.querySelector('[aria-current="true"]')!;
+      const selected = current.getBoundingClientRect();
 
-    await expect(page).toHaveURL('/en/vault');
+      return {
+        usable: link.width >= 44 && link.height >= 44,
+        equalOptions: Math.abs(link.width - selected.width) < 1 && link.height === selected.height,
+        underline: getComputedStyle(element).textDecorationLine,
+        distinctSelection: getComputedStyle(element).backgroundColor !== getComputedStyle(current).backgroundColor,
+      };
+    });
 
-    await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
+    expect(geometry).toEqual({ usable: true, equalOptions: true, underline: 'none', distinctSelection: true });
 
-    await expect(language).toBeFocused();
+    await expect(language).not.toHaveCSS('outline-width', '0px');
+
+    await expect(page.locator('app-language-switcher nav > svg[aria-hidden="true"]')).toHaveCount(1);
+
+    await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText('English');
+
+    await language.press('Enter');
+
+    await expect(page).toHaveURL('/es/menu/preferences?source=synthetic');
+
+    await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText('Español');
   } finally {
     release();
-    finishDiscovery();
   }
 });

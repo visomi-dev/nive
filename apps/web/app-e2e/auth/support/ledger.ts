@@ -58,7 +58,7 @@ export const ledgerAccount = (page: Page, name: string) =>
     .filter({ has: page.getByText(name, { exact: true }) })
     .filter({ has: page.getByText('· MXN 0.00', { exact: true }) });
 
-export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator').getByRole('status');
+export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator [data-sync-status]');
 
 export async function setLedgerDay(page: Page, date: string): Promise<void> {
   const wallClock = await page.evaluateHandle(() => Date.now);

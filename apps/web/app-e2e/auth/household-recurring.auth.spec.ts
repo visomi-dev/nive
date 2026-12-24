@@ -20,7 +20,7 @@ test(
 
     await signup(page);
 
-    await navigate('Personal');
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin', personalPin);
 

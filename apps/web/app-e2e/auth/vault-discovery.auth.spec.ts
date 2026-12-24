@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import { authClientHeaders, expect, signup, surfacePath, test } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  expectNoVaultFrame,
+  openVaultSecurity,
+  signup,
+  surfacePath,
+  test,
+} from './support/fixtures';
 import { ledgerAccount, publishLedgerAccount, setupPersonalVault } from './support/ledger';
 import { pin } from './support/welcome';
 
@@ -18,15 +26,20 @@ async function setupReturningVault(page: Page): Promise<void> {
   await publishLedgerAccount(page, account);
 }
 
-async function holdVaultDirectory(page: Page): Promise<() => void> {
+async function holdVaultDirectory(page: Page) {
   let release!: () => void;
+  let requestStarted!: () => void;
   const responseHeld = new Promise<void>((resolve) => {
     release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    requestStarted = resolve;
   });
 
   await page.route(
     '**/api/vault/workspaces?*',
     async (route) => {
+      requestStarted();
       const response = await route.fetch();
 
       await responseHeld;
@@ -36,15 +49,17 @@ async function holdVaultDirectory(page: Page): Promise<() => void> {
     { times: 1 },
   );
 
-  return release;
+  return { release, started };
 }
 
 async function expectQuietVaultDiscovery(page: Page, destination: string, action: string) {
-  await page.addInitScript(() => {
-    const watch = () => {
-      const shell = document.querySelector('app-authenticated-layout app-shell');
+  await page.setViewportSize({ width: 390, height: 844 });
 
-      if (shell?.getClientRects().length) {
+  await page.addInitScript(() => {
+    const frame = 'app-authenticated-layout app-shell, app-sidebar, nav[appUI="navbar"], app-vault-sync-indicator > *';
+
+    const watch = () => {
+      if ([...document.querySelectorAll(frame)].some((element) => element.getClientRects().length)) {
         document.documentElement.dataset['vaultShellWasVisible'] = 'true';
       }
 
@@ -56,7 +71,7 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
     requestAnimationFrame(watch);
   });
 
-  const release = await holdVaultDirectory(page);
+  const { release, started } = await holdVaultDirectory(page);
   const waiting = page.locator('[data-vault-return-waiting]');
   const brand = page.getByRole('main').getByRole('img', { name: 'Nive', exact: true });
   let waitingTop: number | undefined;
@@ -68,6 +83,8 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
     expect(html).toContain('data-vault-return-waiting');
     expect(html).toContain('vault-return-hidden');
 
+    await started;
+
     await expect(waiting).toHaveText('Loading page…');
 
     await expect(brand).toBeVisible();
@@ -78,7 +95,11 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
 
-    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+
+      await expectNoVaultFrame(page);
+    }
 
     await expect(page.getByText('Here’s where your money stands today.', { exact: true })).toBeHidden();
   } finally {
@@ -97,6 +118,8 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
   await expect(unlock).toBeVisible();
 
   await expect(waiting).toHaveCount(0);
+
+  await expectNoVaultFrame(page);
 
   const flash = await page.locator('html').getAttribute('data-vault-shell-was-visible');
   const lockBrand = await brand.boundingBox();
@@ -137,6 +160,55 @@ for (const path of ['/en/home', '/en/personal']) {
   );
 }
 
+test(
+  'keeps Menu available and waits before showing Security on a locked device',
+  { tag: ['@vault-unlock', '@shell'] },
+  async ({ page }) => {
+    await setupReturningVault(page);
+
+    await page.goto('/en/menu');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Menu', exact: true })).toBeVisible();
+
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link')).toHaveText([
+      'Home',
+      'Personal',
+      'Household',
+      'Menu',
+    ]);
+
+    const destination = surfacePath('vault', '/en/menu/security');
+
+    await expectQuietVaultDiscovery(page, destination, 'Your PIN');
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Security', exact: true })).toBeFocused();
+
+    await expect(page).toHaveURL(destination);
+  },
+);
+
+test(
+  'waits for vault discovery before resuming the assistant setup',
+  { tag: ['@vault-unlock', '@onboarding-agent'] },
+  async ({ page }) => {
+    await setupReturningVault(page);
+
+    const destination = surfacePath('vault', '/en/welcome/agent?signIn=1');
+
+    await expectQuietVaultDiscovery(page, destination, 'Your PIN');
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sign in with your AI assistant', exact: true }),
+    ).toBeVisible();
+
+    await expect(page).toHaveURL(destination);
+  },
+);
+
 test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock' }, async ({ page }) => {
   await setupReturningVault(page);
 
@@ -148,7 +220,19 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Check vault again', exact: true }).click();
+  const retry = await holdVaultDirectory(page);
+
+  try {
+    await page.getByRole('button', { name: 'Check vault again', exact: true }).click();
+
+    await retry.started;
+
+    await expect(page.locator('[data-vault-return-waiting]')).toBeVisible();
+
+    await expectNoVaultFrame(page);
+  } finally {
+    retry.release();
+  }
 
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeFocused();
 
@@ -158,17 +242,38 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await expect(page).toHaveURL('/en/home');
 
-  const release = await holdVaultDirectory(page);
+  const personal = await holdVaultDirectory(page);
 
   try {
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name: 'Personal', exact: true })
+      .click();
 
     await expect(page.getByRole('heading', { name: 'Personal finances', exact: true })).toBeFocused();
 
     await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
   } finally {
-    release();
+    personal.release();
   }
 
   await expect(ledgerAccount(page, account)).toBeVisible();
+
+  const settings = await holdVaultDirectory(page);
+
+  try {
+    const security = await openVaultSecurity(page);
+
+    await settings.started;
+
+    await expect(security.getByRole('heading', { level: 1, name: 'Security', exact: true })).toBeFocused();
+
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+
+    await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
+  } finally {
+    settings.release();
+  }
+
+  await expect(page.getByRole('button', { name: 'Lock now', exact: true })).toBeVisible();
 });

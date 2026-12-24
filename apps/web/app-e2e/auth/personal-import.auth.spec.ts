@@ -35,7 +35,7 @@ test(
 
       const email = await signup(page);
 
-      await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await page.goto('/en/personal');
 
       const checking = 'Synthetic funding';
       const card = 'Synthetic card';
@@ -621,7 +621,7 @@ test(
 
     const email = await signUpForImport(page, method);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     const welcome = page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true });
     const locked = lockedScreen(page);

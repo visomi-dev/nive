@@ -309,7 +309,7 @@ test(
 
     await expect(heading(page, 'My savings goal')).toHaveCount(1);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal', exact: true }).click();
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 

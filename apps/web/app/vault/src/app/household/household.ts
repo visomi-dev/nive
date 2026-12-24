@@ -94,6 +94,9 @@ export class Household {
   readonly onboardingBusy = computed(
     () => this.workspace.busy() || this.discovery() !== null || this.members()?.busy(),
   );
+  readonly hideAppNavigation = computed(
+    () => this.workspace.canInitialize() || Boolean(this.workspace.privateResource.recovery.passphrase()),
+  );
 
   protected async discover(setup: boolean): Promise<void> {
     if (this.discovery() || this.workspace.busy()) {

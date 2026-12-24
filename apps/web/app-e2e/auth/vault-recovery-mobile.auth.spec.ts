@@ -130,7 +130,7 @@ test(
 
       await confirm.tap();
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const note = 'Synthetic note recovered from the clipboard';
 

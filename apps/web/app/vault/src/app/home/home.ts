@@ -154,7 +154,11 @@ export class Home {
   readonly returnVault = computed(() => this.workspace);
   readonly returnPending = computed(() => !this.checkedVault());
 
+  readonly hideAppNavigation = this.viewingWords;
+
   protected detectVault(): Promise<void> {
+    this.checkedVault.set(false);
+
     return this.entry.detect().finally(() => this.checkedVault.set(true));
   }
 

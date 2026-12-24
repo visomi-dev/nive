@@ -1,0 +1,76 @@
+.menu-page {
+  display: grid;
+  max-width: 38rem;
+  gap: 1rem;
+}
+
+.menu-page h1 {
+  color: var(--nive-ink);
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.menu-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  width: fit-content;
+}
+
+.menu-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--nive-muted) 30%, transparent);
+  color: var(--nive-ink);
+  font-size: 1rem;
+  font-weight: 650;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+:is(a, button).menu-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--nive-brand) 8%, transparent);
+}
+
+button.menu-row:disabled {
+  opacity: 0.6;
+}
+
+.menu-icon {
+  display: grid;
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--nive-brand) 8%, var(--nive-raised));
+  color: var(--nive-brand);
+}
+
+.menu-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.menu-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--nive-muted);
+}
+
+.preference-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+button[app-theme-switcher] {
+  min-width: 44px;
+  min-height: 44px;
+}

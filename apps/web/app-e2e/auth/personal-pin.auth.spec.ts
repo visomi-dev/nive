@@ -9,7 +9,7 @@ test(
 
     await signup(page);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     const vault = page.getByRole('region', { name: 'Vault', exact: true });
     const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });

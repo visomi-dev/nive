@@ -1,0 +1,99 @@
+<section class="menu-page">
+  <a appUI underline="none" routerLink="/menu" class="menu-back" aria-label="Back to menu" i18n-aria-label="@@menuBack">
+    <svg
+      class="size-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      aria-hidden="true"
+    >
+      <path d="m15 6-6 6 6 6" />
+    </svg>
+
+    <span i18n="@@shellMenu">Menu</span>
+  </a>
+
+  <h1 appUI appNavigationHeading [appHeadingFocus]="focusHeading()" i18n="@@authSecurity">Security</h1>
+
+  <ul class="menu-list">
+    <li>
+      @let manageWords = canManageWords();
+      <a
+        class="menu-row ui-focus-ring"
+        [routerLink]="settingsReady() ? '/vault' : null"
+        [queryParams]="manageWords ? { open: 'personal' } : null"
+        [fragment]="manageWords ? 'vault-backup' : undefined"
+        aria-labelledby="menu-words-label"
+        aria-describedby="menu-words-status"
+      >
+        <span>
+          <span class="block" id="menu-words-label" i18n="@@menuWords">Your 12 words</span>
+
+          <span class="block text-sm font-normal text-muted" id="menu-words-status">
+            @switch (wordsAvailable()) {
+              @case (true) {
+                <ng-container i18n="@@menuWordsSaved">Backup ready</ng-container>
+              }
+              @case (false) {
+                <ng-container i18n="@@menuWordsPending">Backup pending</ng-container>
+              }
+              @default {
+                <ng-container i18n="@@menuWordsUnknown">Check in your vault</ng-container>
+              }
+            }
+          </span>
+        </span>
+
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </a>
+    </li>
+
+    <li>
+      @let pairing = pairingParams();
+      <a
+        class="menu-row ui-focus-ring"
+        [routerLink]="unlockMethodsPath()"
+        [queryParams]="pairing"
+        [fragment]="pairing ? 'vault-local-methods' : undefined"
+      >
+        <span i18n="@@menuUnlockMethods">PIN and fingerprint or face</span>
+
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </a>
+    </li>
+
+    <li>
+      <a
+        class="menu-row ui-focus-ring"
+        routerLink="/vault"
+        [queryParams]="{ open: 'personal' }"
+        fragment="vault-access-heading"
+      >
+        <span i18n="@@menuDevices">Devices</span>
+
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </a>
+    </li>
+
+    <li>
+      <a class="menu-row ui-focus-ring" routerLink="/vault">
+        <span i18n="@@menuVaults">Vaults and backups</span>
+
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </a>
+    </li>
+
+    @if (canLock()) {
+      <li>
+        <button type="button" class="menu-row ui-focus-ring" (click)="lock()" i18n="@@menuLock">Lock now</button>
+      </li>
+    }
+  </ul>
+</section>
+
+<ng-template #chevron>
+  <svg class="menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+</ng-template>

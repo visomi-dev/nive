@@ -12,6 +12,7 @@ import {
   saveRecoveryWords,
   expect,
   logout,
+  openVaultSecurity,
   password,
   signup,
   test,
@@ -67,13 +68,13 @@ test(
 
     await signupWithUnavailableBackup(page);
 
-    const primary = page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' });
+    const primary = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
-    await expect(primary.getByRole('link').last()).toHaveText('Vault');
+    await expect(primary.getByRole('link')).toHaveText(['Home', 'Personal', 'Household', 'Menu']);
 
-    await expect(primary.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
+    const security = await openVaultSecurity(page);
 
-    await primary.getByRole('link', { name: 'Vault', exact: true }).click();
+    await security.getByRole('link', { name: 'Vaults and backups' }).click();
 
     await expect(page).toHaveURL(/\/vault$/);
 
@@ -178,7 +179,7 @@ test(
 
     await expect(page.getByRole('button', { name: /save encrypted|upload encrypted/i })).toHaveCount(0);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     const workspace = page.url();
 
@@ -192,7 +193,7 @@ test(
 
     await expectCenteredCard(locked);
 
-    await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
 
     await expect(page.getByText('You’re signed in. Unlock this vault to open your note.')).toHaveCount(0);
 
@@ -250,7 +251,11 @@ test(
 
     await primary.getByRole('link', { name: 'Home', exact: true }).click();
 
-    await primary.getByRole('link', { name: 'Vault', exact: true }).click();
+    await primary.getByRole('link', { name: 'Menu', exact: true }).click();
+
+    await page.getByRole('main').getByRole('link', { name: 'Security', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Vaults and backups', exact: true }).click();
 
     await page.getByRole('button', { name: /Unlock your vault/ }).click();
 

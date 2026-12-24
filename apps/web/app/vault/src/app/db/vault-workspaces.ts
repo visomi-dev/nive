@@ -56,7 +56,7 @@ function revokedDeviceKey(binding: WrappingContext): string {
   return `nive:revoked-personal-device:${binding.ownerId}`;
 }
 
-function hasOwnerRecoveryCopy(registry: ReturnType<typeof rosterSchema.parse>, ownerId: string): boolean {
+export function hasOwnerRecoveryCopy(registry: ReturnType<typeof rosterSchema.parse>, ownerId: string): boolean {
   return registry.devices.some(
     (device) =>
       device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,

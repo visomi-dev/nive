@@ -39,7 +39,7 @@ test(
 
     await signup(page);
 
-    await navigate('Household');
+    await page.goto('/en/household');
 
     await expect(page).toHaveURL('/en/welcome?returnTo=%2Fhousehold');
 
@@ -168,6 +168,8 @@ test(
 
     await navigate('Personal');
 
+    const returnScreen = page.getByRole('region', { name: 'Welcome back', exact: true });
+
     await expect(heading(page, 'Welcome back')).toBeVisible();
 
     const personalUnlock = page.getByLabel('Your PIN', { exact: true });
@@ -175,6 +177,8 @@ test(
     await expect(personalUnlock).toHaveCount(1);
 
     await personalUnlock.fill(personalPin);
+
+    await expect(returnScreen).toHaveCount(0);
 
     await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
 
