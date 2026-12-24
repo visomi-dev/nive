@@ -5,14 +5,13 @@
 </p>
 
 @let expenseBudget = expenseDefaults();
-@let quickEntry = choosingExpense() && expenseBudget;
+@let quickExpense = quickEntry();
 @let notice = vaultNotice();
-@let unavailable = state() === 'unavailable';
-@let needsVaultAction = state() === 'locked' || state() === 'pending-setup';
-@let hasPriorityAttention = resumeSetup() || !!notice || needsVaultAction;
+@let unavailable = dataUnavailable();
+@let hasPriorityAttention = hasSetupAttention() || (!!notice && !showBackupReminder());
 
 @if (!viewingWords() && !startingWelcome()) {
-  @if (quickEntry) {
+  @if (quickExpense) {
     <section class="quick-entry">
       <h1 appUI i18n="@@shortExpenseTitle">Add expense</h1>
 
@@ -32,7 +31,7 @@
             class="quick-amount"
             inputmode="decimal"
             maxlength="17"
-            [placeholder]="'0' | ledgerMoney: quickEntry.currency : 'narrowSymbol' : true"
+            [placeholder]="'0' | ledgerMoney: quickExpense.currency : 'narrowSymbol' : true"
             required
             [attr.aria-describedby]="expenseAmount.describedBy()"
             [attr.aria-invalid]="expenseError() ? true : null"
@@ -45,7 +44,7 @@
           <input appUI #note id="quick-note" maxlength="80" [readOnly]="savingExpense()" (input)="rememberExpense()" />
         </app-field>
 
-        <p appUI tone="muted" i18n="@@shortExpenseDefaults">{{ quickEntry.accountName }} · Today</p>
+        <p appUI tone="muted" i18n="@@shortExpenseDefaults">{{ quickExpense.accountName }} · Today</p>
 
         @if (expenseError()) {
           <p role="alert" class="sr-only">{{ expenseError() }}</p>
@@ -82,7 +81,7 @@
     </section>
   }
 
-  <div class="home-view" [hidden]="!!quickEntry" [attr.data-home-view]="quickEntry ? null : ''">
+  <div class="home-view" [hidden]="!!quickExpense" [attr.data-home-view]="quickExpense ? null : ''">
     <header class="home-field" [class.home-field-unavailable]="unavailable">
       <h1 appNavigationHeading [appHeadingFocus]="focusTitle()" i18n="@@authWelcome">Home</h1>
 
@@ -156,7 +155,7 @@
             [class.home-add-secondary]="!balance()"
             type="button"
             [uiBusy]="openingExpense()"
-            [disabled]="openingExpense()"
+            [disabled]="openingExpense() || state() === 'unavailable'"
             (click)="startExpense()"
           >
             <svg
@@ -238,31 +237,23 @@
   </div>
 }
 
-@let showReminder = !hasPriorityAttention && (!quickEntry || backupReminder.backupPrimary());
-
-<div class="home-attention" [class.home-attention-quick]="!!quickEntry" [class.home-attention-words]="viewingWords()">
+<div class="home-attention" [class.home-attention-quick]="!!quickExpense" [class.home-attention-words]="viewingWords()">
   <app-recovery-reminder
     #backupReminder
     [compact]="true"
     [after-expense]="justSetUp()"
     [has-other-primary]="!!expenseBudget"
-    [hidden]="!backupReminder.handlingRecovery() && !showReminder"
+    [hidden]="!backupReminder.handlingRecovery() && !showBackupReminder()"
   />
 
-  @if (viewingWords() || backupReminder.handlingRecovery()) {
-    @if (notice || workspaceNotice(); as recoveryMessage) {
-      <p appUI role="status">{{ recoveryMessage }}</p>
-    }
-  } @else if (!startingWelcome() && !quickEntry && !unavailable) {
+  @if (!recoveryActive() && showHomeAttention()) {
     @if (resumeSetup()) {
       <a appUI class="quiet-link" routerLink="/welcome" i18n="@@guidedResume">Resume setup</a>
     } @else if (state() === 'locked') {
       <a appUI class="quiet-link" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
     } @else if (state() === 'pending-setup') {
       <a appUI class="quiet-link" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
-    } @else if (notice) {
-      <p appUI role="status">{{ notice }}</p>
-    } @else if (!backupReminder.hasAttention() && expenses().length && !assistantDismissed()) {
+    } @else if (!notice && !backupReminder.hasAttention() && expenses().length && !assistantDismissed()) {
       <section aria-labelledby="home-assistant">
         <h2 appUI uiSize="sm" id="home-assistant" i18n="@@shortAssistantTitle">Connect your AI assistant</h2>
 
@@ -280,5 +271,9 @@
         </div>
       </section>
     }
+  }
+
+  @if (recoveryActive() && !notice && workspaceNotice()) {
+    <p appUI role="status">{{ workspaceNotice() }}</p>
   }
 </div>

@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -63,6 +64,8 @@ export class Home {
   private readonly session = inject(Session);
   private readonly view = inject(DOCUMENT).defaultView;
 
+  private readonly backupReminder = viewChild(RecoveryReminder);
+
   private readonly restoreExpenseFocus = signal(false);
   private readonly expenseId = signal<string | null>(null);
   private readonly rendered = signal(false);
@@ -84,8 +87,24 @@ export class Home {
   protected readonly assistantDismissed = signal(false);
   protected readonly resumeSetup = signal(false);
   protected readonly showExpenseSaved = signal(false);
+  protected readonly showBackupReminder = linkedSignal({
+    source: () => {
+      const reminder = this.backupReminder();
+
+      return {
+        eligible:
+          reminder?.hasAttention() === true &&
+          !this.hasSetupAttention() &&
+          (!this.quickEntry() || reminder.backupPrimary()),
+        notice: this.vaultNotice(),
+      };
+    },
+    // A notice can take the slot before the reminder appears. Once visible, keep the backup action in place.
+    computation: ({ eligible, notice }, previous) => eligible && (!notice || previous?.value === true),
+  });
 
   protected readonly state = this.entry.state;
+  protected readonly dataUnavailable = computed(() => this.state() === 'unavailable' && !this.store.ledger());
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
   protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
   protected readonly expenseDefaults = computed(() => {
@@ -112,11 +131,20 @@ export class Home {
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
-    return this.vaultIssue() || (notice === recoveryBackupReady() ? '' : notice);
+    return (notice === recoveryBackupReady() ? '' : notice) || this.vaultIssue();
   });
+  protected readonly hasSetupAttention = computed(
+    () => this.resumeSetup() || this.state() === 'locked' || this.state() === 'pending-setup',
+  );
   protected readonly setupPath = computed(() => (this.state() === 'new' ? '/welcome' : '/personal'));
   protected readonly viewingWords = computed(() => Boolean(this.workspace.privateResource.recovery.passphrase()));
-  protected readonly choosingExpense = computed(() => Boolean(this.expenseId()));
+  protected readonly quickEntry = computed(() => (this.expenseId() ? this.expenseDefaults() : undefined));
+  protected readonly recoveryActive = computed(
+    () => this.viewingWords() || this.backupReminder()?.handlingRecovery() === true,
+  );
+  protected readonly showHomeAttention = computed(
+    () => !this.startingWelcome() && !this.quickEntry() && !this.dataUnavailable(),
+  );
   protected readonly justSetUp = computed(
     () => this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] === true,
   );
@@ -126,6 +154,9 @@ export class Home {
 
   readonly returnVault = computed(() => this.workspace);
   readonly returnPending = computed(() => !this.checkedVault());
+  readonly syncNotice = computed(() => {
+    return this.recoveryActive() || (this.showHomeAttention() && !this.hasSetupAttention()) ? this.vaultNotice() : '';
+  });
 
   readonly hideAppNavigation = this.viewingWords;
 

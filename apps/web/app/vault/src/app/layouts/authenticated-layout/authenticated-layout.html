@@ -98,7 +98,9 @@
           </header>
         }
 
-        <app-vault-sync-indicator />
+        @if (destination() !== '/home') {
+          <app-vault-sync-indicator />
+        }
       }
     </ng-container>
 
@@ -160,6 +162,12 @@
 
       @for (owner of [currentOwner]; track owner) {
         <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
+      }
+
+      @if (destination() === '/home' && !frameHidden()) {
+        <div class="home-sync">
+          <app-vault-sync-indicator class="[&_[appUI=alert]]:mx-0" [notice]="syncNotice()" />
+        </div>
       }
     </div>
 
