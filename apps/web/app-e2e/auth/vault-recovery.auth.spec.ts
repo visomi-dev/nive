@@ -121,7 +121,8 @@ async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm:
 }
 
 async function checkBackupRemoval(access: ReturnType<Page['getByRole']>, reason: string) {
-  await expect(access.getByRole('button', { name: 'Replace this backup' })).toHaveCount(
+  // Reconciliation can block backup actions after the roster already reflects the revocation.
+  await expect(access.getByText('Recovery backup', { exact: true })).toHaveCount(
     reason === 'It was lost or stolen' ? 1 : 2,
   );
 }
