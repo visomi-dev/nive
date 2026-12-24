@@ -22,6 +22,7 @@ import {
   saveRecoveryWords,
   signup,
   test,
+  waitForRequestWindow,
   virtualPasskey,
   vaultUnlockUrl,
   addSignInPasskey,
@@ -364,6 +365,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           await pullStarted.pending;
 
           await confirmDuringReconciliation(page, dialog, confirm, pull.release);
+
+          await waitForRequestWindow();
 
           await expect(revoke).toBeFocused();
 
