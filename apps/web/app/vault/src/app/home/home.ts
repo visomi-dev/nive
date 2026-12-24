@@ -150,6 +150,8 @@ export class Home {
 
   protected readonly debtPlanFragment = debtPlanFragment;
 
+  readonly returnVault = computed(() => this.workspace);
+
   protected async startExpense(): Promise<void> {
     const user = this.session.user()?.id;
 

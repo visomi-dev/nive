@@ -184,11 +184,9 @@ test(
 
     await expect(budgets).toBeHidden();
 
-    const vault = page.getByRole('region', { name: 'Vault', exact: true });
+    const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
-    await vault.getByLabel('Your PIN', { exact: true }).fill(pin);
-
-    await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+    await pinField.fill(pin);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 

@@ -1,0 +1,275 @@
+import { DOCUMENT } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  type ElementRef,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
+import { Navigation } from '@nive/web-angular/shared/navigation';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Field, Heading, Link, LinkButton, PinInput } from '@nive/web-angular/ui';
+
+import type { VaultWorkspace } from '../../db/vault-workspace';
+import { VaultSession } from '../../shared/vault/vault-session';
+
+export function needsVaultReturn(workspace: VaultWorkspace): boolean {
+  return workspace.bindingLoaded() && workspace.enrolled() && !workspace.vaultReady();
+}
+
+@Component({
+  selector: 'app-vault-return-screen',
+  imports: [AuthFeedback, BrandMark, Button, Field, Heading, Link, LinkButton, NavigationHeading, PinInput, RouterLink],
+  templateUrl: './vault-return-screen.html',
+})
+export class VaultReturnScreen {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly navigation = inject(Navigation);
+  private readonly router = inject(Router);
+  private readonly vault = inject(VaultSession);
+
+  private readonly pin = viewChild(PinInput);
+
+  private readonly lockVersion = signal(this.vault.explicitLockVersion());
+  private readonly visible = signal(false);
+  private readonly attempted = signal(false);
+  private readonly focusUnlockRequested = signal(false);
+
+  private readonly unlockButton = viewChild<ElementRef<HTMLButtonElement>>('unlockButton');
+
+  private wasLocked = false;
+  private automatic?: { controller: AbortController; done: Promise<void> };
+  private manual?: AbortController;
+
+  protected readonly action = inject(Action);
+
+  protected readonly manualPending = signal(false);
+  protected readonly pinPending = signal(false);
+  protected readonly pinSelected = signal(false);
+  protected readonly helpAvailable = signal(false);
+  protected readonly helpOpen = signal(false);
+
+  readonly workspace = input.required<VaultWorkspace>();
+  protected readonly locked = computed(() => needsVaultReturn(this.workspace()));
+  protected readonly pinMode = computed(() => {
+    const workspace = this.workspace();
+
+    return workspace.showPin() && (this.pinSelected() || workspace.missingPasskey() || !workspace.showPrf());
+  });
+  protected readonly recovery = computed(() => {
+    const workspace = this.workspace();
+
+    return !workspace.hasBinding() || (workspace.missingPasskey() && !workspace.showPin());
+  });
+  protected readonly pairingFrom = computed(() =>
+    this.router.url.split(/[?#]/, 1)[0] === '/personal' ? 'personal' : 'home',
+  );
+  protected readonly wordsParams = computed(() => {
+    const workspace = this.workspace();
+    const target = workspace.pairingParams();
+
+    return workspace.hasBinding() ? { ...target, reset: 'pin', from: this.pairingFrom() } : target;
+  });
+
+  protected readonly helpLabel = $localize`:@@vaultReturnNeedHelp:Can't get in?`;
+
+  readonly unlocked = output<void>();
+  readonly signOut = output<void>();
+
+  protected async unlockPasskey(): Promise<void> {
+    if (this.manualPending()) {
+      return;
+    }
+
+    this.attempted.set(true);
+    this.manualPending.set(true);
+    const controller = new AbortController();
+    const request = AbortSignal.any([controller.signal, this.navigation.context().cancellation]);
+
+    this.manual = controller;
+
+    try {
+      if (this.automatic) {
+        this.automatic.controller.abort();
+
+        await this.automatic.done;
+      }
+
+      if (request.aborted || !this.visible() || !this.locked()) {
+        return;
+      }
+
+      await this.workspace().unlock(false, false, request);
+
+      if (!request.aborted && this.visible() && this.locked()) {
+        this.helpAvailable.set(true);
+
+        if (this.document.activeElement === this.document.body) {
+          this.focusUnlockRequested.set(true);
+        }
+      }
+    } finally {
+      this.manual = undefined;
+      this.manualPending.set(false);
+    }
+  }
+
+  protected selectPin(): void {
+    this.attempted.set(true);
+    this.automatic?.controller.abort();
+    this.pinSelected.set(true);
+  }
+
+  protected backToUnlock(): void {
+    this.helpOpen.set(false);
+    this.focusUnlockRequested.set(true);
+  }
+
+  protected async unlockPin(): Promise<void> {
+    if (this.workspace().busy()) {
+      return;
+    }
+
+    this.pinPending.set(true);
+
+    try {
+      await this.workspace().unlockWithPin(false, true);
+    } finally {
+      this.pinPending.set(false);
+    }
+  }
+
+  private updateVisibility(visible: boolean): void {
+    if (visible && !this.visible()) {
+      this.lockVersion.set(this.vault.explicitLockVersion());
+      this.attempted.set(false);
+      this.pinSelected.set(false);
+      this.focusUnlockRequested.set(this.helpOpen());
+      this.helpOpen.set(false);
+      this.helpAvailable.set(false);
+    } else if (!visible) {
+      this.automatic?.controller.abort();
+      this.manual?.abort();
+    }
+
+    this.visible.set(visible);
+  }
+
+  private readonly watchVisibility = afterNextRender(() => {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const update = () => this.updateVisibility(this.document.visibilityState === 'visible');
+    const view = this.document.defaultView;
+
+    // The first visibility read belongs to this entry, including explicit locks during loading.
+    this.visible.set(this.document.visibilityState === 'visible');
+    this.document.addEventListener('visibilitychange', update, options);
+    view?.addEventListener('pagehide', () => this.updateVisibility(false), options);
+    view?.addEventListener('pageshow', update, options);
+    this.destroyRef.onDestroy(() => {
+      listeners.abort();
+      this.automatic?.controller.abort();
+      this.manual?.abort();
+    });
+  });
+
+  private readonly tryChainedUnlock = afterRenderEffect(() => {
+    const workspace = this.workspace();
+    const navigation = this.navigation.context().cancellation;
+
+    if (!this.visible() || this.navigation.active() || navigation.aborted) {
+      return;
+    }
+
+    if (workspace.vaultReady()) {
+      this.pinSelected.set(false);
+      this.attempted.set(true);
+
+      return;
+    }
+
+    if (
+      this.attempted() ||
+      !this.locked() ||
+      this.recovery() ||
+      this.pinMode() ||
+      this.manualPending() ||
+      !workspace.canUnlockPasskey() ||
+      workspace.busy() ||
+      this.lockVersion() !== this.vault.explicitLockVersion()
+    ) {
+      return;
+    }
+
+    this.attempted.set(true);
+    const controller = new AbortController();
+    const request = AbortSignal.any([controller.signal, navigation]);
+    const done = untracked(() => workspace.unlock(false, true, request));
+
+    this.automatic = { controller, done };
+
+    void done.finally(() => {
+      if (this.automatic?.controller === controller) {
+        this.automatic = undefined;
+      }
+    });
+  });
+
+  private readonly reportUnlock = afterRenderEffect({
+    write: () => {
+      if (this.locked()) {
+        this.wasLocked = true;
+
+        return;
+      }
+
+      if (!(this.wasLocked && this.workspace().vaultReady())) {
+        return;
+      }
+
+      this.wasLocked = false;
+      this.focusUnlockRequested.set(false);
+      this.helpOpen.set(false);
+      this.helpAvailable.set(false);
+      this.unlocked.emit();
+    },
+  });
+
+  private readonly focusPin = afterRenderEffect({
+    write: () => {
+      if (
+        this.pin() &&
+        !this.workspace().busy() &&
+        (this.pinSelected() || this.workspace().pinUnlockError()) &&
+        this.document.activeElement === this.document.body
+      ) {
+        this.pin()?.focus();
+      }
+    },
+  });
+
+  private readonly focusUnlock = afterRenderEffect({
+    write: () => {
+      const button = this.unlockButton()?.nativeElement;
+
+      if (!(this.focusUnlockRequested() && button && !button.disabled)) {
+        return;
+      }
+
+      this.focusUnlockRequested.set(false);
+      button.focus();
+    },
+  });
+}

@@ -188,11 +188,9 @@ test(
       // Reopen the browser vault so its signed pull uses the membership installed by pairing.
       await page.goto(personalUrl);
 
-      const vault = page.getByRole('region', { name: 'Vault', exact: true });
+      const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
-      await vault.getByLabel('Your PIN', { exact: true }).fill(browserPin);
-
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+      await completeVaultPull(page, () => pinField.fill(browserPin));
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 

@@ -1,10 +1,11 @@
-import { Component, effect, inject, untracked } from '@angular/core';
-import { ActivatedRoute, RouterOutlet, RouterLink } from '@angular/router';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterOutlet, RouterLink } from '@angular/router';
 import { Link } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 
+import { vaultUnlockReturn } from './unlock/vault-unlock-target';
 import { VaultNavigation } from './vault-navigation';
 
 @Component({
@@ -14,10 +15,24 @@ import { VaultNavigation } from './vault-navigation';
   templateUrl: './vault-shell.html',
 })
 export class VaultShell {
+  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly navigation = inject(VaultNavigation);
 
   protected readonly workspace = inject(VaultWorkspace);
+
+  readonly returnVault = computed(() => {
+    const navigation = this.router.lastSuccessfulNavigation();
+
+    if (
+      this.route.firstChild?.snapshot.data['vaultUnlock'] !== true ||
+      navigation?.extras.state?.['securityVaultUnlock'] === true
+    ) {
+      return null;
+    }
+
+    return this.workspace;
+  });
 
   private readonly showWorkspaceOrUnlock = effect(() => {
     if (this.workspace.busy() || !this.workspace.bindingLoaded()) {
@@ -28,6 +43,17 @@ export class VaultShell {
     const onUnlockPage = this.route.firstChild?.snapshot.data['vaultUnlock'] === true;
 
     const target = this.workspace.target();
+
+    if (this.returnVault()) {
+      if (this.workspace.vaultReady() || !this.workspace.enrolled()) {
+        const parameters = this.route.snapshot.queryParamMap;
+        const destination = vaultUnlockReturn(parameters.get('returnTo')) ?? '/home';
+
+        untracked(() => void this.router.navigateByUrl(destination, { replaceUrl: true }));
+      }
+
+      return;
+    }
 
     if (target && (locked || this.workspace.canUnlockPin()) && locked !== onUnlockPage) {
       untracked(() => void this.navigation.switchView(locked, target));

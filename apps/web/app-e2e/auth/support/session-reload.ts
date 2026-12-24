@@ -20,7 +20,8 @@ export async function expectAuthenticatedDocument(
   const home = pathname.endsWith('/home');
   const cookies = await page.context().cookies(url);
   const hasSessionCookie = cookies.some((cookie) => cookie.name === 'visomi.sid');
-  const document = firstDocument(page, url);
+  const documentUrl = url.split('#', 1)[0];
+  const document = firstDocument(page, documentUrl);
   let documentReceived = false;
   const policyRequests = new Set<Request>();
   let policyStatus: number | undefined;
@@ -30,7 +31,7 @@ export async function expectAuthenticatedDocument(
     }
   };
   const traceResponse = (response: Response) => {
-    if (response.url() === url && response.request().isNavigationRequest()) {
+    if (response.url() === documentUrl && response.request().isNavigationRequest()) {
       documentReceived = true;
     }
 

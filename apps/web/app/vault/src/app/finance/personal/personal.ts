@@ -147,6 +147,12 @@ export class PersonalFinance {
 
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
 
+  readonly returnVault = computed(() => (this.webSetup() ? null : this.workspace));
+
+  focusAfterVaultReturn(): void {
+    this.vaultFocus.set(!this.fragment());
+  }
+
   protected open(event?: Event): Promise<void> {
     event?.preventDefault();
 

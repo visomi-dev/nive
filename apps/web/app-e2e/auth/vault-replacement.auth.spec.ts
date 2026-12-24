@@ -36,7 +36,10 @@ test(
 
     await expect(backups).toHaveCount(1);
 
-    const originalIdentity = await backups.getByTitle(/^[\da-f-]{36}$/i).getAttribute('title');
+    const originalIdentity = await backups
+      .locator('[id^="vault-member-"]')
+      .getAttribute('id')
+      .then((id) => id?.replace('vault-member-', ''));
     const transitions: string[] = [];
     const revoked: string[] = [];
     let reconciled = false;
@@ -90,7 +93,7 @@ test(
 
     await expect(backups).toHaveCount(1);
 
-    await expect(backups.getByTitle(originalIdentity!)).toHaveCount(0);
+    await expect(backups.locator(`[id="vault-member-${originalIdentity}"]`)).toHaveCount(0);
 
     const workspace = page.url();
     const fresh = await browser.newContext({

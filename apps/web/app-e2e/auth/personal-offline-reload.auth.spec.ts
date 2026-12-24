@@ -140,11 +140,9 @@ async function inspectCache(page: Page, plaintext: string[]) {
 }
 
 async function enterPin(page: Page): Promise<void> {
-  const vault = page.getByRole('region', { name: 'Vault', exact: true });
+  const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
-  await vault.getByLabel('Your PIN', { exact: true }).fill(pin);
-
-  await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+  await pinField.fill(pin);
 }
 
 test(
@@ -228,10 +226,6 @@ test(
     expect(shellHtml).not.toContain('auth-initial-session');
     expect(shellHtml).not.toContain(email);
 
-    await expect(
-      page.getByText('You’re offline. We’ll check your sign-in when you reconnect.', { exact: true }),
-    ).toBeVisible();
-
     // An Angular-proxied fetch would resolve with a synthetic 504 when the origin is unreachable.
     const failedNatively = await page.evaluate(async (paths) => {
       const results = await Promise.allSettled(paths.map((path) => fetch(path, { cache: 'no-store' })));
@@ -244,6 +238,10 @@ test(
     await expect(movements).toHaveCount(0);
 
     await enterPin(page);
+
+    await expect(
+      page.getByText('You’re offline. We’ll check your sign-in when you reconnect.', { exact: true }),
+    ).toBeVisible();
 
     await expect(ledgerAccount(page, account)).toBeVisible();
 
@@ -637,7 +635,9 @@ test(
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-    await expect(page.getByLabel('Your PIN', { exact: true })).toBeVisible({ timeout: 20_000 });
+    const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
+
+    await expect(pinField).toBeVisible({ timeout: 20_000 });
 
     await setOffline(true);
 

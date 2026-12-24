@@ -10545,6 +10545,62 @@
           <context context-type="linenumber">70</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultReturnGreeting" datatype="html">
+        <source> Welcome back </source>
+        <target>Hola de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">14,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnUnlock" datatype="html">
+        <source> Unlock </source>
+        <target>Desbloquear</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">90,93</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnUsePin" datatype="html">
+        <source> Use my PIN </source>
+        <target>Usar mi PIN</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">103,105</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnWords" datatype="html">
+        <source> Use your 12 words </source>
+        <target>Usa tus 12 palabras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">26,29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnConnect" datatype="html">
+        <source> Connect with another device </source>
+        <target>Conectar con otro dispositivo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">37,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnNeedHelp" datatype="html">
+        <source>Can&apos;t get in?</source>
+        <target>¿No puedes entrar?</target>
+      </trans-unit>
+      <trans-unit id="vaultReturnHelpBack" datatype="html">
+        <source> Back to unlock </source>
+        <target>Volver a desbloquear</target>
+      </trans-unit>
+      <trans-unit id="vaultReturnPairNewBrowser" datatype="html">
+        <source> Sign in to Nive in another browser and choose “Connect with another device.” </source>
+        <target>Entra a Nive en otro navegador y elige «Conectar con otro dispositivo».</target>
+      </trans-unit>
+      <trans-unit id="vaultReturnPairApprove" datatype="html">
+        <source>Approve the request on a device that can open your vault.</source>
+        <target>Aprueba la solicitud en un dispositivo que pueda abrir tu bóveda.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

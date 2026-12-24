@@ -111,7 +111,10 @@ export class VaultNavigation {
 
     await this.navigateWithinTarget(tree, target, {
       ...(chained && { info: chainedVaultUnlock }),
-      ...(typeof replaceRecoveryId === 'string' && { state: { replaceRecoveryId } }),
+      state: {
+        securityVaultUnlock: locked,
+        ...(typeof replaceRecoveryId === 'string' && { replaceRecoveryId }),
+      },
     });
   }
 

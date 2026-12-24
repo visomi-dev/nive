@@ -35,7 +35,14 @@ import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notic
 import { vaultReviewParams } from '../../db/vault-contracts';
 import { DatabaseHttp } from '../../shared/db/http';
 import { VaultSession } from '../../shared/vault/vault-session';
+import type { VaultWorkspace } from '../../db/vault-workspace';
+import { needsVaultReturn, VaultReturnScreen } from '../../vault/unlock/vault-return-screen';
 import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vault-sync-indicator';
+
+type VaultReturnView = {
+  returnVault?: () => VaultWorkspace | null;
+  focusAfterVaultReturn?: () => void;
+};
 
 @Component({
   selector: 'app-authenticated-layout',
@@ -45,6 +52,7 @@ import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vaul
     SignInRequired,
     PrivacyLink,
     VaultSyncIndicator,
+    VaultReturnScreen,
     AppShell,
     Sidebar,
     Topbar,
@@ -75,16 +83,25 @@ export class AuthenticatedLayout {
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
 
-  private readonly mobileMenu = viewChild.required(Dialog);
+  private readonly returnView = signal<VaultReturnView | null>(null);
 
-  private readonly desktopAccount = viewChild.required<ElementRef<HTMLElement>>('desktopAccount');
+  private readonly desktopAccount = viewChild<ElementRef<HTMLElement>>('desktopAccount');
 
   protected readonly vaultPairings = inject(ExampleVaultPairingNotices);
   protected readonly vault = inject(VaultSession);
   protected readonly links = inject(SurfaceLinks);
 
+  protected readonly mobileMenu = viewChild(Dialog);
+
   protected readonly sidebarCompact = signal(false);
   protected readonly accountOpen = signal(false);
+
+  protected readonly returnVault = computed(() => this.returnView()?.returnVault?.() ?? null);
+  protected readonly vaultLocked = computed(() => {
+    const workspace = this.returnVault();
+
+    return workspace !== null && needsVaultReturn(workspace);
+  });
 
   readonly session = inject(Session);
   protected readonly workspaceOwner = computed(() => {
@@ -158,15 +175,23 @@ export class AuthenticatedLayout {
     });
   }
 
+  protected activateView(view: VaultReturnView | null): void {
+    this.returnView.set(view);
+  }
+
+  protected restoreVaultFocus(): void {
+    this.returnView()?.focusAfterVaultReturn?.();
+  }
+
   protected accountToggle(event: ToggleEvent): void {
     this.accountOpen.set(event.newState === 'open');
   }
 
   protected closeAccount(desktop: boolean): void {
     if (desktop) {
-      this.desktopAccount().nativeElement.hidePopover?.();
+      this.desktopAccount()?.nativeElement.hidePopover?.();
     } else {
-      this.mobileMenu().close();
+      this.mobileMenu()?.close();
     }
   }
 
@@ -183,9 +208,9 @@ export class AuthenticatedLayout {
 
     const close = () => {
       if (media.matches) {
-        this.mobileMenu().close();
+        this.mobileMenu()?.close();
       } else {
-        this.desktopAccount().nativeElement.hidePopover?.();
+        this.desktopAccount()?.nativeElement.hidePopover?.();
       }
     };
 

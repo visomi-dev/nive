@@ -32,6 +32,8 @@ export class VaultPairing {
   protected readonly forgotPin = computed(
     () => this.fragment() === 'forgot-pin' || this.params().get('reset') === 'pin',
   );
+  protected readonly recoverWords = computed(() => this.fragment() === '12-words');
+  protected readonly connectingElsewhere = computed(() => this.fragment() === 'another-browser');
   protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
@@ -55,7 +57,14 @@ export class VaultPairing {
       return '/household';
     }
 
-    return this.params().get('from') === 'personal' ? '/personal' : '/vault';
+    switch (this.params().get('from')) {
+      case 'personal':
+        return '/personal';
+      case 'home':
+        return '/home';
+      default:
+        return '/vault';
+    }
   });
   protected readonly pairingRequestId = computed(() => {
     const target = this.pairingTargets()[0];
@@ -67,7 +76,13 @@ export class VaultPairing {
   private readonly activatePairing = afterNextRender(() => this.rendered.set(true));
 
   private readonly verifyPairingProfile = effect((cleanup) => {
-    if (!this.rendered() || this.forgotPin() || !this.pairingTargets().length || this.vaultProfile()) {
+    if (
+      !this.rendered() ||
+      this.forgotPin() ||
+      this.connectingElsewhere() ||
+      !this.pairingTargets().length ||
+      this.vaultProfile()
+    ) {
       return;
     }
 

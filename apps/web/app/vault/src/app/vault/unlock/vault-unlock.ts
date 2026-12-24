@@ -18,6 +18,9 @@ export class VaultUnlock {
 
   private readonly pin = viewChild(PinInput);
 
+  protected readonly securityUnlock =
+    inject(Router).currentNavigation()?.extras.state?.['securityVaultUnlock'] === true;
+
   protected readonly pinSelected = signal(false);
   protected readonly pinPending = signal(false);
 
@@ -45,6 +48,7 @@ export class VaultUnlock {
 
   private readonly tryChainedUnlock = afterRenderEffect(() => {
     if (!(
+      (this.embedded() || this.securityUnlock) &&
       (this.startUnlock || this.workspace.canUseCombinedPasskey?.()) &&
       this.workspace.available() &&
       !this.workspace.busy() &&

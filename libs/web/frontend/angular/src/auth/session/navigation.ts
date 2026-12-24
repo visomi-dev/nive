@@ -170,7 +170,7 @@ function pinResetReturn(url: URL): string | null {
   const from = searchParams.get('from');
   const expected = kind || from ? 6 : 5;
   const invalidKind = kind !== null && kind !== 'family';
-  const invalidSource = from !== null && (from !== 'personal' || kind !== null);
+  const invalidSource = from !== null && (!['personal', 'home'].includes(from) || kind !== null);
   const identifiers = ['tenantId', 'scopeId', 'objectId'];
 
   if (

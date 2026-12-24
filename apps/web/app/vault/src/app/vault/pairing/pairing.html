@@ -14,11 +14,14 @@
       <a
         appUI
         class="inline-flex min-h-11 items-center"
-        [routerLink]="householdPairing() ? '/household' : '/vault'"
-        [queryParams]="pairingTargets()[0]"
-        i18n="@@vaultPairingBack"
+        [routerLink]="resetReturnPath()"
+        [queryParams]="connectingElsewhere() ? null : pairingTargets()[0]"
       >
-        Back to your vault
+        @if (connectingElsewhere()) {
+          <ng-container i18n="@@vaultReturnHelpBack">Back to unlock</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultPairingBack">Back to your vault</ng-container>
+        }
       </a>
 
       <h1 appUI appNavigationHeading>
@@ -30,7 +33,13 @@
       </h1>
     </header>
 
-    @if (pairingRelyingParty(); as rpId) {
+    @if (connectingElsewhere()) {
+      <p i18n="@@vaultReturnPairNewBrowser">
+        Sign in to Nive in another browser and choose “Connect with another device.”
+      </p>
+
+      <p i18n="@@vaultReturnPairApprove">Approve the request on a device that can open your vault.</p>
+    } @else if (pairingRelyingParty(); as rpId) {
       @for (
         target of pairingTargets();
         track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
@@ -41,6 +50,7 @@
           [rpId]="rpId"
           [backed]="pairingBackedSample()"
           [review]="pairingRequestId()"
+          [recover]="recoverWords()"
         />
       }
     }

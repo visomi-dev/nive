@@ -121,7 +121,7 @@ export class VaultPinReset {
   );
 
   readonly target = input.required<VaultTarget>();
-  readonly destination = input.required<'/vault' | '/household' | '/personal'>();
+  readonly destination = input.required<'/vault' | '/household' | '/personal' | '/home'>();
   protected readonly pairingParams = computed(() => ({
     ...this.target(),
     sample: 'vault-backup',
@@ -132,6 +132,7 @@ export class VaultPinReset {
       queryParams: {
         ...this.pairingParams(),
         ...(this.destination() === '/personal' && { from: 'personal' }),
+        ...(this.destination() === '/home' && { from: 'home' }),
         reset: 'pin',
       },
     });

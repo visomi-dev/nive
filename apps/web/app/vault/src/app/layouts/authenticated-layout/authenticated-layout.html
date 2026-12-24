@@ -1,5 +1,12 @@
 @if (workspaceOwner(); as currentOwner) {
+  @if (returnVault(); as workspace) {
+    @for (active of [workspace]; track active) {
+      <app-vault-return-screen [workspace]="active" (unlocked)="restoreVaultFocus()" (signOut)="logout()" />
+    }
+  }
+
   <app-shell
+    [class.vault-return-hidden]="vaultLocked()"
     content-id="workspace-main"
     skip-label="Skip to content"
     i18n-skip-label="@@skip"
@@ -213,7 +220,7 @@
       }
 
       @for (owner of [currentOwner]; track owner) {
-        <router-outlet class="hidden" />
+        <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
       }
     </div>
 
@@ -245,7 +252,7 @@
         appUI="nav-item"
         placement="navbar"
         type="button"
-        (click)="mobileMenu.showModal()"
+        (click)="mobileMenu()?.showModal()"
         aria-haspopup="dialog"
         aria-controls="mobile-navigation"
       >
@@ -265,101 +272,112 @@
     </nav>
   </app-shell>
 
-  <dialog
-    appUI
-    #mobileMenu="appUIDialog"
-    id="mobile-navigation"
-    aria-labelledby="mobile-navigation-title"
-    class="mobile-navigation"
-  >
-    <header class="flex items-center justify-between gap-3">
-      <h2 id="mobile-navigation-title" class="sr-only" i18n="@@shellPrimary">Primary navigation</h2>
+  @if (!vaultLocked()) {
+    <dialog
+      appUI
+      #mobileMenu="appUIDialog"
+      id="mobile-navigation"
+      aria-labelledby="mobile-navigation-title"
+      class="mobile-navigation"
+    >
+      <header class="flex items-center justify-between gap-3">
+        <h2 id="mobile-navigation-title" class="sr-only" i18n="@@shellPrimary">Primary navigation</h2>
 
-      <button
-        appUI
-        class="order-last"
-        variant="ghost"
-        size="icon"
-        (click)="mobileMenu.close()"
-        aria-label="Close navigation"
-        i18n-aria-label="@@shellCloseNavigation"
-      >
-        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <path d="m6 6 12 12M6 18 18 6" />
-        </svg>
-      </button>
-
-      <a
-        routerLink="/home"
-        (click)="mobileMenu.close()"
-        class="inline-flex min-h-11 items-center rounded-lg ui-focus-ring"
-      >
-        <img
-          src="/static/brand/logotype-nive.svg"
-          alt="Nive"
-          width="175"
-          height="36"
-          class="h-9 w-[175px] object-contain dark:invert"
-        />
-      </a>
-    </header>
-
-    <nav class="space-y-2" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-      @for (item of workspaceItems; track item.path) {
-        <a
-          appUI="nav-item"
-          [routerLink]="item.path"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
+        <button
+          appUI
+          class="order-last"
+          variant="ghost"
+          size="icon"
           (click)="mobileMenu.close()"
+          aria-label="Close navigation"
+          i18n-aria-label="@@shellCloseNavigation"
         >
           <svg
-            data-slot="icon"
+            class="size-5"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             stroke-width="1.5"
             aria-hidden="true"
           >
-            <path [attr.d]="item.icon" />
+            <path d="m6 6 12 12M6 18 18 6" />
           </svg>
+        </button>
 
-          <span>{{ item.label }}</span>
+        <a
+          routerLink="/home"
+          (click)="mobileMenu.close()"
+          class="inline-flex min-h-11 items-center rounded-lg ui-focus-ring"
+        >
+          <img
+            src="/static/brand/logotype-nive.svg"
+            alt="Nive"
+            width="175"
+            height="36"
+            class="h-9 w-[175px] object-contain dark:invert"
+          />
         </a>
-      }
-    </nav>
+      </header>
 
-    <footer class="mt-auto space-y-1 border-t border-zinc-200 pt-4 dark:border-zinc-700">
-      <details appUI appearance="subtle" class="group/account">
-        <summary
-          [attr.aria-label]="accountMenu"
-          [attr.aria-describedby]="accountEmail() ? 'mobile-account-identity' : null"
-          class="flex list-none items-center gap-3 [&::-webkit-details-marker]:hidden"
-        >
-          <span class="flex min-w-0 flex-1 items-center gap-2">
-            <ng-container [ngTemplateOutlet]="accountAvatar" />
-
-            <span id="mobile-account-identity" class="min-w-0 wrap-anywhere">{{ accountEmail() || accountMenu }}</span>
-          </span>
-
-          <svg
-            class="size-4 shrink-0 group-open/account:rotate-180"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
+      <nav class="space-y-2" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
+        @for (item of workspaceItems; track item.path) {
+          <a
+            appUI="nav-item"
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            (click)="mobileMenu.close()"
           >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </summary>
+            <svg
+              data-slot="icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path [attr.d]="item.icon" />
+            </svg>
 
-        <ng-container [ngTemplateOutlet]="accountLinks" [ngTemplateOutletContext]="{ desktop: false }" />
-      </details>
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      </nav>
 
-      <app-privacy-link class="block" placement="sidebar" />
-    </footer>
-  </dialog>
+      <footer class="mt-auto space-y-1 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+        <details appUI appearance="subtle" class="group/account">
+          <summary
+            [attr.aria-label]="accountMenu"
+            [attr.aria-describedby]="accountEmail() ? 'mobile-account-identity' : null"
+            class="flex list-none items-center gap-3 [&::-webkit-details-marker]:hidden"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-2">
+              <ng-container [ngTemplateOutlet]="accountAvatar" />
+
+              <span id="mobile-account-identity" class="min-w-0 wrap-anywhere">
+                {{ accountEmail() || accountMenu }}
+              </span>
+            </span>
+
+            <svg
+              class="size-4 shrink-0 group-open/account:rotate-180"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+
+          <ng-container [ngTemplateOutlet]="accountLinks" [ngTemplateOutletContext]="{ desktop: false }" />
+        </details>
+
+        <app-privacy-link class="block" placement="sidebar" />
+      </footer>
+    </dialog>
+  }
 
   <ng-template #workspaceLink let-item="item" let-compact="compact">
     <a
@@ -521,7 +539,7 @@
           size="sm"
           variant="ghost"
           class="w-full justify-start"
-          (click)="closeAccount(desktop); vault.lock()"
+          (click)="closeAccount(desktop); vault.lockExplicitly()"
           i18n="@@vaultLockNow"
         >
           Lock vault
