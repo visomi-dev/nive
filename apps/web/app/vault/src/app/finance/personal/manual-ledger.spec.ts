@@ -283,7 +283,8 @@ it('clears movement entry fields, retains the transfer defaults, and announces a
   expect(value('personal-add-amount')).toBe('18.10');
   expect(value('personal-add-category')).toBe('Transport');
   expect(value('personal-add-note')).toBe('Synthetic bus pass');
-  expect(status?.textContent?.trim()).toBe('');
+  expect(status?.textContent?.trim()).toBe('Syncing your data…');
+  expect(status?.classList.contains('sr-only')).toBe(false);
 
   pending.set(false);
 

@@ -1,5 +1,5 @@
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { beginMovement, personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
@@ -95,10 +95,12 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const movements = page.getByRole('region', { name: 'Movements' });
+    const movements = page.locator('app-personal-movements');
     const date = new Date().toISOString().slice(0, 10);
 
-    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+    await beginMovement(page, 'Expense');
+
+    await movements.getByText('Change note, account or date', { exact: true }).click();
 
     await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -112,6 +114,8 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
+    await personalTopic(page, 'movements');
+
     const row = movements
       .getByRole('list', { name: 'Movement list' })
       .getByRole('listitem')
@@ -119,7 +123,9 @@ test(
 
     await waitForRequestWindow();
 
-    await row.getByRole('button', { name: 'Share with household' }).click();
+    await row.getByRole('link').click();
+
+    await movements.getByRole('button', { name: 'Share with household' }).click();
 
     await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
 
@@ -152,11 +158,17 @@ test(
 
     await share.getByRole('button', { name: 'Share this expense' }).click();
 
-    await expect(row).toContainText('Already in your household', { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/personal$/, { timeout: 20_000 });
 
-    await expect(row).toContainText('Transfer');
+    await personalTopic(page, 'movements');
 
-    await expect(row.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
+    await row.getByRole('link').click();
+
+    await expect(movements).toContainText('Already in your household', { timeout: 20_000 });
+
+    await expect(movements).toContainText('Transfer');
+
+    await expect(movements.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
 
     await navigate('Household');
 

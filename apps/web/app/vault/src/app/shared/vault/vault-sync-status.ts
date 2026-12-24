@@ -10,24 +10,26 @@ export class VaultSyncStatus {
   private readonly state = signal<Phase>('idle');
   private readonly online = signal(true);
   private readonly pending = signal(false);
+  private readonly writing = signal(false);
   private readonly lastSuccess = signal<number | null>(null);
 
   private retryAction?: () => void;
 
   readonly phase = this.state.asReadonly();
   readonly displayPhase = computed(() => {
-    const phase = this.phase();
+    const online = this.online();
+    // The encrypted outbox can become pending before the active write starts its upload.
+    const phase = online && this.writing() ? 'syncing' : this.phase();
 
-    const showPending = !this.online() || phase === 'idle' || phase === 'synced';
+    const showPending = !online || phase === 'idle' || phase === 'synced';
 
     if (this.pending() && showPending) {
       return 'waiting';
     }
 
-    return this.online() || phase === 'idle' ? phase : 'offline';
+    return online || phase === 'idle' ? phase : 'offline';
   });
 
-  readonly hasPendingChanges = this.pending.asReadonly();
   readonly networkOnline = this.online.asReadonly();
   readonly lastSyncedAt = this.lastSuccess.asReadonly();
 
@@ -87,9 +89,14 @@ export class VaultSyncStatus {
     this.pending.set(pending);
   }
 
+  setWriting(writing: boolean): void {
+    this.writing.set(writing);
+  }
+
   reset(): void {
     this.show('idle');
     this.pending.set(false);
+    this.writing.set(false);
     this.lastSuccess.set(null);
   }
 

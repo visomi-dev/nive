@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
 import { authClientHeaders, expect, register, test } from './support/fixtures';
-import { completeVaultPull, setLedgerDay, vaultSync } from './support/ledger';
+import { completeVaultPull, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { connectRuntimeMcp, reviewRuntimeTransactionPlan, runtime, runtimeProcess } from './support/runtime';
 import { completeShortPin } from './support/short-signup';
 import { completeGuidedPinSetup, finishWithoutHousehold, resumeLegacyWelcome } from './support/welcome';
@@ -147,6 +147,10 @@ test(
 
         await expect(openVaultRequest).toHaveCount(1);
 
+        await expect(
+          page.locator('app-vault-sync-indicator').getByRole('link', { name: 'Review request', exact: true }),
+        ).toHaveCount(0);
+
         await openVaultRequest.click();
 
         await expect(heading(page, 'Approve access to your vault')).toBeFocused();
@@ -274,18 +278,22 @@ test(
 
       await page.setExtraHTTPHeaders(authClientHeaders());
 
-      await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+      await personalTopic(page, 'budget');
 
-      const budget = page
-        .locator('app-personal-budgets')
+      const category = page
+        .getByRole('list', { name: 'Budget lines' })
         .getByRole('listitem')
-        .filter({
-          has: heading(page, 'Groceries'),
-        });
+        .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
 
-      await expect(budget).toHaveCount(1);
+      await expect(category).toHaveCount(1);
 
-      await expect(budget.locator('dd')).toHaveText(['MXN 7,432.50', 'MXN 0.00', 'MXN 0.00', 'MXN 7,432.50']);
+      await category.getByRole('link').click();
+
+      const budget = page.getByRole('region', { name: 'Groceries', exact: true });
+
+      await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
+
+      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
 
       const mcp = await connectRuntimeMcp(local.env);
 
@@ -320,9 +328,9 @@ test(
           });
         });
 
-        await expect(budget.locator('dd')).toHaveText(['MXN 7,432.50', 'MXN 85.00', 'MXN 0.00', 'MXN 7,347.50'], {
-          timeout: 35_000,
-        });
+        await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
+
+        await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
       } finally {
         await mcp.close();
       }
@@ -437,13 +445,17 @@ test(
 
     await expect(page).toHaveURL('/en/personal');
 
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    await personalTopic(page, 'accounts');
 
-    await expect(accounts.getByText('Main account · MXN 25.00', { exact: true })).toBeVisible();
+    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+
+    await expect(accounts.getByRole('link', { name: /Main account/ })).toContainText('$25');
 
     await completeVaultPull(page, () => page.getByRole('link', { name: 'Home', exact: true }).first().click());
 

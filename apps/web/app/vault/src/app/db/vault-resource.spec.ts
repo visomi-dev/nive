@@ -41,6 +41,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 
+import { forgetPersonalMembership } from './example-membership';
 import { deviceDraftDigest, PersonalVaultDraft, personalVaultDraftKey } from './personal-vault-draft';
 import { PendingUploadError, VaultResource } from './vault-resource';
 
@@ -1201,6 +1202,27 @@ it('reuses a freshly verified Personal membership on warm resume and refreshes i
   expect(f.resource.membership()?.registry.epoch).toBe(4);
 
   time.mockReturnValue(checkedAt + 10_000);
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(2);
+});
+
+it('refreshes a warm Personal membership after device approval in that vault', async () => {
+  const f = await fixture(1, 1, true, false, { offlinePersonal: true });
+  const session = TestBed.inject(Session).cancellation();
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  forgetPersonalMembership(session, { ...f.binding, key: { ...f.binding.key, domain: 'other' } });
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(1);
+
+  forgetPersonalMembership(session, f.binding);
 
   await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 

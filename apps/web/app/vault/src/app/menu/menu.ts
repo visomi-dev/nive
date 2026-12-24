@@ -9,6 +9,7 @@ import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Heading, Link, ThemeSwitcher } from '@nive/web-angular/ui';
 
+import { WorkspaceBackLink } from '../shared/workspace-back-link';
 import { VaultSignOut } from '../shared/vault/vault-sign-out';
 
 const titles = {
@@ -21,6 +22,7 @@ const titles = {
 @Component({
   selector: 'app-menu',
   imports: [
+    WorkspaceBackLink,
     NgTemplateOutlet,
     Heading,
     Link,

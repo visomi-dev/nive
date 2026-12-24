@@ -13,7 +13,7 @@ import {
   verifyPasskeySignup,
   virtualPasskey,
 } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import {
   button,
   completeGuidedPinSetup,
@@ -268,19 +268,29 @@ for (const copy of plans) {
 
       await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
+      await personalTopic(page, 'budget');
+
       const budgets = page.locator('app-personal-budgets');
 
-      await expect(page.getByRole('combobox', { name: copy.scheduleLabel })).toHaveValue(copy.cadence);
+      await expect(budgets.getByRole('heading', { level: 1 })).toBeFocused();
 
-      const budget = budgets.getByRole('listitem').filter({ has: heading(page, copy.category) });
+      await expect(budgets.getByLabel(copy.scheduleLabel, { exact: true })).toHaveValue(copy.cadence);
 
-      await expect(budget).toHaveCount(1);
+      const budget = budgets.getByRole('link', { name: new RegExp(copy.category) });
 
-      await expect(budget.locator('dd')).toHaveText(['MXN 12,000.00', 'MXN 0.00', 'MXN 0.00', 'MXN 12,000.00']);
+      await expect(budget).toContainText('$12,000');
 
-      await budget.getByRole('button', { name: copy.editBudget, exact: true }).click();
+      await budget.click();
+
+      await expect(heading(page, copy.category)).toBeFocused();
+
+      await expect(budgets.locator('dd')).toHaveText(['$12,000', '$0']);
+
+      await budgets.getByRole('button', { name: copy.editBudget, exact: true }).click();
 
       await expect(budgets.getByRole('heading', { name: copy.editBudget, exact: true })).toBeVisible();
+
+      await personalTopic(page, 'accounts');
 
       const account = page
         .locator('#personal-accounts')
@@ -292,12 +302,14 @@ for (const copy of plans) {
 
       await expect(account).toHaveCount(1);
 
+      await personalTopic(page, 'budget');
+
       await expect(
         page
           .locator('app-personal-budgets')
           .getByRole('listitem')
           .filter({
-            has: heading(page, copy.category),
+            has: page.getByRole('link', { name: new RegExp(copy.category) }),
           }),
       ).toHaveCount(1);
     },
@@ -442,29 +454,34 @@ test(
 
     await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    const goal = heading(page, 'My savings goal');
+    await personalTopic(page, 'goals');
 
-    await expect(goal).toHaveCount(1);
+    const goalRow = page.locator('app-personal-goals').getByRole('link', { name: /^My savings goal/ });
 
-    await expect(goal.locator('..')).toContainText('MXN 0.00 of MXN 6,000.00');
+    await expect(goalRow).toHaveCount(1);
 
-    const goalId = await goal.getAttribute('id');
+    await expect(goalRow).toContainText('$0');
 
-    await page.goto(`/en/personal#${goalId}`);
+    const href = await goalRow.getAttribute('href');
+    const hash = new URL(href!, page.url()).hash;
+
+    await page.goto(`/en/personal${hash}`);
 
     await page.reload();
 
-    const locked = heading(page, 'Welcome back');
-
-    await expect(locked).toBeVisible();
+    await expect(heading(page, 'Welcome back')).toBeVisible();
 
     await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await expect(goal).toBeFocused();
+    await expect(page).toHaveURL(`/en/personal/goals/detail${hash}`);
 
-    const savingsAccounts = page.locator('app-personal-accounts li').filter({
-      has: page.getByText('Savings', { exact: true }),
-    });
+    await expect(heading(page, 'My savings goal')).toBeFocused();
+
+    await expect(page.locator('app-personal-goals')).toContainText('Target $6,000');
+
+    await personalTopic(page, 'accounts');
+
+    const savingsAccounts = page.locator('app-personal-accounts').getByRole('link', { name: /^Savings\b/ });
 
     await expect(savingsAccounts).toHaveCount(1);
   },
@@ -522,32 +539,35 @@ test(
 
     await button(page, 'Build your payment plan').click();
 
-    await expect(page).toHaveURL(/\/personal#debt-plan-[a-f0-9-]{36}$/);
+    await expect(page).toHaveURL(/\/personal\/debts\/detail#debt-plan-[a-f0-9-]{36}$/);
 
     await expect(heading(page, 'Payment plan for Credit card')).toBeFocused();
 
     await expect(page.getByRole('textbox', { name: 'Monthly payment cap', exact: true })).toHaveValue('');
 
-    await expect(page.getByText('· Amount owed MXN 1,450.50', { exact: true })).toHaveCount(1);
+    const debt = page.getByRole('region', { name: 'Credit card', exact: true });
+
+    await expect(debt.getByText('Amount owed', { exact: true })).toBeVisible();
+
+    await expect(debt.getByText('$1,450.50', { exact: true })).toHaveCount(1);
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
 
     await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    const card = page
-      .locator('app-personal-accounts')
-      .getByRole('listitem')
-      .filter({
-        has: page.getByText('Credit card', { exact: true }),
-      });
+    await personalTopic(page, 'debts');
+
+    const card = page.locator('app-personal-accounts').getByRole('link', { name: /^Credit card/ });
 
     await expect(card).toHaveCount(1);
 
-    await expect(card.getByText('· Amount owed MXN 1,450.50', { exact: true })).toBeVisible();
+    await expect(card).toContainText('You owe $1,450.50');
 
     await expect(card.getByRole('progressbar')).toHaveCount(0);
 
-    await card.getByRole('link', { name: 'Build your payment plan', exact: true }).click();
+    await card.click();
+
+    await debt.getByRole('link', { name: 'Build your payment plan', exact: true }).click();
 
     await expect(heading(page, 'Payment plan for Credit card')).toBeFocused();
 

@@ -329,7 +329,7 @@ test(
 
     await expect(page).toHaveURL(/\/es\/personal$/);
 
-    await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
+    await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toBeFocused();
   },
 );
 
@@ -374,7 +374,7 @@ test(
 
       await expect(main.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
 
-      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toHaveCount(0);
+      await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toHaveCount(0);
 
       release();
 
@@ -382,7 +382,7 @@ test(
 
       await main.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
-      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
+      await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toBeFocused();
     } finally {
       release();
     }

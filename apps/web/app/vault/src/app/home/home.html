@@ -63,9 +63,7 @@
         </button>
 
         <div class="quiet-actions">
-          <a appUI class="quiet-link" routerLink="/personal" fragment="personal-movements" i18n="@@shortExpenseDetails">
-            More details
-          </a>
+          <a appUI class="quiet-link" routerLink="/personal/movements" i18n="@@shortExpenseDetails">More details</a>
 
           <button
             class="quiet-link ui-focus-ring"
@@ -138,8 +136,7 @@
               appUI="button"
               class="home-primary"
               [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
-              routerLink="/personal"
-              fragment="personal-budgets"
+              routerLink="/personal/budget"
               i18n="@@homeSetPlan"
             >
               Set your plan
@@ -194,9 +191,7 @@
             <h2 appUI uiSize="sm" id="home-expenses" i18n="@@homeRecentExpenses">Recent expenses</h2>
 
             @if (expenses().length) {
-              <a appUI class="quiet-link" routerLink="/personal" fragment="personal-movements" i18n="@@homeSeeAll">
-                See all
-              </a>
+              <a appUI class="quiet-link" routerLink="/personal/movements" i18n="@@homeSeeAll">See all</a>
             }
           </div>
 

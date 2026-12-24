@@ -1,36 +1,31 @@
-import { setupPersonalVault } from './support/ledger';
+import { createLedgerAccount, lockPersonalVault, personalTopic, setupPersonalVault } from './support/ledger';
 import { expect, signup, test } from './support/fixtures';
 
 test(
   'sets up the shared vault with a PIN without passkeys and reopens the saved ledger',
   { tag: '@personal' },
   async ({ page }) => {
+    test.slow();
+
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
     await signup(page);
 
     await page.goto('/en/personal');
 
-    const vault = page.getByRole('region', { name: 'Vault', exact: true });
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-    const locked = page.getByRole('region', { name: 'Welcome back' });
+    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+    const locked = page.getByRole('region', { name: 'Welcome back', exact: true });
     const pin = locked.getByLabel('Your PIN', { exact: true });
     const accountName = 'Synthetic PIN account';
     const account = accounts.getByRole('listitem').filter({ hasText: accountName });
 
     await setupPersonalVault(page, 'pin');
 
-    await expect(accounts).toBeVisible();
-
-    await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill(accountName);
-
-    await accounts.getByRole('combobox', { name: 'Currency', exact: true }).selectOption('MXN');
-
-    await accounts.getByRole('button', { name: 'Add account', exact: true }).click();
+    await createLedgerAccount(page, accountName);
 
     await expect(account).toBeVisible();
 
-    await vault.getByRole('button', { name: 'Lock vault', exact: true }).click();
+    await lockPersonalVault(page);
 
     await expect(locked.getByRole('heading')).toBeFocused();
 
@@ -58,14 +53,47 @@ test(
 
     await pin.fill('048261');
 
-    const history = page.getByRole('heading', { name: 'Movement history', exact: true });
+    const history = page.getByRole('heading', { name: 'Movements', exact: true });
 
     await expect(history).toBeFocused();
 
     await expect(history).toBeInViewport();
 
+    await expect(page).toHaveURL('/en/personal/movements#personal-movements');
+
+    await personalTopic(page, 'accounts');
+
     await expect(account).toBeVisible();
 
-    await expect(vault.getByRole('button', { name: 'Lock vault', exact: true })).toBeVisible();
+    await expect(locked).toHaveCount(0);
+
+    await test.step('Fit each topic at 320, 390 and 1280 pixels with doubled text', async () => {
+      for (const topic of ['movements', 'accounts', 'budget', 'goals', 'debts', 'shopping']) {
+        await personalTopic(page, topic);
+
+        const main = page.getByRole('main');
+
+        await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+        for (const width of [320, 390, 1280]) {
+          await page.setViewportSize({ width, height: 844 });
+
+          for (const fontSize of ['100%', '200%']) {
+            await page.evaluate((size) => document.documentElement.style.setProperty('font-size', size), fontSize);
+
+            const layout = await main.evaluate((element) => ({
+              width: element.clientWidth,
+              contentWidth: element.scrollWidth,
+              backTarget: element.querySelector('a')?.getBoundingClientRect().height ?? 0,
+            }));
+
+            expect(layout.contentWidth).toBeLessThanOrEqual(layout.width + 1);
+            expect(layout.backTarget).toBeGreaterThanOrEqual(44);
+          }
+        }
+
+        await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+      }
+    });
   },
 );

@@ -9,7 +9,7 @@ import {
   surfacePath,
   test,
 } from './support/fixtures';
-import { ledgerAccount, publishLedgerAccount, setupPersonalVault } from './support/ledger';
+import { ledgerAccount, personalTopic, publishLedgerAccount, setupPersonalVault } from './support/ledger';
 import { pin } from './support/welcome';
 
 const account = 'Synthetic account before returning';
@@ -250,12 +250,14 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
       .getByRole('link', { name: 'Personal', exact: true })
       .click();
 
-    await expect(page.getByRole('heading', { name: 'Personal finances', exact: true })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Personal', exact: true })).toBeFocused();
 
     await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
   } finally {
     personal.release();
   }
+
+  await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, account)).toBeVisible();
 

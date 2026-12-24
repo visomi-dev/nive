@@ -3,6 +3,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectActionAligned } from './support/action-layout';
 import {
+  openVaultSecurity,
   address,
   completeAuthRequest,
   continueAfterSignup,
@@ -258,9 +259,13 @@ test(
 
     await openPersonal(page).click();
 
-    await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeVisible();
+    await expect(page.locator('app-personal-index').getByRole('listitem')).toHaveCount(6);
 
-    await page.goBack();
+    const menu = await openVaultSecurity(page);
+
+    await expect(menu.getByRole('button', { name: 'Lock now', exact: true })).toBeVisible();
+
+    await page.evaluate(() => history.go(-3));
 
     await expect(page).toHaveURL(workspace);
 

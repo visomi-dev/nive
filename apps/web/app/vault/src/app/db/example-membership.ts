@@ -37,6 +37,19 @@ export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
 export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
 export type VaultAccessView = CheckedMembership & { deviceId: string };
 
+export const personalMembership = new WeakMap<
+  AbortSignal,
+  { binding: string; access: VaultAccessView; checkedAt: number }
+>();
+
+export function forgetPersonalMembership(session: AbortSignal, { ownerId, key }: WrappingContext): void {
+  const cachedKey = personalMembership.get(session)?.access.registry.key;
+
+  if (cachedKey && keyDomainId(ownerId, cachedKey) === keyDomainId(ownerId, key)) {
+    personalMembership.delete(session);
+  }
+}
+
 /** A signed rotation with no intervening revocation is admitted only for an exhausted budget. */
 export function wasBudgetRotated({ records }: VerifiedMembership, generation: number): boolean {
   let rotating = false;

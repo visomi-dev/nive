@@ -26,7 +26,7 @@ import { withVaultPin } from '../../db/vault-enrollment';
 import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
 import { watchVaultActivity } from '../../shared/vault/vault-auto-lock';
 import { vaultMessage, vaultErrorCode } from '../../shared/vault/vault-messages';
-import { pinRecoveryCompletion } from '../vault-navigation';
+import { pinRecoveryCompletion, savePinResetReturn } from '../vault-navigation';
 
 import { VaultPinResetAccess } from './pin-reset-access';
 import {
@@ -128,6 +128,17 @@ export class VaultPinReset {
 
     return this.links.reauthenticate(this.router.serializeUrl(url));
   });
+
+  readonly personalReturn = input<string | undefined>();
+
+  protected rememberPersonalReturn(): void {
+    const path = this.personalReturn();
+
+    if (path) {
+      // Account verification opens a new document and cannot carry private fragments in its return query.
+      savePinResetReturn(this.document.defaultView, this.target(), path);
+    }
+  }
 
   protected submitWords(event: Event, value: string): void {
     event.preventDefault();
@@ -287,17 +298,23 @@ export class VaultPinReset {
 
     this.reset('leaving');
 
-    const navigated = await this.router
-      .navigate([this.destination()], {
-        queryParams: this.target(),
-        replaceUrl: changed,
-        ...(changed && {
-          info: {
-            [pinRecoveryCompletion]: { pairingParams: this.pairingParams(), passkeyRemoved: completion.passkeyRemoved },
-          },
-        }),
-      })
-      .catch(() => false);
+    const options = {
+      replaceUrl: changed,
+      ...(changed && {
+        info: {
+          [pinRecoveryCompletion]: { pairingParams: this.pairingParams(), passkeyRemoved: completion.passkeyRemoved },
+        },
+      }),
+    };
+    const personal = this.personalReturn();
+    const navigation = personal
+      ? this.router.navigateByUrl(personal, options)
+      : this.router.navigate([this.destination()], { ...options, queryParams: this.target() });
+    const navigated = await navigation.catch(() => false);
+
+    if (personal && navigated) {
+      savePinResetReturn(this.document.defaultView, this.target(), null);
+    }
 
     if (!navigated && this.step() === 'leaving' && !this.destroyRef.destroyed) {
       this.retry();

@@ -12,6 +12,7 @@ import {
   test,
 } from './support/fixtures';
 import {
+  personalTopic,
   createLedgerAccount,
   ledgerAccount,
   publishLedgerAccount,
@@ -90,6 +91,8 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
   await page.getByRole('link', { name: 'Open personal finances', exact: true }).click();
 
   await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+  await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, 'Synthetic survivor personal cash')).toBeVisible();
 }
@@ -254,7 +257,7 @@ test(
 
       await createLedgerAccount(member, memberPersonal);
 
-      await expect(member.getByText(memberPersonal, { exact: false }).first()).toBeVisible();
+      await expect(ledgerAccount(member, memberPersonal)).toBeVisible();
 
       await expect(member.getByText(ownerPersonal, { exact: true })).toHaveCount(0);
 

@@ -126,6 +126,10 @@ test('opens the guide from the plan, Menu and Home on a phone', { tag: '@onboard
 
   await capture(page, 'install');
 
+  await link(page, 'Volver al Menú').click();
+
+  await expect(page).toHaveURL('/es/menu');
+
   await link(page, copy.home).first().click();
 
   await link(page, 'Retomar configuración').click();

@@ -4,7 +4,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
-import { setLedgerDay } from './support/ledger';
+import { personalTopic, setLedgerDay } from './support/ledger';
 import {
   button,
   completeGuidedPinSetup,
@@ -167,18 +167,21 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+    await personalTopic(page, 'budget');
 
-    const budget = page
-      .locator('app-personal-budgets')
-      .getByRole('listitem')
-      .filter({
-        has: page.getByRole('button', { name: 'Edit budget', exact: true }),
-      });
+    await page.getByRole('link', { name: /^My spending\b/ }).click();
 
-    await expect(budget.locator('dd')).toHaveText(['MXN 12,000.00', 'MXN 0.00', 'MXN 0.00', 'MXN 12,000.00']);
+    const budget = page.getByRole('region', { name: 'My spending', exact: true });
+
+    await expect(budget.locator('dd')).toHaveText(['$12,000', '$0']);
+
+    await expect(budget.locator('p.tabular-nums')).toHaveText('$12,000');
 
     await budget.getByRole('button', { name: 'Edit budget', exact: true }).click();
+
+    await expect(budget.getByRole('heading', { name: 'Edit budget', exact: true })).toBeVisible();
+
+    await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -188,7 +191,7 @@ test(
 
     await expect(movements.getByText('Synthetic pen', { exact: true })).toBeVisible();
 
-    await openLocalImporter(importer);
+    await openLocalImporter(page);
 
     await loadCsv();
 
@@ -196,13 +199,19 @@ test(
 
     await expect(approve).toBeDisabled();
 
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByRole('listitem')).toHaveCount(2);
 
-    await expect(page.locator('app-personal-budgets li').filter({ has: heading(page, 'My spending') })).toHaveCount(1);
+    await personalTopic(page, 'budget');
 
     await expect(
-      page.locator('app-personal-accounts li').filter({ has: page.getByText('Main account', { exact: true }) }),
+      page.locator('app-personal-budgets li').filter({ has: page.getByRole('link', { name: /My spending/ }) }),
     ).toHaveCount(1);
+
+    await personalTopic(page, 'accounts');
+
+    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /^Main account\b/ })).toHaveCount(1);
   },
 );
 
@@ -314,13 +323,17 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+    await personalTopic(page, 'goals');
 
-    const goal = heading(page, 'My savings goal');
+    await page.getByRole('link', { name: /^My savings goal\b/ }).click();
 
-    await expect(goal).toHaveCount(1);
+    const goal = page.getByRole('region', { name: 'My savings goal', exact: true });
 
-    await expect(goal.locator('..')).toContainText('MXN 0.00 of MXN 6,000.00');
+    await expect(goal.locator('p.tabular-nums')).toHaveText('$0');
+
+    await expect(goal).toContainText('Target $6,000 by');
+
+    await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 

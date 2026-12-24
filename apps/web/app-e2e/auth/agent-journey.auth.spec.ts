@@ -11,7 +11,6 @@ import {
   type ImportBatch,
   type MovementInput,
 } from '@nive/finance';
-import type { Locator } from '@playwright/test';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -23,7 +22,16 @@ import {
   expectPrivateTelemetry,
   waitForJourneyTelemetry,
 } from './support/journey-telemetry';
-import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  personalLedger,
+  personalTopic,
+  completeVaultPull,
+  openPersonal,
+  publishLedgerAccount,
+  seedLedgerMovement,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import {
   approveRuntimeAccount,
   connectRuntimeMcp,
@@ -63,29 +71,6 @@ async function readRuntimeSessionIdentifiers(directory: string) {
   } catch {
     throw new Error('Unable to read the runtime account session credential');
   }
-}
-
-async function seedMovement(
-  movements: Locator,
-  movement: Pick<MovementInput, 'kind' | 'date' | 'note' | 'amountMinor'>,
-) {
-  await movements.getByLabel('Movement type', { exact: true }).first().selectOption(movement.kind);
-
-  await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${checking} (MXN)` });
-
-  await movements.getByLabel('Date', { exact: true }).fill(movement.date);
-
-  await movements.getByLabel('Amount', { exact: true }).fill(money(movement.amountMinor));
-
-  await movements.getByLabel('Note', { exact: true }).fill(movement.note);
-
-  if (movement.kind === 'expense') {
-    await movements.getByRole('textbox', { name: 'Category', exact: true }).fill(category);
-  }
-
-  await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
-
-  await expect(movements.getByText(movement.note, { exact: true })).toBeVisible();
 }
 
 type JourneyClient = Awaited<ReturnType<typeof connectRuntimeMcp>>;
@@ -162,10 +147,7 @@ test(
     const date = now.toISOString().slice(0, 10);
     const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15)).toISOString().slice(0, 10);
     const month = date.slice(0, 7);
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-    const movements = page.getByRole('region', { name: 'Movements', exact: true });
-    const movementRows = movements.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
-    const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
+    const { accounts, movements, movementRows, budgetRows } = personalLedger(page);
 
     const browser = captureVaultResponses(page, baseURL!);
 
@@ -185,11 +167,11 @@ test(
 
         await publishLedgerAccount(page, savings);
 
-        await seedMovement(movements, { ...seed, date, kind: 'income' });
+        await seedLedgerMovement(page, checking, { ...seed, date, kind: 'income' });
 
         await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-        await seedMovement(movements, { ...history, date: previous, kind: 'expense' });
+        await seedLedgerMovement(page, checking, { ...history, date: previous, kind: 'expense', category });
 
         await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -516,11 +498,15 @@ test(
       await test.step('See each account, movement and budget once in the browser', async () => {
         await completeVaultPull(page, () => openPersonal(page).click());
 
+        await personalTopic(page, 'accounts');
+
         await expect(accounts.getByRole('listitem')).toHaveCount(2);
 
-        await expect(accounts.getByText(`${checking} · MXN 6,547.11`, { exact: true })).toHaveCount(1);
+        await expect(accounts.getByRole('link', { name: new RegExp(checking) })).toContainText('$6,547.11');
 
-        await expect(accounts.getByText(`${savings} · MXN 0.00`, { exact: true })).toHaveCount(1);
+        await expect(accounts.getByRole('link', { name: new RegExp(savings) })).toContainText('$0');
+
+        await personalTopic(page, 'movements');
 
         await expect(movementRows).toHaveCount(5);
 
@@ -529,22 +515,26 @@ test(
 
           await expect(movement).toHaveCount(1);
 
-          await expect(movement).toContainText(
-            Number(money(row.amountMinor)).toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-            }),
-          );
+          await expect(movement).toContainText(Number(money(row.amountMinor)).toLocaleString('en-US'));
         }
 
-        await expect(
-          movementRows.filter({ hasText: history.note }).getByText('CSV · 4', { exact: true }),
-        ).toBeVisible();
+        await movementRows.filter({ hasText: history.note }).getByRole('link').click();
+
+        await movements.getByText('Imported from a file', { exact: true }).click();
+
+        await expect(movements.getByText('CSV · 4', { exact: true })).toBeVisible();
+
+        await personalTopic(page, 'budget');
 
         await expect(budgetRows).toHaveCount(1);
 
-        await expect(budgetRows.getByRole('heading', { name: category, exact: true })).toBeVisible();
+        await budgetRows.getByRole('link', { name: new RegExp(category) }).click();
 
-        await expect(budgetRows.locator('dd')).toHaveText(['MXN 895.27', 'MXN 598.61', 'MXN 0.00', 'MXN 296.66']);
+        await expect(budgetRows.locator('dd')).toHaveText(['$895.27', '$598.61']);
+
+        await expect(budgetRows.getByText('Carried over from last time', { exact: true })).toHaveCount(0);
+
+        await expect(budgetRows.getByText('$296.66', { exact: true })).toBeVisible();
 
         await expect(vaultSync(page)).toHaveText('Your data is synced');
       });

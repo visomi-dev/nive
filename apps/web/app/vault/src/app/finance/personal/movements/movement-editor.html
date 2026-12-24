@@ -1,11 +1,13 @@
 <div class="grid min-w-0 gap-3">
-  <h3 #editorHeading appUI uiSize="sm" tabindex="-1">
-    @if (original()) {
-      <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
-    } @else {
-      <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
-    }
-  </h3>
+  @if (!routed() || !original()) {
+    <h2 #editorHeading appUI uiSize="sm" tabindex="-1">
+      @if (original()) {
+        <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
+      } @else {
+        <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+      }
+    </h2>
+  }
 
   @if (latest(); as current) {
     <p appUI role="status" class="wrap-anywhere">
@@ -24,9 +26,9 @@
 
     <a
       appUI
-      routerLink="/personal"
+      [routerLink]="routed() ? '/personal/accounts/add' : '/personal'"
       queryParamsHandling="preserve"
-      fragment="personal-account-form"
+      [fragment]="routed() ? undefined : 'personal-account-form'"
       i18n="@@personalAddAnAccount"
     >
       Add an account
@@ -38,7 +40,7 @@
       <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
         @if (original(); as movement) {
           <p appUI class="sm:col-span-2">{{ movementName(movement.movement.kind) }}</p>
-        } @else {
+        } @else if (!routed()) {
           <app-field
             class="min-w-0"
             [control-id]="prefix() + '-kind'"
@@ -53,97 +55,6 @@
               <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
             </select>
           </app-field>
-        }
-
-        <app-field
-          class="min-w-0"
-          [control-id]="prefix() + '-account'"
-          label="Source account"
-          i18n-label="@@personalMovementAccount"
-          data-show-error
-          [manual-error]="sourceError()"
-          #sourceField="appField"
-        >
-          <select
-            appUI
-            [id]="prefix() + '-account'"
-            [formField]="fields.accountId"
-            [attr.aria-describedby]="sourceField.describedBy()"
-            [attr.aria-invalid]="sourceError() ? 'true' : null"
-            (change)="sourceError.set(''); destinationError.set(''); goalError.set('')"
-          >
-            <option value="" i18n="@@personalSelectAccount">Select an account</option>
-
-            @for (account of sources(); track account.id) {
-              <option
-                [value]="account.id"
-                [disabled]="account.archived && account.id !== original()?.movement?.accountId"
-              >
-                {{ account.name }} ({{ account.currency }})
-              </option>
-            }
-          </select>
-        </app-field>
-
-        @if (transfer()) {
-          <app-field
-            class="min-w-0"
-            [control-id]="prefix() + '-destination'"
-            label="Destination account"
-            i18n-label="@@personalDestination"
-            data-show-error
-            [manual-error]="destinationError()"
-            #destinationField="appField"
-          >
-            <select
-              appUI
-              [id]="prefix() + '-destination'"
-              [formField]="fields.destinationId"
-              [attr.aria-describedby]="destinationField.describedBy()"
-              [attr.aria-invalid]="destinationError() ? 'true' : null"
-              (change)="destinationError.set(''); goalError.set('')"
-            >
-              <option value="" i18n="@@personalSelectAccount">Select an account</option>
-
-              @for (account of destinations(); track account.id) {
-                <option [value]="account.id" [disabled]="account.archived && archivedDestination(account.id)">
-                  {{ account.name }} ({{ account.currency }})
-                </option>
-              }
-            </select>
-          </app-field>
-
-          @if (goals().length || fields.goalId().value()) {
-            <app-field
-              [control-id]="prefix() + '-goal'"
-              label="Savings goal"
-              i18n-label="@@personalTransferGoal"
-              data-show-error
-              [manual-error]="goalError()"
-              #goalField="appField"
-            >
-              <select
-                appUI
-                [id]="prefix() + '-goal'"
-                [formField]="fields.goalId"
-                [attr.aria-describedby]="goalField.describedBy()"
-                [attr.aria-invalid]="goalError() ? 'true' : null"
-                (change)="goalError.set('')"
-              >
-                <option value="" i18n="@@personalTransferNoGoal">No goal</option>
-
-                @if (unavailableGoal()) {
-                  <option [value]="fields.goalId().value()" disabled i18n="@@personalTransferGoalUnavailable">
-                    Previous goal unavailable for these accounts
-                  </option>
-                }
-
-                @for (goal of goals(); track goal.id) {
-                  <option [value]="goal.id">{{ goalLabel(goal) }}</option>
-                }
-              </select>
-            </app-field>
-          }
         }
 
         <app-field
@@ -169,26 +80,6 @@
 
         <app-field
           class="min-w-0"
-          [control-id]="prefix() + '-date'"
-          label="Date"
-          i18n-label="@@personalMovementDate"
-          data-show-error
-          [manual-error]="dateError()"
-          #dateField="appField"
-        >
-          <input
-            appUI
-            [id]="prefix() + '-date'"
-            type="date"
-            [formField]="fields.date"
-            [attr.aria-describedby]="dateField.describedBy()"
-            [attr.aria-invalid]="dateError() ? 'true' : null"
-            (input)="dateError.set('')"
-          />
-        </app-field>
-
-        <app-field
-          class="min-w-0"
           [control-id]="prefix() + '-category'"
           label="Category"
           i18n-label="@@personalCategory"
@@ -206,9 +97,139 @@
           />
         </app-field>
 
-        <app-field class="min-w-0" [control-id]="prefix() + '-note'" label="Note" i18n-label="@@personalMovementNote">
-          <input appUI [id]="prefix() + '-note'" [formField]="fields.note" />
-        </app-field>
+        <details
+          class="min-w-0 sm:col-span-2"
+          [open]="!routed() || !!original() || transfer() || !!sourceError() || !!dateError()"
+        >
+          <summary
+            class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
+            i18n="@@personalMovementFields"
+          >
+            Change note, account or date
+          </summary>
+
+          <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+            <app-field
+              class="min-w-0"
+              [control-id]="prefix() + '-account'"
+              label="Source account"
+              i18n-label="@@personalMovementAccount"
+              data-show-error
+              [manual-error]="sourceError()"
+              #sourceField="appField"
+            >
+              <select
+                appUI
+                [id]="prefix() + '-account'"
+                [formField]="fields.accountId"
+                [attr.aria-describedby]="sourceField.describedBy()"
+                [attr.aria-invalid]="sourceError() ? 'true' : null"
+                (change)="sourceError.set(''); destinationError.set(''); goalError.set('')"
+              >
+                <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+                @for (account of sources(); track account.id) {
+                  <option
+                    [value]="account.id"
+                    [disabled]="account.archived && account.id !== original()?.movement?.accountId"
+                  >
+                    {{ account.name }} ({{ account.currency }})
+                  </option>
+                }
+              </select>
+            </app-field>
+
+            @if (transfer()) {
+              <app-field
+                class="min-w-0"
+                [control-id]="prefix() + '-destination'"
+                label="Destination account"
+                i18n-label="@@personalDestination"
+                data-show-error
+                [manual-error]="destinationError()"
+                #destinationField="appField"
+              >
+                <select
+                  appUI
+                  [id]="prefix() + '-destination'"
+                  [formField]="fields.destinationId"
+                  [attr.aria-describedby]="destinationField.describedBy()"
+                  [attr.aria-invalid]="destinationError() ? 'true' : null"
+                  (change)="destinationError.set(''); goalError.set('')"
+                >
+                  <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+                  @for (account of destinations(); track account.id) {
+                    <option [value]="account.id" [disabled]="account.archived && archivedDestination(account.id)">
+                      {{ account.name }} ({{ account.currency }})
+                    </option>
+                  }
+                </select>
+              </app-field>
+
+              @if (goals().length || fields.goalId().value()) {
+                <app-field
+                  [control-id]="prefix() + '-goal'"
+                  label="Savings goal"
+                  i18n-label="@@personalTransferGoal"
+                  data-show-error
+                  [manual-error]="goalError()"
+                  #goalField="appField"
+                >
+                  <select
+                    appUI
+                    [id]="prefix() + '-goal'"
+                    [formField]="fields.goalId"
+                    [attr.aria-describedby]="goalField.describedBy()"
+                    [attr.aria-invalid]="goalError() ? 'true' : null"
+                    (change)="goalError.set('')"
+                  >
+                    <option value="" i18n="@@personalTransferNoGoal">No goal</option>
+
+                    @if (unavailableGoal()) {
+                      <option [value]="fields.goalId().value()" disabled i18n="@@personalTransferGoalUnavailable">
+                        Previous goal unavailable for these accounts
+                      </option>
+                    }
+
+                    @for (goal of goals(); track goal.id) {
+                      <option [value]="goal.id">{{ goalLabel(goal) }}</option>
+                    }
+                  </select>
+                </app-field>
+              }
+            }
+
+            <app-field
+              class="min-w-0"
+              [control-id]="prefix() + '-date'"
+              label="Date"
+              i18n-label="@@personalMovementDate"
+              data-show-error
+              [manual-error]="dateError()"
+              #dateField="appField"
+            >
+              <input
+                appUI
+                [id]="prefix() + '-date'"
+                type="date"
+                [formField]="fields.date"
+                [attr.aria-describedby]="dateField.describedBy()"
+                [attr.aria-invalid]="dateError() ? 'true' : null"
+                (input)="dateError.set('')"
+              />
+            </app-field>
+
+            <app-field
+              class="min-w-0"
+              [control-id]="prefix() + '-note'"
+              label="Note"
+              i18n-label="@@personalMovementNote"
+            >
+              <input appUI [id]="prefix() + '-note'" [formField]="fields.note" />
+            </app-field>
+          </div>
+        </details>
       </fieldset>
 
       <div class="flex flex-wrap gap-2">

@@ -144,20 +144,9 @@
           routerLink="/menu/security"
           aria-label="Back to security"
           i18n-aria-label="@@menuBackSecurity"
-          class="inline-flex min-h-11 w-fit items-center gap-1"
+          app-workspace-back-link
         >
-          <svg
-            class="size-4 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
-          >
-            <path d="m15 6-6 6 6 6" />
-          </svg>
-
-          <span i18n="@@authSecurity">Security</span>
+          <ng-container i18n="@@authSecurity">Security</ng-container>
         </a>
       }
 

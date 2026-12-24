@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import type { RequestHandler, Router } from 'express';
 
 import { handoffStyles } from './handoff-styles';
+import { personalDocumentReturn, vaultDocument } from './document-paths';
+
+export { vaultDocument } from './document-paths';
 
 export type WebOrigins = { site: string; auth: string; app: string; vault: string; apex?: string };
 
@@ -131,12 +134,6 @@ export function accountDocument(path: string): boolean {
   );
 }
 
-export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal|menu(?:\/(?:security|account|preferences|help))?|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
-    path,
-  );
-}
-
 export function handoffRoutes(
   router: Router,
   origins: WebOrigins,
@@ -175,7 +172,9 @@ export function handoffRoutes(
   if (surface === 'auth') {
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
-      const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+      const target = personalDocumentReturn(
+        typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '',
+      );
       const to = request.query['to'];
 
       if (request.query['from'] === 'vault') {
@@ -204,7 +203,9 @@ export function handoffRoutes(
   } else {
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
-      const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+      const target = personalDocumentReturn(
+        typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '',
+      );
 
       if (request.query['from'] === 'vault') {
         if (surface === 'app') {

@@ -4,33 +4,22 @@
       appUI
       underline="none"
       routerLink="/menu"
-      class="menu-back"
+      app-workspace-back-link
       aria-label="Back to menu"
       i18n-aria-label="@@menuBack"
     >
-      <svg
-        class="size-4 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        aria-hidden="true"
-      >
-        <path d="m15 6-6 6 6 6" />
-      </svg>
-
-      <span i18n="@@shellMenu">Menu</span>
+      <ng-container i18n="@@shellMenu">Menu</ng-container>
     </a>
   }
 
-  <h1 appUI appNavigationHeading>{{ title }}</h1>
+  <h1 class="workspace-title" appUI appNavigationHeading>{{ title }}</h1>
 
   @switch (section) {
     @case ('index') {
       <ul class="menu-list">
         @for (item of items; track item.path) {
           <li>
-            <a class="menu-row ui-focus-ring" [routerLink]="item.path">
+            <a class="workspace-row ui-focus-ring" [routerLink]="item.path">
               <span class="menu-icon" aria-hidden="true">
                 <svg
                   viewBox="0 0 24 24"
@@ -54,7 +43,7 @@
         <li>
           <button
             type="button"
-            class="menu-row ui-focus-ring"
+            class="workspace-row ui-focus-ring"
             [disabled]="action.busy()"
             [attr.aria-busy]="action.pending() === 'logout'"
             (click)="signOut.run()"
@@ -83,7 +72,7 @@
       <ul class="menu-list">
         @for (item of accountItems; track item.path) {
           <li>
-            <a class="menu-row ui-focus-ring" [href]="links.href('app', item.path)">
+            <a class="workspace-row ui-focus-ring" [href]="links.href('app', item.path)">
               <span>{{ item.label }}</span>
 
               <ng-container [ngTemplateOutlet]="chevron" />
@@ -94,13 +83,13 @@
     }
     @case ('preferences') {
       <div class="menu-list">
-        <div class="menu-row preference-row">
+        <div class="workspace-row preference-row">
           <span i18n="@@menuLanguage">Language</span>
 
           <app-language-switcher />
         </div>
 
-        <div class="menu-row preference-row">
+        <div class="workspace-row preference-row">
           <span i18n="@@menuTheme">Theme</span>
 
           <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
@@ -110,14 +99,14 @@
     @case ('help') {
       <ul class="menu-list">
         <li>
-          <a class="menu-row ui-focus-ring" [href]="links.href('site', '/help/')">
+          <a class="workspace-row ui-focus-ring" [href]="links.href('site', '/help/')">
             <span i18n="@@menuHelpLink">Help</span>
 
             <ng-container [ngTemplateOutlet]="chevron" />
           </a>
         </li>
 
-        <li class="menu-row"><app-privacy-link /></li>
+        <li class="workspace-row"><app-privacy-link /></li>
       </ul>
     }
   }

@@ -81,7 +81,14 @@
           <p i18n="@@vaultPinResetVerifyHelp">You’ll enter your 12 words next.</p>
         }
 
-        <a appUI="button" variant="primary" class="min-h-11" [href]="reauthenticate()" i18n="@@vaultPinResetContinue">
+        <a
+          appUI="button"
+          variant="primary"
+          class="min-h-11"
+          [href]="reauthenticate()"
+          (click)="rememberPersonalReturn()"
+          i18n="@@vaultPinResetContinue"
+        >
           Continue
         </a>
 

@@ -1,11 +1,19 @@
 import { DOCUMENT, Location } from '@angular/common';
 import { inject, REQUEST, RESPONSE_INIT } from '@angular/core';
-import { Router, type CanActivateFn, type CanMatchFn, type RouterStateSnapshot, type UrlTree } from '@angular/router';
+import {
+  RedirectCommand,
+  Router,
+  type CanActivateFn,
+  type CanMatchFn,
+  type RouterStateSnapshot,
+  type UrlTree,
+} from '@angular/router';
 
 import { SurfaceLinks } from '../../shared/surface-links';
 
 import { isAdminSession, Session } from './session';
 import type { SessionSnapshot } from './models';
+import { personalPath, rememberPersonalFragment, takePersonalReturn } from './personal-return';
 
 const vaultReturnUuid =
   /^(?:[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
@@ -39,11 +47,15 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     path = `/${path.slice(base.length)}`;
   }
 
-  if (!path.startsWith('/') || path.startsWith('//')) {
+  if (!/^\/(?!\/)/.test(path)) {
     return null;
   }
 
   const pathname = path.split(/[?#]/, 1)[0];
+
+  if (personalPath.test(pathname)) {
+    return personalReturn(path);
+  }
 
   const vaultPath = '/vault';
 
@@ -64,7 +76,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   if (
-    !/^\/(?:home|personal|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
+    !/^\/(?:home|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,
     )
   ) {
@@ -72,6 +84,29 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   return accountReturn(path, pathname);
+}
+
+function personalReturn(path: string): string | null {
+  const { pathname, search, searchParams } = new URL(path, 'https://internal.invalid');
+  const day = searchParams.get('day');
+  const schedule = searchParams.get('schedule');
+  const setup = searchParams.get('setup');
+  const entry = searchParams.get('entry');
+  const queryCount = [day, schedule, setup, entry].filter((value) => value !== null).length;
+  const validSetup = setup === null || (/^\/personal\/?$/.test(pathname) && /^(web|choose|local)$/.test(setup));
+  const validEntry = entry === null || (setup === 'local' && entry === 'welcome');
+
+  if (
+    searchParams.size !== queryCount ||
+    (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) ||
+    (schedule !== null && !/^(monthly|biweekly|weekly)$/.test(schedule)) ||
+    !validSetup ||
+    !validEntry
+  ) {
+    return null;
+  }
+
+  return pathname + search;
 }
 
 function agentReturn(path: string, pathname: string): string | null {
@@ -236,6 +271,8 @@ function sessionRedirect() {
   };
 }
 export const fullGuard: CanActivateFn = async (route, state) => {
+  const view = inject(DOCUMENT).defaultView;
+  const request = inject(REQUEST, { optional: true });
   const links = inject(SurfaceLinks);
   const location = inject(Location);
   const session = inject(Session);
@@ -246,6 +283,12 @@ export const fullGuard: CanActivateFn = async (route, state) => {
   await session.load();
 
   if (session.full()) {
+    const pending = request ? undefined : takePersonalReturn(view, state.url);
+
+    if (pending) {
+      return new RedirectCommand(router.parseUrl(pending), { replaceUrl: true });
+    }
+
     return true;
   }
 
@@ -254,10 +297,12 @@ export const fullGuard: CanActivateFn = async (route, state) => {
       return router.parseUrl('/personal');
     }
 
-    // The shell permits WebAssembly for PIN unlock and forbids JavaScript code generation.
-    const { config } = await import('zod');
+    // The vault configures Zod before bootstrap, including when served by the offline shell.
+    if (links.surface() !== 'vault') {
+      const { config } = await import('zod');
 
-    config({ jitless: true });
+      config({ jitless: true });
+    }
 
     return true;
   }
@@ -269,6 +314,10 @@ export const fullGuard: CanActivateFn = async (route, state) => {
   }
 
   const returnTo = target === '/auth/sign-in' ? safeReturnTo(state.url, location.prepareExternalUrl('/')) : null;
+
+  if (returnTo && !request) {
+    rememberPersonalFragment(view, state.url);
+  }
 
   return redirect(router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} }));
 };

@@ -7,12 +7,17 @@ import { waitForAppShellPrefetch } from '../support/app-worker';
 
 import { authClientHeaders, expect, logout, requestPairingWithPin, signup, test as authTest } from './support/fixtures';
 import {
+  beginMovement,
   completeVaultPull,
   createLedgerAccount,
   ledgerAccount,
+  lockPersonalVault,
   openPersonal,
+  openPersonalVaultDetails,
+  personalTopic,
   publishLedgerAccount,
   setupPersonalVault,
+  submitLedgerAccount,
   vaultSync,
 } from './support/ledger';
 import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
@@ -204,7 +209,7 @@ test(
     }
 
     const personal = new URL('/en/personal', page.url()).href;
-    const movements = page.getByRole('region', { name: 'Movements' });
+    const movements = page.locator('app-personal-movements');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
       .getByRole('listitem')
@@ -243,9 +248,13 @@ test(
       page.getByText('You’re offline. We’ll check your sign-in when you reconnect.', { exact: true }),
     ).toBeVisible();
 
+    await personalTopic(page, 'accounts');
+
     await expect(ledgerAccount(page, account)).toBeVisible();
 
-    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+    await beginMovement(page, 'Expense');
+
+    await movements.getByText('Change note, account or date', { exact: true }).click();
 
     await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -265,6 +274,8 @@ test(
 
     await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
 
+    await personalTopic(page, 'movements');
+
     await expect(expense).toContainText('24.63');
 
     await expect(vaultSync(page)).toHaveText('Waiting for backup');
@@ -273,16 +284,19 @@ test(
 
     await enterPin(page);
 
+    await personalTopic(page, 'movements');
+
     await expect(expense).toContainText('24.63');
 
     await expect(vaultSync(page)).toHaveText('Waiting for backup');
 
-    // Unlock returns focus to the vault control and can scroll it into view.
-    await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
+    await expect(movements.getByRole('heading', { name: 'Movements', exact: true })).toBeFocused();
 
-    await expense.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expense.getByRole('link').click();
 
-    await expect(movements.getByRole('heading', { name: 'Edit movement', exact: true })).toBeFocused();
+    await movements.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    await expect(movements.getByRole('heading', { name: 'Edit movement', exact: true, level: 1 })).toBeFocused();
 
     const updatedAmount = movements.getByRole('textbox', { name: 'Amount', exact: true });
 
@@ -293,6 +307,8 @@ test(
     await movements.getByRole('button', { name: 'Save changes', exact: true }).click();
 
     await expect(movements.getByRole('status')).toHaveText('Saved to your data.');
+
+    await personalTopic(page, 'movements');
 
     await expect(expense).toContainText('25.31');
 
@@ -330,6 +346,12 @@ test(
     expect(rendered?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`);
 
     await enterPin(page);
+
+    await personalTopic(page, 'movements');
+
+    await expect(movements.getByRole('heading', { name: 'Movements', exact: true, level: 1 })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await expect(expense).toContainText('25.31');
 
@@ -383,7 +405,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.goBack();
+    await openPersonalVaultDetails(page);
 
     const workspace = page.url();
     const storageState = await page.context().storageState();
@@ -452,13 +474,14 @@ test(
 
       await enterPin(page);
 
-      // Unlock focuses the vault control and can scroll the page during the next click.
-      await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
+      await personalTopic(page, 'accounts');
 
-      const original = page
-        .getByRole('region', { name: 'Accounts and balances', exact: true })
-        .getByRole('listitem')
-        .filter({ hasText: account });
+      await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeFocused();
+
+      await ledgerAccount(page, account).getByRole('link').click();
+
+      const original = page.getByRole('region', { name: account, exact: true }).getByRole('listitem');
+
       const localName = 'Synthetic cold draft';
       const remoteName = 'Synthetic remote account';
 
@@ -467,6 +490,10 @@ test(
       await original.getByLabel('Account name', { exact: true }).fill(localName);
 
       await original.getByRole('button', { name: 'Save name', exact: true }).click();
+
+      await expect(page.getByRole('heading', { name: localName, level: 1, exact: true })).toBeVisible();
+
+      await personalTopic(page, 'accounts');
 
       await expect(ledgerAccount(page, localName)).toBeVisible();
 
@@ -500,7 +527,11 @@ test(
 
       await expect(conflict).toBeVisible();
 
+      await personalTopic(page, 'accounts');
+
       await expect(ledgerAccount(page, localName)).toBeVisible();
+
+      await personalTopic(page, 'accounts');
 
       await expect(ledgerAccount(page, remoteName)).toHaveCount(0);
 
@@ -510,7 +541,11 @@ test(
 
       await expect(conflict).toHaveCount(0);
 
+      await personalTopic(page, 'accounts');
+
       await expect(ledgerAccount(page, localName)).toHaveCount(0);
+
+      await personalTopic(page, 'accounts');
 
       await expect(ledgerAccount(page, remoteName)).toBeVisible();
     } finally {
@@ -541,48 +576,63 @@ test(
   },
 );
 
-test(
-  'a PIN change preserves an encrypted Personal write already waiting to sync',
-  { tag: ['@personal', '@sync', '@recovery'] },
-  async ({ page }) => {
-    test.slow();
+test.describe('PIN reset with a failed upload', () => {
+  // Direct requests let Playwright intercept the write before it reaches the server.
+  test.use({ serviceWorkers: 'block' });
 
-    const email = await signup(page);
+  test(
+    'a PIN change preserves an encrypted Personal write already waiting to sync',
+    { tag: ['@personal', '@sync', '@recovery'] },
+    async ({ page }) => {
+      test.slow();
 
-    await page.goto('/en/personal');
+      const email = await signup(page);
 
-    const words = await setupPersonalVault(page, 'pin', pin);
+      await page.goto('/en/personal');
 
-    await page.route('**/sync/push', (route) => route.abort());
+      const words = await setupPersonalVault(page, 'pin', pin);
 
-    const pending = page.waitForRequest('**/sync/push');
-    const pendingName = 'Synthetic account pending a PIN change';
+      await page.route('**/sync/push', (route) => route.abort());
 
-    await createLedgerAccount(page, pendingName);
+      const pending = page.waitForRequest('**/sync/push');
+      const pendingName = 'Synthetic account pending a PIN change';
 
-    await pending;
+      await submitLedgerAccount(page, pendingName);
 
-    await expect(page.getByText('Saved on this device. Waiting for backup.', { exact: true })).toBeVisible();
+      await pending;
 
-    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+      await expect(vaultSync(page)).toHaveText('We couldn’t sync your data');
 
-    await forgotPin(page).click();
+      await personalTopic(page, 'accounts');
 
-    await page.unroute('**/sync/push');
+      await expect(ledgerAccount(page, pendingName)).toBeVisible();
 
-    await page.context().setExtraHTTPHeaders(authClientHeaders());
+      await ledgerAccount(page, pendingName).getByRole('link').click();
 
-    await submitResetWords(page, words, email);
+      const detail = page.url();
 
-    await enterResetPin(page, '372658');
+      await lockPersonalVault(page);
 
-    await expect(page).toHaveURL(/\/en\/personal\?/, { timeout: 20_000 });
+      await forgotPin(page).click();
 
-    await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
+      await page.unroute('**/sync/push');
 
-    await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 20_000 });
-  },
-);
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await submitResetWords(page, words, email);
+
+      await enterResetPin(page, '372658');
+
+      await expect(page).toHaveURL(detail, { timeout: 20_000 });
+
+      await personalTopic(page, 'accounts');
+
+      await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
+
+      await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 20_000 });
+    },
+  );
+});
 
 test(
   'a device-only draft is kept on cancel and discarded after consent',
@@ -611,17 +661,33 @@ test(
 
     await enterPin(page);
 
-    const original = ledgerAccount(page, initialName);
+    await personalTopic(page, 'accounts');
+
+    await ledgerAccount(page, initialName).getByRole('link').click();
+
+    const original = page.locator('app-personal-accounts');
 
     await original.getByRole('button', { name: `Rename ${initialName}`, exact: true }).click();
 
-    await original.getByLabel('Account name', { exact: true }).fill(pendingName);
+    const name = original.getByRole('textbox', { name: 'Account name', exact: true });
+
+    await expect(name).toBeFocused();
+
+    await name.fill(pendingName);
+
+    await expect(name).toHaveValue(pendingName);
 
     await original.getByRole('button', { name: 'Save name', exact: true }).click();
 
+    await expect(original.getByRole('heading', { name: pendingName, exact: true })).toBeVisible();
+
+    await personalTopic(page, 'accounts');
+
     await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
 
-    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+    const accountsUrl = page.url();
+
+    await page.reload();
 
     await setOffline(false);
 
@@ -631,7 +697,10 @@ test(
 
     await expect(warning).toBeVisible({ timeout: 20_000 });
 
-    const reset = page.url();
+    const reset = new URL(page.url());
+
+    reset.searchParams.delete('reset');
+    reset.hash = 'forgot-pin';
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
@@ -639,17 +708,23 @@ test(
 
     await expect(pinField).toBeVisible({ timeout: 20_000 });
 
+    await expect(page).toHaveURL(accountsUrl);
+
     await setOffline(true);
 
     await enterPin(page);
 
+    await personalTopic(page, 'accounts');
+
     await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
 
-    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+    await page.reload();
 
     await setOffline(false);
 
-    await page.goto(reset);
+    await forgotPin(page).click();
+
+    await expect(page).toHaveURL(reset.href);
 
     await submitResetWords(page, words, email);
 
@@ -659,9 +734,11 @@ test(
 
     await enterResetPin(page, '372658');
 
-    await expect(page).toHaveURL(/\/en\/personal\?/, { timeout: 20_000 });
+    await expect(page).toHaveURL(accountsUrl, { timeout: 20_000 });
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 20_000 });
+
+    await personalTopic(page, 'accounts');
 
     await expect(ledgerAccount(page, pendingName)).toHaveCount(0);
 

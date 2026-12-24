@@ -1,0 +1,67 @@
+<div class="w-full space-y-4">
+  <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@personalPageTitle">
+    Personal
+  </h1>
+
+  <ul class="list-none">
+    @for (row of rows(); track row.path) {
+      <li>
+        <a
+          [routerLink]="['/personal', row.path]"
+          queryParamsHandling="preserve"
+          class="workspace-row flex-wrap ui-focus-ring"
+        >
+          <span
+            class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-900/8 text-emerald-900 dark:bg-emerald-100/10 dark:text-emerald-200"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path [attr.d]="row.icon" />
+            </svg>
+          </span>
+
+          <span class="min-w-0 flex-1 basis-24">
+            <span class="block font-semibold">{{ row.title }}</span>
+
+            <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+              @if (row.count || row.amounts?.length) {
+                @if (!row.overspent) {
+                  {{ row.meaning }}
+                }
+              } @else {
+                {{ row.empty }}
+              }
+            </span>
+          </span>
+
+          <span class="ms-auto grid text-end font-semibold tabular-nums">
+            @if (row.count) {
+              <span>{{ row.count }}</span>
+            }
+
+            @for (total of row.amounts; track total.currency) {
+              @let display = multipleCurrencies() ? 'code' : 'own';
+              @if (row.path === 'budget' && total.minor.startsWith('-')) {
+                <span i18n="@@personalBudgetOverspent">
+                  Over by {{ total.minor.slice(1) | ledgerMoney: total.currency : display : true }}
+                </span>
+              } @else {
+                <span>{{ total.minor | ledgerMoney: total.currency : display : true }}</span>
+              }
+            }
+          </span>
+
+          <span aria-hidden="true">›</span>
+        </a>
+      </li>
+    }
+  </ul>
+</div>

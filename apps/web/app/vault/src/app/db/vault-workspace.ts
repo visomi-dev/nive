@@ -123,8 +123,22 @@ export class VaultWorkspace {
   private readonly canSync = computed(
     () => this.vaultReady() || (this.awaitingHouseholdVerification() && this.privateResource.ready()),
   );
+  private readonly authorized = computed(
+    () =>
+      this.sameSession() &&
+      this.session.full() &&
+      Boolean(this.policy.current()) &&
+      (!this.household || this.networkAuthorized()),
+  );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
+  private readonly keepingPersonalView = computed(
+    () => this.offlinePersonal && this.vaultView.preservesTarget(this.navigation.context().id),
+  );
+  private readonly watchingAvailable = computed(
+    () => this.authorized() && this.networkAuthorized() && (!this.navigation.active() || this.keepingPersonalView()),
+  );
+
   private readonly personal =
     !this.household &&
     (this.route.snapshot.data['personalVault'] === true || inject(householdVaultScope, { optional: true }) === false);
@@ -141,14 +155,7 @@ export class VaultWorkspace {
   readonly preparingVault = signal(false);
   readonly missingPasskey = signal(false);
 
-  readonly available = computed(
-    () =>
-      !this.navigation.active() &&
-      this.sameSession() &&
-      this.session.full() &&
-      Boolean(this.policy.current()) &&
-      (!this.household || this.networkAuthorized()),
-  );
+  readonly available = computed(() => !this.navigation.active() && this.authorized());
   readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
@@ -566,6 +573,8 @@ export class VaultWorkspace {
           authorize();
         };
 
+        this.syncStatus.setWriting(this.syncAvailable());
+
         try {
           await this.enqueueWrites(target, objects, current);
 
@@ -582,6 +591,10 @@ export class VaultWorkspace {
             ('ledger' in objects && this.privateResource.object()?.revision === objects.expectedRevision)
           ) {
             throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+          }
+        } finally {
+          if (this.activeOperation(abortSignal)) {
+            this.syncStatus.setWriting(false);
           }
         }
       },
@@ -758,12 +771,17 @@ export class VaultWorkspace {
   private current(abortSignal: AbortSignal): void {
     const changingView =
       this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation;
+    // Personal owns its opening operation above the topic outlet, even before it can reuse a verified view.
+    const interrupted =
+      this.navigation.active() &&
+      !this.keepingPersonalView() &&
+      !(this.offlinePersonal && this.vaultView.continuesPersonal());
 
     if (
       abortSignal.aborted ||
       abortSignal !== this.controller.signal ||
       (!this.personal && changingView) ||
-      this.navigation.active() ||
+      interrupted ||
       !this.sameSession()
     ) {
       throw new VaultError('stale-operation');
@@ -1010,10 +1028,26 @@ export class VaultWorkspace {
     untracked(() => this.policy.resumeBackup(offline, authorized, this.checkBackup));
   });
 
+  private readonly keepPersonalView = effect((onCleanup) => {
+    if (!this.offlinePersonal) {
+      return;
+    }
+
+    const { cancellation } = this.navigation.context();
+    const accept = () => {
+      const writerReady = this.privateResource.verifiedCursor() !== null && Boolean(this.privateResource.membership());
+
+      this.vaultView.acceptView(this.target(), this.vaultReady() && this.sameSession(), writerReady);
+    };
+
+    cancellation.addEventListener('abort', accept, { once: true });
+    onCleanup(() => cancellation.removeEventListener('abort', accept));
+  });
+
   private readonly watchBackedVault = effect((onCleanup) => {
     const target = this.target();
 
-    if (!target || !this.syncAvailable() || this.watchEpoch() === null || !this.vaultReady()) {
+    if (!target || !this.watchingAvailable() || this.watchEpoch() === null || !this.vaultReady()) {
       return;
     }
 

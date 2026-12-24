@@ -44,7 +44,7 @@ it('announces syncing and success while keeping the banner visually hidden', () 
   }
 });
 
-it('keeps pending changes visible and offers the existing retry action on failure', () => {
+it('shows waiting and failure without moving the page during an active upload', () => {
   const { fixture, sync, banner, announcement } = setup();
   const retry = vi.fn();
 
@@ -57,17 +57,35 @@ it('keeps pending changes visible and offers the existing retry action on failur
   sync.show('syncing');
   fixture.detectChanges();
 
-  expect(banner()?.classList.contains('sr-only')).toBe(false);
+  expect(banner()?.classList.contains('sr-only')).toBe(true);
   expect(announcement()).toBe('Syncing your data…');
 
   sync.show('retry', retry);
   fixture.detectChanges();
 
+  expect(banner()?.classList.contains('sr-only')).toBe(false);
   expect(announcement()).toBe('We couldn’t sync your data');
 
   banner()?.querySelector('button')?.click();
 
   expect(retry).toHaveBeenCalledOnce();
+});
+
+it('shows the Home notice and resumes the sync announcement when Home clears it', () => {
+  const { fixture, sync, banner, announcement } = setup();
+
+  sync.setWriting(true);
+  fixture.componentRef.setInput('notice', 'Keep your 12 words.');
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(false);
+  expect(announcement()).toBe('Keep your 12 words.');
+
+  fixture.componentRef.setInput('notice', '');
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(true);
+  expect(announcement()).toBe('Syncing your data…');
 });
 
 it('keeps pairing approval and offline sign-in reachable in one banner', () => {

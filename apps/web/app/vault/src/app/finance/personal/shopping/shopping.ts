@@ -11,7 +11,7 @@ import {
   viewChildren,
   type ElementRef,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   financeOperations,
   formatMoney,
@@ -23,13 +23,17 @@ import {
   type ShoppingItem,
   type ShoppingListView,
 } from '@nive/finance';
-import { Button, Card, Checkbox, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
+import { Button, Checkbox, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, localDate } from '../ledger-view';
+import { PersonalActionRow } from '../personal-action-row';
+import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
+import { topicRoute } from '../personal-route';
 
 type Editor =
   | { listId: string; kind: 'rename' }
@@ -41,8 +45,11 @@ type Focus = { kind: 'editor' } | { kind: 'list'; id: string };
   selector: 'app-personal-shopping',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PersonalActionRow,
+    WorkspaceBackLink,
     Button,
-    Card,
+    LinkButton,
+    NavigationHeading,
     Checkbox,
     Field,
     Heading,
@@ -62,6 +69,7 @@ export class Shopping {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
   private readonly today = inject(LedgerDay).today;
 
   private readonly focusTarget = signal<Focus | null>(null);
@@ -84,9 +92,6 @@ export class Shopping {
   protected readonly amountError = signal('');
   protected readonly savingEditor = signal(false);
 
-  protected readonly canWrite = computed(
-    () => this.workspace.canWriteObject() && !this.changes.busy() && !this.saving(),
-  );
   protected readonly lists = computed(() => {
     const ledger = this.store.ledger();
 
@@ -97,6 +102,28 @@ export class Shopping {
         }))
       : [];
   });
+
+  protected readonly route = topicRoute();
+  protected readonly id = this.route.id;
+  protected readonly detail = computed(() => this.lists().find(({ id }) => id === this.id()));
+  protected readonly detailsInView = computed(() => {
+    if (!this.route.routed) {
+      return this.lists();
+    }
+
+    const selected = this.detail();
+
+    return selected ? [selected] : [];
+  });
+  protected readonly multipleCurrencies = computed(
+    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
+  );
+  protected readonly toBuy = computed(() =>
+    this.lists().reduce((total, list) => total + (list.archived ? 0 : list.pendingItems.length), 0),
+  );
+  protected readonly canWrite = computed(
+    () => this.workspace.canWriteObject() && !this.changes.busy() && !this.saving(),
+  );
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly categories = computed(() => {
     const ledger = this.store.ledger();
@@ -200,7 +227,15 @@ export class Shopping {
 
     (event.target as HTMLFormElement).reset();
     this.editor.set(null);
-    this.focusTarget.set({ kind: 'list', id: saved.listId });
+
+    if (this.route.routed) {
+      await this.router.navigate(['/personal/shopping/detail'], {
+        fragment: saved.listId,
+        queryParamsHandling: 'preserve',
+      });
+    } else {
+      this.focusTarget.set({ kind: 'list', id: saved.listId });
+    }
   }
 
   protected async update(

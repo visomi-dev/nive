@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
+  personalTopic,
   completeVaultPull,
   expectLedgerAccount,
   ledgerAccount,
@@ -27,6 +28,7 @@ import {
   vaultUnlockUrl,
   addSignInPasskey,
   enrollVaultPasskey,
+  waitForRequestWindow,
 } from './support/fixtures';
 
 const directory = '/en/vault';
@@ -277,6 +279,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await expect(
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
         ).toBeVisible();
+
+        await waitForRequestWindow();
 
         await dialog.getByRole('button', { name: reason, exact: true }).click();
 
@@ -639,6 +643,8 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
   expect(approved.ok()).toBe(true);
   expect(pull.ok(), `Vault pull returned HTTP ${pull.status()}`).toBe(true);
   expect(pull.request().postDataJSON().authorization.epoch).toBe(approved.request().postDataJSON().payload.epoch);
+
+  await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, legacyAccount)).toBeVisible();
 
