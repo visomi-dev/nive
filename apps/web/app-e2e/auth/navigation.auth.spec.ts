@@ -78,6 +78,11 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await expect(page).toHaveURL(/\/en\/auth\/sign-in\/password$/);
 
+    // A locale switch commits a new document before the credentials component becomes interactive.
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
+
+    await page.evaluate(() => document.fonts.ready);
+
     await page.getByRole('link', { name: 'Choose another method', exact: true }).click();
 
     await expect(page).toHaveURL(/\/en\/auth\/sign-in$/);

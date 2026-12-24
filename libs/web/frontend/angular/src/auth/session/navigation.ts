@@ -1,9 +1,8 @@
 import { DOCUMENT, Location } from '@angular/common';
-import { inject, RESPONSE_INIT } from '@angular/core';
-import { Router, type CanActivateFn, type CanMatchFn, type UrlTree } from '@angular/router';
+import { inject, REQUEST, RESPONSE_INIT } from '@angular/core';
+import { Router, type CanActivateFn, type CanMatchFn, type RouterStateSnapshot, type UrlTree } from '@angular/router';
 
 import { SurfaceLinks } from '../../shared/surface-links';
-import { webOrigin, webSurface } from '../../shared/web-surface';
 
 import { isAdminSession, Session } from './session';
 import type { SessionSnapshot } from './models';
@@ -189,11 +188,14 @@ function pinResetReturn(url: URL): string | null {
   return url.pathname + url.search;
 }
 
-export const anonymousGuard: CanActivateFn = async (_route, state) => {
+export const anonymousGuard: CanActivateFn = async (route, state) => {
   const session = inject(Session);
   const router = inject(Router);
   const document = inject(DOCUMENT);
   const location = inject(Location);
+  const links = inject(SurfaceLinks);
+  const request = inject(REQUEST, { optional: true });
+  const redirect = sessionRedirect();
 
   await session.load();
 
@@ -201,26 +203,44 @@ export const anonymousGuard: CanActivateFn = async (_route, state) => {
     return router.parseUrl('/personal');
   }
 
-  const auth = webSurface(document) === 'vault' && webOrigin(document, 'auth-origin');
+  const auth = links.surface() === 'vault' && links.origin('auth');
 
-  if (auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
+  if (!request && auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
     document.defaultView.location.replace(new URL(location.prepareExternalUrl(state.url), auth));
 
     return false;
   }
 
-  return (webSurface(document) === 'auth' && session.full()) ||
-    session.status() !== 'ready' ||
-    session.snapshot().access === 'anonymous'
+  if (links.surface() === 'auth' && session.full()) {
+    // The gateway resumes full sessions from the canonical sign-in URL.
+    return !request || route.routeConfig?.path === 'sign-in' || redirect(state, '/auth/sign-in');
+  }
+
+  return session.status() !== 'ready' || session.snapshot().access === 'anonymous'
     ? true
-    : router.parseUrl(destination(session.snapshot()));
+    : redirect(state, destination(session.snapshot()));
 };
+
+function sessionRedirect() {
+  const links = inject(SurfaceLinks);
+  const location = inject(Location);
+  const router = inject(Router);
+
+  return (state: RouterStateSnapshot, target: string) => {
+    const path = target === '/home' && links.surface() === 'auth' ? '/auth/sign-in' : target;
+    const requested = router.parseUrl(state.url).queryParams['returnTo'];
+    const returnTo = safeReturnTo(typeof requested === 'string' ? requested : null, location.prepareExternalUrl('/'));
+
+    return router.createUrlTree([path], { queryParams: returnTo ? { returnTo } : {} });
+  };
+}
 export const fullGuard: CanActivateFn = async (route, state) => {
-  const document = inject(DOCUMENT);
+  const links = inject(SurfaceLinks);
   const location = inject(Location);
   const session = inject(Session);
   const router = inject(Router);
   const redirect = authRedirect();
+  const redirectSession = sessionRedirect();
 
   await session.load();
 
@@ -228,7 +248,7 @@ export const fullGuard: CanActivateFn = async (route, state) => {
     return true;
   }
 
-  if (session.status() === 'offline' && webSurface(document) !== 'app') {
+  if (session.status() === 'offline' && links.surface() !== 'app') {
     if (route.data['offlinePersonal'] !== true) {
       return router.parseUrl('/personal');
     }
@@ -243,6 +263,10 @@ export const fullGuard: CanActivateFn = async (route, state) => {
 
   const target = session.status() === 'ready' ? destination(session.snapshot()) : '/auth/sign-in';
 
+  if (state.url.startsWith('/auth/')) {
+    return redirect(redirectSession(state, target));
+  }
+
   const returnTo = target === '/auth/sign-in' ? safeReturnTo(state.url, location.prepareExternalUrl('/')) : null;
 
   return redirect(router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} }));
@@ -250,15 +274,16 @@ export const fullGuard: CanActivateFn = async (route, state) => {
 
 function authRedirect() {
   const document = inject(DOCUMENT);
+  const request = inject(REQUEST, { optional: true });
   const router = inject(Router);
   const links = inject(SurfaceLinks);
   const session = inject(Session);
 
   return (tree: UrlTree) => {
     const path = router.serializeUrl(tree);
-    const surface = webSurface(document);
+    const surface = links.surface();
 
-    if (!path.startsWith('/auth/') || surface === 'auth' || !links.origin('auth')) {
+    if (request || !path.startsWith('/auth/') || surface === 'auth' || !links.origin('auth')) {
       return tree;
     }
 
@@ -294,25 +319,33 @@ export const adminGuard: CanMatchFn = async () => {
 
   return isAdminSession(session);
 };
-export const unverifiedGuard: CanActivateFn = async () => {
+export const unverifiedGuard: CanActivateFn = async (_route, state) => {
   const session = inject(Session);
-  const router = inject(Router);
+  const redirect = sessionRedirect();
 
   await session.load();
 
-  return session.status() === 'ready' && session.snapshot().access === 'unverified'
-    ? true
-    : router.parseUrl(session.status() === 'ready' ? destination(session.snapshot()) : '/auth/sign-in');
+  if (session.status() !== 'ready') {
+    return redirect(state, '/auth/sign-in');
+  }
+
+  const snapshot = session.snapshot();
+
+  return snapshot.access === 'unverified' || redirect(state, destination(snapshot));
 };
-export const enrollmentGuard: CanActivateFn = async () => {
+export const enrollmentGuard: CanActivateFn = async (_route, state) => {
   const session = inject(Session);
-  const router = inject(Router);
+  const redirect = sessionRedirect();
 
   await session.load();
 
-  return session.status() === 'ready' && ['recovery', 'enrollment'].includes(session.snapshot().access)
-    ? true
-    : router.parseUrl(session.status() === 'ready' ? destination(session.snapshot()) : '/auth/sign-in');
+  if (session.status() !== 'ready') {
+    return redirect(state, '/auth/sign-in');
+  }
+
+  const snapshot = session.snapshot();
+
+  return ['recovery', 'enrollment'].includes(snapshot.access) || redirect(state, destination(snapshot));
 };
 export const entryGuard: CanActivateFn = async (route) => {
   const session = inject(Session);

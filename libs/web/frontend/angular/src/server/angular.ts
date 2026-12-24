@@ -309,6 +309,7 @@ export function createAngularApp(
       .handle(createSsrRequest(request, proxyPolicy?.engineOptions.trustProxyHeaders), {
         auth,
         origins: options.origins,
+        surface,
       })
       .then(async (rendered) => {
         if (!rendered) {
@@ -325,9 +326,14 @@ export function createAngularApp(
         if (options.origins) {
           const target = rendered.headers.get('location');
 
-          if (surface !== 'auth' && target && /^\/(?:en|es)\/auth\/sign-in(?:[/?]|$)/.test(target)) {
-            rendered.headers.set('location', options.origins.auth + target);
-          } else if (surface === 'auth' && target && /^\/(en|es)\/account$/.test(target)) {
+          if (surface !== 'auth' && target && /^\/(?:en|es)\/auth\//.test(target)) {
+            // Angular can reach the local wildcard while resolving a guard's cross-host redirect.
+            response.set('cache-control', 'no-store').redirect(302, options.origins.auth + target);
+
+            return;
+          }
+
+          if (surface === 'auth' && target && /^\/(en|es)\/account$/.test(target)) {
             const locale = target.split('/')[1];
 
             rendered.headers.set('location', `/handoff/send?lang=${locale}&returnTo=${encodeURIComponent(target)}`);
