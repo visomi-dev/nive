@@ -247,29 +247,32 @@ test.describe('Home recovery reminder', () => {
 
     const target = await buttonCenter();
 
-    await page.route('**/sync/pull', (route) => route.fulfill({ status: 409, json: { error: 'operation_expired' } }), {
-      times: 1,
-    });
-
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-
+    const pullRoute = '**/sync/pull';
     const notice = page.getByRole('status').filter({ hasText: 'The time to retry this change expired.' });
 
-    await expect(notice).toBeVisible();
+    await page.route(pullRoute, (route) => route.fulfill({ status: 409, json: { error: 'operation_expired' } }));
 
-    await expect(page.getByRole('button', { name: 'Sync data again' })).toBeVisible();
+    try {
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
 
-    await expect(viewWords).toBeVisible();
+      await expect(notice).toBeVisible();
 
-    const targetAfterNotice = await buttonCenter();
+      await expect(page.getByRole('button', { name: 'Sync data again' })).toBeVisible();
 
-    expect(targetAfterNotice).toEqual(target);
+      await expect(viewWords).toBeVisible();
 
-    await page.touchscreen.tap(target.x, target.y);
+      const targetAfterNotice = await buttonCenter();
 
-    await expect(reminder.getByLabel(copy.confirmPin, { exact: true })).toBeFocused();
+      expect(targetAfterNotice).toEqual(target);
 
-    await expect(notice).toBeVisible();
+      await page.touchscreen.tap(target.x, target.y);
+
+      await expect(reminder.getByLabel(copy.confirmPin, { exact: true })).toBeFocused();
+
+      await expect(notice).toBeVisible();
+    } finally {
+      await page.unroute(pullRoute);
+    }
   });
 });
 

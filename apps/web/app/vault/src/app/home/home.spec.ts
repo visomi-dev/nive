@@ -11,21 +11,24 @@ import {
 } from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 
+import type { VaultResource } from '../db/vault-resource';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { defaultCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
+import { vaultMessage } from '../shared/vault/vault-messages';
 
 import { Home } from './home';
 
-function setup() {
+function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const target = signal<object | null>(null);
   const loaded = signal(false);
   const detectPersonal = vi.fn().mockResolvedValue(undefined);
   const ready = signal(false);
   const synchronized = signal(false);
   const ledger = signal<Ledger | null>(null);
+  const notice = signal('');
 
   const owner = crypto.randomUUID();
 
@@ -46,11 +49,11 @@ function setup() {
             canInitialize: () => false,
             pendingPersonalSetup: () => false,
             vaultReady: ready,
-            notice: () => '',
+            notice,
             privateResource: {
               synchronized,
               membership: () => null,
-              recoveryReminder: () => null,
+              recoveryReminder: () => reminder,
               checkRecoveryReminder: async () => undefined,
               pending: () => false,
               conflict: () => null,
@@ -67,7 +70,7 @@ function setup() {
   const host = fixture.nativeElement as HTMLElement;
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
-  return { detectPersonal, fixture, host, ledger, loaded, navigate, owner, ready, synchronized, target };
+  return { detectPersonal, fixture, host, ledger, loaded, navigate, notice, owner, ready, synchronized, target };
 }
 
 it('opens Welcome for a verified empty ledger without a checkpoint', async () => {
@@ -184,6 +187,53 @@ it('uses the signup receipt for the Home balance even when a weekly budget also 
   await fixture.whenStable();
 
   expect(host.querySelector('.home-balance')?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('Left to spend $6,000');
+});
+
+it('keeps the same recovery button in the attention area when a notice clears', async () => {
+  const { fixture, host, ledger, loaded, notice, ready, synchronized, target } = setup({
+    due: false,
+    hasExpense: false,
+    replace: false,
+  });
+
+  loaded.set(true);
+  ready.set(true);
+  synchronized.set(true);
+  target.set({});
+  ledger.set({
+    ...emptyLedger(),
+    accounts: [
+      { id: crypto.randomUUID(), name: 'Synthetic checking', currency: 'MXN', openingMinor: '0', archived: false },
+    ],
+  });
+
+  await vi.waitFor(() => expect(fixture.componentInstance.returnPending()).toBe(false));
+
+  await fixture.whenStable();
+
+  const recoveryAction = () => host.querySelector('.home-attention > app-recovery-reminder:not([hidden]) button');
+  const action = recoveryAction();
+  const setupLink = host.querySelector('.home-body a[href="/personal"]');
+  const message = vaultMessage('operation_expired');
+
+  expect(action?.textContent?.trim()).toBe('View my words');
+  expect(setupLink?.textContent?.trim()).toBe('Set up spending');
+
+  notice.set(message);
+
+  await fixture.whenStable();
+
+  expect(fixture.componentInstance.syncNotice()).toBe(message);
+  expect(recoveryAction()).toBe(action);
+  expect(host.querySelector('.home-body a[href="/personal"]')).toBe(setupLink);
+
+  notice.set('');
+
+  await fixture.whenStable();
+
+  expect(fixture.componentInstance.syncNotice()).toBe('');
+  expect(recoveryAction()).toBe(action);
+  expect(host.querySelector('.home-body a[href="/personal"]')).toBe(setupLink);
 });
 
 it('only accepts the original expense when retrying a committed request ID', async () => {
