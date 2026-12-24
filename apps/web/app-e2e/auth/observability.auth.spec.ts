@@ -288,10 +288,10 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(mobileWidth).toBe(360);
 
-  await expect(householdTrace).toHaveCSS('user-select', 'text');
+  await expect(householdTrace).toHaveCSS('user-select', 'all');
 
   // Hit the first line even when the trace ID wraps.
-  await householdTrace.dblclick({ position: { x: 3, y: 6 } });
+  await householdTrace.click({ position: { x: 3, y: 6 } });
 
   const selectedTraceId = await page.evaluate(() => getSelection()?.toString());
 
