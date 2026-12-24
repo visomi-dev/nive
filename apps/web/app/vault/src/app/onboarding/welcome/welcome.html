@@ -2,7 +2,7 @@
 @let state = this.state();
 @let advanceBusy = workspace.busy() || !!operation();
 
-@if (draft?.short && draft?.step !== 'create' && workspace.vaultReady()) {
+@if (draft?.short && draft?.step !== 'create' && workspace.vaultReady() && !showAgent()) {
   <app-recovery-reminder [after-expense]="true" />
 
   @if (workspace.notice(); as notice) {
@@ -12,43 +12,27 @@
 
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
-    <ng-container ngProjectAs="[agent-progress]">
-      <ng-container *ngTemplateOutlet="progress" />
-    </ng-container>
-
     <div class="decision-actions">
-      <ng-container *ngTemplateOutlet="backAction" />
+      <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@agentLeaveForLater">Finish later</a>
 
       <ng-container *ngTemplateOutlet="webFallback" />
     </div>
+
+    <div agent-complete class="decision-actions">
+      <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@agentGoHome">Go to Home</a>
+
+      <button
+        appUI
+        type="button"
+        uiBusyDelay="300"
+        [uiBusy]="advanceBusy"
+        (click)="advance()"
+        i18n="@@guidedAgentReviewPlan"
+      >
+        Check for your plan
+      </button>
+    </div>
   </app-agent-setup>
-
-  @if (agentConnected()) {
-    <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
-      <ng-container *ngTemplateOutlet="progress" />
-
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentConnected">
-        Your AI assistant is connected
-      </h1>
-
-      <ng-container *ngTemplateOutlet="agentInstructions" />
-
-      <div class="decision-actions">
-        <ng-container *ngTemplateOutlet="backAction" />
-
-        <button
-          appUI
-          type="button"
-          uiBusyDelay="300"
-          [uiBusy]="advanceBusy"
-          (click)="advance()"
-          i18n="@@guidedAgentReviewPlan"
-        >
-          Check for your plan
-        </button>
-      </div>
-    </section>
-  }
 } @else {
   <section
     appUI="card"
@@ -263,23 +247,6 @@
                 }
               }
             </section>
-          }
-          @case ('assistant-phone') {
-            <div class="short-plan-header">
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortAssistantTitle">
-                Connect your AI assistant
-              </h1>
-
-              <app-welcome-art kind="agent" />
-            </div>
-
-            <p appUI tone="muted" i18n="@@shortAssistantPhone">
-              You need a computer to connect it. You can make your plan by hand on your phone.
-            </p>
-
-            <button appUI class="primary-action" type="button" (click)="backToPlan()" i18n="@@shortAssistantManual">
-              Continue by hand
-            </button>
           }
           @case ('goal') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
@@ -554,7 +521,7 @@
 
 <ng-template #agentInstructions>
   <p appUI tone="muted" i18n="@@guidedAgentPaste">
-    Paste this into your AI assistant’s chat. Review and approve the plan there.
+    Paste this into your AI assistant’s chat. Review and approve the plan in your terminal.
   </p>
 
   <app-copy-code
@@ -571,11 +538,14 @@
     #useWebButton="appButton"
     uiBusyDelay="300"
     type="button"
-    variant="secondary"
+    variant="ghost"
     (click)="useWebButton.track(useWeb())"
-    i18n="@@guidedAgentUseWeb"
   >
-    Set up on the web
+    @if (draft?.short) {
+      <span i18n="@@shortAssistantManual">Continue by hand</span>
+    } @else {
+      <span i18n="@@guidedAgentUseWeb">Set up on the web</span>
+    }
   </button>
 </ng-template>
 

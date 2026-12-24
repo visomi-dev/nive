@@ -145,13 +145,13 @@ for (const locale of ['en', 'es'] as const) {
 
       await page.getByRole('button', { name: new RegExp(copy.assistant) }).click();
 
-      await expect(heading(page, english ? 'Connect your AI assistant' : 'Conecta tu asistente de IA')).toBeFocused();
+      await expect(page.locator('app-agent-setup h1')).toBeFocused();
 
-      await expect(
-        page.getByText(english ? 'You need a computer to connect it.' : 'Necesitas una computadora para conectarlo.', {
-          exact: false,
-        }),
-      ).toBeVisible();
+      await expect(page.locator('app-agent-setup')).toContainText(english ? 'On your computer' : 'En tu computadora');
+
+      await expect(page.locator('app-agent-setup')).toContainText(
+        english ? 'Your assistant runs on your computer.' : 'Tu asistente funciona en tu computadora.',
+      );
 
       await take('plan-assistant-phone');
 

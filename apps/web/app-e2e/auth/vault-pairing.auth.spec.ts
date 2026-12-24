@@ -142,7 +142,7 @@ test(
 
         await expect(page).toHaveURL(url.href);
 
-        await expect(page.getByText('Nive will never ask you for this code', { exact: true })).toBeVisible();
+        await expect(page.getByText('Approve only if you just started this request.', { exact: true })).toBeVisible();
 
         await expect(page.getByText('Requested at', { exact: true })).toBeVisible();
 

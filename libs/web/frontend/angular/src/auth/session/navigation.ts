@@ -55,7 +55,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return householdReturn(path, pathname);
   }
 
-  if (pathname === '/welcome/agent') {
+  if (['/welcome/agent', '/welcome'].includes(pathname)) {
     return agentReturn(path, pathname);
   }
 
@@ -77,9 +77,10 @@ export function safeReturnTo(value: string | null, base: string): string | null 
 function agentReturn(path: string, pathname: string): string | null {
   const { hash, searchParams } = new URL(path, 'https://internal.invalid');
   const requestId = searchParams.get('requestId');
-  const signIn = searchParams.get('signIn') === '1';
+  const signIn = searchParams.get('signIn');
+  const step = signIn === '1' || signIn === '2' || searchParams.get('join') === '1';
 
-  if (hash || searchParams.size > 1 || (searchParams.size && !signIn && !vaultReturnUuid.test(requestId ?? ''))) {
+  if (hash || searchParams.size > 1 || (searchParams.size && !step && !vaultReturnUuid.test(requestId ?? ''))) {
     return null;
   }
 

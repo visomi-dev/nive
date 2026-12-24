@@ -15,6 +15,7 @@ import { checkRecoveryWords, isVaultPin, type PreparedKeyWrap } from '@visomi-st
 import { type ApproverPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
 
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { ClientDatabase } from '../shared/db/database';
@@ -142,7 +143,7 @@ export class ExampleVaultPairing {
   readonly approverFingerprint = signal('');
   readonly reviewOrigin = signal<PairingOrigin | null>(null);
   readonly reviewProof = signal<DeviceProof | null>(null);
-  readonly reviewFailure = signal<'unavailable' | 'ended' | null>(null);
+  readonly reviewFailure = signal<'unavailable' | 'ended' | 'expired' | 'denied' | null>(null);
   readonly pin = signal('');
   readonly confirmPin = signal('');
 
@@ -504,8 +505,7 @@ export class ExampleVaultPairing {
       if (outcome === 'cancelled') {
         this.message.set(vaultMessage('cancelled'));
       } else if (outcome === 'ended' && !reviewSignal.aborted) {
-        this.reviewProof.set(null);
-        this.reviewFailure.set('ended');
+        this.endReview(Date.parse(proof.expiresAt) <= Date.now() ? 'expired' : 'ended');
       }
     });
   }
@@ -605,10 +605,14 @@ export class ExampleVaultPairing {
     await this.run(async (abortSignal) => {
       await this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}`, undefined, abortSignal, 'DELETE');
 
-      this.reviewProof.set(null);
-      this.reviewOrigin.set(null);
-      this.reviewFailure.set('ended');
+      this.endReview('denied');
     });
+  }
+
+  private endReview(reason: 'ended' | 'expired' | 'denied'): void {
+    this.reviewProof.set(null);
+    this.reviewOrigin.set(null);
+    this.reviewFailure.set(reason);
   }
 
   private async recoverWords(
@@ -1045,6 +1049,38 @@ export class ExampleVaultPairing {
 
     this.message.set(vaultMessage(code));
   }
+
+  private readonly watchReview = effect((cleanup) => {
+    const proof = this.reviewProof();
+
+    if (!proof || this.busy()) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const abortSignal = AbortSignal.any([controller.signal, this.lifetime.signal]);
+    const expire = () => this.endReview('expired');
+    const timeout = this.view.setTimeout(expire, Math.max(0, Date.parse(proof.expiresAt) - Date.now()));
+    const watch = watchReconciliation(
+      this.view,
+      async () => {
+        try {
+          await this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}`, undefined, abortSignal);
+        } catch (error) {
+          if (!abortSignal.aborted && this.drafts.retired(error)) {
+            this.endReview(Date.parse(proof.expiresAt) <= Date.now() ? 'expired' : 'ended');
+          }
+        }
+      },
+      () => Boolean(this.realtime?.connected()),
+    );
+
+    cleanup(() => {
+      controller.abort();
+      this.view.clearTimeout(timeout);
+      watch.stop();
+    });
+  });
 
   private readonly pairingHints = effect(() => {
     this.realtime?.vaultPairingChanges();

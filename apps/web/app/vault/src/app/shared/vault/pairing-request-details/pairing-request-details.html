@@ -1,36 +1,35 @@
-@let details = origin();
-<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-  <dt i18n="@@vaultPairingSourceDevice">Device</dt>
+@if (origin(); as details) {
+  <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+    @if (device(); as name) {
+      <dt i18n="@@vaultPairingSourceDevice">Device</dt>
 
-  <dd>{{ device() }}</dd>
-
-  <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
-
-  <dd>{{ details?.browser === 'unknown' ? unknown : (details?.browser ?? unknown) }}</dd>
-
-  <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
-
-  <dd>{{ details?.os === 'unknown' ? unknown : (details?.os ?? unknown) }}</dd>
-
-  <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
-
-  <dd>
-    @if (details) {
-      <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
-    } @else {
-      {{ unknown }}
+      <dd>{{ name }}</dd>
     }
-  </dd>
 
-  @if (country(); as location) {
-    <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
+    @if (details.browser !== 'unknown') {
+      <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
 
-    <dd>{{ location }}</dd>
-  }
-</dl>
+      <dd>{{ details.browser }}</dd>
+    }
 
-<div appUI="alert" tone="warning">
-  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code</strong>
+    @if (details.os !== 'unknown') {
+      <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
 
-  <p i18n="@@vaultPairingDenyUnknown">Deny the request if you didn’t start it.</p>
-</div>
+      <dd>{{ details.os }}</dd>
+    }
+
+    <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
+
+    <dd>
+      <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
+    </dd>
+
+    @if (country(); as location) {
+      <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
+
+      <dd>{{ location }}</dd>
+    }
+  </dl>
+}
+
+<div appUI="alert" tone="warning" i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</div>

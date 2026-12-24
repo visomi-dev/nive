@@ -4871,7 +4871,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingConnectAgent" datatype="html">
-        <source>Link your AI assistant</source>
+        <source> Link your AI assistant </source>
         <target>Vincula tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
@@ -6414,8 +6414,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentNodeRequirement" datatype="html">
-        <source> You’ll need Node.js 24 or later on the computer where you use your assistant. </source>
-        <target>Necesitas Node.js 24 o posterior en la computadora donde usas tu asistente.</target>
+        <source> Use Node.js 24 or later. </source>
+        <target>Usa Node.js 24 o posterior.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">16,19</context>
@@ -6485,36 +6485,12 @@
           <context context-type="linenumber">29</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="agentProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 5</source>
-        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}" /> de 5</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">19,21</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentAfterClientSetup" datatype="html">
-        <source> Once your assistant is set up, get a code to approve this device in Nive. </source>
-        <target>Después de configurar tu asistente, obtén un código para aprobar este dispositivo en Nive.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">50,53</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="agentContinue" datatype="html">
         <source>Get a pairing code</source>
         <target>Obtener un código de vinculación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">53,55</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentLoginHelp" datatype="html">
-        <source> Run the command in your terminal. Paste the approval link here and enter the 6-digit code from your terminal. </source>
-        <target>Ejecuta el comando en tu terminal. Pega aquí el enlace de aprobación y escribe el código de 6 dígitos que ves en la terminal.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">57,60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentReviewLink" datatype="html">
@@ -6541,30 +6517,6 @@
           <context context-type="linenumber">108,111</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="agentJoinHelp" datatype="html">
-        <source> Run the command and choose a PIN. In a browser that can open your vault, choose “Link a device,” then “Review request.” Enter the 8-digit code from the terminal. </source>
-        <target>Ejecuta el comando y elige un PIN. En un navegador donde puedas abrir tu bóveda, elige «Vincular un dispositivo» y «Revisar solicitud». Escribe el código de 8 dígitos de la terminal.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">115,117</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentPreviouslyLinked" datatype="html">
-        <source> If you already connected your assistant, unlock the vault on that computer to confirm the connection. </source>
-        <target>Si ya vinculaste tu asistente, desbloquea la bóveda en esa computadora para confirmar la conexión.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">122,125</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentOpenVault" datatype="html">
-        <source>Unlock your vault</source>
-        <target>Desbloquea tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">126,127</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="agentPairHelp" datatype="html">
         <source> Request to link this browser and leave this page open while you approve the request in your terminal. </source>
         <target>Solicita la vinculación y deja esta página abierta mientras apruebas la solicitud en la terminal.</target>
@@ -6589,22 +6541,6 @@
           <context context-type="linenumber">162,165</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="agentFirstPrompt" datatype="html">
-        <source> Try asking your assistant to build a budget from your bank statements. </source>
-        <target>Prueba pedirle a tu asistente: «Arma mi presupuesto con mis estados de cuenta».</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">171,174</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentApprovalRule" datatype="html">
-        <source> You approve plans and major changes, such as updates to your accounts or your first budget. Your assistant can record everyday expenses without asking. </source>
-        <target>Los planes y los cambios grandes, como tus cuentas o tu primer presupuesto, los apruebas tú. Los gastos del día a día tu asistente los puede registrar sin preguntarte.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">175,177</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="agentCheckError" datatype="html">
         <source>Couldn’t check setup. Check your connection and try again.</source>
         <target>No se pudo comprobar tu configuración. Revisa tu conexión e inténtalo de nuevo.</target>
@@ -6627,14 +6563,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">230,231</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="agentBackHome" datatype="html">
-        <source>Back to Home</source>
-        <target>Volver a Inicio</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
-          <context context-type="linenumber">203,206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentSetupHeading" datatype="html">
@@ -6694,8 +6622,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentDone" datatype="html">
-        <source>Your assistant and this browser are connected</source>
-        <target>Tu asistente y este navegador ya están conectados</target>
+        <source>Your assistant is ready</source>
+        <target>Tu asistente está listo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">45</context>
@@ -7269,14 +7197,6 @@
           <context context-type="linenumber">90</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedAgentConnected" datatype="html">
-        <source> Your AI assistant is connected </source>
-        <target>Asistente de IA vinculado</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">22,25</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="guidedAgentReviewPlan" datatype="html">
         <source> Check for your plan </source>
         <target>Revisar si el plan está listo</target>
@@ -7522,8 +7442,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentPaste" datatype="html">
-        <source> Paste this into your AI assistant’s chat. Review and approve the plan there. </source>
-        <target>Pega este texto en el chat de tu asistente de IA. Revisa y aprueba el plan ahí.</target>
+        <source> Paste this into your AI assistant’s chat. Review and approve the plan in your terminal. </source>
+        <target>Pega este texto en el chat de tu asistente de IA. Revisa y aprueba el plan en tu terminal.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">388,392</context>
@@ -7538,7 +7458,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentUseWeb" datatype="html">
-        <source> Set up on the web </source>
+        <source>Set up on the web</source>
         <target>Configurar en la web</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -7668,30 +7588,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
           <context context-type="linenumber">29,32</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingNeverAsk" datatype="html">
-        <source>Nive will never ask you for this code</source>
-        <target>Nive nunca te pedirá este código</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">41,43</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingDenyUnknown" datatype="html">
-        <source>Deny the request if you didn’t start it.</source>
-        <target>Si no iniciaste esta solicitud, recházala.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">43,45</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingUnknown" datatype="html">
-        <source>Unknown</source>
-        <target>Sin datos</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.ts</context>
-          <context context-type="linenumber">14</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingDesktop" datatype="html">
@@ -9153,14 +9049,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">203,204</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="shortAssistantPhone" datatype="html">
-        <source>You need a computer to connect it. You can make your plan by hand on your phone.</source>
-        <target state="translated">Necesitas una computadora para conectarlo. En tu teléfono puedes armar tu plan a mano.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">206,207</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shortAssistantManual" datatype="html">
@@ -10682,6 +10570,210 @@
       <trans-unit id="homeRetryLoad" datatype="html">
         <source> Try loading again </source>
         <target state="translated">Volver a cargar</target>
+      </trans-unit>
+      <trans-unit id="agentOnPhone" datatype="html">
+        <source>On this phone</source>
+        <target>En este teléfono</target>
+      </trans-unit>
+      <trans-unit id="agentOnDevice" datatype="html">
+        <source>On this device</source>
+        <target>En este equipo</target>
+      </trans-unit>
+      <trans-unit id="agentOnComputer" datatype="html">
+        <source>On your computer</source>
+        <target>En tu computadora</target>
+      </trans-unit>
+      <trans-unit id="agentGuideProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 6</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}"/> de 6</target>
+      </trans-unit>
+      <trans-unit id="agentInstallIntro" datatype="html">
+        <source>Your assistant runs on your computer. Approve access here.</source>
+        <target>Tu asistente funciona en tu computadora. Aquí apruebas el acceso.</target>
+      </trans-unit>
+      <trans-unit id="agentLoginRun" datatype="html">
+        <source>Run this command in your terminal and leave it open.</source>
+        <target>Ejecuta este comando en tu terminal y déjala abierta.</target>
+      </trans-unit>
+      <trans-unit id="agentLoginOutput" datatype="html">
+        <source> The terminal shows “Pairing code:” with six digits and “Approve at:” with a link. </source>
+        <target>Verás seis dígitos junto a «Pairing code:» y un enlace junto a «Approve at:».</target>
+      </trans-unit>
+      <trans-unit id="agentHaveAccountCode" datatype="html">
+        <source> I have the account code </source>
+        <target>Ya tengo el código de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="agentOpenAccountLink" datatype="html">
+        <source>Open the account request</source>
+        <target>Abre la solicitud de cuenta</target>
+      </trans-unit>
+      <trans-unit id="agentBackLogin" datatype="html">
+        <source> Back to the sign-in command </source>
+        <target>Volver al comando de inicio</target>
+      </trans-unit>
+      <trans-unit id="agentJoinRun" datatype="html">
+        <source> Run this command in your terminal. At “New vault PIN,” choose a six-digit PIN for your computer. </source>
+        <target>Ejecuta el comando en tu terminal. Cuando diga «New vault PIN:», elige un PIN de seis dígitos para tu computadora.</target>
+      </trans-unit>
+      <trans-unit id="agentJoinConfirmPin" datatype="html">
+        <source>Enter the same PIN at “Confirm new vault PIN.”</source>
+        <target>Repite el PIN cuando diga «Confirm new vault PIN:».</target>
+      </trans-unit>
+      <trans-unit id="agentHaveVaultCode" datatype="html">
+        <source> I have the vault code </source>
+        <target>Ya tengo el código de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentOpenVaultLink" datatype="html">
+        <source>Open the vault request</source>
+        <target>Abre la solicitud de bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentLinkFromTerminal" datatype="html">
+        <source>Paste the link after “Approve at:” in your terminal. Keep the code handy.</source>
+        <target>Pega el enlace que aparece junto a «Approve at:» en la terminal. Ten el código a la mano.</target>
+      </trans-unit>
+      <trans-unit id="agentJoinOnPhone" datatype="html">
+        <source> Open Menu → Your AI assistant on the device that can unlock your vault. </source>
+        <target>Abre Menú → Tu asistente de IA en el equipo donde puedes desbloquear tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="agentVaultReview" datatype="html">
+        <source>Approve access to your vault</source>
+        <target>Aprueba el acceso a tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentVaultApprovalMeaning" datatype="html">
+        <source> This lets your assistant open the data in your vault. </source>
+        <target>Así tu asistente puede abrir los datos de tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="vaultReviewOnlyYours" datatype="html">
+        <source>Approve only if you just started this request.</source>
+        <target>Aprueba solo si acabas de hacer esta solicitud.</target>
+      </trans-unit>
+      <trans-unit id="vaultReviewExpired" datatype="html">
+        <source> This request expired. Get a new code on your computer. </source>
+        <target>La solicitud venció. Pide otro código en tu computadora.</target>
+      </trans-unit>
+      <trans-unit id="vaultReviewDenied" datatype="html">
+        <source> Request denied. To try again, get a new code on your computer. </source>
+        <target>Rechazaste la solicitud. Si quieres intentar de nuevo, pide otro código en tu computadora.</target>
+      </trans-unit>
+      <trans-unit id="agentVaultReviewEnded" datatype="html">
+        <source> This code couldn’t be confirmed or the request already ended. Get a new code on your computer. </source>
+        <target>No pudimos confirmar el código o la solicitud ya terminó. Pide otro código en tu computadora.</target>
+      </trans-unit>
+      <trans-unit id="agentReadyPrompt" datatype="html">
+        <source>On your computer, ask your assistant, “How much did I spend this month?”</source>
+        <target>En tu computadora, pregúntale a tu asistente «¿Cuánto gasté este mes?».</target>
+      </trans-unit>
+      <trans-unit id="agentTerminalApproval" datatype="html">
+        <source>Some changes need your approval in the terminal.</source>
+        <target>Algunos cambios requieren que los apruebes en la terminal.</target>
+      </trans-unit>
+      <trans-unit id="agentBackMenu" datatype="html">
+        <source>Back to Menu</source>
+        <target>Volver al Menú</target>
+      </trans-unit>
+      <trans-unit id="agentLeaveForLater" datatype="html">
+        <source>Finish later</source>
+        <target>Terminar después</target>
+      </trans-unit>
+      <trans-unit id="agentSendAccountLink" datatype="html">
+        <source> If you’re using your phone, send yourself the link to paste it here. </source>
+        <target>Si usas tu teléfono, envíate el enlace para pegarlo aquí.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">75,78</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentChooseVaultRequest" datatype="html">
+        <source> Review the request you just started on your computer. </source>
+        <target>Revisa la solicitud que acabas de hacer en tu computadora.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">113,116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPendingVaultRequests" datatype="html">
+        <source>Pending vault requests</source>
+        <target>Solicitudes de bóveda pendientes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">119,120</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentVaultRequestTimeUnavailable" datatype="html">
+        <source>Time unavailable</source>
+        <target>Hora no disponible</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">128,130</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentVaultRequestTimeLoading" datatype="html">
+        <source>Checking the request time…</source>
+        <target>Consultando la hora…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">130,132</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentWaitingForVaultRequest" datatype="html">
+        <source> Waiting for the request from your computer… </source>
+        <target>Esperando la solicitud de tu computadora…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">148,152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPasteVaultFallback" datatype="html">
+        <source>Don’t see it? Paste the link</source>
+        <target>¿No aparece? Pega el enlace</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">153,155</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentShowLinkCommand" datatype="html">
+        <source>Show the link command</source>
+        <target>Ver el comando para vincular</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">161,163</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentBackVaultSetup" datatype="html">
+        <source> Back to vault setup </source>
+        <target>Volver a la configuración de la bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">182,185</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentGoHome" datatype="html">
+        <source>Go to Home</source>
+        <target>Ir a Inicio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">220,223</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">22,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentVaultCodeOutput" datatype="html">
+        <source> Keep the eight digits after “Vault pairing code:” handy and leave your terminal open. </source>
+        <target>Ten a la mano los ocho dígitos de «Vault pairing code:» y deja abierta la terminal.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">261,265</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentVaultRequestsAvailable" datatype="html">
+        <source>Vault requests are ready to review.</source>
+        <target>Hay solicitudes de bóveda para revisar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">187</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

@@ -20,7 +20,11 @@ export class VaultSyncIndicator {
 
   protected readonly sync = inject(VaultSyncStatus);
 
-  protected readonly requests = computed(() => (this.session.full() ? this.pairings.pending() : []));
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly hidePairingNotices = input(false, { alias: 'hide-pairing-notices' });
+  protected readonly requests = computed(() =>
+    this.session.full() && !this.hidePairingNotices() ? this.pairings.pending() : [],
+  );
   protected readonly sessionOffline = computed(() => this.session.status() === 'offline');
   protected readonly needsSyncAttention = computed(() => {
     const phase = this.sync.displayPhase();

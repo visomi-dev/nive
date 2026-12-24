@@ -26,6 +26,7 @@ type RoutedView = {
   focusAfterVaultReturn?: () => void;
   hideAppNavigation?: () => boolean;
   syncNotice?: () => string;
+  hidePairingNotices?: () => boolean;
 };
 
 @Component({
@@ -94,6 +95,7 @@ export class AuthenticatedLayout {
     return workspace !== null && !this.vaultPending() && needsVaultReturn(workspace);
   });
   protected readonly frameHidden = computed(() => this.vaultWaiting() || this.vaultLocked());
+  protected readonly hidePairingNotices = computed(() => this.returnView()?.hidePairingNotices?.() === true);
   protected readonly syncNotice = computed(() => this.returnView()?.syncNotice?.() ?? '');
 
   readonly session = inject(Session);

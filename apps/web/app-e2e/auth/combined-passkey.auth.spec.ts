@@ -747,16 +747,16 @@ test(
 
     await expect(page).toHaveURL('/en/home');
 
-    const assertion = page.waitForResponse('**/unlock-passkeys/authentication/verify');
+    await logout(page);
 
-    await page.goto('/en/welcome/agent?signIn=1');
+    const assertion = page.waitForResponse(verifyAssertion);
 
-    const verified = await assertion;
+    await signIn(page, '?returnTo=%2Fwelcome%2Fagent%3FsignIn%3D2');
 
-    expect(verified.ok()).toBe(true);
+    await expect(assertion.then((response) => response.ok())).resolves.toBe(true);
 
-    await expect(page).toHaveURL('/en/welcome/agent?signIn=1');
+    await expect(page).toHaveURL('/en/welcome/agent?signIn=2');
 
-    await expect(page.getByRole('heading', { name: 'Sign in with your AI assistant', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open the account request', level: 1 })).toBeVisible();
   },
 );
