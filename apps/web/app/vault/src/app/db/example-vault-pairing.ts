@@ -30,6 +30,7 @@ import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enro
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
+import { forgetPersonalMembership } from './example-membership';
 import {
   RecoveryCopiesMissing,
   RecoveryCopiesRateLimited,
@@ -867,6 +868,7 @@ export class ExampleVaultPairing {
     }
 
     const verifying = typeof verification !== 'string';
+    const session = this.session.cancellation();
     const result = await this.enrollment.approve(proof, ownerId, abortSignal, {
       existing,
       verification:
@@ -888,6 +890,8 @@ export class ExampleVaultPairing {
     if (result === 'mismatch') {
       this.fingerprintMismatch();
     } else if (result === 'approved') {
+      // The approval advanced the roster epoch. A warm return needs the newly verified roster.
+      forgetPersonalMembership(session, existing);
       this.reviewProof.set(null);
       this.message.set(
         this.backed

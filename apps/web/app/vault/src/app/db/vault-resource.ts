@@ -69,6 +69,7 @@ import { DeferredRecovery, DeferredRecoveryRequired } from './deferred-recovery'
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
 import {
   installScopeHistory,
+  personalMembership,
   readVaultMembership,
   refreshWhileOnline,
   updateVaultMembership,
@@ -100,7 +101,6 @@ type UnlockOptions = {
 };
 
 const personalMembershipFreshFor = 10_000;
-const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
 
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })

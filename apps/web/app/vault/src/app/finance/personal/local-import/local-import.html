@@ -1,4 +1,4 @@
-@if (request()) {
+@if (request() || standalone()) {
   <ng-container *ngTemplateOutlet="importer" />
 } @else {
   <details appUI #details [open]="expanded()" (toggle)="toggle(details.open)">
@@ -10,9 +10,24 @@
 
 <ng-template #importer>
   <div class="grid gap-3">
-    <p appUI tone="muted" i18n="@@importLocalHelp">
-      Review up to 2,000 rows before saving. The file is processed on this device.
-    </p>
+    @if (request()) {
+      <p appUI tone="muted" i18n="@@importLocalHelp">
+        Review up to 2,000 rows before saving. The file is processed on this device.
+      </p>
+    } @else {
+      <details>
+        <summary
+          class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
+          i18n="@@personalImportHelp"
+        >
+          File help
+        </summary>
+
+        <p appUI tone="muted" i18n="@@importLocalHelp">
+          Review up to 2,000 rows before saving. The file is processed on this device.
+        </p>
+      </details>
+    }
 
     @if (ready() && invoiceSelected()) {
       <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
@@ -69,15 +84,37 @@
         i18n-description="@@personalImportFileHelp"
         #fileField="appField"
       >
-        <input
-          id="personal-import-file"
-          type="file"
-          accept=".csv,.xlsx,.xml"
-          class="max-w-full ui-focus-ring"
-          [disabled]="busy() && !savingRfc()"
-          [attr.aria-describedby]="fileField.describedBy()"
-          (change)="select($event)"
-        />
+        @if (request()) {
+          <input
+            id="personal-import-file"
+            type="file"
+            accept=".csv,.xlsx,.xml"
+            class="max-w-full ui-focus-ring"
+            [disabled]="busy() && !savingRfc()"
+            [attr.aria-describedby]="fileField.describedBy()"
+            (change)="select($event)"
+          />
+        } @else {
+          <div
+            class="relative flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-zinc-400 px-3 py-2 wrap-anywhere focus-within:outline-2 focus-within:outline-offset-2 dark:border-zinc-500"
+          >
+            <span class="font-semibold" i18n="@@personalChooseFile">Choose file</span>
+
+            @if (fileName(); as selected) {
+              <span class="min-w-0 text-sm">{{ selected }}</span>
+            }
+
+            <input
+              id="personal-import-file"
+              type="file"
+              accept=".csv,.xlsx,.xml"
+              class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              [disabled]="busy() && !savingRfc()"
+              [attr.aria-describedby]="fileField.describedBy()"
+              (change)="select($event)"
+            />
+          </div>
+        }
       </app-field>
 
       <div role="status" class="flex items-center gap-2 text-sm empty:hidden">
@@ -206,7 +243,7 @@
     }
 
     @if (saved()) {
-      <p role="status" i18n="@@personalSaved">Saved in your personal vault.</p>
+      <p role="status" i18n="@@personalSaved">Saved to your data.</p>
     }
   </div>
 </ng-template>

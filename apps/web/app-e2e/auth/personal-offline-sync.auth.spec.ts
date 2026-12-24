@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
 import { expect, signup, test } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 const account = 'Synthetic offline cash';
 const category = 'Synthetic offline books';
@@ -61,22 +61,25 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(
-      page.getByRole('region', { name: 'Accounts and balances', exact: true }).getByRole('status'),
-    ).toHaveText('Account added.');
+    await expect(page.locator('app-personal-accounts').getByRole('status')).toHaveText('Account added.');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const budgets = page.getByRole('region', { name: 'Budget plan' });
-    const movements = page.getByRole('region', { name: 'Movements' });
+    const budgets = page.locator('app-personal-budgets');
+    const movements = page.locator('app-personal-movements');
     const line = budgets
+      .getByRole('region', { name: category, exact: true })
       .getByRole('list', { name: 'Budget lines' })
-      .getByRole('listitem')
-      .filter({ hasText: category });
+      .getByRole('listitem');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
       .getByRole('listitem')
       .filter({ hasText: note });
+    const showBudget = async () => {
+      await personalTopic(page, 'budget');
+
+      await budgets.getByRole('link', { name: new RegExp(category) }).click();
+    };
     const pending = async () => {
       const rows = await encryptedLedger(page);
       const entries = rows.flatMap(({ store, values }) => (store === 'outbox' ? values : []));
@@ -104,10 +107,21 @@ test(
       return draft;
     };
 
+    // This suite blocks service workers so it can inspect direct sync requests.
+    await personalTopic(page, 'budget');
+
+    await personalTopic(page, 'movements');
+
+    await personalTopic(page, 'accounts');
+
     await context.setOffline(true);
 
     try {
       await expect(vaultSync(page)).toHaveText('Your data is offline');
+
+      await personalTopic(page, 'budget');
+
+      await budgets.getByRole('link', { name: 'Create budget' }).click();
 
       await budgets.getByLabel('Budget account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -117,13 +131,19 @@ test(
 
       await budgets.getByRole('button', { name: 'Save budget', exact: true }).click();
 
+      await expect(budgets.getByRole('status')).toHaveText('Budget saved.');
+
+      await showBudget();
+
       await expect(line).toContainText('1,578.63');
 
       await expect(vaultSync(page)).toHaveText('Waiting for backup');
 
       const budgetOnly = await pending();
 
-      await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+      await beginMovement(page, 'Expense');
+
+      await movements.getByText('Change note, account or date', { exact: true }).click();
 
       await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -137,11 +157,15 @@ test(
 
       await expect(movements.getByRole('status')).toHaveText('Movement saved.');
 
+      await personalTopic(page, 'movements');
+
       await expect(expense).toContainText('873.42');
+
+      await showBudget();
 
       await expect(line).toContainText('873.42');
 
-      await expect(page.getByText('Saved on this device. Waiting for backup.', { exact: true })).toBeVisible();
+      await expect(vaultSync(page)).toHaveText('Waiting for backup');
 
       const combined = await pending();
 
@@ -194,6 +218,8 @@ test(
 
     await expect(line).toContainText('873.42');
 
+    await personalTopic(page, 'movements');
+
     await expect(expense).toContainText('873.42');
   },
 );
@@ -220,8 +246,10 @@ test(
       return route.fulfill({ status: 413, json: { error: 'quota_exceeded' } });
     });
 
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    const accounts = page.locator('app-personal-accounts');
     const name = 'Synthetic renamed cash';
+
+    await accounts.getByRole('link', { name: new RegExp(account) }).click();
 
     await accounts.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
 

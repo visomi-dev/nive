@@ -5,6 +5,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Link } from '@nive/web-angular/ui';
 
+import { WorkspaceBackLink } from '../shared/workspace-back-link';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { hasOwnerRecoveryCopy } from '../db/vault-workspaces';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
@@ -12,7 +13,7 @@ import { VaultSession } from '../shared/vault/vault-session';
 
 @Component({
   selector: 'app-menu-security',
-  imports: [Heading, Link, NavigationHeading, RouterLink, NgTemplateOutlet],
+  imports: [WorkspaceBackLink, Heading, Link, NavigationHeading, RouterLink, NgTemplateOutlet],
   providers: vaultWorkspaceProviders,
   templateUrl: './security.html',
   styleUrl: './menu.css',

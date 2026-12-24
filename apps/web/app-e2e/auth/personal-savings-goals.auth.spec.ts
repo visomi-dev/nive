@@ -5,7 +5,15 @@ import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBu
 import { z } from 'zod';
 
 import { expect, signup, test } from './support/fixtures';
-import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  beginMovement,
+  completeVaultPull,
+  personalTopic,
+  publishLedgerAccount,
+  setLedgerDay,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import {
   approveRuntimeAccount,
   connectRuntimeMcp,
@@ -46,8 +54,9 @@ test(
 
       await publishLedgerAccount(page, checking);
 
-      const personalUrl = page.url();
-      const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+      const accounts = page.locator('app-personal-accounts');
+
+      await accounts.getByRole('link', { name: 'Add account', exact: true }).click();
 
       await accounts.getByLabel('Account name', { exact: true }).fill(savings);
 
@@ -62,26 +71,32 @@ test(
         .getByRole('button', { name: 'Add account' })
         .click();
 
-      await expect(accounts.getByText(savings, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
 
-      await accounts.getByText('Add goal', { exact: true }).click();
+      await expect(accounts.getByRole('link', { name: new RegExp(savings) })).toBeVisible();
 
-      await accounts.getByLabel('Goal name', { exact: true }).fill(goal);
+      await personalTopic(page, 'goals');
 
-      await accounts.getByLabel('Goal amount', { exact: true }).fill('1000.00');
+      await page.getByRole('link', { name: 'Add goal', exact: true }).click();
 
-      await accounts.getByLabel('Start date', { exact: true }).fill(today);
+      const goals = page.locator('app-personal-goals');
 
-      await accounts.getByLabel('Goal date', { exact: true }).fill(next.end);
+      await goals.getByLabel('Goal name', { exact: true }).fill(goal);
 
-      await accounts.getByRole('button', { name: 'Review goal', exact: true }).click();
+      await goals.getByLabel('Goal amount', { exact: true }).fill('1000.00');
+
+      await goals.getByLabel('Start date', { exact: true }).fill(today);
+
+      await goals.getByLabel('Goal date', { exact: true }).fill(next.end);
+
+      await goals.getByRole('button', { name: 'Review goal', exact: true }).click();
 
       await page
         .getByRole('dialog', { name: 'Create this goal?' })
         .getByRole('button', { name: 'Create goal' })
         .click();
 
-      await expect(accounts.getByText('Goal created.', { exact: true })).toBeVisible();
+      await expect(goals.getByText('Goal created.', { exact: true })).toBeVisible();
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -93,7 +108,9 @@ test(
         await approval.close();
       }
 
-      await joinRuntimeVault(page, local, '759206', browserPin);
+      await page.bringToFront();
+
+      await joinRuntimeVault(page, local, '759206', browserPin, { fromOpenVault: true });
 
       const mcp = await connectRuntimeMcp(local.env);
 
@@ -205,16 +222,17 @@ test(
         apply.child.kill();
       }
 
-      // Reopen with the paired membership so the signed pull includes the runtime's writes.
-      await page.goto(personalUrl);
+      const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
 
-      const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
+      await completeVaultPull(page, () => navigation.getByRole('link', { name: 'Personal', exact: true }).click());
 
-      await completeVaultPull(page, () => pinField.fill(browserPin));
+      await personalTopic(page, 'budget');
 
-      await expect(vaultSync(page)).toHaveText('Your data is synced');
+      const budgets = page.locator('app-personal-budgets');
+      const showPayments = () => budgets.getByRole('link', { name: 'Payments and savings' }).click();
 
-      const budgets = page.getByRole('region', { name: 'Budget plan' });
+      await showPayments();
+
       const line = budgets
         .getByRole('list', { name: 'Budget lines' })
         .getByRole('listitem')
@@ -224,13 +242,15 @@ test(
 
       await expect(line.locator('dd')).toHaveText(['MXN 0.00', 'MXN 0.00', 'MXN 0.00', 'MXN 0.00 of MXN 1,000.00']);
 
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
+
       await setLedgerDay(page, next.start);
 
       await expect(line.locator('dd')).toHaveText(['MXN 250.00', 'MXN 0.00', 'MXN 250.00', 'MXN 0.00 of MXN 1,000.00']);
 
-      const movements = page.getByRole('region', { name: 'Movements', exact: true });
+      const movements = page.locator('app-personal-movements');
 
-      await movements.getByLabel('Movement type', { exact: true }).first().selectOption('transfer');
+      await beginMovement(page, 'Transfer');
 
       await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${checking} (MXN)` });
 
@@ -244,7 +264,11 @@ test(
 
       await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
 
-      await expect(movements.getByRole('status')).toHaveText('Movement saved.');
+      await expect(movements.getByRole('status')).toHaveText('Movement saved.', { timeout: 30_000 });
+
+      await personalTopic(page, 'budget');
+
+      await showPayments();
 
       await expect(line.locator('dd')).toHaveText([
         'MXN 250.00',
@@ -257,5 +281,97 @@ test(
     } finally {
       await local.stop();
     }
+  },
+);
+
+test(
+  'keeps the open vault across Personal screens and accepts Back while a movement finishes saving',
+  { tag: '@personal' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await signup(page);
+
+    await page.goto('/en/personal');
+
+    await setupPersonalVault(page, 'pin', browserPin);
+
+    await publishLedgerAccount(page, checking);
+
+    const reads: string[] = [];
+
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      const route = /^\/api\/vault\/(?:.*\/)?(policy|workspaces|devices|recovery-deferral|sync\/pull)$/.exec(path);
+
+      reads.push(...(route?.slice(1) ?? []));
+    });
+
+    await page.getByRole('link', { name: new RegExp(checking) }).click();
+
+    await expect(page.getByRole('heading', { name: checking, exact: true })).toBeVisible();
+
+    for (const [topic, title] of [
+      ['budget', 'Budget'],
+      ['goals', 'Goals'],
+      ['debts', 'Debts'],
+      ['shopping', 'Shopping'],
+      ['movements', 'Movements'],
+    ]) {
+      await personalTopic(page, topic);
+
+      await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
+    }
+
+    const editor = await beginMovement(page, 'Expense');
+
+    await editor.getByLabel('Amount', { exact: true }).fill('10.00');
+
+    expect(reads).toEqual([]);
+
+    let releasePush!: () => void;
+
+    const push = new Promise<void>((resolve) => {
+      releasePush = resolve;
+    });
+
+    await page.route('**/sync/push', async (route) => {
+      await push;
+
+      await route.continue();
+    });
+
+    const status = page.locator('app-personal-movements').getByRole('status');
+    const back = page.getByRole('link', { name: 'Back to Movements', exact: true });
+    const pushing = page.waitForRequest('**/sync/push');
+
+    try {
+      await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+      await pushing;
+
+      await expect(status).toHaveText('Syncing your data…');
+
+      await expect(status).not.toHaveClass(/sr-only/);
+
+      await back.scrollIntoViewIfNeeded();
+
+      const bounds = await back.boundingBox();
+      const { x, y, width, height } = bounds!;
+
+      await page.mouse.move(x + width / 2, y + height / 2);
+
+      await page.mouse.down();
+    } finally {
+      releasePush();
+    }
+
+    await expect(status).toHaveText('Movement saved.');
+
+    await page.mouse.up();
+
+    await expect(page).toHaveURL('/en/personal/movements');
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
   },
 );

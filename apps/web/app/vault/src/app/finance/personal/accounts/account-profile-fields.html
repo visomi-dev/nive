@@ -1,7 +1,7 @@
 @if (!subtype()) {
   <app-field [control-id]="prefix() + '-type'" label="Account type" i18n-label="@@personalAccountType">
     <select #typeSelect appUI [id]="prefix() + '-type'" [formField]="fields.type" (change)="errors.set({})">
-      @for (type of accountTypes; track type) {
+      @for (type of accountTypes(); track type) {
         <option [value]="type">{{ accountTypeLabel(type) }}</option>
       }
     </select>

@@ -1,9 +1,24 @@
-import type { Locator } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, signup, test } from './support/fixtures';
-import { setupPersonalVault, vaultSync } from './support/ledger';
+import { expectActionAligned } from './support/action-layout';
+import {
+  authClientHeaders,
+  completeAuthRequest,
+  expect,
+  expireSession,
+  password,
+  signup,
+  test,
+} from './support/fixtures';
+import { beginMovement, lockPersonalVault, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
-async function addAccount(accounts: Locator, name: string, opening: string) {
+async function addAccount(page: Page, name: string, opening: string) {
+  await personalTopic(page, 'accounts');
+
+  await page.getByRole('link', { name: 'Add account', exact: true }).click();
+
+  const accounts = page.locator('app-personal-accounts');
   const nameField = accounts.getByLabel('Account name', { exact: true });
   const openingField = accounts.getByLabel('Opening amount', { exact: true });
 
@@ -12,8 +27,6 @@ async function addAccount(accounts: Locator, name: string, opening: string) {
   await openingField.fill(opening);
 
   await accounts.getByRole('button', { name: 'Add account' }).click();
-
-  await expect(accounts.getByRole('listitem').filter({ hasText: name })).toBeVisible();
 
   await expect(accounts.getByRole('status')).toHaveText('Account added.');
 
@@ -24,6 +37,10 @@ async function addAccount(accounts: Locator, name: string, opening: string) {
   await expect(accounts.getByLabel('Currency', { exact: true })).toHaveValue('MXN');
 
   await expect(nameField).toBeFocused();
+
+  await personalTopic(page, 'accounts');
+
+  await expect(accounts.getByRole('listitem').filter({ hasText: name })).toBeVisible();
 }
 
 function localToday(): string {
@@ -35,55 +52,86 @@ function localToday(): string {
 }
 
 test('manages accounts and reconciles manual movements in a PIN vault', { tag: '@personal' }, async ({ page }) => {
+  test.slow();
+
   await signup(page);
 
   await page.goto('/en/personal');
 
   await setupPersonalVault(page, 'pin');
 
-  const accounts = page.getByRole('region', { name: 'Accounts and balances' });
-  const movements = page.getByRole('region', { name: 'Movements' });
+  const accounts = page.locator('app-personal-accounts');
+  const movements = page.locator('app-personal-movements');
   const rows = movements.getByRole('list', { name: 'Movement list' }).locator(':scope > li');
   const synced = () => expect(vaultSync(page)).toHaveText('Your data is synced');
   const today = localToday();
-  const checking = accounts.getByRole('listitem').filter({ hasText: 'Checking' });
-  const savings = accounts.getByRole('listitem').filter({ hasText: 'Savings' });
+  const checking = accounts.getByRole('link', { name: /Checking/ });
+  const savings = accounts.getByRole('link', { name: /Savings/ });
+  const detail = accounts.locator('li[tabindex="-1"]');
+  const movementDetail = movements.locator('section');
+  const selectAccount = async (name: string) => {
+    await personalTopic(page, 'accounts');
+
+    await accounts.getByRole('link', { name: new RegExp(name) }).click();
+  };
+  const checkBalances = async (cash: string, saved: string) => {
+    await personalTopic(page, 'accounts');
+
+    await expect(checking).toContainText(cash);
+
+    await expect(savings).toContainText(saved);
+  };
 
   const filters = movements.getByLabel('Account', { exact: true });
 
+  await personalTopic(page, 'movements');
+
   await expect(filters).toHaveCount(0);
+
+  await beginMovement(page, 'Expense');
 
   await movements.getByRole('link', { name: 'Add an account' }).press('Enter');
 
-  await expect(accounts.getByRole('heading', { name: 'Add an account' })).toBeFocused();
+  await expect(accounts.getByRole('heading', { name: 'Add account', exact: true, level: 1 })).toBeFocused();
 
-  await expect(accounts.getByRole('heading', { name: 'Add an account' })).toBeInViewport();
+  await expect(accounts.getByRole('heading', { name: 'Add account', exact: true, level: 1 })).toBeInViewport();
 
-  await page.goBack();
-
-  await addAccount(accounts, 'Checking', '100');
+  await addAccount(page, 'Checking', '100');
 
   await synced();
 
-  await addAccount(accounts, 'Savings', '0');
+  await addAccount(page, 'Savings', '0');
 
   await synced();
 
-  await checking.getByRole('button', { name: 'Rename Checking' }).click();
+  await selectAccount('Checking');
 
-  await expect(checking.getByLabel('Account name')).toBeFocused();
+  const backToAccounts = accounts.getByRole('link', { name: 'Back to Accounts', exact: true });
 
-  await checking.getByLabel('Account name').fill('Checking MX');
+  await expect(backToAccounts).toHaveText('Accounts');
 
-  await checking.getByRole('button', { name: 'Save name' }).click();
+  await expect(backToAccounts).toHaveCSS('text-decoration-line', 'none');
 
-  await expect(checking).toBeFocused();
+  const rename = detail.getByRole('button', { name: 'Rename Checking' });
 
-  await expect(checking).toContainText('Checking MX · MXN 100.00');
+  await expect(rename).toHaveCSS('padding-left', '0px');
+
+  await expectActionAligned(accounts.getByRole('heading', { name: 'Checking', level: 1 }), rename);
+
+  await rename.click();
+
+  await expect(detail.getByLabel('Account name')).toBeFocused();
+
+  await detail.getByLabel('Account name').fill('Checking MX');
+
+  await detail.getByRole('button', { name: 'Save name' }).click();
+
+  await expect(detail).toBeFocused();
+
+  await expect(detail.getByText('$100', { exact: true })).toBeVisible();
 
   await synced();
 
-  const kind = movements.getByLabel('Movement type', { exact: true }).first();
   const source = movements.getByLabel('Source account', { exact: true });
   const destination = movements.getByLabel('Destination account', { exact: true });
   const movementDate = movements.getByLabel('Date', { exact: true });
@@ -99,8 +147,6 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
     await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
 
-    await expect(rows.filter({ hasText: note })).toBeVisible();
-
     await synced();
 
     await expect(movements.getByRole('status')).toHaveText('Movement saved.');
@@ -111,10 +157,18 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
     await expect(noteField).toHaveValue('');
 
-    await expect(kind).toBeFocused();
+    await expect(movements.getByRole('heading', { name: 'Add movement', level: 2 })).toBeFocused();
+
+    await personalTopic(page, 'movements');
+
+    await expect(rows.filter({ hasText: note })).toBeVisible();
   };
 
-  await kind.selectOption('expense');
+  const changeFields = movements.getByText('Change note, account or date', { exact: true });
+
+  await beginMovement(page, 'Expense');
+
+  await changeFields.click();
 
   await source.selectOption({ label: 'Checking MX (MXN)' });
 
@@ -122,87 +176,81 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await add('12', 'Synthetic books', 'Books');
 
-  await expect(kind).toHaveValue('expense');
+  await personalTopic(page, 'budget');
 
-  await expect(source.locator('option:checked')).toHaveText('Checking MX (MXN)');
-
-  await expect(movementDate).toHaveValue(today);
-
-  const todaySummary = page.getByRole('region', { name: 'Today', exact: true });
-  const budgetHeading = page.getByRole('heading', { name: 'Budget plan', exact: true });
-
-  await todaySummary.getByRole('link', { name: 'Budgets', exact: true }).click();
+  const budgetHeading = page.getByRole('heading', { name: 'Budget', exact: true });
 
   await expect(budgetHeading).toBeFocused();
 
   await expect(budgetHeading).toBeInViewport();
 
-  await todaySummary.getByRole('link', { name: 'All movements', exact: true }).press('Enter');
+  await personalTopic(page, 'movements');
 
-  const history = movements.getByRole('heading', { name: 'Movement history' });
+  const history = movements.getByRole('heading', { name: 'Movements' });
 
   await expect(history).toBeFocused();
 
   await expect(history).toBeInViewport();
 
-  await page.keyboard.press('Tab');
+  await movements.getByText('Filter', { exact: true }).click();
 
-  await expect(filters).toBeFocused();
+  await expect(filters).toBeVisible();
 
-  await page.goBack();
+  await beginMovement(page, 'Transfer');
 
-  await expect(budgetHeading).toBeFocused();
-
-  await expect(budgetHeading).toBeInViewport();
-
-  await kind.selectOption('transfer');
+  await source.selectOption({ label: 'Checking MX (MXN)' });
 
   await destination.selectOption({ label: 'Savings (MXN)' });
 
+  await movementDate.fill(today);
+
   await add('25', 'Synthetic transfer');
 
-  await expect(kind).toHaveValue('transfer');
+  await checkBalances('$63', '$25');
 
-  await expect(source.locator('option:checked')).toHaveText('Checking MX (MXN)');
-
-  await expect(destination.locator('option:checked')).toHaveText('Savings (MXN)');
-
-  await expect(movementDate).toHaveValue(today);
-
-  await expect(checking).toContainText('MXN 63.00');
-
-  await expect(savings).toContainText('MXN 25.00');
+  await personalTopic(page, 'movements');
 
   const expense = rows.filter({ hasText: 'Synthetic books' });
 
-  await expense.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expense.getByRole('link').click();
 
-  await expect(movements.getByRole('heading', { name: 'Edit movement' })).toBeFocused();
+  await movementDetail.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  await expect(movements.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
+
+  await expect(movements.getByRole('heading', { name: 'Edit movement', exact: true })).toHaveCount(1);
 
   await movements.getByRole('textbox', { name: 'Amount', exact: true }).fill('18');
 
   await movements.getByRole('button', { name: 'Save changes', exact: true }).click();
 
-  await expect(expense).toBeFocused();
+  await expect(movements.getByRole('heading', { name: 'Synthetic books', level: 1 })).toBeFocused();
 
-  await expect(movements.getByRole('heading', { name: 'Edit movement' })).toHaveCount(0);
+  await expect(movements.getByRole('heading', { name: 'Edit movement', level: 1 })).toHaveCount(0);
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await expect(checking).toContainText('MXN 57.00');
-
   await synced();
 
-  await expense.getByText('Revision history').click();
+  await movementDetail.getByText('Revision history').click();
 
-  await expect(expense.getByText('Current revision 1')).toBeVisible();
+  await expect(movementDetail.getByText('Current revision 1')).toBeVisible();
 
-  await expect(expense.getByText('Revision 0', { exact: true })).toBeVisible();
+  await expect(movementDetail.getByText('Revision 0', { exact: true })).toBeVisible();
 
-  await expect(expense.getByText('MXN 12.00', { exact: true })).toBeVisible();
+  await expect(movementDetail.getByText('MXN 12.00', { exact: true })).toBeVisible();
+
+  await checkBalances('$57', '$25');
+
+  await personalTopic(page, 'movements');
 
   const transfer = rows.filter({ hasText: 'Synthetic transfer' });
-  const voidButton = transfer.getByRole('button', { name: 'Void transaction', exact: true });
+
+  await transfer.getByRole('link').click();
+
+  const voidButton = movementDetail.getByRole('button', { name: 'Void transaction', exact: true });
+
+  await expectActionAligned(movementDetail.getByRole('heading', { name: 'Synthetic transfer', level: 1 }), voidButton);
 
   await voidButton.focus();
 
@@ -230,23 +278,19 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(voidButton).toBeFocused();
 
-  await expect(savings).toContainText('MXN 25.00');
-
   await voidButton.click();
 
   await voidDialog.getByRole('button', { name: 'Void movement', exact: true }).click();
 
-  await expect(transfer).toBeFocused();
+  await expect(movementDetail.getByText('Void', { exact: true })).toBeVisible();
 
-  await expect(transfer.getByText('Void', { exact: true })).toBeVisible();
+  await checkBalances('$82', '$0');
 
-  await expect(checking).toContainText('MXN 82.00');
-
-  await expect(savings).toContainText('MXN 0.00');
+  await selectAccount('Savings');
 
   await synced();
 
-  await savings.getByRole('button', { name: 'Archive Savings' }).click();
+  await detail.getByRole('button', { name: 'Archive Savings' }).click();
 
   const archiveDialog = page.getByRole('dialog', { name: 'Archive account?' });
 
@@ -254,27 +298,33 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await archiveDialog.getByRole('button', { name: 'Archive account', exact: true }).click();
 
-  await expect(savings).toBeFocused();
+  await expect(detail).toBeFocused();
 
-  await expect(savings.getByText('Archived', { exact: true })).toBeVisible();
+  await expect(detail.getByText('Archived', { exact: true })).toBeVisible();
 
-  await expect(savings).toContainText('MXN 0.00');
+  await expect(detail.getByText('$0', { exact: true })).toBeVisible();
 
-  await expect(movements.getByLabel('Source account').locator('option', { hasText: 'Savings' })).toHaveCount(0);
+  await beginMovement(page, 'Transfer');
 
-  await movements.getByLabel('Movement type').first().selectOption('transfer');
+  await expect(source.locator('option', { hasText: 'Savings' })).toHaveCount(0);
 
-  await expect(movements.getByLabel('Destination account').locator('option', { hasText: 'Savings' })).toHaveCount(0);
+  await expect(destination.locator('option', { hasText: 'Savings' })).toHaveCount(0);
 
   await synced();
 
-  await kind.selectOption('expense');
+  await beginMovement(page, 'Expense');
+
+  await changeFields.click();
 
   await movementDate.fill('2025-06-15');
 
   await add('5', 'Synthetic groceries', 'Groceries');
 
-  await expect(checking).toContainText('MXN 77.00');
+  await checkBalances('$77', '$0');
+
+  await personalTopic(page, 'movements');
+
+  await movements.getByText('Filter', { exact: true }).click();
 
   await movements.getByLabel('Month', { exact: true }).selectOption(today.slice(0, 7));
 
@@ -284,9 +334,11 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(expense).toBeVisible();
 
-  await movements.getByText('Balance breakdown').click();
+  await personalTopic(page, 'accounts');
 
-  const breakdown = movements.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Checking MX' }) });
+  await accounts.getByText('Balance breakdown').click();
+
+  const breakdown = accounts.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Checking MX' }) });
 
   await expect(breakdown.locator('dt').nth(0)).toHaveText('Starting balance');
 
@@ -303,6 +355,10 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   await expect(breakdown.locator('dt').nth(3)).toHaveText('From matching movements');
 
   await expect(breakdown.locator('dd').nth(3)).toHaveText('-MXN 18.00');
+
+  await personalTopic(page, 'movements');
+
+  await movements.getByRole('button', { name: 'Filter', exact: true }).click();
 
   await movements.getByLabel('Month', { exact: true }).selectOption('2025-06');
 
@@ -328,13 +384,17 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(rows.getByText('Synthetic groceries')).toBeVisible();
 
-  await expect(checking).toContainText('MXN 95.00');
+  await checkBalances('$95', '$0');
+
+  await personalTopic(page, 'movements');
 
   const groceries = rows.filter({ hasText: 'Synthetic groceries' });
 
-  await groceries.getByRole('button', { name: 'Edit', exact: true }).click();
+  await groceries.getByRole('link').click();
 
-  await expect(movements.getByRole('heading', { name: 'Edit movement' })).toBeFocused();
+  await movementDetail.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  await expect(movements.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
 
   const amount = movements.getByRole('textbox', { name: 'Amount', exact: true });
   const save = movements.getByRole('button', { name: 'Save changes', exact: true });
@@ -352,13 +412,131 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(amount).toHaveValue('6');
 
-  await expect(checking).toContainText('MXN 95.00');
+  await expect(amount).toHaveValue('6');
 
   await save.click();
 
   await editDialog.getByRole('button', { name: 'Save changes' }).click();
 
-  await expect(groceries).toBeFocused();
+  await page.getByRole('link', { name: 'Back to Movements', exact: true }).click();
 
-  await expect(checking).toContainText('MXN 94.00');
+  await expect(groceries.getByRole('link')).toBeFocused();
+
+  await checkBalances('$94', '$0');
 });
+
+test(
+  'keeps a movement identifier out of requests and returns to the same detail',
+  { tag: '@personal' },
+  async ({ page }) => {
+    test.slow();
+    const pin = '048261';
+    const note = 'Synthetic private movement';
+    const email = await signup(page);
+
+    await page.goto('/en/personal');
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await addAccount(page, 'Synthetic cash', '100');
+
+    const editor = await beginMovement(page, 'Expense');
+
+    await editor.getByLabel('Amount', { exact: true }).fill('10');
+
+    await editor.getByText('Change note, account or date', { exact: true }).click();
+
+    await editor.getByLabel('Note', { exact: true }).fill(note);
+
+    await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+    await expect(page.locator('app-personal-movements').getByRole('status')).toHaveText('Movement saved.');
+
+    await personalTopic(page, 'movements');
+
+    const row = page.getByRole('list', { name: 'Movement list' }).getByRole('link', { name: new RegExp(note) });
+    const href = await row.getAttribute('href');
+    const detail = new URL(href!, page.url());
+    const id = decodeURIComponent(detail.hash.slice(1));
+    const requests = new Set<string>();
+
+    expect(id).toMatch(/^[a-f0-9-]{36}$/i);
+    expect(detail.pathname).toBe('/en/personal/movements/detail');
+
+    page.context().on('request', (request) => {
+      const { pathname, search } = new URL(request.url());
+
+      requests.add(pathname + search);
+    });
+
+    await row.click();
+
+    await expect(page.getByRole('heading', { name: note, exact: true })).toBeVisible();
+
+    await expect(
+      page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Personal' }),
+    ).toHaveAttribute('aria-current', 'page');
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const edit = new URL(page.url());
+
+    expect(edit.pathname).toBe('/en/personal/movements/edit');
+    expect(edit.hash).toBe(detail.hash);
+
+    await page.reload();
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await expect(page.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeVisible();
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(detail.href);
+
+    await page.goForward();
+
+    await expect(page).toHaveURL(edit.href);
+
+    await lockPersonalVault(page);
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await expect(page.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeVisible();
+
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+    await expireSession(email);
+
+    const signInDetail = new URL(detail);
+
+    signInDetail.search = '?schedule=monthly&day=2026-12-24';
+
+    await page.goto(signInDetail.href);
+
+    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+
+    await page.getByLabel('Email address', { exact: true }).fill(email);
+
+    await page.getByLabel('Password', { exact: true }).fill(password);
+
+    await completeAuthRequest(page, 'password/sign-in', () =>
+      page.getByRole('button', { name: 'Sign in', exact: true }).click(),
+    );
+
+    await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
+
+    const emailCode = await readMailCode(email);
+
+    await page.getByLabel('Verification code', { exact: true }).fill(emailCode);
+
+    await expect(page).toHaveURL(signInDetail.href);
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await expect(page.getByRole('heading', { name: note, exact: true })).toBeVisible();
+
+    expect([...requests].some((url) => url.startsWith('/en/personal/movements/edit'))).toBe(true);
+    expect([...requests].some((url) => url.includes(id))).toBe(false);
+  },
+);

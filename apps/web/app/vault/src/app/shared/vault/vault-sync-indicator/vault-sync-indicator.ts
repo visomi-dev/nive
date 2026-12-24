@@ -29,7 +29,7 @@ export class VaultSyncIndicator {
   protected readonly needsSyncAttention = computed(() => {
     const phase = this.sync.displayPhase();
 
-    return phase === 'retry' || phase === 'waiting' || phase === 'offline' || this.sync.hasPendingChanges();
+    return phase === 'retry' || phase === 'waiting' || phase === 'offline';
   });
 
   readonly notice = input('');

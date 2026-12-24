@@ -10,7 +10,7 @@ import {
   shortSignup,
   useDeferredRecoveryFixture,
 } from './support/short-signup';
-import { setLedgerDay } from './support/ledger';
+import { beginMovement, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { button, heading, pin } from './support/welcome';
 
 for (const locale of ['en', 'es'] as const) {
@@ -90,16 +90,23 @@ test(
 
     await page.getByRole('link', { name: 'Personal', exact: true }).click();
 
+    await expect(page.locator('app-personal-index').getByRole('heading', { level: 1 })).toHaveText('Personal');
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await personalTopic(page, 'movements');
+
     const movements = page.getByRole('list', { name: 'Movement list' });
 
     await expect(movements.getByRole('listitem')).toHaveCount(11);
 
     await expect(movements.getByText('Synthetic entry 11', { exact: true })).toBeVisible();
 
-    const section = page.getByRole('region', { name: 'Movements', exact: true });
-    const editor = section.locator('app-movement-editor');
+    const section = page.locator('app-personal-movements');
     const submit = async () => {
-      await editor.getByLabel('Movement type', { exact: true }).selectOption('expense');
+      const editor = await beginMovement(page, 'Expense');
+
+      await editor.getByText('Change note, account or date', { exact: true }).click();
 
       await editor.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic account (MXN)' });
 
@@ -114,6 +121,8 @@ test(
 
     await expect(section.getByRole('alert')).toHaveText(copy.blocked);
 
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByRole('listitem')).toHaveCount(11);
 
     await button(page, copy.viewWords).click();
@@ -127,6 +136,10 @@ test(
     await expect(page.getByText('Your vault backup is ready to use.', { exact: true })).toBeVisible();
 
     await submit();
+
+    await expect(section.getByRole('status')).toHaveText('Movement saved.');
+
+    await personalTopic(page, 'movements');
 
     await expect(movements.getByText('Synthetic after import', { exact: true })).toBeVisible();
 
@@ -309,7 +322,9 @@ test(
 
     await page.getByRole('link', { name: 'More details', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/personal#personal-movements');
+    await expect(page).toHaveURL('/en/personal/movements');
+
+    await expect(heading(page, 'Movements')).toBeFocused();
 
     const idAfterNavigation = await pendingId();
 

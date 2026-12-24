@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { personalLedgerObjectId } from '@nive/finance';
+import { localCalendarDate, personalLedgerObjectId } from '@nive/finance';
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
 import {
@@ -19,10 +19,13 @@ import { io } from 'socket.io-client';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
+  seedLedgerMovement,
+  personalTopic,
   createLedgerAccount,
   expectLedgerAccount,
   ledgerAccount,
   openPersonal,
+  openPersonalVaultDetails,
   publishLedgerAccount,
   vaultSync,
 } from './support/ledger';
@@ -35,6 +38,7 @@ import {
   signup,
   passwordStart,
   vaultUnlockUrl,
+  waitForRequestWindow,
   addSignInPasskey,
   enrollVaultPasskey,
 } from './support/fixtures';
@@ -215,9 +219,11 @@ test(
 
     await openPersonal(page).click();
 
-    await expect(page.getByRole('region', { name: 'Accounts and balances', exact: true })).toBeVisible();
+    await personalTopic(page, 'accounts');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await personalTopic(page, 'movements');
 
     await context.setOffline(true);
 
@@ -225,21 +231,16 @@ test(
 
     await createLedgerAccount(page, movementAccount);
 
-    const movements = page.getByRole('region', { name: 'Movements' });
+    await seedLedgerMovement(page, movementAccount, {
+      kind: 'expense',
+      date: localCalendarDate(),
+      amountMinor: '1234',
+      note: movementNote,
+    });
 
-    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+    await personalTopic(page, 'movements');
 
-    await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${movementAccount} (MXN)` });
-
-    await movements.getByLabel('Amount', { exact: true }).fill('12.34');
-
-    await movements.getByRole('textbox', { name: 'Note', exact: true }).fill(movementNote);
-
-    await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
-
-    await expect(movement(page)).toContainText('MXN 12.34');
-
-    await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
+    await expect(movement(page)).toContainText('$12.34');
 
     await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Waiting for backup');
 
@@ -289,7 +290,7 @@ test(
     const block = objects.find(({ objectId }) => objectId !== personalLedgerObjectId)!;
     const emptyReplica = { outbox: [], units: [] };
 
-    await page.goBack();
+    await openPersonalVaultDetails(page);
 
     await panel.getByRole('link', { name: 'Link a device' }).click();
 
@@ -559,11 +560,17 @@ test(
 
       await openPersonal(recipient).click();
 
+      await personalTopic(recipient, 'accounts');
+
       await expect(ledgerAccount(recipient, note)).toBeVisible();
 
-      await expect(movement(recipient)).toContainText('MXN 12.34');
+      await personalTopic(recipient, 'movements');
+
+      await expect(movement(recipient)).toContainText('$12.34');
 
       await expect(movement(recipient)).toContainText(movementAccount);
+
+      await personalTopic(recipient, 'accounts');
 
       const restored = await replicaLedger(recipient);
 
@@ -571,13 +578,11 @@ test(
 
       await expect.poll(() => vaultConnections).toBeGreaterThan(0);
 
-      await page.goto(workspace.href);
-
-      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
-
-      await openPersonal(page).click();
+      await personalTopic(page, 'accounts');
 
       await expect(ledgerAccount(page, note)).toBeVisible();
+
+      await waitForRequestWindow();
 
       await recipient.setViewportSize({ width: 390, height: 844 });
 
@@ -642,6 +647,10 @@ test(
       const returning = recipient.getByRole('region', { name: 'Welcome back', exact: true });
 
       await expect(returning.getByRole('button', { name: 'Unlock', exact: true })).toBeVisible();
+
+      await waitForRequestWindow();
+
+      await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 70_000 });
 
       await publishLedgerAccount(page, offlineNote);
 

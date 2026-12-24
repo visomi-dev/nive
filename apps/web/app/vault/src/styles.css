@@ -1,4 +1,5 @@
 @import '../../../../../styles.base.css';
+@import './app/shared/workspace-canvas.css';
 @source './';
 @source '../../../../../libs/web/frontend/ui/src';
 @source '../../../../../libs/web/frontend/angular/src';

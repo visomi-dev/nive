@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
+import { personalPath } from '@nive/web-angular/auth/session/personal-return';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
 import { Navigation } from '@nive/web-angular/shared/navigation';
@@ -59,6 +60,10 @@ export class VaultReturnScreen {
   private readonly attempted = signal(false);
   private readonly focusUnlockRequested = signal(false);
 
+  private readonly returnAddress = computed(
+    () => this.router.lastSuccessfulNavigation()?.finalUrl?.toString() ?? this.router.url,
+  );
+
   private readonly unlockButton = viewChild<ElementRef<HTMLButtonElement>>('unlockButton');
 
   private wasLocked = false;
@@ -88,7 +93,10 @@ export class VaultReturnScreen {
     return !workspace.hasBinding() || (workspace.missingPasskey() && !workspace.showPin());
   });
   protected readonly pairingFrom = computed(() =>
-    this.router.url.split(/[?#]/, 1)[0] === '/personal' ? 'personal' : 'home',
+    personalPath.test(this.returnAddress().split(/[?#]/, 1)[0]) ? 'personal' : 'home',
+  );
+  protected readonly pairingState = computed(() =>
+    this.pairingFrom() === 'personal' ? { personalVaultReturn: this.returnAddress() } : undefined,
   );
   protected readonly wordsParams = computed(() => {
     const workspace = this.workspace();

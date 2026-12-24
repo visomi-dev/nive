@@ -12,7 +12,7 @@ import {
   vaultUnlockUrl,
   virtualPasskey,
 } from './support/fixtures';
-import { expectCenteredCard, openPersonal } from './support/ledger';
+import { expectCenteredCard, openPersonal, personalTopic } from './support/ledger';
 
 const signInRp = 'nive.localhost';
 const vaultRp = 'vault.nive.localhost';
@@ -234,6 +234,8 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(firstPull.status()).toBe(200);
 
       await personal.click();
+
+      await personalTopic(page, 'accounts');
 
       await expect(page.getByText('Add an account to get started.')).toBeVisible();
     },

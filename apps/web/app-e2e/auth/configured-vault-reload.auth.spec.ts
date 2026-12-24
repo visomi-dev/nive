@@ -1,6 +1,13 @@
 import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
-import { expectLedgerAccount, ledgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
+import {
+  expectLedgerAccount,
+  ledgerAccount,
+  lockPersonalVault,
+  personalTopic,
+  openPersonal,
+  publishLedgerAccount,
+} from './support/ledger';
 import {
   authClientHeaders,
   saveRecoveryWords,
@@ -307,15 +314,17 @@ test(
 
     await expectAuthenticatedDocument(page, info, personal, note, () => page.goto(personal));
 
-    await expect(page).toHaveURL(personal);
+    await expect(page).toHaveURL(/\/en\/personal\/movements#personal-movements$/);
+
+    await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeInViewport();
+
+    await personalTopic(page, 'accounts');
 
     await expect(ledgerAccount(page, note)).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Movement history', exact: true })).toBeInViewport();
-
     expect(assertions).toBe(1);
 
-    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+    await lockPersonalVault(page, { stayInSecurity: true });
 
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 
@@ -603,6 +612,8 @@ test(
     await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await personalTopic(page, 'accounts');
 
     await expect(ledgerAccount(page, note)).toBeVisible();
   },

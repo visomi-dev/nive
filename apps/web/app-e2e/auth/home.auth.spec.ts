@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, expectNoVaultFrame, test } from './support/fixtures';
+import { personalTopic } from './support/ledger';
 import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
@@ -92,12 +93,16 @@ const homeLabels = {
     schedule: 'How often',
     account: 'Main account (MXN)',
     saveBudget: 'Save budget',
+    createBudget: 'Create budget',
+    budgetSaved: 'Budget saved.',
+    frequency: 'Change frequency',
     budgetCount: 'Across 3 budgets',
     overspent: 'You went over by $320',
     lastDay: 'for today',
     setPlan: 'Set your plan',
     retry: 'Try loading again',
     synced: 'Your data is synced',
+    syncing: 'Syncing your data…',
     balance: 'Left to spend',
     mainCategory: 'My spending',
     savedWords: 'I saved all 12 words',
@@ -120,12 +125,16 @@ const homeLabels = {
     schedule: 'Cada cuándo',
     account: 'Cuenta principal (MXN)',
     saveBudget: 'Guardar presupuesto',
+    createBudget: 'Crear presupuesto',
+    budgetSaved: 'Se guardó el presupuesto.',
+    frequency: 'Cambiar frecuencia',
     budgetCount: 'En 3 presupuestos',
     overspent: 'Te pasaste por $320',
     lastDay: 'para hoy',
     setPlan: 'Haz tu plan',
     retry: 'Volver a cargar',
     synced: 'Tus datos están sincronizados',
+    syncing: 'Sincronizando tus datos…',
     balance: 'Te quedan',
     mainCategory: 'Mis gastos',
     savedWords: 'Ya guardé las 12 palabras',
@@ -276,7 +285,39 @@ for (const locale of ['en', 'es'] as const) {
 
       await note.fill('Súper de la semana');
 
-      await save.click();
+      const editor = page.locator('.quick-entry');
+      const beforeSave = await editor.boundingBox();
+      let releasePush!: () => void;
+
+      const pendingPush = new Promise<void>((resolve) => {
+        releasePush = resolve;
+      });
+
+      await page.route(
+        '**/sync/push',
+        async (route) => {
+          await pendingPush;
+
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      const push = page.waitForRequest('**/sync/push');
+
+      try {
+        await save.click();
+
+        await push;
+
+        await expect(page.locator('.home-sync [data-sync-status]')).toHaveText(labels.syncing);
+
+        const duringSave = await editor.boundingBox();
+
+        expect(duringSave?.y).toBe(beforeSave?.y);
+      } finally {
+        releasePush();
+      }
 
       await expect(page.getByRole('status').filter({ hasText: copy.saved })).toBeAttached();
 
@@ -427,9 +468,9 @@ for (const locale of ['en', 'es'] as const) {
 
       await list.getByRole('link', { name: labels.all, exact: true }).click();
 
-      await expect(page).toHaveURL(`/${locale}/personal#personal-movements`);
+      await expect(page).toHaveURL(`/${locale}/personal/movements`);
 
-      await expect(page.locator('#personal-movements-title')).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('#personal-movements-title')).toBeFocused({ timeout: 20_000 });
 
       await goHome();
 
@@ -453,7 +494,7 @@ for (const locale of ['en', 'es'] as const) {
 
       const setPlan = page.getByRole('link', { name: labels.setPlan, exact: true });
 
-      await expect(setPlan).toHaveAttribute('href', `/${locale}/personal#personal-budgets`);
+      await expect(setPlan).toHaveAttribute('href', `/${locale}/personal/budget`);
 
       await expect(page.locator('.home-balance')).toHaveCount(0);
 
@@ -463,7 +504,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await setPlan.click();
 
-      await expect(page).toHaveURL(`/${locale}/personal#personal-budgets`);
+      await expect(page).toHaveURL(`/${locale}/personal/budget`);
 
       await expect(page.locator('#personal-budgets')).toBeFocused();
 
@@ -472,6 +513,8 @@ for (const locale of ['en', 'es'] as const) {
       const budgetCategory = budgets.getByLabel(labels.budgetCategory, { exact: true });
       const planned = budgets.getByLabel(labels.planned, { exact: true });
 
+      await budgets.getByText(labels.frequency, { exact: true }).click();
+
       await budgets.getByLabel(labels.schedule, { exact: true }).selectOption('biweekly');
 
       for (const [category, value] of [
@@ -479,6 +522,8 @@ for (const locale of ['en', 'es'] as const) {
         ['Transporte', '400'],
         ['Salidas', '350'],
       ]) {
+        await budgets.getByRole('link', { name: labels.createBudget, exact: true }).click();
+
         await budgetAccount.selectOption({ label: labels.account });
 
         await budgetCategory.fill(category);
@@ -487,9 +532,13 @@ for (const locale of ['en', 'es'] as const) {
 
         await budgets.getByRole('button', { name: labels.saveBudget, exact: true }).click();
 
-        await expect(budgets.getByRole('heading', { name: category, exact: true })).toBeVisible();
+        await expect(budgets.getByRole('status')).toHaveText(labels.budgetSaved);
 
         await expect(page.locator('[data-sync-status]')).toHaveText(labels.synced, { timeout: 20_000 });
+
+        await personalTopic(page, 'budget');
+
+        await expect(budgets.getByRole('link', { name: new RegExp(category) })).toBeVisible();
       }
 
       await goHome();

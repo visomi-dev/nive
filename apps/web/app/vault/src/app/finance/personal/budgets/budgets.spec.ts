@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { addAccount, emptyLedger, setBudget, type Ledger } from '@nive/finance';
@@ -30,6 +31,7 @@ it.each(['edit', 'new draft'])('saves an open %s to its original period after a 
 
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         LedgerChanges,
         {
           provide: LedgerStore,
@@ -117,6 +119,7 @@ it('disables Cancel during a save and preserves a draft started in another perio
 
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       LedgerChanges,
       { provide: LedgerDay, useValue: { today: signal('2026-06-15') } },
       {
@@ -150,9 +153,7 @@ it('disables Cancel during a save and preserves a draft started in another perio
   const amount = host.querySelector<HTMLInputElement>('#budget-amount')!;
   const form = amount.form!;
   const cancel = form.querySelector<HTMLButtonElement>('button[type="button"]')!;
-  const nextPeriod = [...host.querySelectorAll('button')].find(
-    (button) => button.textContent.trim() === 'Next period',
-  )!;
+  const nextPeriod = host.querySelector<HTMLButtonElement>('button[aria-label="Later"]')!;
 
   expect(cancel.disabled).toBe(false);
   amount.value = '65.00';

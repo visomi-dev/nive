@@ -1,6 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { ActivatedRoute, Router, type NavigationBehaviorOptions, type UrlTree } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { personalPath } from '@nive/web-angular/auth/session/personal-return';
 
 import type { VaultTarget } from '../db/vault-contracts';
 
@@ -16,6 +17,32 @@ export type PinRecoveryCompletion = {
 export const chainedVaultUnlock = 'chained-vault-unlock';
 const setupDiscovery = Symbol();
 
+function pinResetReturnKey(target: VaultTarget): string {
+  return `nive:pin-reset-return:${target.tenantId}:${target.scopeId}:${target.objectId}`;
+}
+
+export function savedPinResetReturn(view: Window | null, target: VaultTarget): string | undefined {
+  try {
+    return view?.sessionStorage.getItem(pinResetReturnKey(target)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function savePinResetReturn(view: Window | null, target: VaultTarget, path: string | null): void {
+  try {
+    const key = pinResetReturnKey(target);
+
+    if (path) {
+      view?.sessionStorage.setItem(key, path);
+    } else {
+      view?.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // The reset still works when tab storage is unavailable.
+  }
+}
+
 export function vaultSetupReturn(value: string | null): string | null {
   const path = value?.split(/[?#]/, 1)[0];
 
@@ -23,7 +50,7 @@ export function vaultSetupReturn(value: string | null): string | null {
     return path;
   }
 
-  if (path !== '/personal' || !value) {
+  if (!path || !value || !personalPath.test(path)) {
     return null;
   }
 
@@ -31,7 +58,7 @@ export function vaultSetupReturn(value: string | null): string | null {
   const query = new URLSearchParams();
   const setup = searchParams.get('setup');
 
-  if (setup === 'choose' || setup === 'local' || setup === 'web') {
+  if (/^\/personal\/?$/.test(path) && (setup === 'choose' || setup === 'local' || setup === 'web')) {
     query.set('setup', setup);
 
     if (setup === 'local' && searchParams.get('entry') === 'welcome') {
@@ -39,9 +66,30 @@ export function vaultSetupReturn(value: string | null): string | null {
     }
   }
 
-  const fragment = /^#[\w-]{1,100}$/.test(hash) ? hash : '';
+  appendBudgetPeriod(query, searchParams);
+
+  // A setup return is carried in a query parameter. Keep only public section anchors.
+  const fragment =
+    /^#(?:movements|personal-(?:today|accounts|account-form|budgets|movements|movements-title|shopping|import|import-file)|today-(?:accounts|available|pending|recent)|shopping-create-title|budget-carryover-title)$/.test(
+      hash,
+    )
+      ? hash
+      : '';
 
   return `${path}${query.size ? `?${query}` : ''}${fragment}`;
+}
+
+function appendBudgetPeriod(query: URLSearchParams, searchParams: URLSearchParams): void {
+  const day = searchParams.get('day') ?? '';
+  const schedule = searchParams.get('schedule') ?? '';
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    query.set('day', day);
+  }
+
+  if (/^(monthly|biweekly|weekly)$/.test(schedule)) {
+    query.set('schedule', schedule);
+  }
 }
 
 @Service({ autoProvided: false })
@@ -127,20 +175,22 @@ export class VaultNavigation {
     return this.navigateWithinTarget(tree, target);
   }
 
-  acceptView(target: VaultTarget | null, eligible: boolean): boolean {
+  acceptView(target: VaultTarget | null, eligible: boolean, writerReady = false): boolean {
     const navigation = this.router.currentNavigation();
     const destination = this.destination;
 
-    if (
-      !eligible ||
-      !navigation ||
-      destination?.target !== target ||
-      destination.tree.toString() !== navigation.extractedUrl.toString()
-    ) {
+    if (!eligible || !navigation || !target) {
       return false;
     }
 
-    // A prepared navigation may reuse only the already authorized target for this navigation ID.
+    const incoming = navigation.extractedUrl;
+    const prepared = destination?.target === target && destination.tree.toString() === incoming.toString();
+
+    if (!prepared && !(writerReady && this.continuesPersonal())) {
+      return false;
+    }
+
+    // Reuse only the already authorized target for this navigation ID.
     this.viewNavigationId = navigation.id;
 
     return true;
@@ -148,6 +198,25 @@ export class VaultNavigation {
 
   preservesTarget(id: number): boolean {
     return id === this.viewNavigationId;
+  }
+
+  continuesPersonal(): boolean {
+    const navigation = this.router.currentNavigation();
+    const incoming = navigation?.extractedUrl;
+    const previous = navigation?.previousNavigation?.finalUrl;
+
+    if (
+      this.route.snapshot.routeConfig?.path !== 'personal' ||
+      !incoming ||
+      !previous ||
+      !personalPath.test(incoming.toString().split(/[?#]/, 1)[0])
+    ) {
+      return false;
+    }
+
+    return ['tenantId', 'scopeId', 'objectId'].every(
+      (key) => incoming.queryParamMap.get(key) === previous.queryParamMap.get(key),
+    );
   }
 
   private async navigateWithinTarget(
