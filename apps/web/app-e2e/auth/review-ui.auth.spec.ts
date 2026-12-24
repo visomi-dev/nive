@@ -2,7 +2,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, openAccount, signup, test, surfacePath } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
-import { resumeLegacyWelcome } from './support/welcome';
+import { pin, resumeLegacyWelcome } from './support/welcome';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -452,6 +452,10 @@ test(
 
     await expect(page).toHaveURL(/\/es\/home$/);
 
+    const locked = main.getByRole('region', { name: 'Hola de nuevo', exact: true });
+
+    await locked.getByLabel('Tu PIN', { exact: true }).fill(pin);
+
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
     const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
@@ -513,7 +517,9 @@ test(
 
       release();
 
-      await expect(main.getByRole('button', { name: 'Desbloquear con PIN', exact: true })).toBeVisible();
+      await expect(main.getByRole('heading', { name: 'Hola de nuevo', exact: true })).toBeFocused();
+
+      await main.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
       await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
     } finally {

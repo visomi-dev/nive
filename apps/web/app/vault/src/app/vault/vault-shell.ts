@@ -22,12 +22,9 @@ export class VaultShell {
   protected readonly workspace = inject(VaultWorkspace);
 
   readonly returnVault = computed(() => {
-    const navigation = this.router.lastSuccessfulNavigation();
+    const params = this.router.lastSuccessfulNavigation()?.finalUrl?.queryParamMap ?? this.route.snapshot.queryParamMap;
 
-    if (
-      this.route.firstChild?.snapshot.data['vaultUnlock'] !== true ||
-      navigation?.extras.state?.['securityVaultUnlock'] === true
-    ) {
+    if (this.route.firstChild?.snapshot.data['vaultUnlock'] !== true || params.has('tenantId')) {
       return null;
     }
 

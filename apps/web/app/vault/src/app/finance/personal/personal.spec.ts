@@ -48,6 +48,7 @@ async function setupVault(
           provide: VaultWorkspace,
           useValue: {
             canWriteObject,
+            bindingLoaded: () => false,
             target: () => null,
             vaultReady: ready,
             canPair: () => false,

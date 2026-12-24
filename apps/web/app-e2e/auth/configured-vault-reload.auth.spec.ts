@@ -434,6 +434,8 @@ test(
 
     await saveRecoveryWords(page);
 
+    await publishLedgerAccount(page, note);
+
     const ids = await credentialIds('vault.nive.localhost');
 
     expect(ids).toHaveLength(1);

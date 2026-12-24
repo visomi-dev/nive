@@ -637,7 +637,9 @@ test(
 
       await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
 
-      await expect(recipient.getByRole('button', { name: 'Unlock your vault' })).toBeVisible();
+      const returning = recipient.getByRole('region', { name: 'Welcome back', exact: true });
+
+      await expect(returning.getByRole('button', { name: 'Unlock', exact: true })).toBeVisible();
 
       await publishLedgerAccount(page, offlineNote);
 
@@ -647,7 +649,9 @@ test(
 
       expect(hints).toEqual([nextHint]);
 
-      await recipient.getByRole('button', { name: 'Unlock your vault' }).click();
+      await recipient.bringToFront();
+
+      await recipient.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
 
       await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
 

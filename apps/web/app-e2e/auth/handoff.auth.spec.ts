@@ -4,6 +4,7 @@ import type { Route } from '@playwright/test';
 
 import { authClientHeaders, continueAfterSignup, expect, logout, signup, surfacePath, test } from './support/fixtures';
 import { completeShortPin } from './support/short-signup';
+import { pin } from './support/welcome';
 
 test(
   'starts the cross-host handoff after the source document loads',
@@ -214,7 +215,19 @@ test(
 
     await expect(auth.getByRole('heading', { name: 'Add a passkey', exact: true })).toBeVisible();
 
+    await vault.bringToFront();
+
+    const locked = vault.getByRole('region', { name: 'Welcome back', exact: true });
+
+    await expect(locked).toBeVisible();
+
+    await expect(vault.getByText(note, { exact: true })).toHaveCount(0);
+
+    await locked.getByLabel('Your PIN', { exact: true }).fill(pin);
+
     await expect(vault.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+    await expect(vault.getByText(note, { exact: true })).toBeVisible();
 
     await logout(vault);
 
