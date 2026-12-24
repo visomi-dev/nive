@@ -19,7 +19,6 @@ import { CenteredLoader } from '@nive/web-angular/ui/feedback/centered-loader';
 import {
   Alert,
   Button,
-  Card,
   Field,
   Heading,
   Input,
@@ -91,7 +90,6 @@ type WelcomeStep = WelcomeCheckpoint['step'];
     AgentSetup,
     Alert,
     Button,
-    Card,
     CopyCode,
     Field,
     Heading,

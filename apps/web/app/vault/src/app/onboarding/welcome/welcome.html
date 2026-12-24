@@ -35,8 +35,6 @@
   </app-agent-setup>
 } @else {
   <section
-    appUI="card"
-    layout="plain"
     class="welcome"
     [class.short-welcome]="draft?.short"
     [attr.aria-labelledby]="savingWords() ? 'vault-recovery-heading' : 'welcome-title'"
@@ -127,7 +125,16 @@
       </button>
 
       @if (state === 'unavailable') {
-        <a appUI="button" variant="ghost" routerLink="/home" [state]="homeState" i18n="@@guidedFinish">Go to Home</a>
+        <a
+          appUI="button"
+          variant="ghost"
+          class="ui-quiet-action justify-self-start"
+          routerLink="/home"
+          [state]="homeState"
+          i18n="@@guidedFinish"
+        >
+          Go to Home
+        </a>
       }
     } @else {
       @if (state === 'pending-setup' && !hasCheckpoint()) {
@@ -151,7 +158,7 @@
 
         @switch (draft.step) {
           @case ('plan') {
-            <div class="short-plan-header max-sm:[&>app-welcome-art]:w-16">
+            <div class="short-plan-header">
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortPlanTitle">
                 Your plan
               </h1>
@@ -167,16 +174,11 @@
                   <label appUI="radio-card">
                     <input
                       appUI
-                      class="sr-only"
                       type="radio"
                       name="short-pay-cadence"
                       [checked]="draft.period === choice.value"
                       (change)="select('period', choice.value)"
                     />
-
-                    @if (choice.art; as art) {
-                      <app-welcome-art [kind]="art" />
-                    }
 
                     <span>{{ choice.title }}</span>
                   </label>
@@ -217,36 +219,22 @@
               </button>
             </form>
 
-            <section class="grid gap-2" aria-labelledby="short-plan-methods">
-              <h2 appUI uiSize="sm" id="short-plan-methods" i18n="@@shortPlanOptions">Prefer another way?</h2>
-
+            <div class="grid justify-items-start">
               @for (choice of choicesFor('method'); track choice.value) {
                 @if (choice.value === 'agent' || choice.value === 'import') {
                   <button
                     appUI
-                    class="plan-option"
-                    variant="secondary"
+                    class="ui-quiet-action"
+                    variant="ghost"
                     type="button"
                     [disabled]="advanceBusy"
                     (click)="startShort(choice.value === 'agent' ? 'agent' : 'import')"
                   >
-                    @if (choice.art; as art) {
-                      <app-welcome-art [kind]="art" />
-                    }
-
-                    <span class="choice-copy">
-                      <strong>{{ choice.title }}</strong>
-
-                      @if (choice.value === 'agent') {
-                        <span i18n="@@shortPlanAgentHint">It builds the plan. You approve it.</span>
-                      } @else {
-                        <span i18n="@@shortPlanStatementHint">Use a file from your bank.</span>
-                      }
-                    </span>
+                    {{ choice.title }}
                   </button>
                 }
               }
-            </section>
+            </div>
           }
           @case ('goal') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
@@ -300,7 +288,9 @@
             @if (!savingWords()) {
               <div class="short-plan-header">
                 <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
-                  @if (creatingPin) {
+                  @if (workspace.resumingPinSetup()) {
+                    <ng-container i18n="@@vaultResumePinTitle">Enter your PIN</ng-container>
+                  } @else if (creatingPin) {
                     <ng-container i18n="@@shortPinTitle">Create a PIN</ng-container>
                   } @else {
                     <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
@@ -380,7 +370,14 @@
             <div class="decision-actions">
               <ng-container *ngTemplateOutlet="backAction; context: { busy: importer.busy() }" />
 
-              <button appUI type="button" variant="ghost" [disabled]="importer.busy()" (click)="skipImport()">
+              <button
+                appUI
+                type="button"
+                variant="ghost"
+                class="ui-quiet-action justify-self-start"
+                [disabled]="importer.busy()"
+                (click)="skipImport()"
+              >
                 @if (draft.short) {
                   <ng-container i18n="@@shortImportBack">Back to my plan</ng-container>
                 } @else {
@@ -508,7 +505,14 @@
             </button>
 
             @if (!workspace.objectBackups()) {
-              <a appUI="button" variant="ghost" routerLink="/home" [state]="homeState" i18n="@@guidedFinish">
+              <a
+                appUI="button"
+                variant="ghost"
+                class="ui-quiet-action justify-self-start"
+                routerLink="/home"
+                [state]="homeState"
+                i18n="@@guidedFinish"
+              >
                 Go to Home
               </a>
             }
@@ -599,7 +603,7 @@
       appUI
       type="button"
       variant="ghost"
-      class="back"
+      class="ui-quiet-action justify-self-start"
       [disabled]="busy || advanceBusy"
       (click)="back()"
       i18n="@@guidedBack"

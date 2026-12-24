@@ -33,3 +33,12 @@
     outline: none;
   }
 }
+
+.setup-frame [data-slot='page-content'] {
+  padding-block: 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.setup-frame app-auth-feedback:empty {
+  display: none;
+}

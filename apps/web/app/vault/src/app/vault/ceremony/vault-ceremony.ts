@@ -11,18 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import {
-  Alert,
-  Button,
-  Card,
-  CenteredLoader,
-  Checkbox,
-  Divider,
-  Field,
-  Heading,
-  PinInput,
-  Text,
-} from '@nive/web-angular/ui';
+import { Alert, Button, CenteredLoader, Checkbox, Divider, Field, Heading, PinInput, Text } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultSyncStatus } from '../../shared/vault/vault-sync-status';
@@ -34,7 +23,6 @@ import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-p
   imports: [
     Alert,
     Button,
-    Card,
     CenteredLoader,
     Checkbox,
     Divider,

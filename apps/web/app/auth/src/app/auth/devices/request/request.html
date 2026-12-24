@@ -1,4 +1,4 @@
-<section class="flex min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <h1 appUI appNavigationHeading i18n="@@authDeviceApprovalTitle">Approve on your other device</h1>
 
   @if (request(); as pending) {
@@ -39,8 +39,8 @@
     @if (status() === 'pending' || status() === 'approved') {
       <button
         appUI
-        variant="secondary"
-        class="w-full"
+        variant="ghost"
+        class="ui-quiet-action self-start"
         [disabled]="action.busy() && !(action.pending() === 'cancel')"
         (click)="cancel()"
         i18n="@@authCancelRequest"
@@ -49,7 +49,7 @@
         Cancel request
       </button>
     } @else {
-      <button appUI variant="secondary" class="w-full" (click)="restart()" i18n="@@authStartAgain">Start again</button>
+      <button appUI class="w-full" (click)="restart()" i18n="@@authStartAgain">Start again</button>
     }
   } @else {
     <p appUI tone="muted" i18n="@@authDeviceApprovalDescription">

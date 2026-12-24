@@ -4,7 +4,7 @@
 @let os = details?.os === 'unknown' ? null : details?.os;
 @let location = country();
 
-<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+<dl class="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm wrap-anywhere">
   @if (name || (!browser && !os && !location)) {
     <dt i18n="@@vaultPairingSourceDevice">Device</dt>
 
@@ -44,7 +44,7 @@
   }
 </dl>
 
-<div appUI="alert" tone="warning">
+<div appUI="alert" tone="warning" class="mt-3">
   <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code.</strong>
 
   <p i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</p>

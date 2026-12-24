@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectActionAligned } from './support/action-layout';
 import {
   authClientHeaders,
   continueAfterSignup,
@@ -145,7 +146,7 @@ test(
 );
 
 test(
-  'aligns Account navigation at 360px in both languages, including admin access',
+  'aligns Account footer navigation at 360px in both languages, including admin access',
   { tag: '@session' },
   async ({ page }) => {
     const email = await verifyPasswordSignup(page);
@@ -156,8 +157,8 @@ test(
     await page.setViewportSize({ width: 360, height: 740 });
 
     for (const [role, targetCount, maxRows] of [
-      ['user', 4, 1],
-      ['admin', 5, 2],
+      ['user', 4, 2],
+      ['admin', 5, 3],
     ] as const) {
       await setAccountRole(email, role);
 
@@ -168,11 +169,13 @@ test(
         await page.goto(surfacePath('app', `/${locale}/account`));
 
         const header = page.getByRole('banner');
-        const nav = header.getByRole('navigation', {
+        const nav = page.getByRole('main').getByRole('navigation', {
           name: navigationName,
           exact: true,
         });
         const targets = nav.getByRole('link').or(nav.getByRole('button'));
+
+        await expect(header.getByRole('link')).toHaveCount(1);
 
         await expect(targets).toHaveCount(targetCount);
 
@@ -202,6 +205,8 @@ test(
         });
 
         expect(rowCount).toBeLessThanOrEqual(maxRows);
+
+        await expectActionAligned(page.getByRole('heading', { level: 1 }), nav.getByRole('button'));
       }
     }
   },

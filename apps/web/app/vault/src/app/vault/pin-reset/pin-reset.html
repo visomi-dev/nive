@@ -2,8 +2,8 @@
   <button
     appUI
     type="button"
-    variant="secondary"
-    class="min-h-11"
+    variant="ghost"
+    class="min-h-11 ui-quiet-action justify-self-start"
     (click)="openVault('passkey-prf')"
     i18n="@@vaultUsePasskey"
   >
@@ -12,7 +12,7 @@
 </ng-template>
 
 @if (visible()) {
-  <section appUI="card" class="mx-auto grid w-full max-w-md min-w-0 gap-4">
+  <section class="mx-auto grid w-full max-w-md min-w-0 gap-4 wrap-anywhere">
     @switch (step()) {
       @case ('authentication') {
         <h1 appUI i18n="@@vaultPinResetTitle">Create a new PIN</h1>
@@ -46,8 +46,6 @@
         }
 
         <form class="grid gap-3" autocomplete="off" (submit)="submitWords($event, words.value)">
-          <p i18n="@@vaultPinResetEnterWords">Enter your 12 words.</p>
-
           <app-field
             #wordsField="appField"
             data-show-error
@@ -200,7 +198,14 @@
     }
 
     @if (mayCancel()) {
-      <button appUI type="button" variant="ghost" class="min-h-11" (click)="goBack()" i18n="@@vaultPinResetCancel">
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        class="ui-quiet-action justify-self-start"
+        (click)="goBack()"
+        i18n="@@vaultPinResetCancel"
+      >
         Cancel
       </button>
     }

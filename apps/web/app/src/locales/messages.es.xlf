@@ -2217,6 +2217,10 @@
           <context context-type="linenumber">90,92</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="menuBack" datatype="html">
+        <source>Back to menu</source>
+        <target state="translated">Volver al menú</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

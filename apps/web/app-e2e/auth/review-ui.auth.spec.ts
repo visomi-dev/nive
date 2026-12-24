@@ -190,9 +190,20 @@ test(
 
     await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveAttribute('aria-current', 'page');
 
-    await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveClass(/bg-zinc-200/);
+    await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveClass(/font-semibold/);
 
     await page.setViewportSize({ width: 390, height: 844 });
+
+    const mobileHeader = page.getByRole('banner');
+
+    await expect(mobileHeader.getByRole('link', { name: 'Back to menu', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('vault', '/en/menu'),
+    );
+
+    await expect(mobileHeader.getByRole('link')).toHaveCount(1);
+
+    await expect(mobileHeader.locator('[data-theme-switcher]')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 

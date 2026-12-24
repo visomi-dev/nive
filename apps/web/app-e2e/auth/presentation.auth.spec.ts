@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectActionAligned } from './support/action-layout';
 import { expect, test, address, password, signup, continueAfterSignup, surfacePath } from './support/fixtures';
 
 async function separated(first: Locator, second: Locator, horizontal = false): Promise<void> {
@@ -61,6 +62,11 @@ test(
     await input.fill(password);
 
     await reviewSizes(page, async () => {
+      await expectActionAligned(
+        page.getByRole('heading', { level: 1 }),
+        page.getByRole('link', { name: 'Elegir otro método', exact: true }),
+      );
+
       const bounds = await toggle.boundingBox();
 
       expect(bounds?.height).toBeGreaterThanOrEqual(44);
@@ -107,6 +113,10 @@ test(
 
       const resend = page.getByRole('button', { name: /Send a new code/ });
       const exit = page.getByRole('button', { name: 'Sign out', exact: true });
+
+      await expectActionAligned(page.getByRole('heading', { level: 1 }), resend);
+
+      await expectActionAligned(page.getByRole('heading', { level: 1 }), exit);
 
       await separated(codeInput, resend);
 
@@ -166,9 +176,21 @@ test(
 
       await expect(primaryAction).toBeEnabled();
 
-      await reviewSizes(page, () =>
-        separated(primaryAction, page.getByRole('link', { name: 'Back to security', exact: true })),
-      );
+      await reviewSizes(page, async () => {
+        const back = page.getByRole('link', { name: 'Back to security', exact: true });
+
+        await separated(primaryAction, back);
+
+        if (path !== 'password') {
+          return;
+        }
+
+        const title = page.getByRole('heading', { level: 1 });
+
+        await expectActionAligned(title, primaryAction);
+
+        await expectActionAligned(title, back);
+      });
     }
 
     await page.goto(surfacePath('app', '/en/security/passkeys'));
@@ -215,7 +237,7 @@ test(
 
       const [button, bar] = await Promise.all([cancel.boundingBox(), navigation.boundingBox()]);
 
-      expect(button!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y);
       expect(button!.y + button!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     });
 
