@@ -1,9 +1,13 @@
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
+import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text, Link, Field, PinInput } from '@nive/web-angular/ui';
+import { Alert, Button, Heading, Text, Link, Field, PinInput } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -16,18 +20,34 @@ function validRequestId(value: string | null): string | null {
 
 @Component({
   selector: 'app-device-review',
-  imports: [NavigationHeading, Button, Heading, Text, Link, Field, PinInput, FormField, RouterLink, AuthFeedback],
+  imports: [
+    NavigationHeading,
+    Alert,
+    Button,
+    Heading,
+    Text,
+    Link,
+    Field,
+    PinInput,
+    FormField,
+    RouterLink,
+    AuthFeedback,
+  ],
   providers: [Action, AuthHttp, Devices],
   templateUrl: './review.html',
 })
 export class DeviceReview {
   private readonly api = inject(Devices);
+  private readonly view = inject(DOCUMENT).defaultView;
   private readonly route = inject(ActivatedRoute);
 
+  private readonly expiresAt = signal<number | null>(null);
   private readonly rendered = signal(false);
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
 
   private review: { requestId: string | null; signal: AbortSignal } | undefined;
+
+  protected readonly links = inject(SurfaceLinks);
 
   readonly action = inject(Action);
 
@@ -48,6 +68,20 @@ export class DeviceReview {
     { name: 'device-pairing' },
   );
 
+  readonly accountApproved = computed(() => {
+    const status = this.status();
+
+    return this.kind() === 'local-agent' && (status === 'approved' || status === 'consumed');
+  });
+  readonly needsNewCode = computed(() => {
+    const status = this.status();
+
+    if (this.kind() !== 'local-agent') {
+      return false;
+    }
+
+    return status === 'denied' || status === 'cancelled' || status === 'expired';
+  });
   readonly requestId = computed(() => validRequestId(this.query().get('requestId')));
 
   readonly codeLength = codeLength;
@@ -65,6 +99,12 @@ export class DeviceReview {
     const { signal: abortSignal } = review;
     const isCurrent = () => !abortSignal.aborted && this.requestId() === requestId;
 
+    if (this.expired()) {
+      this.status.set('expired');
+
+      return;
+    }
+
     this.attempted.set(true);
     void submit(this.fields, {
       action: async () =>
@@ -79,6 +119,26 @@ export class DeviceReview {
 
               if (isCurrent()) {
                 this.status.set(approve ? 'approved' : 'denied');
+              }
+            } catch (error) {
+              if (
+                this.kind() !== 'local-agent' ||
+                !(error instanceof HttpErrorResponse) ||
+                error.error?.error !== 'verification_failed'
+              ) {
+                throw error;
+              }
+
+              const current = await this.api.review(requestId, abortSignal);
+
+              if (isCurrent()) {
+                this.status.set(current.status);
+
+                if (current.status === 'pending') {
+                  this.action.setError(
+                    $localize`:@@agentAccountUnverified:We couldn’t check the code. Check the six digits in your terminal or get a new code.`,
+                  );
+                }
               }
             } finally {
               if (isCurrent()) {
@@ -96,6 +156,7 @@ export class DeviceReview {
   private loadReview(requestId: string | null, abortSignal: AbortSignal): void {
     this.review = { requestId, signal: abortSignal };
     this.status.set(null);
+    this.expiresAt.set(null);
     this.kind.set(null);
     this.fields().reset({ code: '' });
     this.attempted.set(false);
@@ -115,6 +176,7 @@ export class DeviceReview {
             throw new Error('invalid_agent_review');
           }
 
+          this.expiresAt.set(Date.parse(review.expiresAt));
           this.kind.set(review.kind);
           this.status.set(review.status);
         },
@@ -122,6 +184,61 @@ export class DeviceReview {
       );
     }
   }
+
+  private expired(): boolean {
+    return (this.expiresAt() ?? Infinity) <= Date.now();
+  }
+
+  private readonly watchReview = effect((cleanup) => {
+    const requestId = this.requestId();
+    const expires = this.expiresAt();
+    const view = this.view;
+    const review = this.review;
+
+    if (!view || !requestId || !review || expires === null || this.status() !== 'pending') {
+      return;
+    }
+
+    const elapsed = () => {
+      if (!(this.expired() && !this.action.busy())) {
+        return;
+      }
+
+      this.action.reset();
+      this.fields().reset({ code: '' });
+      this.status.set('expired');
+    };
+    const timeout = view.setTimeout(elapsed, Math.min(2_147_483_647, Math.max(0, expires - Date.now())));
+    const watch = watchReconciliation(
+      view,
+      async () => {
+        elapsed();
+
+        if (this.status() !== 'pending' || this.action.busy()) {
+          return;
+        }
+
+        const result = await this.api.review(requestId, review.signal).catch(() => null);
+
+        if (!(result && !review.signal.aborted && !this.action.busy() && this.status() === 'pending')) {
+          return;
+        }
+
+        if (result.status !== 'pending') {
+          this.action.reset();
+          this.fields().reset({ code: '' });
+        }
+
+        this.status.set(result.status);
+      },
+      () => false,
+    );
+
+    cleanup(() => {
+      view.clearTimeout(timeout);
+      watch.stop();
+    });
+  });
 
   private readonly syncReview = effect((onCleanup) => {
     if (!this.rendered()) {

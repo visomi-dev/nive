@@ -312,6 +312,29 @@ it('closes an expired or retired review and will load a fresh request', async ()
   expect(pairing.reviewProof()).toEqual(proof);
 });
 
+it('closes an open vault review at the known deadline', async () => {
+  const { pairing, api } = await setup();
+
+  vi.useFakeTimers();
+
+  try {
+    api.vault.mockResolvedValueOnce({ ...proof, expiresAt: new Date(Date.now() + 5_000).toISOString() });
+
+    await pairing.loadReview(proof.requestId, new AbortController().signal);
+
+    TestBed.tick();
+
+    expect(pairing.reviewProof()).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(pairing.reviewProof()).toBeNull();
+    expect(pairing.reviewFailure()).toBe('expired');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('clears the approver form after the exchange ends and blocks another submission', async () => {
   const { pairing } = await setup();
 

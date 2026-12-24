@@ -1,28 +1,43 @@
 @let details = origin();
+@let name = device();
+@let browser = details?.browser === 'unknown' ? null : details?.browser;
+@let os = details?.os === 'unknown' ? null : details?.os;
+@let location = country();
+
 <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-  <dt i18n="@@vaultPairingSourceDevice">Device</dt>
+  @if (name || (!browser && !os && !location)) {
+    <dt i18n="@@vaultPairingSourceDevice">Device</dt>
 
-  <dd>{{ device() }}</dd>
+    <dd>
+      @if (name) {
+        {{ name }}
+      } @else {
+        <ng-container i18n="@@vaultPairingUnknown">Unknown</ng-container>
+      }
+    </dd>
+  }
 
-  <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
+  @if (browser) {
+    <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
 
-  <dd>{{ details?.browser === 'unknown' ? unknown : (details?.browser ?? unknown) }}</dd>
+    <dd>{{ browser }}</dd>
+  }
 
-  <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
+  @if (os) {
+    <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
 
-  <dd>{{ details?.os === 'unknown' ? unknown : (details?.os ?? unknown) }}</dd>
+    <dd>{{ os }}</dd>
+  }
 
-  <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
+  @if (details) {
+    <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
 
-  <dd>
-    @if (details) {
+    <dd>
       <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
-    } @else {
-      {{ unknown }}
-    }
-  </dd>
+    </dd>
+  }
 
-  @if (country(); as location) {
+  @if (location) {
     <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
 
     <dd>{{ location }}</dd>
@@ -30,7 +45,7 @@
 </dl>
 
 <div appUI="alert" tone="warning">
-  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code</strong>
+  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code.</strong>
 
-  <p i18n="@@vaultPairingDenyUnknown">Deny the request if you didn’t start it.</p>
+  <p i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</p>
 </div>

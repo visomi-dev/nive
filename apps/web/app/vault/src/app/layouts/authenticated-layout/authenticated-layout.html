@@ -99,7 +99,7 @@
         }
 
         @if (destination() !== '/home') {
-          <app-vault-sync-indicator />
+          <app-vault-sync-indicator [hide-pairing-notices]="hidePairingNotices()" />
         }
       }
     </ng-container>

@@ -216,6 +216,8 @@ export class Welcome {
 
   protected readonly homeState = { returningFromVaultSetup: true };
 
+  readonly hidePairingNotices = this.showAgent;
+
   protected readonly prepareInitialPin = () => {
     this.error.set('');
     this.update({ step: 'create' });
@@ -314,15 +316,10 @@ export class Welcome {
     }
 
     this.error.set('');
-    const mobile = this.view?.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    const security = this.session.snapshot().method === 'password' ? 'pin' : null;
+    const step = method === 'agent' && this.workspace.vaultReady() ? 'agent' : 'create';
 
-    if (method === 'agent' && mobile) {
-      this.update({ method, step: 'assistant-phone' });
-    } else {
-      const security = this.session.snapshot().method === 'password' ? 'pin' : null;
-
-      this.update({ method, step: 'create', security });
-    }
+    this.update({ method, step, security });
   }
 
   protected backToPlan(): void {
@@ -655,6 +652,12 @@ export class Welcome {
   }
 
   private reconcileShort(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
+    if (draft.step === 'assistant-phone') {
+      this.startShort('agent');
+
+      return;
+    }
+
     if (this.startPinBeforePlan(draft, state)) {
       this.draft.set({ ...draft, step: 'create', security: 'pin' });
 

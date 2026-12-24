@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -14,13 +14,26 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { CopyCode } from '@nive/web-angular/shared/copy-code/copy-code';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
-import { LoadingSkeleton, Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
+import {
+  LoadingSkeleton,
+  Button,
+  Card,
+  Disclosure,
+  Field,
+  Heading,
+  Input,
+  Link,
+  LinkButton,
+  Text,
+} from '@nive/web-angular/ui';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 
+import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
 import { VaultProfile } from '../../db/vault-profile';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -32,30 +45,36 @@ import { AgentClientSetup, runtimeCommand } from './agent-client-setup';
 import { AgentEnrollment } from './agent-enrollment';
 import { agentStep } from './agent-step';
 
-type Step = ReturnType<typeof agentStep>;
+type Step = ReturnType<typeof agentStep> | 'account-link' | 'vault-link' | 'vault-review';
 
 const titles: Record<Step, string> = {
   checking: $localize`:@@agentSetupHeading:Connect your AI assistant`,
   install: $localize`:@@agentInstall:Connect your assistant`,
   'sign-in': $localize`:@@agentSignIn:Sign in with your AI assistant`,
+  'account-link': $localize`:@@agentOpenAccountLink:Open the account request`,
+  'vault-link': $localize`:@@agentOpenVaultLink:Open the vault request`,
   init: $localize`:@@agentInit:Create your vault from your assistant`,
   join: $localize`:@@agentJoin:Connect your AI assistant to Nive`,
+  'vault-review': $localize`:@@agentVaultReview:Approve access to your vault`,
   pair: $localize`:@@agentPair:Link this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
   locked: $localize`:@@agentUnlock:Unlock your vault`,
-  done: $localize`:@@agentDone:Your assistant and this browser are connected`,
+  done: $localize`:@@agentDone:Your assistant is ready`,
 };
 
 const progress: Record<Step, number> = {
   checking: 0,
   install: 1,
   'sign-in': 2,
-  init: 3,
-  join: 3,
-  pair: 4,
-  syncing: 4,
+  'account-link': 3,
+  init: 4,
+  join: 4,
+  'vault-link': 5,
+  'vault-review': 5,
+  pair: 5,
+  syncing: 5,
   locked: 0,
-  done: 5,
+  done: 6,
 };
 
 @Component({
@@ -67,6 +86,8 @@ const progress: Record<Step, number> = {
     Button,
     Card,
     CopyCode,
+    DatePipe,
+    Disclosure,
     ExampleVaultDevices,
     Field,
     Heading,
@@ -74,6 +95,7 @@ const progress: Record<Step, number> = {
     Link,
     LinkButton,
     NavigationHeading,
+    NgTemplateOutlet,
     RouterLink,
     Text,
   ],
@@ -89,6 +111,7 @@ export class AgentSetup {
   private readonly account = inject(AgentEnrollment);
   private readonly directory = inject(VaultWorkspaces);
   private readonly profile = inject(VaultProfile);
+  private readonly notices = inject(ExampleVaultPairingNotices);
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly signedIn = signal<boolean | null>(null);
@@ -108,17 +131,50 @@ export class AgentSetup {
   protected readonly setupError = signal(false);
   protected readonly invalidLink = signal(false);
 
-  protected readonly requestId = computed(() => this.params().get('requestId'));
+  protected readonly requestId = computed(() => {
+    const id = this.params().get('requestId');
+
+    return id && /^[a-f0-9-]{36}$/.test(id) ? id : null;
+  });
+  protected readonly pendingVaultRequests = computed(() => {
+    const target = this.workspace.target();
+
+    if (!target || !this.workspace.hasBinding()) {
+      return [];
+    }
+
+    return this.notices
+      .pending()
+      .filter(({ tenantId, scopeId }) => tenantId === target.tenantId && scopeId === target.scopeId);
+  });
   protected readonly rpId = computed(() => this.profile.current()?.rpId);
-  protected readonly step = computed(() =>
-    agentStep({
+  protected readonly step = computed<Step>(() => {
+    const signIn = this.params().get('signIn');
+    const step = agentStep({
       signedIn: this.signedIn(),
       vault: this.vaultState(),
-      showSignIn: this.params().get('signIn') === '1' || this.requestId() !== null,
+      showSignIn: signIn === '1' || signIn === '2',
       agentEnrolled: this.agentEnrolled(),
       browser: this.browserState(),
-    }),
-  );
+    });
+
+    if (step === 'sign-in' && signIn === '2') {
+      return 'account-link';
+    }
+
+    if (step === 'join' && this.workspace.hasBinding()) {
+      if (this.requestId()) {
+        return 'vault-review';
+      }
+
+      if (this.params().get('join') === '1' || this.pendingVaultRequests().length) {
+        return 'vault-link';
+      }
+    }
+
+    return step;
+  });
+  protected readonly onComputer = computed(() => ['install', 'sign-in', 'init', 'join'].includes(this.step()));
   protected readonly title = computed(() => titles[this.step()]);
   protected readonly number = computed(() => progress[this.step()]);
   protected readonly announcement = computed(() => {
@@ -126,6 +182,10 @@ export class AgentSetup {
       case 'init':
       case 'join':
         return $localize`:@@agentSignInComplete:Your assistant is signed in to your account.`;
+      case 'vault-link':
+        return this.pendingVaultRequests().length
+          ? $localize`:@@agentVaultRequestsAvailable:Vault requests are ready to review.`
+          : '';
       case 'pair':
         return $localize`:@@agentVaultComplete:Your assistant is linked.`;
       case 'syncing':
@@ -142,6 +202,7 @@ export class AgentSetup {
     return `${runtimeCommand} login --email '${address.replaceAll("'", "'\\''")}'`;
   });
 
+  protected readonly requestTimes = this.notices.requestTimes;
   protected readonly initCommand = `${runtimeCommand} init`;
   protected readonly joinCommand = `${runtimeCommand} join`;
   protected readonly target = this.workspace.target;
@@ -155,14 +216,41 @@ export class AgentSetup {
 
   readonly vaultDiscoveryPending = computed(() => !this.checkedVault());
 
-  protected review(event: Event, link: HTMLInputElement): Promise<boolean> | void {
+  protected reviewAccount(event: Event, link: HTMLInputElement): void {
     event.preventDefault();
-    const requestId = parseApprovalLink(link.value.trim(), this.links.origin('app') ?? this.origin());
+    const origin = this.links.origin('app') ?? this.origin();
+    const requestId = parseApprovalLink(link.value.trim(), origin);
+
+    this.invalidLink.set(!requestId);
+
+    if (!requestId) {
+      return;
+    }
+
+    const href = this.links.href('app', `/security/devices/review?requestId=${requestId}`);
+    // Keep the setup tab open so it can resume once the terminal signs in.
+    const review = this.view?.open('about:blank', '_blank');
+
+    if (review) {
+      review.opener = null;
+      review.location.replace(href);
+    } else {
+      this.view?.location.assign(href);
+    }
+  }
+
+  protected reviewVault(event: Event, link: HTMLInputElement): Promise<boolean> | void {
+    event.preventDefault();
+    const requestId = parseVaultApprovalLink(
+      link.value.trim(),
+      this.links.origin('vault') ?? this.origin(),
+      this.target(),
+    );
 
     this.invalidLink.set(!requestId);
 
     if (requestId) {
-      return this.router.navigate([], { relativeTo: this.route, queryParams: { requestId }, replaceUrl: true });
+      return this.router.navigate([], { relativeTo: this.route, queryParams: { requestId } });
     }
   }
 
@@ -239,6 +327,19 @@ export class AgentSetup {
     }
   }
 
+  private readonly loadRequestTimes = effect((cleanup) => {
+    const requests = this.pendingVaultRequests();
+
+    if (this.step() !== 'vault-link' || !requests.length) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    cleanup(() => controller.abort());
+    untracked(() => void this.notices.readRequestTimes(requests, controller.signal).catch(() => undefined));
+  });
+
   private readonly start = afterNextRender(() => {
     const view = this.view;
 
@@ -308,6 +409,8 @@ export class AgentSetupPage {
   readonly returnPending = computed(() => this.agentSetup()?.vaultDiscoveryPending() ?? true);
   readonly returnVault = computed(() => (this.returnPending() || this.workspace.hasBinding() ? this.workspace : null));
   readonly hideAppNavigation = computed(() => !this.workspace.bindingLoaded() || !this.workspace.enrolled());
+
+  readonly hidePairingNotices = () => true;
 }
 
 function parseApprovalLink(value: string, origin: string): string | null {
@@ -328,4 +431,37 @@ function parseApprovalLink(value: string, origin: string): string | null {
     /^[a-f0-9-]{36}$/.test(requestId)
     ? requestId
     : null;
+}
+
+function parseVaultApprovalLink(value: string, origin: string, target: ReturnType<VaultWorkspace['target']>) {
+  if (!target || !URL.canParse(value)) {
+    return null;
+  }
+
+  const url = new URL(value);
+  const params = url.searchParams;
+  const link = exampleVaultPairingLinkSchema.safeParse({
+    tenantId: params.get('tenantId'),
+    scopeId: params.get('scopeId'),
+    objectId: params.get('objectId'),
+    requestId: params.get('requestId'),
+  });
+
+  if (
+    !link.success ||
+    url.origin !== origin ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    !/^\/(en|es)\/vault\/pairing$/.test(url.pathname) ||
+    params.size !== 5 ||
+    params.get('sample') !== 'vault-backup' ||
+    link.data.tenantId !== target.tenantId ||
+    link.data.scopeId !== target.scopeId ||
+    link.data.objectId !== target.scopeId
+  ) {
+    return null;
+  }
+
+  return link.data.requestId;
 }
