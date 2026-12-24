@@ -184,9 +184,11 @@ export async function confirmHouseholdAccount(page: Page, email: string, returnT
 
   await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-  await page.getByRole('button', { name: 'Verify', exact: true }).click();
-
-  await expect(page).toHaveURL(surfacePath('vault', `/en${returnTo}`));
+  // Vault discovery can replace Home as soon as the return document hydrates.
+  await Promise.all([
+    page.waitForURL(surfacePath('vault', `/en${returnTo}`), { waitUntil: 'commit' }),
+    page.getByRole('button', { name: 'Verify', exact: true }).click(),
+  ]);
 }
 
 export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'passkey') {
@@ -195,6 +197,8 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
   await saveShortPlan(page, journey);
 
   await confirmHouseholdAccount(page, journey.email, '/home');
+
+  await expect(page).toHaveURL(surfacePath('vault', '/en/home'));
 
   await householdAuthenticator(page, method);
 

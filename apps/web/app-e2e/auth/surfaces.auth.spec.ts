@@ -1,6 +1,90 @@
 import { expect, signup, surfacePath, test } from './support/fixtures';
 
 test(
+  'serves signed-in auth entry routes without a blank 404',
+  { tag: ['@session', '@sign-up'] },
+  async ({ page, context }) => {
+    await signup(page);
+
+    for (const locale of ['es', 'en']) {
+      for (const path of [
+        'sign-up',
+        'sign-in',
+        'sign-up/password',
+        'sign-in/password',
+        'sign-in/verify',
+        'forgot-password',
+        'reset-password',
+        'verify-email',
+        'recovery',
+        'recovery/verify',
+        'recovery/enroll',
+        'device-approval',
+      ]) {
+        const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 4 });
+        const body = await response.body();
+        const target = new URL(response.url());
+
+        expect(response.status(), `${locale}/auth/${path} returned ${body.length} body bytes`).toBe(200);
+        expect(target.origin + target.pathname).toBe(surfacePath('app', '/handoff/start'));
+        expect(target.searchParams.get('returnTo')).toBe(`/${locale}/account`);
+      }
+
+      for (const path of ['google/link', 'passkeys/enroll', 'reauthenticate']) {
+        const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 0 });
+        const html = await response.text();
+
+        expect(response.status()).toBe(200);
+        expect(html).toMatch(/<h1\b/);
+      }
+    }
+
+    for (const [requested, surface, target] of [
+      ['/security', 'app', '/es/security'],
+      ['/es/welcome', 'vault', '/es/welcome'],
+      ['https://external.example.test', 'app', '/es/account'],
+      ['//external.example.test', 'app', '/es/account'],
+    ] as const) {
+      await page.goto(surfacePath('auth', `/es/auth/sign-up?${new URLSearchParams({ returnTo: requested })}`), {
+        waitUntil: 'commit',
+      });
+
+      await expect(page).toHaveURL(surfacePath(surface, target));
+
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    }
+  },
+);
+
+test(
+  'redirects protected app and vault routes matched by Angular to auth',
+  { tag: '@session' },
+  async ({ context }) => {
+    for (const [surface, path, returnTo] of [
+      ['app', '/en/%61ccount', '/account'],
+      ['vault', '/en/%68ome', '/home'],
+    ] as const) {
+      const response = await context.request.get(surfacePath(surface, path), { maxRedirects: 0 });
+      const body = await response.body();
+      const target = `${surfacePath('auth', '/en/auth/sign-in')}?returnTo=${encodeURIComponent(returnTo)}`;
+
+      expect.soft(response.status(), `${surface} returned ${body.length} body bytes`).toBe(302);
+      expect.soft(response.headers()['location']).toBe(target);
+    }
+  },
+);
+
+test('renders visible not-found pages on every host', { tag: '@session' }, async ({ page }) => {
+  for (const surface of ['auth', 'app', 'vault', 'site'] as const) {
+    const response = await page.goto(surfacePath(surface, '/es/unknown-page'));
+
+    expect(response?.status()).toBe(404);
+
+    await expect(page.getByRole('heading', { name: 'Página no encontrada', level: 1 })).toBeVisible();
+  }
+});
+
+test(
   'shares one revocable session across the auth, account, and vault hosts',
   { tag: '@session' },
   async ({ page, context }) => {
@@ -71,36 +155,23 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
     }
   });
 
-  let layoutRequested!: () => void;
-  const layout = new Promise<void>((resolve) => {
-    layoutRequested = resolve;
-  });
   let release!: () => void;
   const hydration = new Promise<void>((resolve) => {
     release = resolve;
   });
 
+  // Angular consumes the root hydration annotation before the lazy layout finishes loading.
   await page.route(
-    (url) => url.origin === origin && /^\/en\/chunk-[^/]+\.js$/.test(url.pathname),
+    (url) => url.origin === origin && /^\/en\/main-[^/]+\.js$/.test(url.pathname),
     async (route) => {
-      const response = await route.fetch();
+      await hydration;
 
-      const script = await response.text();
-
-      if (script.includes('app-authenticated-layout')) {
-        layoutRequested();
-
-        await hydration;
-      }
-
-      await route.fulfill({ response });
+      await route.continue();
     },
   );
 
   try {
     await page.goto(account, { waitUntil: 'commit' });
-
-    await layout;
 
     const signOut = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', {
       name: 'Sign out',
