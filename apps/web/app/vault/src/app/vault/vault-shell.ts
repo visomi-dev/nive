@@ -21,6 +21,13 @@ export class VaultShell {
 
   protected readonly workspace = inject(VaultWorkspace);
 
+  readonly hideAppNavigation = computed(
+    () =>
+      (this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[1]?.path === 'unlock' &&
+        this.route.firstChild?.snapshot.data['vaultUnlock'] === true) ||
+      this.workspace.canInitialize() ||
+      Boolean(this.workspace.privateResource.recovery.passphrase()),
+  );
   readonly returnVault = computed(() => {
     const params = this.router.lastSuccessfulNavigation()?.finalUrl?.queryParamMap ?? this.route.snapshot.queryParamMap;
 

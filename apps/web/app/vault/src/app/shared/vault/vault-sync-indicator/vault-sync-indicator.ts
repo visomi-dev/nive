@@ -1,31 +1,31 @@
-import { Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Badge, Button } from '@nive/web-angular/ui';
+import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Alert, Button, Link } from '@nive/web-angular/ui';
 
+import { ExampleVaultPairingNotices } from '../../../db/example-vault-pairing-notices';
+import { vaultReviewParams } from '../../../db/vault-contracts';
 import { VaultSyncStatus } from '../vault-sync-status';
 
 @Component({
   selector: 'app-vault-sync-indicator',
-  imports: [Badge, Button, DatePipe],
-  host: {
-    class:
-      'inline-flex min-w-0 items-center justify-center gap-1 max-[375px]:w-11 max-sm:h-11 max-sm:shrink-0 min-[375px]:max-sm:w-17',
-    '[class.absolute]': "sync.displayPhase() === 'idle'",
-  },
+  imports: [Alert, Button, DatePipe, Link, RouterLink],
+  host: { '[class.contents]': 'true' },
   templateUrl: './vault-sync-indicator.html',
 })
 export class VaultSyncIndicator {
+  private readonly session = inject(Session);
+  private readonly pairings = inject(ExampleVaultPairingNotices);
+
   protected readonly sync = inject(VaultSyncStatus);
 
-  protected readonly tone = computed(() => {
-    switch (this.sync.displayPhase()) {
-      case 'retry':
-        return 'warning';
-      case 'synced':
-        return 'success';
-      default:
-        return 'neutral';
-    }
+  protected readonly requests = computed(() => (this.session.full() ? this.pairings.pending() : []));
+  protected readonly sessionOffline = computed(() => this.session.status() === 'offline');
+  protected readonly needsSyncAttention = computed(() => {
+    const phase = this.sync.displayPhase();
+
+    return phase === 'retry' || phase === 'waiting' || phase === 'offline' || this.sync.hasPendingChanges();
   });
   protected readonly label = computed(() => {
     switch (this.sync.displayPhase()) {
@@ -43,4 +43,6 @@ export class VaultSyncIndicator {
         return '';
     }
   });
+
+  protected readonly vaultReviewParams = vaultReviewParams;
 }

@@ -85,7 +85,7 @@ test(
 
     await saveRecoveryWords(page);
 
-    const syncStatus = page.locator('app-vault-sync-indicator').getByRole('status');
+    const syncStatus = page.locator('app-vault-sync-indicator [data-sync-status]');
 
     await expect(syncStatus).toHaveText('Your data is synced');
 
@@ -231,7 +231,7 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     const workspace = page.url();
 
@@ -261,11 +261,13 @@ test(
 
       await expect(peer).toHaveURL(workspace);
 
+      await expect(peer.getByRole('heading', { level: 1, name: 'Vault', exact: true })).toBeVisible();
+
       await expect(openPersonal(peer)).toHaveCount(0);
 
       await expect(peer.getByRole('button', { name: 'Use fingerprint or face', exact: true })).toHaveCount(0);
 
-      await peer.getByRole('link', { name: 'Link a device' }).click();
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
       const pin = peer.getByLabel('Your PIN', { exact: true });
 
@@ -475,7 +477,7 @@ for (const firstOutputOnly of [false, true]) {
 
       await publishLedgerAccount(page, note);
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const workspace = page.url();
 

@@ -249,7 +249,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(registered).toHaveLength(1);
 
-      await page.locator('app-sidebar').getByRole('link', { name: 'Vault', exact: true }).click();
+      await page.goto('/en/vault');
 
       const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
 
@@ -352,6 +352,10 @@ test.describe('Vault passkey setup in Chromium', () => {
       await page.goto(vaultUnlockUrl(workspace));
 
       await expect(page).toHaveURL(workspace.href);
+
+      await expect(passkey).toBeVisible();
+
+      await expectAuthenticatedReload();
 
       await expect(passkey).toBeVisible();
     },
@@ -628,7 +632,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expectCenteredCard(locked);
 
-      await expect(page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
 
       await expect(locked.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
 

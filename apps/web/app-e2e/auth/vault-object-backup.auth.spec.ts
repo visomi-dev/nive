@@ -241,7 +241,7 @@ test(
 
     await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Waiting for backup');
 
     const source = await replicaLedger(page);
 
@@ -276,7 +276,7 @@ test(
     const receiptBody: unknown = await push.json();
     const receipt = syncPushReceiptSchema.parse(receiptBody);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     const attemptsBeforePairing = uploads;
 
@@ -581,6 +581,7 @@ test(
 
       await recipient.setViewportSize({ width: 390, height: 844 });
 
+      const content = recipient.getByRole('main');
       const indicator = recipient.locator('app-vault-sync-indicator');
       const indicatorStatus = indicator.getByRole('status');
       const recipientUrl = recipient.url();
@@ -588,7 +589,7 @@ test(
 
       await expect(indicatorStatus).toHaveText('Your data is synced');
 
-      const originalBox = await indicator.boundingBox();
+      const originalBox = await content.boundingBox();
       let releasePull!: () => void;
       const paused = new Promise<void>((resolve) => {
         releasePull = resolve;
@@ -613,7 +614,7 @@ test(
 
         await expect(indicatorStatus).toHaveText('Syncing your data…');
 
-        await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
+        await expect(content.boundingBox()).resolves.toEqual(originalBox);
       } finally {
         releasePull();
       }
@@ -622,7 +623,7 @@ test(
 
       await expect(indicatorStatus).toHaveText('Your data is synced');
 
-      await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
+      await expect(content.boundingBox()).resolves.toEqual(originalBox);
 
       await expect(recipient).toHaveURL(recipientUrl);
 

@@ -2,6 +2,7 @@ import { Component, afterNextRender, computed, inject, signal } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Card, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
@@ -12,7 +13,7 @@ import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-dir
 
 @Component({
   selector: 'app-unlock-passkeys',
-  imports: [AuthFeedback, Button, Card, Heading, Input, Link, LinkButton, Text, RouterLink],
+  imports: [AuthFeedback, Button, Card, Heading, Input, Link, LinkButton, Text, RouterLink, NavigationHeading],
   providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
   templateUrl: './passkeys.html',
 })

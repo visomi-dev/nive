@@ -132,7 +132,7 @@ export function accountDocument(path: string): boolean {
 }
 
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal|menu(?:\/(?:security|account|preferences|help))?|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
     path,
   );
 }

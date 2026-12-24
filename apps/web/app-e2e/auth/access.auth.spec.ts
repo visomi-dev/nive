@@ -63,19 +63,18 @@ test(
 
     await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 
-    for (const [width, personal] of [
-      [360, 'Personal'],
-      [1023, 'Personal'],
-      [1024, 'Personal finances'],
-      [1440, 'Personal finances'],
-    ] as const) {
+    await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
+
+    await page.goto('/en/menu');
+
+    for (const width of [360, 1023, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
 
       const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
       await expect(navigation).toHaveCount(1);
 
-      for (const name of ['Home', personal, 'Household', 'Vault']) {
+      for (const name of ['Home', 'Personal', 'Household', 'Menu']) {
         await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
       }
 
@@ -86,7 +85,15 @@ test(
 
     const account = await openAccount(page);
 
-    await account.getByRole('link', { name: 'Security', exact: true }).click();
+    await account.getByRole('link', { name: 'Email', exact: true }).click();
+
+    await expect(page).toHaveURL(surfacePath('app', '/en/account'));
+
+    const accountNavigation = await openAccount(page);
+
+    await accountNavigation.getByRole('link', { name: 'Security', exact: true }).click();
+
+    await expect(page).toHaveURL(surfacePath('app', '/en/security'));
 
     await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
 

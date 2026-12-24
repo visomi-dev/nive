@@ -53,7 +53,7 @@ function safePath(requested: string | null): string {
   const account =
     /^\/(en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/;
   const vault =
-    /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
+    /^\/(en|es)\/(?:home|personal|menu(?:\/(?:security|account|preferences|help))?|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
 
   if (authDestination) {
     const allowed = /^\/(en|es)\/auth\/(?:device-approval|passkeys\/enroll|sign-in)\/?$/;

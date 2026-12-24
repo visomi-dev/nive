@@ -223,9 +223,25 @@
       <app-pin-retirement />
 
       <section class="grid gap-3" aria-labelledby="vault-access-heading">
-        <h2 appUI uiSize="sm" id="vault-access-heading" tabindex="-1" #accessHeading i18n="@@vaultAccessHeading">
+        <h2
+          appUI
+          appNavigationHeading
+          appHeadingFragment="vault-access-heading"
+          uiSize="sm"
+          id="vault-access-heading"
+          #accessHeading
+          i18n="@@vaultAccessHeading"
+        >
           Vault access
         </h2>
+
+        @if (workspace.canPair()) {
+          <div appUI="card" padding="sm" class="items-start">
+            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
+
+            <ng-container [ngTemplateOutlet]="linkDevice" />
+          </div>
+        }
 
         @let access = workspace.privateResource.membership();
         @if (access) {
@@ -426,14 +442,6 @@
             </div>
           }
         </dialog>
-
-        @if (workspace.canPair()) {
-          <div appUI="card" padding="sm" class="items-start">
-            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
-
-            <ng-container [ngTemplateOutlet]="linkDevice" />
-          </div>
-        }
       </section>
     }
   }

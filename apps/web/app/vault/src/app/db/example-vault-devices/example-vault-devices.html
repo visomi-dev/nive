@@ -682,6 +682,8 @@
 
     <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
 
+    <ng-content select="[data-local-methods-link]" />
+
     <ul class="list-disc space-y-1 pl-5">
       @if (primaryMethod() === 'pin-argon2id') {
         <li i18n="@@vaultPrimaryPin">PIN (primary)</li>

@@ -112,16 +112,13 @@ test(
       const memberEmail = await signup(member);
       const survivorEmail = await signup(survivor);
 
-      await survivor.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await survivor.goto('/en/personal');
 
       const words = await setupPersonalVault(survivor, 'pin');
 
       await publishLedgerAccount(survivor, 'Synthetic survivor personal cash');
 
-      await owner
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Personal finances' })
-        .click();
+      await owner.goto('/en/personal');
 
       await setupPersonalVault(owner, 'pin', '072461');
 
@@ -248,7 +245,7 @@ test(
 
       await member
         .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Personal finances' })
+        .getByRole('link', { name: 'Personal', exact: true })
         .click();
 
       await expect(member.getByText(ownerPersonal, { exact: true })).toHaveCount(0);

@@ -6375,14 +6375,6 @@
           <context context-type="linenumber">408,411</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="shellSecuritySettings" datatype="html">
-        <source>Security settings</source>
-        <target>Configuración de seguridad</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">427,430</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shellSettings" datatype="html">
         <source>Settings</source>
         <target>Ajustes</target>
@@ -10600,6 +10592,82 @@
       <trans-unit id="vaultReturnPairApprove" datatype="html">
         <source>Approve the request on a device that can open your vault.</source>
         <target>Aprueba la solicitud en un dispositivo que pueda abrir tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="menuAccount" datatype="html">
+        <source>Your account</source>
+        <target>Tu cuenta</target>
+      </trans-unit>
+      <trans-unit id="menuPreferences" datatype="html">
+        <source>Preferences</source>
+        <target>Preferencias</target>
+      </trans-unit>
+      <trans-unit id="menuHelp" datatype="html">
+        <source>Help and privacy</source>
+        <target>Ayuda y privacidad</target>
+      </trans-unit>
+      <trans-unit id="menuAssistant" datatype="html">
+        <source>Your AI assistant</source>
+        <target>Tu asistente de IA</target>
+      </trans-unit>
+      <trans-unit id="menuEmail" datatype="html">
+        <source>Email</source>
+        <target>Correo</target>
+      </trans-unit>
+      <trans-unit id="menuLanguage" datatype="html">
+        <source>Language</source>
+        <target>Idioma</target>
+      </trans-unit>
+      <trans-unit id="menuTheme" datatype="html">
+        <source>Theme</source>
+        <target>Tema</target>
+      </trans-unit>
+      <trans-unit id="menuHelpLink" datatype="html">
+        <source>Help</source>
+        <target>Ayuda</target>
+      </trans-unit>
+      <trans-unit id="menuBack" datatype="html">
+        <source>Back to menu</source>
+        <target>Volver al menú</target>
+      </trans-unit>
+      <trans-unit id="menuBackSecurity" datatype="html">
+        <source>Back to security</source>
+        <target>Volver a Seguridad</target>
+      </trans-unit>
+      <trans-unit id="menuTwoStep" datatype="html">
+        <source>Two-step verification</source>
+        <target>Verificación en dos pasos</target>
+      </trans-unit>
+      <trans-unit id="menuWords" datatype="html">
+        <source>Your 12 words</source>
+        <target>Tus 12 palabras</target>
+      </trans-unit>
+      <trans-unit id="menuWordsSaved" datatype="html">
+        <source>Backup ready</source>
+        <target>Respaldo listo</target>
+      </trans-unit>
+      <trans-unit id="menuWordsPending" datatype="html">
+        <source>Backup pending</source>
+        <target>Respaldo pendiente</target>
+      </trans-unit>
+      <trans-unit id="menuWordsUnknown" datatype="html">
+        <source>Check in your vault</source>
+        <target>Consulta tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="menuUnlockMethods" datatype="html">
+        <source>PIN and fingerprint or face</source>
+        <target>PIN y huella o rostro</target>
+      </trans-unit>
+      <trans-unit id="menuDevices" datatype="html">
+        <source>Devices</source>
+        <target>Dispositivos</target>
+      </trans-unit>
+      <trans-unit id="menuVaults" datatype="html">
+        <source>Vaults and backups</source>
+        <target>Bóvedas y respaldos</target>
+      </trans-unit>
+      <trans-unit id="menuLock" datatype="html">
+        <source>Lock now</source>
+        <target>Bloquear ahora</target>
       </trans-unit>
     </body>
   </file>

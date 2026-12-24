@@ -51,7 +51,17 @@
           [backed]="pairingBackedSample()"
           [review]="pairingRequestId()"
           [recover]="recoverWords()"
-        />
+        >
+          <a
+            appUI
+            data-local-methods-link
+            routerLink="/vault/passkeys"
+            class="inline-flex min-h-11 items-center self-start"
+            i18n="@@vaultUnlockPasskeys"
+          >
+            Vault passkeys
+          </a>
+        </app-example-vault-devices>
       }
     }
   </section>

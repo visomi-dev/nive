@@ -64,7 +64,7 @@ test(
 
     await saveRecoveryWords(page);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     const context = await browser.newContext({
       baseURL: info.project.use.baseURL,
@@ -188,7 +188,7 @@ test(
 
     await saveRecoveryWords(page);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
   },
 );
 
@@ -264,7 +264,7 @@ test(
     const words = await saveRecoveryWords(page);
     const newPin = '372658';
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     await page.reload();
 

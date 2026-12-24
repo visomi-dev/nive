@@ -157,6 +157,9 @@ export class PersonalFinance {
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
 
   readonly returnPending = computed(() => !this.checkedVault());
+  readonly hideAppNavigation = computed(
+    () => this.webSetup() || Boolean(this.workspace.privateResource.recovery.passphrase()),
+  );
 
   focusAfterVaultReturn(): void {
     if (this.fragment()) {

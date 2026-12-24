@@ -12,7 +12,7 @@ import {
   virtualPasskey,
   continueAfterSignup,
   saveRecoveryWords,
-  openAccount,
+  openVaultSecurity,
   surfaceURL,
   surfacePath,
 } from './support/fixtures';
@@ -255,9 +255,9 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
   expect(unlock).toBeDefined();
   expect(result.credentials).toHaveLength(2);
 
-  const account = await openAccount(page);
+  const account = await openVaultSecurity(page);
 
-  await account.getByRole('button', { name: 'Lock vault', exact: true }).click();
+  await account.getByRole('button', { name: 'Lock now', exact: true }).click();
 
   const signInId = Buffer.from(signIn.credentials[0].credentialId, 'base64').toString('base64url');
 
@@ -265,20 +265,20 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   const rejectedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
 
-  await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click();
 
   const rejectedUnlockResponse = await rejectedUnlock;
 
   expect(rejectedUnlockResponse.status()).toBe(400);
   const acceptedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
 
-  await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click();
 
   const acceptedUnlockResponse = await acceptedUnlock;
 
   expect(acceptedUnlockResponse.status()).toBe(204);
 
-  await expect(page.getByRole('button', { name: 'Use a passkey', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Unlock', exact: true })).toBeHidden();
 
   await page.goto('/en/vault/passkeys');
 

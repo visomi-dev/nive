@@ -709,3 +709,41 @@ test(
     expect(assertions).toEqual(keys);
   },
 );
+
+test(
+  'returns to assistant setup with the preview passkey and keeps its deep link',
+  { tag: ['@onboarding-agent', '@vault-unlock'] },
+  async ({ page, browserName }) => {
+    test.skip(mode !== 'preview' || browserName !== 'chromium', 'Requires preview signup and Chromium PRF');
+
+    await virtualPasskey(page);
+
+    const email = address();
+
+    await enterSignup(page);
+
+    await enterEmail(page, email);
+
+    await verifyEmail(page, email);
+
+    await finishPrfSignup(page);
+
+    await button(page, 'See my plan').click();
+
+    await button(page, 'Use fingerprint or face').click();
+
+    await expect(page).toHaveURL('/en/home');
+
+    const assertion = page.waitForResponse('**/unlock-passkeys/authentication/verify');
+
+    await page.goto('/en/welcome/agent?signIn=1');
+
+    const verified = await assertion;
+
+    expect(verified.ok()).toBe(true);
+
+    await expect(page).toHaveURL('/en/welcome/agent?signIn=1');
+
+    await expect(page.getByRole('heading', { name: 'Sign in with your AI assistant', level: 1 })).toBeVisible();
+  },
+);
