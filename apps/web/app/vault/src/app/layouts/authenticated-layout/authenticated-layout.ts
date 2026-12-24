@@ -30,6 +30,7 @@ import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
 import { PrivacyLink } from '@nive/web-angular/observability/privacy-link/privacy-link';
 
+import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/vault-navigation';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { vaultReviewParams } from '../../db/vault-contracts';
 import { DatabaseHttp } from '../../shared/db/http';
@@ -94,6 +95,11 @@ export class AuthenticatedLayout {
     const route = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path;
 
     return route === 'personal' ? this.session.offlineOwnerId?.() : undefined;
+  });
+  protected readonly pinReset = computed(() => {
+    const info = this.router.lastSuccessfulNavigation()?.extras.info as PinRecoveryCompletion | undefined;
+
+    return this.session.full() ? info?.[pinRecoveryCompletion] : undefined;
   });
   protected readonly accountEmail = computed(() => this.session.user()?.email ?? '');
   protected readonly accountInitials = computed(() => {

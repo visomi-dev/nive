@@ -15,6 +15,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
+import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
 import { offlineBrowserCookie, offlineGatePath } from './support/network-gate';
 
 const account = 'Synthetic cash for offline reload';
@@ -539,5 +540,131 @@ test(
     await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
+  },
+);
+
+test(
+  'a PIN change preserves an encrypted Personal write already waiting to sync',
+  { tag: ['@personal', '@sync', '@recovery'] },
+  async ({ page }) => {
+    test.slow();
+
+    const email = await signup(page);
+
+    await page.goto('/en/personal');
+
+    const words = await setupPersonalVault(page, 'pin', pin);
+
+    await page.route('**/sync/push', (route) => route.abort());
+
+    const pending = page.waitForRequest('**/sync/push');
+    const pendingName = 'Synthetic account pending a PIN change';
+
+    await createLedgerAccount(page, pendingName);
+
+    await pending;
+
+    await expect(page.getByText('Saved on this device. Waiting for backup.', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+
+    await forgotPin(page).click();
+
+    await page.unroute('**/sync/push');
+
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+    await submitResetWords(page, words, email);
+
+    await enterResetPin(page, '372658');
+
+    await expect(page).toHaveURL(/\/en\/personal\?/, { timeout: 20_000 });
+
+    await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 20_000 });
+  },
+);
+
+test(
+  'a device-only draft is kept on cancel and discarded after consent',
+  { tag: ['@personal', '@sync', '@recovery'] },
+  async ({ page, setOffline }) => {
+    test.slow();
+
+    await page.goto('/en/missing-page');
+
+    await expectCachedShell(page, 'en');
+
+    const email = await signup(page);
+
+    await page.goto('/en/personal');
+
+    const words = await setupPersonalVault(page, 'pin', pin);
+    const initialName = 'Synthetic account before offline';
+    const pendingName = 'Synthetic device-only draft';
+    const warning = page.getByRole('heading', { name: 'You have an unsynced change' });
+
+    await publishLedgerAccount(page, initialName);
+
+    await setOffline(true);
+
+    await page.reload();
+
+    await enterPin(page);
+
+    const original = ledgerAccount(page, initialName);
+
+    await original.getByRole('button', { name: `Rename ${initialName}`, exact: true }).click();
+
+    await original.getByLabel('Account name', { exact: true }).fill(pendingName);
+
+    await original.getByRole('button', { name: 'Save name', exact: true }).click();
+
+    await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+
+    await setOffline(false);
+
+    await forgotPin(page).click();
+
+    await submitResetWords(page, words, email);
+
+    await expect(warning).toBeVisible({ timeout: 20_000 });
+
+    const reset = page.url();
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await expect(page.getByLabel('Your PIN', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+    await setOffline(true);
+
+    await enterPin(page);
+
+    await expect(ledgerAccount(page, pendingName)).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole('button', { name: 'Lock vault', exact: true }).click();
+
+    await setOffline(false);
+
+    await page.goto(reset);
+
+    await submitResetWords(page, words, email);
+
+    await expect(warning).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await enterResetPin(page, '372658');
+
+    await expect(page).toHaveURL(/\/en\/personal\?/, { timeout: 20_000 });
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 20_000 });
+
+    await expect(ledgerAccount(page, pendingName)).toHaveCount(0);
+
+    await expect(ledgerAccount(page, initialName)).toBeVisible();
   },
 );

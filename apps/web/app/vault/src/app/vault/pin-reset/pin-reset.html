@@ -1,0 +1,208 @@
+<ng-template #passkeyAction>
+  <button
+    appUI
+    type="button"
+    variant="secondary"
+    class="min-h-11"
+    (click)="openVault('passkey-prf')"
+    i18n="@@vaultUsePasskey"
+  >
+    Use a passkey
+  </button>
+</ng-template>
+
+@if (visible()) {
+  <section appUI="card" class="mx-auto grid w-full max-w-md min-w-0 gap-4">
+    @switch (step()) {
+      @case ('authentication') {
+        <h1 appUI i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+
+        <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
+      }
+      @case ('authentication-error') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+
+        <p role="alert">{{ notice() }}</p>
+
+        <button appUI type="button" variant="primary" class="min-h-11" (click)="retry()" i18n="@@guidedRetry">
+          Try again
+        </button>
+
+        @if (showPasskey()) {
+          <ng-container [ngTemplateOutlet]="passkeyAction" />
+        }
+      }
+      @case ('words') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+
+        @if (showPasskey()) {
+          <div class="grid gap-2">
+            <ng-container [ngTemplateOutlet]="passkeyAction" />
+
+            <p i18n="@@vaultPinResetPasskeyHelp">
+              You can open your vault with a passkey. To change the PIN, use your 12 words.
+            </p>
+          </div>
+        }
+
+        <form class="grid gap-3" autocomplete="off" (submit)="submitWords($event, words.value)">
+          <p i18n="@@vaultPinResetEnterWords">Enter your 12 words.</p>
+
+          <app-field
+            #wordsField="appField"
+            data-show-error
+            control-id="pin-reset-words"
+            label="Your 12 words"
+            i18n-label="@@vaultRestoreWordsLabel"
+            [manual-error]="notice()"
+          >
+            <textarea
+              appUI
+              id="pin-reset-words"
+              #words
+              translate="no"
+              rows="3"
+              maxlength="256"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              [attr.aria-describedby]="wordsField.describedBy()"
+              [attr.aria-invalid]="wordsField.message() ? true : null"
+            ></textarea>
+          </app-field>
+
+          <button appUI type="submit" class="min-h-11" i18n="@@vaultPinResetCheckWords">Check my words</button>
+        </form>
+      }
+      @case ('verify') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetVerifyTitle">Confirm it’s you</h1>
+
+        @if (notice()) {
+          <p role="alert">{{ notice() }}</p>
+        } @else {
+          <p i18n="@@vaultPinResetVerifyHelp">You’ll enter your 12 words next.</p>
+        }
+
+        <a appUI="button" variant="primary" class="min-h-11" [href]="reauthenticate()" i18n="@@vaultPinResetContinue">
+          Continue
+        </a>
+
+        @if (showPasskey()) {
+          <ng-container [ngTemplateOutlet]="passkeyAction" />
+        }
+      }
+      @case ('link')
+      @case ('device-limit') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+
+        <p role="alert">{{ notice() }}</p>
+
+        <a
+          appUI="button"
+          class="min-h-11"
+          routerLink="/vault/pairing"
+          [queryParams]="pairingParams()"
+          i18n="@@vaultPinResetLinkDevice"
+        >
+          Link a device
+        </a>
+
+        @if (step() === 'device-limit') {
+          <button appUI type="button" variant="secondary" class="min-h-11" (click)="retry()" i18n="@@guidedRetry">
+            Try again
+          </button>
+        }
+      }
+      @case ('draft') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetDraftTitle">
+          You have an unsynced change
+        </h1>
+
+        <p i18n="@@vaultPinResetDraftHelp">
+          There’s an unsynced change on this device. If you continue, you’ll lose it.
+        </p>
+
+        <button appUI type="button" class="min-h-11" (click)="acceptDraft()" i18n="@@vaultPinResetContinue">
+          Continue
+        </button>
+      }
+      @case ('pin') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+
+        <form class="grid gap-3" autocomplete="off" (submit)="submitPin($event)">
+          <app-field
+            control-id="pin-reset-new"
+            label="New PIN"
+            i18n-label="@@vaultPinResetNew"
+            description="6 digits"
+            i18n-description="@@vaultPinLength"
+          >
+            <app-pin-input required [digits]="6" [value]="pin()" (valueChange)="pin.set($event); pinError.set('')" />
+          </app-field>
+
+          <app-field
+            control-id="pin-reset-confirm"
+            data-show-error
+            label="Repeat your PIN"
+            i18n-label="@@vaultPinConfirm"
+            [manual-error]="pinError()"
+          >
+            <app-pin-input
+              required
+              [digits]="6"
+              [value]="confirmation()"
+              (valueChange)="confirmation.set($event); pinError.set('')"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="min-h-11" i18n="@@vaultPinResetSave">Save new PIN</button>
+        </form>
+      }
+      @case ('current') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetCurrent">
+          That’s already your PIN.
+        </h1>
+
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          (click)="openVault('pin-argon2id')"
+          i18n="@@vaultPinResetUnlockCurrent"
+        >
+          Unlock with PIN
+        </button>
+      }
+      @case ('changed') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetDone">Your new PIN is ready.</h1>
+
+        <p role="status" i18n="@@vaultPinResetUnlock">Use your new PIN to unlock this vault.</p>
+
+        <button appUI type="button" class="min-h-11" (click)="goBack()" i18n="@@vaultPinResetBack">
+          Back to your vault
+        </button>
+      }
+      @case ('checking') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetChecking">Checking your words</h1>
+
+        <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
+      }
+      @case ('changing') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetSaving">Saving your new PIN</h1>
+
+        <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
+      }
+      @case ('opening') {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetOpening">Opening your vault</h1>
+
+        <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
+      }
+    }
+
+    @if (mayCancel()) {
+      <button appUI type="button" variant="ghost" class="min-h-11" (click)="goBack()" i18n="@@vaultPinResetCancel">
+        Cancel
+      </button>
+    }
+  </section>
+}

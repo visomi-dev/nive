@@ -135,8 +135,15 @@
           appUI
           variant="muted"
           routerLink="/vault/pairing"
+          class="inline-flex min-h-11 items-center"
           fragment="forgot-pin"
-          [queryParams]="target"
+          [queryParams]="{
+            tenantId: target.tenantId,
+            scopeId: target.scopeId,
+            objectId: target.objectId,
+            sample: target.sample,
+            from: 'personal',
+          }"
           i18n="@@vaultForgotPin"
         >
           I forgot my PIN
@@ -179,6 +186,10 @@
       </button>
     }
 
+    @if (store.ready()) {
+      <app-pin-retirement />
+    }
+
     @let conflict = store.ready() && workspace.privateResource.conflict();
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
@@ -195,6 +206,12 @@
         <p appUI role="alert" i18n="@@personalVaultSyncConflict">
           Your change couldn’t sync. Load the synced version before editing again.
         </p>
+      }
+
+      @if (workspace.privateResource.pinRecoveryConflict(); as operation) {
+        @for (id of [operation]; track id) {
+          <app-pin-recovery-review />
+        }
       }
 
       <button

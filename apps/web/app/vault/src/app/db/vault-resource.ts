@@ -147,6 +147,11 @@ export class VaultResource {
   readonly ready = computed(() => this.vault.ready() && !this.generationUpdateState() && !this.verifyingUnlock());
   readonly object = computed(() => (this.ready() ? this.objectState() : null));
   readonly conflict = computed(() => this.conflictState() !== null);
+  readonly pinRecoveryConflict = computed(() => {
+    const conflict = this.conflictState();
+
+    return conflict?.recovery ? conflict.operationId : undefined;
+  });
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
 
@@ -712,6 +717,10 @@ export class VaultResource {
       edits.push({ objectId: envelope.context.objectId, expectedRevision, kind: envelope.context.kind, text });
     }
 
+    if (this.conflictState()?.operationId !== operationId) {
+      return;
+    }
+
     return { operationId, edits, outcomeUnknown: this.conflictState()?.outcomeUnknown === true };
   }
 
@@ -765,7 +774,7 @@ export class VaultResource {
         onConflict: (conflict) => {
           this.pendingState.set(true);
           this.synchronizedState.set(false);
-          this.conflictState.set(conflict);
+          this.conflictState.set({ ...conflict, recovery: true });
         },
         primary: () => this.vault.openedWithPrimary(this.active(target).binding),
         refresh: () => this.refreshMembership(target, undefined, false, true),

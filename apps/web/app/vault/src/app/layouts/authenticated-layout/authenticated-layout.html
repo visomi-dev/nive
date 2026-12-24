@@ -171,6 +171,29 @@
         </div>
       }
 
+      @if (pinReset(); as reset) {
+        <div appUI="alert" class="grid gap-2">
+          <p role="status" i18n="@@vaultPinResetDone">Your new PIN is ready.</p>
+
+          @if (reset.passkeyRemoved) {
+            <p i18n="@@vaultPinResetPasskeyRemoved">
+              You’ll need to add your passkey to this vault again in this browser.
+            </p>
+
+            <a
+              appUI
+              class="inline-flex min-h-11 items-center"
+              routerLink="/vault/pairing"
+              [queryParams]="reset.pairingParams"
+              fragment="vault-local-methods"
+              i18n="@@vaultPinResetAddPasskey"
+            >
+              Add a passkey
+            </a>
+          }
+        </div>
+      }
+
       @if (session.full()) {
         @for (request of vaultPairings.pending(); track request.requestId) {
           <div appUI="alert" class="flex flex-wrap items-center justify-between gap-2">

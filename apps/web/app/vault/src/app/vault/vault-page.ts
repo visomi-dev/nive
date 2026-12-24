@@ -20,6 +20,7 @@ import {
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { recoveryApprovedBy } from '../db/vault-membership-removal';
+import { PinRetirement } from '../vault/pin-reset/pin-retirement/pin-retirement';
 
 import { RecoveryReminder } from './ceremony/recovery-reminder';
 import { VaultCeremony } from './ceremony/vault-ceremony';
@@ -29,6 +30,7 @@ import { vaultSetupReturn } from './vault-navigation';
   selector: 'app-vault-page',
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
+    PinRetirement,
     RecoveryReminder,
     LoadingSkeleton,
     Alert,

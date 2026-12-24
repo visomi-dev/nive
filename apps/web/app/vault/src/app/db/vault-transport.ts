@@ -365,7 +365,7 @@ function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendin
 }
 
 export type VaultObject = { text: string | null; revision: number; draft?: string; layout?: PersonalLedgerLayout };
-export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean };
+export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean; recovery?: true };
 
 export async function openReplicaObject(
   binding: WrappingContext,

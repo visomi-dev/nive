@@ -669,7 +669,16 @@
 
 @if (backed() && primaryMethod()) {
   <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
-    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Ways to unlock your vault</h2>
+    <h2
+      appUI
+      appNavigationHeading
+      appHeadingFragment="vault-local-methods"
+      uiSize="sm"
+      id="vault-local-methods"
+      i18n="@@vaultLocalMethodsHeading"
+    >
+      Ways to unlock your vault
+    </h2>
 
     <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
 

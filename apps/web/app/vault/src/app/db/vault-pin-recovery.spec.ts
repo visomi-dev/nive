@@ -159,9 +159,11 @@ it('keeps the old binding when a draft appears during approval', async () => {
 
   f.state.draftAfterApproval = true;
 
-  await expect(verified.commit(newPin())).rejects.toMatchObject({ code: 'revision-conflict' });
+  const blocked = await verified.commit(newPin());
 
-  await expect(f.start()).resolves.toMatchObject({ status: 'blocked', reason: 'device-draft' });
+  expect(blocked).toMatchObject({ status: 'blocked', reason: 'device-draft' });
+
+  await expect(f.start()).resolves.toEqual(blocked);
 
   const active = await f.vault.getLatestKey(binding.ownerId, binding.key);
 

@@ -18,6 +18,7 @@ import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
+import type { RetirementDraftConsent } from './vault-pin-retirement';
 import { PendingUploadError, VaultResource, householdVaultScope } from './vault-resource';
 import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
@@ -438,6 +439,10 @@ export class VaultWorkspace {
         this.openSelectedVault(cancel, initialize, pin),
       ),
     );
+  }
+
+  finishPinRetirement(consent: RetirementDraftConsent): Promise<void> {
+    return this.runSync((target) => this.privateResource.synchronize(target, true, false, consent));
   }
 
   discardConflict(): Promise<void> {

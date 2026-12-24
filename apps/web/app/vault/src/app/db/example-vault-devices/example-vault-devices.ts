@@ -17,6 +17,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { CopyCode } from '@nive/web-angular/shared/copy-code/copy-code';
 import {
@@ -66,6 +67,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Input,
     Label,
     Link,
+    NavigationHeading,
     PinInput,
     PairingRequestDetails,
     Text,

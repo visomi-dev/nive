@@ -5,6 +5,7 @@ import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Link } from '@nive/web-angular/ui';
 
+import { VaultPinReset } from '../pin-reset/pin-reset';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
 import { vaultTargetSchema } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
@@ -12,7 +13,7 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 
 @Component({
   selector: 'app-vault-pairing',
-  imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices],
+  imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices, VaultPinReset],
   providers: [VaultProfile, VaultWorkspaces],
   templateUrl: './pairing.html',
 })
@@ -24,11 +25,13 @@ export class VaultPairing {
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly rendered = signal(false);
+  private readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
 
   private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
 
-  protected readonly forgotPin = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
-
+  protected readonly forgotPin = computed(
+    () => this.fragment() === 'forgot-pin' || this.params().get('reset') === 'pin',
+  );
   protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
@@ -47,6 +50,13 @@ export class VaultPairing {
     return target.success ? [target.data] : [];
   });
   protected readonly householdPairing = computed(() => this.params().get('kind') === 'family');
+  protected readonly resetReturnPath = computed(() => {
+    if (this.householdPairing()) {
+      return '/household';
+    }
+
+    return this.params().get('from') === 'personal' ? '/personal' : '/vault';
+  });
   protected readonly pairingRequestId = computed(() => {
     const target = this.pairingTargets()[0];
     const parsed = exampleVaultPairingLinkSchema.safeParse({ ...target, requestId: this.params().get('requestId') });
@@ -57,7 +67,7 @@ export class VaultPairing {
   private readonly activatePairing = afterNextRender(() => this.rendered.set(true));
 
   private readonly verifyPairingProfile = effect((cleanup) => {
-    if (!this.rendered() || !this.pairingTargets().length || this.vaultProfile()) {
+    if (!this.rendered() || this.forgotPin() || !this.pairingTargets().length || this.vaultProfile()) {
       return;
     }
 

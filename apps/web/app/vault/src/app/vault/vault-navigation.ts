@@ -4,6 +4,15 @@ import { Session } from '@nive/web-angular/auth/session/session';
 
 import type { VaultTarget } from '../db/vault-contracts';
 
+export const pinRecoveryCompletion = Symbol();
+
+export type PinRecoveryCompletion = {
+  [pinRecoveryCompletion]?: {
+    pairingParams: VaultTarget & { sample: string; kind?: string };
+    passkeyRemoved: boolean;
+  };
+};
+
 export const chainedVaultUnlock = 'chained-vault-unlock';
 const setupDiscovery = Symbol();
 
