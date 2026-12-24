@@ -23,6 +23,8 @@ import {
   addExpense,
   createHousehold,
   householdSync,
+  householdHome,
+  householdSettings,
   finishColdHouseholdBackup,
   joinHousehold,
   localPin,
@@ -161,7 +163,9 @@ test(
 
       await survivor.context().setExtraHTTPHeaders(authClientHeaders());
 
-      await survivor.getByRole('button', { name: 'Set up Household recovery' }).click();
+      await householdSettings(survivor, 'Household backup');
+
+      await survivor.getByRole('button', { name: 'Set up household backup' }).click();
 
       const household = new URL(survivor.url());
       const signupCode = await readMailCode(survivorEmail);
@@ -209,7 +213,7 @@ test(
 
       await openHousehold(survivor, localPin);
 
-      const startBackup = survivor.getByRole('button', { name: 'Set up Household recovery', exact: true });
+      const startBackup = survivor.getByRole('button', { name: 'Set up household backup', exact: true });
 
       await expect(startBackup).toBeVisible({ timeout: 20_000 });
 
@@ -236,6 +240,8 @@ test(
       await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
 
       await expect(survivor.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
+
+      await householdHome(survivor);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 
@@ -299,7 +305,7 @@ test(
 
       await fresh.goto(survivor.url());
 
-      await fresh.getByRole('link', { name: 'Link a device', exact: true }).click();
+      await fresh.getByRole('link', { name: 'Connect with another device', exact: true }).click();
 
       await startVaultRecovery(fresh);
 

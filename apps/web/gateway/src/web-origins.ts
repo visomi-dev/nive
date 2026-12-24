@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { RequestHandler, Router } from 'express';
 
 import { handoffStyles } from './handoff-styles';
-import { personalDocumentReturn, vaultDocument } from './document-paths';
+import { vaultDocumentReturn, vaultDocument } from './document-paths';
 
 export { vaultDocument } from './document-paths';
 
@@ -172,7 +172,7 @@ export function handoffRoutes(
   if (surface === 'auth') {
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
-      const target = personalDocumentReturn(
+      const target = vaultDocumentReturn(
         typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '',
       );
       const to = request.query['to'];
@@ -203,7 +203,7 @@ export function handoffRoutes(
   } else {
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
-      const target = personalDocumentReturn(
+      const target = vaultDocumentReturn(
         typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '',
       );
 

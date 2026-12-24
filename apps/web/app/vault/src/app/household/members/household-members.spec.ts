@@ -22,7 +22,7 @@ import { HouseholdMembers } from './household-members';
 const ownerId = '11111111-1111-4111-8111-111111111111';
 const memberId = '22222222-2222-4222-8222-222222222222';
 
-function render(role: HouseholdDirectory['role']) {
+function render(role: HouseholdDirectory['role'], section = 'people') {
   const directory = signal<HouseholdDirectory>({
     role,
     self: role === 'owner' ? ownerId : memberId,
@@ -74,6 +74,7 @@ function render(role: HouseholdDirectory['role']) {
 
   fixture.componentRef.setInput('ownerLabel', 'Synthetic owner');
   fixture.componentRef.setInput('ledgerReady', true);
+  fixture.componentRef.setInput('section', section);
   fixture.detectChanges();
 
   const host = fixture.nativeElement as HTMLElement;
@@ -86,8 +87,12 @@ function render(role: HouseholdDirectory['role']) {
 it('shows only display labels and omits member administration for ordinary members', () => {
   const { host, button } = render('member');
 
-  expect(host.textContent).toContain('Synthetic member · Member');
-  expect(host.textContent).toContain('Synthetic owner · Owner');
+  const [owner, member] = host.querySelectorAll('li');
+
+  expect(owner.textContent).toContain('Synthetic owner');
+  expect(owner.textContent).toContain('Owner');
+  expect(member.textContent).toContain('Synthetic member');
+  expect(member.textContent).toContain('Member');
   expect(host.textContent).not.toContain(memberId);
   expect(button('Create invitation')).toBeUndefined();
   expect(button('Remove member')).toBeUndefined();
@@ -117,7 +122,7 @@ it('discloses retained copies before removal and passes the scoped server decisi
 });
 
 it('explains the history limit when the server refuses a new invitation', async () => {
-  const { fixture, api, host } = render('co-admin');
+  const { fixture, api, host } = render('co-admin', 'invitations');
 
   api.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: 'household_history_limit' } }));
 

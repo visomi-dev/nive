@@ -1,11 +1,20 @@
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
     path,
   );
 }
 
-export function personalDocumentReturn(value: string): string {
+export function vaultDocumentReturn(value: string): string {
   const [path] = value.split(/[?#]/, 1);
+
+  if (/^\/(?:en|es)\/household(?=\/|$)/.test(path) && vaultDocument(path)) {
+    return householdDocumentReturn(value, path);
+  }
+
+  return personalDocumentReturn(value, path);
+}
+
+function personalDocumentReturn(value: string, path: string): string {
   const index = /^\/(?:en|es)\/personal(?=\/|$)/.exec(path)?.[0];
 
   if (!index) {
@@ -39,4 +48,24 @@ export function personalDocumentReturn(value: string): string {
   }
 
   return query.size ? `${path}?${query}` : path;
+}
+
+function householdDocumentReturn(value: string, path: string): string {
+  const { searchParams } = new URL(value, 'https://internal.invalid');
+  const scopeId = searchParams.get('scopeId') ?? '';
+  const tenantId = searchParams.get('tenantId') ?? '';
+  const backup = searchParams.get('backup') ?? '';
+  const identifier = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+  if (/\/household\/invite\/?$/.test(path) || !identifier.test(tenantId) || !identifier.test(scopeId)) {
+    return path;
+  }
+
+  const query = new URLSearchParams({ tenantId, scopeId });
+
+  if (/\/household(?:\/settings\/backup)?\/?$/.test(path) && (backup === 'new' || identifier.test(backup))) {
+    query.set('backup', backup);
+  }
+
+  return `${path}?${query}`;
 }

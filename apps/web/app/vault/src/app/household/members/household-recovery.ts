@@ -72,13 +72,15 @@ export class HouseholdRecovery {
     const target = this.workspace.target();
 
     if (!target) {
-      return this.links.reauthenticate('/household');
+      return this.links.reauthenticate('/household/settings/backup');
     }
 
     const { tenantId, scopeId } = target;
     const backup = this.form()?.replaceId ?? 'new';
 
-    return this.links.reauthenticate(`/household?${new URLSearchParams({ tenantId, scopeId, backup })}`);
+    return this.links.reauthenticate(
+      `/household/settings/backup?${new URLSearchParams({ tenantId, scopeId, backup })}`,
+    );
   });
   protected readonly backups = computed(() => {
     const owner = this.session.user()?.id;
@@ -123,8 +125,6 @@ export class HouseholdRecovery {
       return replacement ? [{ id, replacement, approvedAt }] : [];
     });
   });
-
-  readonly backupPrimary = computed(() => !this.backups().length || this.form() !== null);
 
   protected begin(replaceId?: string): Promise<void> {
     return this.run(async () => {

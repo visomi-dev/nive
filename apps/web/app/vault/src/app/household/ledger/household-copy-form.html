@@ -1,4 +1,4 @@
-<h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+<h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
   @if (movementId()) {
     <ng-container i18n="@@personalShareWithHousehold">Share with household</ng-container>
   } @else {
@@ -107,7 +107,7 @@
 }
 
 @if (!busy()) {
-  <button appUI type="button" variant="ghost" class="w-fit" (click)="skip()">
+  <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="skip()">
     @if (movementId()) {
       <ng-container i18n="@@householdCopyCancel">Cancel sharing</ng-container>
     } @else {

@@ -32,7 +32,6 @@ import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import { shareMovement } from '../../../household/ledger/household-copy';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
@@ -165,7 +164,7 @@ export class Movements {
 
   protected shareWithHousehold({ id, movement, voided, householdLink }: Movement): void {
     if (movement.kind === 'expense' && !voided && !householdLink) {
-      void this.router.navigate(['/household'], { info: { [shareMovement]: id } });
+      void this.router.navigate(['/household/expenses/copy'], { fragment: id });
     }
   }
 

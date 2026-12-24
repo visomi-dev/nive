@@ -13,7 +13,7 @@ import { SurfaceLinks } from '../../shared/surface-links';
 
 import { isAdminSession, Session } from './session';
 import type { SessionSnapshot } from './models';
-import { personalPath, rememberPersonalFragment, takePersonalReturn } from './personal-return';
+import { householdPath, personalPath, rememberWorkspaceFragment, takeWorkspaceReturn } from './workspace-return';
 
 const vaultReturnUuid =
   /^(?:[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
@@ -63,7 +63,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return vaultReturn(path, pathname, vaultPath);
   }
 
-  if (pathname === '/household' && path !== pathname) {
+  if (householdPath.test(pathname)) {
     return householdReturn(path, pathname);
   }
 
@@ -140,16 +140,24 @@ function vaultReturn(path: string, pathname: string, vaultPath: string): string 
 }
 
 function householdReturn(path: string, pathname: string): string | null {
-  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const { searchParams } = new URL(path, 'https://internal.invalid');
+
+  // Private entry fragments must stay out of the sign-in and handoff return query.
+  if (!searchParams.size) {
+    return pathname;
+  }
+
   const tenantId = searchParams.get('tenantId') ?? '';
   const scopeId = searchParams.get('scopeId') ?? '';
   const backup = searchParams.get('backup');
+  const backupRoute = pathname === '/household' || pathname === '/household/settings/backup';
+  const invalidBackup = backup !== null && backup !== 'new' && !vaultReturnUuid.test(backup);
 
   if (
-    hash ||
     [tenantId, scopeId].some((id) => !vaultReturnUuid.test(id)) ||
     searchParams.size !== (backup === null ? 2 : 3) ||
-    (backup !== null && backup !== 'new' && !vaultReturnUuid.test(backup))
+    invalidBackup ||
+    (backup !== null && !backupRoute)
   ) {
     return null;
   }
@@ -283,7 +291,7 @@ export const fullGuard: CanActivateFn = async (route, state) => {
   await session.load();
 
   if (session.full()) {
-    const pending = request ? undefined : takePersonalReturn(view, state.url);
+    const pending = request ? undefined : takeWorkspaceReturn(view, state.url);
 
     if (pending) {
       return new RedirectCommand(router.parseUrl(pending), { replaceUrl: true });
@@ -316,7 +324,7 @@ export const fullGuard: CanActivateFn = async (route, state) => {
   const returnTo = target === '/auth/sign-in' ? safeReturnTo(state.url, location.prepareExternalUrl('/')) : null;
 
   if (returnTo && !request) {
-    rememberPersonalFragment(view, state.url);
+    rememberWorkspaceFragment(view, state.url);
   }
 
   return redirect(router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} }));

@@ -1,7 +1,7 @@
 import { UrlSegment, UrlSegmentGroup } from '@angular/router';
 import { emptyLedger } from '@nive/finance';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
-import { rememberPersonalFragment, takePersonalReturn } from '@nive/web-angular/auth/session/personal-return';
+import { rememberWorkspaceFragment, takeWorkspaceReturn } from '@nive/web-angular/auth/session/workspace-return';
 
 import { formatLedgerMoney } from './ledger-view';
 import { legacyTopic, topicMatcher } from './personal-route';
@@ -40,11 +40,11 @@ describe('legacy Personal links', () => {
     const path = '/personal?setup=local&entry=welcome#personal-import';
     const detail = `/personal/accounts/detail#${accountId}`;
 
-    rememberPersonalFragment(window, detail);
+    rememberWorkspaceFragment(window, detail);
 
     expect(safeReturnTo(detail, '/es/')).toBe('/personal/accounts/detail');
-    expect(takePersonalReturn(window, '/personal/accounts/detail')).toBe(detail);
-    expect(takePersonalReturn(window, '/personal/accounts/detail')).toBeUndefined();
+    expect(takeWorkspaceReturn(window, '/personal/accounts/detail')).toBe(detail);
+    expect(takeWorkspaceReturn(window, '/personal/accounts/detail')).toBeUndefined();
     expect(safeReturnTo(`/es${path}`, '/es/')).toBe('/personal?setup=local&entry=welcome');
     expect(safeReturnTo('/personal?entry=welcome#personal-import', '/es/')).toBeNull();
     expect(safeReturnTo('/personal/movements?setup=web', '/es/')).toBeNull();
@@ -55,9 +55,9 @@ describe('legacy Personal links', () => {
     const route = '/personal/movements/detail';
     const detail = `${route}?schedule=monthly&day=2026-12-24#${accountId}`;
 
-    rememberPersonalFragment(window, detail);
+    rememberWorkspaceFragment(window, detail);
 
-    expect(takePersonalReturn(window, `${route}?day=2026-12-24&schedule=monthly`)).toBe(detail);
+    expect(takeWorkspaceReturn(window, `${route}?day=2026-12-24&schedule=monthly`)).toBe(detail);
   });
 
   it('matches only fixed topic routes', () => {

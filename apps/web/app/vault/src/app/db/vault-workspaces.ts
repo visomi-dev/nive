@@ -121,6 +121,10 @@ export class VaultWorkspaces {
       return;
     }
 
+    await this.deleteWorkspace(item, abortSignal);
+  }
+
+  async deleteWorkspace(item: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
     await this.api.vault(
       `/workspaces/${item.tenantId}/${item.scopeId}`,
       { confirmScopeId: item.scopeId },
@@ -256,7 +260,7 @@ export class VaultWorkspaces {
     );
   }
 
-  async forgetLocal(target: VaultWorkspacePage['items'][number], abortSignal: AbortSignal) {
+  async forgetLocal(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
     const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
 
     if (!binding) {

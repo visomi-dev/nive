@@ -88,6 +88,33 @@ it('shows the Home notice and resumes the sync announcement when Home clears it'
   expect(announcement()).toBe('Syncing your data…');
 });
 
+it('keeps the Household banner out of the page while a write is active', () => {
+  const { fixture, sync, banner, announcement } = setup();
+  const retry = vi.fn();
+
+  fixture.componentRef.setInput('household', true);
+  sync.setPending(true);
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(false);
+  expect(announcement()).toBe('Waiting for the household backup.');
+
+  sync.show('retry', retry);
+  fixture.detectChanges();
+
+  expect(announcement()).toBe('Waiting for the household backup.');
+
+  banner()?.querySelector('button')?.click();
+
+  expect(retry).toHaveBeenCalledOnce();
+
+  sync.setWriting(true);
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(true);
+  expect(announcement()).toBe('Syncing your data…');
+});
+
 it('keeps pairing approval and offline sign-in reachable in one banner', () => {
   const { fixture, banner, pending, sessionStatus } = setup();
 

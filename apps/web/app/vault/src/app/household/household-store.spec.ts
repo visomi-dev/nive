@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { personalLedgerObjectId } from '@nive/finance';
 import {
   changeHouseholdLedger,
@@ -121,6 +122,7 @@ it('identifies the caller when the directory contains two members with the same 
   TestBed.configureTestingModule({
     imports: [HouseholdLedgerView],
     providers: [
+      provideRouter([]),
       HouseholdStore,
       { provide: HouseholdDirectoryState, useValue: { directory } },
       {

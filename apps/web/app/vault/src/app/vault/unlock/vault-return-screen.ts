@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
-import { personalPath } from '@nive/web-angular/auth/session/personal-return';
+import { isWorkspacePath, personalPath } from '@nive/web-angular/auth/session/workspace-return';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
 import { Navigation } from '@nive/web-angular/shared/navigation';
@@ -96,13 +96,14 @@ export class VaultReturnScreen {
     personalPath.test(this.returnAddress().split(/[?#]/, 1)[0]) ? 'personal' : 'home',
   );
   protected readonly pairingState = computed(() =>
-    this.pairingFrom() === 'personal' ? { personalVaultReturn: this.returnAddress() } : undefined,
+    isWorkspacePath(this.returnAddress().split(/[?#]/, 1)[0]) ? { workspaceReturn: this.returnAddress() } : undefined,
   );
+  protected readonly sourceParams = computed(() => (this.workspace().household ? {} : { from: this.pairingFrom() }));
   protected readonly wordsParams = computed(() => {
     const workspace = this.workspace();
     const target = workspace.pairingParams();
 
-    return workspace.hasBinding() ? { ...target, reset: 'pin', from: this.pairingFrom() } : target;
+    return workspace.hasBinding() ? { ...target, reset: 'pin', ...this.sourceParams() } : target;
   });
 
   protected readonly helpLabel = $localize`:@@vaultReturnNeedHelp:Can't get in?`;

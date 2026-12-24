@@ -1,10 +1,31 @@
-import { Component, LOCALE_ID, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  LOCALE_ID,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { budgetPeriodContaining, formatMoney, localCalendarDate, parseMoney } from '@nive/finance';
+import { NgTemplateOutlet } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import {
+  budgetPeriodContaining,
+  nextBudgetPeriod,
+  previousBudgetPeriod,
+  formatMoney,
+  localCalendarDate,
+  parseMoney,
+} from '@nive/finance';
 import {
   changeHouseholdLedger,
   dueRecurring,
-  householdEntriesForMonth,
   householdMonth,
   householdMonthSchema,
   recurringExpenseDate,
@@ -14,8 +35,10 @@ import {
   type HouseholdLedger,
   type HouseholdRecurringExpense,
 } from '@nive/household';
-import { Button, Card, Field, Heading, Input, Select, Text } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
+import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
+import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 
 type EntryKind = 'expense' | 'contribution';
@@ -32,42 +55,73 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
 
 @Component({
   selector: 'app-household-ledger-view',
-  imports: [Button, Card, Field, Heading, Input, Select, Text],
+  imports: [
+    Button,
+    Field,
+    Heading,
+    Input,
+    Link,
+    LinkButton,
+    Select,
+    Text,
+    RouterLink,
+    LedgerDate,
+    NgTemplateOutlet,
+    NavigationHeading,
+    WorkspaceBackLink,
+  ],
   templateUrl: './household-ledger-view.html',
 })
 export class HouseholdLedgerView {
   private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
 
-  private readonly focus = signal<'heading' | 'entry' | 'rename' | 'void' | 'recurring' | 'post' | null>(null);
-  private readonly confirmingVoid = signal<ListedEntry | null>(null);
+  private readonly focus = signal<'heading' | 'void' | 'recurring' | 'post' | null>(null);
 
-  readonly ledger = input.required<HouseholdLedger>();
-
-  private readonly moneyFormatter = computed(
-    () =>
-      new Intl.NumberFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
-        style: 'currency',
-        currency: this.ledger().currency,
-        currencyDisplay: 'code',
-      }),
-  );
+  readonly fragment = input<string | null>(null);
+  readonly screen = input('');
+  private readonly viewKey = computed(() => `${this.screen()}:${this.fragment() ?? ''}`);
+  private readonly confirmingVoid = linkedSignal({ source: this.viewKey, computation: (): ListedEntry | null => null });
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('ledgerHeading');
-  private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
-  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
   private readonly recurringDescription = viewChild<ElementRef<HTMLInputElement>>('recurringDescription');
   private readonly postButton = viewChild<ElementRef<HTMLButtonElement>>('postButton');
 
   protected readonly store = inject(HouseholdStore);
 
-  protected readonly month = signal(localCalendarDate(new Date()).slice(0, 7));
-  protected readonly edit = signal<Edit | null>(null);
-  protected readonly recurringEdit = signal<RecurringEdit | null>(null);
-  protected readonly confirmingPost = signal<RecurringReview | null>(null);
-  protected readonly renaming = signal(false);
-  protected readonly message = signal('');
-  protected readonly error = signal('');
+  protected readonly recurringEdit = linkedSignal({
+    source: this.viewKey,
+    computation: (): RecurringEdit | null => null,
+  });
+  protected readonly confirmingPost = linkedSignal({
+    source: this.viewKey,
+    computation: (): RecurringReview | null => null,
+  });
+  protected readonly message = linkedSignal({ source: this.viewKey, computation: () => '' });
+  protected readonly error = linkedSignal({ source: this.viewKey, computation: () => '' });
+  protected readonly edit = linkedSignal({
+    source: () => ({ screen: this.screen(), fragment: this.fragment() }),
+    computation: ({ screen }): Edit | null => {
+      if (screen === 'expenses/edit') {
+        const row = untracked(this.selected);
+
+        return row && !row.entry.voided ? { kind: row.kind, date: row.entry.date, entry: row.entry } : null;
+      }
+
+      if (screen === 'expenses/add' || screen === 'expenses/contribution') {
+        const today = localCalendarDate();
+        const month = untracked(this.month);
+
+        return {
+          kind: screen === 'expenses/add' ? 'expense' : 'contribution',
+          date: today.startsWith(month) ? today : `${month}-01`,
+        };
+      }
+
+      return null;
+    },
+  });
 
   protected readonly recurringDateRange = computed(() => {
     const entry = this.edit()?.entry;
@@ -80,20 +134,23 @@ export class HouseholdLedgerView {
 
     return { min: start, max: end };
   });
+
+  readonly ledger = input.required<HouseholdLedger>();
+  readonly month = model(localCalendarDate().slice(0, 7));
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
   protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
   protected readonly rows = computed(() => {
-    const { expenses, contributions } = householdEntriesForMonth(this.ledger(), this.month());
+    const { expenses, contributions } = this.ledger();
     const rows: ListedEntry[] = [
-      ...expenses.map((entry) => ({
+      ...[...expenses].reverse().map((entry) => ({
         kind: 'expense' as const,
         entry,
         memberId: entry.payerId,
         text: entry.description,
       })),
-      ...contributions.map((entry) => ({
+      ...[...contributions].reverse().map((entry) => ({
         kind: 'contribution' as const,
         entry,
         memberId: entry.memberId,
@@ -103,32 +160,53 @@ export class HouseholdLedgerView {
 
     return rows.sort((a, b) => b.entry.date.localeCompare(a.entry.date));
   });
+  protected readonly monthRows = computed(() =>
+    this.rows().filter(({ entry }) => entry.date.startsWith(`${this.month()}-`)),
+  );
+  protected readonly recent = computed(() =>
+    this.monthRows()
+      .filter(({ kind, entry }) => kind === 'expense' && !entry.voided)
+      .slice(0, 3),
+  );
+  protected readonly selected = computed(() => {
+    const fragment = this.fragment();
+
+    return this.rows().find(
+      (row) => fragment === this.entryFragment(row) || fragment === `household-row-${row.kind}${row.entry.id}`,
+    );
+  });
+  protected readonly monthName = computed(() =>
+    new Intl.DateTimeFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(`${this.month()}-01T00:00:00Z`)),
+  );
+  protected readonly editing = computed(() => Boolean(this.recurringEdit() ?? this.confirmingPost()));
 
   protected readonly payerLabel = $localize`:@@householdPayer:Paid by`;
   protected readonly contributorLabel = $localize`:@@householdContributor:Contributed by`;
   protected readonly descriptionLabel = $localize`:@@householdDescription:Description`;
   protected readonly cancelLabel = $localize`:@@householdCancel:Cancel`;
+  protected readonly detailNoteLabel = $localize`:@@householdDetailNote:Note`;
   protected readonly noteLabel = $localize`:@@householdNote:Note (optional)`;
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly backupPrimary = input(false, { alias: 'backup-primary' });
-
-  readonly editing = computed(
-    () =>
-      this.renaming() || Boolean(this.edit() ?? this.confirmingVoid() ?? this.recurringEdit() ?? this.confirmingPost()),
-  );
+  readonly canInvite = input(false, { alias: 'can-invite' });
 
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
   }
 
-  startEntry(kind: EntryKind, entry?: Entry): void {
-    const today = localCalendarDate();
-    const fallback = today.startsWith(this.month()) ? today : `${this.month()}-01`;
+  protected entryFragment({ kind, entry }: ListedEntry): string {
+    return `${kind}-${entry.id}`;
+  }
 
-    this.clearEditor();
-    this.edit.set({ kind, entry, date: entry?.date ?? fallback });
-    this.focus.set('entry');
+  protected moveMonth(direction: 'previous' | 'next'): void {
+    const month = budgetPeriodContaining('monthly', `${this.month()}-01`);
+
+    const adjacent = direction === 'previous' ? previousBudgetPeriod(month) : nextBudgetPeriod(month);
+
+    this.setMonth(adjacent.start.slice(0, 7));
   }
 
   protected setMonth(value: string): void {
@@ -141,9 +219,10 @@ export class HouseholdLedgerView {
     return formatMoney(value, this.ledger().currency);
   }
 
-  protected money(value: string): string {
-    // Intl accepts a decimal string without rounding large balances through a Number.
-    return this.moneyFormatter().format(this.amount(value) as unknown as number);
+  protected money(value: string, exact = false): string {
+    const currency = this.ledger().currency;
+
+    return formatLedgerMoney(value, currency, this.locale, currency === 'MXN' ? 'narrowSymbol' : 'code', !exact);
   }
 
   protected participant(entry: Entry | undefined): string {
@@ -166,12 +245,6 @@ export class HouseholdLedgerView {
     }
 
     return 'description' in entry ? entry.description : (entry.note ?? '');
-  }
-
-  protected startRename(): void {
-    this.clearEditor();
-    this.renaming.set(true);
-    this.focus.set('rename');
   }
 
   protected startRecurring(entry?: HouseholdRecurringExpense): void {
@@ -289,10 +362,8 @@ export class HouseholdLedgerView {
   }
 
   private clearEditor(): void {
-    this.edit.set(null);
     this.recurringEdit.set(null);
     this.confirmingPost.set(null);
-    this.renaming.set(false);
     this.confirmingVoid.set(null);
     this.error.set('');
     this.message.set('');
@@ -322,6 +393,15 @@ export class HouseholdLedgerView {
       }
 
       this.cancel();
+
+      if (
+        this.screen() === 'expenses/add' ||
+        this.screen() === 'expenses/contribution' ||
+        this.screen() === 'expenses/edit'
+      ) {
+        await this.router.navigate(['/household/expenses'], { queryParamsHandling: 'preserve', replaceUrl: true });
+      }
+
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
       if (error instanceof Error && error.message === 'household_recurring_posted') {
@@ -370,10 +450,6 @@ export class HouseholdLedgerView {
 
       if (focus === 'heading') {
         this.focusHeading();
-      } else if (focus === 'entry') {
-        this.dateInput()?.nativeElement.focus();
-      } else if (focus === 'rename') {
-        this.renameInput()?.nativeElement.focus();
       } else if (focus === 'void') {
         this.confirmButton()?.nativeElement.focus();
       } else if (focus === 'recurring') {

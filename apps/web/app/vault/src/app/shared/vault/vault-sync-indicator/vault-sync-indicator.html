@@ -7,7 +7,7 @@
   <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!notice() && !needsSyncAttention()">
     <span data-sync-status role="status" [attr.aria-label]="label() || null">{{ label() }}</span>
 
-    @if (sync.displayPhase() === 'retry') {
+    @if (needsSyncAttention() && !householdOffline() && sync.displayPhase() === 'retry') {
       <button appUI type="button" variant="ghost" (click)="sync.retry()" i18n="@@vaultSyncRetry">
         Sync data again
       </button>

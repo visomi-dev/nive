@@ -1,5 +1,9 @@
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { beginMovement, personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { householdSettings, householdSync } from './support/household';
+import { captureSpanishCopy, finalScreenshots } from './support/household-screenshots';
+import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
+
+const recurringTimeout = finalScreenshots ? 360_000 : 240_000;
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
@@ -7,7 +11,7 @@ test(
   'records a due recurring expense and reviews a shared personal expense before saving',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(recurringTimeout);
     const householdPin = '048261';
     const personalPin = '072461';
     const owner = 'Synthetic owner';
@@ -44,7 +48,17 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
+    await page.getByRole('link', { name: 'View all', exact: true }).click();
+
     await page.getByLabel('Month', { exact: true }).fill(month);
+
+    await page.getByRole('link', { name: 'Recurring expenses', exact: true }).click();
+
+    await expect(page).toHaveURL('/en/household/expenses/recurring');
+
+    await expect(page.getByLabel('Month', { exact: true })).toHaveValue(month);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
     const activity = page.getByRole('region', { name: 'Expenses and contributions' });
     const recurringExpenses = page.getByRole('region', { name: 'Recurring expenses' });
@@ -59,35 +73,44 @@ test(
 
     await template.getByLabel('Day of month (1–28)').fill('8');
 
-    await template.getByRole('button', { name: 'Save recurring expense' }).click();
+    await template.getByRole('button', { name: 'Save recurring expense' }).press('Enter');
 
     const due = recurringExpenses.getByRole('region', { name: 'Due this month' });
 
-    await expect(due.getByText(recurring, { exact: false })).toBeVisible();
+    await expect(template).toBeHidden(householdSync);
 
-    await expect(vaultSync(page)).toHaveText('Your data is synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    await expect(due.getByText(recurring, { exact: false })).toBeVisible();
 
     await due.getByRole('button', { name: 'Review expense' }).click();
 
     const review = due.getByRole('form', { name: 'Record recurring expense?' });
 
-    await expect(review.getByText('MXN 24.50')).toBeVisible();
+    await expect(review.getByText('$24.50')).toBeVisible();
 
     await expect(review.getByText(`${month}-08`)).toBeVisible();
 
     await expect(review.getByText(owner)).toBeVisible();
 
+    // Verify the recurring item is absent from the posted transaction list before committing.
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
+
     await expect(activity.getByText(recurring, { exact: false })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Recurring expenses', exact: true }).click();
+
+    await due.getByRole('button', { name: 'Review expense' }).click();
 
     await review.getByRole('button', { name: 'Record expense' }).click();
 
     await expect(due.getByText(recurring, { exact: false })).toHaveCount(0);
 
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
+
     await expect(activity.getByText(recurring, { exact: false })).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
-
-    await page.getByRole('button', { name: 'Lock household vault' }).click();
 
     await navigate('Personal');
 
@@ -116,20 +139,49 @@ test(
 
     await personalTopic(page, 'movements');
 
+    const movementList = page.url();
     const row = movements
       .getByRole('list', { name: 'Movement list' })
       .getByRole('listitem')
       .filter({ hasText: movement });
 
+    await navigate('Household');
+
+    await householdSettings(page, 'Household backup');
+
+    await page.getByRole('button', { name: 'Lock household vault' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+
+    await page.goBack();
+
+    await page.goBack();
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(movementList);
+
     await waitForRequestWindow();
 
     await row.getByRole('link').click();
 
+    await expect(page).toHaveURL(/\/en\/personal\/movements\/detail#/);
+
+    const movementDetail = page.url();
+
     await movements.getByRole('button', { name: 'Share with household' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/household\/expenses\/copy#/, householdSync);
 
-    expect(new URL(page.url()).search).toBe('');
+    await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible(householdSync);
+
+    const url = new URL(page.url());
+
+    expect(url.pathname).toBe('/en/household/expenses/copy');
+    expect(url.search).toBe('');
+    expect(url.hash).toMatch(/^#[a-f0-9-]{36}$/);
     const historyHasMovement = await page.evaluate(() =>
       JSON.stringify(history.state).includes('Synthetic personal groceries'),
     );
@@ -152,17 +204,23 @@ test(
 
     await expect(share.getByRole('combobox', { name: 'Share as' })).toHaveValue('expense');
 
+    await captureSpanishCopy(page, url, householdPin, personalPin);
+
+    await page.getByRole('link', { name: 'Back to your movement', exact: true }).click();
+
+    await expect(page).toHaveURL(movementDetail);
+
+    await movements.getByRole('button', { name: 'Share with household' }).click();
+
+    await expect(page).toHaveURL(url.href);
+
     await share.getByRole('combobox', { name: 'Share as' }).selectOption('contribution');
 
     await expect(page.getByText(account, { exact: false })).toHaveCount(0);
 
     await share.getByRole('button', { name: 'Share this expense' }).click();
 
-    await expect(page).toHaveURL(/\/personal$/, { timeout: 20_000 });
-
-    await personalTopic(page, 'movements');
-
-    await row.getByRole('link').click();
+    await expect(page).toHaveURL(movementDetail, { timeout: 20_000 });
 
     await expect(movements).toContainText('Already in your household', { timeout: 20_000 });
 
@@ -170,11 +228,29 @@ test(
 
     await expect(movements.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
 
+    await waitForRequestWindow();
+
     await navigate('Household');
 
-    await expect(activity.getByText(`Contribution · ${movement}`, { exact: true })).toBeVisible();
+    const allExpenses = page.getByRole('link', { name: 'View all', exact: true });
+
+    await expect(allExpenses).toBeVisible(householdSync);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    await allExpenses.click();
+
+    await expect(page).toHaveURL('/en/household/expenses');
+
+    const entry = activity.getByRole('link', { name: new RegExp(movement) });
+
+    await expect(entry).toBeVisible();
 
     await expect(activity.getByRole('listitem').filter({ hasText: movement })).toContainText(owner);
+
+    await entry.click();
+
+    await expect(page.getByRole('heading', { name: 'Contribution', exact: true })).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
   },

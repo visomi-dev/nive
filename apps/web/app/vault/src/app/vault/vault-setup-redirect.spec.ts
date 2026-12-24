@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '@nive/web-angular/auth/session/session';
 
@@ -26,13 +26,15 @@ class WorkspaceFixture {
 const target = { tenantId: 'tenant', scopeId: 'scope', objectId: 'ledger' };
 const binding = { method: 'passkey-prf' };
 
-async function setup(url: string, { online = true, open = false } = {}) {
+async function setup(url: string, { online = true, open = false, hasHousehold = false } = {}) {
   const discover = vi.fn<() => Promise<typeof target | null>>().mockResolvedValue(null);
-  const discoverHousehold = vi.fn(async () => ({ target: null, hasPersonal: false }));
-  const routerRoutes = appRoutes
+  const discoverHousehold = vi.fn(async () => ({ target: hasHousehold ? target : null, hasPersonal: hasHousehold }));
+  const synchronize = vi.fn();
+  const routerRoutes: Routes = appRoutes
     .find((route) => route.children)!
-    .children!.map(({ path, data }) => ({
+    .children!.map(({ path, matcher, data }) => ({
       path,
+      matcher,
       data,
       component: WorkspaceFixture,
     }));
@@ -100,12 +102,15 @@ async function setup(url: string, { online = true, open = false } = {}) {
             canResume: () => open,
           },
           ready: () => open,
-          membership: () => null,
+          membership: () => (hasHousehold ? { registry: { phase: 'ready' } } : null),
           pending: () => false,
+          synchronized: () => false,
           conflict: () => false,
           verifiedCursor: () => null,
           resume: vi.fn(),
+          synchronize,
           close: vi.fn(),
+          lockScope: vi.fn(),
         },
       },
     ],
@@ -116,7 +121,7 @@ async function setup(url: string, { online = true, open = false } = {}) {
 
   await harness.fixture.whenStable();
 
-  return { workspace, discover, discoverHousehold, harness, router: TestBed.inject(Router) };
+  return { workspace, discover, discoverHousehold, synchronize, harness, router: TestBed.inject(Router) };
 }
 
 it.each([
@@ -228,3 +233,42 @@ it.each(['/vault', '/vault/onboarding', '//external.example', 'https://external.
   'rejects %s as a setup return target',
   (path) => expect(vaultSetupReturn(path)).toBeNull(),
 );
+
+it('reads the synced version when a Household editor resumes an open vault', async () => {
+  const { synchronize, workspace } = await setup('/household/expenses/recurring', { open: true, hasHousehold: true });
+
+  await vi.waitFor(() => expect(synchronize).toHaveBeenCalledWith(target, false));
+
+  expect(workspace.vaultReady()).toBe(true);
+});
+
+it('accepts a Household read navigation once and rediscovers when the target changes', async () => {
+  const { discoverHousehold, harness, workspace } = await setup('/household', { open: true, hasHousehold: true });
+  const navigation = harness.routeDebugElement!.injector.get(VaultNavigation);
+  const accept = vi.spyOn(navigation, 'acceptView');
+
+  await vi.waitFor(() => expect(workspace.busy()).toBe(false));
+
+  await harness.navigateByUrl('/household/settings', WorkspaceFixture);
+
+  expect(accept).toHaveBeenCalledTimes(1);
+  expect(discoverHousehold).toHaveBeenCalledTimes(1);
+
+  await harness.navigateByUrl('/household/settings?objectId=other', WorkspaceFixture);
+
+  await vi.waitFor(() => expect(discoverHousehold).toHaveBeenCalledTimes(2));
+
+  expect(accept).toHaveBeenCalledTimes(2);
+});
+
+it('releases the open Personal ledger when an internal link changes the requested target', async () => {
+  const { discover, harness, workspace } = await setup('/personal', { open: true });
+
+  discover.mockResolvedValueOnce(target);
+
+  await workspace.detectPersonal(true);
+
+  await harness.navigateByUrl('/personal?objectId=other', WorkspaceFixture);
+
+  expect(workspace.privateResource.lockScope).toHaveBeenCalledOnce();
+});

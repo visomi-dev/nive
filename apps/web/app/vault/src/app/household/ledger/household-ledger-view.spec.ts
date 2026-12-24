@@ -1,5 +1,6 @@
+import { provideRouter, Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
+import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from '@nive/household';
 
 import { HouseholdStore } from '../household-store';
 
@@ -17,6 +18,7 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
   TestBed.configureTestingModule({
     imports: [HouseholdLedgerView],
     providers: [
+      provideRouter([]),
       {
         provide: HouseholdStore,
         useValue: {
@@ -30,6 +32,7 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
     ],
   });
 
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(HouseholdLedgerView);
   const host = fixture.nativeElement as HTMLElement;
   const button = (name: string) =>
@@ -59,19 +62,64 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
 
   fixture.componentRef.setInput('ledger', ledger);
 
-  return { fixture, host, button, input, render, click, submit, save, getLedger: () => ledger };
+  const open = async (screen: string, fragment?: string) => {
+    fixture.componentRef.setInput('screen', screen);
+    fixture.componentRef.setInput('fragment', fragment ?? null);
+
+    await render();
+  };
+
+  const sync = async (next: HouseholdLedger) => {
+    ledger = next;
+    fixture.componentRef.setInput('ledger', next);
+
+    await render();
+  };
+
+  return { fixture, host, button, input, render, click, submit, save, navigate, open, sync, getLedger: () => ledger };
 }
 
+it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the ledger', async (screen) => {
+  const id = '22222222-2222-4222-8222-222222222222';
+  const original = { id, date: '2026-02-01', amountMinor: '900', payerId: owner.id, description: 'Synthetic market' };
+  const initial = changeHouseholdLedger(createHouseholdLedger('MXN', owner), { kind: 'add-expense', value: original });
+  const { getLedger, host, input, navigate, open, submit, sync } = setup(initial);
+
+  await open(`expenses/${screen}`, screen === 'edit' ? `expense-${id}` : undefined);
+
+  input('Amount').value = '42.50';
+  input('Description').value = 'My draft';
+  input('Date').value = '2026-02-15';
+
+  const remote = { ...original, amountMinor: '1000', description: 'Synced market' };
+
+  await sync(changeHouseholdLedger(initial, { kind: 'edit-expense', value: remote }));
+
+  expect(input('Amount').value).toBe('42.50');
+  expect(input('Description').value).toBe('My draft');
+  expect(input('Date').value).toBe('2026-02-15');
+
+  await submit();
+
+  expect(getLedger().expenses.find((entry) => entry.id === id)).toMatchObject(remote);
+
+  if (screen === 'edit') {
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t save the change');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(input('Description').value).toBe('My draft');
+  } else {
+    expect(getLedger().expenses).toContainEqual(
+      expect.objectContaining({ amountMinor: '4250', date: '2026-02-15', description: 'My draft' }),
+    );
+  }
+});
+
 it('edits and voids entries from labeled controls and updates the monthly totals', async () => {
-  const { fixture, click, getLedger, host, input, render, save, submit } = setup();
+  const { click, getLedger, host, input, navigate, open, save, submit } = setup();
 
-  await render();
+  await open('expenses/add');
 
-  fixture.componentInstance.startEntry('expense');
-
-  await render();
-
-  expect(document.activeElement).toBe(input('Date'));
+  expect(document.activeElement).toBe(host.querySelector('h1'));
 
   expect(input('Paid by').value).toBe(owner.id);
   input('Amount').value = '4.25';
@@ -80,9 +128,19 @@ it('edits and voids entries from labeled controls and updates the monthly totals
   await submit();
 
   expect(getLedger().expenses[0]).toMatchObject({ amountMinor: '425', description: 'Synthetic supplies' });
-  expect(host.querySelector('dd')?.textContent).toContain('4.25');
+  expect(navigate).toHaveBeenCalledWith(['/household/expenses'], { queryParamsHandling: 'preserve', replaceUrl: true });
 
-  await click('Edit');
+  await open('');
+
+  expect(host.querySelector('[data-household-spent]')?.textContent).toContain('4.25');
+
+  const fragment = `expense-${getLedger().expenses[0].id}`;
+
+  await open('expenses/detail', fragment);
+
+  expect(host.querySelector('a[href*="/edit"]')?.getAttribute('href')).toBe(`/household/expenses/edit#${fragment}`);
+
+  await open('expenses/edit', fragment);
 
   expect(input('Date').hasAttribute('min')).toBe(false);
   expect(input('Date').hasAttribute('max')).toBe(false);
@@ -93,18 +151,26 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   expect(getLedger().expenses[0].amountMinor).toBe('550');
 
+  await open('expenses/detail', fragment);
+
   await click('Void transaction');
 
   await click('Void transaction');
 
   expect(getLedger().expenses[0].voided).toBe(true);
-  expect(host.querySelector('dd')?.textContent).toContain('0.00');
 
-  fixture.componentInstance.startEntry('contribution');
+  await open('');
 
-  await render();
+  expect(host.querySelector('[data-household-spent]')?.textContent?.trim()).toBe('$0');
+  expect(host.querySelector('#household-recent-heading + ul')).toBeNull();
 
-  expect(document.activeElement).toBe(input('Date'));
+  await open('expenses');
+
+  expect(host.textContent).toContain('Voided');
+
+  await open('expenses/contribution');
+
+  expect(document.activeElement).toBe(host.querySelector('h1'));
 
   expect(input('Contributed by').value).toBe(owner.id);
   input('Amount').value = '10';
@@ -113,7 +179,7 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   expect(getLedger().contributions[0]).toMatchObject({ amountMinor: '1000', memberId: owner.id });
 
-  await click('Rename yourself');
+  await open('settings/profile');
 
   input('Display name').value = 'Synthetic label';
 
@@ -124,9 +190,9 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 });
 
 it('edits, pauses and resumes a recurring expense and records it only after review', async () => {
-  const { button, click, getLedger, host, input, render, save, submit } = setup();
+  const { button, click, getLedger, host, input, open, save, submit } = setup();
 
-  await render();
+  await open('expenses/recurring');
 
   const month = input('Month');
 
@@ -162,7 +228,7 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   const confirmation = host.querySelector('form')!;
 
-  expect(confirmation.textContent).toContain('MXN');
+  expect(confirmation.textContent).toContain('$20.00');
   expect(confirmation.textContent).toContain('20.00');
   expect(confirmation.textContent).toContain('2026-02-08');
   expect(confirmation.textContent).toContain(owner.name);
@@ -176,7 +242,7 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   expect(button('Review expense')).toBeUndefined();
 
-  await click('Edit');
+  await open('expenses/edit', `expense-${getLedger().expenses[0].id}`);
 
   const date = input('Date');
 
@@ -190,4 +256,40 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Choose a date in the original month');
   expect(getLedger().expenses[0].date).toBe('2026-02-08');
+});
+
+it('shows the three newest active expenses while keeping voided entries in the monthly list', async () => {
+  let ledger = createHouseholdLedger('MXN', owner);
+
+  for (const day of ['04', '02', '05', '03', '01']) {
+    const id = `11111111-1111-4111-8111-1111111111${day}`;
+
+    ledger = changeHouseholdLedger(ledger, {
+      kind: 'add-expense',
+      value: { id, date: `2026-12-${day}`, description: `Expense ${day}`, payerId: owner.id, amountMinor: '10000' },
+    });
+
+    if (day === '05') {
+      ledger = changeHouseholdLedger(ledger, { kind: 'void-expense', id });
+    }
+  }
+
+  const { fixture, host, open } = setup(ledger);
+
+  fixture.componentRef.setInput('month', '2026-12');
+
+  await open('');
+
+  expect(
+    [...host.querySelectorAll('section[aria-labelledby="household-recent-heading"] li')].map((row) =>
+      row.querySelector('strong')?.textContent?.trim(),
+    ),
+  ).toEqual(['Expense 04', 'Expense 03', 'Expense 02']);
+
+  expect(host.querySelector('[data-household-spent]')?.textContent?.trim()).toBe('$400');
+
+  await open('expenses');
+
+  expect(host.querySelectorAll('li')).toHaveLength(5);
+  expect(host.querySelector('li')?.textContent).toContain('Voided');
 });

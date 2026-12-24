@@ -30,6 +30,7 @@ export class VaultSyncStatus {
     return online || phase === 'idle' ? phase : 'offline';
   });
 
+  readonly hasPendingChanges = this.pending.asReadonly();
   readonly networkOnline = this.online.asReadonly();
   readonly lastSyncedAt = this.lastSuccess.asReadonly();
 

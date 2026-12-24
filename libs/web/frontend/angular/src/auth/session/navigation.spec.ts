@@ -213,3 +213,17 @@ it('accepts only a Household backup action scoped to a Household', () => {
   expect(safeReturnTo('/household?backup=new', '/es/')).toBeNull();
   expect(safeReturnTo(backupTarget.replace('backup=new', 'backup=/account'), '/es/')).toBeNull();
 });
+
+it('returns to fixed Household screens without placing a private fragment in a query', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const target = `tenantId=${id}&scopeId=${id}`;
+
+  expect(safeReturnTo(`/en/household/expenses/detail#expense-${id}`, '/en/')).toBe('/household/expenses/detail');
+  expect(safeReturnTo(`/es/household/settings/backup?${target}&backup=new`, '/es/')).toBe(
+    `/household/settings/backup?${target}&backup=new`,
+  );
+
+  expect(safeReturnTo(`/household/expenses/detail?id=${id}`, '/')).toBeNull();
+  expect(safeReturnTo(`/household/expenses/detail/${id}`, '/')).toBeNull();
+  expect(safeReturnTo(`/household/settings/people?${target}&backup=new`, '/')).toBeNull();
+});

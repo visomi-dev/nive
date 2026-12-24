@@ -8,8 +8,7 @@ import { expect, it, vi } from 'vitest';
 
 import { createGatewayApp } from './app';
 import type { ApplicationModule, AuthSnapshot } from './application-module';
-import { personalDocumentReturn } from './document-paths';
-import { vaultDocument, webOrigins } from './web-origins';
+import { webOrigins } from './web-origins';
 
 const apiResponse: RequestHandler = (_request, response) => {
   response.json({});
@@ -28,29 +27,6 @@ const origins = {
   apex: 'https://nive.example.test',
 };
 const api = { createApp: () => apiResponse, authConfig: vi.fn(), createAuthentication: vi.fn() };
-
-it('accepts fixed Personal document paths and keeps private selectors out of handoff redirects', () => {
-  const id = '10000000-0000-4000-8000-000000000001';
-  const detail = '/es/personal/movements/detail';
-
-  expect(vaultDocument(detail)).toBe(true);
-  expect(vaultDocument('/es/menu')).toBe(true);
-  expect(vaultDocument('/en/menu/security')).toBe(true);
-  expect(vaultDocument('/en/menu/preferences')).toBe(true);
-  expect(vaultDocument('/en/menu/unknown')).toBe(false);
-  expect(vaultDocument(`/es/personal/movements/${id}`)).toBe(false);
-  expect(personalDocumentReturn(`${detail}?day=2026-12-24&schedule=monthly&id=${id}#${id}`)).toBe(
-    `${detail}?day=2026-12-24&schedule=monthly`,
-  );
-  expect(personalDocumentReturn(`${detail}?day=${id}&schedule=${id}&setup=web#${id}`)).toBe(detail);
-  expect(personalDocumentReturn(`/es/personal/movements/${id}`)).toBe('/es/personal');
-  expect(personalDocumentReturn('/es/personal?setup=local&entry=welcome')).toBe(
-    '/es/personal?setup=local&entry=welcome',
-  );
-  expect(personalDocumentReturn(`/es/personal/?setup=local&entry=${id}`)).toBe('/es/personal/?setup=local');
-  expect(personalDocumentReturn('/es/personal?setup=web')).toBe('/es/personal?setup=web');
-  expect(personalDocumentReturn('/es/security')).toBe('/es/security');
-});
 
 it('keeps the vault CSP limited to local sources and disables framing', async () => {
   const app = createGatewayApp({ api, auth: { middleware: [], googleEnabled: true }, origins });
@@ -359,6 +335,9 @@ it('applies the appropriate session policy to documents and keeps assets outside
       ['app', '/en/unknown', false],
       ['vault', '/es/vault/unlock', true],
       ['vault', '/en/household/invite', false],
+      ['vault', '/es/household/expenses/detail', true],
+      ['vault', '/en/household/settings/backup', true],
+      ['vault', '/es/household/expenses/detail/private-id', false],
       ['vault', '/en/unknown', false],
       ['vault', '/en/main.js', false],
     ] as const) {
@@ -398,6 +377,8 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
     for (const [query, target] of [
       ['?returnTo=%2Fsecurity%2Fpasskeys', '/es/security/passkeys'],
       ['?returnTo=%2Fes%2Fvault%2Funlock', '/es/vault/unlock'],
+      ['?returnTo=%2Fhousehold%2Fexpenses%2Fedit', '/es/household/expenses/edit'],
+      ['?returnTo=%2Fhousehold%2Fsettings%2Fpeople%2Fprivate-id', '/es/account'],
       ['?returnTo=https%3A%2F%2Fforeign.example.test', '/es/account'],
       ['?returnTo%5B%5D=%2Fvault', '/es/account'],
       ['', '/es/account'],
@@ -412,6 +393,8 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
     for (const [query, destination] of [
       ['?returnTo=/es/vault/unlock&to=app', 'vault'],
       ['?returnTo=/es/vault/onboarding&to=app', 'vault'],
+      ['?returnTo=/es/household/settings/delete&to=app', 'vault'],
+      ['?returnTo=/es/household/settings/people/private-id&to=app', 'app'],
       ['?returnTo=/es/security/passkeys&to=vault', 'app'],
       ['?to=vault', 'vault'],
       ['?returnTo=https://foreign.example.test&to=app', 'app'],

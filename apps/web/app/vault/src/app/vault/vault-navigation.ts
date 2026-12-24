@@ -1,9 +1,16 @@
+import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
-import { ActivatedRoute, Router, type NavigationBehaviorOptions, type UrlTree } from '@angular/router';
+import { ActivatedRoute, PRIMARY_OUTLET, Router, type NavigationBehaviorOptions, type UrlTree } from '@angular/router';
+import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
-import { personalPath } from '@nive/web-angular/auth/session/personal-return';
+import {
+  householdPath,
+  personalPath,
+  rememberWorkspaceFragment,
+} from '@nive/web-angular/auth/session/workspace-return';
 
 import type { VaultTarget } from '../db/vault-contracts';
+import { householdMatcher, householdReadScreen, householdScreen } from '../household/household-route';
 
 export const pinRecoveryCompletion = Symbol();
 
@@ -46,14 +53,22 @@ export function savePinResetReturn(view: Window | null, target: VaultTarget, pat
 export function vaultSetupReturn(value: string | null): string | null {
   const path = value?.split(/[?#]/, 1)[0];
 
-  if (path === '/home' || path === '/household') {
+  if (path === '/home') {
     return path;
+  }
+
+  if (path && householdPath.test(path)) {
+    return safeReturnTo(value, '/');
   }
 
   if (!path || !value || !personalPath.test(path)) {
     return null;
   }
 
+  return personalSetupReturn(value, path);
+}
+
+function personalSetupReturn(value: string, path: string): string {
   const { searchParams, hash } = new URL(value, 'https://internal.invalid');
   const query = new URLSearchParams();
   const setup = searchParams.get('setup');
@@ -95,6 +110,7 @@ function appendBudgetPeriod(query: URLSearchParams, searchParams: URLSearchParam
 @Service({ autoProvided: false })
 export class VaultNavigation {
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly session = inject(Session);
 
@@ -117,6 +133,10 @@ export class VaultNavigation {
       pendingSetup === undefined
         ? undefined
         : { [setupDiscovery]: { session: this.session.cancellation(), pendingSetup } };
+
+    if (householdPath.test(returnTo.split('?', 1)[0])) {
+      rememberWorkspaceFragment(this.document.defaultView, this.router.url);
+    }
 
     await this.router.navigate(['/welcome'], {
       queryParams: returnTo === '/home' ? {} : { returnTo },
@@ -165,8 +185,7 @@ export class VaultNavigation {
   }
 
   consumeHouseholdBackup(target: VaultTarget): Promise<boolean> {
-    const tree = this.router.createUrlTree([], {
-      relativeTo: this.route,
+    const tree = this.router.createUrlTree(['/household/settings/backup'], {
       queryParams: { backup: null },
       queryParamsHandling: 'merge',
       preserveFragment: true,
@@ -185,8 +204,9 @@ export class VaultNavigation {
 
     const incoming = navigation.extractedUrl;
     const prepared = destination?.target === target && destination.tree.toString() === incoming.toString();
+    const transition = this.workspaceTransition();
 
-    if (!prepared && !(writerReady && this.continuesPersonal())) {
+    if (!prepared && (!transition?.sameTarget || !this.keepsWorkspaceView(transition, writerReady))) {
       return false;
     }
 
@@ -200,23 +220,53 @@ export class VaultNavigation {
     return id === this.viewNavigationId;
   }
 
-  continuesPersonal(): boolean {
+  continuesWorkspace(): boolean {
+    return this.workspaceTransition()?.sameTarget === true;
+  }
+
+  changesWorkspaceTarget(): boolean {
+    return this.workspaceTransition()?.sameTarget === false;
+  }
+
+  private workspaceTransition() {
     const navigation = this.router.currentNavigation();
     const incoming = navigation?.extractedUrl;
     const previous = navigation?.previousNavigation?.finalUrl;
+    const config = this.route.snapshot.routeConfig;
 
-    if (
-      this.route.snapshot.routeConfig?.path !== 'personal' ||
-      !incoming ||
-      !previous ||
-      !personalPath.test(incoming.toString().split(/[?#]/, 1)[0])
-    ) {
-      return false;
+    if (!incoming || !previous || !config) {
+      return;
     }
 
-    return ['tenantId', 'scopeId', 'objectId'].every(
+    const from = previous.toString().split(/[?#]/, 1)[0];
+    const to = incoming.toString().split(/[?#]/, 1)[0];
+
+    const personal = config.path === 'personal' && personalPath.test(from) && personalPath.test(to);
+    const outlet = incoming.root.children[PRIMARY_OUTLET];
+    const match =
+      config.matcher === householdMatcher && householdPath.test(from) && outlet && householdMatcher(outlet.segments);
+
+    if (!personal && !match) {
+      return;
+    }
+
+    const sameTarget = ['tenantId', 'scopeId', 'objectId'].every(
       (key) => incoming.queryParamMap.get(key) === previous.queryParamMap.get(key),
     );
+    const screen = match
+      ? householdScreen(match.posParams.screen.path, incoming.fragment, incoming.queryParamMap.has('backup'))
+      : undefined;
+
+    return { sameTarget, screen };
+  }
+
+  private keepsWorkspaceView({ screen }: { screen?: string }, writerReady: boolean): boolean {
+    if (screen === undefined) {
+      return writerReady;
+    }
+
+    // Copy can select a different Household scope.
+    return householdReadScreen(screen) || (writerReady && screen !== 'expenses/copy');
   }
 
   private async navigateWithinTarget(
