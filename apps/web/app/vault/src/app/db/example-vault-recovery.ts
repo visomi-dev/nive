@@ -230,9 +230,9 @@ export class RecoveryCopiesMissing extends Error {}
 export class RecoveryCopiesRateLimited extends Error {}
 
 export async function readRecoveryWords(
-  api: DatabaseHttp,
+  api: Pick<DatabaseHttp, 'vault'>,
   path: string,
-  context: Parameters<typeof readRecoveryCopy>[1],
+  context: Parameters<typeof readRecoveryCopy>[1] & { preferredRecoveryDeviceId?: string },
   words: string,
   signal: AbortSignal,
 ) {
@@ -253,7 +253,14 @@ export async function readRecoveryWords(
     throw new RecoveryCopiesMissing();
   }
 
-  for (const copy of parsed.data.copies.sort((a, b) => b.membership.epoch - a.membership.epoch)) {
+  const preferred = context.preferredRecoveryDeviceId;
+  const copies = parsed.data.copies.sort(
+    (a, b) =>
+      Number(b.recipient.deviceId === preferred) - Number(a.recipient.deviceId === preferred) ||
+      b.membership.epoch - a.membership.epoch,
+  );
+
+  for (const copy of copies) {
     signal.throwIfAborted();
 
     const recovered = await readRecoveryCopy(copy, context, words).catch(() => undefined);
@@ -325,7 +332,7 @@ export async function verifyRecoveryIdentity(
 }
 
 export async function recoverCheckpointApproval(
-  api: DatabaseHttp,
+  api: Pick<DatabaseHttp, 'vault'>,
   path: string,
   recovery: Awaited<ReturnType<typeof readRecovery>>,
   proof: DeviceProof,
@@ -334,7 +341,14 @@ export async function recoverCheckpointApproval(
     enrolled,
     signal,
     generations,
-  }: { membership: VerifiedMembership; enrolled: boolean; signal: AbortSignal; generations: readonly number[] },
+    beforeSubmit,
+  }: {
+    membership: VerifiedMembership;
+    enrolled: boolean;
+    signal: AbortSignal;
+    generations: readonly number[];
+    beforeSubmit?: (epoch: number) => Promise<void>;
+  },
 ) {
   const devices = new WebCryptoDevices(crypto);
   const { head } = membership;
@@ -392,6 +406,12 @@ export async function recoverCheckpointApproval(
       },
     };
     const record = await devices.signMembership(recovery.identity, payload, head);
+
+    if (beforeSubmit) {
+      await beforeSubmit(payload.epoch);
+
+      signal.throwIfAborted();
+    }
 
     await api.vault(`${path}/devices/approve`, record, signal);
   }

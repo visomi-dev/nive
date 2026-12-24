@@ -18,8 +18,23 @@ import {
 import { deviceCustodyContext } from '../vault/device-custody';
 import { isLocalPasskeyOf, validatePair, type AlternatePair, type LocalPasskeyStorage } from '../vault/local-passkey';
 
-import { VaultDatabase, openDatabase, storageError } from './database';
-import { reconcileKey, reserveKey, storedKeySchema, type StoredKey } from './vault-key-row';
+import { VaultDatabase, openDatabase, storageError, writeVault } from './database';
+import {
+  bindingPrefix,
+  matchesWrapper,
+  reconcileKey,
+  reserveKey,
+  storedKeySchema,
+  type StoredKey,
+  wrapperId,
+} from './vault-key-row';
+import {
+  commitPinReplacement,
+  deletePinReplacement,
+  markPinApproval,
+  readPinReplacement,
+  stagePinReplacement,
+} from './pin-replacement';
 
 const storedUnitSchema = z.strictObject({ id: z.string(), envelope: dataEnvelopeSchema });
 const methodsSchema = z.strictObject({ pin: wrappedKeySchema, passkey: wrappedKeySchema });
@@ -34,16 +49,6 @@ type StoredAlternate = LocalPasskey | z.infer<typeof alternatePairSchema>;
 const localPasskeyId = (id: string) => `local-passkey:${id}`;
 const localPinId = (id: string) => `local-pin:${id}`;
 const alternateIds = (ids: string[]) => ids.flatMap((id) => [localPasskeyId(id), localPinId(id)]);
-const bindingPrefix = (ownerId: string, key: Omit<KeyDomain, 'generation'>) =>
-  keyDomainId(ownerId, { ...key, generation: 1 }).slice(0, -2);
-const wrapperId = ({ context }: WrappedKey) => keyDomainId(context.ownerId, context.key);
-const matchesWrapper = (value: unknown, envelope: WrappedKey) => {
-  const row = storedKeySchema.safeParse(value);
-
-  return (
-    row.success && row.data.id === wrapperId(envelope) && JSON.stringify(row.data.envelope) === JSON.stringify(envelope)
-  );
-};
 
 function wrapperOrder({ pin, passkey }: z.infer<typeof methodsSchema>, pinPrimary: boolean): AlternatePair['resource'] {
   return pinPrimary ? { primary: pin, alternate: passkey } : { primary: passkey, alternate: pin };
@@ -105,6 +110,22 @@ export class IndexedDbVaultStorage implements VaultStorage {
     }
 
     return result.data.envelope;
+  }
+
+  pinReplacement(ownerId: string, key: Omit<KeyDomain, 'generation'>) {
+    return readPinReplacement(this.database, ownerId, key);
+  }
+
+  stagePinReplacement(options: Parameters<typeof stagePinReplacement>[1]) {
+    return stagePinReplacement(this.database, options);
+  }
+
+  markPinApproval(options: Parameters<typeof markPinApproval>[1]) {
+    return markPinApproval(this.database, options);
+  }
+
+  commitPinReplacement(options: Parameters<typeof commitPinReplacement>[1]) {
+    return commitPinReplacement(this.database, options, (ids) => this.removeKeys(ids));
   }
 
   /** Active binding selection cannot follow cloud metadata back to a locally retained historical wrapper. */
@@ -360,6 +381,8 @@ export class IndexedDbVaultStorage implements VaultStorage {
           keyDomainId(ownerId, deviceCustodyContext(envelope.context).key),
         ]);
 
+        await deletePinReplacement(this.database, ownerId, key);
+
         await this.removeKeys(ids);
       });
     } catch (error) {
@@ -567,41 +590,13 @@ export class IndexedDbVaultStorage implements VaultStorage {
     });
   }
 
-  private async commitAlternate(
+  private commitAlternate(
     signal: AbortSignal,
     write: (entries: Table<StoredAlternate, string>) => Promise<void>,
   ): Promise<void> {
     const entries = this.database.table<StoredAlternate, string>('units');
-    let abort: (() => void) | undefined;
 
-    try {
-      signal.throwIfAborted();
-
-      await this.database.transaction('rw', this.database.keys, entries, async (transaction) => {
-        signal.throwIfAborted();
-        abort = () => {
-          try {
-            transaction.idbtrans.abort();
-          } catch (error) {
-            // A transaction that already committed is a completed enrollment.
-            if (!(error instanceof DOMException && error.name === 'InvalidStateError')) {
-              throw error;
-            }
-          }
-        };
-        signal.addEventListener('abort', abort, { once: true });
-
-        await write(entries);
-
-        signal.throwIfAborted();
-      });
-    } catch (error) {
-      throw signal.aborted ? new VaultError('cancelled') : storageError(error);
-    } finally {
-      if (abort) {
-        signal.removeEventListener('abort', abort);
-      }
-    }
+    return writeVault(this.database, signal, () => write(entries));
   }
 
   private async read<T>(store: string, id: string): Promise<T | undefined> {

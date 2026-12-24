@@ -232,7 +232,7 @@ export const sourceTags = {
   ],
   'apps/web/app/vault/src/app/shared/vault/unlock-passkeys.ts': ['@passkeys', '@unlock-methods'],
   'apps/web/app/vault/src/app/household/members/household-recovery.{ts,html}': ['@household', '@recovery'],
-  'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource}.ts':
+  'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource,vault-pin-recovery}.ts':
     ['@household', '@recovery', '@welcome', '@passkeys'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
@@ -325,7 +325,7 @@ export const sourceTags = {
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
-  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,pin-replacement}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
