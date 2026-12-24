@@ -2,7 +2,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Route } from '@playwright/test';
 
-import { authClientHeaders, continueAfterSignup, expect, logout, signup, surfacePath, test } from './support/fixtures';
+import {
+  authClientHeaders,
+  continueAfterSignup,
+  expect,
+  expectLockedHome,
+  logout,
+  signup,
+  surfacePath,
+  test,
+} from './support/fixtures';
 import { completeShortPin } from './support/short-signup';
 import { pin } from './support/welcome';
 
@@ -217,6 +226,8 @@ test(
 
     await vault.bringToFront();
 
+    await expectLockedHome(vault);
+
     const locked = vault.getByRole('region', { name: 'Welcome back', exact: true });
 
     await expect(locked).toBeVisible();
@@ -271,20 +282,24 @@ test(
     const surfaces = [
       ['app', '/en/security', 'Security'],
       ['auth', '/en/auth/passkeys/enroll', 'Add a passkey'],
-      ['vault', '/en/home', 'Home'],
+      ['vault', '/en/home', 'Welcome back'],
     ] as const;
 
     for (const [host, path, title] of surfaces) {
       const tab = await context.newPage();
 
       try {
-        await tab.goto(surfacePath(host, path));
+        const destination = surfacePath(host, path);
+
+        await tab.goto(destination);
 
         const heading = tab.getByRole('heading', { name: title, exact: true });
         const signIn = tab.getByRole('link', { name: 'Sign in', exact: true });
         const sessionEndpoint = surfacePath(host, host === 'auth' ? '/auth/session' : '/api/auth/session');
 
         await expect(heading).toBeVisible();
+
+        await expect(tab).toHaveURL(destination);
 
         await expect(tab.locator('app-root')).not.toHaveAttribute('ngh');
 

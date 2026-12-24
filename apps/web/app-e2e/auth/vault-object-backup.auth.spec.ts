@@ -30,6 +30,7 @@ import {
   authClientHeaders,
   saveRecoveryWords,
   expect,
+  expectLockedHome,
   test,
   signup,
   passwordStart,
@@ -367,7 +368,7 @@ test(
 
       await recipient.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(recipient);
 
       await addSignInPasskey(recipient);
 

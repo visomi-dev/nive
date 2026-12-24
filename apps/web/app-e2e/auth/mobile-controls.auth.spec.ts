@@ -5,6 +5,7 @@ import {
   authClientHeaders,
   continueAfterSignup,
   expect,
+  expectLockedHome,
   passwordStart,
   setAccountRole,
   signup,
@@ -128,7 +129,7 @@ test(
 
       await recovery.getByLabel('Verification code', { exact: true }).fill(verification);
 
-      await expect(recovery.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(recovery);
 
       await recovery.goto(surfacePath('vault', `/es/vault/pairing?${query}`));
 

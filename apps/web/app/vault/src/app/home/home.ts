@@ -70,6 +70,7 @@ export class Home {
   private readonly restoreExpenseFocus = signal(false);
   private readonly expenseId = signal<string | null>(null);
   private readonly rendered = signal(false);
+  private readonly checkedVault = signal(false);
 
   private readonly addExpense = viewChild<ElementRef<HTMLButtonElement>>('addExpense');
 
@@ -151,6 +152,11 @@ export class Home {
   protected readonly debtPlanFragment = debtPlanFragment;
 
   readonly returnVault = computed(() => this.workspace);
+  readonly returnPending = computed(() => !this.checkedVault());
+
+  protected detectVault(): Promise<void> {
+    return this.entry.detect().finally(() => this.checkedVault.set(true));
+  }
 
   protected async startExpense(): Promise<void> {
     const user = this.session.user()?.id;
@@ -289,7 +295,7 @@ export class Home {
         this.assistantDismissed.set(this.view.localStorage.getItem(`nive:assistant-dismissed:${owner}`) === 'true');
       }
 
-      void this.entry.detect();
+      void this.detectVault();
     });
   });
 

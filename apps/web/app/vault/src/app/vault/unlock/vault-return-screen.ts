@@ -19,7 +19,7 @@ import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Field, Heading, Link, LinkButton, PinInput } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Link, LinkButton, Loader, PinInput } from '@nive/web-angular/ui';
 
 import type { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -30,7 +30,19 @@ export function needsVaultReturn(workspace: VaultWorkspace): boolean {
 
 @Component({
   selector: 'app-vault-return-screen',
-  imports: [AuthFeedback, BrandMark, Button, Field, Heading, Link, LinkButton, NavigationHeading, PinInput, RouterLink],
+  imports: [
+    AuthFeedback,
+    BrandMark,
+    Button,
+    Field,
+    Heading,
+    Link,
+    LinkButton,
+    Loader,
+    NavigationHeading,
+    PinInput,
+    RouterLink,
+  ],
   templateUrl: './vault-return-screen.html',
 })
 export class VaultReturnScreen {
@@ -60,9 +72,11 @@ export class VaultReturnScreen {
   protected readonly pinSelected = signal(false);
   protected readonly helpAvailable = signal(false);
   protected readonly helpOpen = signal(false);
+  protected readonly announceWaiting = signal(false);
 
   readonly workspace = input.required<VaultWorkspace>();
-  protected readonly locked = computed(() => needsVaultReturn(this.workspace()));
+  readonly waiting = input(false);
+  protected readonly locked = computed(() => !this.waiting() && needsVaultReturn(this.workspace()));
   protected readonly pinMode = computed(() => {
     const workspace = this.workspace();
 
@@ -183,6 +197,20 @@ export class VaultReturnScreen {
       this.automatic?.controller.abort();
       this.manual?.abort();
     });
+  });
+
+  private readonly announceDiscovery = afterRenderEffect((cleanup) => {
+    const view = this.document.defaultView;
+
+    if (!view || !this.waiting()) {
+      this.announceWaiting.set(false);
+
+      return;
+    }
+
+    const timer = view.setTimeout(() => this.announceWaiting.set(true), 400);
+
+    cleanup(() => view.clearTimeout(timer));
   });
 
   private readonly tryChainedUnlock = afterRenderEffect(() => {

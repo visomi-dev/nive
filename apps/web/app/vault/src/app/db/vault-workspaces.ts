@@ -89,6 +89,31 @@ export class VaultWorkspaces {
 
   readonly page = this.result.asReadonly();
 
+  canResumePersonal(): boolean {
+    const bindings = this.vault.knownBindings();
+    const ownerId = localVaultOwner(this.session);
+
+    if (!bindings.length || !ownerId) {
+      return false;
+    }
+
+    const target = this.rememberedWorkspace(`nive:personal-workspace:${ownerId}`);
+
+    return Boolean(
+      target &&
+      bindings.some((binding) => {
+        const scope = binding.key.scope;
+
+        return (
+          scope.kind === 'resource' &&
+          scope.tenantId === target.tenantId &&
+          scope.resourceId === target.scopeId &&
+          this.vault.canResume(binding)
+        );
+      }),
+    );
+  }
+
   async deleteSelected(abortSignal: AbortSignal) {
     const item = this.deleting();
 

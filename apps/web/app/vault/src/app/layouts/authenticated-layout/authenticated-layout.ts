@@ -41,6 +41,7 @@ import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vaul
 
 type VaultReturnView = {
   returnVault?: () => VaultWorkspace | null;
+  returnPending?: () => boolean;
   focusAfterVaultReturn?: () => void;
 };
 
@@ -97,10 +98,16 @@ export class AuthenticatedLayout {
   protected readonly accountOpen = signal(false);
 
   protected readonly returnVault = computed(() => this.returnView()?.returnVault?.() ?? null);
+  protected readonly vaultPending = computed(() => this.returnView()?.returnPending?.() ?? false);
+  protected readonly vaultWaiting = computed(() => {
+    const workspace = this.returnVault();
+
+    return workspace !== null && this.vaultPending() && !workspace.canResumePersonal();
+  });
   protected readonly vaultLocked = computed(() => {
     const workspace = this.returnVault();
 
-    return workspace !== null && needsVaultReturn(workspace);
+    return workspace !== null && !this.vaultPending() && needsVaultReturn(workspace);
   });
 
   readonly session = inject(Session);

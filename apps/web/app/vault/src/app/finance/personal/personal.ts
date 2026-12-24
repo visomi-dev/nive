@@ -148,7 +148,6 @@ export class PersonalFinance {
   });
 
   readonly returnVault = computed(() => (this.webSetup() ? null : this.workspace));
-
   protected readonly managedVaultLocked = computed(() => {
     const workspace = this.returnVault();
 
@@ -156,6 +155,8 @@ export class PersonalFinance {
   });
 
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
+
+  readonly returnPending = computed(() => !this.checkedVault());
 
   focusAfterVaultReturn(): void {
     if (this.fragment()) {

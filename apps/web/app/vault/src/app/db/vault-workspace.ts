@@ -218,6 +218,10 @@ export class VaultWorkspace {
   readonly target = this.targetState.asReadonly();
   readonly pendingPersonalSetup = this.pendingPersonalSetupState.asReadonly();
 
+  canResumePersonal(): boolean {
+    return this.workspaceDirectory.canResumePersonal();
+  }
+
   async detectPersonal(verifyDirectory = false): Promise<void> {
     await this.run(
       async (abortSignal) => {

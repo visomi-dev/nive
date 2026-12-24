@@ -5,6 +5,7 @@ import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './suppo
 import {
   authClientHeaders,
   expect,
+  expectLockedHome,
   expectOneTimeCode,
   test,
   signup,
@@ -112,7 +113,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(emailCode);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(workspace);
 
@@ -254,7 +255,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(vaultUnlockUrl(workspace));
 
@@ -502,7 +503,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await peer.getByLabel('Verification code', { exact: true }).fill(factor);
 
-        await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+        await expectLockedHome(peer);
 
         await addSignInPasskey(peer);
 

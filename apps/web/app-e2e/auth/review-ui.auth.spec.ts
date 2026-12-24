@@ -477,7 +477,7 @@ test(
 );
 
 test(
-  'focuses Personal finances after the Home link is activated before hydration',
+  'focuses Personal finances after its navigation link is activated before hydration',
   { tag: '@devices' },
   async ({ page }) => {
     await signup(page);
@@ -502,18 +502,23 @@ test(
 
       await page.emulateMedia({ colorScheme: 'dark' });
 
-      await page.goto('/es/home', { waitUntil: 'commit' });
+      await page.goto('/es/vault', { waitUntil: 'commit' });
 
       const theme = page.locator('header [data-theme-switcher]');
       const main = page.getByRole('main');
 
       await expect(theme).toBeDisabled();
 
-      await main.getByRole('link', { name: 'Finanzas personales', exact: true }).press('Enter');
+      await page
+        .getByRole('navigation', { name: 'Navegación principal', exact: true })
+        .getByRole('link', { name: 'Personal', exact: true })
+        .press('Enter');
 
       await expect(page).toHaveURL('/es/personal');
 
-      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeVisible();
+      await expect(main.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+
+      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toHaveCount(0);
 
       release();
 

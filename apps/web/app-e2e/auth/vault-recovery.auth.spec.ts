@@ -16,6 +16,7 @@ import {
   chooseRecoveryPin,
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   requestPairingWithPin,
   startVaultRecovery,
@@ -156,9 +157,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         expect(handoff.status()).toBe(200);
 
-        await peer.waitForURL('/en/home');
-
-        await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+        await expectLockedHome(peer);
 
         return peer;
       };
@@ -394,7 +393,7 @@ test(
         peer.getByLabel('Verification code', { exact: true }).fill(code),
       );
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(first.url);
 
@@ -683,7 +682,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await addSignInPasskey(peer);
 
@@ -740,7 +739,9 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expect(peer).toHaveURL('/en/welcome');
+
+      await expect(peer.getByRole('heading', { name: 'We’re setting up your vault', exact: true })).toBeVisible();
 
       await beginVault(peer, 'Continue vault setup');
 

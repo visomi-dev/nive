@@ -369,7 +369,7 @@ for (const locale of ['en', 'es']) {
   }
 }
 
-test('keeps the language link focused when Personal hydrates', area, async ({ page }) => {
+test('keeps the language link focused when Vault hydrates', area, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await signup(page);
@@ -396,7 +396,7 @@ test('keeps the language link focused when Personal hydrates', area, async ({ pa
   });
 
   try {
-    await page.goto('/en/personal', { waitUntil: 'commit' });
+    await page.goto('/en/vault', { waitUntil: 'commit' });
 
     const theme = page.locator('header [data-theme-switcher]');
     const language = page.getByRole('link', { name: 'Español', exact: true });
@@ -415,7 +415,11 @@ test('keeps the language link focused when Personal hydrates', area, async ({ pa
 
     finishDiscovery();
 
-    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
+    await expect(page).toHaveURL('/en/vault');
+
+    await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
+
+    await expect(language).toBeFocused();
   } finally {
     release();
     finishDiscovery();

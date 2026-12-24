@@ -82,6 +82,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@unlock-methods',
   ],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
+  'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [

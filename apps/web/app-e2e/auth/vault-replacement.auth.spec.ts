@@ -3,6 +3,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 import {
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   saveRecoveryWords,
   signup,
@@ -112,7 +113,7 @@ test(
 
       await restore.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(restore.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(restore);
 
       await restore.goto(workspace);
 

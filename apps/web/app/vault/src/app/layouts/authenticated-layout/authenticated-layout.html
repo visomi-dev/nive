@@ -1,12 +1,19 @@
 @if (workspaceOwner(); as currentOwner) {
   @if (returnVault(); as workspace) {
-    @for (active of [workspace]; track active) {
-      <app-vault-return-screen [workspace]="active" (unlocked)="restoreVaultFocus()" (signOut)="logout()" />
+    @if (!vaultPending() || vaultWaiting()) {
+      @for (active of [workspace]; track active) {
+        <app-vault-return-screen
+          [workspace]="active"
+          [waiting]="vaultWaiting()"
+          (unlocked)="restoreVaultFocus()"
+          (signOut)="logout()"
+        />
+      }
     }
   }
 
   <app-shell
-    [class.vault-return-hidden]="vaultLocked()"
+    [class.vault-return-hidden]="vaultWaiting() || vaultLocked()"
     content-id="workspace-main"
     skip-label="Skip to content"
     i18n-skip-label="@@skip"
