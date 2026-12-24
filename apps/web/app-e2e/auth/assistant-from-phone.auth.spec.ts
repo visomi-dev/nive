@@ -17,6 +17,7 @@ async function addSecondPendingRequest(page: Page) {
   const requestId = '00000000-0000-4000-8000-000000000001';
   const origin = `**/devices/pairing/${requestId}/origin`;
   const requestedAt = new Date(Date.now() - 60_000).toISOString();
+  let includeSecondRequest = true;
 
   await page.route(origin, (route) =>
     route.fulfill({
@@ -33,10 +34,16 @@ async function addSecondPendingRequest(page: Page) {
   );
 
   await page.route(pendingVaultRequestsPath, async (route) => {
+    if (!includeSecondRequest) {
+      await route.fallback();
+
+      return;
+    }
+
     const response = await route.fetch();
     const requests = await response.json().catch(() => null);
 
-    if (response.ok() && Array.isArray(requests) && requests.length === 1) {
+    if (includeSecondRequest && response.ok() && Array.isArray(requests) && requests.length === 1) {
       await route.fulfill({ response, json: [{ ...requests[0], requestId }, ...requests] });
 
       return;
@@ -45,10 +52,9 @@ async function addSecondPendingRequest(page: Page) {
     await route.fulfill({ response });
   });
 
-  return async () => {
-    await page.unroute(pendingVaultRequestsPath);
-
-    await page.unroute(origin);
+  return () => {
+    // Leave the route active so it can finish an inbox read already in flight.
+    includeSecondRequest = false;
   };
 }
 
@@ -280,7 +286,7 @@ test(
 
           await capture(page, 'vault-denied');
 
-          await clearSecondRequest();
+          clearSecondRequest();
 
           await link(page, 'Volver a la configuración de la bóveda').click();
         },
@@ -423,7 +429,16 @@ test(
 
         await expect(pairingCode(page)).toBeVisible();
 
-        await expect(page.getByText('Desconocido', { exact: true })).toHaveCount(0);
+        const details = page.locator('app-pairing-request-details');
+
+        await expect(details.locator('[appUI="alert"]').locator('strong, p')).toHaveText([
+          'Nive nunca te pedirá este código.',
+          'Aprueba solo si acabas de hacer esta solicitud.',
+        ]);
+
+        await expect(details.locator('dt')).toHaveText(['Dispositivo', 'Hora de la solicitud']);
+
+        await expect(details.getByText('Desconocido', { exact: true })).toBeVisible();
 
         await capture(page, 'vault-review');
 

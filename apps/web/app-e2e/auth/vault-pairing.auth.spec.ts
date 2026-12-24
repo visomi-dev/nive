@@ -142,7 +142,12 @@ test(
 
         await expect(page).toHaveURL(url.href);
 
-        await expect(page.getByText('Approve only if you just started this request.', { exact: true })).toBeVisible();
+        const warning = page.locator('app-pairing-request-details [appUI="alert"]');
+
+        await expect(warning.locator('strong, p')).toHaveText([
+          'Nive will never ask you for this code.',
+          'Approve only if you just started this request.',
+        ]);
 
         await expect(page.getByText('Requested at', { exact: true })).toBeVisible();
 

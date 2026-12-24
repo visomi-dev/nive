@@ -1,35 +1,51 @@
-@if (origin(); as details) {
-  <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-    @if (device(); as name) {
-      <dt i18n="@@vaultPairingSourceDevice">Device</dt>
+@let details = origin();
+@let name = device();
+@let browser = details?.browser === 'unknown' ? null : details?.browser;
+@let os = details?.os === 'unknown' ? null : details?.os;
+@let location = country();
 
-      <dd>{{ name }}</dd>
-    }
+<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+  @if (name || (!browser && !os && !location)) {
+    <dt i18n="@@vaultPairingSourceDevice">Device</dt>
 
-    @if (details.browser !== 'unknown') {
-      <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
+    <dd>
+      @if (name) {
+        {{ name }}
+      } @else {
+        <ng-container i18n="@@vaultPairingUnknown">Unknown</ng-container>
+      }
+    </dd>
+  }
 
-      <dd>{{ details.browser }}</dd>
-    }
+  @if (browser) {
+    <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
 
-    @if (details.os !== 'unknown') {
-      <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
+    <dd>{{ browser }}</dd>
+  }
 
-      <dd>{{ details.os }}</dd>
-    }
+  @if (os) {
+    <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
 
+    <dd>{{ os }}</dd>
+  }
+
+  @if (details) {
     <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
 
     <dd>
       <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
     </dd>
+  }
 
-    @if (country(); as location) {
-      <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
+  @if (location) {
+    <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
 
-      <dd>{{ location }}</dd>
-    }
-  </dl>
-}
+    <dd>{{ location }}</dd>
+  }
+</dl>
 
-<div appUI="alert" tone="warning" i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</div>
+<div appUI="alert" tone="warning">
+  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code.</strong>
+
+  <p i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</p>
+</div>

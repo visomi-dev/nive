@@ -10775,6 +10775,22 @@
           <context context-type="linenumber">187</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultPairingUnknown" datatype="html">
+        <source>Unknown</source>
+        <target>Desconocido</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
+          <context context-type="linenumber">15,18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultPairingNeverAsk" datatype="html">
+        <source>Nive will never ask you for this code.</source>
+        <target>Nive nunca te pedirá este código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
+          <context context-type="linenumber">48,50</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

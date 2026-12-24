@@ -188,6 +188,8 @@ local vault-agent process, and the CLI or stdio client that calls it.
 Open **Menu → Your AI assistant** (**Menú → Tu asistente de IA**). You can start there,
 from the assistant card on **Home**, or from **Your plan → With my AI assistant**.
 Return through the menu any time. If the vault is locked, unlock it to resume.
+If you start from **Your plan** without a vault, save your 12 words and confirm
+the backup during vault setup before the guide opens.
 
 1. In **Connect your assistant**, choose the assistant you use and follow its setup steps
    on your computer. Choose **Get a pairing code**.
@@ -205,7 +207,8 @@ Return through the menu any time. If the vault is locked, unlock it to resume.
    Check the time and choose **Review request** on the one you just started. If it hasn't
    appeared, choose **I have the vault code**, then **Don’t see it? Paste the link** to
    enter the new `Approve at:` link. Enter the eight digits from `Vault pairing code:`
-   and choose **Approve this device**. The terminal prints `Vault joined and unlocked.`
+   and choose **Approve this device**. Nive will never ask you for this code.
+   Approve only if you just started this request. The terminal prints `Vault joined and unlocked.`
    once it finishes.
 
 You can open either approval link directly on the device that can approve it. If a request
