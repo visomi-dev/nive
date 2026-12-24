@@ -43,7 +43,7 @@ import type { VaultResource } from './vault-resource';
 import type { VaultRoster, VerifiedMembership } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
-type TransportOptions = {
+export type TransportOptions = {
   api: Pick<DatabaseHttp, 'vault'>;
   session: Pick<Session, 'token'>;
   path: string;
@@ -272,9 +272,9 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
   };
 }
 
-function sendSyncRequest(
+export function sendSyncRequest(
   { api, path, custody }: TransportOptions,
-  action: 'pull' | 'push' | 'checkpoint',
+  action: 'pull' | 'push' | 'checkpoint' | 'activity',
   request: unknown,
   signal: AbortSignal,
   timeoutMs?: number,
@@ -329,7 +329,7 @@ function requireSyncProtocol(response: unknown, offered: readonly number[]): voi
 
 type SyncSigner = Pick<TransportOptions, 'session' | 'crypto' | 'custody' | 'binding'>;
 
-async function signedSyncAction(
+export async function signedSyncAction(
   { session, crypto, custody, binding }: SyncSigner,
   registry: { key: WrappingContext['key']; epoch: number },
   body: (csrf: string) => unknown,

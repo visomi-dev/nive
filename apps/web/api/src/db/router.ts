@@ -1,4 +1,4 @@
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, syntheticHybridPolicy } from '@visomi-stack/shared-db';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { HttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
@@ -45,6 +45,9 @@ export const errors: ErrorRequestHandler = (error, _request, _response, next) =>
 };
 
 export function persistenceGuards(auth: AuthRuntime) {
+  const vault = rateLimit(auth.requestLimits, auth.config, 'vault');
+  const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
+
   return [
     (_request: Request, response: Response, next: NextFunction) => {
       response.set('cache-control', 'no-store');
@@ -52,7 +55,8 @@ export function persistenceGuards(auth: AuthRuntime) {
     },
     auth.requireInitialized,
     auth.requireVerifiedSession,
-    rateLimit(auth.requestLimits, auth.config, 'vault'),
+    (request: Request, response: Response, next: NextFunction) =>
+      (isSyncActivityRequest(request) ? activity : vault)(request, response, next),
     csrf(auth.config),
   ];
 }

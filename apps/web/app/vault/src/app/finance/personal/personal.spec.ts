@@ -14,6 +14,7 @@ import { CryptoContractError, VaultError, type WrappingContext } from '@visomi-s
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
+import { PersonalActivityState } from './activity/personal-activity-state';
 import { LedgerChanges, ledgerChangeError } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
@@ -44,6 +45,7 @@ async function setupVault(
     set: {
       providers: [
         LedgerChanges,
+        { provide: PersonalActivityState, useValue: { visible: () => false, history: () => null } },
         {
           provide: VaultWorkspace,
           useValue: {

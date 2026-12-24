@@ -1,0 +1,66 @@
+@if (activity.visible()) {
+  <div appUI="card" padding="sm" layout="plain" class="min-w-0">
+    <details appPersonalActivity>
+      <summary class="min-h-6 cursor-pointer font-medium" i18n="@@personalActivityTitle">
+        Recent activity from your AI assistant
+      </summary>
+
+      <div class="mt-3 space-y-3">
+        @if (activity.loading() && !activity.history()) {
+          <p appUI tone="muted" role="status" i18n="@@personalActivityLoading">Loading activity…</p>
+        } @else if (activity.failed()) {
+          <button
+            appUI
+            type="button"
+            size="sm"
+            variant="secondary"
+            (click)="activity.retry()"
+            i18n="@@personalActivityRetry"
+          >
+            Retry activity
+          </button>
+        }
+
+        @if (activity.history(); as history) {
+          @if (history.saves.length) {
+            <ol class="grid gap-3" reversed>
+              @for (save of history.saves.slice(0, limit()); track save.cursor) {
+                <li>
+                  <p appUI class="font-medium">{{ describe(save.action) }}</p>
+
+                  <p appUI tone="muted">
+                    <time [attr.datetime]="save.time">{{ save.time | date: 'short' }}</time>
+
+                    @if (save.device === 'unlinked') {
+                      ·
+                      <span i18n="@@personalActivityUnlinkedDevice">Unlinked device</span>
+                    }
+                  </p>
+                </li>
+              }
+            </ol>
+
+            @if (history.saves.length > limit()) {
+              <button
+                appUI
+                type="button"
+                size="sm"
+                variant="secondary"
+                (click)="showMore()"
+                i18n="@@personalActivityMore"
+              >
+                Show more
+              </button>
+            }
+          } @else {
+            <p appUI i18n="@@personalActivityEmpty">No activity to show.</p>
+          }
+
+          @if (history.earlierUnavailable) {
+            <p appUI tone="muted" i18n="@@personalActivityEarlier">Some earlier activity may be unavailable.</p>
+          }
+        }
+      </div>
+    </details>
+  </div>
+}

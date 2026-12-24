@@ -25,11 +25,14 @@ import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
+import { activityMovementKey } from '../../../db/personal-activity';
 import { shareMovement } from '../../../household/ledger/household-copy';
+import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
+import { PersonalActivityState } from '../activity/personal-activity-state';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
+import { activityDeviceLabel, LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 
 import { MovementEditor } from './movement-editor';
@@ -53,6 +56,7 @@ type Movement = Ledger['movements'][number];
     MovementEditor,
     MovementFilters,
     MovementHistory,
+    PersonalActivityDisclosure,
     Text,
   ],
   templateUrl: './movements.html',
@@ -63,6 +67,7 @@ export class Movements {
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly router = inject(Router);
+  private readonly activity = inject(PersonalActivityState);
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
@@ -83,7 +88,6 @@ export class Movements {
   protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
 
   readonly month = model('');
-
   protected readonly rowsInView = computed(() => {
     const ledger = this.ledger();
 
@@ -101,7 +105,10 @@ export class Movements {
 
     return ledger ? movementBalances(ledger, { ...this.selection(), month: this.month() || undefined }) : [];
   });
+  protected readonly authors = computed(() => this.activity.history()?.authors);
 
+  protected readonly activityKey = activityMovementKey;
+  protected readonly deviceLabel = activityDeviceLabel;
   protected readonly movementName = movementName;
   protected readonly sourceText = sourceText;
   protected readonly movementKind = movementKind;

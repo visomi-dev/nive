@@ -9,6 +9,7 @@ import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
 import { z } from 'zod';
+import type { Page } from '@playwright/test';
 
 import {
   authClientHeaders,
@@ -44,11 +45,89 @@ test.use({ actionTimeout: 15_000 });
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const publishedHouseholdBundle = process.env['VIS332_PUBLISHED_MCP_BUNDLE'];
+const publishedActivityBundle = process.env['ACTIVITY_RUNTIME_BUNDLE'];
+const activityCli = publishedActivityBundle ? join(publishedActivityBundle, 'gonive-mcp.mjs') : cli;
 const householdRuntimeCli = publishedHouseholdBundle ? join(publishedHouseholdBundle, 'gonive-mcp.mjs') : cli;
 const execute = promisify(execFile);
 const pin = '208146';
 const pinOnlyWarning =
   'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
+
+async function capturePersonalActivity(page: Page) {
+  const directory = process.env['ACTIVITY_SCREENSHOT_DIR'];
+
+  if (!directory || page.context().browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
+
+  await page.goto('/es/personal');
+
+  const unlock = page.getByRole('region', { name: 'Bóveda', exact: true });
+
+  await unlock.getByLabel('Tu PIN', { exact: true }).fill('048261');
+
+  await unlock.getByRole('button', { name: 'Desbloquear con PIN', exact: true }).click();
+
+  const activity = page.locator('app-personal-activity-panel');
+  const disclosure = activity.getByText('Actividad reciente de tu asistente de IA', { exact: true });
+
+  await disclosure.click();
+
+  await expect(activity.getByRole('listitem')).toHaveCount(4);
+
+  for (const [width, height] of [
+    [360, 800],
+    [1440, 960],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+      const dark = () => page.locator('app-root').evaluate((node) => node.classList.contains('dark'));
+
+      await expect.poll(dark).toBe(colorScheme === 'dark');
+
+      await page.evaluate(() => document.fonts.ready);
+
+      await activity.locator('details').evaluate((node) => node.scrollIntoView({ block: 'center' }));
+
+      await page.screenshot({
+        path: join(directory, `actividad-es-${width}-${colorScheme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+}
+
+async function initializePersonalRuntime(local: Awaited<ReturnType<typeof runtime>>, legacyRecovery: boolean) {
+  const recoveryFile = join(local.directory, 'recovery.txt');
+  const init = local.command(legacyRecovery ? ['init', '--recovery', recoveryFile] : ['init']);
+
+  try {
+    await init.respond('New vault PIN: ', pin);
+
+    await init.respond('Confirm new vault PIN: ', pin);
+
+    const prompt = legacyRecovery
+      ? 'Type saved once the recovery key is safe: '
+      : 'Type saved once you’ve saved all 12 words: ';
+
+    await init.respond(prompt, 'saved');
+
+    await init.success();
+
+    const output = init.output();
+
+    expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
+
+    if (!legacyRecovery) {
+      await expectEncryptedRuntimeRecovery(local, output);
+    }
+  } finally {
+    init.child.kill();
+  }
+}
 
 async function protectionNotice(snapshot: string) {
   const contents = await readFile(snapshot, 'utf8');
@@ -67,7 +146,19 @@ test(
   async ({ page, baseURL }) => {
     test.slow();
 
-    const local = await runtime(baseURL!);
+    const activityReads: { after: number | null; through: { cursor: number } }[] = [];
+
+    page.on('request', (request) => {
+      if (!new URL(request.url()).pathname.endsWith('/sync/activity')) {
+        return;
+      }
+
+      const { after, through } = request.postDataJSON() as (typeof activityReads)[number];
+
+      activityReads.push({ after, through: { cursor: through.cursor } });
+    });
+
+    const local = await runtime(baseURL!, { publishedBundle: publishedActivityBundle });
     const account = 'Synthetic runtime checking';
     const movement = 'Synthetic runtime books';
 
@@ -78,25 +169,7 @@ test(
 
       await approveRuntimeAccount(page, local.env, email);
 
-      const init = local.command(['init']);
-
-      try {
-        await init.respond('New vault PIN: ', pin);
-
-        await init.respond('Confirm new vault PIN: ', pin);
-
-        await init.respond('Type saved once you’ve saved all 12 words: ', 'saved');
-
-        await init.success();
-
-        const output = init.output();
-
-        expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
-
-        await expectEncryptedRuntimeRecovery(local, output);
-      } finally {
-        init.child.kill();
-      }
+      await initializePersonalRuntime(local, Boolean(publishedActivityBundle));
 
       const plan = join(local.directory, 'plan.json');
 
@@ -173,12 +246,12 @@ test(
 
       await waitForRequestWindow();
 
-      const listed = await execute(process.execPath, [cli, 'accounts', 'list', '--json'], { env: local.env });
+      const listed = await execute(process.execPath, [activityCli, 'accounts', 'list', '--json'], { env: local.env });
       const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
       const transactionRequestId = crypto.randomUUID();
       const note = 'Synthetic daily transaction';
       const args = [
-        cli,
+        activityCli,
         'tx',
         'add',
         '--json',
@@ -212,10 +285,31 @@ test(
 
       await expect(posted).toHaveCount(1);
 
+      const activity = page.locator('app-personal-activity-panel');
+      const disclosure = activity.getByText('Recent activity from your AI assistant', { exact: true });
+
+      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
+
+      expect(activityReads).toHaveLength(0);
+
+      await expect(posted.getByText('Saved from Unnamed device', { exact: true })).toHaveCount(0);
+
+      await disclosure.click();
+
+      await expect(activity.getByRole('listitem')).toHaveCount(2);
+
+      await expect(activity.getByRole('listitem').first()).toContainText(`Added ${note}, MX$5`);
+
+      await expect(activity.getByText('Unnamed device')).toHaveCount(0);
+
+      expect(activityReads).toMatchObject([{ after: null }]);
+
+      await expect(posted.getByText('Saved from Unnamed device', { exact: true })).toBeVisible();
+
       const movementId = receipt.data.results[0].movementId;
 
       await expect(
-        execute(process.execPath, [cli, 'tx', 'void', '--id', movementId, '--json'], {
+        execute(process.execPath, [activityCli, 'tx', 'void', '--id', movementId, '--json'], {
           env: local.env,
           timeout: 15_000,
         }),
@@ -240,6 +334,18 @@ test(
       await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
 
       await expect(posted.getByText('Void', { exact: true })).toBeVisible();
+
+      await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+
+      expect(activityReads).toMatchObject([{ after: null }, { after: activityReads[0].through.cursor }]);
+
+      await disclosure.click();
+
+      const revisions = posted.locator('details').filter({ hasText: 'Revision history' });
+
+      await revisions.getByText('Revision history', { exact: true }).click();
+
+      await expect(revisions.getByText('Saved from Unnamed device', { exact: true })).toBeVisible();
 
       const batch = join(local.directory, 'import-batch.json');
       const exportPath = join(local.directory, 'import-review.json');
@@ -280,7 +386,7 @@ test(
         decline.child.kill();
       }
 
-      const prepare = [cli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
+      const prepare = [activityCli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
 
       await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
         stdout: expect.stringContaining('"status":"exported"'),
@@ -319,6 +425,12 @@ test(
       });
 
       await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
+
+      await disclosure.click();
+
+      await expect(activity.getByRole('listitem')).toHaveCount(4);
+
+      await capturePersonalActivity(page);
     } finally {
       await local.stop();
     }
@@ -343,6 +455,8 @@ test(
       await setupPersonalVault(page, 'pin');
 
       await publishLedgerAccount(page, 'Synthetic browser checking');
+
+      await expect(page.locator('app-personal-activity-panel details')).toHaveCount(0);
 
       // A new runtime must import the browser's signed checkpoint before reading the ledger.
       await compactBrowserLedger(page);

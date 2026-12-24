@@ -12,6 +12,7 @@ import {
 } from '@visomi-stack/web-backend-shared';
 import express, { Router } from 'express';
 import type { BackupObjects } from '@visomi-stack/backend-db';
+import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
 import { authErrorHandler, createAuthRouter, localAgentRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
@@ -52,7 +53,10 @@ export function createApp(options: AppOptions = {}) {
   }
 
   if (observability) {
-    app.use(httpObservability(observability), operationRoutes(apiOperationContracts(vaultContracts)));
+    app.use(
+      httpObservability(observability, isSyncActivityRequest),
+      operationRoutes(apiOperationContracts(vaultContracts)),
+    );
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {

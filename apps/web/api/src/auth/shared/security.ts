@@ -37,10 +37,14 @@ export function csrf(config: AuthConfig): RequestHandler {
   };
 }
 
-export function rateLimit(store: RequestLimitStore, config: AuthConfig, area: 'auth' | 'vault' = 'auth'): Router {
+export function rateLimit(
+  store: RequestLimitStore,
+  config: AuthConfig,
+  area: 'auth' | 'vault' | 'vault-activity' = 'auth',
+): Router {
   const router = Router();
-  // Verified Vault traffic has its own address budget. Both routers still share the global ceiling.
-  const addressPrefix = area === 'vault' ? 'vault:' : '';
+  // History reads leave the Vault sync address budget available. All areas share the global ceiling.
+  const addressPrefix = area === 'auth' ? '' : `${area}:`;
   const options = {
     windowMs: 60_000,
     store,

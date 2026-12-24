@@ -1,6 +1,7 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 
+import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 import type * as BackendWeb from '@visomi-stack/web-backend-shared';
 import type { Observability } from '@visomi-stack/web-backend-shared';
 import {
@@ -95,7 +96,7 @@ describe('API composition', () => {
 
     vi.mocked(currentObservability).mockReturnValue(current);
     createApp({ observability: supplied });
-    expect(httpObservability).toHaveBeenCalledExactlyOnceWith(supplied);
+    expect(httpObservability).toHaveBeenCalledExactlyOnceWith(supplied, isSyncActivityRequest);
     expect(currentObservability).not.toHaveBeenCalled();
   });
 
@@ -104,7 +105,7 @@ describe('API composition', () => {
 
     vi.mocked(currentObservability).mockReturnValue(current);
     createApp();
-    expect(httpObservability).toHaveBeenCalledExactlyOnceWith(current);
+    expect(httpObservability).toHaveBeenCalledExactlyOnceWith(current, isSyncActivityRequest);
   });
   it.each([undefined, 'managed', 'inherited'] as const)(
     'respects explicit middleware ownership for %s',

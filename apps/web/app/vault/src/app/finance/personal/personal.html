@@ -251,6 +251,8 @@
   @if (store.ledger()) {
     @if (!setup() && !webSetup()) {
       <app-today-summary />
+
+      <app-personal-activity-panel />
     }
 
     @if (importResult(); as result) {

@@ -26,6 +26,8 @@ import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retireme
 import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
 
 import { Accounts } from './accounts/accounts';
+import { PersonalActivityPanel } from './activity/personal-activity-panel';
+import { PersonalActivityState } from './activity/personal-activity-state';
 import { Budgets } from './budgets/budgets';
 import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './ledger-changes';
 import { Movements } from './movements/movements';
@@ -43,6 +45,7 @@ import { TodaySummary } from './today/today-summary';
     Alert,
     LoadingSkeleton,
     TodaySummary,
+    PersonalActivityPanel,
     Accounts,
     Budgets,
     Shopping,
@@ -59,7 +62,7 @@ import { TodaySummary } from './today/today-summary';
     RouterLink,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalActivityState],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {

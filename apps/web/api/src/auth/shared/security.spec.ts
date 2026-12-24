@@ -85,7 +85,12 @@ describe('authentication request protections', () => {
     expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '60');
   });
 
-  it.each(['auth', 'vault'] as const)('isolates the %s address budget and shares the global ceiling', async (area) => {
+  it.each([
+    ['auth', 'vault'],
+    ['vault', 'auth'],
+    ['vault-activity', 'vault'],
+    ['vault', 'vault-activity'],
+  ] as const)('isolates the %s address budget from %s and shares the global ceiling', async (area, otherArea) => {
     const counters = new Map<string, number>();
     const dialect = new PgDialect();
     const execute = vi.fn().mockImplementation(async (query: SQL) => {
@@ -97,7 +102,7 @@ describe('authentication request protections', () => {
       return { rows: [{ attempts }] };
     });
     const middleware = limits(execute, area);
-    const other = limits(execute, area === 'auth' ? 'vault' : 'auth');
+    const other = limits(execute, otherArea);
     const request = { method: 'GET', ip: '198.18.1.1' };
     const response = { setHeader: vi.fn() } as unknown as Response;
 

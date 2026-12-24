@@ -282,6 +282,16 @@ export function registerVaultRoutes(
       },
     },
     {
+      contract: contracts.activity,
+      handler: async (req, res, { params, body }) => {
+        res.set('Cache-Control', 'private, no-store').vary('Cookie');
+        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const result = await sync.activity(session, target(params), params.domain, body, req.session.csrf);
+
+        return res.json(result);
+      },
+    },
+    {
       contract: contracts.checkpoint,
       handler: async (req, res, value) => {
         const result = await sync.checkpoints.publish(

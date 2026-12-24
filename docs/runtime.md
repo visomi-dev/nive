@@ -466,6 +466,11 @@ writing. Successful writes go through the signed sync outbox and appear in the b
 vault sync. The browser labels archived accounts and void transactions. Both remain in
 history, and void transactions contribute zero to balances and spending.
 
+Personal finances shows [recent assistant activity](vault.md#recent-assistant-activity)
+for retained writes from enrolled runtimes, starting at rollout. Version 0.3.0
+already sends the signed push proof. The feed verifies which enrolled key signed
+the save. AI initiation and approval are outside the proof.
+
 ### Personal ledger payload upgrade
 
 Use runtime 0.3.0 or later and update the web app to access an indexed Personal ledger.
