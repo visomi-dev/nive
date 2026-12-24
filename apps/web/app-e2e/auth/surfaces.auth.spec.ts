@@ -155,36 +155,23 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
     }
   });
 
-  let layoutRequested!: () => void;
-  const layout = new Promise<void>((resolve) => {
-    layoutRequested = resolve;
-  });
   let release!: () => void;
   const hydration = new Promise<void>((resolve) => {
     release = resolve;
   });
 
+  // Angular consumes the root hydration annotation before the lazy layout finishes loading.
   await page.route(
-    (url) => url.origin === origin && /^\/en\/chunk-[^/]+\.js$/.test(url.pathname),
+    (url) => url.origin === origin && /^\/en\/main-[^/]+\.js$/.test(url.pathname),
     async (route) => {
-      const response = await route.fetch();
+      await hydration;
 
-      const script = await response.text();
-
-      if (script.includes('app-authenticated-layout')) {
-        layoutRequested();
-
-        await hydration;
-      }
-
-      await route.fulfill({ response });
+      await route.continue();
     },
   );
 
   try {
     await page.goto(account, { waitUntil: 'commit' });
-
-    await layout;
 
     const signOut = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', {
       name: 'Sign out',

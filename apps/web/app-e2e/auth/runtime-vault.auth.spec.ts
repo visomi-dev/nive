@@ -10,7 +10,15 @@ import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@
 import { workspaceRoot } from '@nx/devkit';
 import { z } from 'zod';
 
-import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
+import {
+  authClientHeaders,
+  continueAfterSignup,
+  expect,
+  saveRecoveryWords,
+  signup,
+  test,
+  waitForRequestWindow,
+} from './support/fixtures';
 import {
   compactBrowserLedger,
   completeVaultPull,
@@ -460,6 +468,8 @@ test(
       await freshRequestWindow();
 
       await confirmHouseholdAccount(member, email, '/home');
+
+      await continueAfterSignup(member);
 
       await joinHousehold(owner, member, email, 'Synthetic runtime member');
 
