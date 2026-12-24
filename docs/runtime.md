@@ -68,30 +68,37 @@ requests for browser sessions start on the public auth host.
 
 ## Releasing
 
-Bump the version in `apps/cli/runtime/package.json` and `apps/cli/runtime/manifest.json` in a
-normal pull request. The build reads the package version, and MCPB packaging checks that the
-manifest matches.
+Bump the version in `apps/cli/runtime/package.json` in a normal pull request. MCPB packaging
+adds that version to the manifest inside `nive.mcpb`.
 
 1. Merge the version bump to `main`. If the commit triggers a Railway deploy, wait for it
-   to finish. Then dispatch **Release runtime** from `main`. A run waiting for approval
-   can block Railway from deploying the same commit.
-2. Approve the `npm` environment in GitHub Actions. The workflow stages `@gonive/mcp`
-   with provenance and prints the stage ID.
+   to finish. Check **Staged Packages** on [npmjs.com](https://www.npmjs.com/package/@gonive/mcp).
+   If the version is already staged, proceed to npm approval in step 3. Otherwise dispatch
+   **Release runtime** from `main` and enter the exact version in `unstaged_version`.
+2. Before approving the `npm` environment in GitHub Actions, confirm the version is still
+   absent from **Staged Packages**. The workflow stages `@gonive/mcp` with provenance and
+   prints the stage ID. A run waiting for approval can block Railway from deploying the
+   same commit.
 3. As the package owner, approve the version with 2FA in **Staged Packages** on
    [npmjs.com](https://www.npmjs.com/package/@gonive/mcp). From a signed-in terminal with npm
    11.15.0 or newer, run `npm stage list @gonive/mcp`, then `npm stage approve <stage-id>`.
    Use `npm stage reject <stage-id>` to discard a staged version.
-4. The hourly run checks the version on `main`. If it's published on npm and the tag is missing,
-   the run creates the `mcp-v<version>` tag and GitHub release at the commit recorded in npm
-   provenance. It attaches the published `.tgz` and `nive.mcpb` built from that commit. To run
-   this step sooner, dispatch **Release runtime** from `main` after any Railway deploy of that
-   commit finishes.
+4. The hourly run checks the version on `main`. Once it's public on npm, the run creates the
+   GitHub release if needed and attaches the published `.tgz` and `nive.mcpb` built from the
+   commit recorded in npm provenance. It creates `mcp-v<version>` if missing and fails if
+   the tag points to another commit. An existing draft or published release ends the check.
+   To run this step sooner, dispatch **Release runtime** from `main` with `unstaged_version`
+   blank after any Railway deploy of that commit finishes.
 
 A run waiting for `npm` environment approval also delays the hourly run because both share
 the same concurrency group.
 
-A staged version reserves its version number. Approve it to finish the release, or reject it
-before retrying the staging job.
+A staged version reserves its version number. GitHub Actions uses npm trusted publishing,
+which cannot authenticate `npm stage list`. The staging API documents HTTP 409 as a generic
+conflict. Workflow reruns skip staging. If a staging attempt fails, check **Staged Packages**
+before dispatching a new run. Approve the staged version to finish the release, or reject it
+before staging again. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/),
+[npm registry staging API](https://api-docs.npmjs.com/#tag/Stage/operation/stagePackageVersion).
 
 ### One-time setup
 
