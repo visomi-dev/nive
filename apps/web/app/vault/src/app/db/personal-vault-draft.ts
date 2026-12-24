@@ -1,6 +1,11 @@
 import { parseLedger } from '@nive/finance';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
-import type { DeviceCustody, PendingWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
+import {
+  webCryptoDigest,
+  type DeviceCustody,
+  type PendingWrite,
+  type SyncReplica,
+} from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { z } from 'zod';
 
@@ -20,6 +25,10 @@ type Draft = Omit<z.infer<typeof draftSchema>, 'scope'> & { envelope: DataEnvelo
 
 export function personalVaultDraftKey(replicaId: string, deviceId: string): string {
   return JSON.stringify([replicaId, deviceId, personalLedgerObjectId]);
+}
+
+export async function deviceDraftDigest(draft: Draft['envelope'] | undefined): Promise<string | undefined> {
+  return draft && webCryptoDigest(crypto)(JSON.stringify(draft));
 }
 
 export class PersonalVaultDraft {

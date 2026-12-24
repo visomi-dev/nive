@@ -26,7 +26,7 @@ import type { IndexedDbReplicaStorage, IndexedDbVaultStorage } from '@visomi-sta
 
 import { proofRecipient } from './example-vault-recovery';
 import { vaultLocalKey } from './vault-contracts';
-import { preflightVaultPin } from './vault-pin-recovery';
+import { preflightVaultPin, type DeviceDraftConsent } from './vault-pin-recovery';
 
 export const newPin = () => new TextEncoder().encode('654321');
 export const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
@@ -156,6 +156,7 @@ export async function environment(
   const state = {
     pin: head.pin,
     draft: false,
+    draftRevision: 1,
     draftAfterApproval: false,
     history: [1],
     fail: undefined as 'request' | 'response' | undefined,
@@ -207,11 +208,14 @@ export async function environment(
     },
   );
   const commitPinReplacement = vi.fn<IndexedDbVaultStorage['commitPinReplacement']>(async (options) => {
+    await options.validatePending?.();
+
     active = options.wrappers.at(-1)!;
     const committed = {
       status: 'committed',
       retirements: [{ deviceId: options.previous.context.deviceId }],
       recipient: options.recipient,
+      draft: options.draft,
     } as const;
 
     stage = { ...committed, retirements: [...committed.retirements] };
@@ -239,7 +243,11 @@ export async function environment(
     pending,
     pin: async () => ({ cursor: 0, checkpoint: null, generation: 2, epoch: 3 }),
     membershipPin: async () => state.pin,
-    localDraft: async () => (state.draft ? {} : undefined),
+    localDraft: async () => {
+      const envelope = fixture.pending.protocol === 1 ? fixture.pending.envelope : fixture.pending.writes[0].envelope;
+
+      return state.draft ? { ...envelope, context: { ...envelope.context, revision: state.draftRevision } } : undefined;
+    },
     advanceMembership,
   } as unknown as IndexedDbReplicaStorage;
   const roster = () => ({
@@ -295,8 +303,12 @@ export async function environment(
     }),
   };
   const signal = new AbortController();
-  const start = (words = saved.passphrase, overrides: { ownerId?: string; target?: typeof target } = {}) =>
-    preflightVaultPin({ api, vault, replica, ...binding, target, signal: signal.signal, ...overrides }, words);
+  const start = (
+    words = saved.passphrase,
+    overrides: { ownerId?: string; target?: typeof target } = {},
+    consent?: DeviceDraftConsent,
+  ) =>
+    preflightVaultPin({ api, vault, replica, ...binding, target, signal: signal.signal, ...overrides }, words, consent);
   const ready = async (words?: string) => {
     const result = await start(words);
 

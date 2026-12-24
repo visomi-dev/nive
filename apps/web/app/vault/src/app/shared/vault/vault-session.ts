@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Open scopes, custody, and cancellation share the same account lifecycle. */
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type BrowserVault, type DeviceCustody, PinUnlock, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
@@ -18,7 +19,13 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
-import { devicePrfUnlock, openBrowserScope, openDeviceCustody, requireVaultView } from './local-unlock';
+import {
+  devicePrfUnlock,
+  openBrowserScope,
+  openDeviceCustody,
+  requireVaultView,
+  type BrowserVaultScope,
+} from './local-unlock';
 import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice } from './local-alternate';
 import { assertVaultCurrent, openVaultStorage, readVaultBinding, type ReadVaultBinding } from './vault-session-io';
 import { watchVaultActivity } from './vault-auto-lock';
@@ -38,13 +45,13 @@ export class VaultSession {
   private readonly cleartext = signal('');
   private readonly catalog = signal<WrappingContext[]>([]);
 
-  private readonly scopes = new Map<string, BrowserVault>();
+  private readonly scopes = new Map<string, BrowserVaultScope>();
   private readonly devices = new Map<string, DeviceCustody>();
   private readonly openCustody = computed(() => {
     this.revision();
 
     return (
-      [...this.scopes.values()].some((vault) => vault.state === 'ready') ||
+      [...this.scopes.values()].some(({ vault }) => vault.state === 'ready') ||
       [...this.devices.values()].some((device) => device.ready)
     );
   });
@@ -99,7 +106,7 @@ export class VaultSession {
       !this.session.cancellation().aborted &&
       this.observedVersion === this.session.operationVersion() &&
       Boolean(this.bindings.get(id) && wrappingAad(this.bindings.get(id)!) === wrappingAad(context)) &&
-      this.scopes.get(id)?.state === 'ready' &&
+      this.scopes.get(id)?.vault.state === 'ready' &&
       !this.activity?.expired()
     );
   }
@@ -166,7 +173,7 @@ export class VaultSession {
     this.selected.set(null);
     this.clearDisplay();
     this.phase.set('locked');
-    for (const [id, vault] of this.scopes) {
+    for (const [id, { vault }] of this.scopes) {
       if (vault.state !== 'ready' || this.alternateScopes.get(id) === 'opening') {
         vault.lock(false);
       }
@@ -227,7 +234,7 @@ export class VaultSession {
   async enrollAlternate(primary: WrappingContext, rpId: string, abortSignal: AbortSignal, pin?: Uint8Array) {
     this.requirePrimary(primary);
     const session = this.identity(primary.ownerId);
-    const vault = this.scopes.get(keyDomainId(primary.ownerId, primary.key))!;
+    const vault = this.scopes.get(keyDomainId(primary.ownerId, primary.key))!.vault;
 
     await this.enrollment.run(vault, this.database, primary, {
       view: this.document.defaultView,
@@ -268,8 +275,14 @@ export class VaultSession {
     return result;
   }
 
+  pinReplacementStorage(
+    context: WrappingContext,
+  ): Pick<BrowserVaultScope['storage'], 'pinReplacement' | 'advancePinRetirements'> {
+    return this.selectedScope(context).storage;
+  }
+
   async advanceGeneration(before: WrappingContext, after: WrappingContext, raw: Uint8Array, explicit = false) {
-    const { vault, session, isCurrent } = this.selectedScope(before);
+    const { vault, storage, session, isCurrent } = this.selectedScope(before);
 
     this.requirePrimary(before);
     const previous = keyDomainId(before.ownerId, before.key);
@@ -284,8 +297,8 @@ export class VaultSession {
     this.scopes.delete(previous);
     this.bindings.delete(previous);
     this.alternateScopes.delete(previous);
-    this.scopes.get(next)?.close(false);
-    this.scopes.set(next, vault);
+    this.scopes.get(next)?.vault.close(false);
+    this.scopes.set(next, { vault, storage });
     this.bindings.set(next, after);
     this.alternateScopes.delete(next);
     this.selected.set({ id: next, version: session.version, ownerId: session.ownerId });
@@ -393,7 +406,7 @@ export class VaultSession {
       this.phase.set('locked');
     }
 
-    this.scopes.get(id)?.lock(false);
+    this.scopes.get(id)?.vault.lock(false);
     this.devices.get(custodyId(context))?.lock();
     this.revision.update((value) => value + 1);
   }
@@ -404,7 +417,7 @@ export class VaultSession {
     this.invalidate();
     this.cleartext.set('');
     this.phase.set('locked');
-    for (const vault of this.scopes.values()) {
+    for (const { vault } of this.scopes.values()) {
       vault.lock(broadcast);
     }
     for (const device of this.devices.values()) {
@@ -454,7 +467,7 @@ export class VaultSession {
 
     this.bindCancellation(session.signal);
     const id = keyDomainId(context.ownerId, context.key);
-    const vault = await openBrowserScope({
+    const { vault } = await openBrowserScope({
       scopes: this.scopes,
       id,
       context,
@@ -491,7 +504,7 @@ export class VaultSession {
   }
 
   private updateScopeState(vault: BrowserVault, state: VaultState): void {
-    if (![...this.scopes.values()].includes(vault)) {
+    if ([...this.scopes.values()].every((scope) => !(scope.vault === vault))) {
       return;
     }
 
@@ -499,7 +512,7 @@ export class VaultSession {
     const id = this.selected()?.id ?? '';
     const isPrimary = !this.alternateScopes.has(id);
 
-    if (this.scopes.get(id) === vault && (state !== 'ready' || isPrimary)) {
+    if (this.scopes.get(id)?.vault === vault && (state !== 'ready' || isPrimary)) {
       this.phase.set(state);
     }
 
@@ -539,15 +552,15 @@ export class VaultSession {
     }
 
     const session = this.identity(selected.ownerId);
-    const vault = this.scopes.get(selected.id);
+    const scope = this.scopes.get(selected.id);
 
-    if (!vault || session.version !== selected.version) {
+    if (!scope || session.version !== selected.version) {
       this.lock();
 
       throw new VaultError('locked');
     }
 
-    return { vault, session, isCurrent: session.isCurrent };
+    return { ...scope, session, isCurrent: session.isCurrent };
   }
 
   private invalidate(): void {
@@ -576,7 +589,7 @@ export class VaultSession {
 
   private dispose(): void {
     this.lock();
-    for (const vault of this.scopes.values()) {
+    for (const { vault } of this.scopes.values()) {
       vault.close();
     }
     this.scopes.clear();

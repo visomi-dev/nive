@@ -62,7 +62,9 @@ export class DeviceCustody {
   private epoch = 0;
 
   constructor(
-    private readonly storage: VaultStorage,
+    private readonly storage: VaultStorage & {
+      withCurrentBinding?: <T>(binding: WrappingContext, work: () => Promise<T>) => Promise<T>;
+    },
     dataBinding: WrappingContext,
     unlock: VaultUnlock,
     private readonly crypto: Crypto,
@@ -189,7 +191,7 @@ export class DeviceCustody {
       throw new VaultError('corrupt');
     }
 
-    const proof = await this.devices.prove(identity, challenge);
+    const proof = await this.withCurrentBinding(() => this.devices.prove(identity, challenge));
 
     this.current(epoch);
 
@@ -207,7 +209,7 @@ export class DeviceCustody {
       throw new VaultError('corrupt');
     }
 
-    const action = await this.devices.signAction(identity, input);
+    const action = await this.withCurrentBinding(() => this.devices.signAction(identity, input));
 
     this.current(epoch);
 
@@ -225,11 +227,23 @@ export class DeviceCustody {
       throw new VaultError('corrupt');
     }
 
-    const record = await this.devices.signMembership(identity, payload, prior);
+    const record = await this.withCurrentBinding(() => this.devices.signMembership(identity, payload, prior));
 
     this.current(epoch);
 
     return record;
+  }
+
+  /** The callback may initiate network work or commit replica writes, but must never write to the vault store. */
+  withCurrentBinding<T>(work: () => Promise<T>): Promise<T> {
+    const { epoch } = this.active();
+    const run = () => {
+      this.current(epoch);
+
+      return work();
+    };
+
+    return this.storage.withCurrentBinding ? this.storage.withCurrentBinding(this.binding, run) : run();
   }
 
   /** Open a contextual delivery taken from an already verified membership log. */

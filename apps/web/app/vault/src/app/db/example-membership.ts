@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Membership verification, receipts, and rotation share the same signed transitions. */
 import { HttpErrorResponse } from '@angular/common/http';
 import { z } from 'zod';
 import {
@@ -220,7 +221,7 @@ type LocalAccess = {
   signal: AbortSignal;
 };
 
-export type MembershipOperation = LocalAccess & { id: string };
+export type MembershipOperation = LocalAccess & { id: string; retirement?: boolean };
 
 const membershipStateSchema = rosterSchema.pick({ epoch: true, phase: true }).partial({ phase: true }).extend({
   generation: z.number().int().positive(),
@@ -233,7 +234,15 @@ function approvedDevice({ deviceId, ownerId, keys }: DeviceProof): VaultRoster['
 export async function commitMembership(
   api: DatabaseHttp,
   path: string,
-  { storage, id, signal, endpoint }: Pick<MembershipOperation, 'storage' | 'id' | 'signal'> & { endpoint?: string },
+  {
+    storage,
+    id,
+    signal,
+    endpoint,
+    custody,
+    retirement,
+  }: Pick<MembershipOperation, 'storage' | 'id' | 'signal'> &
+    Partial<Pick<MembershipOperation, 'custody' | 'retirement'>> & { endpoint?: string },
   { registry, verified }: CheckedMembership,
   record: MembershipRecord,
 ): Promise<CheckedMembership> {
@@ -247,7 +256,11 @@ export async function commitMembership(
 
   signal.throwIfAborted();
 
-  const raw = await api.vault(endpoint ?? `${path}/devices/${change.kind}`, record, signal);
+  const request = endpoint ?? `${path}/devices/${change.kind}`;
+  const fence = custody?.withCurrentBinding?.bind(custody);
+  const raw = await (fence || retirement
+    ? api.vault(request, record, signal, 'POST', { fence, retirement })
+    : api.vault(request, record, signal));
   const { phase, roster } = acceptedMembershipRoster(head, registry, change, raw);
 
   signal.throwIfAborted();
@@ -344,10 +357,16 @@ export async function readVaultMembership(
     expected,
     committed,
     allowPasskey = false,
-  }: { expected: Omit<WrappingContext['key'], 'generation'>; committed?: CheckedMembership; allowPasskey?: boolean },
+    retirement = false,
+  }: {
+    expected: Omit<WrappingContext['key'], 'generation'>;
+    committed?: CheckedMembership;
+    allowPasskey?: boolean;
+    retirement?: boolean;
+  },
 ) {
   const { registry, verified } = await (committed ??
-    fetchMembership(api, path, { binding, storage, expected, signal }));
+    fetchMembership(api, path, { binding, storage, expected, signal, retirement }));
   const matches = await matchesCurrentDevice(registry, binding, custody);
 
   signal.throwIfAborted();
@@ -397,14 +416,19 @@ async function fetchMembership(
     storage,
     expected,
     signal,
+    retirement,
   }: {
     binding: WrappingContext;
     storage: IndexedDbReplicaStorage;
     expected: Omit<WrappingContext['key'], 'generation'>;
     signal: AbortSignal;
+    retirement: boolean;
   },
 ): Promise<CheckedMembership> {
-  const response = await retryVaultRequest(() => api.vault(`${path}/devices`, undefined, signal), signal);
+  const get = () => api.vault(`${path}/devices`, undefined, signal);
+  const response = await (retirement
+    ? api.vault(`${path}/devices`, undefined, signal, 'GET', { retirement })
+    : retryVaultRequest(get, signal));
   const registry = rosterSchema.parse(response);
   const verified = await checkMembership(registry, binding.ownerId, storage, expected);
 
@@ -418,11 +442,11 @@ export async function updateVaultMembership(
   decision: AccessDecision,
   refresh: (committed?: CheckedMembership) => Promise<CheckedMembership>,
 ): Promise<VaultRoster> {
-  const { binding, custody, signal } = context;
+  const { binding, custody, signal, retirement } = context;
   const budgetGeneration = 'budgetGeneration' in decision ? decision.budgetGeneration : undefined;
   const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) =>
     commitMembership(api, path, { ...context, endpoint }, current, record).then(refresh, async (error: unknown) => {
-      if (!shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
+      if (retirement || !shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
         throw error;
       }
 
@@ -467,7 +491,12 @@ export async function updateVaultMembership(
       : undefined;
 
     const updated = await commit(initial, record, endpoint).catch((error: unknown) => {
-      if (registry.household && error instanceof HttpErrorResponse && [403, 409].includes(error.status)) {
+      if (
+        !retirement &&
+        registry.household &&
+        error instanceof HttpErrorResponse &&
+        [403, 409].includes(error.status)
+      ) {
         throw Object.assign(new Error(), { code: 'vault_reload' });
       }
 

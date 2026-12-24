@@ -234,6 +234,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/household/members/household-recovery.{ts,html}': ['@household', '@recovery'],
   'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource,vault-pin-recovery}.ts':
     ['@household', '@recovery', '@welcome', '@passkeys'],
+  'apps/web/app/vault/src/app/db/vault-pin-retirement.ts': ['@household', '@recovery', '@sync', '@backup', '@personal'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
   'apps/web/app/vault/src/app/finance/personal/positive-amount*.ts': ['@welcome', '@personal'],

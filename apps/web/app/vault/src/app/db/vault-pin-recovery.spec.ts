@@ -86,10 +86,56 @@ it('blocks a device-encrypted Personal draft before staging', async () => {
 
   f.state.draft = true;
 
-  await expect(f.start()).resolves.toEqual({ status: 'blocked', reason: 'device-draft', pendingGenerations: [1] });
+  await expect(f.start()).resolves.toMatchObject({
+    status: 'blocked',
+    reason: 'device-draft',
+    pendingGenerations: [1],
+  });
 
   f.expectReadOnly();
 });
+
+it('binds consent to the exact draft and carries it across the swap for later cleanup', async () => {
+  const f = await environment();
+
+  f.state.draft = true;
+
+  const first = await f.start();
+
+  if (first.status !== 'blocked') {
+    throw new Error('Expected a draft warning');
+  }
+
+  const prepared = await f.start(undefined, {}, first.draftConsent);
+
+  if (prepared.status !== 'ready') {
+    throw new Error('Expected the exact draft to be authorized');
+  }
+
+  f.state.draftRevision++;
+
+  const updated = await prepared.commit(newPin());
+
+  if (updated.status !== 'blocked') {
+    throw new Error('Expected consent to be requested again');
+  }
+
+  expect(updated.draftConsent).not.toEqual(first.draftConsent);
+  f.expectReadOnly();
+
+  const confirmed = await f.start(undefined, {}, updated.draftConsent);
+
+  if (confirmed.status !== 'ready') {
+    throw new Error('Expected the updated draft to be authorized');
+  }
+
+  await expect(confirmed.commit(newPin())).resolves.toMatchObject({
+    status: 'committed',
+    draft: { deviceId: binding.deviceId, digest: updated.draftConsent.discardDeviceDraft },
+  });
+
+  expect(f.state.draft).toBe(true);
+}, 30_000);
 
 it('enforces both the historical delivery and the active membership limit before staging', async () => {
   const f = await environment();

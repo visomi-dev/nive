@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import Dexie from 'dexie';
 import {
   keyDomainId,
   localEncryptionLimit,
+  membershipPinSchema,
   protocolIdSchema,
   dataEnvelopeSchema,
   vaultUnitId,
@@ -43,11 +45,16 @@ const pinReplacementSchema = z.discriminatedUnion('status', [
     status: z.literal('committed'),
     recipient: wrappingContextSchema,
     retirements: retirementsSchema,
+    pendingAccounted: z.literal(true).optional(),
+    draft: z
+      .strictObject({ deviceId: protocolIdSchema, digest: membershipPinSchema.shape.checkpoint.optional() })
+      .optional(),
   }),
 ]);
 
 type PinReplacement = z.infer<typeof pinReplacementSchema>;
 type StagedPin = Extract<PinReplacement, { status: 'staged' }>;
+type CommittedPin = Extract<PinReplacement, { status: 'committed' }>;
 type Retirement = StagedPin['retirements'][number];
 type RosterPosition = { epoch: number; devices: ReadonlySet<string>; enrolled: ReadonlySet<string> };
 type StageOptions = {
@@ -86,6 +93,27 @@ export async function readPinReplacement(database: VaultDatabase, ownerId: strin
     }
 
     return parsed.data;
+  } catch (error) {
+    throw storageError(error);
+  }
+}
+
+/** The swap takes a write lock on the same store. Keep it out until the other operation commits. */
+export async function withCurrentCustody<T>(database: VaultDatabase, binding: WrappingContext, work: () => Promise<T>) {
+  try {
+    const result = await database.transaction('r', database.keys, async () => {
+      const id = keyDomainId(binding.ownerId, binding.key);
+      const row = await database.keys.get(id);
+
+      if (row?.envelope.context.deviceId !== binding.deviceId) {
+        throw new VaultError('stale-operation');
+      }
+
+      // A timeout could release the lock before the replica transaction finishes.
+      return Dexie.waitFor(Dexie.ignoreTransaction(work), Infinity);
+    });
+
+    return result;
   } catch (error) {
     throw storageError(error);
   }
@@ -176,8 +204,9 @@ async function requirePinReplacement(
   expected: PinReplacement | undefined,
 ) {
   const current = await readPinReplacement(database, ownerId, key);
+  const canonical = expected && pinReplacementSchema.parse(expected);
 
-  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+  if (JSON.stringify(current) !== JSON.stringify(canonical)) {
     throw new VaultError('revision-conflict');
   }
 }
@@ -229,21 +258,26 @@ export async function commitPinReplacement(
     wrappers,
     roster,
     signal,
+    validatePending,
+    draft,
   }: {
     previous: WrappedKey;
     recipient: WrappingContext;
     wrappers: readonly WrappedKey[];
     roster: RosterPosition;
     signal: AbortSignal;
+    validatePending?: () => Promise<void>;
+    draft?: CommittedPin['draft'];
   },
   removeKeys: (ids: string[]) => Promise<void>,
-): Promise<Extract<PinReplacement, { status: 'committed' }>> {
+): Promise<CommittedPin> {
   const { ownerId, key } = previous.context;
   const id = replacementId(ownerId, key);
   const generations = new Set(wrappers.map(({ context }) => context.key.generation));
 
   if (
     recipient.key.generation < key.generation ||
+    (draft !== undefined && draft.deviceId !== previous.context.deviceId) ||
     generations.size !== wrappers.length ||
     !generations.has(recipient.key.generation) ||
     wrappers.some(
@@ -274,11 +308,12 @@ export async function commitPinReplacement(
     }
 
     const retired = await retiredCustodyIds(database, rows, previous);
-    const replacement = {
+    const replacement = pinReplacementSchema.parse({
       status: 'committed',
       recipient,
       retirements: carriedRetirements(stage, roster, previous.context.deviceId),
-    } as const;
+      draft,
+    }) as CommittedPin;
     const used = new Map(rows.map((row) => [row.id, row]));
     const next = wrappers.map((envelope) => {
       const keyId = wrapperId(envelope);
@@ -289,11 +324,37 @@ export async function commitPinReplacement(
       return storedKeySchema.parse({ id: keyId, envelope, used: count, restored: old?.restored });
     });
 
+    if (validatePending) {
+      // Fenced replica writes acquire a read transaction on these keys before touching their database.
+      await Dexie.waitFor(Dexie.ignoreTransaction(validatePending), Infinity);
+    }
+
     await removeKeys([...used.keys(), ...retired]);
 
     await database.keys.bulkAdd(next);
 
     await database.table('units').put({ id, replacement });
+
+    return replacement;
+  });
+}
+
+export async function advancePinRetirements(
+  database: VaultDatabase,
+  { expected, finished, signal }: { expected: CommittedPin; finished: ReadonlySet<string>; signal: AbortSignal },
+): Promise<CommittedPin> {
+  const { ownerId, key } = expected.recipient;
+
+  return writeVault(database, signal, async () => {
+    await requirePinReplacement(database, ownerId, key, expected);
+
+    const replacement: CommittedPin = {
+      ...expected,
+      pendingAccounted: true,
+      retirements: expected.retirements.filter(({ deviceId }) => !finished.has(deviceId)),
+    };
+
+    await database.table('units').put({ id: replacementId(ownerId, key), replacement });
 
     return replacement;
   });

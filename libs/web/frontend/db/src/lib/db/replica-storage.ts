@@ -21,7 +21,6 @@ import {
 import {
   observePendingWrite,
   outboxVersion,
-  recoverPendingWrite,
   requirePendingWriteHead,
   requireSameWriteTargets,
 } from '../sync/pending-write';
@@ -35,6 +34,7 @@ import {
   outboxSchema,
   putOutbox,
   readLocalDraft,
+  recoverBrowserOutbox,
   removeOutbox,
   requireEditableDraft,
   sameDraft,
@@ -68,7 +68,14 @@ const same = (left: ReplicaPin, right: ReplicaPin) =>
 
 /** Ciphertext and allowlisted protocol metadata only. Pins and unit revisions commit atomically across tabs. */
 export class IndexedDbReplicaStorage implements ReplicaStorage {
+  private writerFence?: <T>(work: () => Promise<T>) => Promise<T>;
+
   private constructor(private readonly database: ReplicaDatabase) {}
+
+  /** Each open replica connection has one vault writer for its lifetime. */
+  fenceWrites(fence: <T>(work: () => Promise<T>) => Promise<T>): void {
+    this.writerFence ??= fence;
+  }
 
   static async open(factory: IDBFactory | undefined, ownerId: string): Promise<IndexedDbReplicaStorage> {
     if (!factory) {
@@ -256,7 +263,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   async claimPending(id: string): Promise<PendingWrite | undefined> {
     let value: PendingWrite | undefined;
 
-    await this.transaction(async () => {
+    await this.writeOutbox(async () => {
       const pending = await this.pendingEntry(id);
 
       if (pending?.draft) {
@@ -298,7 +305,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     current: () => void,
     replicaId: string,
   ): Promise<void> {
-    await this.transaction(async () => {
+    await this.writeOutbox(async () => {
       const previous = await this.localDraft(key);
       const pending = await this.database.outbox.get(replicaId);
 
@@ -348,7 +355,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
     const { data: value } = parsed;
 
-    await this.transaction(async () => {
+    await this.writeOutbox(async () => {
       if (expected) {
         const pin = await this.pin(id);
 
@@ -397,7 +404,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 
   async acknowledged(id: string, operationId: string): Promise<void> {
-    await this.transaction(async () => {
+    await this.writeOutbox(async () => {
       const raw = await this.database.outbox.get(id);
       const current = outboxSchema.safeParse(raw);
 
@@ -436,15 +443,13 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       throw new VaultError('corrupt');
     }
 
-    return this.runTransaction('rw', async () => {
+    return this.writeOutbox(async () => {
       const raw = await this.database.outbox.get(id);
       const pending = outboxSchema.safeParse(raw);
+      const observed =
+        Boolean(pending.data?.seen) || Boolean(pending.data?.observed) || Boolean(pending.data?.needsRebase);
 
-      if (
-        !pending.success ||
-        pending.data.value.operationId !== operationId ||
-        (automatic && pending.data.needsRebase)
-      ) {
+      if (!pending.success || pending.data.value.operationId !== operationId || (automatic && observed)) {
         throw new VaultError('revision-conflict');
       }
 
@@ -529,7 +534,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.installSnapshot(id, replacement.units);
 
         if (pending.success) {
-          const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
+          const progress = recoverBrowserOutbox(pending.data, replacement.units, events);
 
           await putOutbox(this.database, id, { ...pending.data, ...progress });
         }
@@ -653,6 +658,12 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   private transaction<T>(work: () => Promise<T>): Promise<T> {
     return this.runTransaction('rw', work);
+  }
+
+  private writeOutbox<T>(work: () => Promise<T>): Promise<T> {
+    const commit = () => this.transaction(work);
+
+    return this.writerFence ? this.writerFence(commit) : commit();
   }
 
   private async runTransaction<T>(mode: 'r' | 'rw', work: () => Promise<T>): Promise<T> {
