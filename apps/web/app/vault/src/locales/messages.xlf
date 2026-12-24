@@ -492,7 +492,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">491</context>
+          <context context-type="linenumber">495</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingUnlockToFinish" datatype="html">
@@ -4162,7 +4162,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">474,478</context>
+          <context context-type="linenumber">478,482</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingRetryVault" datatype="html">
@@ -8257,7 +8257,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">452,456</context>
+          <context context-type="linenumber">456,460</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPrfSetup" datatype="html">
@@ -9073,95 +9073,109 @@
           <context context-type="linenumber">377,378</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultAccessUpdating" datatype="html">
+        <source>Updating vault access…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">380,381</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultAccessWait" datatype="html">
+        <source>Wait for the current vault action to finish.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">382,385</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultAccessCancel" datatype="html">
         <source> Cancel </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">391,392</context>
+          <context context-type="linenumber">395,396</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnusedDevice" datatype="html">
         <source> I no longer use it </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">404,405</context>
+          <context context-type="linenumber">408,409</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLostDevice" datatype="html">
         <source> It was lost or stolen </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">416,417</context>
+          <context context-type="linenumber">420,421</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAccessConfirm" datatype="html">
         <source> Confirm </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">429,430</context>
+          <context context-type="linenumber">433,434</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLinkDeviceHelp" datatype="html">
         <source>Unlock your vault on another device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">439,441</context>
+          <context context-type="linenumber">443,445</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPrivacyDetails" datatype="html">
         <source>Vault privacy</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">450,452</context>
+          <context context-type="linenumber">454,456</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultNewRecoveryNeeded" datatype="html">
         <source> Save 12 new words to replace backups that no longer work. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">482,486</context>
+          <context context-type="linenumber">486,490</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultManageRecovery" datatype="html">
         <source>Manage vault backup</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">487,489</context>
+          <context context-type="linenumber">491,493</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultReplacementHelp" datatype="html">
         <source>Save 12 new words before removing this backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">502,505</context>
+          <context context-type="linenumber">506,509</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultStartReplacement" datatype="html">
         <source> Set up 12 new words </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">513,516</context>
+          <context context-type="linenumber">517,520</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultCancelReplacement" datatype="html">
         <source> Cancel replacement </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">525,527</context>
+          <context context-type="linenumber">529,531</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultAddRecovery" datatype="html">
         <source> Set up a vault backup </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">540,541</context>
+          <context context-type="linenumber">544,545</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault access updated.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.ts</context>
-          <context context-type="linenumber">201</context>
+          <context context-type="linenumber">211</context>
         </context-group>
       </trans-unit>
       <trans-unit id="buttonWorking" datatype="html">

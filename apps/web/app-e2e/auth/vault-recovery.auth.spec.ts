@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- Keep the existing-vault recovery scenarios together in the same auth shard. */
 import { randomUUID } from 'node:crypto';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -56,6 +56,68 @@ async function saveDeviceBackup(page: Page, url: string): Promise<string> {
   await page.getByRole('button', { name: 'Set up a vault backup', exact: true }).click();
 
   return saveRecoveryWords(page);
+}
+
+function holdRequest() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return { pending, release };
+}
+
+async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm: Locator, releasePull: () => void) {
+  const retry = holdRequest();
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+  const status = dialog.getByRole('status');
+  let reads = 0;
+
+  await page.route(
+    '**/devices',
+    async (route) => {
+      if (++reads > 1) {
+        await retry.pending;
+      }
+
+      await route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { error: 'rate_limited' } });
+    },
+    { times: 3 },
+  );
+
+  try {
+    await confirm.click();
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeEnabled();
+
+    expect(reads).toBe(0);
+
+    const throttled = page.waitForResponse(
+      (response) => response.url().endsWith('/devices') && response.status() === 429,
+    );
+
+    releasePull();
+
+    await throttled;
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeDisabled();
+  } finally {
+    retry.release();
+  }
+
+  await expect(dialog.getByRole('alert')).toContainText('Vault access could not be updated.');
+
+  await expect(status).toHaveCount(0);
+
+  await expect(cancel).toBeEnabled();
+
+  expect(reads).toBe(3);
+
+  await cancel.click();
 }
 
 async function checkBackupRemoval(access: ReturnType<Page['getByRole']>, reason: string) {
@@ -220,6 +282,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await expectLedgerAccount(page, oldNote, { timeout: 20_000 });
       };
 
+      const pull = holdRequest();
+      const pullStarted = holdRequest();
+
       try {
         const revoked = await spawnProfile();
 
@@ -245,6 +310,18 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
 
         const deviceBackup = await saveDeviceBackup(revoked, owner.url);
+
+        await page.route(
+          '**/sync/pull',
+          async (route) => {
+            pullStarted.release();
+
+            await pull.pending;
+
+            await route.continue();
+          },
+          { times: 1 },
+        );
 
         await page.goto(owner.url);
 
@@ -280,7 +357,19 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
         ).toBeVisible();
 
-        await dialog.getByRole('button', { name: reason, exact: true }).click();
+        const confirm = dialog.getByRole('button', { name: reason, exact: true });
+
+        await test.step('Keep the tap during a vault pull and show progress through a rate-limited roster read', async () => {
+          await pullStarted.pending;
+
+          await confirmDuringReconciliation(page, dialog, confirm, pull.release);
+
+          await expect(revoke).toBeFocused();
+
+          await revoke.press('Enter');
+        });
+
+        await confirm.click();
 
         await expect(dialog).toBeHidden();
 
@@ -342,6 +431,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(newcomer, newNote, { timeout: 20_000 });
       } finally {
+        pull.release();
+
         await Promise.all(contexts.map((context) => context.close()));
       }
     },

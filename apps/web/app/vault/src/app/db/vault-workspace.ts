@@ -386,15 +386,26 @@ export class VaultWorkspace {
     });
   }
 
-  async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {
+  async changeMembership(
+    decision: AccessDecision,
+    success: string,
+    startReviewedChange?: () => boolean,
+  ): Promise<boolean> {
     let committed = false;
 
-    await this.run(async () => {
-      await this.privateResource.changeAccess(this.requiredTarget(), decision);
+    await this.run(
+      async () => {
+        if (startReviewedChange && !startReviewedChange()) {
+          return;
+        }
 
-      committed = true;
-      this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
-    });
+        await this.privateResource.changeAccess(this.requiredTarget(), decision);
+
+        committed = true;
+        this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+      },
+      { afterBackground: Boolean(startReviewedChange) },
+    );
 
     return committed;
   }
