@@ -1,13 +1,21 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
 import { ageDeferredBootstrap, authClientHeaders, expect, saveRecoveryWords, test } from './support/fixtures';
-import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
+import {
+  bootstrapPath,
+  confirmShortBackup,
+  enterShortPin,
+  saveShortExpense,
+  saveShortPlan,
+  shortSignup,
+  useDeferredRecoveryFixture,
+} from './support/short-signup';
 import { setLedgerDay } from './support/ledger';
 import { button, heading, pin } from './support/welcome';
 
 for (const locale of ['en', 'es'] as const) {
   test(
-    `finishes the short password sign-up and backs up after an expense in ${locale}`,
+    `finishes the short password sign-up with recovery before the plan in ${locale}`,
     { tag: '@welcome' },
     async ({ page }) => {
       const journey = await shortSignup(page, 'pin', locale);
@@ -27,6 +35,8 @@ test(
     tag: '@welcome',
   },
   async ({ page }, info) => {
+    await useDeferredRecoveryFixture(page);
+
     const { copy } = await shortSignup(page, 'pin', 'en', false);
 
     await page.getByRole('button', { name: new RegExp(copy.statement) }).click();
@@ -129,7 +139,8 @@ for (const locale of ['en', 'es'] as const) {
     `offers manual setup and keeps the selected invoice after saving the RFC in ${locale}`,
     { tag: '@welcome' },
     async ({ page }, info) => {
-      const { copy, take } = await shortSignup(page, 'pin', locale);
+      const journey = await shortSignup(page, 'pin', locale);
+      const { copy, take } = journey;
       const english = locale === 'en';
 
       await page.getByRole('button', { name: new RegExp(copy.assistant) }).click();
@@ -201,6 +212,10 @@ for (const locale of ['en', 'es'] as const) {
       await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
 
       await expect(heading(page, copy.plan)).toBeFocused();
+
+      await saveShortPlan(page, journey);
+
+      await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
     },
   );
 }
@@ -210,6 +225,8 @@ for (const locale of ['en', 'es'] as const) {
     `requires recovery after seven days and still displays the Personal budget in ${locale}`,
     { tag: '@welcome' },
     async ({ page }) => {
+      await useDeferredRecoveryFixture(page);
+
       const journey = await shortSignup(page, 'pin', locale);
       const { copy, take } = journey;
 
@@ -340,3 +357,124 @@ test(
     await expect(page.getByText('Synthetic second expense', { exact: true })).toBeVisible();
   },
 );
+
+test(
+  'resumes words on reload and commits one vault and backup on repeated confirmation',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    const journey = await shortSignup(page, 'pin', 'en', false, async () => {
+      const words = page.locator('[data-vault-recovery-words]');
+
+      const bootstraps: string[] = [];
+      const scopes = new Set<string>();
+
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (path.endsWith('/devices/request')) {
+          scopes.add(path);
+        }
+      });
+
+      await page.route(bootstrapPath, async (route) => {
+        bootstraps.push(route.request().url());
+
+        await route.continue();
+      });
+
+      await enterShortPin(page, 'en');
+
+      await expect(words.locator('li')).toHaveCount(12, { timeout: 20_000 });
+
+      await expect(button(page, 'Back')).toHaveCount(0);
+
+      await expect(button(page, 'Sign out')).toBeHidden();
+
+      await page.reload();
+
+      await expect(words).toHaveCount(0);
+
+      await button(page, 'Back').click();
+
+      await expect(heading(page, 'Your plan')).toBeFocused();
+
+      await page.getByRole('button', { name: /Upload my bank statement/ }).click();
+
+      await enterShortPin(page, 'en');
+
+      await expect(words.locator('li')).toHaveCount(12, { timeout: 20_000 });
+
+      await page.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
+
+      const response = page.waitForResponse((reply) => reply.url().endsWith('/devices/bootstrap'));
+
+      await button(page, 'Confirm vault backup').evaluate((element: HTMLButtonElement) => {
+        element.click();
+        element.click();
+      });
+
+      const committed = await response;
+      const result: unknown = await committed.json();
+
+      expect(committed.ok()).toBe(true);
+      expect(result).toMatchObject({ epoch: 2 });
+
+      await expect(heading(page, 'Upload your bank statement')).toBeFocused();
+
+      await button(page, 'Back to my plan').click();
+
+      await expect(heading(page, 'Your plan')).toBeFocused();
+
+      expect(bootstraps).toHaveLength(1);
+      expect(scopes.size).toBe(1);
+    });
+
+    await saveShortPlan(page, journey);
+
+    await page.getByRole('link', { name: 'Menu', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Security', exact: true }).click();
+
+    await expect(page.getByText('Backup ready', { exact: true })).toBeVisible();
+  },
+);
+
+test('retries a failed setup backup on the same reservation', { tag: '@welcome' }, async ({ page }) => {
+  const journey = await shortSignup(page, 'pin', 'en', false, async () => {
+    let target = '';
+
+    await page.route(
+      bootstrapPath,
+      async (route) => {
+        target = route.request().url();
+
+        await route.fulfill({ status: 503 });
+      },
+      { times: 1 },
+    );
+
+    await enterShortPin(page, 'en');
+
+    await confirmShortBackup(page, 'en');
+
+    await expect(
+      page.getByText('Keep your 12 words until you can check your backup online.', { exact: false }),
+    ).toBeVisible();
+
+    await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    const response = page.waitForResponse((reply) => reply.url() === target);
+
+    await button(page, 'Create PIN').click();
+
+    const committed = await response;
+    const result: unknown = await committed.json();
+
+    expect(committed.ok()).toBe(true);
+    expect(result).toMatchObject({ epoch: 2 });
+  });
+
+  await saveShortPlan(page, journey);
+});

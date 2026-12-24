@@ -55,7 +55,7 @@
     layout="plain"
     class="welcome"
     [class.short-welcome]="draft?.short"
-    aria-labelledby="welcome-title"
+    [attr.aria-labelledby]="savingWords() ? 'vault-recovery-heading' : 'welcome-title'"
   >
     @if (!draft || state === 'checking') {
       <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Let’s make your first plan</h1>
@@ -222,9 +222,11 @@
 
               <p id="short-plan-unit" class="sr-only" i18n="@@shortPlanCurrency">In Mexican pesos</p>
 
-              <p appUI tone="muted" uiSize="sm" i18n="@@shortPlanLoss">
-                If you lose this device before saving your 12 words, you lose your plan.
-              </p>
+              @if (workspace.recoveryWordsAvailable() === false) {
+                <p appUI tone="muted" uiSize="sm" i18n="@@shortPlanLoss">
+                  If you lose this device before saving your 12 words, you lose your plan.
+                </p>
+              }
 
               <button appUI class="primary-action" type="submit" [disabled]="advanceBusy" i18n="@@shortPlanSubmit">
                 See my plan
@@ -328,21 +330,23 @@
             @let creatingPin =
               draft.short && (awaitsInitialPin() || workspace.pinSetupSelected() || workspace.resumingPinSetup());
 
-            <div class="short-plan-header">
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
-                @if (creatingPin) {
-                  <ng-container i18n="@@shortPinTitle">Create a PIN</ng-container>
-                } @else {
-                  <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
+            @if (!savingWords()) {
+              <div class="short-plan-header">
+                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+                  @if (creatingPin) {
+                    <ng-container i18n="@@shortPinTitle">Create a PIN</ng-container>
+                  } @else {
+                    <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
+                  }
+                </h1>
+
+                @if (draft.short) {
+                  <app-welcome-art [kind]="creatingPin ? 'pin' : 'passkey'" />
                 }
-              </h1>
+              </div>
+            }
 
-              @if (draft.short) {
-                <app-welcome-art [kind]="creatingPin ? 'pin' : 'passkey'" />
-              }
-            </div>
-
-            @if (awaitsInitialPin() || workspace.canInitialize() || workspace.privateResource.recovery.passphrase()) {
+            @if (awaitsInitialPin() || workspace.canInitialize() || savingWords()) {
               <app-vault-ceremony
                 [guided]="true"
                 [short-setup]="!!draft.short"
@@ -356,7 +360,9 @@
               <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
             }
 
-            <ng-container *ngTemplateOutlet="backAction" />
+            @if (!savingWords()) {
+              <ng-container *ngTemplateOutlet="backAction" />
+            }
           }
           @case ('agent-plan') {
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentBuild">

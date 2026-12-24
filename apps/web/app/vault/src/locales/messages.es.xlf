@@ -8054,9 +8054,9 @@
           <context context-type="linenumber">6,9</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
-        <source>Save them in order. Nive can&apos;t recover them.</source>
-        <target>Guárdalas en orden. Nive no puede recuperarlas.</target>
+      <trans-unit id="vaultSetupRecoveryHelp" datatype="html">
+        <source>Save them in order to recover your vault if you lose your devices.</source>
+        <target>Guárdalas en orden para recuperar tu bóveda si pierdes tus dispositivos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">13,16</context>

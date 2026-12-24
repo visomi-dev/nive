@@ -334,7 +334,7 @@ test(
 
     await expect(heading(page, 'How much will you save?')).toBeFocused();
 
-    await expect(page.getByText('Step 4 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 4 of 8', { exact: true })).toBeVisible();
 
     await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
 

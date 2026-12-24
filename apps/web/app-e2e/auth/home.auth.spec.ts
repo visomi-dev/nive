@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, expectNoVaultFrame, test } from './support/fixtures';
-import { saveShortPlan, shortSignup } from './support/short-signup';
+import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
 async function setLedgerDay(page: Page, date: string) {
@@ -156,6 +156,8 @@ for (const locale of ['en', 'es'] as const) {
       test.slow();
 
       const capture = await prepareEvidence(page, locale);
+
+      await useDeferredRecoveryFixture(page);
 
       const journey = await shortSignup(page, 'pin', locale, false);
       const { copy } = journey;

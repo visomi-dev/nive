@@ -1,25 +1,32 @@
 @let recovery = workspace.privateResource.recovery;
 
 @if (recovery.passphrase()) {
-  <section appUI="card" padding="sm" class="max-sm:gap-2" aria-labelledby="vault-recovery-heading">
-    <div class="grid grid-cols-[1fr_3.5rem] items-center gap-2 sm:grid-cols-[1fr_6rem]">
-      <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+  <section
+    data-vault-setup-recovery
+    class="mx-auto grid w-full max-w-md gap-4"
+    aria-labelledby="vault-recovery-heading"
+  >
+    <div class="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_5rem]">
+      <h1 appUI id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
         Save your 12 words
-      </h2>
+      </h1>
 
       <app-welcome-art kind="words" />
     </div>
 
-    <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">Save them in order. Nive can't recover them.</p>
+    <p appUI tone="muted" i18n="@@vaultSetupRecoveryHelp">
+      Save them in order to recover your vault if you lose your devices.
+    </p>
 
     <ol
-      class="grid list-decimal grid-cols-2 gap-x-6 gap-y-1 pl-6 sm:grid-cols-3 sm:gap-y-2"
+      role="list"
+      class="grid list-decimal grid-cols-2 gap-x-5 gap-y-1 rounded-xl bg-[var(--nive-raised)] py-3 pr-3 pl-9"
       translate="no"
       data-vault-recovery-words
     >
       @for (word of recovery.passphrase().split(' '); track $index) {
-        <li>
-          <code>{{ word }}</code>
+        <li class="min-w-0 ps-1 marker:font-semibold">
+          <code class="[overflow-wrap:anywhere]">{{ word }}</code>
         </li>
       }
     </ol>
@@ -30,7 +37,7 @@
       uiBusyDelay="300"
       variant="secondary"
       type="button"
-      class="w-full sm:w-fit"
+      class="min-h-11 justify-self-start"
       (click)="copyWordsButton.track(copyWords())"
       i18n="@@vaultCopyRecovery"
     >
@@ -60,7 +67,7 @@
     <button
       appUI
       type="button"
-      class="w-full sm:w-fit"
+      class="min-h-11 w-full"
       [disabled]="!recovery.wordsSaved()"
       (click)="confirmRecovery()"
       i18n="@@vaultConfirmRecovery"
@@ -237,6 +244,6 @@
   </app-field>
 </ng-template>
 
-@if (workspace.preparingVault()) {
+@if (workspace.preparingVault() && !recovery.passphrase()) {
   <app-centered-loader aria-hidden="true" i18n="@@vaultPreparing">Preparing your vault…</app-centered-loader>
 }

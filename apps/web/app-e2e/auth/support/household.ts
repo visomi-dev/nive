@@ -11,7 +11,7 @@ import {
   virtualPasskey,
 } from './fixtures';
 import { vaultSync } from './ledger';
-import { shortSignup, saveShortPlan } from './short-signup';
+import { shortSignup, saveShortPlan, useDeferredRecoveryFixture } from './short-signup';
 
 export const householdPin = '048261';
 
@@ -192,6 +192,8 @@ export async function confirmHouseholdAccount(page: Page, email: string, returnT
 }
 
 export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'passkey') {
+  await useDeferredRecoveryFixture(page);
+
   const journey = await shortSignup(page, 'pin', 'en', false);
 
   await saveShortPlan(page, journey);

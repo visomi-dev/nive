@@ -18,7 +18,7 @@ import {
 } from './support/fixtures';
 import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
-import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
+import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -332,12 +332,18 @@ async function substituteCredential(page: Page, path: string, id: string): Promi
 
 for (const locale of ['en', 'es'] as const) {
   test(
-    `finishes the short passkey sign-up and backs up after an expense in ${locale}`,
+    `finishes the short passkey sign-up with recovery before Home in ${locale}`,
     { tag: '@passkeys' },
     async ({ page }) => {
       const journey = await shortSignup(page, 'passkey', locale);
 
+      const assertions: string[] = [];
+
+      journey.keys!.cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
+
       await saveShortPlan(page, journey);
+
+      expect(assertions).toHaveLength(1);
 
       await saveShortExpense(page, journey);
 
@@ -347,6 +353,8 @@ for (const locale of ['en', 'es'] as const) {
 }
 
 test('protects the only passkey of an unbacked personal vault', { tag: '@passkeys' }, async ({ page }) => {
+  await useDeferredRecoveryFixture(page);
+
   const journey = await shortSignup(page, 'passkey', 'en', false);
 
   await saveShortPlan(page, journey);

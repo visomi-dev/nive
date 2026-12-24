@@ -14,6 +14,8 @@ import {
   link,
   mode,
   sessionHeaders,
+  signIn,
+  finishPrfSignup,
   verifyAssertion,
   verifyEmail,
   verifyRegistration,
@@ -31,23 +33,7 @@ import {
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
 import { connectRuntimeMcp, runtime, runtimeProcess } from './support/runtime';
-import { completeShortPin } from './support/short-signup';
-
-async function finishPrfSignup(page: Page): Promise<void> {
-  // CDP exposes PRF during get(). Its create() behavior depends on the bundled Chromium.
-  const welcome = page.waitForURL('**/en/welcome');
-  const fallback = button(page, 'Use the same passkey');
-
-  await Promise.race([welcome, fallback.waitFor()]);
-
-  const needsFallback = await fallback.isVisible();
-
-  if (needsFallback) {
-    await fallback.click();
-  }
-
-  await welcome;
-}
+import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
 
 function inspectCredential(request: Request, registration: boolean) {
   const data = request.postDataJSON() as { response: { response: Record<string, unknown> } };
@@ -63,16 +49,6 @@ function inspectCredential(request: Request, registration: boolean) {
       fields.every((key) => ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle'].includes(key)),
     ).toBe(true);
   }
-}
-
-async function signIn(page: Page, path = '') {
-  await page.goto(surfacePath('auth', `/en/auth/sign-in${path}`));
-
-  await link(page, 'Use your sign-in and vault passkey').click();
-
-  await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/en\/passkey\/sign-in/);
-
-  await button(page, 'Sign in with a passkey').click();
 }
 
 test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
@@ -165,9 +141,9 @@ test(
 test(
   'uses one credential for signup and returning custody without sending PRF',
   { tag: combinedTags },
-  async ({ page, browser, browserName }, info) => {
+  async ({ page, browserName }) => {
     test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
-    const { authenticatorId, credentialIds, cdp } = await virtualPasskey(page);
+    const { credentialIds, cdp } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
 
@@ -190,6 +166,8 @@ test(
     await button(page, 'See my plan').click();
 
     await button(page, 'Use fingerprint or face').click();
+
+    await confirmShortBackup(page, 'en');
 
     await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
 
@@ -221,6 +199,39 @@ test(
 
     expect(replay.status()).toBe(400);
     expect(error).toEqual({ error: 'challenge_invalid' });
+
+    await page.goto('/en/menu/security');
+
+    await expect(page.getByText('Backup ready', { exact: true })).toBeVisible();
+  },
+);
+
+test(
+  'protects a combined passkey when an existing vault has no backup',
+  { tag: combinedTags },
+  async ({ page, browser, browserName }, info) => {
+    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
+    const { authenticatorId, cdp } = await virtualPasskey(page);
+
+    await useDeferredRecoveryFixture(page, false);
+
+    await enterSignup(page);
+
+    const email = address();
+
+    await enterEmail(page, email);
+
+    await verifyEmail(page, email);
+
+    await finishPrfSignup(page);
+
+    await button(page, 'See my plan').click();
+
+    await button(page, 'Use fingerprint or face').click();
+
+    await confirmShortBackup(page, 'en');
+
+    await expect(page).toHaveURL('/en/home');
 
     await page.goto('/en/vault/passkeys');
 
@@ -275,7 +286,7 @@ test(
 
       await enrollVaultPasskey(peer, '/en/vault/passkeys');
 
-      const endpoint = `${origin}/api/vault/unlock-passkeys`;
+      const endpoint = surfacePath('vault', '/api/vault/unlock-passkeys');
       const listed = await fresh.request.get(endpoint);
 
       expect(listed.ok()).toBe(true);
@@ -283,7 +294,7 @@ test(
       const { credentials: keys }: { credentials: { id: string; combined?: true }[] } = await listed.json();
       const combined = keys.find((key) => key.combined);
       const legacy = keys.find((key) => !key.combined);
-      const removalHeaders = await sessionHeaders(peer, origin);
+      const removalHeaders = await sessionHeaders(peer, new URL(endpoint).origin);
       const [protectedRemoval, legacyRemoval] = await Promise.all([
         fresh.request.delete(`${endpoint}/${combined!.id}`, { headers: removalHeaders }),
         fresh.request.delete(`${endpoint}/${legacy!.id}`, { headers: removalHeaders }),
@@ -731,6 +742,8 @@ test(
     await button(page, 'See my plan').click();
 
     await button(page, 'Use fingerprint or face').click();
+
+    await confirmShortBackup(page, 'en');
 
     await expect(page).toHaveURL('/en/home');
 

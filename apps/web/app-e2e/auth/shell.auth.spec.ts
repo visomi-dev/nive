@@ -281,7 +281,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   const words = main.getByRole('link', { name: 'Your 12 words', exact: true });
 
-  await expect(words).toHaveAccessibleDescription('Backup pending');
+  await expect(words).toHaveAccessibleDescription('Backup ready');
 
   await words.press('Enter');
 
