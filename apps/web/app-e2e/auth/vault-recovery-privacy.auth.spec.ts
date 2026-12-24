@@ -11,6 +11,7 @@ import {
   startVaultRecovery,
   test,
 } from './support/fixtures';
+import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
 import { saveShortPlan, shortSignup } from './support/short-signup';
 import { pin as shortPin } from './support/welcome';
 
@@ -247,3 +248,126 @@ for (const [reason, interrupt] of Object.entries(privacyEvents)) {
     await expect(words).toHaveCount(0);
   });
 }
+
+test(
+  'keeps same-browser PIN reset material out of browser persistence and requests',
+  { tag: ['@recovery', '@unlock-methods'] },
+  async ({ page }) => {
+    test.slow();
+
+    const email = await signup(page);
+
+    await startSetup(page);
+
+    const words = await saveRecoveryWords(page);
+    const newPin = '372658';
+
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+
+    await page.reload();
+
+    await forgotPin(page).click();
+
+    const requestsWithSecrets: string[] = [];
+    let telemetry = 0;
+
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      const body = request.postData() ?? '';
+
+      if (
+        decodeURIComponent(request.url()).includes(words) ||
+        [...url.searchParams.values()].includes(newPin) ||
+        body.includes(words) ||
+        body.includes(JSON.stringify(newPin))
+      ) {
+        requestsWithSecrets.push(request.method());
+      }
+
+      if (url.hostname.startsWith('vault.') && url.pathname.includes('/telemetry/')) {
+        telemetry++;
+      }
+    });
+
+    await submitResetWords(page, words, email);
+
+    await expect(page.getByLabel('New PIN', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+    await page.getByLabel('New PIN', { exact: true }).fill(newPin);
+
+    await hidePage(page, '#pin-reset-words, #pin-reset-new, #pin-reset-confirm');
+
+    await expect(page.getByLabel('Your 12 words', { exact: true })).toHaveValue('');
+
+    await submitResetWords(page, words);
+
+    await enterResetPin(page, newPin);
+
+    await expect(page.getByRole('status').filter({ hasText: 'Your new PIN is ready.' })).toBeVisible({
+      timeout: 20_000,
+    });
+
+    const leaked = await page.evaluate(
+      async ({ phrase, selectedPin }) => {
+        const matches = (value: unknown) => {
+          const serialized = JSON.stringify(value) ?? '';
+
+          return serialized.includes(phrase) || serialized.includes(JSON.stringify(selectedPin));
+        };
+
+        const browserState = {
+          local: { ...localStorage },
+          session: { ...sessionStorage },
+          state: history.state,
+          url: location.href,
+        };
+
+        if (matches(browserState)) {
+          return true;
+        }
+
+        const databases = await indexedDB.databases();
+
+        for (const { name } of databases) {
+          if (!name) {
+            continue;
+          }
+
+          const database = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(name);
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+
+          try {
+            const stores = await Promise.all(
+              [...database.objectStoreNames].map(
+                (store) =>
+                  new Promise<unknown[]>((resolve, reject) => {
+                    const request = database.transaction(store).objectStore(store).getAll();
+
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                  }),
+              ),
+            );
+
+            if (stores.some(matches)) {
+              return true;
+            }
+          } finally {
+            database.close();
+          }
+        }
+
+        return false;
+      },
+      { phrase: words, selectedPin: newPin },
+    );
+
+    expect(leaked).toBe(false);
+    expect(requestsWithSecrets).toEqual([]);
+    expect(telemetry).toBe(0);
+  },
+);

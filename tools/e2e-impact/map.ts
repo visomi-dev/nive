@@ -84,9 +84,26 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
-  'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
+  'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [
+    '@personal',
+    '@sync',
+    '@session',
+    '@i18n',
+    '@recovery',
+  ],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
-  'apps/web/app-e2e/auth/vault-recovery-privacy.auth.spec.ts': ['@recovery', '@vault-setup', '@welcome'],
+  'apps/web/app-e2e/auth/vault-unlock-methods.auth.spec.ts': [
+    '@unlock-methods',
+    '@vault-setup',
+    '@recovery',
+    '@household',
+  ],
+  'apps/web/app-e2e/auth/vault-recovery-privacy.auth.spec.ts': [
+    '@recovery',
+    '@vault-setup',
+    '@welcome',
+    '@unlock-methods',
+  ],
   'apps/web/app-e2e/auth/agent-journey.auth.spec.ts': ['@runtime', '@personal-import', '@telemetry'],
   'apps/web/app-e2e/auth/household-members.auth.spec.ts': ['@household', '@personal', '@sync', '@recovery'],
   'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
@@ -221,6 +238,7 @@ export const sourceTags = {
 
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
   'apps/web/app/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
+  'apps/web/app/vault/src/app/vault/pin-reset/**': ['@unlock-methods', '@recovery', '@sync', '@personal', '@household'],
   'apps/web/app/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],
   'apps/web/api/src/auth/passkeys/combined-ceremony.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
   'apps/web/app/vault/src/app/shared/passkey/**': [

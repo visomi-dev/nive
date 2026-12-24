@@ -1,0 +1,41 @@
+@if (review(); as pending) {
+  <div class="grid min-w-0 gap-2">
+    <button
+      appUI
+      type="button"
+      variant="ghost"
+      class="min-h-11 w-fit"
+      (click)="review.set(undefined)"
+      i18n="@@vaultPinRecoveryHideChanges"
+    >
+      Hide pending changes
+    </button>
+
+    @for (edit of pending.edits; track edit.objectId) {
+      <pre
+        class="max-h-72 overflow-auto wrap-anywhere whitespace-pre-wrap"
+        tabindex="0"
+        aria-label="Pending changes"
+        i18n-aria-label="@@vaultPinRecoveryChanges"
+        >{{ edit.text }}</pre>
+    }
+  </div>
+} @else {
+  <button
+    appUI
+    #reviewButton="appButton"
+    type="button"
+    variant="secondary"
+    class="min-h-11 w-fit"
+    (click)="reviewButton.track(showReview())"
+    i18n="@@vaultPinRecoveryReviewChanges"
+  >
+    Review pending changes
+  </button>
+
+  @if (failed()) {
+    <p role="alert" i18n="@@vaultPinRecoveryReviewFailed">
+      We couldn’t open the pending changes. Try reviewing them again.
+    </p>
+  }
+}

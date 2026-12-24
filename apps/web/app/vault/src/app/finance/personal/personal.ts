@@ -22,6 +22,8 @@ import { BringMovements, type ImportStep } from '../../onboarding/bring-movement
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage, vaultOpenFailed } from '../../shared/vault/vault-messages';
+import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retirement';
+import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
 
 import { Accounts } from './accounts/accounts';
 import { Budgets } from './budgets/budgets';
@@ -35,6 +37,8 @@ import { TodaySummary } from './today/today-summary';
 @Component({
   selector: 'app-personal-finance',
   imports: [
+    PinRetirement,
+    PinRecoveryReview,
     RecoveryReminder,
     Alert,
     LoadingSkeleton,

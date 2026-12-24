@@ -124,22 +124,12 @@ function householdReturn(path: string, pathname: string): string | null {
 function accountReturn(path: string, pathname: string): string | null {
   const url = new URL(path, 'https://internal.invalid');
 
+  if (pathname === '/vault/pairing' && url.searchParams.has('reset')) {
+    return pinResetReturn(url);
+  }
+
   if (['/security', '/vault/pairing'].includes(pathname) && url.searchParams.get('sample') === 'vault-backup') {
-    const keys = ['tenantId', 'scopeId', 'objectId'];
-
-    if (url.searchParams.has('requestId')) {
-      keys.push('requestId');
-    }
-
-    const kind = url.searchParams.get('kind');
-    const expected = keys.length + (kind === 'family' ? 2 : 1);
-
-    return !url.hash &&
-      (kind === null || kind === 'family') &&
-      url.searchParams.size === expected &&
-      keys.every((key) => vaultReturnUuid.test(url.searchParams.get(key) ?? ''))
-      ? pathname + url.search
-      : null;
+    return pairingReturn(url, pathname);
   }
 
   if (
@@ -154,6 +144,48 @@ function accountReturn(path: string, pathname: string): string | null {
   }
 
   return pathname + url.search;
+}
+
+function pairingReturn(url: URL, pathname: string): string | null {
+  const keys = ['tenantId', 'scopeId', 'objectId'];
+
+  if (url.searchParams.has('requestId')) {
+    keys.push('requestId');
+  }
+
+  const kind = url.searchParams.get('kind');
+  const expected = keys.length + (kind === 'family' ? 2 : 1);
+
+  return !url.hash &&
+    (kind === null || kind === 'family') &&
+    url.searchParams.size === expected &&
+    keys.every((key) => vaultReturnUuid.test(url.searchParams.get(key) ?? ''))
+    ? pathname + url.search
+    : null;
+}
+
+function pinResetReturn(url: URL): string | null {
+  const { searchParams } = url;
+  const kind = searchParams.get('kind');
+  const from = searchParams.get('from');
+  const expected = kind || from ? 6 : 5;
+  const invalidKind = kind !== null && kind !== 'family';
+  const invalidSource = from !== null && (from !== 'personal' || kind !== null);
+  const identifiers = ['tenantId', 'scopeId', 'objectId'];
+
+  if (
+    url.hash ||
+    searchParams.get('sample') !== 'vault-backup' ||
+    searchParams.get('reset') !== 'pin' ||
+    invalidKind ||
+    invalidSource ||
+    searchParams.size !== expected ||
+    identifiers.some((key) => !vaultReturnUuid.test(searchParams.get(key) ?? ''))
+  ) {
+    return null;
+  }
+
+  return url.pathname + url.search;
 }
 
 export const anonymousGuard: CanActivateFn = async (route, state) => {

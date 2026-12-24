@@ -47,8 +47,15 @@ type RecoveryOptions = {
 type Authority = Awaited<ReturnType<typeof readRecoveryWords>>;
 type PinReplacement = NonNullable<Awaited<ReturnType<IndexedDbVaultStorage['pinReplacement']>>>;
 type StagedPin = Extract<PinReplacement, { status: 'staged' }>;
-type Completed = Extract<PinReplacement, { status: 'committed' }>;
+type Completed = Extract<PinReplacement, { status: 'committed' }> & { passkeyRemoved: boolean };
 export type DeviceDraftConsent = { discardDeviceDraft: string };
+
+export class VaultPinRecoveryLimit extends VaultError {
+  constructor(readonly limit: 'devices' | 'history') {
+    super('quota');
+  }
+}
+
 type Blocked = {
   status: 'blocked';
   reason: 'device-draft';
@@ -204,8 +211,12 @@ async function inspectRecovery(selected: Selected, authority: Authority, recipie
     ),
   };
 
-  if (history.length > deviceHistoryLimit || (!enrolled && head.members.size >= 64)) {
-    throw new VaultError('quota');
+  if (history.length > deviceHistoryLimit) {
+    throw new VaultPinRecoveryLimit('history');
+  }
+
+  if (!enrolled && head.members.size >= 64) {
+    throw new VaultPinRecoveryLimit('devices');
   }
 
   if (history.some((value) => value >= generation)) {
@@ -317,6 +328,12 @@ async function commitReplacement(
       throw new VaultError('pin-invalid');
     }
 
+    const active = await vault.getLatestKey(ownerId, previous.context.key);
+
+    if (active?.salt !== previous.salt || wrappingAad(active.context) !== wrappingAad(previous.context)) {
+      throw new VaultError('revision-conflict');
+    }
+
     const currentPin = await isCurrentPin(vault, previous, pin, signal);
 
     if (currentPin) {
@@ -338,7 +355,7 @@ async function commitReplacement(
     }
 
     if (check.verified.head.members.size >= 64) {
-      throw new VaultError('quota');
+      throw new VaultPinRecoveryLimit('devices');
     }
 
     const recipient: WrappingContext = {
@@ -424,7 +441,7 @@ async function approveAndInstall(
   stage: StagedPin,
   check: Awaited<ReturnType<typeof inspectRecovery>>,
   unlock: PinUnlock,
-): Promise<Completed | undefined> {
+): Promise<Completed | Blocked | undefined> {
   const { vault, previous, api, path, signal } = selected;
   const staged = stage.recipient;
   const custody = new DeviceCustody(vault, staged, unlock, crypto);
@@ -464,8 +481,8 @@ async function approveAndInstall(
     const current = await inspectRecovery(selected, authority, staged);
 
     if (current.blocked) {
-      // A competing tab wrote a draft after preflight. Preserve custody and leave the approval resumable.
-      throw new VaultError('revision-conflict');
+      // A new draft needs its own consent. The approval stays resumable.
+      return current.blocked;
     }
 
     const member = current.verified.head.members.get(staged.deviceId);
@@ -489,6 +506,9 @@ async function approveAndInstall(
     const grants = verifiedGrants(current.verified, staged.deviceId);
     const wrappers = await wrapGrants(recipient, grants, current.history, { unlock, custody, signal });
 
+    const localPair = await vault.localPasskeys?.getPair(previous.context);
+    const passkeyRemoved =
+      previous.context.method === 'passkey-prf' || localPair?.resource.alternate.context.method === 'passkey-prf';
     const committed = await vault.commitPinReplacement({
       previous,
       recipient,
@@ -499,7 +519,7 @@ async function approveAndInstall(
       validatePending: () => validateAtSwap(selected, current, recipient),
     });
 
-    return committed;
+    return { ...committed, passkeyRemoved };
   } finally {
     signal.removeEventListener('abort', cancel);
     cancel();

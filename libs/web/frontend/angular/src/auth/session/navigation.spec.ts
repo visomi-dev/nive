@@ -79,6 +79,21 @@ it('preserves an exact Vault review link across sign-in', () => {
   expect(safeReturnTo(`${target}#extra`, '/es/')).toBeNull();
 });
 
+it('preserves only the scoped PIN reset return target through verification', () => {
+  const target =
+    '/vault/pairing?tenantId=11111111-1111-4111-8111-111111111111' +
+    '&scopeId=22222222-2222-4222-8222-222222222222&objectId=33333333-3333-4333-8333-333333333333' +
+    '&sample=vault-backup&reset=pin';
+
+  expect(safeReturnTo(target, '/en/')).toBe(target);
+  expect(safeReturnTo(`/es${target}&kind=family`, '/es/')).toBe(`${target}&kind=family`);
+  expect(safeReturnTo(`${target}&from=personal`, '/en/')).toBe(`${target}&from=personal`);
+  expect(safeReturnTo(`${target}&kind=family&from=personal`, '/en/')).toBeNull();
+  expect(safeReturnTo(`${target}&pin=123456`, '/en/')).toBeNull();
+  expect(safeReturnTo(`${target}&reset=pin`, '/en/')).toBeNull();
+  expect(safeReturnTo(`${target}#forgot-pin`, '/en/')).toBeNull();
+});
+
 it('preserves the Vault note destination and accepts only its three opaque identifiers', () => {
   const workspace = '/vault';
   const query =

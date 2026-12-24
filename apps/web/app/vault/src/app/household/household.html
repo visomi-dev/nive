@@ -74,6 +74,8 @@
     } @else if (recovery || workspace.canInitialize()) {
       <app-vault-ceremony class="block max-w-xl" />
     } @else if (workspace.vaultReady()) {
+      <app-pin-retirement />
+
       @if (conflict) {
         <section appUI="card" aria-labelledby="household-conflict">
           <h2 appUI uiSize="sm" id="household-conflict">
@@ -94,6 +96,12 @@
             </p>
           } @else {
             <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
+          }
+
+          @if (workspace.privateResource.pinRecoveryConflict(); as operation) {
+            @for (id of [operation]; track id) {
+              <app-pin-recovery-review />
+            }
           }
 
           <button

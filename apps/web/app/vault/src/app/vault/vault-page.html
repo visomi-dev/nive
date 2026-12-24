@@ -224,6 +224,8 @@
     }
 
     @if (workspace.vaultReady()) {
+      <app-pin-retirement />
+
       <section class="grid gap-3" aria-labelledby="vault-access-heading">
         <h2 appUI uiSize="sm" id="vault-access-heading" tabindex="-1" #accessHeading i18n="@@vaultAccessHeading">
           Vault access

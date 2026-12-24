@@ -1,0 +1,37 @@
+@if (retirement(); as pending) {
+  @if (pending.reason === 'draft-consent-required') {
+    <div appUI="alert" tone="warning" class="grid gap-2">
+      <p role="status" i18n="@@vaultPinRetirementDraft">
+        An unsynced change is still on this device. Discard it to finish changing your PIN.
+      </p>
+
+      <button
+        appUI
+        #discardDraft="appButton"
+        type="button"
+        variant="secondary"
+        class="min-h-11 w-fit"
+        [disabled]="!discardDraft.pending() && workspace.busy()"
+        (click)="discardDraft.track(workspace.finishPinRetirement(pending.consent))"
+        i18n="@@vaultPinRetirementDiscard"
+      >
+        Discard the unsynced change
+      </button>
+    </div>
+  } @else if (pending.reason === 'primary-required') {
+    <div appUI="alert" tone="warning" class="grid gap-2">
+      <p role="status" i18n="@@vaultPinRetirementUnlock">Unlock with your new PIN to finish the change.</p>
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        class="min-h-11 w-fit"
+        (click)="workspace.lock()"
+        i18n="@@vaultPinRetirementLock"
+      >
+        Lock vault
+      </button>
+    </div>
+  }
+}

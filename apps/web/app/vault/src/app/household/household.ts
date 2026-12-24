@@ -14,6 +14,8 @@ import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
+import { PinRetirement } from '../vault/pin-reset/pin-retirement/pin-retirement';
+import { PinRecoveryReview } from '../vault/pin-reset/pin-recovery-review/pin-recovery-review';
 
 import { HouseholdApi } from './household-api';
 import { HouseholdStore } from './household-store';
@@ -26,6 +28,8 @@ import { HouseholdMembers } from './members/household-members';
 @Component({
   selector: 'app-household',
   imports: [
+    PinRetirement,
+    PinRecoveryReview,
     LoadingSkeleton,
     NgTemplateOutlet,
     Button,

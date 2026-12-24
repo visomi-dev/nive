@@ -194,8 +194,14 @@ shell. Cancel stays there, and unlock returns to the same workspace. An expired
 or absent session redirects to sign-in with the original safe return path.
 [Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/vault/src/app/vault/vault-routes.ts).
 
-**I forgot my PIN** opens recovery guidance from the online PIN unlock screen.
-Open Nive in another browser or on another device and use your 12 words or a linked device.
+**I forgot my PIN** lets you set a new PIN in the same browser, for the vault you selected.
+Go online. If Nive needs to confirm your identity, it asks before you enter the 12 words
+for that vault. Then choose and confirm a new PIN. If you have an unsynced change that only
+the previous PIN can open, Nive asks before continuing. Without a backup, link from a device
+that can open the vault. If the new PIN is ready and the vault is still locked, use the new PIN
+to unlock it.
+If you have a working passkey, you can use it to unlock the vault instead. To change the PIN,
+you still need the 12 words. After a PIN change, add the passkey again if Nive asks.
 An eligible offline Personal vault still accepts its local PIN.
 
 ## Household
