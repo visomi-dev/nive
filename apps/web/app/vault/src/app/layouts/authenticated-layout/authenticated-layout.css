@@ -1,4 +1,5 @@
-.workspace-frame {
+.workspace-frame,
+.setup-frame {
   background: var(--nive-canvas);
   color: var(--nive-ink);
 }

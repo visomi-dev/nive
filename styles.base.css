@@ -161,6 +161,20 @@
   }
 }
 
+/* Match text links while keeping the button's target, focus ring and busy indicator. */
+@utility ui-quiet-action {
+  border-inline-width: 0 !important;
+  padding-inline: 0 !important;
+  justify-content: flex-start !important;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+
+  &[aria-busy='true'] {
+    padding-inline-end: 1.5rem !important;
+  }
+}
+
 @utility ui-consent-card {
   inline-size: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   max-inline-size: 20rem;

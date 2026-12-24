@@ -25,6 +25,7 @@ const labels = {
     pin: 'Your PIN',
     repeatPin: 'Repeat your PIN',
     submitPin: 'Create PIN',
+    submitExistingPin: 'Confirm PIN',
     home: 'Home',
     unavailable: 'We couldn’t load your data.',
     add: 'Add expense',
@@ -56,6 +57,7 @@ const labels = {
     pin: 'Tu PIN',
     repeatPin: 'Repite tu PIN',
     submitPin: 'Crear PIN',
+    submitExistingPin: 'Confirmar PIN',
     home: 'Inicio',
     unavailable: 'No pudimos cargar tus datos.',
     add: 'Agregar gasto',
@@ -302,7 +304,7 @@ export async function enterShortPin(page: Page, locale: keyof typeof labels) {
     await repeat.fill(pin);
   }
 
-  await button(page, copy.submitPin).click();
+  await button(page, needsConfirmation ? copy.submitPin : copy.submitExistingPin).click();
 }
 
 export async function completeShortPin(

@@ -18,7 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { localVaultOwner, Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
-import { Button, Card, Field, Heading, LinkButton, PinInput, Textarea } from '@nive/web-angular/ui';
+import { Button, Field, Heading, LinkButton, PinInput, Textarea } from '@nive/web-angular/ui';
 import { checkRecoveryWords } from '@visomi-stack/web-frontend-db';
 
 import type { VaultTarget } from '../../db/vault-contracts';
@@ -57,18 +57,7 @@ type Step =
 
 @Component({
   selector: 'app-vault-pin-reset',
-  imports: [
-    Button,
-    Card,
-    Field,
-    Heading,
-    LinkButton,
-    NavigationHeading,
-    NgTemplateOutlet,
-    PinInput,
-    RouterLink,
-    Textarea,
-  ],
+  imports: [Button, Field, Heading, LinkButton, NavigationHeading, NgTemplateOutlet, PinInput, RouterLink, Textarea],
   providers: [VaultPinResetAccess],
   templateUrl: './pin-reset.html',
   host: {

@@ -1,6 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectActionAligned } from './support/action-layout';
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
@@ -105,6 +106,8 @@ test(
     try {
       const peer = await desktop.newPage();
 
+      await peer.setViewportSize({ width: 390, height: 844 });
+
       peer.on('request', observe);
 
       await passwordStart(peer, email);
@@ -134,6 +137,12 @@ test(
 
         await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 
+        const title = peer.getByRole('heading', { name: 'Link a device', exact: true, level: 1 });
+
+        await expectActionAligned(title, reviewLink);
+
+        await expectActionAligned(title, peer.getByRole('button', { name: 'Cancel pairing', exact: true }));
+
         const code = await displayedCode.innerText();
         const href = await reviewLink.getAttribute('href');
         const url = new URL(href!);
@@ -150,6 +159,8 @@ test(
         ]);
 
         await expect(page.getByText('Requested at', { exact: true })).toBeVisible();
+
+        await expect(warning).toHaveCSS('margin-top', '12px');
 
         return { code, url };
       };

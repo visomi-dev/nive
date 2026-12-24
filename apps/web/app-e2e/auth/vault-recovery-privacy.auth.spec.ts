@@ -20,8 +20,8 @@ const pinInput = (page: Page) => page.getByLabel('Your PIN', { exact: true });
 const confirmation = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });
 const wordsList = (page: Page) => page.locator('[data-vault-recovery-words]');
 
-async function submitSetupPin(page: Page) {
-  await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
+async function submitSetupPin(page: Page, label: 'Create PIN' | 'Confirm PIN' = 'Create PIN') {
+  await page.getByRole('button', { name: label, exact: true }).click();
 
   await expect(wordsList(page)).toBeVisible({ timeout: 20_000 });
 }
@@ -180,9 +180,11 @@ test(
       'Your backup setup expired. Start backup setup again.',
     );
 
+    await expect(page.getByRole('heading', { name: 'Enter your PIN', exact: true })).toBeVisible();
+
     await pinInput(page).fill(pin);
 
-    await submitSetupPin(page);
+    await submitSetupPin(page, 'Confirm PIN');
 
     expect(page.url()).toBe(reserved);
 

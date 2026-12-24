@@ -9031,14 +9031,6 @@
           <context context-type="linenumber">183,185</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="shortPlanOptions" datatype="html">
-        <source>Prefer another way?</source>
-        <target state="translated">¿Prefieres otra forma?</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">187,188</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shortAssistantTitle" datatype="html">
         <source>Connect your AI assistant</source>
         <target state="translated">Conecta tu asistente de IA</target>
@@ -9190,14 +9182,6 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.html</context>
           <context context-type="linenumber">29,33</context>
         </context-group>
-      </trans-unit>
-      <trans-unit id="shortPlanAgentHint" datatype="html">
-        <source>It builds the plan. You approve it.</source>
-        <target state="translated">Él lo arma y tú lo apruebas.</target>
-      </trans-unit>
-      <trans-unit id="shortPlanStatementHint" datatype="html">
-        <source>Use a file from your bank.</source>
-        <target state="translated">Desde el archivo de tu banco.</target>
       </trans-unit>
       <trans-unit id="shortRecoveryOffline" datatype="html">
         <source>Connect to the internet to save your 12 words.</source>
@@ -10119,14 +10103,6 @@
           <context context-type="linenumber">43,45</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultPinResetEnterWords" datatype="html">
-        <source>Enter your 12 words.</source>
-        <target>Escribe tus 12 palabras.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pin-reset/pin-reset.html</context>
-          <context context-type="linenumber">49,52</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPinResetLinkDevice" datatype="html">
         <source> Link a device </source>
         <target>Vincular un dispositivo</target>
@@ -10790,6 +10766,14 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
           <context context-type="linenumber">48,50</context>
         </context-group>
+      </trans-unit>
+      <trans-unit id="vaultResumePinTitle" datatype="html">
+        <source>Enter your PIN</source>
+        <target state="translated">Escribe tu PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultResumePinSubmit" datatype="html">
+        <source>Confirm PIN</source>
+        <target state="translated">Confirmar PIN</target>
       </trans-unit>
     </body>
   </file>

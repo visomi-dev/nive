@@ -11,7 +11,7 @@
     </section>
   }
   @case ('saved') {
-    <section class="flex max-w-lg min-w-0 flex-col gap-6">
+    <section class="flex min-w-0 flex-col gap-4">
       <svg
         class="size-12 rounded-full bg-green-50 p-3 text-green-700 dark:bg-green-950 dark:text-green-300"
         viewBox="0 0 24 24"
@@ -38,6 +38,7 @@
           appUI
           type="button"
           variant="ghost"
+          class="ui-quiet-action self-start"
           [disabled]="action.busy()"
           (click)="editAgain()"
           i18n="@@authPasswordChangeAgain"
@@ -50,7 +51,7 @@
     </section>
   }
   @case ('edit') {
-    <section class="flex max-w-lg min-w-0 flex-col gap-6">
+    <section class="flex min-w-0 flex-col gap-4">
       <header class="space-y-3">
         <h1 appUI appNavigationHeading [appHeadingFocus]="restoreFocus()" i18n="@@authManagePassword">
           Manage password
@@ -73,10 +74,10 @@
             [description]="policy"
             [error]="fields.password().errors()[0]?.message ?? ''"
           >
-            <div class="relative">
+            <div class="flex flex-wrap items-center gap-x-2">
               <input
                 appUI
-                class="pr-24"
+                class="min-w-0 flex-[1_1_8rem]"
                 id="manage-password"
                 [type]="visible() ? 'text' : 'password'"
                 autocomplete="new-password"
@@ -90,7 +91,7 @@
                 variant="ghost"
                 size="sm"
                 type="button"
-                class="absolute inset-y-0 right-0 min-w-16"
+                class="px-0 underline underline-offset-4"
                 [attr.aria-pressed]="visible()"
                 aria-controls="manage-password"
                 aria-label="Show or hide password"
@@ -120,8 +121,8 @@
             [attr.aria-expanded]="confirm()"
             aria-controls="remove-password-confirmation"
             appUI
-            [variant]="confirm() ? 'secondary' : 'danger'"
-            class="w-full sm:w-fit"
+            variant="ghost"
+            class="ui-quiet-action self-start text-red-800 dark:text-red-300"
             [disabled]="action.busy()"
             (click)="toggleRemovalConfirmation()"
             i18n="@@authRemovePassword"

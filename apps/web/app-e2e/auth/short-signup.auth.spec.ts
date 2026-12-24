@@ -463,11 +463,13 @@ test('retries a failed setup backup on the same reservation', { tag: '@welcome' 
 
     await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
 
+    await expect(heading(page, 'Enter your PIN')).toBeFocused();
+
     await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
     const response = page.waitForResponse((reply) => reply.url() === target);
 
-    await button(page, 'Create PIN').click();
+    await button(page, 'Confirm PIN').click();
 
     const committed = await response;
     const result: unknown = await committed.json();

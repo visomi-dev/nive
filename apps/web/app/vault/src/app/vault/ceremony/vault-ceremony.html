@@ -6,7 +6,7 @@
     class="mx-auto grid w-full max-w-md gap-4"
     aria-labelledby="vault-recovery-heading"
   >
-    <div class="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_5rem]">
+    <div class="grid grid-cols-[minmax(0,1fr)_min(22%,5rem)] items-center gap-3">
       <h1 appUI id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
         Save your 12 words
       </h1>
@@ -35,9 +35,9 @@
       appUI
       #copyWordsButton="appButton"
       uiBusyDelay="300"
-      variant="secondary"
+      variant="ghost"
       type="button"
-      class="min-h-11 justify-self-start"
+      class="min-h-11 ui-quiet-action justify-self-start"
       (click)="copyWordsButton.track(copyWords())"
       i18n="@@vaultCopyRecovery"
     >
@@ -78,12 +78,14 @@
 } @else if (workspace.canInitialize() || preparePin()) {
   @let enteringPin = preparePin() || workspace.pinSetupSelected() || workspace.resumingPinSetup();
   <section
-    appUI="card"
+    class="grid min-w-0 gap-4"
     [attr.aria-labelledby]="!guided() || (enteringPin && !shortSetup()) ? 'vault-setup-heading' : null"
   >
     @if (!guided() || (enteringPin && !shortSetup())) {
       <h2 appUI uiSize="sm" id="vault-setup-heading">
-        @if (enteringPin) {
+        @if (workspace.resumingPinSetup()) {
+          <ng-container i18n="@@vaultResumePinTitle">Enter your PIN</ng-container>
+        } @else if (enteringPin) {
           <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
         } @else {
           <ng-container i18n="@@vaultSetupMethodTitle">Choose how to unlock your vault</ng-container>
@@ -103,7 +105,7 @@
         #setupPasskey="appButton"
         uiBusyDelay="300"
         type="button"
-        class="w-full sm:w-fit"
+        class="w-full"
         #passkeySetupButton
         aria-describedby="vault-passkey-help"
         [disabled]="!setupPasskey.pending() && workspace.busy()"
@@ -127,8 +129,8 @@
           appUI
           type="button"
           [variant]="guided() ? 'ghost' : 'secondary'"
-          class="w-full sm:w-fit"
-          [class.underline]="guided()"
+          class="w-fit"
+          [class.ui-quiet-action]="guided()"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >
@@ -137,7 +139,9 @@
       }
     } @else if (enteringPin || workspace.showPin()) {
       @if (enteringPin) {
-        <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
+        @if (!workspace.resumingPinSetup()) {
+          <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
+        }
 
         <div appUI="alert" tone="warning" id="vault-pin-warning">
           <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
@@ -174,11 +178,14 @@
             #setupPinButton="appButton"
             uiBusyDelay="300"
             type="submit"
-            class="mt-2 w-full sm:w-fit"
+            class="w-full"
             [disabled]="!setupPinButton.pending() && workspace.busy()"
-            i18n="@@vaultPinSetup"
           >
-            Create PIN
+            @if (workspace.resumingPinSetup()) {
+              <ng-container i18n="@@vaultResumePinSubmit">Confirm PIN</ng-container>
+            } @else {
+              <ng-container i18n="@@vaultPinSetup">Create PIN</ng-container>
+            }
           </button>
         </form>
 
@@ -188,7 +195,7 @@
             type="button"
             variant="ghost"
             uiSize="sm"
-            class="mt-2 self-center underline sm:self-start"
+            class="ui-quiet-action justify-self-start"
             [disabled]="workspace.busy()"
             (click)="choosePasskeySetup()"
             i18n="@@vaultAlternativePasskey"
@@ -202,7 +209,7 @@
           type="button"
           class="w-full sm:w-fit"
           [variant]="guided() ? 'ghost' : 'primary'"
-          [class.underline]="guided()"
+          [class.ui-quiet-action]="guided()"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >

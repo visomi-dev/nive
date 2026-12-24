@@ -1,6 +1,6 @@
 <app-auth-shell>
   <section data-signup-step class="flex min-w-0 flex-col gap-5">
-    <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
+    <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
       @if (confirming()) {
         <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
 
@@ -60,7 +60,9 @@
 
           <button
             appUI
-            variant="secondary"
+            [variant]="usePin() ? 'primary' : 'ghost'"
+            [class.self-start]="!usePin()"
+            [class.ui-quiet-action]="!usePin()"
             type="button"
             [disabled]="action.busy()"
             (click)="finishWithPin()"
@@ -93,7 +95,14 @@
           </p>
         }
 
-        <a appUI [href]="links.href('auth', '/auth/sign-up/password')" i18n="@@shortSignupPassword">Use a password</a>
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center self-start"
+          [href]="links.href('auth', '/auth/sign-up/password')"
+          i18n="@@shortSignupPassword"
+        >
+          Use a password
+        </a>
       } @else {
         <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
           Your device will ask for your fingerprint, face or PIN.
@@ -107,7 +116,14 @@
           }
         </button>
 
-        <a appUI [href]="links.href('auth', '/auth/sign-in')" i18n="@@combinedOtherSignIn">See other sign-in options</a>
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center self-start"
+          [href]="links.href('auth', '/auth/sign-in')"
+          i18n="@@combinedOtherSignIn"
+        >
+          See other sign-in options
+        </a>
       }
     }
 

@@ -45,6 +45,7 @@
         track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
       ) {
         <app-example-vault-devices
+          class="[&>section:has([data-browser-pairing-actions])]:border-0! [&>section:has([data-browser-pairing-actions])]:bg-transparent! [&>section:has([data-browser-pairing-actions])]:p-0!"
           [target]="target"
           [household]="householdPairing()"
           [rpId]="rpId"
