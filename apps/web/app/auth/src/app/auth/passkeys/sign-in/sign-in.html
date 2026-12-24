@@ -88,7 +88,11 @@
 
   <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 
-  <footer class="flex flex-col items-start" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+  <footer
+    class="flex flex-col items-start gap-3"
+    [class.invisible]="googlePending"
+    [attr.inert]="googlePending ? '' : null"
+  >
     <a
       appUI
       routerLink="/auth/sign-up"

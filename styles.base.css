@@ -170,7 +170,7 @@
   text-decoration: underline;
   text-underline-offset: 0.25em;
 
-  &[aria-busy='true'] {
+  &[aria-busy] {
     padding-inline-end: 1.5rem !important;
   }
 }
