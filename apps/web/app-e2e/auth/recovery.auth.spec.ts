@@ -1,4 +1,4 @@
-import type { Response } from '@playwright/test';
+import type { APIRequestContext, Response } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -14,6 +14,21 @@ import {
 
 const isApprovalStatusResponse = (response: Response) =>
   new URL(response.url()).pathname === '/auth/device-approval/status' && response.ok();
+
+async function expectRecoveryEntry(request: APIRequestContext): Promise<void> {
+  for (const locale of ['en', 'es']) {
+    for (const path of ['sign-in', 'sign-up', 'verify-email', 'reauthenticate']) {
+      const response = await request.get(surfacePath('auth', `/${locale}/auth/${path}?returnTo=%2Fsecurity`), {
+        maxRedirects: 2,
+      });
+      const html = await response.text();
+
+      expect(response.url()).toBe(surfacePath('auth', `/${locale}/auth/recovery/enroll?returnTo=%2Fsecurity`));
+      expect(response.status()).toBe(200);
+      expect(html).toContain('<app-recovery-enroll');
+    }
+  }
+}
 
 test(
   'restarts replacement-password preparation without losing recovery access',
@@ -40,6 +55,8 @@ test(
     const result8 = await restricted.json();
 
     expect(result8.access).toBe('recovery');
+
+    await expectRecoveryEntry(context.request);
 
     await page.getByText('Use a password', { exact: true }).click();
 
@@ -225,6 +242,9 @@ test(
       const result9 = await state.json();
 
       expect(result9.access).toBe('enrollment');
+
+      await expectRecoveryEntry(requesterContext.request);
+
       const vault = await requesterContext.request.get(surfacePath('vault', '/api/auth/session'));
       const vaultSession = await vault.json();
 

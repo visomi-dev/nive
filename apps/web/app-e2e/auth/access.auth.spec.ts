@@ -33,9 +33,20 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
-    const restricted = await context.request.get(surfacePath('auth', '/en/auth/sign-in'));
+    for (const locale of ['en', 'es']) {
+      for (const path of ['sign-in', 'sign-up', 'recovery/enroll', 'passkeys/enroll']) {
+        const restricted = await context.request.get(
+          surfacePath('auth', `/${locale}/auth/${path}?returnTo=%2Fsecurity`),
+          { maxRedirects: 2 },
+        );
+        const html = await restricted.text();
 
-    expect(restricted.url()).toBe(surfacePath('auth', '/en/auth/verify-email'));
+        expect(restricted.url()).toBe(surfacePath('auth', `/${locale}/auth/verify-email?returnTo=%2Fsecurity`));
+        expect(restricted.status()).toBe(200);
+        expect(html).toContain('<app-email-verify');
+      }
+    }
+
     const code = await readMailCode(email);
 
     await page.getByLabel('Verification code', { exact: true }).fill(code);
