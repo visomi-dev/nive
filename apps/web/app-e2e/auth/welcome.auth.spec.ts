@@ -598,7 +598,7 @@ test(
 
     await expect(heading(page, 'Create your vault')).toBeFocused();
 
-    await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 5 of 7', { exact: true })).toBeVisible();
 
     await expect(button(page, 'Use a PIN')).toBeVisible();
 

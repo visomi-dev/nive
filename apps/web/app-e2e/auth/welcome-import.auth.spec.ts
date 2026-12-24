@@ -31,7 +31,7 @@ async function startGuidedImport(page: Page, goal = 'Make it to payday'): Promis
   await button(page, 'Continue').click();
 
   await expect(
-    page.getByText('Step 4 of 7', { exact: true }).or(page.getByText('Step 4 of 8', { exact: true })),
+    page.getByText('Step 4 of 8', { exact: true }).or(page.getByText('Step 4 of 9', { exact: true })),
   ).toBeVisible();
 
   await completeGuidedPinSetup(page);
@@ -141,7 +141,7 @@ test(
 
     await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 
-    await expect(page.getByText('Step 6 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 7 of 8', { exact: true })).toBeVisible();
 
     await expect(radio(page, '$12,000 MXN')).toBeChecked();
 

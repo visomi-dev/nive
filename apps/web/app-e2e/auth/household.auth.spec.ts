@@ -45,7 +45,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeFocused();
 
-    await expect(page.getByText('Step 1 of 2', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 1 of 3', { exact: true })).toBeVisible();
 
     const setUpPin = async (pin: string) => {
       await page.getByRole('button', { name: /^Use a PIN$/ }).click();
@@ -417,7 +417,7 @@ test(
 
     await radio(page, 'Yes').check();
 
-    await expect(page.getByText('Step 7 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 8 of 8', { exact: true })).toBeVisible();
 
     await button(page, 'Set up your household').click();
 

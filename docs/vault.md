@@ -141,8 +141,13 @@ Each backup has its own ECDSA P-256 and RSA-OAEP-3072 recovery identity. The cli
 
 Save the words in order and confirm the backup. Nive stores version 1 of the encrypted recovery copy in the same transaction as the signed approval of the recovery identity. Nive never receives the words, the derived key or the plaintext private identity. The client confirms that the backup is ready when the signed membership roster includes the recovery identity and the server reports its encrypted copy is present. If several attempts are unresolved or had different outcomes, keep all the words saved so far and set up a new backup.
 
-New Personal accounts in guided sign-up can save the plan and a first expense
-before setting up recovery. If you lose your last linked device before saving
+New Personal vaults created in the browser include the 12-word backup step.
+The same unlock method sets up the device and prepares the backup. Confirming
+the words commits both on the server. If setup is interrupted, continue the
+same reservation with its original unlock method.
+
+Personal accounts that already deferred recovery can save the plan and a first
+expense before setting up recovery. If you lose your last linked device before saving
 the words, you can lose your plan and transactions. The browser prompts you to
 save the words after the first expense. After seven days or ten distinct saved
 expenses, save the words before making another change in the browser. You can

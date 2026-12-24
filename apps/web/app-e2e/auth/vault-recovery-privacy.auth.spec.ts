@@ -12,7 +12,7 @@ import {
   test,
 } from './support/fixtures';
 import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
-import { saveShortPlan, shortSignup } from './support/short-signup';
+import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { pin as shortPin } from './support/welcome';
 
 const pin = '048261';
@@ -193,6 +193,8 @@ test(
 );
 
 async function saveHomeExpense(page: Page) {
+  await useDeferredRecoveryFixture(page);
+
   const journey = await shortSignup(page, 'pin', 'en', false);
   const { copy } = journey;
 

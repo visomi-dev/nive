@@ -136,7 +136,6 @@ export class VaultWorkspace {
   private controller = new AbortController();
   private reconciling: Promise<void> | undefined;
 
-  readonly deferRecoverySetup = signal(false);
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
@@ -652,7 +651,6 @@ export class VaultWorkspace {
         rpId: this.rpId(),
         initialize,
         backed: true,
-        deferred: initialize && this.personal && this.deferRecoverySetup(),
         deferServer,
         pin,
         returnRequest,

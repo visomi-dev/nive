@@ -156,9 +156,10 @@ export class Welcome {
 
   protected readonly steps = computed(() => welcomeFlow(this.draft() ?? { goal: 'spend', method: 'web' }));
   protected readonly householdStep = computed(() => householdSetupStep(this.draft()?.step));
+  protected readonly savingWords = computed(() => Boolean(this.workspace.privateResource.recovery.passphrase()));
   protected readonly numberedSteps = computed(() => welcomeProgressSteps(this.steps(), this.draft()?.step));
   protected readonly position = computed(() => {
-    const step = this.draft()?.step;
+    const step = this.savingWords() ? 'words' : this.draft()?.step;
 
     return this.numberedSteps().findIndex((candidate) => candidate === step) + 1;
   });
@@ -735,7 +736,6 @@ export class Welcome {
 
     this.hasCheckpoint.set(hasCheckpoint);
     this.draft.set(draft);
-    this.workspace.deferRecoverySetup.set(Boolean(draft.short));
     untracked(() => void this.entry.detect());
   });
 
