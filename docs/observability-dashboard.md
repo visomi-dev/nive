@@ -42,13 +42,15 @@ command-line report subdivides capped windows to recover older matches. It
 reports an error if a window of one second or less still reaches the cap.
 
 Recent failures group occurrences by reviewed activity and category, with
-the count and latest UTC time for each group. Older traces and activity that
-carry only an outcome use **Rejected** or **Error**. Household operations and
-runtime/MCP activity each retain a separate allowance of up to 20 failure
-groups. The **Operations and flows**
-section includes the general browser flows, vault phases, and session loss.
-**Nive browser flows** lists product-flow phases only. Find individual traces by
-activity and time through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).
+the count, latest UTC time, and trace ID for that occurrence. Ties at the same
+timestamp use the lexicographically smallest trace ID. Older traces and
+activity that carry only an outcome use **Rejected** or **Error**. Household
+operations and runtime/MCP activity each retain a separate allowance of up to
+20 failure groups. The **Operations and flows** section includes the general
+browser flows, vault phases, and session loss.
+**Nive browser flows** lists product-flow phases only. Copy the trace ID from
+a failure row in the dashboard or command-line report to open the trace
+through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).
 
 An unset query configuration shows **disabled**. A successful search with no
 matching spans shows **no matching traces**. Invalid configuration, timeouts,
@@ -125,11 +127,11 @@ and the upstream address are server-only. [Jaeger 2.22 query API](https://jaeger
 
 The API validates activity names and outcomes against the same allowlists used
 at capture and validates trace and span IDs before aggregating. It sends
-aggregate measurements and bounded failure rows. Trace IDs are used internally
-to deduplicate spans. Private upstream attributes, identifiers,
-raw exceptions, account information, and collector URLs are excluded. The
-dashboard renders data after browser startup, and its snapshot is excluded
-from Angular's HTTP transfer cache.
+aggregate measurements and bounded failure rows. Validated trace IDs appear only
+in failure rows for administrators. Private upstream attributes, span IDs,
+customer identifiers, raw exceptions, account information, and collector URLs
+are excluded. The dashboard renders data after browser startup, and its
+snapshot is excluded from Angular's HTTP transfer cache.
 
 ## Instrument an operation end to end
 

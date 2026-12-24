@@ -49,6 +49,7 @@ export {
   telemetryKinds,
   telemetryWindowHours,
   telemetryWindows,
+  traceIdPattern,
   traceOperations,
   traceService,
 } from './lib/jaeger-traces';

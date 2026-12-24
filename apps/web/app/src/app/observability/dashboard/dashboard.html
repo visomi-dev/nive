@@ -176,6 +176,7 @@
                 @if (section.failures.length) {
                   <ul class="space-y-2">
                     @for (failure of section.failures; track failure.key + ' ' + failure.category) {
+                      @let traceLabelId = section.id + '-trace-' + $index;
                       <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
 
@@ -192,6 +193,18 @@
                         >
                           {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
                         </time>
+
+                        <span
+                          class="flex min-w-0 flex-wrap items-baseline gap-x-2"
+                          role="group"
+                          [attr.aria-labelledby]="traceLabelId"
+                        >
+                          <span appUI="text" uiSize="sm" [id]="traceLabelId" i18n="@@observabilityTraceId">
+                            Trace ID
+                          </span>
+
+                          <code appUI variant="plain" class="min-w-0 break-all select-text">{{ failure.traceId }}</code>
+                        </span>
                       </li>
                     }
                   </ul>

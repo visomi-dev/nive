@@ -111,7 +111,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(failures).toContainText('telemetry_example');
 
-  await expect(failures).not.toContainText(syntheticFailureTraceId);
+  await expect(exampleFailure.getByRole('group', { name: 'Trace ID' }).locator('code')).toHaveText(
+    syntheticFailureTraceId,
+  );
 
   const household = page.getByRole('region', { name: 'Household operations', exact: true });
   const invite = household.getByRole('row', { name: /household\.invite\.create/ });
@@ -130,7 +132,11 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(householdFailures).toContainText('Rejected');
 
-  await expect(household).not.toContainText(syntheticHouseholdFailureTraceId);
+  const householdFailure = householdFailures.getByRole('listitem').filter({ hasText: 'household.invite.create' });
+
+  const householdTrace = householdFailure.getByRole('group', { name: 'Trace ID' }).locator('code');
+
+  await expect(householdTrace).toHaveText(syntheticHouseholdFailureTraceId);
 
   await expect(failures).not.toContainText('household.invite.create');
 
@@ -143,9 +149,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(goal.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
 
-  await expect(product.getByRole('region', { name: 'Recent Nive browser flow failures' })).toContainText(
-    'onboarding.goal',
-  );
+  const productFailures = product.getByRole('region', { name: 'Recent Nive browser flow failures' });
+
+  await expect(productFailures).toContainText('onboarding.goal');
 
   const usage = page.getByRole('region', { name: 'Product usage', exact: true });
 
@@ -160,13 +166,34 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(command.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
 
-  await expect(agent.getByRole('region', { name: 'Recent runtime and MCP failures' })).toContainText('accounts list');
+  const agentFailures = agent.getByRole('region', { name: 'Recent runtime and MCP failures' });
 
-  await expect(agent).not.toContainText('6'.repeat(32));
+  await expect(agentFailures).toContainText('accounts list');
 
-  await expect(page.locator('main')).not.toContainText('2'.repeat(32));
+  await expect(
+    agentFailures
+      .getByRole('listitem')
+      .filter({ hasText: 'accounts list' })
+      .getByRole('group', { name: 'Trace ID' })
+      .locator('code'),
+  ).toHaveText('6'.repeat(32));
 
-  await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
+  await expect(
+    productFailures
+      .getByRole('listitem')
+      .filter({ hasText: 'onboarding.goal' })
+      .getByRole('group', { name: 'Trace ID' })
+      .locator('code'),
+  ).toHaveText('2'.repeat(32));
+
+  const main = page.getByRole('main');
+  const visibleTraceIds = await main.getByText(/^[a-f0-9]{32}$/).allTextContents();
+
+  expect(visibleTraceIds.sort()).toEqual(
+    [syntheticFailureTraceId, syntheticHouseholdFailureTraceId, '2'.repeat(32), '6'.repeat(32), 'd'.repeat(32)].sort(),
+  );
+
+  await expect(main).not.toContainText(syntheticTraceMarker);
 
   const charts = page.getByRole('region', { name: 'Backend charts', exact: true });
 
@@ -196,6 +223,11 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   await expect(operation).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 900 });
+
+  await householdFailure.screenshot({
+    path: info.outputPath('observability-failure-desktop.png'),
+    animations: 'disabled',
+  });
 
   await product.evaluate((section) => section.scrollIntoView({ block: 'start' }));
 
@@ -246,11 +278,31 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(attempts).toEqual([]);
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 844 });
 
   await expect(operation).toHaveCSS('display', 'grid');
 
   await expect(operation.locator('[data-slot="label"]').first()).toBeVisible();
+
+  const mobileWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+  expect(mobileWidth).toBe(360);
+
+  await expect(householdTrace).toHaveCSS('user-select', 'text');
+
+  // Hit the first line even when the trace ID wraps.
+  await householdTrace.dblclick({ position: { x: 3, y: 6 } });
+
+  const selectedTraceId = await page.evaluate(() => getSelection()?.toString());
+
+  expect(selectedTraceId).toBe(syntheticHouseholdFailureTraceId);
+
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+
+  await householdFailure.screenshot({
+    path: info.outputPath('observability-failure-360px.png'),
+    animations: 'disabled',
+  });
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
@@ -272,11 +324,17 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(householdTable.getByRole('columnheader', { name: 'No encontrado' })).toBeAttached();
 
-  await expect(page.getByRole('region', { name: 'Fallas recientes del hogar' })).toContainText('1 ocurrencia');
+  const localizedFailures = page.getByRole('region', { name: 'Fallas recientes del hogar' });
+
+  await expect(localizedFailures).toContainText('1 ocurrencia');
+
+  await expect(localizedFailures.getByRole('group', { name: 'ID de traza' }).locator('code')).toHaveText(
+    syntheticHouseholdFailureTraceId,
+  );
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
 
-  expect(width).toBe(390);
+  expect(width).toBe(360);
 
   await page.getByRole('button', { name: 'Ejecutar ejemplo', exact: true }).click();
 

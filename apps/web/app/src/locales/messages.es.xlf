@@ -1385,6 +1385,14 @@
           <context context-type="linenumber">185</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="observabilityTraceId" datatype="html">
+        <source> Trace ID </source>
+        <target>ID de traza</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="observabilityNoFailures" datatype="html">
         <source> No failures in the returned traces. </source>
       <target>No hay fallas en las trazas devueltas.</target>
