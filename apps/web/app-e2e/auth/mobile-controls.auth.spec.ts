@@ -3,12 +3,14 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
   authClientHeaders,
+  continueAfterSignup,
   expect,
   passwordStart,
   setAccountRole,
   signup,
   surfacePath,
   test,
+  verifyPasswordSignup,
 } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
 
@@ -145,7 +147,10 @@ test(
   'aligns Account navigation at 360px in both languages, including admin access',
   { tag: '@session' },
   async ({ page }) => {
-    const email = await signup(page);
+    const email = await verifyPasswordSignup(page);
+
+    // The cross-origin handoff can outlast the default assertion timeout under shard load.
+    await continueAfterSignup(page, { timeout: 15_000 });
 
     await page.setViewportSize({ width: 360, height: 740 });
 
