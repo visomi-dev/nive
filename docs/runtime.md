@@ -74,7 +74,8 @@ adds that version to the manifest inside `nive.mcpb`.
 1. Merge the version bump to `main`. If the commit triggers a Railway deploy, wait for it
    to finish. Check **Staged Packages** on [npmjs.com](https://www.npmjs.com/package/@gonive/mcp).
    If the version is already staged, proceed to npm approval in step 3. Otherwise dispatch
-   **Release runtime** from `main` and enter the exact version in `unstaged_version`.
+   **Release runtime** from `main` while the version-setting commit is still at its tip.
+   Enter the exact version in `unstaged_version`.
 2. Before approving the `npm` environment in GitHub Actions, confirm the version is still
    absent from **Staged Packages**. The workflow stages `@gonive/mcp` with provenance and
    prints the stage ID. A run waiting for approval can block Railway from deploying the
@@ -89,6 +90,16 @@ adds that version to the manifest inside `nive.mcpb`.
    the tag points to another commit. An existing draft or published release ends the check.
    To run this step sooner, dispatch **Release runtime** from `main` with `unstaged_version`
    blank after any Railway deploy of that commit finishes.
+
+The version-setting commit is the commit on `main` whose `apps/cli/runtime/package.json`
+version differs from its first parent's version, or that adds the first version. For a pull
+request, this is the merge commit that brings the version onto `main`. Restoring a version
+after a revert also counts as setting it.
+
+If `main` has advanced past that commit and the version is still unstaged, the workflow fails
+before requesting `npm` environment approval. Merge a new version bump and dispatch while
+that commit is at the tip of `main`. GitHub dispatches from a branch or tag, this staging
+workflow uses `main`, and npm provenance records the dispatch SHA.
 
 A run waiting for `npm` environment approval also delays the hourly run because both share
 the same concurrency group.
