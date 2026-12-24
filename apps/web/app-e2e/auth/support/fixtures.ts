@@ -454,8 +454,8 @@ export async function register(page: Page, email = address()): Promise<string> {
 
 export { register as signup };
 
-export async function continueAfterSignup(page: Page): Promise<void> {
-  await expect(page).toHaveURL('/en/welcome');
+export async function continueAfterSignup(page: Page, navigation?: { timeout: number }): Promise<void> {
+  await expect(page).toHaveURL('/en/welcome', navigation);
 
   await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 }
