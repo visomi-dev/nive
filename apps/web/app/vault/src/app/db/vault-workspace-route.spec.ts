@@ -44,7 +44,12 @@ const b: VaultTarget = {
 };
 const url = (target: VaultTarget) => `/vault?${new URLSearchParams(target)}`;
 
-function fixture(guard: () => boolean | Promise<boolean> = () => true, support = 'available', enrolled = true) {
+function fixture(
+  guard: () => boolean | Promise<boolean> = () => true,
+  support = 'available',
+  enrolled = true,
+  method: WrappingContext['method'] = 'passkey-prf',
+) {
   const owner = { id: '77777777-7777-4777-8777-777777777777' };
   const cancellation = new AbortController();
   const sessionVersion = signal(0);
@@ -58,14 +63,19 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
         key: { ...vaultLocalKey(a), generation: 1 },
         ownerId: owner.id,
         deviceId: '88888888-8888-4888-8888-888888888888',
-        method: 'passkey-prf',
+        method,
         methodId: 'AQ',
         origin: document.location.origin,
       }
     : undefined;
   const access = enrollment && {
     deviceId: enrollment.deviceId,
-    registry: { key: enrollment.key, epoch: 1, phase: 'ready' as const, devices: [] as { id: string }[] },
+    registry: {
+      key: enrollment.key,
+      epoch: 1,
+      phase: 'ready' as 'ready' | 'rotating',
+      devices: [] as { id: string }[],
+    },
     verified: {
       head: { key: enrollment.key, members: new Map(), pin: { checkpoint: 'synthetic-checkpoint' } },
       records: [],
@@ -144,7 +154,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   TestBed.configureTestingModule({
     providers: [
       { provide: UnlockCapabilities, useValue: capabilities },
-      { provide: BrowserRealtimeSession, useValue: { watchVault } },
+      { provide: BrowserRealtimeSession, useValue: { watchVault, vaultPairingChanges: vi.fn() } },
       provideLocationMocks(),
       provideRouter([
         {
@@ -385,6 +395,76 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
 
   expect(f.privateResource.enrollWithMethod).toHaveBeenCalledExactlyOnceWith(a, 'passkey-prf');
   expect(page.notice()).toBe('');
+});
+
+it.each([false, true])('keeps backup details and the PIN through reconciliation (rotation = %s)', async (rotating) => {
+  const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
+
+  watchVault.mockImplementation(() => stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin();
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledOnce());
+
+  const host = harness.routeNativeElement!;
+  const details = () => host.querySelector<HTMLDetailsElement>('details#vault-backup');
+  const input = () => details()?.querySelector('input');
+
+  await vi.waitFor(() => expect(input()?.disabled).toBe(false));
+
+  details()!.open = true;
+  details()!.dispatchEvent(new Event('toggle'));
+  input()!.value = '048';
+  input()!.dispatchEvent(new Event('input'));
+
+  expect(page.recoveryPin()).toBe('048');
+
+  const access = privateResource.membership()!;
+  const key = { ...access.registry.key, generation: rotating ? 2 : 1 };
+  const pull = deferred<undefined>();
+
+  privateResource.synchronize.mockClear();
+
+  if (rotating) {
+    privateResource.synchronize.mockImplementationOnce(async () => {
+      privateResource.membership.set({ ...access, registry: { ...access.registry, phase: 'rotating' } });
+    });
+  }
+
+  privateResource.synchronize.mockImplementationOnce(async () => {
+    await pull.promise;
+
+    privateResource.membership.set({
+      ...access,
+      registry: { ...access.registry, key },
+      verified: {
+        ...access.verified,
+        head: { ...access.verified.head, key, members: new Map([['backup', { memberKind: 'recovery' }]]) },
+      },
+    });
+  });
+
+  watchVault.mock.lastCall![1](0);
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledTimes(rotating ? 2 : 1));
+
+  expect(page.busy()).toBe(true);
+  expect(page.vaultReady()).toBe(true);
+  expect(Boolean(details())).toBe(!rotating);
+
+  pull.resolve(undefined);
+
+  await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+  await harness.fixture.whenStable();
+
+  expect(input()?.value).toBe('048');
+  expect(details()?.open).toBe(true);
 });
 
 async function reviewDeviceRemoval() {

@@ -637,6 +637,7 @@ export class VaultResource {
   }
 
   close(): void {
+    this.recovery.pin.set('');
     this.objectState.set(null);
     this.localDraftId = undefined;
     this.conflictState.set(null);

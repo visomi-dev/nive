@@ -1,5 +1,14 @@
 import type { ElementRef } from '@angular/core';
-import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -60,6 +69,9 @@ export class VaultPage {
   private readonly accessFocus = signal<string | null>(null);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
 
+  readonly workspace = inject(VaultWorkspace);
+  private readonly backupDevice = computed(() => this.workspace.privateResource.membership()?.deviceId);
+
   private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
   private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
 
@@ -78,6 +90,10 @@ export class VaultPage {
   protected readonly accessProgress = signal<'waiting' | 'updating' | null>(null);
   protected readonly focusRecoveryResult = signal(false);
   protected readonly replacingRecovery = signal<string | undefined>(undefined);
+  protected readonly backupOpened = linkedSignal({
+    source: () => [this.workspace.target(), this.backupDevice()],
+    computation: () => false,
+  });
 
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
@@ -91,8 +107,6 @@ export class VaultPage {
 
     return path ? this.router.parseUrl(path) : null;
   });
-
-  readonly workspace = inject(VaultWorkspace);
   protected readonly recoveryWords = computed(() => this.workspace.privateResource.recovery?.passphrase());
   protected readonly hasPersonalWorkspaces = computed(
     () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,

@@ -487,7 +487,13 @@
       </p>
     }
 
-    <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()">
+    <details
+      appUI
+      id="vault-backup"
+      #backupDetails
+      [open]="backupOpened() || openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()"
+      (toggle)="backupOpened.set(backupDetails.open)"
+    >
       <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">
