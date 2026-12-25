@@ -284,6 +284,47 @@ it('uses the realtime watcher to reconcile an already verified local replica', a
   expect(f.privateResource.synchronize).toHaveBeenCalledExactlyOnceWith(a, false);
 });
 
+it('keeps the ledger read-only while the open workspace verifies its local replica', async () => {
+  const f = fixture();
+  const resume = deferred<undefined>();
+  const resource = f.privateResource;
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+  resource.resume.mockImplementationOnce(() => {
+    resource.object.set({ text: JSON.stringify(emptyLedger()), revision: 1 });
+    resource.verifiedCursor.set(1);
+    resource.vault.state.set('ready');
+
+    return resume.promise;
+  });
+
+  const harness = await RouterTestingHarness.create();
+
+  await harness.navigateByUrl(url(a));
+
+  const page = workspace(harness);
+  const ledger = emptyLedger();
+  const authorize = vi.fn();
+
+  try {
+    await vi.waitFor(() => expect(page.vaultReady()).toBe(true));
+
+    expect(page.interactiveBusy()).toBe(true);
+    expect(resource.object()?.revision).toBe(1);
+    expect(page.canWriteObject()).toBe(false);
+  } finally {
+    resume.resolve(undefined);
+
+    await harness.fixture.whenStable();
+  }
+
+  await vi.waitFor(() => expect(page.canWriteObject()).toBe(true));
+
+  await page.savePersonalLedger(ledger, 1, authorize);
+
+  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
+});
+
 it('coalesces Vault hints, preserves the outbox, and checks for missed updates after joining again', async () => {
   const f = fixture();
   const harness = await RouterTestingHarness.create();
