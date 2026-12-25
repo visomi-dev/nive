@@ -148,6 +148,7 @@ export class VaultWorkspace {
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
 
   private navigationSignal: AbortSignal | undefined;
+  private defaultHousehold: VaultTarget | undefined;
   private controller = new AbortController();
   private membershipChange: AbortSignal | undefined;
   private reconciling: Promise<void> | undefined;
@@ -832,6 +833,7 @@ export class VaultWorkspace {
     this.workspaceDirectory.reset();
     this.policy.reset();
     this.targetState.set(null);
+    this.defaultHousehold = undefined;
     this.pendingPersonalSetupState.set(false);
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
@@ -933,7 +935,14 @@ export class VaultWorkspace {
     const selected = params.has('tenantId')
       ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
       : undefined;
-    const { target, hasPersonal } = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
+    const { target, hasPersonal, isDefault } = await this.workspaceDirectory.householdTarget(
+      abortSignal,
+      setup,
+      selected,
+    );
+
+    this.current(abortSignal);
+    this.defaultHousehold = isDefault ? (target ?? undefined) : undefined;
 
     await this.loadTarget(target, abortSignal, policy);
 
@@ -1155,13 +1164,13 @@ export class VaultWorkspace {
       this.navigationSignal = context.cancellation;
       const cancel = () => {
         const busy = this.busy();
-        const continuesHousehold = this.household && this.vaultView.continuesWorkspace();
+        const continuesHousehold = this.household && this.vaultView.continuesWorkspace(this.defaultHousehold);
         const updatingVault = this.busyState() === 'background' || this.membershipChange === this.controller.signal;
         const keepsUpdate = continuesHousehold && updatingVault;
         const eligible = canKeepTarget() && (!busy || keepsUpdate);
         const writerReady =
           this.household && !busy && this.privateResource.synchronized() && Boolean(this.canWriteObject());
-        const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady);
+        const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady, this.defaultHousehold);
 
         // The same Household owns the operation across read screens, including a pending rotation receipt.
         if (accepted && keepsUpdate) {

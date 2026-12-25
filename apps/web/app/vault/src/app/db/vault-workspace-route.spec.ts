@@ -14,6 +14,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 
 import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
+import { householdMatcher } from '../household/household-route';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
@@ -129,6 +130,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   };
   const stopWatching = vi.fn();
   const personalTarget = vi.fn(async () => a);
+  const householdTarget = vi.fn(async () => ({ target: a, hasPersonal: true, isDefault: true }));
   const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
     queueMicrotask(() => notify(0));
 
@@ -147,6 +149,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
           component: TestLayout,
           children: [
             { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
+            { matcher: householdMatcher, data: { householdVault: true }, component: VaultPage },
             {
               path: 'personal',
               data: { personalVault: true, offlinePersonal: true },
@@ -184,6 +187,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
           provide: VaultWorkspaces,
           useValue: {
             personalTarget,
+            householdTarget,
             deleting: signal(null),
             loadFailure: signal(null),
             page: signal(null),
@@ -200,7 +204,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     },
   });
 
-  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget };
+  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget, householdTarget };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -223,6 +227,54 @@ async function navigateBacked(harness: RouterTestingHarness) {
 
   return page;
 }
+
+it.each([true, false])(
+  'returns from an explicit Household backup to the default selection (same: %s)',
+  async (same) => {
+    const f = fixture();
+
+    f.householdTarget.mockResolvedValueOnce({ target: a, hasPersonal: true, isDefault: same });
+    f.householdTarget.mockResolvedValueOnce({ target: b, hasPersonal: true, isDefault: true });
+    f.watchVault.mockReturnValue(f.stopWatching);
+    f.privateResource.verifiedCursor.set(1);
+
+    const harness = await RouterTestingHarness.create();
+    const selection = new URLSearchParams({ tenantId: a.tenantId, scopeId: a.scopeId });
+
+    await harness.navigateByUrl(`/household/settings/backup?${selection}`);
+
+    const page = workspace(harness);
+
+    await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+    await page.unlock();
+
+    await harness.fixture.whenStable();
+
+    expect(page.vaultReady()).toBe(true);
+    expect(f.watchVault).toHaveBeenCalledOnce();
+
+    const requestsBefore = f.requests.length;
+    const reconciliationsBefore = f.privateResource.synchronize.mock.calls.length;
+
+    await harness.navigateByUrl('/household');
+
+    if (same) {
+      expect(page.vaultReady()).toBe(true);
+      expect(f.householdTarget).toHaveBeenCalledOnce();
+      expect(f.watchVault).toHaveBeenCalledOnce();
+      expect(f.stopWatching).not.toHaveBeenCalled();
+      expect(f.requests).toHaveLength(requestsBefore);
+      expect(f.privateResource.synchronize).toHaveBeenCalledTimes(reconciliationsBefore);
+    } else {
+      await vi.waitFor(() => expect(page.target()).toEqual(b));
+
+      expect(f.householdTarget).toHaveBeenCalledTimes(2);
+      expect(f.stopWatching).toHaveBeenCalledOnce();
+      expect(page.vaultReady()).toBe(false);
+    }
+  },
+);
 
 it.each(['unlock', 'resume'] as const)('reconciles after %s without a realtime notification', async (action) => {
   const f = fixture();

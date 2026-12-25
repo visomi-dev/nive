@@ -1,6 +1,13 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
-import { ActivatedRoute, PRIMARY_OUTLET, Router, type NavigationBehaviorOptions, type UrlTree } from '@angular/router';
+import {
+  ActivatedRoute,
+  PRIMARY_OUTLET,
+  Router,
+  type NavigationBehaviorOptions,
+  type ParamMap,
+  type UrlTree,
+} from '@angular/router';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 import {
@@ -92,6 +99,31 @@ function personalSetupReturn(value: string, path: string): string {
       : '';
 
   return `${path}${query.size ? `?${query}` : ''}${fragment}`;
+}
+
+function sameWorkspaceSelection(from: ParamMap, to: ParamMap, defaultHousehold?: VaultTarget): boolean {
+  if (['tenantId', 'scopeId', 'objectId'].every((key) => from.get(key) === to.get(key))) {
+    return true;
+  }
+
+  if (!defaultHousehold) {
+    return false;
+  }
+
+  // The primary Household link omits the legacy selection. Reuse it only if discovery confirmed it was the default.
+  return [from, to].every((params) => {
+    const tenantId = params.get('tenantId');
+    const scopeId = params.get('scopeId');
+
+    if (params.has('objectId')) {
+      return false;
+    }
+
+    return (
+      (tenantId === null && scopeId === null) ||
+      (tenantId === defaultHousehold.tenantId && scopeId === defaultHousehold.scopeId)
+    );
+  });
 }
 
 function appendBudgetPeriod(query: URLSearchParams, searchParams: URLSearchParams): void {
@@ -194,7 +226,12 @@ export class VaultNavigation {
     return this.navigateWithinTarget(tree, target);
   }
 
-  acceptView(target: VaultTarget | null, eligible: boolean, writerReady = false): boolean {
+  acceptView(
+    target: VaultTarget | null,
+    eligible: boolean,
+    writerReady = false,
+    defaultHousehold?: VaultTarget,
+  ): boolean {
     const navigation = this.router.currentNavigation();
     const destination = this.destination;
 
@@ -204,7 +241,7 @@ export class VaultNavigation {
 
     const incoming = navigation.extractedUrl;
     const prepared = destination?.target === target && destination.tree.toString() === incoming.toString();
-    const transition = this.workspaceTransition();
+    const transition = this.workspaceTransition(defaultHousehold);
 
     if (!prepared && (!transition?.sameTarget || !this.keepsWorkspaceView(transition, writerReady))) {
       return false;
@@ -220,15 +257,15 @@ export class VaultNavigation {
     return id === this.viewNavigationId;
   }
 
-  continuesWorkspace(): boolean {
-    return this.workspaceTransition()?.sameTarget === true;
+  continuesWorkspace(defaultHousehold?: VaultTarget): boolean {
+    return this.workspaceTransition(defaultHousehold)?.sameTarget === true;
   }
 
   changesWorkspaceTarget(): boolean {
     return this.workspaceTransition()?.sameTarget === false;
   }
 
-  private workspaceTransition() {
+  private workspaceTransition(defaultHousehold?: VaultTarget) {
     const navigation = this.router.currentNavigation();
     const incoming = navigation?.extractedUrl;
     const previous = navigation?.previousNavigation?.finalUrl;
@@ -250,9 +287,7 @@ export class VaultNavigation {
       return;
     }
 
-    const sameTarget = ['tenantId', 'scopeId', 'objectId'].every(
-      (key) => incoming.queryParamMap.get(key) === previous.queryParamMap.get(key),
-    );
+    const sameTarget = sameWorkspaceSelection(previous.queryParamMap, incoming.queryParamMap, defaultHousehold);
     const screen = match
       ? householdScreen(match.posParams.screen.path, incoming.fragment, incoming.queryParamMap.has('backup'))
       : undefined;

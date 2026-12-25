@@ -255,6 +255,9 @@ test(
       await expect(vaultSync(owner)).toHaveText('Your data is synced');
 
       const ownerWorkspaces = await owner.request.get('/api/vault/workspaces');
+
+      expect(ownerWorkspaces.ok(), `Owner vault directory returned HTTP ${ownerWorkspaces.status()}`).toBe(true);
+
       const ownerWorkspacePage: unknown = await ownerWorkspaces.json();
       const originalDirectory = exampleVaultWorkspacePageSchema.parse(ownerWorkspacePage);
       const personal = originalDirectory.items.find(({ kind }) => kind === 'personal')!;
@@ -391,6 +394,9 @@ test(
       await expect(member.getByText(ownerPersonal, { exact: true })).toHaveCount(0);
 
       const memberWorkspaces = await member.request.get('/api/vault/workspaces');
+
+      expect(memberWorkspaces.ok(), `Member vault directory returned HTTP ${memberWorkspaces.status()}`).toBe(true);
+
       const memberWorkspacePage: unknown = await memberWorkspaces.json();
       const directory = exampleVaultWorkspacePageSchema.parse(memberWorkspacePage);
 
@@ -451,8 +457,13 @@ test(
         }
       });
 
+      await waitForRequestWindow();
+
       // Hold the actual second-scope approval response after PostgreSQL commits it.
       const survivorDirectory = await survivor.request.get('/api/vault/workspaces');
+
+      expect(survivorDirectory.ok(), `Survivor vault directory returned HTTP ${survivorDirectory.status()}`).toBe(true);
+
       const survivorWorkspaces: unknown = await survivorDirectory.json();
       const survivorPersonal = exampleVaultWorkspacePageSchema
         .parse(survivorWorkspaces)

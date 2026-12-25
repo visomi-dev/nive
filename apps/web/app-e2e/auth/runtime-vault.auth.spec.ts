@@ -531,12 +531,17 @@ test(
       await freshRequestWindow();
 
       const listing = await member.request.get('/api/vault/workspaces');
+
+      expect(listing.ok(), `Member vault directory returned HTTP ${listing.status()}`).toBe(true);
+
       const workspaces: unknown = await listing.json();
       const workspace = exampleVaultWorkspacePageSchema.parse(workspaces).items.find(({ kind }) => kind === 'family')!;
 
       expect(workspace.owner).toBe(false);
       const scope = `/api/vault/tenants/${workspace.tenantId}/scopes/${workspace.scopeId}/domains/private-resources`;
       const roster = await member.request.get(`${scope}/devices`);
+
+      expect(roster.ok(), `Household device roster returned HTTP ${roster.status()}`).toBe(true);
 
       const current: unknown = await roster.json();
 
