@@ -116,7 +116,7 @@ export class LedgerStore {
       await this.workspace.savePersonalLedger(updated, revision, () => {
         allowed();
 
-        if (this.resource.object() !== object) {
+        if (this.versionedObject() !== object) {
           throw new VaultError('revision-conflict');
         }
       });
@@ -150,7 +150,7 @@ export class LedgerStore {
   }
 
   private readSnapshot() {
-    const object = this.resource.object();
+    const object = this.versionedObject();
     const ledger = this.parsedLedger();
 
     if (ledger instanceof LedgerUpgradeRequired) {

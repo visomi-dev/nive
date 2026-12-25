@@ -56,7 +56,7 @@
           type="submit"
           [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
           [uiBusy]="savingExpense()"
-          [disabled]="savingExpense()"
+          [disabled]="savingExpense() || !canSaveExpense()"
           i18n="@@shortExpenseSave"
         >
           Save expense
