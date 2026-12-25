@@ -285,9 +285,11 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await words.press('Enter');
 
-  await expect(page).toHaveURL('/en/vault?open=personal#vault-backup');
+  await expect(page).toHaveURL('/en/vault/words');
 
-  await expect(main.locator('#vault-backup')).toHaveAttribute('open', '');
+  await expect(heading(page, 'Your 12 words')).toBeFocused();
+
+  await expect(main.getByText('Backup ready', { exact: true })).toBeVisible();
 
   await expect(back).toHaveText('Security');
 
@@ -301,19 +303,21 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await main.getByRole('link', { name: 'Devices', exact: true }).press('Enter');
 
-  await expect(page).toHaveURL('/en/vault?open=personal#vault-access-heading');
+  await expect(page).toHaveURL('/en/vault/devices');
 
-  const access = main.getByRole('region', { name: 'Vault access', exact: true });
+  await expect(heading(page, 'Devices')).toBeFocused();
 
-  await expect(access.getByRole('heading')).toBeFocused();
-
-  const linkDevice = access.getByRole('link', { name: 'Link a device', exact: true });
+  const linkDevice = main.getByRole('link', { name: 'Link a device', exact: true });
 
   await expect(linkDevice).toBeInViewport();
 
   await linkDevice.press('Enter');
 
   await expect(heading(page, 'Link a device')).toBeVisible();
+
+  await main.getByRole('link', { name: 'Devices', exact: true }).press('Enter');
+
+  await expect(heading(page, 'Devices')).toBeFocused();
 
   await back.press('Enter');
 

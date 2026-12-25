@@ -42,8 +42,8 @@
               <a
                 appUI
                 class="w-full sm:w-fit"
-                [routerLink]="recoveryPath(result.target)"
-                [queryParams]="result.target"
+                [routerLink]="recoveryReturn(result.target) ?? recoveryPath(result.target)"
+                [queryParams]="recoveryReturn(result.target) ? undefined : result.target"
                 i18n="@@vaultDevicesOpen"
               >
                 Unlock your vault
@@ -179,8 +179,8 @@
       @if (!runtimePairing()) {
         <a
           appUI
-          [routerLink]="workspacePath()"
-          [queryParams]="target()"
+          [routerLink]="returnLink() ?? workspacePath()"
+          [queryParams]="returnLink() ? undefined : target()"
           [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
           i18n="@@vaultDevicesOpen"
         >
@@ -203,7 +203,7 @@
           } @else {
             <ol class="list-decimal space-y-2 pl-5 text-sm">
               <li i18n="@@vaultPairingStartOnNewDevice">
-                On the new device, select this vault in Vault, choose “Link a device,” and request pairing.
+                On the new device, open the same vault in Vaults. Choose “Link a device” and request a link.
               </li>
 
               <li i18n="@@vaultPairingEnterCodeHere">
@@ -309,8 +309,8 @@
         @if (!assistantReview()) {
           <a
             appUI
-            [routerLink]="workspacePath()"
-            [queryParams]="target()"
+            [routerLink]="returnLink() ?? workspacePath()"
+            [queryParams]="returnLink() ? undefined : target()"
             [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
             i18n="@@vaultDevicesOpen"
           >

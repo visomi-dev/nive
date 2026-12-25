@@ -19,6 +19,8 @@ import {
 import type { VaultTarget } from '../db/vault-contracts';
 import { householdMatcher, householdReadScreen, householdScreen } from '../household/household-route';
 
+import { legacyVaultSection, vaultFragmentTarget } from './vault-selection';
+
 export const pinRecoveryCompletion = Symbol();
 
 export type PinRecoveryCompletion = {
@@ -196,17 +198,8 @@ export class VaultNavigation {
   }
 
   async switchView(locked: boolean, target: VaultTarget): Promise<void> {
-    const path = locked ? '/vault/unlock' : '/vault';
+    const tree = this.viewDestination(locked, target);
     const params = this.route.snapshot.queryParamMap;
-    const fragment = this.route.snapshot.fragment;
-    const tree = this.router.createUrlTree([path], {
-      fragment: fragment === 'vault-backup' || fragment === 'vault-access-heading' ? fragment : undefined,
-      queryParams: {
-        ...target,
-        personalSetup: params.get('personalSetup'),
-        returnTo: vaultSetupReturn(params.get('returnTo')),
-      },
-    });
     const chained = locked && params.get('open') === 'personal';
     const replaceRecoveryId = this.router.lastSuccessfulNavigation()?.extras.state?.['replaceRecoveryId'];
 
@@ -263,6 +256,29 @@ export class VaultNavigation {
 
   changesWorkspaceTarget(): boolean {
     return this.workspaceTransition()?.sameTarget === false;
+  }
+
+  private viewDestination(locked: boolean, target: VaultTarget): UrlTree {
+    const section = this.route.firstChild?.snapshot.data['vaultSection'] as string | undefined;
+    const params = this.route.snapshot.queryParamMap;
+    const fragment = this.route.snapshot.fragment;
+    const legacy = locked ? undefined : legacyVaultSection(fragment);
+    const destination = section ?? legacy;
+    const base = destination ? `/vault/${destination}` : '/vault';
+    const path = locked ? `${base}/unlock` : base;
+
+    return this.router.createUrlTree([path], {
+      fragment:
+        vaultFragmentTarget(fragment) || (!legacy && legacyVaultSection(fragment))
+          ? (fragment ?? undefined)
+          : undefined,
+      queryParams: {
+        ...(!section || params.has('tenantId') ? target : {}),
+        open: section ? params.get('open') : null,
+        personalSetup: params.get('personalSetup'),
+        returnTo: vaultSetupReturn(params.get('returnTo')),
+      },
+    });
   }
 
   private workspaceTransition(defaultHousehold?: VaultTarget) {

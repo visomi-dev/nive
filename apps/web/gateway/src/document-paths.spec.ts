@@ -1,4 +1,4 @@
-import { vaultDocument, vaultDocumentReturn } from './document-paths';
+import { publicVaultFragment, vaultDocument, vaultDocumentReturn } from './document-paths';
 
 it('accepts fixed Personal document paths and keeps private selectors out of handoff redirects', () => {
   const id = '10000000-0000-4000-8000-000000000001';
@@ -45,4 +45,31 @@ it('carries only the existing scoped Household backup parameters through handoff
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=new`)).toBe(`${backup}?${scope}&backup=new`);
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=${id}`)).toBe(`${backup}?${scope}&backup=${id}`);
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=other`)).toBe(`${backup}?${scope}`);
+});
+
+it('keeps public vault settings in the handoff and strips private selection fragments', () => {
+  for (const path of [
+    '/es/vault/devices',
+    '/en/vault/words/unlock',
+    '/es/vault/delete',
+    '/en/household/settings/devices',
+  ]) {
+    expect(vaultDocument(path)).toBe(true);
+    expect(vaultDocumentReturn(`${path}?unexpected=private#vault=private`)).toBe(path);
+  }
+
+  const legacyTarget = new URLSearchParams({
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    scopeId: '22222222-2222-4222-8222-222222222222',
+    objectId: '33333333-3333-4333-8333-333333333333',
+  });
+
+  expect(vaultDocumentReturn(`/en/vault/devices?${legacyTarget}&entry=private#vault=private`)).toBe(
+    `/en/vault/devices?${legacyTarget}`,
+  );
+
+  expect(vaultDocument('/es/vault/delete/private')).toBe(false);
+  expect(publicVaultFragment('/es/vault/pairing', '#vault-local-methods')).toBe(true);
+  expect(publicVaultFragment('/es/vault/pairing', '#vault=private')).toBe(false);
+  expect(publicVaultFragment('/es/vault/passkeys', '#vault-local-methods')).toBe(false);
 });

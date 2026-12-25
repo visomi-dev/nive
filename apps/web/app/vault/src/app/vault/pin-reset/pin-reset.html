@@ -12,15 +12,17 @@
 </ng-template>
 
 @if (visible()) {
-  <section class="mx-auto grid w-full max-w-md min-w-0 gap-4 wrap-anywhere">
+  <section class="grid w-full max-w-[38rem] min-w-0 gap-4 wrap-anywhere">
     @switch (step()) {
       @case ('authentication') {
-        <h1 appUI i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+        <h1 class="workspace-title" appUI i18n="@@vaultPinResetTitle">Create a new PIN</h1>
 
         <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
       }
       @case ('authentication-error') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">
+          Create a new PIN
+        </h1>
 
         <p role="alert">{{ notice() }}</p>
 
@@ -33,7 +35,9 @@
         }
       }
       @case ('words') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">
+          Create a new PIN
+        </h1>
 
         @if (showPasskey()) {
           <div class="grid gap-2">
@@ -73,7 +77,15 @@
         </form>
       }
       @case ('verify') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetVerifyTitle">Confirm it’s you</h1>
+        <h1
+          class="workspace-title"
+          appUI
+          appNavigationHeading
+          [appHeadingFocus]="true"
+          i18n="@@vaultPinResetVerifyTitle"
+        >
+          Confirm it’s you
+        </h1>
 
         @if (notice()) {
           <p role="alert">{{ notice() }}</p>
@@ -98,7 +110,9 @@
       }
       @case ('link')
       @case ('device-limit') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">
+          Create a new PIN
+        </h1>
 
         <p role="alert">{{ notice() }}</p>
 
@@ -119,7 +133,13 @@
         }
       }
       @case ('draft') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetDraftTitle">
+        <h1
+          class="workspace-title"
+          appUI
+          appNavigationHeading
+          [appHeadingFocus]="true"
+          i18n="@@vaultPinResetDraftTitle"
+        >
           You have an unsynced change
         </h1>
 
@@ -132,7 +152,9 @@
         </button>
       }
       @case ('pin') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">Create a new PIN</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">
+          Create a new PIN
+        </h1>
 
         <form class="grid gap-3" autocomplete="off" (submit)="submitPin($event)">
           <app-field
@@ -164,7 +186,7 @@
         </form>
       }
       @case ('current') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetCurrent">
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetCurrent">
           That’s already your PIN.
         </h1>
 
@@ -179,7 +201,9 @@
         </button>
       }
       @case ('changed') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetDone">Your new PIN is ready.</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetDone">
+          Your new PIN is ready.
+        </h1>
 
         <p role="status" i18n="@@vaultPinResetUnlock">Use your new PIN to unlock this vault.</p>
 
@@ -188,17 +212,23 @@
         </button>
       }
       @case ('checking') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetChecking">Checking your words</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetChecking">
+          Checking your words
+        </h1>
 
         <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
       }
       @case ('changing') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetSaving">Saving your new PIN</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetSaving">
+          Saving your new PIN
+        </h1>
 
         <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
       }
       @case ('opening') {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetOpening">Opening your vault</h1>
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetOpening">
+          Opening your vault
+        </h1>
 
         <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
       }

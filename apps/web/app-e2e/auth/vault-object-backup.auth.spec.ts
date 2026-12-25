@@ -201,7 +201,7 @@ test(
 
     const panel = page.locator('app-vault-page');
 
-    await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vaults', level: 1 })).toBeVisible();
 
     await panel.getByRole('button', { name: 'Set up my vault' }).click();
 

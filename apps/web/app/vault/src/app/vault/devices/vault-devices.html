@@ -1,0 +1,207 @@
+<h1
+  appUI
+  appNavigationHeading
+  [appHeadingFocusOnDocumentEntry]="true"
+  [appHeadingFocus]="true"
+  class="workspace-title"
+  id="vault-access-heading"
+  #accessHeading
+  i18n="@@menuDevices"
+>
+  Devices
+</h1>
+
+<p appUI tone="muted">{{ vaultName() }}</p>
+
+@if (workspace.canPair() && workspace.target()) {
+  <a
+    appUI="button"
+    class="min-h-11 w-fit"
+    routerLink="/vault/pairing"
+    [queryParams]="workspace.pairingParams()"
+    [state]="pairingReturn()"
+    i18n="@@vaultLinkDevice"
+  >
+    Link a device
+  </a>
+}
+
+@if (workspace.vaultReady()) {
+  @if (workspace.privateResource.membership(); as access) {
+    <ul aria-labelledby="vault-access-heading">
+      @for (device of devices(); track device.id) {
+        <li [id]="'vault-member-' + device.id">
+          @if (!device.current && access.registry.phase === 'ready') {
+            <button
+              type="button"
+              class="workspace-row ui-focus-ring"
+              aria-haspopup="dialog"
+              aria-controls="vault-access-dialog"
+              #accessTrigger
+              [id]="'vault-revoke-' + device.id"
+              (click)="reviewAccess(accessTrigger, device.id)"
+            >
+              <ng-container [ngTemplateOutlet]="deviceRow" [ngTemplateOutletContext]="{ $implicit: device }" />
+
+              <span class="ms-auto shrink-0 text-sm text-muted" i18n="@@vaultDeviceRemoveRow">Remove</span>
+            </button>
+          } @else {
+            <div class="workspace-row">
+              <ng-container [ngTemplateOutlet]="deviceRow" [ngTemplateOutletContext]="{ $implicit: device }" />
+            </div>
+          }
+        </li>
+      }
+    </ul>
+
+    @if (access.registry.phase === 'rotating') {
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        class="min-h-11 w-fit"
+        aria-haspopup="dialog"
+        aria-controls="vault-access-dialog"
+        #accessTrigger
+        id="vault-finish-securing"
+        (click)="reviewAccess(accessTrigger)"
+        i18n="@@vaultFinishSecuring"
+      >
+        Finish securing this vault
+      </button>
+    }
+
+    @if (backupRemoved()) {
+      <p role="status" i18n="@@vaultRemovedBackup">Save 12 new words to replace your old backup.</p>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 w-fit items-center"
+        routerLink="/vault/words"
+        [fragment]="workspace.household || access.registry.household ? undefined : selectedVault()"
+        i18n="@@menuWords"
+      >
+        Your 12 words
+      </a>
+    }
+  }
+
+  <app-pin-retirement />
+} @else if (workspace.loading() && !workspace.workspaces()) {
+  @if (!workspace.notice()) {
+    <app-loading-skeleton shape="rows" />
+  }
+}
+
+@if (workspace.notice()) {
+  <p role="status">{{ workspace.notice() }}</p>
+}
+
+<ng-template #deviceRow let-device>
+  <span class="min-w-0">
+    @if (device.current) {
+      <span i18n="@@vaultThisMember">This device</span>
+    } @else {
+      <span i18n="@@vaultOtherMember">Another device</span>
+
+      <span class="block text-sm font-normal text-muted">
+        @if (device.approvedAt; as approvedAt) {
+          <time [attr.datetime]="approvedAt">{{ approvedAt | date: 'mediumDate' }}</time>
+        } @else {
+          <ng-container i18n="@@vaultMemberDateUnavailable">Date unavailable</ng-container>
+        }
+      </span>
+    }
+  </span>
+</ng-template>
+
+<dialog
+  appUI
+  #accessDialog="appUIDialog"
+  id="vault-access-dialog"
+  aria-labelledby="vault-access-decision"
+  (cancel)="cancelAccess($event)"
+>
+  @if (decision(); as review) {
+    <div class="grid gap-4">
+      @if (review.ids.length) {
+        <h2 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultWhyRemoveDevice">Why remove this device?</h2>
+
+        @if (review.backups) {
+          <p appUI i18n="@@vaultLostBackupWarning">
+            If it was lost or stolen, backups set up from it will stop working.
+          </p>
+        }
+      } @else {
+        <h2 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h2>
+
+        <p appUI i18n="@@vaultFinishRotationHelp">
+          Finish the key change so you can use your vault and its active recovery backups again.
+        </p>
+      }
+
+      @if (accessError()) {
+        <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
+          Vault access could not be updated. Close this dialog and review the current list before trying again.
+        </div>
+      } @else if (accessProgress()) {
+        <p appUI role="status" i18n="@@vaultAccessUpdating">Updating vault access…</p>
+      } @else if (workspace.interactiveBusy()) {
+        <p appUI role="status" i18n="@@vaultAccessWait">Wait for the current vault action to finish.</p>
+      }
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="min-h-11 w-fit"
+          (click)="closeAccess(accessDialog)"
+          [disabled]="accessProgress() === 'updating'"
+          i18n="@@vaultAccessCancel"
+        >
+          Cancel
+        </button>
+
+        @if (review.ids.length) {
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            class="min-h-11 w-fit"
+            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
+            (click)="confirmAccess(accessDialog)"
+            i18n="@@vaultUnusedDevice"
+          >
+            I no longer use it
+          </button>
+
+          <button
+            appUI
+            variant="danger"
+            type="button"
+            class="min-h-11 w-fit"
+            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
+            (click)="confirmAccess(accessDialog, true)"
+            i18n="@@vaultLostDevice"
+          >
+            It was lost or stolen
+          </button>
+        } @else {
+          <button
+            appUI
+            #confirmAccessButton="appButton"
+            uiBusyDelay="300"
+            type="button"
+            class="min-h-11 w-fit"
+            [disabled]="!confirmAccessButton.pending() && (workspace.interactiveBusy() || accessError())"
+            (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
+            i18n="@@vaultAccessConfirm"
+          >
+            Confirm
+          </button>
+        }
+      </div>
+    </div>
+  }
+</dialog>

@@ -425,6 +425,8 @@
         [ledgerReady]="!!ledger"
         [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner"
       />
+    } @else if (screen === 'settings/devices') {
+      <app-vault-devices />
     } @else if (screen === 'settings/backup' && phase() === 'ready') {
       <app-household-recovery />
 

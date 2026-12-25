@@ -1,3 +1,4 @@
+import type { UrlTree } from '@angular/router';
 import type { ElementRef } from '@angular/core';
 import {
   ChangeDetectorRef,
@@ -170,8 +171,14 @@ export class ExampleVaultDevices {
   readonly review = input<string>();
   readonly rpId = input.required<string>();
   readonly recover = input(false);
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly returnLink = input<UrlTree>(undefined, { alias: 'return-link' });
 
   readonly recovering = computed(() => Boolean(this.pairing.recoveryMode() ?? this.pairing.recoveryReauth()));
+
+  protected recoveryReturn(target: VaultTarget): UrlTree | undefined {
+    return vaultPrivatePath(target) === vaultPrivatePath(this.target()) ? this.returnLink() : undefined;
+  }
 
   protected recoveryPath(target: VaultTarget): string {
     if (vaultPrivatePath(target) === vaultPrivatePath(this.target())) {

@@ -227,3 +227,15 @@ it('returns to fixed Household screens without placing a private fragment in a q
   expect(safeReturnTo(`/household/expenses/detail/${id}`, '/')).toBeNull();
   expect(safeReturnTo(`/household/settings/people?${target}&backup=new`, '/')).toBeNull();
 });
+
+it.each([
+  ['/vault?open=personal#vault-backup', '/vault/words'],
+  ['/vault?open=personal#vault-access-heading', '/vault/devices'],
+  ['/vault/words/unlock', '/vault/words'],
+  ['/vault/devices#vault=private-identifiers', '/vault/devices'],
+  ['/vault/delete#private-identifiers', '/vault/delete'],
+  ['/vault/devices?unknown=private-identifiers', null],
+  ['/vault/words/unlock?returnTo=https://evil.example', null],
+])('keeps the vault settings destination for %s', (path, expected) => {
+  expect(safeReturnTo(path, '/en/')).toBe(expected);
+});

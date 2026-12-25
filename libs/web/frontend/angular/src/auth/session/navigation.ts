@@ -57,10 +57,8 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return personalReturn(path);
   }
 
-  const vaultPath = '/vault';
-
-  if (pathname === vaultPath || pathname === '/vault/unlock') {
-    return vaultReturn(path, pathname, vaultPath);
+  if (/^\/vault(?:\/(?:unlock|delete|(?:devices|words)(?:\/unlock)?))?$/.test(pathname)) {
+    return vaultReturn(path, pathname);
   }
 
   if (householdPath.test(pathname)) {
@@ -122,21 +120,39 @@ function agentReturn(path: string, pathname: string): string | null {
   return searchParams.size ? `${pathname}?${searchParams}` : pathname;
 }
 
-function vaultReturn(path: string, pathname: string, vaultPath: string): string | null {
-  if (path === pathname) {
-    return pathname === vaultPath ? vaultPath : null;
+function vaultReturn(path: string, pathname: string): string | null {
+  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const base = pathname.replace(/\/unlock$/, '');
+  const legacySection = new Map([
+    ['#vault-backup', 'words'],
+    ['#vault-access-heading', 'devices'],
+  ]).get(hash);
+  const returnPath = base === '/vault' && legacySection ? `/vault/${legacySection}` : base;
+  const open = searchParams.get('open');
+
+  if (open === 'personal' || open === 'combined') {
+    searchParams.delete('open');
   }
 
-  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
   const target = {
     tenantId: searchParams.get('tenantId') ?? '',
     scopeId: searchParams.get('scopeId') ?? '',
     objectId: searchParams.get('objectId') ?? '',
   };
 
-  return !hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))
-    ? `${vaultPath}?${new URLSearchParams(target)}`
-    : null;
+  if (
+    (!hash || legacySection) &&
+    searchParams.size === 3 &&
+    Object.values(target).every((id) => vaultReturnUuid.test(id))
+  ) {
+    return `${returnPath}?${new URLSearchParams(target)}`;
+  }
+
+  if (searchParams.size || (pathname === '/vault/unlock' && !legacySection)) {
+    return null;
+  }
+
+  return returnPath;
 }
 
 function householdReturn(path: string, pathname: string): string | null {
@@ -200,11 +216,14 @@ function pairingReturn(url: URL, pathname: string): string | null {
   const kind = url.searchParams.get('kind');
   const expected = keys.length + (kind === 'family' ? 2 : 1);
 
-  return !url.hash &&
+  const publicFragment =
+    pathname === '/vault/pairing' && ['#vault-local-methods', '#12-words', '#another-browser'].includes(url.hash);
+
+  return (!url.hash || publicFragment) &&
     (kind === null || kind === 'family') &&
     url.searchParams.size === expected &&
     keys.every((key) => vaultReturnUuid.test(url.searchParams.get(key) ?? ''))
-    ? pathname + url.search
+    ? pathname + url.search + url.hash
     : null;
 }
 

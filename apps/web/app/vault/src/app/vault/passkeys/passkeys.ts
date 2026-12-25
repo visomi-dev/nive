@@ -4,8 +4,10 @@ import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
-import { Button, Card, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
+import { Button, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
+import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { vaultSelectionFragment } from '../vault-selection';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
 
@@ -13,7 +15,18 @@ import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-dir
 
 @Component({
   selector: 'app-unlock-passkeys',
-  imports: [AuthFeedback, Button, Card, Heading, Input, Link, LinkButton, Text, RouterLink, NavigationHeading],
+  imports: [
+    AuthFeedback,
+    Button,
+    Heading,
+    Input,
+    Link,
+    LinkButton,
+    Text,
+    RouterLink,
+    NavigationHeading,
+    WorkspaceBackLink,
+  ],
   providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
   templateUrl: './passkeys.html',
 })
@@ -27,6 +40,7 @@ export class UnlockPasskeys {
   protected readonly confirm = signal<string | null>(null);
   protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
 
+  protected readonly backupFragment = computed(() => vaultSelectionFragment(this.backupTarget()));
   protected readonly hasCombined = computed(() => this.passkeys().some(({ combined }) => combined));
 
   protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;

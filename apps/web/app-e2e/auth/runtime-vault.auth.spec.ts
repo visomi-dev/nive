@@ -237,7 +237,7 @@ test(
 
       await page.goto('/en/vault');
 
-      await page.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
+      await page.getByRole('button', { name: /^Personal vault/ }).click();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -582,7 +582,9 @@ test(
 
       await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
-      await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
+      await page.getByRole('link', { name: 'Devices', exact: true }).click();
+
+      await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
 
       await page
         .getByRole('dialog', { name: 'Why remove this device?', exact: true })
@@ -677,7 +679,7 @@ test(
 
       await saveRecoveryWords(member);
 
-      await expect(member.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+      await expect(member.getByRole('button', { name: 'Replace this backup', exact: true })).toBeVisible(householdSync);
 
       await householdHome(member);
 

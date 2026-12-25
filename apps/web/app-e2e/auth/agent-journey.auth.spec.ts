@@ -26,7 +26,6 @@ import {
   personalLedger,
   personalTopic,
   completeVaultPull,
-  openPersonal,
   publishLedgerAccount,
   seedLedgerMovement,
   setupPersonalVault,
@@ -464,7 +463,9 @@ test(
 
         await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
-        await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
+        await page.getByRole('link', { name: 'Devices', exact: true }).click();
+
+        await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
 
         await Promise.all([
           page.waitForResponse((candidate) => candidate.url().endsWith('/devices/revoke') && candidate.ok()),
@@ -496,7 +497,14 @@ test(
       });
 
       await test.step('See each account, movement and budget once in the browser', async () => {
-        await completeVaultPull(page, () => openPersonal(page).click());
+        await completeVaultPull(page, () =>
+          page
+            .getByRole('navigation', { name: 'Primary navigation' })
+            .getByRole('link', { name: 'Personal', exact: true })
+            .click(),
+        );
+
+        await expect(page).toHaveURL('/en/personal');
 
         await personalTopic(page, 'accounts');
 

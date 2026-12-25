@@ -44,7 +44,7 @@ async function signInWithoutRename(page: Page) {
 
   await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible();
 
   expect(calls).toBe(0);
 }
@@ -369,7 +369,7 @@ test('protects the only passkey of an unbacked personal vault', { tag: '@passkey
 
   await expect(page.getByRole('link', { name: 'Save your 12 words', exact: true })).toHaveAttribute(
     'href',
-    /#vault-backup$/,
+    /\/vault\/words#vault=/,
   );
 });
 

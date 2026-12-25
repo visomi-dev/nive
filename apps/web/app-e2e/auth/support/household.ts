@@ -22,10 +22,6 @@ export const localPin = '063894';
 export const householdSync = { timeout: 45_000 };
 
 export async function openHouseholdPollingWindow(page: Page) {
-  const pauseAt = await page.evaluate(() => Date.now() + 1000);
-
-  await page.clock.pauseAt(pauseAt);
-
   const refreshed = Promise.all([
     page.waitForResponse(
       (response) => response.ok() && new URL(response.url()).pathname === '/api/vault/pairing-requests',
@@ -34,8 +30,17 @@ export async function openHouseholdPollingWindow(page: Page) {
     page.waitForResponse((response) => response.ok() && response.url().endsWith('/sync/pull'), householdSync),
   ]);
 
-  // Run both periodic checks while opening. Even a disconnected watcher gets 10 seconds before its next check.
-  await page.clock.fastForward(30_000);
+  // Wake both watchers and settle opening IO before counting requests in the paused navigation window.
+  await Promise.all([
+    refreshed,
+    page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))),
+  ]);
+
+  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+  const pauseAt = await page.evaluate(() => Date.now() + 1000);
+
+  await page.clock.pauseAt(pauseAt);
 
   let remaining = 8000;
   const run = async (action: () => Promise<void>): Promise<void> => {
@@ -60,12 +65,6 @@ export async function openHouseholdPollingWindow(page: Page) {
 
     await Promise.all([result, render()]);
   };
-
-  await run(async () => {
-    await refreshed;
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
-  });
 
   return run;
 }

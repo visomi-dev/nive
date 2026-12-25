@@ -11,6 +11,7 @@ import {
   signup,
   test,
   virtualPasskey,
+  waitForRequestWindow,
 } from './support/fixtures';
 import { addExpense, createHousehold, householdSettings, householdPin, openHousehold } from './support/household';
 import { enterResetPin, forgotPin, submitResetWords, verifyResetAccount } from './support/pin-reset';
@@ -162,22 +163,24 @@ test(
     const { email, words } = await setUpVault(page, true);
     const workspace = page.url();
     const original = 'Synthetic account before changing PIN';
-    const oldDevice = await page
-      .getByRole('listitem')
-      .filter({ hasText: 'This device (this browser)' })
-      .locator('[id^=vault-member-]')
-      .getAttribute('id');
+
+    await publishLedgerAccount(page, original);
+
+    await page.getByRole('link', { name: 'Devices', exact: true }).click();
+
+    const devices = page.url();
+    const oldDevice = await page.getByRole('listitem').filter({ hasText: 'This device' }).getAttribute('id');
     const newPin = '372658';
 
     expect(oldDevice).toMatch(/^vault-member-/);
 
-    await publishLedgerAccount(page, original);
-
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-    await page.goto(workspace);
+    await waitForRequestWindow();
 
-    await expect(forgotPin(page)).toBeVisible();
+    await page.reload();
+
+    await expect(forgotPin(page)).toBeVisible({ timeout: 20_000 });
 
     let copiesRequested = 0;
 
@@ -215,13 +218,17 @@ test(
       timeout: 20_000,
     });
 
-    await expect(page).toHaveURL(workspace);
+    await expect(page).toHaveURL(devices);
 
     await expect(page.locator(`[id="${oldDevice}"]`)).toHaveCount(0, { timeout: 20_000 });
 
     await expect(page.locator('#vault-finish-securing')).toHaveCount(0, { timeout: 20_000 });
 
     await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText(synced, { timeout: 20_000 });
+
+    await page.goto(workspace);
+
+    await page.getByLabel(localPin, { exact: true }).fill(newPin);
 
     await expectLedgerAccount(page, original, { timeout: 20_000 });
 
@@ -333,7 +340,9 @@ for (const primary of ['PIN', 'passkey']) {
 
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-      await page.getByText('Manage vault backup', { exact: true }).click();
+      await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
+
+      await page.getByRole('button', { name: 'Set up another backup', exact: true }).click();
 
       const recoverySetup = page.getByRole('button', { name: 'Set up a vault backup', exact: true });
 
@@ -344,6 +353,8 @@ for (const primary of ['PIN', 'passkey']) {
       const prompt = `Lock the vault and unlock with your primary ${primary} to continue.`;
 
       await expect(page.getByRole('status').filter({ hasText: prompt })).toBeVisible();
+
+      await page.goBack();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -559,7 +570,9 @@ test(
 
     await page.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
-    await expect(page.getByRole('button', { name: 'Replace this backup' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Replace this backup', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 

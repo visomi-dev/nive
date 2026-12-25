@@ -1,6 +1,16 @@
-<section class="flex max-w-2xl flex-col gap-6">
-  <header class="space-y-2">
-    <h1 appUI appNavigationHeading i18n="@@vaultUnlockPasskeys">Vault passkeys</h1>
+<section class="grid w-full max-w-[38rem] min-w-0 gap-4">
+  <a appUI underline="none" app-workspace-back-link routerLink="/menu/security" i18n="@@authSecurity">Security</a>
+
+  <header class="grid gap-2">
+    <h1
+      appUI
+      appNavigationHeading
+      [appHeadingFocusOnDocumentEntry]="true"
+      class="workspace-title"
+      i18n="@@vaultUnlockPasskeys"
+    >
+      Vault passkeys
+    </h1>
 
     @if (!hasCombined()) {
       <p appUI tone="muted" i18n="@@vaultUnlockPasskeysDescription">
@@ -8,15 +18,24 @@
       </p>
     }
 
-    <a appUI [href]="links.href('app', '/security/passkeys')" i18n="@@vaultSignInPasskeys">Manage sign-in passkeys</a>
+    <a
+      appUI
+      [href]="links.href('app', '/security/passkeys')"
+      class="inline-flex min-h-11 w-fit items-center"
+      i18n="@@vaultSignInPasskeys"
+    >
+      Manage sign-in passkeys
+    </a>
   </header>
 
-  <a appUI routerLink="/vault" class="self-start" i18n="@@vaultOpenPasskeySetup">Open vault setup</a>
+  <a appUI routerLink="/vault" class="inline-flex min-h-11 w-fit items-center" i18n="@@vaultOpenPasskeySetup">
+    Open vault setup
+  </a>
 
   <app-auth-feedback [action]="action" />
 
   @for (passkey of passkeys(); track passkey.id) {
-    <section appUI="card">
+    <section class="grid min-w-0 gap-3 border-t border-current/20 pt-4">
       <h2 appUI uiSize="sm">{{ passkey.labelIsCustom ? passkey.label : name }}</h2>
 
       <label i18n="@@authPasskeyLabel" [for]="passkey.id">Name</label>
@@ -24,6 +43,7 @@
       <input appUI #label [id]="passkey.id" [value]="passkey.labelIsCustom ? passkey.label : ''" maxlength="64" />
 
       <button
+        class="min-h-11 w-fit"
         appUI
         type="button"
         [disabled]="action.busy()"
@@ -34,18 +54,12 @@
       </button>
 
       @if (confirm() === passkey.id) {
-        @if (backupTarget(); as target) {
+        @if (backupTarget()) {
           <p appUI role="status" i18n="@@vaultRemovePasskeyBackupFirst">
             Save your 12 words before removing this passkey.
           </p>
 
-          <a
-            appUI="button"
-            routerLink="/vault"
-            [queryParams]="target"
-            fragment="vault-backup"
-            i18n="@@vaultSaveRecoveryTitle"
-          >
+          <a appUI="button" routerLink="/vault/words" [fragment]="backupFragment()" i18n="@@vaultSaveRecoveryTitle">
             Save your 12 words
           </a>
         } @else {
@@ -58,6 +72,7 @@
           }
 
           <button
+            class="min-h-11 w-fit"
             appUI
             type="button"
             [disabled]="action.busy()"
@@ -68,9 +83,19 @@
           </button>
         }
 
-        <button appUI type="button" (click)="confirm.set(null)" i18n="@@authCancel">Cancel</button>
+        <button
+          appUI
+          type="button"
+          class="min-h-11 w-fit"
+          variant="ghost"
+          (click)="confirm.set(null)"
+          i18n="@@authCancel"
+        >
+          Cancel
+        </button>
       } @else {
         <button
+          class="min-h-11 w-fit"
           appUI
           type="button"
           [disabled]="action.busy()"

@@ -4,7 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { firstValueFrom, from, fromEvent, takeUntil } from 'rxjs';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
@@ -13,6 +13,7 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
+import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
@@ -191,7 +192,13 @@ export class VaultWorkspace {
   readonly pairingParams = computed(() => {
     const target = this.targetState();
 
-    return target ? { ...target, sample: 'vault-backup', ...(this.household && { kind: 'family' }) } : target;
+    if (!target) {
+      return target;
+    }
+
+    const family = this.household || this.privateResource.membership()?.registry.household;
+
+    return { ...target, sample: 'vault-backup', ...(family && { kind: 'family' }) };
   });
   readonly notice = computed(() => {
     if (this.offlinePersonal && this.privateResource.draftAuthorizationLost()) {
@@ -1107,6 +1114,26 @@ export class VaultWorkspace {
     }
   }
 
+  private async settingsTarget(params: ParamMap, abortSignal: AbortSignal): Promise<VaultTarget | null> {
+    const child = this.route.firstChild?.snapshot;
+    const section = child?.data['vaultSection'];
+
+    if (section === 'delete') {
+      return null;
+    }
+
+    const settings = section === 'devices' || section === 'words';
+    const selected = settings ? vaultFragmentTarget(child?.fragment ?? null) : null;
+    const target = readVaultTarget(params) ?? selected;
+    const openPersonal = ['personal', 'combined'].includes(params.get('open') ?? '');
+
+    if (!target && (settings || child?.data['vaultUnlock'] === true || openPersonal)) {
+      return this.workspaceDirectory.personalTarget(abortSignal);
+    }
+
+    return target;
+  }
+
   private readonly clearSessionState = effect(() => {
     this.session.operationVersion();
     const ready = this.vaultReady();
@@ -1276,18 +1303,7 @@ export class VaultWorkspace {
           return;
         }
 
-        let target = readVaultTarget(params);
-
-        if (
-          !target &&
-          (this.route.firstChild?.snapshot.data['vaultUnlock'] === true ||
-            ['personal', 'combined'].includes(params.get('open') ?? ''))
-        ) {
-          const personal = await this.workspaceDirectory.personalTarget(abortSignal);
-
-          target = personal;
-        }
-
+        const target = await this.settingsTarget(params, abortSignal);
         const policy = this.policy.hydrate();
         const directory = target ? undefined : this.workspaceDirectory.load(abortSignal);
 

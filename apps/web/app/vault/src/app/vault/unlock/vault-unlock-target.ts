@@ -35,7 +35,12 @@ export const vaultUnlockTargetGuard: CanActivateFn = (_route, state) => {
   const params = target.queryParamMap;
   const destination = safeReturnTo(router.serializeUrl(target), location.prepareExternalUrl('/'));
 
-  if (destination?.startsWith('/vault?') || ['tenantId', 'scopeId', 'objectId'].every((id) => !params.has(id))) {
+  if (
+    destination?.startsWith('/vault?') ||
+    destination?.startsWith('/vault/devices?') ||
+    destination?.startsWith('/vault/words?') ||
+    ['tenantId', 'scopeId', 'objectId'].every((id) => !params.has(id))
+  ) {
     return true;
   }
 

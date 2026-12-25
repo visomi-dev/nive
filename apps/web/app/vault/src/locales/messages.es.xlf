@@ -355,8 +355,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingStartOnNewDevice" datatype="html">
-        <source> On the new device, select this vault in Vault, choose “Link a device,” and request pairing. </source>
-        <target>En el dispositivo nuevo, selecciona esta bóveda en Bóveda, elige «Vincular un dispositivo» y solicita la vinculación.</target>
+        <source> On the new device, open the same vault in Vaults. Choose “Link a device” and request a link. </source>
+        <target>En el otro dispositivo, abre la misma bóveda en Bóvedas. Elige «Vincular un dispositivo» y solicita vincularlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">206,209</context>
@@ -7802,11 +7802,19 @@
         </context-group>
       </trans-unit>
       <trans-unit id="menuVaults" datatype="html">
-        <source>Vaults and backups</source>
-        <target>Bóvedas y respaldos</target>
+        <source>Vaults</source>
+        <target>Bóvedas</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/menu/security.html</context>
-          <context context-type="linenumber">79,81</context>
+          <context context-type="linenumber">72,74</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">48,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="menuLock" datatype="html">
@@ -10914,47 +10922,12 @@
           <context context-type="linenumber">32,34</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultCreatedDate" datatype="html">
-        <source> Created <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: &apos;mediumDate&apos; }}"/><x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;"/></source>
-        <target>Creada el <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;" />
-          <x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: 'mediumDate' }}" />
-          <x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">59,61</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultOpenWorkspace" datatype="html">
-        <source> Unlock your vault </source>
-        <target>Desbloquea tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">74,75</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultManage" datatype="html">
-        <source>Manage vault</source>
-        <target>Administrar bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">80,81</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultDetails" datatype="html">
-        <source>Vault details</source>
-        <target>Detalles de la bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">82,83</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultDeleteWarning" datatype="html">
-        <source> Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies already saved on devices may remain. </source>
-        <target>¿Quieres eliminar definitivamente esta bóveda y su respaldo en la nube? Tus otras bóvedas seguirán disponibles. Las copias que ya guardaste en dispositivos pueden conservarse.</target>
+        <source> This deletes the vault and its cloud backup. Copies already saved on devices may remain. </source>
+        <target>Se eliminan la bóveda y su respaldo en línea. Pueden quedar copias en otros dispositivos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">89,90</context>
+          <context context-type="linenumber">95,98</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDeleteConfirm" datatype="html">
@@ -11053,28 +11026,12 @@
           <context context-type="linenumber">208,210</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultAccessHeading" datatype="html">
-        <source> Vault access </source>
-        <target>Acceso a la bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">237,240</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultLinkDeviceHelp" datatype="html">
-        <source>Unlock your vault on another device.</source>
-        <target>Desbloquea tu bóveda en otro dispositivo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">242,244</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultThisMember" datatype="html">
-        <source>This device (this browser)</source>
-        <target>Este dispositivo (este navegador)</target>
+        <source>This device</source>
+        <target>Este dispositivo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">258,259</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/devices/vault-devices.html</context>
+          <context context-type="linenumber">106,108</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOtherMember" datatype="html">
@@ -11085,30 +11042,21 @@
           <context context-type="linenumber">262,263</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultMemberApproved" datatype="html">
-        <source> Approved <x id="INTERPOLATION" equiv-text="{{ member.approvedAt | date: &apos;mediumDate&apos; }}"/> </source>
-        <target>Se aprobó el <x id="INTERPOLATION" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">268,269</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultMemberDateUnavailable" datatype="html">
-        <source>Approval date unavailable</source>
-        <target>Fecha de aprobación no disponible</target>
+        <source>Date unavailable</source>
+        <target>Fecha no disponible</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">271,273</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/devices/vault-devices.html</context>
+          <context context-type="linenumber">114,117</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultRevokeMember" datatype="html">
-        <source> Revoke device </source>
-        <target>Revocar dispositivo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">289,290</context>
-        </context-group>
+      <trans-unit id="vaultSavedWordsRow" datatype="html">
+        <source>12 saved words</source>
+        <target>12 palabras guardadas</target>
+      </trans-unit>
+      <trans-unit id="vaultReplaceWordsRow" datatype="html">
+        <source>Replace</source>
+        <target>Reemplazar</target>
       </trans-unit>
       <trans-unit id="vaultRecoveredBackup" datatype="html">
         <source>You recovered your vault with this backup.</source>
@@ -11222,28 +11170,12 @@
           <context context-type="linenumber">440,441</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultPrivacyDetails" datatype="html">
-        <source>Vault privacy</source>
-        <target>Privacidad de la bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">453,455</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultNewRecoveryNeeded" datatype="html">
         <source> Save 12 new words to replace backups that no longer work. </source>
         <target>Guarda 12 palabras nuevas para reemplazar los respaldos que ya no funcionan.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">485,489</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultManageRecovery" datatype="html">
-        <source>Manage vault backup</source>
-        <target>Administra el respaldo de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">490,492</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultReplacementHelp" datatype="html">
@@ -12252,6 +12184,38 @@
       <trans-unit id="householdCopyBack" datatype="html">
         <source>Back to your movement</source>
         <target>Volver a tu movimiento</target>
+      </trans-unit>
+      <trans-unit id="vaultDeviceRemoveRow" datatype="html">
+        <source>Remove</source>
+        <target>Quitar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/devices/vault-devices.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultDeleteTitle" datatype="html">
+        <source>Delete this vault?</source>
+        <target>¿Eliminar esta bóveda?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">40,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultNothingToDelete" datatype="html">
+        <source>No vaults to delete.</source>
+        <target>No hay bóvedas para eliminar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">138,140</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultAddAnotherBackup" datatype="html">
+        <source> Set up another backup </source>
+        <target>Configurar otro respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">291,293</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="personalOriginalMovement" datatype="html">
         <source>Original movement</source>

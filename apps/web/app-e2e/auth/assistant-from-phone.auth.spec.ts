@@ -333,6 +333,9 @@ test(
       });
 
       await reviewVault(async ({ code }, process) => {
+        // Give approval, sync, and the final reopen a fresh request window on the phone.
+        await page.setExtraHTTPHeaders(authClientHeaders());
+
         await submitVaultCode(code);
 
         await process.success();

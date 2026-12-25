@@ -20,6 +20,12 @@ it.each([
   { label: 'verified password signup', method: 'password', welcome: account.id, target: '/welcome' },
   { label: 'passkey sign-in', chained: true, target: '/vault?open=personal' },
   { label: 'passkey sign-in from the vault', chained: true, returnTo: '/vault', target: '/vault?open=personal' },
+  {
+    label: 'legacy backup link from a document redirect',
+    returnTo: '/vault',
+    fragment: 'vault-backup',
+    target: '/vault/words',
+  },
   { label: 'explicit menu return', chained: true, returnTo: '/menu/security', target: '/menu/security' },
   { label: 'explicit account return', chained: true, returnTo: '/security', target: '/security' },
   { label: 'default account return', target: '/account' },
@@ -45,7 +51,7 @@ it.each([
 
   if (entry.returnTo) {
     vi.spyOn(router, 'url', 'get').mockReturnValue(
-      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}`,
+      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}${'fragment' in entry ? `#${entry.fragment}` : ''}`,
     );
   }
 

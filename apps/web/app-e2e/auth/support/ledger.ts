@@ -55,13 +55,19 @@ export const openPersonal = (page: Page) =>
 export async function openPersonalVaultDetails(page: Page) {
   const security = await openVaultSecurity(page);
 
-  await security.getByRole('link', { name: 'Vaults and backups', exact: true }).click();
+  await security.getByRole('link', { name: 'Vaults', exact: true }).click();
 
-  const vault = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Personal vault' }) });
-
-  await vault.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
+  await page.getByRole('button', { name: /^Personal vault/ }).click();
 
   await expect(openPersonal(page)).toBeVisible();
+}
+
+export function legacyVaultSection(url: string, section: 'vault-backup' | 'vault-access-heading') {
+  const destination = new URL(url);
+
+  destination.hash = section;
+
+  return destination.href;
 }
 
 export const ledgerAccount = (page: Page, name: string) =>
