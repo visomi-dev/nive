@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from '@nive/household';
@@ -10,9 +11,19 @@ const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic own
 
 function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: string) {
   let ledger = initial;
+  const backgroundSync = signal(false);
+  const saving = signal(false);
   const save = vi.fn(async (transform: (current: HouseholdLedger) => HouseholdLedger) => {
-    ledger = transform(ledger);
-    fixture.componentRef.setInput('ledger', ledger);
+    saving.set(true);
+
+    try {
+      await Promise.resolve();
+
+      ledger = transform(ledger);
+      fixture.componentRef.setInput('ledger', ledger);
+    } finally {
+      saving.set(false);
+    }
   });
 
   TestBed.configureTestingModule({
@@ -22,7 +33,8 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
       {
         provide: HouseholdStore,
         useValue: {
-          canWrite: () => true,
+          canWrite: () => !backgroundSync() && !saving(),
+          canSave: () => !saving(),
           canRenameOwner: () => true,
           activeMembers: () => ledger.members,
           currentMemberId: () => currentMember,
@@ -57,6 +69,12 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
   const submit = async () => {
     host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
+    const pending = save.mock.results.at(-1);
+
+    if (pending?.type === 'return') {
+      await pending.value.catch(() => undefined);
+    }
+
     await render();
   };
 
@@ -76,14 +94,28 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
     await render();
   };
 
-  return { fixture, host, button, input, render, click, submit, save, navigate, open, sync, getLedger: () => ledger };
+  return {
+    fixture,
+    host,
+    button,
+    input,
+    render,
+    click,
+    submit,
+    save,
+    navigate,
+    open,
+    sync,
+    backgroundSync,
+    getLedger: () => ledger,
+  };
 }
 
 it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the ledger', async (screen) => {
   const id = '22222222-2222-4222-8222-222222222222';
   const original = { id, date: '2026-02-01', amountMinor: '900', payerId: owner.id, description: 'Synthetic market' };
   const initial = changeHouseholdLedger(createHouseholdLedger('MXN', owner), { kind: 'add-expense', value: original });
-  const { getLedger, host, input, navigate, open, submit, sync } = setup(initial);
+  const { backgroundSync, getLedger, host, input, navigate, open, submit, sync } = setup(initial);
 
   await open(`expenses/${screen}`, screen === 'edit' ? `expense-${id}` : undefined);
 
@@ -92,6 +124,8 @@ it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the le
   input('Date').value = '2026-02-15';
 
   const remote = { ...original, amountMinor: '1000', description: 'Synced market' };
+
+  backgroundSync.set(true);
 
   await sync(changeHouseholdLedger(initial, { kind: 'edit-expense', value: remote }));
 
@@ -115,7 +149,9 @@ it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the le
 });
 
 it('edits and voids entries from labeled controls and updates the monthly totals', async () => {
-  const { click, getLedger, host, input, navigate, open, save, submit } = setup();
+  const { backgroundSync, click, getLedger, host, input, navigate, open, save, submit } = setup();
+
+  backgroundSync.set(true);
 
   await open('expenses/add');
 
@@ -179,6 +215,14 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   expect(getLedger().contributions[0]).toMatchObject({ amountMinor: '1000', memberId: owner.id });
 
+  await open('expenses/edit', `contribution-${getLedger().contributions[0].id}`);
+
+  input('Amount').value = '11';
+
+  await submit();
+
+  expect(getLedger().contributions[0].amountMinor).toBe('1100');
+
   await open('settings/profile');
 
   input('Display name').value = 'Synthetic label';
@@ -186,11 +230,70 @@ it('edits and voids entries from labeled controls and updates the monthly totals
   await submit();
 
   expect(getLedger().members[0].name).toBe('Synthetic label');
-  expect(save).toHaveBeenCalledTimes(5);
+  expect(save).toHaveBeenCalledTimes(6);
 });
 
-it('edits, pauses and resumes a recurring expense and records it only after review', async () => {
-  const { button, click, getLedger, host, input, open, save, submit } = setup();
+it('accepts saving a recurring expense during background sync', async () => {
+  const { backgroundSync, button, click, host, input, open, render, save, submit } = setup();
+
+  await open('expenses/recurring');
+
+  await click('Add recurring expense');
+
+  input('Description').value = 'Synthetic internet';
+  input('Amount').value = '24.50';
+  input('Day of month (1–28)').value = '8';
+  backgroundSync.set(true);
+
+  await render();
+
+  expect(button('Save recurring expense')?.disabled).toBe(false);
+
+  await submit();
+
+  expect(save).toHaveBeenCalledOnce();
+  expect(host.querySelector('form')).toBeNull();
+});
+
+it('keeps Add expense available and accepts its save during background sync', async () => {
+  const { backgroundSync, button, getLedger, host, input, open, submit } = setup();
+
+  backgroundSync.set(true);
+
+  await open('');
+
+  const add = host.querySelector('a[href$="/household/expenses/add"]');
+
+  expect(add?.classList.contains('invisible')).toBe(false);
+
+  await open('expenses/add');
+
+  expect(button('Save transaction')?.disabled).toBe(false);
+  input('Amount').value = '8.50';
+  input('Description').value = 'Synthetic market';
+
+  await submit();
+
+  expect(getLedger().expenses).toMatchObject([{ amountMinor: '850', description: 'Synthetic market' }]);
+});
+
+it('saves only once when two expense submits arrive before the queued write completes', async () => {
+  const { backgroundSync, getLedger, input, open, save, submit } = setup();
+
+  await open('expenses/add');
+
+  backgroundSync.set(true);
+  input('Amount').value = '8.50';
+  input('Description').value = 'Synthetic market';
+
+  await Promise.all([submit(), submit()]);
+
+  expect(save).toHaveBeenCalledOnce();
+  expect(getLedger().expenses).toHaveLength(1);
+});
+
+it('edits, pauses and resumes a recurring expense and records it during background sync only after review', async () => {
+  const { backgroundSync, button, click, getLedger, host, input, open, render, save, submit } = setup();
 
   await open('expenses/recurring');
 
@@ -209,6 +312,10 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   expect(getLedger().expenses).toEqual([]);
   expect(button('Review expense')).toBeDefined();
+
+  backgroundSync.set(true);
+
+  await render();
 
   await click('Pause recurring expense');
 
@@ -233,6 +340,7 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
   expect(confirmation.textContent).toContain('2026-02-08');
   expect(confirmation.textContent).toContain(owner.name);
   expect(save).toHaveBeenCalledTimes(4);
+  expect(button('Record expense')?.disabled).toBe(false);
 
   await submit();
 

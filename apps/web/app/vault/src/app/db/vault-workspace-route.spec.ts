@@ -8,6 +8,7 @@ import { NavigationStart, provideRouter, Router, RouterOutlet } from '@angular/r
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { emptyLedger, addAccount } from '@nive/finance';
+import { createHouseholdLedger, householdLedgerObjectId } from '@nive/household';
 import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
@@ -15,6 +16,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { householdMatcher } from '../household/household-route';
+import { HouseholdStore } from '../household/household-store';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
@@ -103,7 +105,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       state.set('ready');
       plaintext.set('Synthetic private A');
     }),
-    save: vi.fn(async () => undefined),
+    save: vi.fn<VaultResource['save']>(async () => undefined),
     savePersonalLedger: vi.fn<VaultResource['savePersonalLedger']>(async () => undefined),
     enrollWithMethod: vi.fn(async () => undefined),
     guard: guardVault,
@@ -180,6 +182,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     set: {
       providers: [
         VaultWorkspace,
+        HouseholdStore,
         LedgerChanges,
         LedgerStore,
         VaultProfile,
@@ -274,6 +277,82 @@ it.each([true, false])(
       expect(f.stopWatching).toHaveBeenCalledOnce();
       expect(page.vaultReady()).toBe(false);
     }
+  },
+);
+
+it.each(['current', 'stale'] as const)(
+  'opens a Household editor during reconciliation and queues a %s ledger save',
+  async (revision) => {
+    const f = fixture();
+    const target = { ...a, objectId: householdLedgerObjectId };
+    const ledger = createHouseholdLedger('MXN', { id: crypto.randomUUID(), name: 'Synthetic owner' });
+    const pull = deferred<undefined>();
+
+    f.householdTarget.mockResolvedValue({ target, hasPersonal: true, isDefault: true });
+    f.watchVault.mockReturnValue(f.stopWatching);
+    f.privateResource.verifiedCursor.set(1);
+    f.privateResource.object.set({ text: JSON.stringify(ledger), revision: 1 });
+
+    const harness = await RouterTestingHarness.create('/household');
+    const page = workspace(harness);
+    const store = harness.fixture.debugElement.query(By.directive(VaultPage)).injector.get(HouseholdStore);
+
+    await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+    await page.unlock();
+
+    await harness.fixture.whenStable();
+
+    f.privateResource.synchronized.set(true);
+    f.privateResource.synchronize.mockReturnValueOnce(pull.promise);
+    f.watchVault.mock.lastCall![1](0);
+    TestBed.tick();
+
+    expect(page.busy()).toBe(true);
+
+    await harness.navigateByUrl('/household/expenses/add');
+
+    expect(f.householdTarget).toHaveBeenCalledOnce();
+    expect(f.stopWatching).not.toHaveBeenCalled();
+    expect(store.canSave()).toBe(true);
+
+    const commit = vi.fn();
+
+    f.privateResource.save.mockImplementation(async (_target, _text, _revision, authorize) => {
+      authorize?.();
+      commit();
+    });
+
+    const rename = () => ({ ...ledger, name: 'Synthetic new name' });
+    const saving = store.save(rename);
+
+    expect(store.canSave()).toBe(false);
+    expect(f.privateResource.save).not.toHaveBeenCalled();
+
+    await expect(store.save(rename)).rejects.toMatchObject({ code: 'unavailable' });
+
+    if (revision === 'stale') {
+      f.privateResource.object.set({ text: JSON.stringify({ ...ledger, name: 'Synthetic synced name' }), revision: 2 });
+      pull.resolve(undefined);
+
+      await expect(saving).rejects.toMatchObject({ code: 'revision-conflict' });
+
+      expect(commit).not.toHaveBeenCalled();
+    } else {
+      pull.resolve(undefined);
+
+      await expect(saving).resolves.toBeUndefined();
+
+      expect(commit).toHaveBeenCalledOnce();
+    }
+
+    expect(f.privateResource.save).toHaveBeenCalledExactlyOnceWith(
+      target,
+      JSON.stringify(rename()),
+      1,
+      expect.any(Function),
+      false,
+    );
   },
 );
 

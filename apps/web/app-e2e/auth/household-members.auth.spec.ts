@@ -32,6 +32,7 @@ import {
   openHousehold,
   removeHouseholdMember,
 } from './support/household';
+import { householdRemovalEvidence } from './support/household-removal-evidence';
 
 const ownerPersonal = 'Synthetic owner’s personal cash';
 const memberPersonal = 'Synthetic member’s personal cash';
@@ -230,10 +231,17 @@ test(
     const freshContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const survivorContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+    const contexts = [memberContext, survivorContext, freshContext];
+    const evidence = householdRemovalEvidence(test.info());
 
     try {
       const member = await memberContext.newPage();
       const survivor = await survivorContext.newPage();
+
+      evidence.watch('owner', owner);
+      evidence.watch('removed member', member);
+      evidence.watch('survivor', survivor);
+      evidence.mark('Register accounts and prepare the Personal vaults');
 
       await signup(owner);
 
@@ -262,6 +270,8 @@ test(
       const originalDirectory = exampleVaultWorkspacePageSchema.parse(ownerWorkspacePage);
       const personal = originalDirectory.items.find(({ kind }) => kind === 'personal')!;
 
+      evidence.mark('Create Household and invite both members');
+
       await owner
         .getByRole('navigation', { name: 'Primary navigation' })
         .getByRole('link', { name: 'Household' })
@@ -288,6 +298,8 @@ test(
       await expect(survivor.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);
 
       await survivor.context().setExtraHTTPHeaders(authClientHeaders());
+
+      evidence.mark('Set up and reopen the survivor’s backup');
 
       await householdSettings(survivor, 'Household backup');
 
@@ -369,6 +381,8 @@ test(
 
       await householdHome(survivor);
 
+      evidence.mark('Share an expense and verify the invited member’s Personal vault');
+
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 
       await Promise.all([
@@ -411,11 +425,17 @@ test(
 
       await owner.context().setExtraHTTPHeaders(authClientHeaders());
 
+      evidence.mark('Remove the invited member and rotate the Household key');
+
       await removeHouseholdMember(owner, 'Synthetic invited member');
+
+      evidence.mark('Wait for access denial on the removed member’s device');
 
       await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible(
         householdSync,
       );
+
+      evidence.mark('Wait for the survivor to reconcile and save after rotation');
 
       await expect(survivor.getByText('Synthetic shared expense')).toBeVisible(householdSync);
 
@@ -425,7 +445,10 @@ test(
 
       await expect(owner.getByText('Synthetic expense after removal')).toBeVisible(householdSync);
 
+      evidence.mark('Open two recovery tabs on the fresh device');
       const fresh = await freshContext.newPage();
+
+      evidence.watch('first recovery tab', fresh);
 
       // Keep the recently verified account session and start with empty browser vault storage.
       const sessionCookies = await survivorContext.cookies();
@@ -443,6 +466,8 @@ test(
       const pairingUrl = fresh.url();
       const otherTab = await freshContext.newPage();
 
+      evidence.watch('second recovery tab', otherTab);
+
       await otherTab.goto(pairingUrl);
 
       await startVaultRecovery(otherTab);
@@ -457,7 +482,11 @@ test(
         }
       });
 
+      evidence.mark('Wait for the server request window');
+
       await waitForRequestWindow();
+
+      evidence.mark('Read the survivor’s Personal scope before recovery');
 
       // Hold the actual second-scope approval response after PostgreSQL commits it.
       const survivorDirectory = await survivor.request.get('/api/vault/workspaces');
@@ -486,11 +515,21 @@ test(
       try {
         await enterRecoveryWords(fresh, words);
 
-        await fresh.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
+        evidence.mark('Wait for the first tab’s Personal approval to commit');
 
-        const approvalStatus = await committed.promise;
+        await test.step(
+          'Commit Personal recovery approval before interrupting the first tab',
+          async () => {
+            await fresh.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
-        expect(approvalStatus).toBe(200);
+            const approvalStatus = await committed.promise;
+
+            expect(approvalStatus).toBe(200);
+          },
+          householdSync,
+        );
+
+        evidence.mark('Resume the interrupted recovery in the second tab');
 
         await expect(fresh.getByText('Recovered', { exact: true })).toHaveCount(1, householdSync);
 
@@ -521,6 +560,8 @@ test(
         release.resolve();
       }
 
+      evidence.mark('Open the recovered Household and check partial recovery');
+
       await fresh.goto(survivor.url());
 
       await openHousehold(fresh, localPin);
@@ -537,11 +578,14 @@ test(
 
         const partial = await partialContext.newPage();
 
+        evidence.watch('partial recovery device', partial);
+
         await recoverPersonalWhenHouseholdNeedsAFile(partial, pairingUrl, words, family.scopeId);
       } finally {
         await partialContext.close();
       }
 
+      evidence.mark('Verify the removed member still cannot read or reopen Household');
       const deniedClient = authClientHeaders();
 
       await member.context().setExtraHTTPHeaders(deniedClient);
@@ -558,13 +602,15 @@ test(
       await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
 
       await expect(member.getByText('Synthetic expense after removal')).toHaveCount(0);
-    } finally {
-      await memberContext.close();
+    } catch (error) {
+      await evidence.attach().catch(() => undefined);
 
-      await survivorContext.close();
+      await Promise.allSettled(contexts.map((context) => context.close()));
 
-      await freshContext.close();
+      throw error;
     }
+
+    await Promise.all(contexts.map((context) => context.close()));
   },
 );
 

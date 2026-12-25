@@ -242,7 +242,7 @@ export class Household {
   protected async saveProfile(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
 
-    if (!this.store.needsProfile() || !this.store.canWrite()) {
+    if (!this.store.needsProfile() || !this.store.canSave()) {
       return;
     }
 

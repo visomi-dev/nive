@@ -370,7 +370,7 @@ export class HouseholdLedgerView {
   }
 
   private async apply(change: () => HouseholdChange, original?: EntrySnapshot): Promise<void> {
-    if (!this.store.canWrite()) {
+    if (!this.store.canSave()) {
       return;
     }
 

@@ -238,7 +238,7 @@
             uiBusyDelay="300"
             class="w-full sm:w-fit"
             type="submit"
-            [disabled]="!saveProfileButton.pending() && !store.canWrite()"
+            [disabled]="!saveProfileButton.pending() && !store.canSave()"
             i18n="@@householdStartLedger"
           >
             Save household details

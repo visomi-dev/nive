@@ -254,17 +254,21 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   await expect(row).toHaveCount(0, householdSync);
 
-  await owner.getByRole('link', { name: 'Household settings', exact: true }).click();
+  await owner.getByRole('link', { name: 'Household settings', exact: true }).click(householdSync);
 
-  await owner.getByRole('link', { name: 'Household backup', exact: true }).click();
+  await expect(owner.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
+
+  await owner.getByRole('link', { name: 'Household backup', exact: true }).click(householdSync);
 
   await expect(owner.getByRole('heading', { name: 'Household backup' })).toBeVisible();
 
   const main = owner.getByRole('main');
 
-  await main.getByRole('link', { name: 'Household settings', exact: true }).click();
+  await main.getByRole('link', { name: 'Household settings', exact: true }).click(householdSync);
 
-  await main.getByRole('link', { name: 'Household', exact: true }).click();
+  await main.getByRole('link', { name: 'Household', exact: true }).click(householdSync);
+
+  await expect(owner).toHaveURL((url) => /\/household$/.test(url.pathname));
 }
 
 export async function confirmHouseholdAccount(page: Page, email: string, returnTo: string) {

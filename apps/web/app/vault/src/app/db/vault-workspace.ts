@@ -1178,14 +1178,14 @@ export class VaultWorkspace {
       const cancel = () => {
         const busy = this.busy();
         const continuesHousehold = this.household && this.vaultView.continuesWorkspace(this.defaultHousehold);
-        const updatingVault = this.busyState() === 'background' || this.membershipChange === this.controller.signal;
-        const keepsUpdate = continuesHousehold && updatingVault;
+        const background = this.busyState() === 'background';
+        const keepsUpdate = continuesHousehold && (background || this.membershipChange === this.controller.signal);
         const eligible = canKeepTarget() && (!busy || keepsUpdate);
-        const writerReady =
-          this.household && !busy && this.privateResource.synchronized() && Boolean(this.canWriteObject());
+        const reconciled = !busy && this.privateResource.synchronized();
+        const writerReady = this.household && (background || reconciled) && Boolean(this.canWriteObject());
         const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady, this.defaultHousehold);
 
-        // The same Household owns the operation across read screens, including a pending rotation receipt.
+        // Keep reconciliation across editors as well. A pending rotation receipt still only follows read screens.
         if (accepted && keepsUpdate) {
           return;
         }

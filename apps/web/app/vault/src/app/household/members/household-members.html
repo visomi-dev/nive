@@ -65,7 +65,7 @@
                     variant="secondary"
                     size="sm"
                     class="min-w-[44px]! px-2!"
-                    [disabled]="busy() || workspace.busy()"
+                    [disabled]="busy() || workspace.interactiveBusy()"
                     (click)="confirmRemoval(member)"
                     i18n="@@householdRemoveMember"
                   >
