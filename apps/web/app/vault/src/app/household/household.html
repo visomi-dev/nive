@@ -1,6 +1,7 @@
 @let step = this.step();
 @let ledger = store.ledger();
 @let screen = this.screen();
+@let isSettingsPage = screen.startsWith('settings') && screen !== 'settings/profile';
 @let recovery = workspace.privateResource.recovery.passphrase();
 @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
 @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
@@ -54,6 +55,32 @@
   @let notice = !unknownBatch && showNotice && workspace.notice();
 
   @if (online && workspace.vaultReady()) {
+    @if (!step && ledger && isSettingsPage) {
+      @if (screen === 'settings') {
+        <a
+          appUI
+          app-workspace-back-link
+          underline="none"
+          routerLink="/household"
+          queryParamsHandling="preserve"
+          i18n="@@householdTitle"
+        >
+          Household
+        </a>
+      } @else {
+        <a
+          appUI
+          app-workspace-back-link
+          underline="none"
+          routerLink="/household/settings"
+          queryParamsHandling="preserve"
+          i18n="@@householdSettings"
+        >
+          Household settings
+        </a>
+      }
+    }
+
     <div class="grid gap-2 empty:hidden">
       @if (notice) {
         <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
@@ -170,7 +197,7 @@
         }
         @case ('household-bring') {}
         @default {
-          @if (screen.startsWith('settings') && screen !== 'settings/profile') {
+          @if (isSettingsPage) {
             <ng-container [ngTemplateOutlet]="settings" />
           } @else if (screen === 'expenses/copy') {
             @if (!sharedMovementId()) {
@@ -341,17 +368,6 @@
 
 <ng-template #settings>
   @if (screen === 'settings') {
-    <a
-      appUI
-      app-workspace-back-link
-      underline="none"
-      routerLink="/household"
-      queryParamsHandling="preserve"
-      i18n="@@householdTitle"
-    >
-      Household
-    </a>
-
     <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
       Household settings
     </h1>
@@ -397,17 +413,6 @@
       </a>
     }
   } @else {
-    <a
-      appUI
-      app-workspace-back-link
-      underline="none"
-      routerLink="/household/settings"
-      queryParamsHandling="preserve"
-      i18n="@@householdSettings"
-    >
-      Household settings
-    </a>
-
     @if (screen === 'settings/people') {
       <app-household-members
         section="people"

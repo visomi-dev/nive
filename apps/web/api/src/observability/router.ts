@@ -20,6 +20,7 @@ import {
   telemetryFeatures,
   telemetryKinds,
   telemetryWindows,
+  traceIdPattern,
 } from '@visomi-stack/web-shared-observability';
 
 export const observabilityPath = '/admin/observability';
@@ -52,6 +53,7 @@ const section = z.object({
       category: z.enum(telemetryFailureCategories),
       count: z.number().int(),
       at,
+      traceId: z.string().regex(traceIdPattern),
     }),
   ),
 });

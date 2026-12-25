@@ -176,6 +176,33 @@ describe('Jaeger v3 trace aggregation', () => {
     expect(JSON.stringify(backend)).not.toContain(privateMarker);
   });
 
+  it('keeps the trace ID of the latest failure and breaks timestamp ties by smallest trace ID', () => {
+    const latestTraceId = 'b'.repeat(32);
+    const failures = [
+      request(1, operation, 'error', 'internal'),
+      { ...request(2, operation, 'error', 'internal'), traceId: 'c'.repeat(32) },
+      { ...request(2, operation, 'error', 'internal'), traceId: latestTraceId },
+    ];
+
+    for (const spans of [failures, [...failures].reverse()]) {
+      const { backend } = aggregateTraces([envelope(spans)], catalog, { start: 0, end: 3_000 });
+
+      expect(backend.failures).toMatchObject([{ count: 3, at: 2_000, traceId: latestTraceId }]);
+    }
+  });
+
+  it('drops failures with malformed trace IDs', () => {
+    const failure = request(2, operation, 'error', 'internal');
+    const invalidIds = [undefined, privateMarker, '0'.repeat(32), 'a'.repeat(31), 'A'.repeat(32), `${traceId}\n`];
+    const { backend } = aggregateTraces([envelope(invalidIds.map((id) => ({ ...failure, traceId: id })))], catalog, {
+      start: 0,
+      end: 3_000,
+    });
+
+    expect(backend.groups).toEqual([]);
+    expect(backend.failures).toEqual([]);
+  });
+
   it('filters features and operations, keeping the operation choices and consented activity independently', () => {
     const http = (id: number, operationName: string, feature?: string) =>
       span(id, 'http.request', 5, [
@@ -203,11 +230,15 @@ describe('Jaeger v3 trace aggregation', () => {
   });
 
   it('uses the reported browser duration, and drops private or malformed names, IDs and times', () => {
-    const flow = span(2, 'frontend.flow', 1, [
-      attribute('flow', 'telemetry_example'),
-      attribute('outcome', 'success'),
-      attribute('duration_ms', 321),
-    ]);
+    const successTraceId = 'b'.repeat(32);
+    const flow = {
+      ...span(2, 'frontend.flow', 1, [
+        attribute('flow', 'telemetry_example'),
+        attribute('outcome', 'success'),
+        attribute('duration_ms', 321),
+      ]),
+      traceId: successTraceId,
+    };
     const result = aggregateTraces(
       [
         envelope([flow], 'web-api'),
@@ -251,11 +282,13 @@ describe('Jaeger v3 trace aggregation', () => {
         category: 'error',
         count: 1,
         at: 5_000,
+        traceId,
       },
     ]);
     const serialized = JSON.stringify(result);
 
     expect(serialized).not.toContain(privateMarker);
-    expect(serialized).not.toContain(traceId);
+    expect(serialized).not.toContain(successTraceId);
+    expect(serialized.match(/\b[a-f0-9]{32}\b/g)).toEqual([traceId]);
   });
 });
