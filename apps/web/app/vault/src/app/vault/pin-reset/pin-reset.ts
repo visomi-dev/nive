@@ -18,7 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { localVaultOwner, Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
-import { Button, Card, Field, Heading, LinkButton, PinInput, Textarea } from '@nive/web-angular/ui';
+import { Button, Field, Heading, LinkButton, PinInput, Textarea } from '@nive/web-angular/ui';
 import { checkRecoveryWords } from '@visomi-stack/web-frontend-db';
 
 import type { VaultTarget } from '../../db/vault-contracts';
@@ -26,7 +26,7 @@ import { withVaultPin } from '../../db/vault-enrollment';
 import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
 import { watchVaultActivity } from '../../shared/vault/vault-auto-lock';
 import { vaultMessage, vaultErrorCode } from '../../shared/vault/vault-messages';
-import { pinRecoveryCompletion } from '../vault-navigation';
+import { pinRecoveryCompletion, savePinResetReturn } from '../vault-navigation';
 
 import { VaultPinResetAccess } from './pin-reset-access';
 import {
@@ -57,18 +57,7 @@ type Step =
 
 @Component({
   selector: 'app-vault-pin-reset',
-  imports: [
-    Button,
-    Card,
-    Field,
-    Heading,
-    LinkButton,
-    NavigationHeading,
-    NgTemplateOutlet,
-    PinInput,
-    RouterLink,
-    Textarea,
-  ],
+  imports: [Button, Field, Heading, LinkButton, NavigationHeading, NgTemplateOutlet, PinInput, RouterLink, Textarea],
   providers: [VaultPinResetAccess],
   templateUrl: './pin-reset.html',
   host: {
@@ -121,7 +110,7 @@ export class VaultPinReset {
   );
 
   readonly target = input.required<VaultTarget>();
-  readonly destination = input.required<'/vault' | '/household' | '/personal'>();
+  readonly destination = input.required<'/vault' | '/household' | '/personal' | '/home'>();
   protected readonly pairingParams = computed(() => ({
     ...this.target(),
     sample: 'vault-backup',
@@ -132,12 +121,24 @@ export class VaultPinReset {
       queryParams: {
         ...this.pairingParams(),
         ...(this.destination() === '/personal' && { from: 'personal' }),
+        ...(this.destination() === '/home' && { from: 'home' }),
         reset: 'pin',
       },
     });
 
     return this.links.reauthenticate(this.router.serializeUrl(url));
   });
+
+  readonly personalReturn = input<string | undefined>();
+
+  protected rememberPersonalReturn(): void {
+    const path = this.personalReturn();
+
+    if (path) {
+      // Account verification opens a new document and cannot carry private fragments in its return query.
+      savePinResetReturn(this.document.defaultView, this.target(), path);
+    }
+  }
 
   protected submitWords(event: Event, value: string): void {
     event.preventDefault();
@@ -297,17 +298,23 @@ export class VaultPinReset {
 
     this.reset('leaving');
 
-    const navigated = await this.router
-      .navigate([this.destination()], {
-        queryParams: this.target(),
-        replaceUrl: changed,
-        ...(changed && {
-          info: {
-            [pinRecoveryCompletion]: { pairingParams: this.pairingParams(), passkeyRemoved: completion.passkeyRemoved },
-          },
-        }),
-      })
-      .catch(() => false);
+    const options = {
+      replaceUrl: changed,
+      ...(changed && {
+        info: {
+          [pinRecoveryCompletion]: { pairingParams: this.pairingParams(), passkeyRemoved: completion.passkeyRemoved },
+        },
+      }),
+    };
+    const personal = this.personalReturn();
+    const navigation = personal
+      ? this.router.navigateByUrl(personal, options)
+      : this.router.navigate([this.destination()], { ...options, queryParams: this.target() });
+    const navigated = await navigation.catch(() => false);
+
+    if (personal && navigated) {
+      savePinResetReturn(this.document.defaultView, this.target(), null);
+    }
 
     if (!navigated && this.step() === 'leaving' && !this.destroyRef.destroyed) {
       this.retry();

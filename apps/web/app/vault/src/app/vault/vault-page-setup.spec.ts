@@ -184,7 +184,9 @@ it('shows 12 numbered words and requires an acknowledgement independent of copyi
 
   expect(step.querySelectorAll('ol li')).toHaveLength(12);
   expect(step.querySelector('ol')?.getAttribute('translate')).toBe('no');
-  expect(step.querySelector('h2')?.closest('[translate="no"]')).toBeNull();
+  expect(host.querySelectorAll('h1')).toHaveLength(1);
+  expect(step.querySelector('h1')?.textContent?.trim()).toBe('Save your 12 words');
+  expect(step.querySelector('h1')?.closest('[translate="no"]')).toBeNull();
   expect(copy.textContent.trim()).toBe('Copy words');
   expect(confirm.disabled).toBe(true);
 

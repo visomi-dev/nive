@@ -1,4 +1,4 @@
-<section class="flex max-w-lg min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-3">
     <h1 appUI appNavigationHeading i18n="@@authAccount">Account</h1>
 
@@ -14,17 +14,17 @@
 
     <button
       appUI
-      variant="secondary"
+      variant="ghost"
       [disabled]="action.busy() && !(action.pending() === 'resend')"
       (click)="resend()"
       i18n="@@authResend"
-      class="w-full sm:w-fit"
+      class="ui-quiet-action self-start"
       [uiBusy]="action.pending() === 'resend'"
     >
       Send a new code
     </button>
 
-    <button appUI variant="secondary" (click)="cancelEmailChange()" i18n="@@authCancel" class="w-full sm:w-fit">
+    <button appUI variant="ghost" (click)="cancelEmailChange()" i18n="@@authCancel" class="ui-quiet-action self-start">
       Cancel
     </button>
   } @else {

@@ -12,9 +12,7 @@
 
 <div class="min-w-0 space-y-3">
   @let client = selected();
-  <p appUI tone="muted" i18n="@@agentNodeRequirement">
-    You’ll need Node.js 24 or later on the computer where you use your assistant.
-  </p>
+  <p appUI tone="muted" i18n="@@agentNodeRequirement">Use Node.js 24 or later.</p>
 
   @if (client.id === 'claude-code' || client.id === 'codex') {
     <p appUI tone="muted" i18n="@@agentTerminalSetup">

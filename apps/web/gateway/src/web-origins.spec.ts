@@ -8,7 +8,8 @@ import { expect, it, vi } from 'vitest';
 
 import { createGatewayApp } from './app';
 import type { ApplicationModule, AuthSnapshot } from './application-module';
-import { webOrigins } from './web-origins';
+import { personalDocumentReturn } from './document-paths';
+import { vaultDocument, webOrigins } from './web-origins';
 
 const apiResponse: RequestHandler = (_request, response) => {
   response.json({});
@@ -27,6 +28,29 @@ const origins = {
   apex: 'https://nive.example.test',
 };
 const api = { createApp: () => apiResponse, authConfig: vi.fn(), createAuthentication: vi.fn() };
+
+it('accepts fixed Personal document paths and keeps private selectors out of handoff redirects', () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const detail = '/es/personal/movements/detail';
+
+  expect(vaultDocument(detail)).toBe(true);
+  expect(vaultDocument('/es/menu')).toBe(true);
+  expect(vaultDocument('/en/menu/security')).toBe(true);
+  expect(vaultDocument('/en/menu/preferences')).toBe(true);
+  expect(vaultDocument('/en/menu/unknown')).toBe(false);
+  expect(vaultDocument(`/es/personal/movements/${id}`)).toBe(false);
+  expect(personalDocumentReturn(`${detail}?day=2026-12-24&schedule=monthly&id=${id}#${id}`)).toBe(
+    `${detail}?day=2026-12-24&schedule=monthly`,
+  );
+  expect(personalDocumentReturn(`${detail}?day=${id}&schedule=${id}&setup=web#${id}`)).toBe(detail);
+  expect(personalDocumentReturn(`/es/personal/movements/${id}`)).toBe('/es/personal');
+  expect(personalDocumentReturn('/es/personal?setup=local&entry=welcome')).toBe(
+    '/es/personal?setup=local&entry=welcome',
+  );
+  expect(personalDocumentReturn(`/es/personal/?setup=local&entry=${id}`)).toBe('/es/personal/?setup=local');
+  expect(personalDocumentReturn('/es/personal?setup=web')).toBe('/es/personal?setup=web');
+  expect(personalDocumentReturn('/es/security')).toBe('/es/security');
+});
 
 it('keeps the vault CSP limited to local sources and disables framing', async () => {
   const app = createGatewayApp({ api, auth: { middleware: [], googleEnabled: true }, origins });

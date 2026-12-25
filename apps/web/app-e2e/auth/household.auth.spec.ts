@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 
 import { expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createLedgerAccount, setLedgerDay, vaultSync } from './support/ledger';
+import { beginMovement, createLedgerAccount, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { button, completeGuidedPinSetup, heading, householdQuestion, radio, startHandoff } from './support/welcome';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -39,13 +39,13 @@ test(
 
     await signup(page);
 
-    await navigate('Household');
+    await page.goto('/en/household');
 
     await expect(page).toHaveURL('/en/welcome?returnTo=%2Fhousehold');
 
     await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeFocused();
 
-    await expect(page.getByText('Step 1 of 2', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 1 of 3', { exact: true })).toBeVisible();
 
     const setUpPin = async (pin: string) => {
       await page.getByRole('button', { name: /^Use a PIN$/ }).click();
@@ -168,9 +168,17 @@ test(
 
     await navigate('Personal');
 
-    await page.getByLabel('Your PIN', { exact: true }).fill(personalPin);
+    const returnScreen = page.getByRole('region', { name: 'Welcome back', exact: true });
 
-    await page.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+    await expect(heading(page, 'Welcome back')).toBeVisible();
+
+    const personalUnlock = page.getByLabel('Your PIN', { exact: true });
+
+    await expect(personalUnlock).toHaveCount(1);
+
+    await personalUnlock.fill(personalPin);
+
+    await expect(returnScreen).toHaveCount(0);
 
     await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
 
@@ -180,9 +188,11 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const movements = page.getByRole('region', { name: 'Movements' });
+    const movements = page.locator('app-personal-movements');
 
-    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+    await beginMovement(page, 'Expense');
+
+    await movements.getByText('Change note, account or date', { exact: true }).click();
 
     await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -193,6 +203,8 @@ test(
     await movements.getByLabel('Note', { exact: true }).fill(movement);
 
     await movements.getByRole('button', { name: 'Save movement' }).click();
+
+    await personalTopic(page, 'movements');
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
@@ -221,7 +233,7 @@ test(
 
     await expect(page.getByText(movement, { exact: false })).toHaveCount(0);
 
-    await expect(page.getByRole('region', { name: 'Accounts and balances' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Accounts', exact: true })).toHaveCount(0);
 
     await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 
@@ -247,6 +259,8 @@ test(
     await navigate('Personal');
 
     await expect(page.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
+
+    await personalTopic(page, 'movements');
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
@@ -409,7 +423,7 @@ test(
 
     await radio(page, 'Yes').check();
 
-    await expect(page.getByText('Step 7 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 8 of 8', { exact: true })).toBeVisible();
 
     await button(page, 'Set up your household').click();
 
@@ -477,28 +491,48 @@ test(
 
     await nav.getByRole('link', { name: 'Personal', exact: true }).click();
 
+    await personalTopic(page, 'movements');
+
     const movements = page.getByRole('list', { name: 'Movement list' });
     const row = (note: string) => movements.getByRole('listitem').filter({ hasText: note });
 
-    await expect(row(contribution)).toContainText('Transfer');
+    const personal = page.locator('app-personal-movements');
 
-    await expect(row(contribution)).toContainText('Already in your household');
+    await row(contribution).getByRole('link').click();
 
-    await expect(row(expense)).toContainText('Expense');
+    await expect(personal).toContainText('Transfer');
 
-    await expect(row(expense).getByRole('button', { name: 'Share with household' })).toHaveCount(0);
+    await expect(personal).toContainText('Already in your household');
 
-    await expect(row(later).getByRole('button', { name: 'Share with household' })).toBeEnabled();
+    await personalTopic(page, 'movements');
 
-    const personal = page.getByRole('region', { name: 'Movements' });
+    await row(expense).getByRole('link').click();
+
+    await expect(personal).toContainText('Expense');
+
+    await expect(personal.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
+
+    await personalTopic(page, 'movements');
+
+    await row(later).getByRole('link').click();
+
+    await expect(personal.getByRole('button', { name: 'Share with household' })).toBeEnabled();
+
+    await personalTopic(page, 'movements');
+
+    await personal.getByText('Filter', { exact: true }).click();
 
     await personal.locator('app-movement-filters').getByLabel('Movement type', { exact: true }).selectOption('expense');
 
     await expect(row(contribution)).toHaveCount(0);
 
-    await personal.getByText('Balance breakdown', { exact: true }).click();
+    await personalTopic(page, 'accounts');
 
-    const breakdown = personal
+    const accounts = page.locator('app-personal-accounts');
+
+    await accounts.getByText('Balance breakdown', { exact: true }).click();
+
+    const breakdown = accounts
       .locator('details')
       .getByRole('listitem')
       .filter({

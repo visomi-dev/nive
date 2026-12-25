@@ -1,12 +1,12 @@
 <app-auth-shell>
-  <section data-signup-step class="flex min-w-0 flex-col gap-6">
-    <header class="space-y-3">
-      <app-welcome-art kind="passkey" class="block w-28" />
-
+  <section data-signup-step class="flex min-w-0 flex-col gap-4">
+    <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
       <h1 appUI appNavigationHeading i18n="@@vaultPasskeyStepHeading">One more step: your vault</h1>
 
-      <p appUI tone="muted" uiSize="sm" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
+      <app-welcome-art kind="passkey" />
     </header>
+
+    <p appUI tone="muted" uiSize="sm" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
 
     <div class="flex flex-col gap-3">
       <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
@@ -25,7 +25,8 @@
 
       <button
         appUI
-        variant="secondary"
+        variant="ghost"
+        class="ui-quiet-action self-start"
         type="button"
         [disabled]="createButton.pending()"
         (click)="finish()"

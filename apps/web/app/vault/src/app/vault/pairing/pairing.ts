@@ -1,11 +1,15 @@
+import { DOCUMENT, Location } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Link } from '@nive/web-angular/ui';
+import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
+import { personalPath } from '@nive/web-angular/auth/session/personal-return';
 
 import { VaultPinReset } from '../pin-reset/pin-reset';
+import { savedPinResetReturn } from '../vault-navigation';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
 import { vaultTargetSchema } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
@@ -20,18 +24,24 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 export class VaultPairing {
   private readonly profile = inject(VaultProfile);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly document = inject(DOCUMENT);
 
   private readonly devices = viewChild(ExampleVaultDevices);
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly rendered = signal(false);
   private readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
+  private readonly returnAfterVerification = signal<string | undefined>(undefined);
 
   private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
 
   protected readonly forgotPin = computed(
     () => this.fragment() === 'forgot-pin' || this.params().get('reset') === 'pin',
   );
+  protected readonly recoverWords = computed(() => this.fragment() === '12-words');
+  protected readonly connectingElsewhere = computed(() => this.fragment() === 'another-browser');
   protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
@@ -55,7 +65,40 @@ export class VaultPairing {
       return '/household';
     }
 
-    return this.params().get('from') === 'personal' ? '/personal' : '/vault';
+    switch (this.params().get('from')) {
+      case 'personal':
+        return '/personal';
+      case 'home':
+        return '/home';
+      default:
+        return '/vault';
+    }
+  });
+  protected readonly personalReturn = computed(() => {
+    const state = this.router.lastSuccessfulNavigation()?.extras.state ?? this.location.getState();
+    const saved =
+      (state as { personalVaultReturn?: unknown } | null)?.personalVaultReturn ?? this.returnAfterVerification();
+
+    if (typeof saved !== 'string' || !personalPath.test(saved.split(/[?#]/, 1)[0])) {
+      return;
+    }
+
+    const destination = safeReturnTo(saved, '/');
+
+    if (destination) {
+      return destination + new URL(saved, 'https://internal.invalid').hash;
+    }
+
+    return undefined;
+  });
+  protected readonly returnLink = computed(() => {
+    const saved = this.personalReturn();
+
+    return saved
+      ? this.router.parseUrl(saved)
+      : this.router.createUrlTree([this.resetReturnPath()], {
+          queryParams: this.connectingElsewhere() ? null : this.pairingTargets()[0],
+        });
   });
   protected readonly pairingRequestId = computed(() => {
     const target = this.pairingTargets()[0];
@@ -64,10 +107,24 @@ export class VaultPairing {
     return parsed.success && this.pairingBackedSample() ? parsed.data.requestId : undefined;
   });
 
-  private readonly activatePairing = afterNextRender(() => this.rendered.set(true));
+  private readonly activatePairing = afterNextRender(() => {
+    const target = this.pairingTargets()[0];
+
+    if (target && this.params().get('reset') === 'pin' && this.resetReturnPath() === '/personal') {
+      this.returnAfterVerification.set(savedPinResetReturn(this.document.defaultView, target));
+    }
+
+    this.rendered.set(true);
+  });
 
   private readonly verifyPairingProfile = effect((cleanup) => {
-    if (!this.rendered() || this.forgotPin() || !this.pairingTargets().length || this.vaultProfile()) {
+    if (
+      !this.rendered() ||
+      this.forgotPin() ||
+      this.connectingElsewhere() ||
+      !this.pairingTargets().length ||
+      this.vaultProfile()
+    ) {
       return;
     }
 

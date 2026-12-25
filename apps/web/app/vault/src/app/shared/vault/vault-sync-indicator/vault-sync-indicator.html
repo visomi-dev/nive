@@ -1,72 +1,48 @@
-@let phase = sync.displayPhase();
+<div
+  appUI="alert"
+  tone="warning"
+  [class.sr-only]="!notice() && !needsSyncAttention() && !sessionOffline() && !requests().length"
+  class="mx-4 mt-2 grid max-h-[33dvh] gap-1 overflow-y-auto sm:mx-8"
+>
+  <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!notice() && !needsSyncAttention()">
+    <span data-sync-status role="status" [attr.aria-label]="label() || null">{{ label() }}</span>
 
-<span role="status" [attr.aria-label]="label() || null" [class.max-sm:sr-only]="phase === 'retry'">
-  @if (label(); as status) {
-    <span appUI="badge" class="max-sm:sr-only" [tone]="tone()">
-      {{ status }}
-    </span>
+    @if (sync.displayPhase() === 'retry') {
+      <button appUI type="button" variant="ghost" (click)="sync.retry()" i18n="@@vaultSyncRetry">
+        Sync data again
+      </button>
+    }
+  </div>
 
-    @if (phase !== 'retry') {
-      <svg
-        class="size-5 sm:hidden"
-        [class.motion-safe:animate-spin]="phase === 'syncing'"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        aria-hidden="true"
-      >
-        @switch (phase) {
-          @case ('syncing') {
-            <path d="M20 7v5h-5m-11 5v-5h5m-4.5-2a8 8 0 0 1 13-4L20 12M4 12l2.5 6a8 8 0 0 0 13-4" />
-          }
-          @case ('synced') {
-            <path
-              d="M20 16.6A5 5 0 0 0 18 7h-1.3A8 8 0 1 0 4 18.3m5-2.3 3 3 5-5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          }
-          @default {
-            <path d="M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-          }
-        }
-      </svg>
+  @if (!notice() && needsSyncAttention()) {
+    @if (sync.lastSyncedAt(); as syncedAt) {
+      <p class="text-sm">
+        <span i18n="@@vaultSyncLastSuccess">Last synced</span>
+
+        <time [attr.datetime]="syncedAt | date: 'yyyy-MM-dd\'T\'HH:mm:ss.SSS\'Z\'' : 'UTC'">
+          {{ syncedAt | date: 'shortTime' }}
+        </time>
+      </p>
     }
   }
-</span>
 
-@if (phase === 'synced') {
-  <span class="hidden text-xs min-[375px]:max-sm:inline" aria-hidden="true" i18n="@@vaultSyncShortComplete">
-    Synced
-  </span>
-}
-
-@if (phase !== 'idle') {
-  @if (sync.lastSyncedAt(); as syncedAt) {
-    <span class="inline-flex flex-wrap items-baseline gap-x-1 text-xs text-zinc-600 max-sm:sr-only dark:text-zinc-400">
-      <span i18n="@@vaultSyncLastSuccess">Last synced</span>
-
-      <time [attr.datetime]="syncedAt | date: 'yyyy-MM-dd\'T\'HH:mm:ss.SSS\'Z\'' : 'UTC'">
-        {{ syncedAt | date: 'shortTime' }}
-      </time>
-    </span>
+  @if (sessionOffline()) {
+    <p role="status" i18n="@@authOfflinePersonal">You’re offline. We’ll check your sign-in when you reconnect.</p>
   }
-}
 
-@if (phase === 'retry') {
-  <button
-    appUI
-    type="button"
-    variant="ghost"
-    size="icon"
-    class="size-9"
-    aria-label="Sync data again"
-    i18n-aria-label="@@vaultSyncRetry"
-    (click)="sync.retry()"
-  >
-    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <path d="M12 8v5m0 3h.01M12 3l10 18H2z" />
-    </svg>
-  </button>
-}
+  @for (request of requests(); track request.requestId) {
+    <div class="flex flex-wrap items-center justify-between gap-x-3">
+      <span role="status" i18n="@@vaultPairingNotice">A device is waiting to link to your vault.</span>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center"
+        routerLink="/vault/pairing"
+        [queryParams]="vaultReviewParams(request)"
+        i18n="@@vaultPairingReview"
+      >
+        Review request
+      </a>
+    </div>
+  }
+</div>

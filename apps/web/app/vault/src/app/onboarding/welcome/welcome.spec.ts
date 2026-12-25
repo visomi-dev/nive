@@ -27,10 +27,11 @@ async function welcome(
   const state = signal(initialState);
   const ledger = signal(initialLedger);
   const busy = signal(false);
+  const recoveryWordsAvailable = signal<boolean | undefined>(undefined);
   const startPersonalSetup = vi.fn(async () => undefined);
   const workspace = {
     busy,
-    deferRecoverySetup: signal(false),
+    recoveryWordsAvailable,
     pinDraft: signal(''),
     pinConfirmation: signal(''),
     target: () => null,
@@ -67,7 +68,15 @@ async function welcome(
 
   await fixture.whenStable();
 
-  return { fixture, state, ledger, busy, startPersonalSetup, host: fixture.nativeElement as HTMLElement };
+  return {
+    fixture,
+    state,
+    ledger,
+    busy,
+    recoveryWordsAvailable,
+    startPersonalSetup,
+    host: fixture.nativeElement as HTMLElement,
+  };
 }
 
 function savedBudget(step: WelcomeCheckpoint['step']) {
@@ -199,7 +208,7 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
   const { fixture, host } = await welcome('empty', emptyLedger());
 
   expect(host.querySelector('h1')?.textContent).toContain('Import movements');
-  expect(host.textContent).toContain('Step 5 of 7');
+  expect(host.textContent).toContain('Step 6 of 8');
   expect(host.querySelector('app-local-import input[type=file]')).not.toBeNull();
   expect(host.querySelector('app-local-import details')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import', vaultCreated: true });
@@ -217,7 +226,7 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
 
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'budget', vaultCreated: true });
   expect(host.querySelector('h1')?.textContent).toContain('How much do you want to spend each month?');
-  expect(host.textContent).toContain('Step 6 of 7');
+  expect(host.textContent).toContain('Step 7 of 8');
   expect(host.querySelector('app-local-import')).toBeNull();
   expect(host.textContent).not.toContain('movements imported');
 });
@@ -241,7 +250,7 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
   const { fixture, host, ledger } = await welcome('existing', initial);
 
   expect(host.querySelector('h1')?.textContent).toContain('Your assistant is putting your plan together');
-  expect(host.textContent).toContain('Step 6 of 7');
+  expect(host.textContent).toContain('Step 7 of 8');
   expect(host.textContent).toContain('a budget from my statements');
   expect(host.querySelector('fieldset')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual(draft);
@@ -253,7 +262,7 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
   await fixture.whenStable();
 
   expect(host.querySelector('h1')?.textContent).toContain('Do you organize expenses with family?');
-  expect(host.textContent).toContain('Step 7 of 7');
+  expect(host.textContent).toContain('Step 8 of 8');
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'household-question' });
 });
 
@@ -311,7 +320,7 @@ it('discards the in-tab savings amount when the method changes after Back', asyn
 
   await clickButton('Continue');
 
-  expect(host.textContent).toContain('Step 5 of 7');
+  expect(host.textContent).toContain('Step 5 of 8');
 
   await clickButton('Back');
 
@@ -369,4 +378,23 @@ it('shows the PIN step without reserving a workspace or saving a checkpoint on e
   expect(host.querySelector('h1')?.textContent).toContain('Create a PIN');
   expect(startPersonalSetup).not.toHaveBeenCalled();
   expect(readCheckpoint(window, account)).toBeNull();
+});
+
+it('shows the plan recovery warning only for an unbacked vault', async () => {
+  const { fixture, host, recoveryWordsAvailable } = await welcome('empty', emptyLedger());
+  const warning = 'If you lose this device before saving your 12 words, you lose your plan.';
+
+  expect(host.textContent).not.toContain(warning);
+
+  recoveryWordsAvailable.set(false);
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain(warning);
+
+  recoveryWordsAvailable.set(true);
+
+  await fixture.whenStable();
+
+  expect(host.textContent).not.toContain(warning);
 });

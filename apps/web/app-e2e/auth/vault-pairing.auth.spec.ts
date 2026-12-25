@@ -1,10 +1,12 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectActionAligned } from './support/action-layout';
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   expect,
+  expectLockedHome,
   expectOneTimeCode,
   test,
   signup,
@@ -84,7 +86,7 @@ test(
 
     await saveRecoveryWords(page);
 
-    const syncStatus = page.locator('app-vault-sync-indicator').getByRole('status');
+    const syncStatus = page.locator('app-vault-sync-indicator [data-sync-status]');
 
     await expect(syncStatus).toHaveText('Your data is synced');
 
@@ -104,6 +106,8 @@ test(
     try {
       const peer = await desktop.newPage();
 
+      await peer.setViewportSize({ width: 390, height: 844 });
+
       peer.on('request', observe);
 
       await passwordStart(peer, email);
@@ -112,7 +116,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(emailCode);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(workspace);
 
@@ -133,6 +137,12 @@ test(
 
         await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 
+        const title = peer.getByRole('heading', { name: 'Link a device', exact: true, level: 1 });
+
+        await expectActionAligned(title, reviewLink);
+
+        await expectActionAligned(title, peer.getByRole('button', { name: 'Cancel pairing', exact: true }));
+
         const code = await displayedCode.innerText();
         const href = await reviewLink.getAttribute('href');
         const url = new URL(href!);
@@ -141,9 +151,16 @@ test(
 
         await expect(page).toHaveURL(url.href);
 
-        await expect(page.getByText('Nive will never ask you for this code', { exact: true })).toBeVisible();
+        const warning = page.locator('app-pairing-request-details [appUI="alert"]');
+
+        await expect(warning.locator('strong, p')).toHaveText([
+          'Nive will never ask you for this code.',
+          'Approve only if you just started this request.',
+        ]);
 
         await expect(page.getByText('Requested at', { exact: true })).toBeVisible();
+
+        await expect(warning).toHaveCSS('margin-top', '12px');
 
         return { code, url };
       };
@@ -230,7 +247,7 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     const workspace = page.url();
 
@@ -254,17 +271,19 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(vaultUnlockUrl(workspace));
 
       await expect(peer).toHaveURL(workspace);
 
+      await expect(peer.getByRole('heading', { level: 1, name: 'Vault', exact: true })).toBeVisible();
+
       await expect(openPersonal(peer)).toHaveCount(0);
 
       await expect(peer.getByRole('button', { name: 'Use fingerprint or face', exact: true })).toHaveCount(0);
 
-      await peer.getByRole('link', { name: 'Link a device' }).click();
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
       const pin = peer.getByLabel('Your PIN', { exact: true });
 
@@ -474,7 +493,7 @@ for (const firstOutputOnly of [false, true]) {
 
       await publishLedgerAccount(page, note);
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const workspace = page.url();
 
@@ -502,7 +521,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await peer.getByLabel('Verification code', { exact: true }).fill(factor);
 
-        await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+        await expectLockedHome(peer);
 
         await addSignInPasskey(peer);
 
