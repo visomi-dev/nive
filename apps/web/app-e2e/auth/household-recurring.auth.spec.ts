@@ -169,6 +169,9 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
+    // Budget the Personal writes and first sharing review before they can exhaust the current window.
+    await waitForRequestWindow();
+
     await navigate('Personal');
 
     await createLedgerAccount(page, account);
@@ -202,8 +205,6 @@ test(
       .getByRole('listitem')
       .filter({ hasText: movement });
 
-    await waitForRequestWindow();
-
     await openBackupWhileRosterLoads(page, () => navigate('Household'));
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
@@ -219,8 +220,6 @@ test(
     await page.goBack();
 
     await expect(page).toHaveURL(movementList);
-
-    await waitForRequestWindow();
 
     await row.getByRole('link').click();
 
@@ -267,6 +266,9 @@ test(
 
     await expect(page).toHaveURL(movementDetail);
 
+    // Give saving and verifying the contribution a fresh window after the first review.
+    await waitForRequestWindow();
+
     await movements.getByRole('button', { name: 'Share with household' }).click();
 
     await expect(page).toHaveURL(url.href);
@@ -284,8 +286,6 @@ test(
     await expect(movements).toContainText('Transfer');
 
     await expect(movements.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
-
-    await waitForRequestWindow();
 
     await navigate('Household');
 
