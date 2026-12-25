@@ -1069,7 +1069,7 @@ export class VaultWorkspace {
 
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
-    const warm = (this.household || this.personal) && this.vault.canResume(binding);
+    const warm = this.vault.canResume(binding);
     const resume = async () => {
       await this.privateResource.resume(target, binding, this.rpId(), deferServer);
 
@@ -1083,7 +1083,9 @@ export class VaultWorkspace {
       await this.privateResource.synchronize(target, false);
     };
 
-    await (warm ? this.trackSync(resume, abortSignal) : resume());
+    const tracked = warm && (!deferServer || this.household || this.personal);
+
+    await (tracked ? this.trackSync(resume, abortSignal) : resume());
 
     this.current(abortSignal);
 

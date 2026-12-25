@@ -71,7 +71,9 @@ export class ExampleVaultPairing {
   private readonly exchange = new ExamplePairingExchange(
     this.view,
     (proof, abortSignal, message) =>
-      this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}/code`, message, abortSignal),
+      this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}/code`, message, abortSignal, undefined, {
+        waitIfLimited: true,
+      }),
     () => Boolean(this.realtime?.connected()),
     (error) => this.drafts.retired(error),
     {
@@ -244,7 +246,9 @@ export class ExampleVaultPairing {
     }
 
     const review = await this.exchange.readReview(requestId, abortSignal, () =>
-      this.api.vault(`${this.path()}/devices/pairing/${requestId}`, undefined, abortSignal),
+      this.api.vault(`${this.path()}/devices/pairing/${requestId}`, undefined, abortSignal, 'GET', {
+        waitIfLimited: true,
+      }),
     );
 
     if (abortSignal.aborted) {
@@ -270,7 +274,7 @@ export class ExampleVaultPairing {
 
   verifyRecovery(): Promise<void> {
     return this.run(async (abortSignal) => {
-      await this.api.vault('/recovery-authentication', undefined, abortSignal);
+      await this.api.vault('/recovery-authentication', undefined, abortSignal, 'GET', { waitIfLimited: true });
 
       abortSignal.throwIfAborted();
       this.recoveryVerified.set(true);
@@ -368,7 +372,7 @@ export class ExampleVaultPairing {
 
         // File recovery also checks again at submission. The words endpoint performs this check itself.
         if (file) {
-          await this.api.vault('/recovery-authentication', undefined, abortSignal);
+          await this.api.vault('/recovery-authentication', undefined, abortSignal, 'GET', { waitIfLimited: true });
         }
 
         abortSignal.throwIfAborted();

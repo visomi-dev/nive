@@ -152,17 +152,21 @@
           }
         }
 
-        <p role="status" [class.sr-only]="!vault.unlockPauseMessage() && !pinPending()">
+        <p class="sr-only" aria-live="polite">
+          @if (helpAvailable() && !recoveryOptions && !enteringPin) {
+            {{ helpLabel }}
+          }
+        </p>
+
+        <p
+          [attr.role]="enteringPin || vault.unlockPaused() ? 'status' : null"
+          aria-live="polite"
+          [class.sr-only]="!vault.unlockPauseMessage() && !pinPending()"
+        >
           @if (vault.unlockPauseMessage(); as message) {
             {{ message }}
           } @else if (pinPending()) {
             <ng-container i18n="@@vaultOpening">Unlocking your vault…</ng-container>
-          }
-        </p>
-
-        <p class="sr-only" aria-live="polite">
-          @if (helpAvailable() && !recoveryOptions && !enteringPin) {
-            {{ helpLabel }}
           }
         </p>
 

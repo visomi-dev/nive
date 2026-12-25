@@ -13,7 +13,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultSyncStatus } from '../vault/vault-sync-status';
 
-import { VaultUnlockPaused, retryAfter, waitForVaultRetry } from './vault-retry';
+import { VaultUnlockPaused, rejectedByVaultLimiter, retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 const cooldown = new WeakMap<AbortSignal, number>();
@@ -21,7 +21,13 @@ const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
 type RequestFence = <T>(start: () => Promise<T>) => Promise<T>;
-type RequestOptions = { timeoutMs?: number; fence?: RequestFence; retirement?: boolean; pauseUnlock?: boolean };
+type RequestOptions = {
+  timeoutMs?: number;
+  fence?: RequestFence;
+  retirement?: boolean;
+  pauseUnlock?: boolean;
+  waitIfLimited?: boolean;
+};
 const requestFence = new HttpContextToken<RequestFence | undefined>(() => undefined);
 
 /** Run after the auth interceptor has obtained a CSRF token, immediately before transport starts. */
@@ -50,8 +56,8 @@ export class DatabaseHttp {
   private readonly destroyRef = inject(DestroyRef);
   private readonly syncStatus = inject(VaultSyncStatus);
 
-  readonly waitForLimit = (delay: number, signal: AbortSignal): Promise<void> =>
-    this.syncStatus.duringLimitWait(() => waitForVaultRetry(delay, signal));
+  readonly waitForLimit = (delay: number, signal: AbortSignal, action = false): Promise<void> =>
+    this.syncStatus.duringLimitWait(() => waitForVaultRetry(delay, signal), action);
 
   async vault(
     path: string,
@@ -87,7 +93,7 @@ export class DatabaseHttp {
     recoveryApprovals.set(session, approvals);
 
     // The user already confirmed the backup. Let this write finish across route changes in the same session.
-    const approval = this.send(`${roster}/approve`, { body, method: 'POST' });
+    const approval = this.send(`${roster}/approve`, { body, method: 'POST', waitIfLimited: true });
 
     approvals.set(roster, approval);
 
@@ -112,6 +118,7 @@ export class DatabaseHttp {
       fence,
       retirement,
       pauseUnlock,
+      waitIfLimited,
       destroyRef,
     }: RequestOptions & { body?: unknown; signal?: AbortSignal; method: string; destroyRef?: DestroyRef },
   ): Promise<unknown> {
@@ -133,13 +140,24 @@ export class DatabaseHttp {
     const removeDestroy = destroyRef?.onDestroy(cancel);
 
     try {
-      const result = await this.request(path, method, body, {
-        session: current,
-        signal: controller.signal,
-        timeoutMs,
-        fence,
-        retirement,
-        pauseUnlock,
+      const send = () =>
+        this.request(path, method, body, {
+          session: current,
+          signal: controller.signal,
+          timeoutMs,
+          fence,
+          retirement,
+          pauseUnlock,
+          waitIfLimited,
+        });
+      const result = await send().catch((error: unknown) => {
+        if (!waitIfLimited || !rejectedByVaultLimiter(error)) {
+          throw error;
+        }
+
+        // This response comes from the guard before the operation runs. The normal
+        // cooldown and custody fence apply again to the deferred send.
+        return send();
       });
 
       if (
@@ -170,6 +188,7 @@ export class DatabaseHttp {
       fence,
       retirement,
       pauseUnlock,
+      waitIfLimited,
     }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
     if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
@@ -181,7 +200,7 @@ export class DatabaseHttp {
         throw new VaultUnlockPaused(Date.now() + delay);
       }
 
-      await this.waitForLimit(delay, signal);
+      await this.waitForLimit(delay, signal, waitIfLimited);
     }
 
     signal.throwIfAborted();

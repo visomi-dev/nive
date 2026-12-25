@@ -23,7 +23,13 @@ export class PairingCodeReadUnavailable extends Error {
 }
 
 function requestRejected(error: unknown): boolean {
-  return error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408;
+  return (
+    error instanceof HttpErrorResponse &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
 }
 
 export class ExamplePairingExchange {

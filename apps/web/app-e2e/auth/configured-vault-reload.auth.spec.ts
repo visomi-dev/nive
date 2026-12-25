@@ -19,6 +19,7 @@ import {
   test,
   vaultUnlockUrl,
   virtualPasskey,
+  waitForRequestWindow,
 } from './support/fixtures';
 import {
   firstDocument,
@@ -121,6 +122,9 @@ test(
       browserName !== 'chromium',
       'Requires a real WebAuthn PRF assertion from a Chromium virtual authenticator',
     );
+    // Document checks before sign-out and the return flow use two real account windows.
+    test.setTimeout(120_000);
+
     const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
     const email = await passkeySignup(page);
     const signIn = await credentialIds();
@@ -257,8 +261,10 @@ test(
       contentType: 'application/json',
     });
 
-    // The preceding document and sync requests use the first synthetic address’s request budget.
+    // Separate sign-in traffic by address and pace the vault by its account window.
     await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+    await waitForRequestWindow(14);
 
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([

@@ -85,6 +85,8 @@ async function checkDeviceWords(spawn: () => Promise<Page>, url: string, words: 
   } else {
     await expect(peer.getByText('Recovered', { exact: true })).toBeVisible({ timeout: 20_000 });
   }
+
+  await peer.context().close();
 }
 
 async function beginVault(page: Page, label: string) {
@@ -126,7 +128,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
     `revokes a PIN device and recovers and pairs across signed generations (${reason})`,
     { tag: ['@recovery', '@pairing'] },
     async ({ page, browser }, info) => {
-      test.slow();
+      // This journey crosses multiple real windows as it provisions, revokes, recovers and pairs again.
+      test.setTimeout(420_000);
 
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
@@ -138,7 +141,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
       newNoteUrl.searchParams.set('objectId', randomUUID());
       const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-      const spawnProfile = async () => {
+      const spawnProfile = async (vaultRequests = 15) => {
+        await waitForRequestWindow(vaultRequests);
+
         const context = await browser.newContext({
           baseURL: info.project.use.baseURL,
           extraHTTPHeaders: authClientHeaders(),
@@ -210,9 +215,13 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(open).toBeVisible({ timeout: 45_000 });
 
+        await waitForRequestWindow(18);
+
         await open.click();
 
         await expectLedgerAccount(peer, oldNote);
+
+        await waitForRequestWindow(16);
 
         await page.goto(owner.url);
 
@@ -222,7 +231,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
       };
 
       try {
-        const revoked = await spawnProfile();
+        const revoked = await spawnProfile(45);
 
         await pair(revoked, '208146');
 
@@ -243,7 +252,11 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
 
+        await waitForRequestWindow(28);
+
         const deviceBackup = await saveDeviceBackup(revoked, owner.url);
+
+        await waitForRequestWindow(14);
 
         await page.goto(owner.url);
 
@@ -280,7 +293,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
         ).toBeVisible();
 
-        await waitForRequestWindow();
+        await waitForRequestWindow(21);
 
         await dialog.getByRole('button', { name: reason, exact: true }).click();
 
@@ -293,6 +306,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await checkBackupRemoval(access, reason);
 
         await checkDeviceWords(spawnProfile, owner.url, deviceBackup, reason);
+
+        await waitForRequestWindow(24);
 
         await page.context().setExtraHTTPHeaders(authClientHeaders());
 
@@ -312,7 +327,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(openPersonal(revoked)).toHaveCount(0);
 
-        const recovered = await spawnProfile();
+        await revoked.context().close();
+
+        const recovered = await spawnProfile(36);
 
         await recovered.goto(owner.url);
 
@@ -324,6 +341,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await selectRecover(recovered, owner.passphrase, '371054');
 
+        await waitForRequestWindow(18);
+
         await recovered.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
         await expectLedgerAccount(recovered, oldNote);
@@ -334,9 +353,13 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(recovered, newNote, { timeout: 20_000 });
 
-        const newcomer = await spawnProfile();
+        await recovered.context().close();
+
+        const newcomer = await spawnProfile(45);
 
         await pair(newcomer, '104608');
+
+        await waitForRequestWindow(18);
 
         await newcomer.goto(newNoteUrl.href);
 
@@ -354,6 +377,9 @@ test(
   'recovers with the original profile gone and deletes only the selected vault',
   { tag: '@recovery' },
   async ({ page, browser }, info) => {
+    // Provisioning and restoration are separated by a real account-window boundary.
+    test.setTimeout(120_000);
+
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const email = await signup(page);
@@ -398,6 +424,8 @@ test(
       );
 
       await expectLockedHome(peer);
+
+      await waitForRequestWindow(30);
 
       await peer.goto(first.url);
 
@@ -492,6 +520,8 @@ test(
       await expect(peer.getByRole('link', { name: 'Unlock your vault', exact: true })).toHaveCount(0, {
         timeout: 30_000,
       });
+
+      await waitForRequestWindow(28);
 
       await test.step('Retry committed recovery and read the restored ledger', async () => {
         await words.fill(first.passphrase);
@@ -658,6 +688,9 @@ test(
     // eslint-disable-next-line playwright/no-skipped-test
     test.skip(browserName !== 'chromium', 'Requires a Chromium virtual PRF authenticator');
 
+    // Provisioning and restoration are separated by a real account-window boundary.
+    test.setTimeout(120_000);
+
     const { email, vault } = await beginExistingVaultRecovery(page);
     const phrase = await completeVaultPull(page, () => saveRecoveryWords(page));
 
@@ -670,6 +703,8 @@ test(
     await publishLedgerAccount(page, updated);
 
     await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
+
+    await waitForRequestWindow(32);
 
     await page.context().close();
 
@@ -763,6 +798,8 @@ test(
 
       await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
+      await waitForRequestWindow(26);
+
       const [loser] = await Promise.all([
         peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),
         saveRecoveryWords(peer),
@@ -770,7 +807,13 @@ test(
 
       expect(loser.status()).toBe(409);
 
-      await peer.goto(page.url());
+      const workspace = page.url();
+
+      await page.close();
+
+      await waitForRequestWindow(26);
+
+      await peer.goto(workspace);
 
       const security = await peer.getByRole('link', { name: 'Link a device', exact: true }).getAttribute('href');
 
@@ -822,6 +865,8 @@ test(
       await words.fill(phrase);
 
       await peer.getByRole('button', { name: 'Use this device’s passkey', exact: true }).click();
+
+      await waitForRequestWindow(36);
 
       await peer.getByRole('button', { name: 'Link with a passkey', exact: true }).click();
 

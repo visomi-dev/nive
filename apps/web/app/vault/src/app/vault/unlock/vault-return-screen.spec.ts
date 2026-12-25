@@ -91,7 +91,7 @@ it('waits for the binding and tries once per visible return, without looping aft
 
   expect(workspace.unlock).toHaveBeenCalledExactlyOnceWith(false, true, expect.any(AbortSignal));
   expect([...root.querySelectorAll('button')].map((control) => control.textContent?.trim())).toEqual(['Unlock']);
-  expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  expect(root.querySelector('[role="status"]')).toBeNull();
 
   await setVisibility('visible');
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
-import { expect, signup, test } from './support/fixtures';
+import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   beginMovement,
   completeVaultPull,
@@ -153,6 +153,8 @@ test(
           structuredContent: { status: 'ok', data: { transactions: [] } },
         });
 
+        await waitForRequestWindow(20);
+
         for (const path of exports) {
           await expect(reviewRuntimeTransactionPlan(local, path, 'y')).resolves.toEqual({
             status: 'applied',
@@ -182,6 +184,8 @@ test(
       } finally {
         await mcp.close();
       }
+
+      await waitForRequestWindow(22);
 
       const path = join(local.directory, 'synthetic-goal-plan.json');
       const exportPlan = runtimeProcess(local.env, [
@@ -223,6 +227,8 @@ test(
       }
 
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
+
+      await waitForRequestWindow(24);
 
       await completeVaultPull(page, () => navigation.getByRole('link', { name: 'Personal', exact: true }).click());
 

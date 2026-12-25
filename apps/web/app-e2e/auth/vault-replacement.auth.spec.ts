@@ -9,6 +9,7 @@ import {
   signup,
   startVaultRecovery,
   test,
+  waitForRequestWindow,
 } from './support/fixtures';
 
 test(
@@ -70,6 +71,8 @@ test(
         reconciled = true;
       }
     });
+
+    await waitForRequestWindow(25);
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 

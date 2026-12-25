@@ -2,14 +2,27 @@ import { unlink, writeFile } from 'node:fs/promises';
 
 import type { Browser, BrowserContext, ConsoleMessage, Page, Response, TestInfo } from '@playwright/test';
 
+const vaultRetryAt = new WeakMap<TestInfo, number>();
+
+export function remainingVaultCooldown(info: TestInfo): number {
+  return Math.max(0, (vaultRetryAt.get(info) ?? 0) - Date.now());
+}
+
 export async function captureBrowserFailures(browser: Browser, run: () => Promise<void>, info: TestInfo) {
   const contexts = new Set<BrowserContext>();
   const pageNumbers = new Map<Page, number>();
   const errors: string[] = [];
   let limitedResponses = 0;
   const countLimited = (response: Response) => {
-    if (response.status() === 429) {
-      limitedResponses++;
+    if (response.status() !== 429) {
+      return;
+    }
+
+    limitedResponses++;
+
+    if (new URL(response.url()).pathname.startsWith('/api/vault/')) {
+      // The browser can still be waiting after the database window itself expires.
+      vaultRetryAt.set(info, Date.now() + 60_000);
     }
   };
   const record = (message: ConsoleMessage) => {

@@ -233,3 +233,79 @@ it.each(['complete', 'abort'])('clears the sync wait and only retries when the o
     vi.useRealTimers();
   }
 });
+
+it.each(['resume', 'cancel'] as const)('can %s a pairing write rejected before execution', async (action) => {
+  vi.useFakeTimers();
+
+  try {
+    const { api, control } = transport();
+    const sync = TestBed.inject(VaultSyncStatus);
+    const operation = new AbortController();
+    const path = '/synthetic/devices/pairing/code';
+    const body = { step: 'r1' };
+    const request = api.vault(path, body, operation.signal, 'POST', { waitIfLimited: true });
+    const result =
+      action === 'resume'
+        ? expect(request).resolves.toEqual({ ok: true })
+        : expect(request).rejects.toMatchObject({ name: 'AbortError' });
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    control.expectOne(`/api/vault${path}`).flush(
+      { error: 'rate_limited' },
+      {
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: { 'Retry-After': '60' },
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.displayPhase()).toBe('continuing');
+    control.expectNone(`/api/vault${path}`);
+
+    if (action === 'cancel') {
+      operation.abort();
+    }
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    if (action === 'resume') {
+      const next = control.expectOne(`/api/vault${path}`);
+
+      expect(next.request.body).toEqual(body);
+      next.flush({ ok: true });
+    } else {
+      control.expectNone(`/api/vault${path}`);
+    }
+
+    await result;
+
+    expect(sync.waitingForLimit()).toBe(false);
+    control.verify();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('does not replay a pairing write for an operation-specific 429', async () => {
+  const { api, control } = transport();
+  const path = '/synthetic/devices/pairing/code';
+  const request = api.vault(path, { step: 'r1' }, undefined, 'POST', { waitIfLimited: true });
+  const rejected = expect(request).rejects.toMatchObject({ status: 429 });
+
+  await Promise.resolve();
+
+  control.expectOne(`/api/vault${path}`).flush(
+    { error: 'rate_limited' },
+    {
+      status: 429,
+      statusText: 'Too Many Requests',
+    },
+  );
+
+  await rejected;
+
+  control.verify();
+});

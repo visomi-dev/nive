@@ -19,6 +19,7 @@ import {
   observeBrowserActivities,
   addSignInPasskey,
   enrollVaultPasskey,
+  waitForRequestWindow,
 } from './support/fixtures';
 
 const reviewNotice = (page: Page, url: URL) =>
@@ -176,6 +177,8 @@ test(
         await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
       };
 
+      await waitForRequestWindow(29);
+
       const first = await requestPairing();
       const wrongCode = String((Number(first.code[0]) + 1) % 10) + first.code.slice(1);
 
@@ -191,6 +194,8 @@ test(
       await expect(openNote).toHaveCount(0);
 
       await restart.click();
+
+      await waitForRequestWindow(32);
 
       const retry = await requestPairing();
 
@@ -501,6 +506,8 @@ for (const firstOutputOnly of [false, true]) {
 
       const setupAssertions = await assertionCount(page);
 
+      await waitForRequestWindow(30);
+
       const peerContext = await browser.newContext({
         baseURL: info.project.use.baseURL,
         extraHTTPHeaders: authClientHeaders(),
@@ -550,6 +557,8 @@ for (const firstOutputOnly of [false, true]) {
         await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
         await expect.poll(() => assertionCount(page)).toBe(setupAssertions);
+
+        await waitForRequestWindow(24);
 
         const [answer] = await Promise.all([
           page.waitForRequest(

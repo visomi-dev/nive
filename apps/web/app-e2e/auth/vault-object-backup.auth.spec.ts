@@ -491,6 +491,8 @@ test(
 
       await expect(recipient.getByLabel('Pairing request', { exact: true })).toHaveCount(0);
 
+      await waitForRequestWindow(16);
+
       const deniedDelivery = await recipientContext.request.get(
         devicePath.href.replace(/\/pairing$/, `/${proof.deviceId}/delivery`),
       );

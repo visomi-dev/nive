@@ -29,7 +29,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
-import { authClientHeaders, expect } from './fixtures';
+import { authClientHeaders, expect, waitForRequestWindow } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
 const workspaceBundle = join(workspaceRoot, 'dist/apps/cli/runtime');
@@ -225,8 +225,11 @@ export async function runtime(
     directory,
     env,
     command: (args: string[]) => runtimeProcess(env, args, true),
-    status: () =>
-      execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 }),
+    status: async () => {
+      await waitForRequestWindow(6);
+
+      return execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 });
+    },
     diagnostics: () => diagnostics,
     diagnosticsMarker,
     waitUntilReady,
@@ -353,6 +356,8 @@ export async function joinRuntimeVault(
   browserPin: string,
   { fromOpenVault = false } = {},
 ) {
+  await waitForRequestWindow(34);
+
   const command = local.command(['join']);
 
   try {
@@ -443,8 +448,11 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     throw connectionError;
   }
 
-  const call = (name: string, args: Record<string, unknown> = {}) =>
-    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000, signal: transport.invalidOutput });
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    await waitForRequestWindow(10);
+
+    return client.callTool({ name, arguments: args }, undefined, { timeout: 20_000, signal: transport.invalidOutput });
+  };
 
   return {
     client,

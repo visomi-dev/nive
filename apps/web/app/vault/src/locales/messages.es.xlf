@@ -4845,6 +4845,14 @@
           <context context-type="linenumber">136,138</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultActionContinuing" datatype="html">
+        <source>We’ll continue in a moment.</source>
+        <target>En un momento seguimos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
+          <context context-type="linenumber">67</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultSyncResuming" datatype="html">
         <source>Syncing will continue in a moment.</source>
         <target>Tus datos se sincronizarán en un momento.</target>

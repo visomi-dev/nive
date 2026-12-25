@@ -127,6 +127,8 @@ test(
         }
       }
 
+      await waitForRequestWindow(45);
+
       await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
@@ -163,6 +165,8 @@ test(
 
       await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
 
+      await waitForRequestWindow(18);
+
       await completeVaultPull(page, () => openPersonal(page).click());
 
       await personalTopic(page, 'accounts');
@@ -178,7 +182,7 @@ test(
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-      await waitForRequestWindow();
+      await waitForRequestWindow(32);
 
       const listed = await execute(process.execPath, [cli, 'accounts', 'list', '--json'], { env: local.env });
       const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
@@ -202,6 +206,7 @@ test(
         '--note',
         note,
       ];
+
       const added = await completeVaultPull(page, () =>
         execute(process.execPath, args, { env: local.env, timeout: 15_000 }),
       );
@@ -235,6 +240,8 @@ test(
       await personalTopic(page, 'accounts');
 
       await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
+
+      await waitForRequestWindow(16);
 
       const voided = local.command(['tx', 'void', '--id', movementId]);
 
@@ -282,6 +289,8 @@ test(
       const input = await writeRuntimeCsv(statement, accountId, runtimeRows);
 
       await writeFile(batch, JSON.stringify(input), { mode: 0o600 });
+
+      await waitForRequestWindow(27);
 
       const decline = local.command(['import', '--batch', batch]);
 
@@ -374,9 +383,19 @@ test(
         await review.close();
       }
 
+      await waitForRequestWindow(42);
+
       await joinRuntimeVault(page, local, pin, '048261');
 
       const protection = await protectionNotice(join(local.directory, 'vault.json'));
+
+      await waitForRequestWindow(24);
+
+      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
+
+      const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
+
+      await expect(revoke).toBeVisible({ timeout: 15_000 });
 
       await expect(local.status()).resolves.toMatchObject({
         stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
@@ -402,9 +421,9 @@ test(
         stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
       });
 
-      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
+      await waitForRequestWindow(14);
 
-      await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
+      await revoke.click();
 
       await page
         .getByRole('dialog', { name: 'Why remove this device?', exact: true })
@@ -460,8 +479,13 @@ test(
     try {
       const member = await memberContext.newPage();
       const guest = await guestContext.newPage();
-      const freshRequestWindow = () =>
-        Promise.all([owner, guest, member].map((client) => client.context().setExtraHTTPHeaders(authClientHeaders())));
+      const freshRequestWindow = async () => {
+        await waitForRequestWindow(24);
+
+        await Promise.all(
+          [owner, guest, member].map((client) => client.context().setExtraHTTPHeaders(authClientHeaders())),
+        );
+      };
 
       await signup(owner);
 
@@ -488,6 +512,8 @@ test(
       await continueAfterSignup(member);
 
       await joinHousehold(owner, member, email, 'Synthetic runtime member');
+
+      await waitForRequestWindow(24);
 
       await householdSettings(member, 'Household backup');
 

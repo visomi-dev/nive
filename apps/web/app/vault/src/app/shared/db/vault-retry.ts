@@ -12,6 +12,15 @@ export function isTransientVaultFailure(error: unknown): error is HttpErrorRespo
   return error.status === 0 || error.status === 429 || serverError;
 }
 
+export function rejectedByVaultLimiter(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    error.status === 429 &&
+    error.error?.error === 'rate_limited' &&
+    error.headers.has('Retry-After')
+  );
+}
+
 export class VaultUnlockPaused extends VaultError {
   constructor(readonly retryAt: number) {
     super('unavailable');

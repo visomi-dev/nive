@@ -7,7 +7,7 @@ import { expect, test as base, type Locator, type Page, type TestInfo } from '@p
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { captureBrowserFailures } from './capture-browser-failures';
+import { captureBrowserFailures, remainingVaultCooldown } from './capture-browser-failures';
 import { authFixtureSessionSecret } from './auth-fixture-config';
 
 import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
@@ -123,6 +123,8 @@ export async function completeAuthRequest(
 }
 
 export async function requestPairingWithPin(page: Page): Promise<void> {
+  await waitForRequestWindow(26);
+
   const [response] = await Promise.all([
     page.waitForResponse(
       (candidate) =>
@@ -418,10 +420,18 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
   return { cdp, authenticatorId, credentialIds };
 }
 
-/** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
-export async function waitForRequestWindow(): Promise<void> {
+/** Give the next journey phase room in the real window, including other clients of its account. */
+export async function waitForRequestWindow(vaultRequests?: number): Promise<void> {
+  const requests = vaultRequests ?? 37;
+  const info = test.info();
+
+  if (!Number.isInteger(requests) || requests < 1 || requests > 60) {
+    throw new Error('invalid_request_window_budget');
+  }
+
   // Limit the lookup to the synthetic addresses and accounts created by this test.
-  const keys = (clientsByTest.get(test.info()) ?? []).flatMap((clientAddress) =>
+  const addresses = vaultRequests === undefined ? (clientsByTest.get(info) ?? []) : [];
+  const keys = addresses.flatMap((clientAddress) =>
     ['', 'vault:'].map((prefix) =>
       createHmac('sha256', authFixtureSessionSecret).update(prefix).update(clientAddress).digest('hex'),
     ),
@@ -430,7 +440,7 @@ export async function waitForRequestWindow(): Promise<void> {
 
   try {
     const accounts = await pool.query<{ id: string }>('SELECT id FROM auth_users WHERE email = ANY($1::text[])', [
-      [...(emailsByTest.get(test.info()) ?? [])],
+      [...(emailsByTest.get(info) ?? [])],
     ]);
 
     for (const { id } of accounts.rows) {
@@ -439,14 +449,21 @@ export async function waitForRequestWindow(): Promise<void> {
       keys.push(`vault-account:${digest}`);
     }
 
-    const result = await pool.query<{ remaining: number }>(
-      `SELECT COALESCE(CEIL(EXTRACT(EPOCH FROM (max(expires_at) - now())) * 1000), 0)::int AS remaining
-       FROM auth_rate_limits WHERE key = ANY($1::text[]) AND attempts >= 24
-         AND expires_at BETWEEN now() AND now() + interval '1 minute'`,
-      [keys],
-    );
+    for (;;) {
+      const result = await pool.query<{ remaining: number }>(
+        `SELECT COALESCE(CEIL(EXTRACT(EPOCH FROM (max(expires_at) - now())) * 1000), 0)::int AS remaining
+         FROM auth_rate_limits WHERE key = ANY($1::text[]) AND attempts > 60 - $2::int
+           AND expires_at BETWEEN now() AND now() + interval '1 minute'`,
+        [keys, requests],
+      );
+      const remaining = Math.max(result.rows[0].remaining, remainingVaultCooldown(info));
 
-    await delay(result.rows[0].remaining);
+      if (remaining === 0) {
+        break;
+      }
+
+      await delay(remaining);
+    }
   } finally {
     await pool.end();
   }

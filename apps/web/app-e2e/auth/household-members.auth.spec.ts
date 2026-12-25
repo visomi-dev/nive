@@ -103,6 +103,8 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
     route.fulfill({ json: { copies: [] } }),
   );
 
+  await waitForRequestWindow(28);
+
   await page.goto(pairingUrl);
 
   await startVaultRecovery(page);
@@ -425,6 +427,8 @@ test(
 
       await owner.context().setExtraHTTPHeaders(authClientHeaders());
 
+      await waitForRequestWindow(36);
+
       evidence.mark('Remove the invited member and rotate the Household key');
 
       await removeHouseholdMember(owner, 'Synthetic invited member');
@@ -452,6 +456,8 @@ test(
 
       // Keep the recently verified account session and start with empty browser vault storage.
       const sessionCookies = await survivorContext.cookies();
+
+      await waitForRequestWindow(28);
 
       await freshContext.addCookies(sessionCookies);
 

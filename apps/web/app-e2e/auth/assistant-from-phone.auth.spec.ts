@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
-import { authClientHeaders, expect, test } from './support/fixtures';
+import { authClientHeaders, expect, test, waitForRequestWindow } from './support/fixtures';
 import { runtime, runtimeProcess } from './support/runtime';
 import { shortSignup } from './support/short-signup';
 
@@ -155,7 +155,8 @@ test(
   'resumes both phone approvals and reports their outcomes',
   { tag: ['@onboarding-agent', '@pairing'] },
   async ({ page, baseURL }) => {
-    test.slow();
+    // Four vault approval outcomes and two account reviews span several real windows.
+    test.setTimeout(390_000);
 
     const { email, copy } = await shortSignup(page, 'pin', 'es', false);
     const local = await runtime(baseURL!);
@@ -165,6 +166,8 @@ test(
     const vaultCommand = heading(page, 'Conecta tu asistente de IA');
 
     async function reopen(title: string) {
+      await waitForRequestWindow(10);
+
       await page.reload();
 
       await expect(heading(page, 'Hola de nuevo')).toBeVisible();
@@ -415,8 +418,9 @@ test(
       openRequest: (url: string) => Promise<void> = openLatestRequest,
       requestCount = 1,
     ) {
-      // The test compresses four return visits by using the fixture's separate client request windows.
       await page.setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(28);
 
       const runtimeJoin = local.command(['join']);
 
@@ -453,6 +457,8 @@ test(
     }
 
     async function submitVaultCode(code: string) {
+      await waitForRequestWindow(14);
+
       await pairingCode(page).fill(code);
 
       await page.getByLabel(copy.pin, { exact: true }).fill('048261');

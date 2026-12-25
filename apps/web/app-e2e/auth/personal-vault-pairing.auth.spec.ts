@@ -4,7 +4,14 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 import { syncPageSchema } from '@visomi-stack/shared-db';
 
-import { authClientHeaders, expect, requestPairingWithPin, signup, test } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  requestPairingWithPin,
+  signup,
+  test,
+  waitForRequestWindow,
+} from './support/fixtures';
 import { openLocalImporter } from './support/import';
 import {
   completeVaultPull,
@@ -121,6 +128,8 @@ test(
 
     const workspace = page.url();
 
+    await waitForRequestWindow(37);
+
     await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
     const storageState = await page.context().storageState();
@@ -167,6 +176,8 @@ test(
 
       await expectImportedLedger(peer);
 
+      await waitForRequestWindow(23);
+
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.goto(workspace);
@@ -183,6 +194,8 @@ test(
 
       const localName = 'Synthetic offline rename';
       const remoteName = 'Synthetic synchronized rename';
+
+      await waitForRequestWindow(24);
 
       await page.context().setOffline(true);
 

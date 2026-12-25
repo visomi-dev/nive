@@ -11,6 +11,7 @@ import {
   signup,
   test,
   virtualPasskey,
+  waitForRequestWindow,
 } from './support/fixtures';
 import { addExpense, createHousehold, householdSettings, householdPin, openHousehold } from './support/household';
 import { enterResetPin, forgotPin, submitResetWords, verifyResetAccount } from './support/pin-reset';
@@ -545,6 +546,8 @@ test(
 
     await expect(page.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
 
+    await waitForRequestWindow(25);
+
     await page.goto(household);
 
     await openHousehold(page, householdPin);
@@ -557,11 +560,15 @@ test(
 
     await page.getByLabel('Household PIN', { exact: true }).fill(householdPin);
 
+    await waitForRequestWindow(19);
+
     await page.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
     await expect(page.getByRole('button', { name: 'Replace this backup' })).toBeVisible({ timeout: 20_000 });
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
+
+    await waitForRequestWindow(19);
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
