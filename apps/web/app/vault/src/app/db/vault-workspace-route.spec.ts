@@ -1,4 +1,6 @@
 /* eslint-disable max-lines -- Vault route cases share the real router and workspace fixture. */
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Component, computed, signal } from '@angular/core';
@@ -655,6 +657,64 @@ it.each(['cancel', 'lock', 'sign out', 'checkpoint change'])('drops queued remov
     expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Vault access could not be updated.');
   }
 });
+
+it.each(['before confirmation', 'while queued'])(
+  'releases a reviewed removal when sync is rate-limited %s',
+  async (when) => {
+    TestBed.configureTestingModule({ providers: [DatabaseHttp, provideHttpClient(), provideHttpClientTesting()] });
+
+    const { privateResource, harness, page, dialog, confirm, cancel, startPull } = await reviewDeviceRemoval();
+    const finishPull = startPull();
+    const rateLimit = async () => {
+      const response = expect(TestBed.inject(DatabaseHttp).vault('/policy')).rejects.toMatchObject({ status: 429 });
+
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/vault/policy')
+        .flush(null, {
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: { 'Retry-After': '60' },
+        });
+
+      await response;
+    };
+
+    try {
+      if (when === 'before confirmation') {
+        await rateLimit();
+      }
+
+      confirm.click();
+
+      if (when === 'while queued') {
+        await harness.fixture.whenStable();
+
+        expect(dialog.querySelector('[role="status"]')?.textContent.trim()).toBe('Updating vault access…');
+        expect(cancel.disabled).toBe(false);
+
+        await rateLimit();
+      }
+
+      await vi.waitFor(() => {
+        expect(dialog.querySelector('[role="alert"]')?.textContent ?? '').toContain(
+          'Vault access could not be updated.',
+        );
+      });
+
+      expect(dialog.querySelector('[role="status"]')).toBeNull();
+      expect(cancel.disabled).toBe(false);
+      expect(page.busy()).toBe(true);
+      expect(page.interactiveBusy()).toBe(false);
+      expect(privateResource.changeAccess).not.toHaveBeenCalled();
+    } finally {
+      finishPull();
+    }
+
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+    expect(privateResource.changeAccess).not.toHaveBeenCalled();
+  },
+);
 
 it('shows progress while the membership read is pending and the existing alert if it fails', async () => {
   const { privateResource, harness, dialog, confirm, cancel } = await reviewDeviceRemoval();

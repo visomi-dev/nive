@@ -214,11 +214,14 @@ try {
 
   const manifestText = await readFile(join(unpacked, 'manifest.json'), 'utf8');
   const manifest = JSON.parse(manifestText);
+  const packageText = await readFile(join(import.meta.dirname, 'package.json'), 'utf8');
+  const pkg = JSON.parse(packageText);
   const entry = join(unpacked, manifest.server.entry_point);
   const cli = join(dirname(entry), 'cli.mjs');
   const agent = join(dirname(entry), 'agent.mjs');
   const preference = join(directory, 'telemetry-enabled');
 
+  assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.server.type, 'node');
   assert.match(execFileSync(process.execPath, [cli, '--help'], options), /^Usage: nive login /);
   enableTelemetry(cli);

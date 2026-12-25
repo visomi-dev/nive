@@ -79,11 +79,18 @@ async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm:
   await page.route(
     '**/devices',
     async (route) => {
-      if (++reads > 1) {
+      const attempt = ++reads;
+
+      if (attempt > 1) {
         await retry.pending;
       }
 
-      await route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { error: 'rate_limited' } });
+      // Exercise both retries and leave the deliberate failure without a pause for the next action.
+      await route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': attempt === 3 ? '0' : '1' },
+        json: { error: 'rate_limited' },
+      });
     },
     { times: 3 },
   );
@@ -322,6 +329,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           },
           { times: 1 },
         );
+
+        // Give the removal flow its own server request budget after pairing and setting up the backup.
+        await page.context().setExtraHTTPHeaders(authClientHeaders());
 
         await page.goto(owner.url);
 
