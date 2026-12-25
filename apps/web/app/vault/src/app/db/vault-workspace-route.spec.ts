@@ -1,4 +1,6 @@
 /* eslint-disable max-lines -- Vault route cases share the real router and workspace fixture. */
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Component, computed, signal } from '@angular/core';
@@ -44,9 +46,16 @@ const b: VaultTarget = {
 };
 const url = (target: VaultTarget) => `/vault?${new URLSearchParams(target)}`;
 
-function fixture(guard: () => boolean | Promise<boolean> = () => true, support = 'available', enrolled = true) {
+function fixture(
+  guard: () => boolean | Promise<boolean> = () => true,
+  support = 'available',
+  enrolled = true,
+  method: WrappingContext['method'] = 'passkey-prf',
+) {
   const owner = { id: '77777777-7777-4777-8777-777777777777' };
   const cancellation = new AbortController();
+  const sessionVersion = signal(0);
+  let unlocked = new AbortController();
   const prf = signal(support);
   const capabilities = { prf, unavailable: vi.fn(() => prf.set('unavailable')) };
   const state = signal<VaultState>('locked');
@@ -56,17 +65,27 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
         key: { ...vaultLocalKey(a), generation: 1 },
         ownerId: owner.id,
         deviceId: '88888888-8888-4888-8888-888888888888',
-        method: 'passkey-prf',
+        method,
         methodId: 'AQ',
         origin: document.location.origin,
       }
     : undefined;
   const access = enrollment && {
     deviceId: enrollment.deviceId,
-    registry: { key: enrollment.key, epoch: 1, phase: 'ready' as const, devices: [] },
-    verified: { head: { key: enrollment.key, members: new Map() } },
+    registry: {
+      key: enrollment.key,
+      epoch: 1,
+      phase: 'ready' as 'ready' | 'rotating',
+      devices: [] as { id: string }[],
+    },
+    verified: {
+      head: { key: enrollment.key, members: new Map(), pin: { checkpoint: 'synthetic-checkpoint' } },
+      records: [],
+    },
   };
   const lock = vi.fn(() => {
+    unlocked.abort();
+    unlocked = new AbortController();
     state.set('locked');
     plaintext.set('');
   });
@@ -76,6 +95,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     recovery: { pin: signal(''), passphrase: signal(''), status: new RecoveryEnrollmentStatus() },
     vault: {
       state,
+      cancellation: () => unlocked.signal,
       release: lock,
       localLatestBinding: vi.fn(async (): Promise<WrappingContext | undefined> => enrollment),
       localAlternate: vi.fn(async () => undefined),
@@ -105,6 +125,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     save: vi.fn(async () => undefined),
     savePersonalLedger: vi.fn<VaultResource['savePersonalLedger']>(async () => undefined),
     enrollWithMethod: vi.fn(async () => undefined),
+    changeAccess: vi.fn<VaultResource['changeAccess']>(async () => undefined),
     guard: guardVault,
     readObject: vi.fn<() => Promise<void>>(async () => undefined),
     useSynchronized: vi.fn(async () => undefined),
@@ -138,7 +159,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   TestBed.configureTestingModule({
     providers: [
       { provide: UnlockCapabilities, useValue: capabilities },
-      { provide: BrowserRealtimeSession, useValue: { watchVault } },
+      { provide: BrowserRealtimeSession, useValue: { watchVault, vaultPairingChanges: vi.fn() } },
       provideLocationMocks(),
       provideRouter([
         {
@@ -165,7 +186,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
         useValue: {
           user: () => owner,
           full: () => true,
-          operationVersion: () => 0,
+          operationVersion: sessionVersion,
           cancellation: () => cancellation.signal,
           load: async () => undefined,
         },
@@ -201,7 +222,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     },
   });
 
-  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget };
+  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget, sessionVersion };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -431,6 +452,319 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
 
   expect(f.privateResource.enrollWithMethod).toHaveBeenCalledExactlyOnceWith(a, 'passkey-prf');
   expect(page.notice()).toBe('');
+});
+
+it.each([false, true])('keeps backup details and the PIN through reconciliation (rotation = %s)', async (rotating) => {
+  const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
+
+  watchVault.mockImplementation(() => stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin();
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledOnce());
+
+  const host = harness.routeNativeElement!;
+  const details = () => host.querySelector<HTMLDetailsElement>('details#vault-backup');
+  const input = () => details()?.querySelector('input');
+
+  await vi.waitFor(() => expect(input()?.disabled).toBe(false));
+
+  details()!.open = true;
+  details()!.dispatchEvent(new Event('toggle'));
+  input()!.value = '048';
+  input()!.dispatchEvent(new Event('input'));
+
+  expect(page.recoveryPin()).toBe('048');
+
+  const access = privateResource.membership()!;
+  const key = { ...access.registry.key, generation: rotating ? 2 : 1 };
+  const pull = deferred<undefined>();
+
+  privateResource.synchronize.mockClear();
+
+  if (rotating) {
+    privateResource.synchronize.mockImplementationOnce(async () => {
+      privateResource.membership.set({ ...access, registry: { ...access.registry, phase: 'rotating' } });
+    });
+  }
+
+  privateResource.synchronize.mockImplementationOnce(async () => {
+    await pull.promise;
+
+    privateResource.membership.set({
+      ...access,
+      registry: { ...access.registry, key },
+      verified: {
+        ...access.verified,
+        head: { ...access.verified.head, key, members: new Map([['backup', { memberKind: 'recovery' }]]) },
+      },
+    });
+  });
+
+  watchVault.mock.lastCall![1](0);
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledTimes(rotating ? 2 : 1));
+
+  expect(page.busy()).toBe(true);
+  expect(page.vaultReady()).toBe(true);
+  expect(Boolean(details())).toBe(!rotating);
+
+  pull.resolve(undefined);
+
+  await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+  await harness.fixture.whenStable();
+
+  expect(input()?.value).toBe('048');
+  expect(details()?.open).toBe(true);
+});
+
+async function reviewDeviceRemoval() {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  const access = f.privateResource.membership()!;
+  const id = '99999999-9999-4999-8999-999999999999';
+  const challenge = { ownerId: '77777777-7777-4777-8777-777777777777' };
+
+  f.privateResource.membership.set({
+    ...access,
+    registry: { ...access.registry, devices: [{ id }] },
+    verified: {
+      ...access.verified,
+      head: {
+        ...access.verified.head,
+        members: new Map([
+          [access.deviceId, { challenge }],
+          [id, { challenge, memberKind: 'device' }],
+        ]),
+      },
+    },
+  });
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  const host = harness.routeNativeElement!;
+  const dialog = host.querySelector('dialog#vault-access-dialog') as HTMLDialogElement;
+
+  Object.defineProperties(dialog, {
+    showModal: { value: () => dialog.setAttribute('open', '') },
+    close: { value: () => dialog.removeAttribute('open') },
+  });
+
+  host.querySelector<HTMLButtonElement>(`#vault-revoke-${id}`)!.click();
+
+  await harness.fixture.whenStable();
+
+  const confirm = [...dialog.querySelectorAll('button')].find(
+    (button) => button.textContent.trim() === 'I no longer use it',
+  )!;
+
+  const cancel = [...dialog.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Cancel')!;
+
+  const startPull = () => {
+    const pull = deferred<undefined>();
+
+    f.privateResource.synchronize.mockReturnValueOnce(pull.promise);
+    f.watchVault.mock.lastCall![1](0);
+    TestBed.tick();
+    expect(page.busy()).toBe(true);
+    expect(page.interactiveBusy()).toBe(false);
+
+    return () => pull.resolve(undefined);
+  };
+
+  return { ...f, harness, page, dialog, confirm, cancel, id, startPull };
+}
+
+it('honors a device removal tap as background reconciliation starts', async () => {
+  const { privateResource, harness, dialog, confirm, id, startPull } = await reviewDeviceRemoval();
+
+  expect(confirm.disabled).toBe(false);
+  const finishPull = startPull();
+
+  // Deliver the tap even if change detection has caught up and disabled the button.
+  confirm.dispatchEvent(new MouseEvent('click'));
+  confirm.dispatchEvent(new MouseEvent('click'));
+
+  expect(privateResource.changeAccess).not.toHaveBeenCalled();
+
+  finishPull();
+
+  await harness.fixture.whenStable();
+
+  expect(privateResource.changeAccess).toHaveBeenCalledExactlyOnceWith(
+    a,
+    expect.objectContaining({ ids: [id], lostOrStolen: false }),
+  );
+
+  expect(dialog.open).toBe(false);
+});
+
+it.each(['cancel', 'lock', 'sign out', 'checkpoint change'])('drops queued removal after %s', async (action) => {
+  const { privateResource, harness, page, dialog, confirm, cancel, sessionVersion, startPull } =
+    await reviewDeviceRemoval();
+  const finishPull = startPull();
+
+  confirm.click();
+
+  await harness.fixture.whenStable();
+
+  expect(dialog.querySelector('[role="status"]')?.textContent.trim()).toBe('Updating vault access…');
+  expect(cancel.disabled).toBe(false);
+
+  switch (action) {
+    case 'cancel':
+      cancel.click();
+      expect(dialog.open).toBe(false);
+      break;
+    case 'lock':
+      page.lock();
+      break;
+    case 'sign out':
+      sessionVersion.update((version) => version + 1);
+      break;
+    case 'checkpoint change': {
+      const access = privateResource.membership()!;
+
+      privateResource.membership.set({
+        ...access,
+        verified: { ...access.verified, head: { ...access.verified.head, pin: { checkpoint: 'new-checkpoint' } } },
+      });
+      break;
+    }
+  }
+
+  finishPull();
+
+  await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+  expect(privateResource.changeAccess).not.toHaveBeenCalled();
+  expect(harness.routeNativeElement?.querySelector('#vault-access-dialog [role="status"]')).toBeNull();
+
+  if (action === 'checkpoint change') {
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Vault access could not be updated.');
+  }
+});
+
+it.each(['before confirmation', 'while queued'])(
+  'releases a reviewed removal when sync is rate-limited %s',
+  async (when) => {
+    TestBed.configureTestingModule({ providers: [DatabaseHttp, provideHttpClient(), provideHttpClientTesting()] });
+
+    const { privateResource, harness, page, dialog, confirm, cancel, startPull } = await reviewDeviceRemoval();
+    const finishPull = startPull();
+    const rateLimit = async () => {
+      const response = expect(TestBed.inject(DatabaseHttp).vault('/policy')).rejects.toMatchObject({ status: 429 });
+
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/vault/policy')
+        .flush(null, {
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: { 'Retry-After': '60' },
+        });
+
+      await response;
+    };
+
+    try {
+      if (when === 'before confirmation') {
+        await rateLimit();
+      }
+
+      confirm.click();
+
+      if (when === 'while queued') {
+        await harness.fixture.whenStable();
+
+        expect(dialog.querySelector('[role="status"]')?.textContent.trim()).toBe('Updating vault access…');
+        expect(cancel.disabled).toBe(false);
+
+        await rateLimit();
+      }
+
+      await vi.waitFor(() => {
+        expect(dialog.querySelector('[role="alert"]')?.textContent ?? '').toContain(
+          'Vault access could not be updated.',
+        );
+      });
+
+      expect(dialog.querySelector('[role="status"]')).toBeNull();
+      expect(cancel.disabled).toBe(false);
+      expect(page.busy()).toBe(true);
+      expect(page.interactiveBusy()).toBe(false);
+      expect(privateResource.changeAccess).not.toHaveBeenCalled();
+    } finally {
+      finishPull();
+    }
+
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+    expect(privateResource.changeAccess).not.toHaveBeenCalled();
+  },
+);
+
+it('shows progress while the membership read is pending and the existing alert if it fails', async () => {
+  const { privateResource, harness, dialog, confirm, cancel } = await reviewDeviceRemoval();
+  const read = deferred<undefined>();
+
+  privateResource.changeAccess.mockImplementationOnce(async () => {
+    await read.promise;
+
+    throw new Error('synthetic roster read failure');
+  });
+
+  confirm.click();
+  confirm.click();
+
+  await harness.fixture.whenStable();
+
+  expect(privateResource.changeAccess).toHaveBeenCalledOnce();
+  expect(dialog.querySelector('[role="status"]')?.textContent.trim()).toBe('Updating vault access…');
+  expect(cancel.disabled).toBe(true);
+
+  read.resolve(undefined);
+
+  await vi.waitFor(() => {
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Vault access could not be updated.');
+  });
+
+  expect(dialog.querySelector('[role="status"]')).toBeNull();
+  expect(cancel.disabled).toBe(false);
+});
+
+it('visibly blocks device removal while another interactive operation is running', async () => {
+  const { privateResource, harness, page, dialog, confirm } = await reviewDeviceRemoval();
+  const enrollment = deferred<undefined>();
+
+  privateResource.enrollWithMethod.mockReturnValueOnce(enrollment.promise);
+
+  const saving = page.enrollRecovery();
+
+  await harness.fixture.whenStable();
+
+  expect(confirm.disabled).toBe(true);
+  expect(dialog.querySelector('[role="status"]')?.textContent.trim()).toBe(
+    'Wait for the current vault action to finish.',
+  );
+
+  enrollment.resolve(undefined);
+
+  await saving;
+
+  expect(privateResource.changeAccess).not.toHaveBeenCalled();
 });
 
 it('saves a Personal ledger change between two background pulls', async () => {

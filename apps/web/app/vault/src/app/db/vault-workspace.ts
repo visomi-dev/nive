@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
+import { firstValueFrom, from, fromEvent, takeUntil } from 'rxjs';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
@@ -12,6 +13,7 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
+import { vaultRateLimit } from '../shared/db/http';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -407,15 +409,31 @@ export class VaultWorkspace {
     });
   }
 
-  async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {
+  async changeMembership(
+    decision: AccessDecision,
+    success: string,
+    startReviewedChange?: () => boolean,
+  ): Promise<boolean> {
     let committed = false;
+    const rateLimit = startReviewedChange && vaultRateLimit(this.session.cancellation());
 
-    await this.run(async () => {
-      await this.privateResource.changeAccess(this.requiredTarget(), decision);
+    if (rateLimit?.aborted) {
+      return false;
+    }
 
-      committed = true;
-      this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
-    });
+    await this.run(
+      async () => {
+        if (startReviewedChange && !startReviewedChange()) {
+          return;
+        }
+
+        await this.privateResource.changeAccess(this.requiredTarget(), decision);
+
+        committed = true;
+        this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+      },
+      { afterBackground: Boolean(startReviewedChange), rateLimit },
+    );
 
     return committed;
   }
@@ -806,6 +824,7 @@ export class VaultWorkspace {
   private reset(preserveTarget = false): void {
     this.controller.abort();
     this.controller = new AbortController();
+    this.reconciling = undefined;
 
     if (preserveTarget) {
       return;
@@ -837,7 +856,12 @@ export class VaultWorkspace {
 
   private async run(
     work: (signal: AbortSignal) => Promise<void>,
-    { background = false, propagate = false, afterBackground = false } = {},
+    {
+      background,
+      propagate,
+      afterBackground,
+      rateLimit,
+    }: { background?: boolean; propagate?: boolean; afterBackground?: boolean; rateLimit?: AbortSignal } = {},
   ): Promise<void> {
     const follow = afterBackground && this.busyState() === 'background' ? this.reconciling : undefined;
 
@@ -857,7 +881,11 @@ export class VaultWorkspace {
 
     try {
       if (follow) {
-        await follow;
+        const completed = await this.waitForReconciliation(follow, abortSignal, rateLimit);
+
+        if (!completed) {
+          return;
+        }
       }
 
       this.prepareOperation(abortSignal, kind);
@@ -872,6 +900,31 @@ export class VaultWorkspace {
     } finally {
       this.finishOperation(abortSignal, kind);
     }
+  }
+
+  private async waitForReconciliation(
+    follow: Promise<void>,
+    abortSignal: AbortSignal,
+    rateLimit?: AbortSignal,
+  ): Promise<boolean> {
+    if (!rateLimit) {
+      await follow;
+
+      return true;
+    }
+
+    const waiting = AbortSignal.any([abortSignal, rateLimit]);
+
+    if (!waiting.aborted) {
+      await firstValueFrom(from(follow).pipe(takeUntil(fromEvent(waiting, 'abort'))), { defaultValue: undefined });
+    }
+
+    // The rejected decision gives up its reservation. The live sync still owns the vault.
+    if (waiting.aborted && this.activeOperation(abortSignal) && this.reconciling === follow) {
+      this.busyState.set('background');
+    }
+
+    return !waiting.aborted;
   }
 
   private prepareOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {
@@ -906,7 +959,15 @@ export class VaultWorkspace {
   }
 
   private finishOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {
-    if (this.activeOperation(abortSignal) && this.busyState() === kind) {
+    if (!this.activeOperation(abortSignal)) {
+      return;
+    }
+
+    if (kind === 'background') {
+      this.reconciling = undefined;
+    }
+
+    if (this.busyState() === kind) {
       this.busyState.set(null);
     }
   }

@@ -387,6 +387,10 @@
                 <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
                   Vault access could not be updated. Close this dialog and review the current list before trying again.
                 </div>
+              } @else if (accessProgress()) {
+                <p appUI role="status" i18n="@@vaultAccessUpdating">Updating vault access…</p>
+              } @else if (workspace.interactiveBusy()) {
+                <p appUI role="status" i18n="@@vaultAccessWait">Wait for the current vault action to finish.</p>
               }
 
               <div class="flex flex-wrap gap-2">
@@ -396,7 +400,7 @@
                   type="button"
                   class="w-full sm:w-fit"
                   (click)="closeAccess(accessDialog)"
-                  [disabled]="accessSubmitting()"
+                  [disabled]="accessProgress() === 'updating'"
                   i18n="@@vaultAccessCancel"
                 >
                   Cancel
@@ -408,7 +412,7 @@
                     variant="secondary"
                     type="button"
                     class="w-full sm:w-fit"
-                    [disabled]="workspace.busy() || accessError()"
+                    [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
                     (click)="confirmAccess(accessDialog)"
                     i18n="@@vaultUnusedDevice"
                   >
@@ -420,7 +424,7 @@
                     variant="danger"
                     type="button"
                     class="w-full sm:w-fit"
-                    [disabled]="workspace.busy() || accessError()"
+                    [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
                     (click)="confirmAccess(accessDialog, true)"
                     i18n="@@vaultLostDevice"
                   >
@@ -433,7 +437,7 @@
                     uiBusyDelay="300"
                     type="button"
                     class="w-full sm:w-fit"
-                    [disabled]="!confirmAccessButton.pending() && (workspace.busy() || accessError())"
+                    [disabled]="!confirmAccessButton.pending() && (workspace.interactiveBusy() || accessError())"
                     (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
                     i18n="@@vaultAccessConfirm"
                   >
@@ -486,7 +490,13 @@
       </p>
     }
 
-    <details appUI id="vault-backup" [open]="openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()">
+    <details
+      appUI
+      id="vault-backup"
+      #backupDetails
+      [open]="backupOpened() || openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()"
+      (toggle)="backupOpened.set(backupDetails.open)"
+    >
       <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
 
       <div class="grid gap-3">

@@ -21,6 +21,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
         provide: VaultWorkspace,
         useValue: {
           busy,
+          vault: { cancellation: () => new AbortController().signal },
           backedSample: true,
           pinSetupSelected: () => false,
           privateResource: {
