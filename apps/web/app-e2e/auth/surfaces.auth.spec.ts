@@ -26,8 +26,8 @@ test(
         const target = new URL(response.url());
 
         expect(response.status(), `${locale}/auth/${path} returned ${body.length} body bytes`).toBe(200);
-        expect(target.origin + target.pathname).toBe(surfacePath('app', '/handoff/start'));
-        expect(target.searchParams.get('returnTo')).toBe(`/${locale}/account`);
+        expect(target.origin + target.pathname).toBe(surfacePath('vault', '/handoff/start'));
+        expect(target.searchParams.get('returnTo')).toBe(`/${locale}/home`);
       }
 
       for (const path of ['google/link', 'passkeys/enroll', 'reauthenticate']) {
@@ -42,8 +42,10 @@ test(
     for (const [requested, surface, target] of [
       ['/security', 'app', '/es/security'],
       ['/es/welcome', 'vault', '/es/welcome'],
-      ['https://external.example.test', 'app', '/es/account'],
-      ['//external.example.test', 'app', '/es/account'],
+      ['/account', 'app', '/es/account'],
+      // Home sends an account without a vault to Welcome.
+      ['https://external.example.test', 'vault', '/es/welcome'],
+      ['//external.example.test', 'vault', '/es/welcome'],
     ] as const) {
       await page.goto(surfacePath('auth', `/es/auth/sign-up?${new URLSearchParams({ returnTo: requested })}`), {
         waitUntil: 'commit',

@@ -28,7 +28,10 @@ it.each([
   },
   { label: 'explicit menu return', chained: true, returnTo: '/menu/security', target: '/menu/security' },
   { label: 'explicit account return', chained: true, returnTo: '/security', target: '/security' },
-  { label: 'default account return', target: '/account' },
+  { label: 'account page return', returnTo: '/account', target: '/account' },
+  { label: 'default sign-in', target: '/home' },
+  { label: 'default password sign-in', method: 'password', target: '/home' },
+  { label: 'default Google sign-in', method: 'google', target: '/home' },
   { label: 'unverified session', access: 'unverified', chained: true, target: '/auth/verify-email' },
 ] as const)('routes $label', async (entry) => {
   const snapshot = {

@@ -378,10 +378,11 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
       ['?returnTo=%2Fsecurity%2Fpasskeys', '/es/security/passkeys'],
       ['?returnTo=%2Fes%2Fvault%2Funlock', '/es/vault/unlock'],
       ['?returnTo=%2Fhousehold%2Fexpenses%2Fedit', '/es/household/expenses/edit'],
-      ['?returnTo=%2Fhousehold%2Fsettings%2Fpeople%2Fprivate-id', '/es/account'],
-      ['?returnTo=https%3A%2F%2Fforeign.example.test', '/es/account'],
-      ['?returnTo%5B%5D=%2Fvault', '/es/account'],
-      ['', '/es/account'],
+      ['?returnTo=%2Fhousehold%2Fsettings%2Fpeople%2Fprivate-id', '/es/home'],
+      ['?returnTo=https%3A%2F%2Fforeign.example.test', '/es/home'],
+      ['?returnTo%5B%5D=%2Fvault', '/es/home'],
+      ['?returnTo=%2Faccount', '/es/account'],
+      ['', '/es/home'],
     ]) {
       const result = await request(`/es/auth/sign-in/password${query}`);
 

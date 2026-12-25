@@ -30,8 +30,7 @@ test(
       });
     });
 
-    const returnTo = new URLSearchParams({ returnTo: '/home' });
-    const signIn = `/en/auth/sign-in?${returnTo}`;
+    const signIn = '/en/auth/sign-in';
 
     await page.goto(surfacePath('auth', signIn));
 
@@ -43,14 +42,21 @@ test(
       (response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange',
     );
 
+    const handoff = page.waitForRequest((request) => new URL(request.url()).pathname === '/handoff/send');
+
     await page.getByRole('button', { name: 'Synthetic Google account' }).click();
+
+    const sent = await handoff;
+
+    expect(new URL(sent.url()).searchParams.get('returnTo')).toBe('/en/home');
 
     const response = await exchange;
 
     expect(response.status()).toBe(200);
     expect(new URL(response.url()).origin).toBe(vault.origin);
 
-    await expect(page).toHaveURL(new URL('/en/home', vault).href);
+    // Home sends an account without a vault to Welcome.
+    await expect(page).toHaveURL(new URL('/en/welcome', vault).href);
 
     expect(providerOrigins).toEqual([main.origin]);
     const [publicCookies, vaultCookies] = await Promise.all([
