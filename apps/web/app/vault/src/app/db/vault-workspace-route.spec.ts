@@ -16,6 +16,7 @@ import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { householdMatcher } from '../household/household-route';
 import { DatabaseHttp } from '../shared/db/http';
+import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
@@ -97,6 +98,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     recoveryReminder: () => null,
     checkRecoveryReminder: async () => undefined,
     close: vi.fn(),
+    lockScope: lock,
     resume: vi.fn<VaultResource['resume']>(async () => undefined),
     unlock: vi.fn(async (_target: VaultTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {
       privateResource.synchronized.set(false);
@@ -1013,3 +1015,59 @@ it('refreshes the ledger signal when the workspace reconciles a remote cursor hi
 
   expect(ledger.ledger()).toEqual(next);
 });
+
+it.each(['retry', 'lock', 'leave'] as const)(
+  'ends a paused PIN unlock when the person chooses to %s',
+  async (action) => {
+    const f = fixture();
+    const harness = await RouterTestingHarness.create();
+    const page = await navigateBacked(harness);
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+
+    try {
+      f.privateResource.unlock.mockRejectedValueOnce(new VaultUnlockPaused(Date.now() + 60_000));
+      page.pinDraft.set('048261');
+
+      await page.unlockWithPin(false, true);
+
+      expect(page.busy()).toBe(false);
+      expect(page.vaultReady()).toBe(false);
+      expect(page.pinUnlockError()).toBe('');
+      expect(page.unlockPauseMessage()).toBe('Wait a moment and try again.');
+      expect(page.canUnlockPin()).toBe(false);
+      expect(page.pinDraft()).toBe('');
+
+      TestBed.tick();
+
+      if (action === 'lock') {
+        page.lock();
+      } else if (action === 'leave') {
+        await navigate(harness, b);
+      }
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(f.privateResource.unlock).toHaveBeenCalledOnce();
+
+      if (action !== 'retry') {
+        expect(page.unlockPauseMessage()).toBe('');
+
+        return;
+      }
+
+      expect(page.canUnlockPin()).toBe(true);
+      expect(page.unlockPauseMessage()).toBe('Try unlocking again.');
+
+      page.pinDraft.set('048261');
+
+      await page.unlockWithPin(false, true);
+
+      expect(f.privateResource.unlock).toHaveBeenCalledTimes(2);
+      expect(page.vaultReady()).toBe(true);
+      expect(page.unlockPauseMessage()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -96,6 +96,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@recovery',
   ],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
+  'apps/web/app-e2e/auth/vault-wait.auth.spec.ts': ['@vault-unlock', '@sync', '@personal', '@household'],
   'apps/web/app-e2e/auth/vault-unlock-methods.auth.spec.ts': [
     '@unlock-methods',
     '@vault-setup',

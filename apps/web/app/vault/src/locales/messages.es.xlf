@@ -4845,6 +4845,22 @@
           <context context-type="linenumber">136,138</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultSyncResuming" datatype="html">
+        <source>Syncing will continue in a moment.</source>
+        <target>Tus datos se sincronizarán en un momento.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">64,66</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
+          <context context-type="linenumber">65</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">19,20</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultSyncInProgress" datatype="html">
         <source>Syncing your data…</source>
         <target>Sincronizando tus datos…</target>
@@ -10824,6 +10840,22 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">110,111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultUnlockWait" datatype="html">
+        <source>Wait a moment and try again.</source>
+        <target>Espera un momento y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
+          <context context-type="linenumber">198</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultUnlockReady" datatype="html">
+        <source>Try unlocking again.</source>
+        <target>Vuelve a desbloquear tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
+          <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpening" datatype="html">

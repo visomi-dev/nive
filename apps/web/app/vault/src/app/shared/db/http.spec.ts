@@ -5,6 +5,9 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { authInterceptor } from '@nive/web-angular/auth/session/interceptor';
 import { Session } from '@nive/web-angular/auth/session/session';
 
+import { VaultSyncStatus } from '../vault/vault-sync-status';
+
+import { retryVaultRequest } from './vault-retry';
 import { DatabaseHttp, vaultRequestFence } from './http';
 
 it('checks custody after asynchronous CSRF acquisition before a sync request reaches the backend', async () => {
@@ -157,6 +160,74 @@ it('reports a normal sync timeout as a network failure and unsubscribes', async 
     await timedOut;
 
     expect(request.cancelled).toBe(true);
+    control.verify();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('ends an unlock at the first 429 and also fails fast during its remaining wait', async () => {
+  const { api, control } = transport();
+  const path = '/synthetic/devices';
+  const request = api.vault(path, undefined, undefined, 'GET', { pauseUnlock: true });
+  const paused = expect(request).rejects.toMatchObject({ name: 'VaultUnlockPaused' });
+
+  control.expectOne(`/api/vault${path}`).flush(null, {
+    status: 429,
+    statusText: 'Too Many Requests',
+    headers: { 'Retry-After': '60' },
+  });
+
+  await paused;
+
+  await expect(api.vault(path, undefined, undefined, 'GET', { pauseUnlock: true })).rejects.toMatchObject({
+    name: 'VaultUnlockPaused',
+  });
+
+  control.expectNone(`/api/vault${path}`);
+});
+
+it.each(['complete', 'abort'])('clears the sync wait and only retries when the operation can %s', async (outcome) => {
+  vi.useFakeTimers();
+
+  try {
+    const { api, control } = transport();
+    const sync = TestBed.inject(VaultSyncStatus);
+    const operation = new AbortController();
+    const path = '/synthetic/devices';
+    const request = retryVaultRequest(
+      () => api.vault(path, undefined, operation.signal),
+      operation.signal,
+      api.waitForLimit,
+    );
+    const result =
+      outcome === 'abort'
+        ? expect(request).rejects.toMatchObject({ name: 'AbortError' })
+        : expect(request).resolves.toEqual({ ok: true });
+
+    sync.show('syncing');
+    control.expectOne(`/api/vault${path}`).flush(null, { status: 429, statusText: 'Too Many Requests' });
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.displayPhase()).toBe('resuming');
+    control.expectNone(`/api/vault${path}`);
+
+    if (outcome === 'abort') {
+      operation.abort();
+    }
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    if (outcome === 'complete') {
+      control.expectOne(`/api/vault${path}`).flush({ ok: true });
+    } else {
+      control.expectNone(`/api/vault${path}`);
+    }
+
+    await result;
+
+    expect(sync.displayPhase()).toBe('syncing');
     control.verify();
   } finally {
     vi.useRealTimers();

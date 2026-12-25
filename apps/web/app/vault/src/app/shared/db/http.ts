@@ -11,7 +11,9 @@ import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError
 import { VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
-import { retryAfter, waitForVaultRetry } from './vault-retry';
+import { VaultSyncStatus } from '../vault/vault-sync-status';
+
+import { VaultUnlockPaused, retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 const cooldown = new WeakMap<AbortSignal, number>();
@@ -19,7 +21,7 @@ const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
 type RequestFence = <T>(start: () => Promise<T>) => Promise<T>;
-type RequestOptions = { timeoutMs?: number; fence?: RequestFence; retirement?: boolean };
+type RequestOptions = { timeoutMs?: number; fence?: RequestFence; retirement?: boolean; pauseUnlock?: boolean };
 const requestFence = new HttpContextToken<RequestFence | undefined>(() => undefined);
 
 /** Run after the auth interceptor has obtained a CSRF token, immediately before transport starts. */
@@ -46,6 +48,10 @@ export class DatabaseHttp {
   private readonly session = inject(Session);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly syncStatus = inject(VaultSyncStatus);
+
+  readonly waitForLimit = (delay: number, signal: AbortSignal): Promise<void> =>
+    this.syncStatus.duringLimitWait(() => waitForVaultRetry(delay, signal));
 
   async vault(
     path: string,
@@ -105,6 +111,7 @@ export class DatabaseHttp {
       timeoutMs,
       fence,
       retirement,
+      pauseUnlock,
       destroyRef,
     }: RequestOptions & { body?: unknown; signal?: AbortSignal; method: string; destroyRef?: DestroyRef },
   ): Promise<unknown> {
@@ -132,6 +139,7 @@ export class DatabaseHttp {
         timeoutMs,
         fence,
         retirement,
+        pauseUnlock,
       });
 
       if (
@@ -161,6 +169,7 @@ export class DatabaseHttp {
       timeoutMs = 15_000,
       fence,
       retirement,
+      pauseUnlock,
     }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
     if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
@@ -168,7 +177,11 @@ export class DatabaseHttp {
     }
 
     for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
-      await waitForVaultRetry(delay, signal);
+      if (pauseUnlock) {
+        throw new VaultUnlockPaused(Date.now() + delay);
+      }
+
+      await this.waitForLimit(delay, signal);
     }
 
     signal.throwIfAborted();
@@ -188,7 +201,13 @@ export class DatabaseHttp {
         // Background device removal has its own retry window. Leave the ordinary sync queue available.
         const limits = retirement ? retirementCooldown : cooldown;
 
-        limits.set(session, Math.max(limits.get(session) ?? 0, until));
+        const retryAt = Math.max(limits.get(session) ?? 0, until);
+
+        limits.set(session, retryAt);
+
+        if (pauseUnlock) {
+          throw new VaultUnlockPaused(retryAt);
+        }
       }
 
       if (error instanceof TimeoutError) {

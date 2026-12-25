@@ -161,7 +161,7 @@ export class VaultReturnScreen {
   }
 
   protected async unlockPin(): Promise<void> {
-    if (this.workspace().busy()) {
+    if (this.workspace().busy() || !this.workspace().canUnlockPin()) {
       return;
     }
 
@@ -289,7 +289,8 @@ export class VaultReturnScreen {
       if (
         this.pin() &&
         !this.workspace().busy() &&
-        (this.pinSelected() || this.workspace().pinUnlockError()) &&
+        this.workspace().canUnlockPin() &&
+        (this.pinSelected() || this.workspace().pinUnlockError() || this.workspace().unlockPaused()) &&
         this.document.activeElement === this.document.body
       ) {
         this.pin()?.focus();

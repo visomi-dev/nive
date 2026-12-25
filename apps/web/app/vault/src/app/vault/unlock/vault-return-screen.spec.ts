@@ -28,6 +28,9 @@ async function screen({ visible = true, passkey = true, pin = false, binding = t
     recoveryWordsAvailable: signal<boolean | undefined>(undefined),
     pinDraft: signal(''),
     returnUnlockNotice: signal(''),
+    unlockPauseMessage: signal(''),
+    unlockPaused: signal(false),
+    waitingForLimit: signal(false),
     canUnlockPasskey: () => workspace.showPrf() && workspace.available(),
     pinUnlockError: signal(''),
     canUnlockPin: () => true,
@@ -88,7 +91,7 @@ it('waits for the binding and tries once per visible return, without looping aft
 
   expect(workspace.unlock).toHaveBeenCalledExactlyOnceWith(false, true, expect.any(AbortSignal));
   expect([...root.querySelectorAll('button')].map((control) => control.textContent?.trim())).toEqual(['Unlock']);
-  expect(root.querySelector('[role="status"]')).toBeNull();
+  expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
 
   await setVisibility('visible');
 

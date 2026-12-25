@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { rateLimit as expressRateLimit } from 'express-rate-limit';
 
 import { freshMaxAge, surfaceOrigin, type AuthConfig } from './config';
+import { requireFull } from './identity';
 import type { RequestLimitStore } from './request-limit-store';
 
 export function csrf(config: AuthConfig): RequestHandler {
@@ -37,10 +38,12 @@ export function csrf(config: AuthConfig): RequestHandler {
   };
 }
 
-export function rateLimit(store: RequestLimitStore, config: AuthConfig, area: 'auth' | 'vault' = 'auth'): Router {
+export function rateLimit(
+  store: RequestLimitStore,
+  config: AuthConfig,
+  scope: 'auth' | 'vault-address' | 'vault-account' = 'auth',
+): Router {
   const router = Router();
-  // Verified Vault traffic has its own address budget. Both routers still share the global ceiling.
-  const addressPrefix = area === 'vault' ? 'vault:' : '';
   const options = {
     windowMs: 60_000,
     store,
@@ -49,7 +52,7 @@ export function rateLimit(store: RequestLimitStore, config: AuthConfig, area: 'a
     passOnStoreError: false,
     skip: (request: Request) => request.method === 'OPTIONS',
     handler: rejectLimitedRequest,
-    // Both limiters share a stateless adapter, with distinct address/global keys.
+    // Both limiters share a stateless adapter, with distinct subject/global keys.
     // Address keys deliberately retain the existing exact-address HMAC policy.
     validate: { unsharedStore: false, keyGeneratorIpFallback: false },
     // Third-party diagnostics can contain request/database values. HTTP errors
@@ -61,11 +64,19 @@ export function rateLimit(store: RequestLimitStore, config: AuthConfig, area: 'a
     expressRateLimit({
       ...options,
       limit: 60,
-      keyGenerator: (request: Request) =>
-        createHmac('sha256', config.secret)
-          .update(addressPrefix)
+      keyGenerator: (request: Request) => {
+        const hmac = createHmac('sha256', config.secret);
+
+        if (scope === 'vault-account') {
+          // The vault router only invokes this limiter after its session and CSRF guards.
+          return `vault-account:${hmac.update('vault-account:').update(requireFull(request.user).id).digest('hex')}`;
+        }
+
+        return hmac
+          .update(scope === 'vault-address' ? 'vault:' : '')
           .update(request.ip ?? 'unknown')
-          .digest('hex'),
+          .digest('hex');
+      },
     }),
   );
   router.use(expressRateLimit({ ...options, limit: 1000, keyGenerator: () => 'global' }));

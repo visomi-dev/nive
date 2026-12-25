@@ -44,7 +44,7 @@ import type { VaultRoster, VerifiedMembership } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
 type TransportOptions = {
-  api: Pick<DatabaseHttp, 'vault'>;
+  api: Pick<DatabaseHttp, 'vault'> & Partial<Pick<DatabaseHttp, 'waitForLimit'>>;
   session: Pick<Session, 'token'>;
   path: string;
   crypto: Crypto;
@@ -216,7 +216,8 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       const request = { ...body, authorization };
 
       // Stay inside the pull so verified pages remain available for the replica's atomic commit.
-      const response = await retryVaultRequest(() => sendSyncRequest(options, 'pull', request, signal), signal);
+      const pull = () => sendSyncRequest(options, 'pull', request, signal);
+      const response = await retryVaultRequest(pull, signal, options.api.waitForLimit);
 
       requireSyncProtocol(response, supported);
 
@@ -232,10 +233,8 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       }
 
       const timeout = value.protocol === 2 ? syncBatchPushTimeoutMs : undefined;
-      const response = await retryVaultRequest(
-        () => sendSyncRequest(options, 'push', request, signal, timeout),
-        signal,
-      ).catch((error: unknown) => {
+      const push = () => sendSyncRequest(options, 'push', request, signal, timeout);
+      const response = await retryVaultRequest(push, signal, options.api.waitForLimit).catch((error: unknown) => {
         let rejection = error;
 
         if (

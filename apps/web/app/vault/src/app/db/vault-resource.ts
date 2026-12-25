@@ -34,7 +34,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 import { openLocalVault, openVaultDevice } from '../shared/vault/local-unlock';
-import { isTransientVaultFailure } from '../shared/db/vault-retry';
+import { VaultUnlockPaused, isTransientVaultFailure } from '../shared/db/vault-retry';
 
 import { personalLedgerObjectId, rosterSchema, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import type { VaultTarget } from './vault-contracts';
@@ -1145,7 +1145,9 @@ export class VaultResource {
       await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
     } catch (error) {
       if (!abortSignal.aborted && this.controller.signal === abortSignal) {
-        if (this.onlineHousehold && !isTransientVaultFailure(error)) {
+        if (error instanceof VaultUnlockPaused) {
+          this.lockScope();
+        } else if (this.onlineHousehold && !isTransientVaultFailure(error)) {
           this.close();
           this.vault.release();
         }
@@ -1187,7 +1189,7 @@ export class VaultResource {
 
         await finishLocalOpen(mode, pin, {
           sync: () => this.synchronize(target, false, true),
-          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin),
+          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin, Boolean(method)),
         });
       } finally {
         if (!abortSignal.aborted) {
@@ -1270,9 +1272,11 @@ export class VaultResource {
     this.generationUpdateState.set(true);
   }
 
-  private async refreshOnOpen(target: VaultTarget, pin = false, allowPasskey = false) {
+  private async refreshOnOpen(target: VaultTarget, pin = false, allowPasskey = false, pauseUnlock = false) {
+    const refresh = () => this.refreshMembership(target, undefined, allowPasskey, false, pauseUnlock);
+
     if (this.onlineHousehold) {
-      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+      const { registry } = await refresh();
 
       this.openingRegistry = registry;
 
@@ -1283,7 +1287,7 @@ export class VaultResource {
     const retained = await (this.backupPage && pin && storage.hasVerifiedControl(id));
 
     return refreshWhileOnline(async () => {
-      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+      const { registry } = await refresh();
 
       this.openingRegistry = registry;
     }, Boolean(retained));
@@ -1323,6 +1327,7 @@ export class VaultResource {
     committed?: CheckedMembership,
     allowPasskey = false,
     retirement = false,
+    pauseUnlock = false,
   ) {
     this.openingRegistry = undefined;
     const { binding, storage, id, signal: abortSignal, custody } = this.active(target);
@@ -1338,7 +1343,7 @@ export class VaultResource {
       this.vault,
       path,
       { binding, storage, signal: abortSignal, custody },
-      { expected: vaultLocalKey(target), committed, allowPasskey, retirement },
+      { expected: vaultLocalKey(target), committed, allowPasskey, retirement, pauseUnlock },
     ).catch((error: unknown) => {
       this.current(abortSignal);
 

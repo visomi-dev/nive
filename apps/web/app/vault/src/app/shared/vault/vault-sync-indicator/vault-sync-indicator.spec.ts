@@ -44,6 +44,29 @@ it('announces syncing and success while keeping the banner visually hidden', () 
   }
 });
 
+it('shows the automatic retry announcement during the wait and clears it after', async () => {
+  const { fixture, sync, banner, announcement } = setup();
+  let resume!: () => void;
+
+  sync.show('syncing');
+
+  const wait = sync.duringLimitWait(() => new Promise<void>((resolve) => (resume = resolve)));
+
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(false);
+  expect(announcement()).toBe('Syncing will continue in a moment.');
+
+  resume();
+
+  await wait;
+
+  fixture.detectChanges();
+
+  expect(banner()?.classList.contains('sr-only')).toBe(true);
+  expect(announcement()).toBe('Syncing your data…');
+});
+
 it('shows waiting and failure without moving the page during an active upload', () => {
   const { fixture, sync, banner, announcement } = setup();
   const retry = vi.fn();

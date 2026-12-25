@@ -1,20 +1,13 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import {
-  expect,
-  test as base,
-  type BrowserContext,
-  type ConsoleMessage,
-  type Locator,
-  type Page,
-  type TestInfo,
-} from '@playwright/test';
+import { expect, test as base, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { captureBrowserFailures } from './capture-browser-failures';
 import { authFixtureSessionSecret } from './auth-fixture-config';
 
 import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
@@ -23,6 +16,7 @@ export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
 const clientsByTest = new WeakMap<TestInfo, string[]>();
+const emailsByTest = new WeakMap<TestInfo, Set<string>>();
 let clientSequence = 0;
 
 // Give each synthetic client its own /56 because the SSR limiter groups IPv6 addresses.
@@ -70,7 +64,19 @@ export async function expectLockedHome(page: Page): Promise<void> {
 }
 
 export function address(): string {
-  return `${randomUUID()}@example.test`;
+  const email = `${randomUUID()}@example.test`;
+
+  rememberAccount(email);
+
+  return email;
+}
+
+function rememberAccount(email: string): void {
+  const info = test.info();
+  const emails = emailsByTest.get(info) ?? new Set<string>();
+
+  emails.add(email.toLowerCase());
+  emailsByTest.set(info, emails);
 }
 
 export async function expectOneTimeCode(input: Locator, inputMode: 'numeric' | 'text' = 'numeric'): Promise<void> {
@@ -295,6 +301,8 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
 }
 
 export async function verifyPasskeySignup(page: Page, email = address()): Promise<string> {
+  rememberAccount(email);
+
   await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
@@ -412,7 +420,7 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
 
 /** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
 export async function waitForRequestWindow(): Promise<void> {
-  // Auth and Vault have separate address budgets. Ignore the other workers' synthetic clients.
+  // Limit the lookup to the synthetic addresses and accounts created by this test.
   const keys = (clientsByTest.get(test.info()) ?? []).flatMap((clientAddress) =>
     ['', 'vault:'].map((prefix) =>
       createHmac('sha256', authFixtureSessionSecret).update(prefix).update(clientAddress).digest('hex'),
@@ -421,6 +429,16 @@ export async function waitForRequestWindow(): Promise<void> {
   const pool = await isolatedPool();
 
   try {
+    const accounts = await pool.query<{ id: string }>('SELECT id FROM auth_users WHERE email = ANY($1::text[])', [
+      [...(emailsByTest.get(test.info()) ?? [])],
+    ]);
+
+    for (const { id } of accounts.rows) {
+      const digest = createHmac('sha256', authFixtureSessionSecret).update('vault-account:').update(id).digest('hex');
+
+      keys.push(`vault-account:${digest}`);
+    }
+
     const result = await pool.query<{ remaining: number }>(
       `SELECT COALESCE(CEIL(EXTRACT(EPOCH FROM (max(expires_at) - now())) * 1000), 0)::int AS remaining
        FROM auth_rate_limits WHERE key = ANY($1::text[]) AND attempts >= 24
@@ -435,6 +453,8 @@ export async function waitForRequestWindow(): Promise<void> {
 }
 
 export async function verifyPasswordSignup(page: Page, email = address()): Promise<string> {
+  rememberAccount(email);
+
   await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
@@ -567,52 +587,7 @@ export async function passwordStart(page: Page, email: string, value = password)
 }
 
 export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void }>({
-  consoleErrors: [
-    async ({ browser }, use, info) => {
-      const contexts = new Set<BrowserContext>();
-      const pageNumbers = new Map<Page, number>();
-      const errors: string[] = [];
-      const record = (message: ConsoleMessage) => {
-        const page = message.page();
-
-        if (message.type() !== 'error' || !page) {
-          return;
-        }
-
-        const number = pageNumbers.get(page) ?? pageNumbers.size + 1;
-
-        pageNumbers.set(page, number);
-        // Capture text from synthetic journeys without fetching console arguments or network payloads.
-        errors.push(`[Page ${number}] ${message.text()}`);
-      };
-      const observe = (context: BrowserContext) => {
-        contexts.add(context);
-        context.on('console', record);
-      };
-
-      browser.on('context', observe);
-
-      try {
-        await use();
-      } finally {
-        browser.off('context', observe);
-        for (const context of contexts) {
-          context.off('console', record);
-        }
-
-        if (info.status !== 'skipped' && info.status !== info.expectedStatus && errors.length > 0) {
-          const path = info.outputPath('browser-console-errors.txt');
-
-          await writeFile(path, `${errors.join('\n')}\n`);
-
-          await info.attach('browser-console-errors', { path, contentType: 'text/plain' });
-
-          await unlink(path);
-        }
-      }
-    },
-    { auto: true },
-  ],
+  consoleErrors: [async ({ browser }, use, info) => captureBrowserFailures(browser, use, info), { auto: true }],
   rateLimitIsolation: [
     async ({ consoleErrors: _consoleErrors, context }, use) => {
       await context.setExtraHTTPHeaders({ ...authClientHeaders(), 'x-e2e-telemetry-scope': randomUUID() });

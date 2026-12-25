@@ -36,7 +36,7 @@ export class VaultSyncIndicator {
     const phase = this.sync.displayPhase();
     const attention = phase === 'retry' || phase === 'waiting' || phase === 'offline';
 
-    return this.householdOffline() || (this.showSyncNotice() && attention);
+    return this.householdOffline() || phase === 'resuming' || (this.showSyncNotice() && attention);
   });
 
   protected readonly waitingForBackup = $localize`:@@vaultSyncWaiting:Waiting for backup`;
@@ -61,6 +61,8 @@ export class VaultSyncIndicator {
     }
 
     switch (phase) {
+      case 'resuming':
+        return $localize`:@@vaultSyncResuming:Syncing will continue in a moment.`;
       case 'syncing':
         return $localize`:@@vaultSyncInProgress:Syncing your data…`;
       case 'synced':

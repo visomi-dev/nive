@@ -11,15 +11,22 @@ export class VaultSyncStatus {
   private readonly online = signal(true);
   private readonly pending = signal(false);
   private readonly writing = signal(false);
+  private readonly limitWaits = signal(0);
   private readonly lastSuccess = signal<number | null>(null);
 
   private retryAction?: () => void;
+
+  readonly waitingForLimit = computed(() => this.limitWaits() > 0);
 
   readonly phase = this.state.asReadonly();
   readonly displayPhase = computed(() => {
     const online = this.online();
     // The encrypted outbox can become pending before the active write starts its upload.
     const phase = online && this.writing() ? 'syncing' : this.phase();
+
+    if (phase === 'syncing' && online && this.waitingForLimit()) {
+      return 'resuming';
+    }
 
     const showPending = !online || phase === 'idle' || phase === 'synced';
 
@@ -83,6 +90,16 @@ export class VaultSyncStatus {
       }
 
       throw error;
+    }
+  }
+
+  async duringLimitWait(wait: () => Promise<void>): Promise<void> {
+    this.limitWaits.update((count) => count + 1);
+
+    try {
+      await wait();
+    } finally {
+      this.limitWaits.update((count) => count - 1);
     }
   }
 

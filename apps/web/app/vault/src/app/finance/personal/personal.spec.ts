@@ -36,6 +36,7 @@ async function personal(
   const ready = signal(initiallyReady);
   const workspace = {
     canWriteObject: () => false,
+    waitingForLimit: signal(false),
     bindingLoaded: () => true,
     enrolled: () => enrolled,
     vaultReady: ready,
@@ -134,9 +135,22 @@ it('offers a vault check after a warm return that could not load a ledger', asyn
     finish = reject;
   });
   const detect = vi.fn().mockReturnValue(checking);
-  const { fixture, host, component, ready } = await personal(emptyLedger(), '/personal', false, detect, false);
+  const { fixture, host, component, ready, workspace } = await personal(
+    emptyLedger(),
+    '/personal',
+    false,
+    detect,
+    false,
+  );
 
   expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('Loading page…');
+
+  workspace.waitingForLimit.set(true);
+  fixture.detectChanges();
+
+  expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('Syncing will continue in a moment.');
+
+  workspace.waitingForLimit.set(false);
 
   ready.set(true);
 
