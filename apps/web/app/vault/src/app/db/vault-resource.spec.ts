@@ -913,11 +913,13 @@ it('rejects a late binding lookup before it can reconnect an obsolete vault', as
 
   await vi.waitFor(() => expect(f.vault.localLatestBinding).toHaveBeenCalledTimes(1));
 
+  f.resource.recovery.pin.set('048');
   f.resource.close();
   resolve(f.binding);
 
   await rejected;
 
+  expect(f.resource.recovery.pin()).toBe('');
   expect(f.vault.connect).not.toHaveBeenCalled();
   expect(f.commit).not.toHaveBeenCalled();
 });
