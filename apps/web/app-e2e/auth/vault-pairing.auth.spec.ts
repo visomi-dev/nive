@@ -309,6 +309,8 @@ test(
 
       await restart.click();
 
+      await waitForRequestWindow(28);
+
       await pin.fill('208146');
 
       await peer.getByLabel('Repeat your PIN').fill('208146');
@@ -359,6 +361,8 @@ test(
 
       await restart.click();
 
+      await waitForRequestWindow(28);
+
       await pin.fill('208146');
 
       await peer.getByLabel('Repeat your PIN').fill('208146');
@@ -396,6 +400,8 @@ test(
       await expect(peer.getByLabel('Approving device fingerprint', { exact: true })).toHaveCount(0);
 
       await expect(pin).toHaveCount(0);
+
+      await waitForRequestWindow(20);
 
       await peer.getByRole('link', { name: 'Unlock your vault' }).click();
 

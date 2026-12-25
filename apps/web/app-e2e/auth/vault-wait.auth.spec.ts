@@ -154,11 +154,13 @@ test(
 
     await page.clock.fastForward(60_000);
 
-    const access = page.getByRole('region', { name: 'Vault access', exact: true });
-
-    await expect(access.getByText('This device (this browser)', { exact: true })).toBeVisible();
-
     await expect(vaultSync(page)).not.toHaveText(resumeNotice);
+
+    await page.getByRole('link', { name: 'Devices', exact: true }).click();
+
+    await expect(page.getByRole('list', { name: 'Devices', exact: true }).getByRole('listitem')).toContainText(
+      'This device',
+    );
   },
 );
 

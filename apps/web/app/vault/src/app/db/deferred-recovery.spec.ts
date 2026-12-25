@@ -181,3 +181,44 @@ it('uses the verified roster after revocation and reloads cached reminders witho
     storage.mockRestore();
   }
 });
+
+it('shares a recent server observation between screens and checks again after a minute', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(approved);
+
+  const api = {
+    vault: vi.fn(async () => ({
+      approvedAt: new Date(approved).toISOString(),
+      eligible: true,
+      serverTime: new Date(Date.now()).toISOString(),
+    })),
+  };
+  const path = '/linked-device';
+  const { signal } = new AbortController();
+  const open = async () => {
+    const screen = new DeferredRecovery(api as unknown as DatabaseHttp, () => localStorage);
+
+    await screen.read(path, null, signal, true, true);
+
+    return screen;
+  };
+
+  await open();
+
+  const next = await open();
+
+  expect(api.vault).toHaveBeenCalledTimes(1);
+  expect(next.status(path, expenses(0))).toMatchObject({ due: false });
+
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  await open();
+
+  expect(api.vault).toHaveBeenCalledTimes(2);
+
+  localStorage.clear();
+
+  await open();
+
+  expect(api.vault).toHaveBeenCalledTimes(3);
+});

@@ -166,7 +166,8 @@ test(
     const vaultCommand = heading(page, 'Conecta tu asistente de IA');
 
     async function reopen(title: string) {
-      await waitForRequestWindow(10);
+      // Leave room for the assistant's own requests while it waits for an answer.
+      await waitForRequestWindow(20);
 
       await page.reload();
 
@@ -339,7 +340,7 @@ test(
 
       await reviewVault(
         async ({ code }, process) => {
-          await submitVaultCode(code, 28);
+          await submitVaultCode(code);
 
           await process.success();
         },
@@ -464,8 +465,9 @@ test(
       }
     }
 
-    async function submitVaultCode(code: string, vaultRequests = 14) {
-      await waitForRequestWindow(vaultRequests);
+    async function submitVaultCode(code: string) {
+      // The assistant and the phone spend the same account budget while they verify the code.
+      await waitForRequestWindow(28);
 
       await pairingCode(page).fill(code);
 

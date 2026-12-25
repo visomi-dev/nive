@@ -48,7 +48,11 @@ async function selectRecover(peer: Page, phrase: string, peerPin: string) {
   await peer.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 }
 
-async function saveDeviceBackup(page: Page): Promise<string> {
+async function saveDeviceBackup(page: Page, url: string): Promise<string> {
+  await page.goto(url);
+
+  await localPin(page).fill('208146');
+
   await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
   await page.getByRole('button', { name: 'Set up another backup', exact: true }).click();
@@ -320,7 +324,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         // Leave room for the two profiles to save the backup and reopen Devices.
         await waitForRequestWindow(49);
 
-        const deviceBackup = await saveDeviceBackup(revoked);
+        const deviceBackup = await saveDeviceBackup(revoked, owner.url);
 
         await waitForRequestWindow(14);
 

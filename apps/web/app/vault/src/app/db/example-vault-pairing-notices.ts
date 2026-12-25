@@ -19,6 +19,8 @@ import { watchVaultPairing } from './example-vault-pairing-watch';
 import { vaultPrivatePath } from './vault-contracts';
 
 type Request = z.infer<typeof exampleVaultPairingListSchema>[number];
+// Every step of a code exchange sends the same hint, but the inbox changes only when a request starts or ends.
+const inboxReadGap = 3000;
 const originResponse = z.object({ origin: pairingOriginSchema.nullable() });
 
 @Service({ autoProvided: false })
@@ -144,6 +146,7 @@ export class ExampleVaultPairingNotices {
       this.view,
       () => this.load(controller.signal),
       () => Boolean(this.realtime?.connected()),
+      inboxReadGap,
     );
 
     this.wakeNotices = wake;
