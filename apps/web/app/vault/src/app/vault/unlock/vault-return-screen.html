@@ -52,7 +52,7 @@
               class="inline-grid min-h-11 place-items-center"
               routerLink="/vault/pairing"
               [state]="pairingState()"
-              [queryParams]="vault.hasBinding() ? { ...target, from: pairingFrom() } : target"
+              [queryParams]="vault.hasBinding() ? { ...target, ...sourceParams() } : target"
               [fragment]="vault.hasBinding() ? 'another-browser' : undefined"
               i18n="@@vaultReturnConnect"
             >
@@ -101,7 +101,7 @@
               class="inline-grid min-h-11 place-items-center"
               routerLink="/vault/pairing"
               [state]="pairingState()"
-              [queryParams]="{ ...target, from: pairingFrom() }"
+              [queryParams]="{ ...target, ...sourceParams() }"
               fragment="forgot-pin"
               i18n="@@vaultForgotPin"
             >

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { waitForAppShellPrefetch } from '../support/app-worker';
 
@@ -150,6 +150,46 @@ async function enterPin(page: Page): Promise<void> {
   await pinField.fill(pin);
 }
 
+async function saveOfflineWhileGoingBack(page: Page, save: Locator): Promise<void> {
+  await page.evaluate(() => {
+    const encrypt = SubtleCrypto.prototype.encrypt;
+
+    SubtleCrypto.prototype.encrypt = function (this: SubtleCrypto, ...args: Parameters<typeof encrypt>) {
+      SubtleCrypto.prototype.encrypt = encrypt;
+      document.documentElement.dataset['offlineSaveHeld'] = 'true';
+
+      return new Promise((resolve, reject) => {
+        window.addEventListener(
+          'test-complete-offline-save',
+          () => {
+            void encrypt.apply(this, args).then(resolve, reject);
+          },
+          { once: true },
+        );
+      });
+    };
+  });
+
+  await save.click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-offline-save-held', 'true');
+
+  const back = page.getByRole('link', { name: 'Back to Movements', exact: true });
+
+  await back.hover();
+
+  await page.mouse.down();
+
+  // Let the backup status appear during the gesture, while the pointer is still down.
+  await page.evaluate(() => window.dispatchEvent(new Event('test-complete-offline-save')));
+
+  await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+  await page.mouse.up();
+
+  await expect(page).toHaveURL('/en/personal/movements');
+}
+
 test(
   'reloads, unlocks and backs up an offline ledger after session revalidation',
   {
@@ -272,7 +312,7 @@ test(
 
     await expect(amount).toHaveValue('24.63');
 
-    await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
+    await saveOfflineWhileGoingBack(page, movements.getByRole('button', { name: 'Save movement', exact: true }));
 
     await personalTopic(page, 'movements');
 

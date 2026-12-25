@@ -6,7 +6,7 @@ import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Link } from '@nive/web-angular/ui';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
-import { personalPath } from '@nive/web-angular/auth/session/personal-return';
+import { householdPath, personalPath } from '@nive/web-angular/auth/session/workspace-return';
 
 import { VaultPinReset } from '../pin-reset/pin-reset';
 import { savedPinResetReturn } from '../vault-navigation';
@@ -74,12 +74,13 @@ export class VaultPairing {
         return '/vault';
     }
   });
-  protected readonly personalReturn = computed(() => {
+  protected readonly workspaceReturn = computed(() => {
     const state = this.router.lastSuccessfulNavigation()?.extras.state ?? this.location.getState();
-    const saved =
-      (state as { personalVaultReturn?: unknown } | null)?.personalVaultReturn ?? this.returnAfterVerification();
+    const saved = (state as { workspaceReturn?: unknown } | null)?.workspaceReturn ?? this.returnAfterVerification();
 
-    if (typeof saved !== 'string' || !personalPath.test(saved.split(/[?#]/, 1)[0])) {
+    const allowed = this.householdPairing() ? householdPath : personalPath;
+
+    if (typeof saved !== 'string' || !allowed.test(saved.split(/[?#]/, 1)[0])) {
       return;
     }
 
@@ -92,7 +93,7 @@ export class VaultPairing {
     return undefined;
   });
   protected readonly returnLink = computed(() => {
-    const saved = this.personalReturn();
+    const saved = this.workspaceReturn();
 
     return saved
       ? this.router.parseUrl(saved)
@@ -110,7 +111,7 @@ export class VaultPairing {
   private readonly activatePairing = afterNextRender(() => {
     const target = this.pairingTargets()[0];
 
-    if (target && this.params().get('reset') === 'pin' && this.resetReturnPath() === '/personal') {
+    if (target && this.params().get('reset') === 'pin') {
       this.returnAfterVerification.set(savedPinResetReturn(this.document.defaultView, target));
     }
 

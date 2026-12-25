@@ -21,7 +21,7 @@
     i18n-skip-label="@@skip"
     [layout]="setup() ? 'stacked' : 'sidebar'"
     [sidebar-compact]="sidebarCompact()"
-    class="max-lg:[&.workspace-frame_[data-slot=page-content]]:pt-4 max-lg:[&.workspace-frame:has([data-home-view])_[data-slot=page-content]]:pt-0 max-lg:[&:has([data-home-view])_[data-slot=page-content]]:max-w-none max-lg:[&:has([data-home-view])_[data-slot=page-content]]:px-0 max-sm:[&:has(app-personal-finance)_[data-slot=page-content]]:py-4"
+    class="[&.workspace-frame_[data-slot=page-content]]:pt-(--workspace-page-top) max-lg:[&.workspace-frame:has([data-home-view])_[data-slot=page-content]]:pt-0 max-sm:[&:has(:is(app-personal-finance,app-household))_[data-slot=page-content]]:py-4 max-lg:[&:has([data-home-view])_[data-slot=page-content]]:max-w-none max-lg:[&:has([data-home-view])_[data-slot=page-content]]:px-0"
   >
     <ng-container ngProjectAs="app-sidebar">
       @if (!setup() && !frameHidden()) {
@@ -100,7 +100,11 @@
         }
 
         @if (destination() !== '/home') {
-          <app-vault-sync-indicator [hide-pairing-notices]="hidePairingNotices()" />
+          <app-vault-sync-indicator
+            [hide-pairing-notices]="hidePairingNotices()"
+            [show-sync-notice]="showVaultSync()"
+            [household]="destination() === '/household'"
+          />
         }
       }
     </ng-container>

@@ -1,15 +1,15 @@
 <section class="grid gap-3" aria-labelledby="household-recovery-heading">
   <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
-    <h3
+    <h1
+      class="workspace-title"
       appUI
       appNavigationHeading
       [appHeadingFocus]="resumed()"
-      uiSize="sm"
       id="household-recovery-heading"
       i18n="@@householdFreshRecovery"
     >
       Household backup
-    </h3>
+    </h1>
 
     <app-welcome-art kind="words" />
   </div>
@@ -49,7 +49,7 @@
         (click)="begin()"
         i18n="@@householdRecoverySetup"
       >
-        Set up Household recovery
+        Set up household backup
       </button>
     }
   }
@@ -143,7 +143,7 @@
 
     <button
       appUI
-      class="w-full sm:w-fit"
+      class="w-fit ui-quiet-action"
       variant="ghost"
       type="button"
       [disabled]="busy()"

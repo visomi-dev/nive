@@ -2,6 +2,8 @@ import type { Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
 
+import { householdMatcher } from './household/household-route';
+
 export const appRoutes: Routes = [
   {
     path: 'passkey/sign-up',
@@ -49,7 +51,7 @@ export const appRoutes: Routes = [
         loadChildren: () => import('./finance/personal/personal-routes').then((m) => m.personalRoutes),
       },
       {
-        path: 'household',
+        matcher: householdMatcher,
         data: { householdVault: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./household/household').then((m) => m.Household),
       },

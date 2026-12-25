@@ -4,7 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { accountBalances, archiveAccount, editMovement, emptyLedger, ledgerLabel, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { shareMovement } from '../../household/ledger/household-copy';
 import { PendingUploadError } from '../../db/vault-resource';
 
 import { Accounts } from './accounts/accounts';
@@ -15,7 +14,7 @@ import { Movements } from './movements/movements';
 
 const incomeId = '9135387c-1d45-42c2-89cf-7184beb9c607';
 
-it('passes only the movement ID in transient navigation info', async () => {
+it('uses only a fragment to identify the movement being shared', async () => {
   const date = localDate();
   const { fixture, host, ledger, navigate, update } = setup(Movements, date);
 
@@ -36,8 +35,8 @@ it('passes only the movement ID in transient navigation info', async () => {
   expect(navigate).toHaveBeenCalledTimes(1);
   const [commands, options] = navigate.mock.calls[0];
 
-  expect(commands).toEqual(['/household']);
-  expect(options).toEqual({ info: { [shareMovement]: movementId } });
+  expect(commands).toEqual(['/household/expenses/copy']);
+  expect(options).toEqual({ fragment: movementId });
 
   expect(update).not.toHaveBeenCalled();
 });

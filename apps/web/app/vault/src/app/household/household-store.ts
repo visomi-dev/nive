@@ -30,6 +30,7 @@ export class HouseholdStore {
 
     return null;
   });
+  private readonly writable = computed(() => Boolean(this.object() && this.workspace.canWriteObject()));
 
   private migrating = false;
   private migration?: { directory: HouseholdDirectory; revision: number };
@@ -81,9 +82,9 @@ export class HouseholdStore {
 
     return directory.self;
   });
-  readonly canWrite = computed(() =>
-    Boolean(this.object() && this.workspace.canWriteObject() && !this.workspace.busy()),
-  );
+  readonly canWrite = computed(() => this.writable() && !this.workspace.busy());
+  // VaultWorkspace can queue a save behind background reconciliation and rechecks the revision before writing.
+  readonly canSave = computed(() => this.writable() && !this.workspace.interactiveBusy());
 
   async saveInviteLabel(id: string, name: string, memberId?: string): Promise<void> {
     await this.save((ledger) => {

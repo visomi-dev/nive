@@ -3,7 +3,6 @@ import { changeHouseholdLedger, type HouseholdLedger } from '@nive/household';
 
 type Scope = Pick<HouseholdCopy, 'tenantId' | 'scopeId'>;
 export type HouseholdCopyKind = HouseholdCopy['kind'];
-export const shareMovement = Symbol('Share movement with household');
 
 export function sameHousehold(left: Scope, right: Scope): boolean {
   return left.tenantId === right.tenantId && left.scopeId === right.scopeId;

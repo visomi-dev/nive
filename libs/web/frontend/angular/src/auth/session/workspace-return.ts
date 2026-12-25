@@ -1,12 +1,19 @@
 export const personalPath =
   /^\/personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?\/?$/;
 
-const storageKey = 'nive:personal-return';
+export const householdPath =
+  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|profile|delete))?))?\/?$/;
 
-export function rememberPersonalFragment(view: Window | null, url: string): void {
+const storageKey = 'nive:workspace-return';
+
+export function isWorkspacePath(path: string): boolean {
+  return personalPath.test(path) || householdPath.test(path);
+}
+
+export function rememberWorkspaceFragment(view: Window | null, url: string): void {
   const [path, fragment] = url.split('#', 2);
 
-  if (!view || !personalPath.test(path.split('?')[0])) {
+  if (!view || !isWorkspacePath(path.split('?')[0])) {
     return;
   }
 
@@ -21,8 +28,8 @@ export function rememberPersonalFragment(view: Window | null, url: string): void
   }
 }
 
-export function takePersonalReturn(view: Window | null, url: string): string | undefined {
-  if (!view || !personalPath.test(url.split(/[?#]/, 1)[0])) {
+export function takeWorkspaceReturn(view: Window | null, url: string): string | undefined {
+  if (!view || !isWorkspacePath(url.split(/[?#]/, 1)[0])) {
     return;
   }
 
@@ -31,7 +38,7 @@ export function takePersonalReturn(view: Window | null, url: string): string | u
 
     view.sessionStorage.removeItem(storageKey);
 
-    if (pending && !url.includes('#') && personalDestination(pending) === personalDestination(url)) {
+    if (pending && !url.includes('#') && workspaceDestination(pending) === workspaceDestination(url)) {
       return pending;
     }
   } catch {
@@ -41,7 +48,7 @@ export function takePersonalReturn(view: Window | null, url: string): string | u
   return undefined;
 }
 
-function personalDestination(path: string): string {
+function workspaceDestination(path: string): string {
   const { pathname, searchParams } = new URL(path, 'https://internal.invalid');
 
   searchParams.sort();

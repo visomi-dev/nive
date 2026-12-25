@@ -13,7 +13,7 @@ import express, { Router, static as serveStatic, type RequestHandler } from 'exp
 import type { ApiModule, EmbeddedAuthentication } from './api-module';
 import type { SiteModule } from './site-module';
 import type { ApplicationModule } from './application-module';
-import { personalDocumentReturn } from './document-paths';
+import { vaultDocumentReturn } from './document-paths';
 import { pageErrors } from './page-errors';
 import {
   accountDocument,
@@ -303,9 +303,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
 
         const lang = request.path.split('/')[1];
         const requested = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
-        const localized = personalDocumentReturn(
-          requested.startsWith(`/${lang}/`) ? requested : `/${lang}${requested}`,
-        );
+        const localized = vaultDocumentReturn(requested.startsWith(`/${lang}/`) ? requested : `/${lang}${requested}`);
         const path = localized.split(/[?#]/, 1)[0];
         const returnTo = accountDocument(path) || vaultDocument(path) ? localized : `/${lang}/account`;
 

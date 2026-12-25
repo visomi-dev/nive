@@ -13,8 +13,8 @@ export class NavigationHeading {
   private readonly navigation = inject(Navigation);
   private readonly element = inject(ElementRef<HTMLHeadingElement>);
 
-  private readonly routeHeading = computed(
-    () => this.element.nativeElement.tagName === 'H1' && this.navigation.headingFocus() !== null,
+  private readonly routeHeading = computed(() =>
+    this.element.nativeElement.tagName === 'H1' ? this.navigation.headingFocus() : null,
   );
 
   readonly appHeadingFocusOnDocumentEntry = input(false);
@@ -27,7 +27,11 @@ export class NavigationHeading {
   readonly appHeadingFragment = input('');
 
   protected readonly focusable = computed(
-    () => Boolean(this.appHeadingFragment()) || this.appHeadingFocus() || this.routeHeading() || this.documentHeading(),
+    () =>
+      Boolean(this.appHeadingFragment()) ||
+      this.appHeadingFocus() ||
+      this.routeHeading() !== null ||
+      this.documentHeading(),
   );
 
   private readonly focusAfterNavigation = afterRenderEffect({
@@ -44,7 +48,7 @@ export class NavigationHeading {
           });
         }
       } else if (
-        this.routeHeading() ||
+        this.routeHeading() !== null ||
         requested ||
         (this.documentHeading() && heading.ownerDocument.activeElement === heading.ownerDocument.body)
       ) {

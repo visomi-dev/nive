@@ -10,7 +10,6 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
 import {
   householdCreatedInviteSchema,
   householdInviteOriginSchema,
@@ -21,7 +20,8 @@ import {
 } from '@nive/household';
 import { VaultError, deviceProofSchema, type DeviceProof } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
-import { LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, PinInput } from '@nive/web-angular/ui';
+import { LoadingSkeleton, Button, Field, Heading, Input, PinInput } from '@nive/web-angular/ui';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
@@ -34,8 +34,6 @@ import { PairingRequestDetails } from '../../shared/vault/pairing-request-detail
 import { HouseholdStore } from '../household-store';
 import { HouseholdApi } from '../household-api';
 
-import { HouseholdRecovery } from './household-recovery';
-
 type Member = HouseholdDirectory['members'][number];
 type Review = { id: string; label: string; proof: DeviceProof } & ReturnType<typeof householdInviteOriginSchema.parse>;
 const roleLabel: Record<HouseholdRole, () => string> = {
@@ -46,26 +44,13 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 
 @Component({
   selector: 'app-household-members',
-  imports: [
-    LoadingSkeleton,
-    Button,
-    Card,
-    Field,
-    Heading,
-    Input,
-    LinkButton,
-    PinInput,
-    RouterLink,
-    PairingRequestDetails,
-    HouseholdRecovery,
-  ],
+  imports: [LoadingSkeleton, Button, Field, Heading, Input, PinInput, PairingRequestDetails, NavigationHeading],
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
   private readonly store = inject(HouseholdStore);
   private readonly api = inject(HouseholdApi);
   private readonly session = inject(Session);
-  private readonly router = inject(Router);
   private readonly profile = inject(VaultProfile);
   private readonly location = inject(Location);
   private readonly view = inject(DOCUMENT).defaultView;
@@ -73,8 +58,6 @@ export class HouseholdMembers {
   private readonly lifetime = new AbortController();
 
   private readonly cancel = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
-
-  private readonly recovery = viewChild(HouseholdRecovery);
 
   private readonly focus = stateSignal<'heading' | 'confirmation' | 'review' | 'copy' | null>(null);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('membersHeading');
@@ -103,8 +86,7 @@ export class HouseholdMembers {
   readonly ownerLabel = input.required<string>();
   readonly ledgerReady = input.required<boolean>();
   readonly guided = input(false);
-
-  readonly backupPrimary = computed(() => this.recovery()?.backupPrimary() ?? false);
+  readonly section = input<'people' | 'invitations' | 'rotation'>('people');
 
   readonly busy = stateSignal(false);
   readonly hasCreatedInvite = stateSignal(false);

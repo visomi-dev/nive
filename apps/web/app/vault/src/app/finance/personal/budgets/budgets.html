@@ -44,7 +44,7 @@
     }
 
     @if (!id() && totals().length) {
-      <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+      <div class="workspace-summary">
         @for (total of totals(); track total.currency) {
           @let display = multipleCurrencies() ? 'code' : 'own';
           @if (total.minor.startsWith('-')) {
@@ -54,7 +54,7 @@
           } @else {
             <p appUI i18n="@@personalBudgetLeft">You have left</p>
 
-            <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+            <p class="workspace-summary-amount">
               {{ total.minor | ledgerMoney: total.currency : display : true }}
             </p>
           }
@@ -92,7 +92,7 @@
 
   @let selected = period();
   @if (!route.routed || !id()) {
-    <div class="flex items-center gap-2">
+    <div class="workspace-period">
       <button
         appUI
         class="min-h-11 min-w-11 px-0"

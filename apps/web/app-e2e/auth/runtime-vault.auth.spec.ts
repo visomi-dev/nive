@@ -34,6 +34,8 @@ import {
   addExpense,
   createHousehold,
   confirmHouseholdAccount,
+  householdHome,
+  householdSettings,
   householdSync,
   joinHousehold,
   localPin,
@@ -487,7 +489,9 @@ test(
 
       await joinHousehold(owner, member, email, 'Synthetic runtime member');
 
-      await member.getByRole('button', { name: 'Set up Household recovery' }).click();
+      await householdSettings(member, 'Household backup');
+
+      await member.getByRole('button', { name: 'Set up household backup' }).click();
 
       await member.getByLabel('Household PIN', { exact: true }).fill(localPin);
 
@@ -496,6 +500,8 @@ test(
       await saveRecoveryWords(member);
 
       await expect(member.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+
+      await householdHome(member);
 
       await freshRequestWindow();
 
@@ -525,12 +531,17 @@ test(
       await freshRequestWindow();
 
       const listing = await member.request.get('/api/vault/workspaces');
+
+      expect(listing.ok(), `Member vault directory returned HTTP ${listing.status()}`).toBe(true);
+
       const workspaces: unknown = await listing.json();
       const workspace = exampleVaultWorkspacePageSchema.parse(workspaces).items.find(({ kind }) => kind === 'family')!;
 
       expect(workspace.owner).toBe(false);
       const scope = `/api/vault/tenants/${workspace.tenantId}/scopes/${workspace.scopeId}/domains/private-resources`;
       const roster = await member.request.get(`${scope}/devices`);
+
+      expect(roster.ok(), `Household device roster returned HTTP ${roster.status()}`).toBe(true);
 
       const current: unknown = await roster.json();
 
@@ -658,6 +669,9 @@ test(
       }
 
       const row = owner.getByRole('listitem').filter({ hasText: entry });
+      const viewAll = owner.getByRole('link', { name: 'View all', exact: true });
+
+      await viewAll.click();
 
       await expect(row).toHaveCount(1, householdSync);
 
@@ -693,7 +707,13 @@ test(
         review.child.kill();
       }
 
-      await expect(row.getByRole('button', { name: /^Void/ })).toBeVisible();
+      await viewAll.click();
+
+      await row.getByRole('link').click();
+
+      await expect(owner.getByRole('button', { name: 'Void transaction', exact: true })).toBeVisible();
+
+      await householdHome(owner);
 
       await execute(process.execPath, [householdRuntimeCli, 'household', 'lock'], { env: local.env });
 

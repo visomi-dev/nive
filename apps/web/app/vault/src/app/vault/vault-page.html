@@ -296,7 +296,7 @@
                       <p appUI tone="muted" i18n="@@vaultRecoveredBackup">You recovered your vault with this backup.</p>
                     }
 
-                    @if (workspace.syncAvailable() && !workspace.busy()) {
+                    @if (workspace.syncAvailable()) {
                       <button
                         appUI
                         variant="secondary"

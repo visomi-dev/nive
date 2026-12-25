@@ -28,6 +28,7 @@ type RoutedView = {
   hideAppNavigation?: () => boolean;
   syncNotice?: () => string;
   hidePairingNotices?: () => boolean;
+  showVaultSync?: () => boolean;
 };
 
 @Component({
@@ -84,12 +85,13 @@ export class AuthenticatedLayout {
       (this.segments()?.[0]?.path === 'welcome' && this.segments()?.length === 1) ||
       this.returnView()?.hideAppNavigation?.() === true,
   );
+  protected readonly showVaultSync = computed(() => this.returnView()?.showVaultSync?.() ?? true);
   protected readonly returnVault = computed(() => this.returnView()?.returnVault?.() ?? null);
   protected readonly vaultPending = computed(() => this.returnView()?.returnPending?.() ?? false);
   protected readonly vaultWaiting = computed(() => {
     const workspace = this.returnVault();
 
-    return workspace !== null && this.vaultPending() && !workspace.canResumePersonal();
+    return workspace !== null && this.vaultPending() && (workspace.household || !workspace.canResumePersonal());
   });
   protected readonly vaultLocked = computed(() => {
     const workspace = this.returnVault();

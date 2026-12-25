@@ -4,11 +4,19 @@
   color: var(--nive-ink);
 }
 
+.workspace-frame {
+  --workspace-page-top: 3rem;
+}
+
 .home-sync {
   max-inline-size: 38rem;
 }
 
 @media (width < 64rem) {
+  .workspace-frame {
+    --workspace-page-top: 1rem;
+  }
+
   .workspace-frame:not(:has([data-home-view])) {
     padding-block-start: env(safe-area-inset-top);
   }
