@@ -2,6 +2,10 @@ name: Release runtime
 
 on:
   workflow_dispatch:
+    inputs:
+      unstaged_version:
+        description: 'Exact version confirmed absent from npm Staged Packages. Leave blank to skip staging.'
+        type: string
   schedule:
     - cron: '23 * * * *'
 
@@ -24,8 +28,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      tag-exists: ${{ steps.version.outputs.tag-exists }}
       npm-exists: ${{ steps.version.outputs.npm-exists }}
+      stage-confirmed: ${{ steps.version.outputs.stage-confirmed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,20 +37,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - name: Check the npm version and Git tag
+      - name: Check the npm version
         id: version
         working-directory: apps/cli/runtime
+        env:
+          UNSTAGED_VERSION: ${{ inputs.unstaged_version }}
         run: |
           version=$(node -p "require('./package.json').version")
           tag="mcp-v$version"
-
-          if git ls-remote --exit-code --refs origin "refs/tags/$tag" >/dev/null; then
-            tag_exists=true
-          elif [ "$?" -eq 2 ]; then
-            tag_exists=false
-          else
-            exit 1
-          fi
 
           npm_errors="$RUNNER_TEMP/runtime-npm-view.stderr"
           if result=$(npm view "@gonive/mcp@$version" version --registry=https://registry.npmjs.org 2>"$npm_errors"); then
@@ -62,19 +60,30 @@ jobs:
             exit 1
           fi
 
+          stage_confirmed=false
+          if [[ "$npm_exists" == false && "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_RUN_ATTEMPT" != 1 || "$UNSTAGED_VERSION" != "$version" ]]; then
+              printf 'Skipping npm staging for @gonive/mcp %s. Check Staged Packages and approve it if present. If absent, start a new run with that exact version in unstaged_version.\n' \
+                "$version" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              stage_confirmed=true
+            fi
+          fi
+
           {
             echo "version=$version"
             echo "tag=$tag"
-            echo "tag-exists=$tag_exists"
             echo "npm-exists=$npm_exists"
+            echo "stage-confirmed=$stage_confirmed"
           } >> "$GITHUB_OUTPUT"
 
   stage:
     needs: check
     if: >-
       github.ref == 'refs/heads/main' &&
-      github.event_name != 'schedule' &&
-      needs.check.outputs.npm-exists == 'false'
+      github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 &&
+      needs.check.outputs.stage-confirmed == 'true'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -104,7 +113,11 @@ jobs:
           if dpkg --compare-versions "$npm_version" lt 11.15.0; then
             npm install --global npm@11
           fi
-          npm stage publish "$NPM_TARBALL" --access public --provenance
+          npm stage publish "$NPM_TARBALL" --access public --provenance --fetch-retries=0 || {
+            status=$?
+            echo "::error::npm staging failed for @gonive/mcp $VERSION. Check Staged Packages before starting a new run."
+            exit "$status"
+          }
           printf 'Approve **@gonive/mcp %s** in [Staged Packages on npmjs.com](https://www.npmjs.com/package/@gonive/mcp) with 2FA. The stage ID is in the step log.\n' \
             "$VERSION" >> "$GITHUB_STEP_SUMMARY"
 
@@ -112,8 +125,7 @@ jobs:
     needs: check
     if: >-
       github.ref == 'refs/heads/main' &&
-      needs.check.outputs.npm-exists == 'true' &&
-      needs.check.outputs.tag-exists == 'false'
+      needs.check.outputs.npm-exists == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -167,16 +179,65 @@ jobs:
             exit 1
           fi
           printf 'commit=%s\nintegrity=%s\n' "$commit" "$integrity" >> "$GITHUB_OUTPUT"
+      - name: Check the Git tag and GitHub release
+        id: release
+        env: &release_lookup_env
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ steps.provenance.outputs.commit }}
+        run: &release_lookup |
+          ref="refs/tags/$TAG"
+          if refs=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}"); then
+            tag_commit=$(awk -v ref="$ref" '
+              $2 == ref { direct = $1 }
+              $2 == ref "^{}" { peeled = $1 }
+              END { print (peeled ? peeled : direct) }
+            ' <<< "$refs")
+            if [[ "$tag_commit" != "$SOURCE_COMMIT" ]]; then
+              echo "::error::Tag $TAG points to $tag_commit. npm provenance points to $SOURCE_COMMIT."
+              exit 1
+            fi
+            echo "tag-exists=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$?" == 2 ]]; then
+            echo "tag-exists=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+
+          release_errors="$RUNNER_TEMP/runtime-github-release.stderr"
+          if response=$(gh api --include --silent "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>"$release_errors"); then
+            echo "GitHub release for $TAG already exists."
+            exit 0
+          fi
+          if [[ ! ${response%%$'\n'*} =~ ^HTTP/[^[:space:]]+[[:space:]]404([[:space:]]|$) ]]; then
+            cat "$release_errors" >&2
+            echo "::error::Could not look up the GitHub release for $TAG."
+            exit 1
+          fi
+
+          # The release-by-tag endpoint only returns published releases.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .id')
+          if [[ -n "$existing" ]]; then
+            echo "GitHub release for $TAG already exists."
+          else
+            echo "create=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.create == 'true'
         with:
           ref: ${{ steps.provenance.outputs.commit }}
           persist-credentials: false
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.1.0
+        if: steps.release.outputs.create == 'true'
       - run: pnpm install --frozen-lockfile
+        if: steps.release.outputs.create == 'true'
       - run: pnpm nx mcpb cli-runtime
+        if: steps.release.outputs.create == 'true'
       - name: Smoke test the unpacked runtime
+        if: steps.release.outputs.create == 'true'
         run: pnpm exec tsx apps/cli/runtime/smoke-runtime.mts dist/apps/cli/runtime-release/nive.mcpb
       - name: Verify rebuilt tarball integrity
+        if: steps.release.outputs.create == 'true'
         env:
           REGISTRY_INTEGRITY: ${{ steps.provenance.outputs.integrity }}
         run: |
@@ -187,12 +248,23 @@ jobs:
             echo "::error::Rebuilt tarball integrity $rebuilt differs from npm dist.integrity $REGISTRY_INTEGRITY"
             exit 1
           fi
+      - name: Recheck the Git tag and GitHub release
+        id: release-recheck
+        if: steps.release.outputs.create == 'true'
+        env: *release_lookup_env
+        run: *release_lookup
       - name: Create the GitHub release
+        if: steps.release-recheck.outputs.create == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: ${{ steps.provenance.outputs.commit }}
+          TAG_EXISTS: ${{ steps.release-recheck.outputs.tag-exists }}
         run: |
           download=$(mktemp -d "$RUNNER_TEMP/runtime-release.XXXXXX")
           (cd "$download" && npm pack "$PACKAGE@$VERSION" --registry=https://registry.npmjs.org)
+          tag_args=(--target "$SOURCE_COMMIT")
+          if [[ "$TAG_EXISTS" == true ]]; then
+            tag_args=(--verify-tag)
+          fi
           gh release create "$TAG" "$download/gonive-mcp-$VERSION.tgz" dist/apps/cli/runtime-release/nive.mcpb \
-            --target "$SOURCE_COMMIT" --title "$PACKAGE $VERSION" --generate-notes
+            "${tag_args[@]}" --title "$PACKAGE $VERSION" --generate-notes
