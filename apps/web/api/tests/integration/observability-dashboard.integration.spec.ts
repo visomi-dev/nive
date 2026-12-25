@@ -156,8 +156,9 @@ describe('owner observability dashboard', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(body).not.toContain(syntheticTraceMarker);
-    expect(body).not.toContain(syntheticFailureTraceId);
-    expect(body).not.toContain('6'.repeat(32));
+    expect(body.match(/\b[a-f0-9]{32}\b/g)?.sort()).toEqual(
+      [syntheticFailureTraceId, '2'.repeat(32), '6'.repeat(32), 'd'.repeat(32)].sort(),
+    );
     expect(JSON.parse(body)).toMatchObject({
       state: 'ready',
       limited: false,
@@ -189,10 +190,16 @@ describe('owner observability dashboard', () => {
             category: 'rejected',
             count: 1,
             at: expect.any(Number),
+            traceId: syntheticFailureTraceId,
           },
         ],
       },
       usage: {
+        failures: expect.arrayContaining([
+          expect.objectContaining({ name: 'telemetry_example', traceId: 'd'.repeat(32) }),
+          expect.objectContaining({ name: 'onboarding.goal', traceId: '2'.repeat(32) }),
+          expect.objectContaining({ name: 'accounts list', traceId: '6'.repeat(32) }),
+        ]),
         groups: [
           { name: 'telemetry_example', feature: 'observability', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
           { name: 'onboarding.goal', feature: 'onboarding', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
