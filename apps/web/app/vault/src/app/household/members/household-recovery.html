@@ -131,7 +131,7 @@
           appUI
           class="w-full sm:w-fit"
           type="submit"
-          [disabled]="busy() || workspace.busy()"
+          [disabled]="busy() || workspace.interactiveBusy()"
           i18n="@@householdRecoverySave"
         >
           Set up backup

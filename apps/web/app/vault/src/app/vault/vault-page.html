@@ -452,7 +452,7 @@
     <app-field control-id="recovery-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
       <app-pin-input
         [digits]="6"
-        [disabled]="workspace.busy()"
+        [disabled]="workspace.interactiveBusy()"
         [value]="workspace.recoveryPin()"
         (valueChange)="workspace.recoveryPin.set($event)"
       />
@@ -464,7 +464,7 @@
       appUI
       type="button"
       class="min-h-11 w-fit"
-      [disabled]="workspace.busy()"
+      [disabled]="workspace.interactiveBusy()"
       (click)="replaceBackup(replaceId)"
       i18n="@@vaultStartReplacement"
     >
@@ -476,7 +476,7 @@
       variant="ghost"
       type="button"
       class="min-h-11 w-fit ui-quiet-action"
-      [disabled]="workspace.busy()"
+      [disabled]="workspace.interactiveBusy()"
       (click)="replacingRecovery.set(undefined)"
       i18n="@@vaultCancelReplacement"
     >
@@ -502,7 +502,7 @@
         type="button"
         variant="ghost"
         class="min-h-11 w-fit ui-quiet-action"
-        [disabled]="workspace.busy()"
+        [disabled]="workspace.interactiveBusy()"
         (click)="addingRecovery.set(false)"
         i18n="@@vaultDeleteCancel"
       >

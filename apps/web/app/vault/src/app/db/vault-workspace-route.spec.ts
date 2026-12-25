@@ -596,6 +596,60 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
   expect(page.notice()).toBe('');
 });
 
+it('keeps PIN entry focused and editable during a background Vault pull', async () => {
+  const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
+
+  watchVault.mockImplementation(() => stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness, url(a, '/vault/words'));
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin();
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledOnce());
+
+  await harness.fixture.whenStable();
+
+  const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#recovery-pin')!;
+  const pull = deferred<undefined>();
+
+  input.focus();
+  input.value = '048';
+  input.dispatchEvent(new Event('input'));
+
+  expect(input.ownerDocument.activeElement).toBe(input);
+  expect(page.recoveryPin()).toBe('048');
+
+  privateResource.synchronize.mockReturnValueOnce(pull.promise);
+  watchVault.mock.lastCall![1](0);
+
+  try {
+    await vi.waitFor(() => expect(page.busy()).toBe(true));
+
+    harness.detectChanges();
+
+    expect(page.interactiveBusy()).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(input.ownerDocument.activeElement).toBe(input);
+
+    input.value += '261';
+    input.dispatchEvent(new Event('input'));
+
+    expect(page.recoveryPin()).toBe('048261');
+  } finally {
+    pull.resolve(undefined);
+  }
+
+  await harness.fixture.whenStable();
+
+  expect(page.busy()).toBe(false);
+  expect(input.disabled).toBe(false);
+  expect(input.ownerDocument.activeElement).toBe(input);
+  expect(input.value).toBe('048261');
+});
+
 it.each([false, true])('keeps the backup setup and PIN through reconciliation (rotation = %s)', async (rotating) => {
   const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
 
