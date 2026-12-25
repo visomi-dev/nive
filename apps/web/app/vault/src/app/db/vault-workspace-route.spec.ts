@@ -156,6 +156,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
                 { path: 'accounts/detail', component: TestLayout },
               ],
             },
+            { path: 'home', data: { personalVault: true }, component: VaultPage },
           ],
         },
       ]),
@@ -677,6 +678,71 @@ it('finishes opening Personal when the person returns to its index during discov
 
   expect(page.vaultReady()).toBe(true);
   expect(f.personalTarget).toHaveBeenCalledOnce();
+});
+
+it('keeps Home usable when sync completes during a cancelled departure', async () => {
+  const guard = deferred<boolean>();
+  const syncing = deferred<void>();
+  const finish = deferred<void>();
+  let leaving = false;
+  const f = fixture(() => (leaving ? guard.promise : true));
+  const harness = await RouterTestingHarness.create('/home');
+  const page = workspace(harness);
+  const router = TestBed.inject(Router);
+  const sync = harness.routeDebugElement!.query(By.directive(VaultPage)).injector.get(VaultSyncStatus);
+
+  await page.detectPersonal();
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    syncing.resolve();
+
+    await finish.promise;
+
+    f.privateResource.synchronized.set(true);
+  });
+
+  f.watchVault.mock.calls.at(-1)![1](0);
+
+  await syncing.promise;
+
+  leaving = true;
+  const started = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationStart)));
+  const departing = router.navigateByUrl('/personal');
+
+  try {
+    await started;
+
+    finish.resolve();
+
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+    const returned = await router.navigateByUrl('/home');
+
+    expect(returned).toBe(false);
+  } finally {
+    guard.resolve(false);
+
+    await departing;
+  }
+
+  expect(workspace(harness)).toBe(page);
+  expect(page.vaultReady()).toBe(true);
+  expect(page.canWriteObject()).toBe(true);
+  expect(page.notice()).toBe('');
+  expect(sync.displayPhase()).toBe('synced');
+  expect(f.privateResource.close).not.toHaveBeenCalled();
+
+  leaving = false;
+
+  await harness.navigateByUrl('/personal');
+
+  expect(workspace(harness)).not.toBe(page);
+  expect(f.privateResource.close).toHaveBeenCalledOnce();
+  expect(page.vaultReady()).toBe(false);
 });
 
 it.each(['tenantId', 'scopeId', 'objectId'] as const)(
