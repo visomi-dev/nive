@@ -303,6 +303,17 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         const deviceBackup = await saveDeviceBackup(revoked);
 
+        // Give the removal flow its own server request budget after pairing and setting up the backup.
+        await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+        await page.goto(legacyVaultSection(owner.url, 'vault-access-heading'));
+
+        await expect(page).toHaveURL(/\/vault\/devices\/unlock(?:[?#]|$)/);
+
+        const unlock = localPin(page);
+
+        await expect(unlock).toBeVisible();
+
         await page.route(
           '**/sync/pull',
           async (route) => {
@@ -315,12 +326,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           { times: 1 },
         );
 
-        // Give the removal flow its own server request budget after pairing and setting up the backup.
-        await page.context().setExtraHTTPHeaders(authClientHeaders());
-
-        await page.goto(legacyVaultSection(owner.url, 'vault-access-heading'));
-
-        await localPin(page).fill(pin);
+        await unlock.fill(pin);
 
         await expect(members).toHaveCount(2, { timeout: 20_000 });
 
