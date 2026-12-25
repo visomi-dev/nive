@@ -738,7 +738,20 @@ export class VaultWorkspace {
 
   private trackSync(work: () => Promise<void>, abortSignal: AbortSignal): Promise<void> {
     return this.syncStatus.track(work, {
-      current: () => this.current(abortSignal),
+      current: () => {
+        // An authorized Personal view still owns its sync result while the router resolves a possible departure.
+        if (
+          this.personal &&
+          this.activeOperation(abortSignal) &&
+          this.authorized() &&
+          this.networkAuthorized() &&
+          this.vaultReady()
+        ) {
+          return;
+        }
+
+        this.current(abortSignal);
+      },
       ready: this.privateResource.ready,
       synchronized: this.privateResource.synchronized,
       conflict: this.privateResource.conflict,
