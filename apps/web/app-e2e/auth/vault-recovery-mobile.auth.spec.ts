@@ -5,6 +5,7 @@ import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   signup,
   test,
@@ -129,7 +130,7 @@ test(
 
       await confirm.tap();
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const note = 'Synthetic note recovered from the clipboard';
 
@@ -149,7 +150,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(workspace);
 

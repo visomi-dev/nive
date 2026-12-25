@@ -1,17 +1,25 @@
-<section appUI="card" aria-labelledby="vault-devices-title" [attr.aria-busy]="backed() ? null : pairing.busy()">
-  <header class="space-y-2">
-    @if (runtimePairing()) {
-      <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@agentLinkDevice">Link a device</h2>
-    } @else {
-      <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@vaultDevicesTitle">Vault devices</h2>
-    }
+<section
+  appUI="card"
+  [tone]="assistantReview() ? 'ghost' : 'default'"
+  [padding]="assistantReview() ? 'none' : 'md'"
+  [attr.aria-labelledby]="assistantReview() ? null : 'vault-devices-title'"
+  [attr.aria-busy]="backed() ? null : pairing.busy()"
+>
+  @if (!assistantReview()) {
+    <header class="space-y-2">
+      @if (runtimePairing()) {
+        <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@agentLinkDevice">Link a device</h2>
+      } @else {
+        <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@vaultDevicesTitle">Vault devices</h2>
+      }
 
-    @if (!backed()) {
-      <p appUI tone="muted" i18n="@@vaultDevicesDescription">
-        Approve the link from a device that can already unlock your vault.
-      </p>
-    }
-  </header>
+      @if (!backed()) {
+        <p appUI tone="muted" i18n="@@vaultDevicesDescription">
+          Approve the link from a device that can already unlock your vault.
+        </p>
+      }
+    </header>
+  }
 
   @if (pairing.message() && !(runtimePairing() && pairing.paired())) {
     <div appUI="alert" role="status">{{ pairing.message() }}</div>
@@ -145,7 +153,19 @@
   }
 
   @if (pairing.ready()) {
-    @if (pairing.reviewFailure() === 'ended') {
+    @if (pairing.reviewFailure() === 'expired') {
+      <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultReviewExpired">
+        This request expired. Get a new code on your computer.
+      </div>
+    } @else if (pairing.reviewFailure() === 'denied') {
+      <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultReviewDenied">
+        Request denied. To try again, get a new code on your computer.
+      </div>
+    } @else if (assistantReview() && pairing.reviewFailure() === 'ended') {
+      <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@agentVaultReviewEnded">
+        This code couldn’t be confirmed or the request already ended. Get a new code on your computer.
+      </div>
+    } @else if (pairing.reviewFailure() === 'ended') {
       <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultPairingReviewEnded">
         The code wasn’t confirmed or the request was cancelled. Start again on the new device.
       </div>
@@ -200,6 +220,12 @@
             </div>
           }
         } @else if (backed()) {
+          @if (assistantReview()) {
+            <p appUI tone="muted" i18n="@@agentVaultApprovalMeaning">
+              This lets your assistant open the data in your vault.
+            </p>
+          }
+
           <app-pairing-request-details [origin]="pairing.reviewOrigin()" />
 
           <form class="grid max-w-md gap-4" (submit)="approveCode($event)">
@@ -280,15 +306,17 @@
           <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock your vault on this device before approving another.</p>
         }
 
-        <a
-          appUI
-          [routerLink]="workspacePath()"
-          [queryParams]="target()"
-          [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
-          i18n="@@vaultDevicesOpen"
-        >
-          Unlock your vault
-        </a>
+        @if (!assistantReview()) {
+          <a
+            appUI
+            [routerLink]="workspacePath()"
+            [queryParams]="target()"
+            [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
+            i18n="@@vaultDevicesOpen"
+          >
+            Unlock your vault
+          </a>
+        }
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {
@@ -330,7 +358,7 @@
 
               <output
                 id="vault-displayed-pairing-code"
-                class="font-mono text-3xl leading-tight tracking-wide whitespace-pre tabular-nums sm:text-4xl"
+                class="max-w-full font-mono text-3xl leading-tight tracking-wide wrap-anywhere tabular-nums sm:text-4xl"
                 [attr.aria-label]="spokenCode()"
               >
                 <span aria-hidden="true">{{ code }}</span>
@@ -361,7 +389,7 @@
                   If the notice doesn’t appear, copy the review link and open it on that other device.
                 </p>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div data-browser-pairing-actions class="flex flex-wrap items-center gap-2">
                   <button
                     appUI
                     #copyPairingLink="appButton"
@@ -378,7 +406,7 @@
 
                   <a
                     appUI
-                    class="inline-flex min-h-11 items-center"
+                    class="inline-flex min-h-11 w-full items-center"
                     [href]="link"
                     target="_blank"
                     rel="noopener"
@@ -392,7 +420,7 @@
                     variant="ghost"
                     type="button"
                     size="sm"
-                    class="w-full sm:w-fit"
+                    class="w-full ui-quiet-action"
                     (click)="pairing.cancelRequest()"
                     i18n="@@vaultPairingCancel"
                   >
@@ -667,7 +695,7 @@
   }
 </section>
 
-@if (backed() && primaryMethod()) {
+@if (backed() && !assistantReview() && primaryMethod()) {
   <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
     <h2
       appUI
@@ -681,6 +709,8 @@
     </h2>
 
     <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
+
+    <ng-content select="[data-local-methods-link]" />
 
     <ul class="list-disc space-y-1 pl-5">
       @if (primaryMethod() === 'pin-argon2id') {

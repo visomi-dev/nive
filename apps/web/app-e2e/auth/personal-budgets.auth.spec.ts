@@ -1,5 +1,5 @@
 import { expect, signup, test } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 function halfMonthDates(now: Date) {
   const secondHalf = now.getUTCDate() >= 16;
@@ -27,9 +27,7 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
-
-    await page.locator('#mobile-navigation').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     const vaultPin = '048261';
 
@@ -39,12 +37,27 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const budgets = page.getByRole('region', { name: 'Budget plan' });
-    const movements = page.getByRole('region', { name: 'Movements' });
+    const budgets = page.locator('app-personal-budgets');
+    const movements = page.locator('app-personal-movements');
     const movementList = movements.getByRole('list', { name: 'Movement list' });
     const amounts = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem').locator('dd');
-    const pending = budgets.getByRole('region', { name: 'Review what to carry over' });
+    const pending = budgets.locator('section[aria-labelledby="budget-carryover-title"]');
+    const openBudget = () => personalTopic(page, 'budget');
+    const openBooks = async () => {
+      await openBudget();
+
+      await budgets.getByRole('link', { name: /Books/ }).click();
+    };
+    const openCarryover = async () => {
+      await openBudget();
+
+      await budgets.getByRole('link', { name: 'Review what to carry over', exact: true }).click();
+    };
     const saveBudget = async (amount: string) => {
+      await openBudget();
+
+      await budgets.getByRole('link', { name: 'Create budget', exact: true }).click();
+
       await budgets.getByLabel('Budget account', { exact: true }).selectOption({ label: 'Synthetic cash (MXN)' });
 
       await budgets.getByLabel('Budget category', { exact: true }).fill('Books');
@@ -64,27 +77,53 @@ test(
 
     await page.clock.setFixedTime(now);
 
+    await personalTopic(page, 'budget');
+
+    await budgets.getByText('Change frequency', { exact: true }).click();
+
     await budgets.getByLabel('How often').selectOption('biweekly');
 
     await expect(budgets.getByText(current, { exact: true })).toBeVisible();
 
     await saveBudget('25');
 
-    await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 0.00', 'MXN 25.00']);
+    await openBudget();
+
+    const books = budgets.getByRole('link', { name: /Books/ });
+
+    await expect(books.getByText('$0 of $25', { exact: true })).toBeVisible();
+
+    await expect(books).not.toContainText('Synthetic cash');
+
+    await openBooks();
+
+    await expect(amounts).toHaveText(['$25', '$0']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
 
     await expect(pending).toHaveCount(0);
 
-    await budgets.getByRole('button', { name: 'Previous period', exact: true }).click();
+    await openBudget();
+
+    await budgets.getByRole('button', { name: 'Earlier', exact: true }).click();
 
     await expect(budgets.getByText(previous, { exact: true })).toBeVisible();
 
     await saveBudget('100');
 
-    await expect(amounts).toHaveText(['MXN 100.00', 'MXN 0.00', 'MXN 0.00', 'MXN 100.00']);
+    await openBooks();
+
+    await expect(amounts).toHaveText(['$100', '$0']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$100');
+
+    await personalTopic(page, 'movements');
 
     await expect(movementList.getByText('No movements yet.', { exact: true })).toBeVisible();
 
-    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+    await beginMovement(page, 'Expense');
+
+    await movements.getByText('Change note, account or date', { exact: true }).click();
 
     await movements.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic cash (MXN)' });
 
@@ -98,16 +137,24 @@ test(
 
     await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
 
+    await personalTopic(page, 'movements');
+
     await expect(movementList.locator(':scope > li')).toHaveCount(1);
 
     await expect(movementList.getByText('Synthetic book expense')).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await expect(amounts).toHaveText(['MXN 100.00', 'MXN 40.00', 'MXN 0.00', 'MXN 60.00']);
+    await openBooks();
+
+    await expect(amounts).toHaveText(['$100', '$40']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
 
     const calculation =
       'planned MXN 100.00 plus incoming carryover MXN 0.00 minus spent MXN 40.00 equals MXN 60.00 carried to';
+
+    await openCarryover();
 
     await expect(pending.getByText(calculation)).toBeVisible();
 
@@ -115,9 +162,17 @@ test(
 
     await expect(pending.getByText(calculation)).toHaveCount(0);
 
-    await budgets.getByRole('button', { name: 'Next period', exact: true }).click();
+    await openBudget();
 
-    await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 0.00', 'MXN 25.00']);
+    await budgets.getByRole('button', { name: 'Later', exact: true }).click();
+
+    await openBooks();
+
+    await expect(amounts).toHaveText(['$25', '$0']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+
+    await openCarryover();
 
     await pending.getByRole('button', { name: 'Show dismissed carryovers', exact: true }).click();
 
@@ -137,7 +192,13 @@ test(
 
     await expect(confirmation).toBeHidden();
 
-    await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 0.00', 'MXN 25.00']);
+    await openBooks();
+
+    await expect(amounts).toHaveText(['$25', '$0']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+
+    await openCarryover();
 
     await approve.click();
 
@@ -145,27 +206,37 @@ test(
 
     await expect(budgets.getByRole('status')).toHaveText('Carryover applied.');
 
-    await expect(budgets.getByRole('heading', { name: 'Budget plan', exact: true })).toBeFocused();
+    await expect(budgets.getByRole('heading', { name: 'Review what to carry over', exact: true })).toBeFocused();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await expect(pending).toHaveCount(0);
 
-    await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 60.00', 'MXN 85.00']);
+    await openBooks();
 
-    const today = page.getByRole('region', { name: 'Today', exact: true });
+    await expect(amounts).toHaveText(['$25', '$0', '$60']);
 
-    await expect(today.getByRole('region', { name: 'Net recorded balance' }).getByText('-MXN 40.00')).toBeVisible();
-
-    await expect(today.getByRole('region', { name: 'What’s left by category' }).getByText('MXN 85.00')).toBeVisible();
-
-    await expect(
-      today.getByRole('region', { name: 'Recent movements' }).getByText('Synthetic book expense'),
-    ).toBeVisible();
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$85');
 
     await expect(budgets.getByText(calculation)).toBeVisible();
 
-    await expect(movementList.locator(':scope > li')).toHaveCount(1);
+    await personalTopic(page, 'accounts');
+
+    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /Synthetic cash/ })).toContainText(
+      '-$40',
+    );
+
+    await openBudget();
+
+    await expect(budgets.getByRole('link', { name: /Books/ })).toContainText('$85');
+
+    await personalTopic(page, 'movements');
+
+    await expect(movementList.getByRole('listitem')).toHaveCount(1);
+
+    await expect(movementList.getByText('Synthetic book expense')).toBeVisible();
+
+    await openBooks();
 
     await budgets.getByRole('button', { name: 'Edit budget', exact: true }).click();
 
@@ -181,15 +252,16 @@ test(
 
     await expect(budgets.getByRole('status')).toHaveText('Budget saved.');
 
-    await expect(amounts).toHaveText(['MXN 30.00', 'MXN 0.00', 'MXN 60.00', 'MXN 90.00']);
+    await expect(amounts).toHaveText(['$30', '$0', '$60']);
+
+    await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await test.step('Reopen the vault and verify the saved budgets and movement', async () => {
       await page.reload();
 
-      const vault = page.getByRole('region', { name: 'Vault', exact: true });
-      const pin = vault.getByLabel('Your PIN', { exact: true });
+      const pin = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
       await expect(pin).toBeVisible();
 
@@ -199,21 +271,23 @@ test(
 
       await pin.fill(vaultPin);
 
-      await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
-
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const budgetLine = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem');
 
       await expect(budgets.getByText(current, { exact: true })).toBeVisible();
 
-      await expect(budgetLine.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
+      await expect(budgets.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
 
-      await expect(budgetLine.getByText('Synthetic cash (MXN)', { exact: true })).toBeVisible();
+      await expect(budgetLine.getByText('Synthetic cash', { exact: true })).toHaveCount(0);
 
-      await expect(amounts).toHaveText(['MXN 30.00', 'MXN 0.00', 'MXN 60.00', 'MXN 90.00']);
+      await expect(amounts).toHaveText(['$30', '$0', '$60']);
+
+      await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
 
       await expect(budgetLine.getByText(calculation)).toBeVisible();
+
+      await personalTopic(page, 'movements');
 
       const movement = movementList.getByRole('listitem');
 
@@ -221,17 +295,25 @@ test(
 
       await expect(movement.getByText('Synthetic book expense', { exact: true })).toBeVisible();
 
-      await expect(movement.getByText('MXN 40.00', { exact: true })).toBeVisible();
+      await movement.getByRole('link').click();
 
-      await budgets.getByRole('button', { name: 'Previous period', exact: true }).click();
+      await expect(movements.getByText('$40', { exact: true })).toBeVisible();
+
+      await openBudget();
+
+      await budgets.getByRole('button', { name: 'Earlier', exact: true }).click();
 
       await expect(budgets.getByText(previous, { exact: true })).toBeVisible();
 
-      await expect(budgetLine.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
+      await openBooks();
 
-      await expect(budgetLine.getByText('Synthetic cash (MXN)', { exact: true })).toBeVisible();
+      await expect(budgets.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
 
-      await expect(amounts).toHaveText(['MXN 100.00', 'MXN 40.00', 'MXN 0.00', 'MXN 60.00']);
+      await expect(budgetLine.getByText('Synthetic cash', { exact: true })).toHaveCount(0);
+
+      await expect(amounts).toHaveText(['$100', '$40']);
+
+      await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
 
       await expect(budgetLine.getByText('Approved for the next period', { exact: true })).toBeVisible();
 

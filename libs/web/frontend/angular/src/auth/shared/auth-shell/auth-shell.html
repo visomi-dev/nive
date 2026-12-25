@@ -1,25 +1,28 @@
-<div class="flex min-h-dvh flex-col bg-canvas text-ink">
-  <header class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-    <a [href]="site()" class="inline-flex min-h-11 shrink-0 items-center rounded-lg ui-focus-ring">
+<div
+  class="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col bg-canvas [padding-inline:max(1rem,env(safe-area-inset-left))_max(1rem,env(safe-area-inset-right))] text-ink"
+>
+  <header class="flex min-w-0 items-center pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <a [href]="site()" class="inline-flex min-h-11 items-center rounded-lg ui-focus-ring">
       <app-brand-mark />
     </a>
-
-    <div class="flex flex-wrap items-center gap-3 text-sm">
-      <app-language-switcher />
-
-      <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
-    </div>
   </header>
 
-  <main id="auth-main" class="mx-auto grid w-full max-w-7xl flex-1 justify-items-center px-4 py-6 sm:py-10 lg:px-8">
-    <section appUI="card" layout="plain" padding="lg" class="w-full max-w-md self-start rounded-panel shadow-sm">
+  <main
+    id="auth-main"
+    class="w-full min-w-0 flex-1 py-6 wrap-anywhere [&_app-auth-feedback:empty]:hidden [&_h1]:text-3xl [&_h1]:leading-tight [&_h1]:text-wrap [&_h1]:text-ink"
+  >
+    <section class="w-full min-w-0">
       <ng-content />
     </section>
   </main>
 
   <footer
-    class="flex flex-wrap items-center justify-center gap-x-3 px-5 pb-3 text-center text-xs text-zinc-500 dark:text-zinc-400"
+    class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-muted/30 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm text-muted"
   >
+    <app-language-switcher />
+
+    <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
+
     <app-privacy-link />
   </footer>
 </div>

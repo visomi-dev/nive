@@ -38,18 +38,33 @@ export function formatLedgerDate(value: string, locale: string, month = false): 
   return new Intl.DateTimeFormat(financeLocale(locale), options).format(new Date(`${date}T00:00:00Z`));
 }
 
+export function formatLedgerRange(start: string, end: string, locale: string, includeYear: boolean): string {
+  const range = new Intl.DateTimeFormat(financeLocale(locale), {
+    day: 'numeric',
+    month: 'short',
+    ...(includeYear && { year: 'numeric' }),
+    timeZone: 'UTC',
+  }).formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`));
+
+  return locale.startsWith('es') ? range.replaceAll(' de ', ' ').replace('–', ' – ') : range;
+}
+
+function ownCurrencyDisplay(currency: Currency): 'narrowSymbol' | 'code' {
+  return currency === 'MXN' ? 'narrowSymbol' : 'code';
+}
+
 export function formatLedgerMoney(
   minor: string,
   currency: Currency,
   locale: string,
-  currencyDisplay: Intl.NumberFormatOptions['currencyDisplay'] = 'code',
+  currencyDisplay: Intl.NumberFormatOptions['currencyDisplay'] | 'own' = 'code',
   stripWholeFraction = false,
 ): string {
   const decimal = formatMoney(minor, currency);
   const display = new Intl.NumberFormat(financeLocale(locale), {
     style: 'currency',
     currency,
-    currencyDisplay,
+    currencyDisplay: currencyDisplay === 'own' ? ownCurrencyDisplay(currency) : currencyDisplay,
     ...(stripWholeFraction && /\.0+$/.test(decimal) && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   });
 
@@ -64,7 +79,7 @@ export class LedgerMoney implements PipeTransform {
   transform(
     minor: string,
     currency: Currency,
-    currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay'],
+    currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay'] | 'own',
     stripWholeFraction = false,
   ): string {
     return formatLedgerMoney(minor, currency, this.locale, currencyDisplay, stripWholeFraction);

@@ -33,6 +33,7 @@ export class NavigationHeading {
   private readonly focusAfterNavigation = afterRenderEffect({
     write: () => {
       const fragment = this.appHeadingFragment();
+      const requested = this.appHeadingFocus();
       const heading = this.element.nativeElement;
 
       if (fragment) {
@@ -44,7 +45,7 @@ export class NavigationHeading {
         }
       } else if (
         this.routeHeading() ||
-        this.appHeadingFocus() ||
+        requested ||
         (this.documentHeading() && heading.ownerDocument.activeElement === heading.ownerDocument.body)
       ) {
         untracked(() => heading.focus());

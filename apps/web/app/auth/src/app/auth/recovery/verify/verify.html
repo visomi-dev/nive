@@ -1,4 +1,4 @@
-<section class="flex min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <h1 appUI appNavigationHeading i18n="@@authRecoveryVerifyTitle">Verify recovery</h1>
 
   @if (journey.challenge()?.purpose === 'recovery') {
@@ -6,7 +6,7 @@
       Enter the code from your email. If you set up an authenticator app, enter its code or a backup code too.
     </p>
 
-    <form novalidate class="space-y-5" [attr.data-submitted]="attempted() ? '' : null" (submit)="verify($event)">
+    <form novalidate class="space-y-4" [attr.data-submitted]="attempted() ? '' : null" (submit)="verify($event)">
       <app-field
         control-id="recovery-email-code"
         [label]="emailLabel"
@@ -81,8 +81,10 @@
 
   <a
     appUI="button"
-    [variant]="journey.challenge()?.purpose === 'recovery' ? 'secondary' : 'primary'"
+    [variant]="journey.challenge()?.purpose === 'recovery' ? 'ghost' : 'primary'"
     routerLink="/auth/recovery"
+    [class.self-start]="journey.challenge()?.purpose === 'recovery'"
+    [class.ui-quiet-action]="journey.challenge()?.purpose === 'recovery'"
     i18n="@@authStartAgain"
     class="inline-flex min-h-11 items-center"
   >

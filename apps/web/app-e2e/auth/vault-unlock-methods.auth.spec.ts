@@ -4,7 +4,7 @@ import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   expect,
-  openAccount,
+  openVaultSecurity,
   passkeySignup,
   saveRecoveryWords,
   signup,
@@ -26,15 +26,18 @@ async function fillPin(page: Page) {
 }
 
 async function lockAndReload(page: Page) {
-  const account = await openAccount(page);
+  const workspace = page.url();
+  const account = await openVaultSecurity(page);
 
-  await account.getByRole('button', { name: 'Lock vault', exact: true }).click();
+  await account.getByRole('button', { name: 'Lock now', exact: true }).click();
 
   const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
 
-  await expect(locked).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
 
-  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+
+  await page.goto(workspace);
 
   await expect(locked.getByRole('button', { name: 'Use a passkey', exact: true })).toBeEnabled();
 
@@ -90,7 +93,7 @@ async function setUpVault(page: Page, pinPrimary: boolean) {
 
   const words = await saveRecoveryWords(page);
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText(synced);
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText(synced);
 
   return { email, words };
 }
@@ -162,8 +165,10 @@ test(
       .getByRole('listitem')
       .filter({ hasText: 'This device (this browser)' })
       .locator('[id^=vault-member-]')
-      .innerText();
+      .getAttribute('id');
     const newPin = '372658';
+
+    expect(oldDevice).toMatch(/^vault-member-/);
 
     await publishLedgerAccount(page, original);
 
@@ -209,11 +214,13 @@ test(
       timeout: 20_000,
     });
 
-    await expect(page.getByText(oldDevice, { exact: true })).toHaveCount(0, { timeout: 20_000 });
+    await expect(page).toHaveURL(workspace);
+
+    await expect(page.locator(`[id="${oldDevice}"]`)).toHaveCount(0, { timeout: 20_000 });
 
     await expect(page.locator('#vault-finish-securing')).toHaveCount(0, { timeout: 20_000 });
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText(synced, { timeout: 20_000 });
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText(synced, { timeout: 20_000 });
 
     await expectLedgerAccount(page, original, { timeout: 20_000 });
 

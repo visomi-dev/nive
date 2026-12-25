@@ -1,8 +1,8 @@
 <div class="flex min-w-0 flex-col gap-3">
   <button
     appUI
-    variant="secondary"
-    class="w-full"
+    variant="ghost"
+    class="flex-wrap ui-quiet-action gap-x-2 gap-y-0 self-start"
     [disabled]="action.pending() !== 'resend' && (remaining() > 0 || action.busy())"
     (click)="resend()"
     [uiBusy]="action.pending() === 'resend'"
@@ -14,5 +14,5 @@
     }
   </button>
 
-  <app-auth-feedback [action]="action" />
+  <app-auth-feedback [action]="action" class="empty:hidden" />
 </div>

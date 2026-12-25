@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, Component, signal, inject, input, viewChild } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Loader, Button, Card, Field, Heading, Link, PinInput, Text } from '@nive/web-angular/ui';
 
@@ -15,9 +16,11 @@ import { chainedVaultUnlock } from '../vault-navigation';
 export class VaultUnlock {
   private readonly document = inject(DOCUMENT);
   private startUnlock = inject(Router).currentNavigation()?.extras.info === chainedVaultUnlock;
+  private readonly route = inject(ActivatedRoute);
 
   private readonly pin = viewChild(PinInput);
 
+  protected readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   protected readonly pinSelected = signal(false);
   protected readonly pinPending = signal(false);
 
@@ -45,6 +48,7 @@ export class VaultUnlock {
 
   private readonly tryChainedUnlock = afterRenderEffect(() => {
     if (!(
+      (this.embedded() || this.params().has('tenantId')) &&
       (this.startUnlock || this.workspace.canUseCombinedPasskey?.()) &&
       this.workspace.available() &&
       !this.workspace.busy() &&

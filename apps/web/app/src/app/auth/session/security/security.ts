@@ -2,7 +2,7 @@ import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { LoadingSkeleton, Heading, Text, Link, Card } from '@nive/web-angular/ui';
+import { LoadingSkeleton, Heading, Text, Link } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -11,7 +11,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 
 @Component({
   selector: 'app-security',
-  imports: [LoadingSkeleton, NavigationHeading, Heading, Text, Link, Card, RouterLink, AuthFeedback],
+  imports: [LoadingSkeleton, NavigationHeading, Heading, Text, Link, RouterLink, AuthFeedback],
   providers: [Action, AuthHttp, Methods],
   templateUrl: './security.html',
 })
