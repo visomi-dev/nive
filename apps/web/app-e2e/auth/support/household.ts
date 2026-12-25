@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
@@ -19,10 +21,74 @@ export const localPin = '063894';
 // A connected vault checks every 30 seconds if it misses a realtime hint.
 export const householdSync = { timeout: 45_000 };
 
+export async function openHouseholdPollingWindow(page: Page) {
+  const pauseAt = await page.evaluate(() => Date.now() + 1000);
+
+  await page.clock.pauseAt(pauseAt);
+
+  const refreshed = Promise.all([
+    page.waitForResponse(
+      (response) => response.ok() && new URL(response.url()).pathname === '/api/vault/pairing-requests',
+      householdSync,
+    ),
+    page.waitForResponse((response) => response.ok() && response.url().endsWith('/sync/pull'), householdSync),
+  ]);
+
+  // Run both periodic checks while opening. Even a disconnected watcher gets 10 seconds before its next check.
+  await page.clock.fastForward(30_000);
+
+  let remaining = 8000;
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    let finished = false;
+    const result = action().finally(() => {
+      finished = true;
+    });
+    const render = async () => {
+      // Let the router render without letting wall time run the next periodic check during navigation.
+      while (!finished && remaining > 0) {
+        remaining -= 8;
+
+        await delay(16);
+
+        await page.clock.runFor(8);
+      }
+
+      if (!finished) {
+        throw new Error('Household navigation did not finish before the next vault check');
+      }
+    };
+
+    await Promise.all([result, render()]);
+  };
+
+  await run(async () => {
+    await refreshed;
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+  });
+
+  return run;
+}
+
+export async function householdSettings(page: Page, section: 'Household members' | 'Invitations' | 'Household backup') {
+  await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+
+  await page.getByRole('link', { name: section, exact: true }).click();
+}
+
+export async function householdHome(page: Page) {
+  await page
+    .getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole('link', { name: 'Household', exact: true })
+    .click();
+}
+
 export async function openHousehold(page: Page, pin: string) {
   const unlock = page.getByLabel('Your PIN', { exact: true });
 
-  await expect(unlock.or(page.getByRole('heading', { name: 'Monthly totals' })).first()).toBeVisible(householdSync);
+  const heading = page.locator('#household-view, #household-recovery-heading');
+
+  await expect(unlock.or(heading).first()).toBeVisible(householdSync);
 
   const locked = await unlock.isVisible();
 
@@ -30,13 +96,17 @@ export async function openHousehold(page: Page, pin: string) {
     await unlock.fill(pin);
   }
 
-  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible(householdSync);
+  await expect(heading).toBeVisible(householdSync);
 
   await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 }
 
 export async function addExpense(page: Page, description: string, participant?: string) {
-  const add = page.getByRole('button', { name: 'Add expense' });
+  if (!new URL(page.url()).pathname.endsWith('/household')) {
+    await householdHome(page);
+  }
+
+  const add = page.getByRole('link', { name: 'Add expense', exact: true });
 
   await expect(add).toBeEnabled(householdSync);
 
@@ -62,9 +132,21 @@ export async function addExpense(page: Page, description: string, participant?: 
   await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
   await expect(page.getByText(description)).toBeVisible();
+
+  await page.getByRole('main').getByRole('link', { name: 'Household', exact: true }).click();
+
+  await expect(page.getByText(description)).toBeVisible();
 }
 
-export async function joinHousehold(owner: Page, recipient: Page, email: string, name: string) {
+export async function joinHousehold(
+  owner: Page,
+  recipient: Page,
+  email: string,
+  name: string,
+  beforeAccept?: (recipient: Page, url: string) => Promise<void>,
+) {
+  await householdSettings(owner, 'Invitations');
+
   await owner.getByLabel('Invitee email address').fill(email);
 
   await owner.getByLabel('Invitee display name').fill(name);
@@ -79,7 +161,9 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await expect(recipient.getByText(/see the household’s full transaction history/)).toBeVisible(householdSync);
 
-  await expect(recipient.getByRole('heading', { name: 'Monthly totals' })).toHaveCount(0);
+  await expect(recipient.locator('#household-view')).toHaveCount(0);
+
+  await beforeAccept?.(recipient, url);
 
   await recipient.getByRole('button', { name: 'Accept invitation' }).click();
 
@@ -127,9 +211,11 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
   await recipient.getByRole('button', { name: 'Finish joining' }).click();
 
   await openHousehold(recipient, localPin);
+
+  await householdHome(owner);
 }
 
-export async function createHousehold(owner: Page) {
+export async function createHousehold(owner: Page, names?: { name: string; owner: string }) {
   await owner.getByRole('button', { name: 'Create Household' }).click();
 
   await owner.getByRole('button', { name: /^Use a PIN$/ }).click();
@@ -140,19 +226,25 @@ export async function createHousehold(owner: Page) {
 
   await owner.getByRole('button', { name: 'Create PIN' }).click();
 
-  await owner.getByLabel('Display name').fill('Synthetic owner');
+  if (names) {
+    await owner.getByLabel('Household name', { exact: true }).fill(names.name);
+  }
+
+  await owner.getByLabel('Display name', { exact: true }).fill(names?.owner ?? 'Synthetic owner');
 
   await owner.getByLabel('Household currency').selectOption('MXN');
 
   await owner.getByRole('button', { name: 'Save household details' }).click();
 
-  await expect(owner.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+  await expect(owner.locator('#household-view')).toBeVisible();
 
   await expect(vaultSync(owner)).toHaveText('Your data is synced');
 }
 
 export async function removeHouseholdMember(owner: Page, name: string) {
-  const row = owner.getByRole('listitem').filter({ hasText: `${name} · Member` });
+  await householdSettings(owner, 'Household members');
+
+  const row = owner.getByRole('listitem').filter({ hasText: name }).filter({ hasText: 'Member' });
 
   await row.getByRole('button', { name: 'Remove member' }).click();
 
@@ -160,7 +252,23 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
 
+  await expect(row).toHaveCount(0, householdSync);
+
+  await owner.getByRole('link', { name: 'Household settings', exact: true }).click(householdSync);
+
+  await expect(owner.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
+
+  await owner.getByRole('link', { name: 'Household backup', exact: true }).click(householdSync);
+
   await expect(owner.getByRole('heading', { name: 'Household backup' })).toBeVisible();
+
+  const main = owner.getByRole('main');
+
+  await main.getByRole('link', { name: 'Household settings', exact: true }).click(householdSync);
+
+  await main.getByRole('link', { name: 'Household', exact: true }).click(householdSync);
+
+  await expect(owner).toHaveURL((url) => /\/household$/.test(url.pathname));
 }
 
 export async function confirmHouseholdAccount(page: Page, email: string, returnTo: string) {
@@ -265,7 +373,7 @@ async function createPasskeyHousehold(page: Page) {
 
   await page.getByRole('button', { name: 'Save household details', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+  await expect(page.locator('#household-view')).toBeVisible();
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 }

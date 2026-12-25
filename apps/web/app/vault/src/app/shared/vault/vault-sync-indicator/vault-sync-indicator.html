@@ -1,22 +1,36 @@
+@let offline = sessionOffline();
+@let showStatus = notice() || needsSyncAttention();
+
 <div
   appUI="alert"
   tone="warning"
-  [class.sr-only]="!notice() && !needsSyncAttention() && !sessionOffline() && !requests().length"
+  [class.sr-only]="!showStatus && !offline && !requests().length"
   class="mx-4 mt-2 grid max-h-[33dvh] gap-1 overflow-y-auto sm:mx-8"
 >
-  <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!notice() && !needsSyncAttention()">
-    <span data-sync-status role="status" [attr.aria-label]="label() || null">{{ label() }}</span>
+  @if (offline) {
+    <p role="status" i18n="@@authOfflinePersonal">You’re offline. We’ll check your sign-in when you reconnect.</p>
+  }
 
-    @if (sync.displayPhase() === 'retry') {
+  <div class="flex flex-wrap items-center justify-between gap-x-3" [class.sr-only]="!showStatus && !offline">
+    <span data-sync-status role="status" [class.sr-only]="!showStatus && offline" [attr.aria-label]="label() || null">
+      {{ label() }}
+    </span>
+
+    @if (offline && !showStatus) {
+      <!-- Reserve the translated pending message's height while the offline save is in flight. -->
+      <span aria-hidden="true" class="invisible">{{ waitingForBackup }}</span>
+    }
+
+    @if (needsSyncAttention() && !householdOffline() && sync.displayPhase() === 'retry') {
       <button appUI type="button" variant="ghost" (click)="sync.retry()" i18n="@@vaultSyncRetry">
         Sync data again
       </button>
     }
   </div>
 
-  @if (!notice() && needsSyncAttention()) {
+  @if (!notice() && (needsSyncAttention() || offline)) {
     @if (sync.lastSyncedAt(); as syncedAt) {
-      <p class="text-sm">
+      <p class="text-sm" [class.invisible]="!needsSyncAttention()">
         <span i18n="@@vaultSyncLastSuccess">Last synced</span>
 
         <time [attr.datetime]="syncedAt | date: 'yyyy-MM-dd\'T\'HH:mm:ss.SSS\'Z\'' : 'UTC'">
@@ -24,10 +38,6 @@
         </time>
       </p>
     }
-  }
-
-  @if (sessionOffline()) {
-    <p role="status" i18n="@@authOfflinePersonal">You’re offline. We’ll check your sign-in when you reconnect.</p>
   }
 
   @for (request of requests(); track request.requestId) {

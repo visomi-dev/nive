@@ -22,7 +22,7 @@ import { HouseholdMembers } from './household-members';
 const ownerId = '11111111-1111-4111-8111-111111111111';
 const memberId = '22222222-2222-4222-8222-222222222222';
 
-function render(role: HouseholdDirectory['role']) {
+function render(role: HouseholdDirectory['role'], section = 'people') {
   const directory = signal<HouseholdDirectory>({
     role,
     self: role === 'owner' ? ownerId : memberId,
@@ -35,6 +35,7 @@ function render(role: HouseholdDirectory['role']) {
   const api = vi.fn();
   const refresh = vi.fn();
   const changeMembership = vi.fn();
+  const workspaceBusy = signal(false);
   const head = { members: new Map(), rotating: false };
 
   TestBed.configureTestingModule({
@@ -56,7 +57,7 @@ function render(role: HouseholdDirectory['role']) {
         useValue: {
           vaultReady: () => true,
           target: () => ({ tenantId: ownerId, scopeId: memberId }),
-          busy: () => false,
+          busy: workspaceBusy,
           interactiveBusy: () => false,
           unlockMethod: () => 'passkey-prf',
           privateResource: { membership: () => ({ registry: { phase: 'ready', devices: [] }, verified: { head } }) },
@@ -74,20 +75,25 @@ function render(role: HouseholdDirectory['role']) {
 
   fixture.componentRef.setInput('ownerLabel', 'Synthetic owner');
   fixture.componentRef.setInput('ledgerReady', true);
+  fixture.componentRef.setInput('section', section);
   fixture.detectChanges();
 
   const host = fixture.nativeElement as HTMLElement;
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === name);
 
-  return { fixture, api, refresh, changeMembership, host, button };
+  return { fixture, api, refresh, changeMembership, workspaceBusy, host, button };
 }
 
 it('shows only display labels and omits member administration for ordinary members', () => {
   const { host, button } = render('member');
 
-  expect(host.textContent).toContain('Synthetic member · Member');
-  expect(host.textContent).toContain('Synthetic owner · Owner');
+  const [owner, member] = host.querySelectorAll('li');
+
+  expect(owner.textContent).toContain('Synthetic owner');
+  expect(owner.textContent).toContain('Owner');
+  expect(member.textContent).toContain('Synthetic member');
+  expect(member.textContent).toContain('Member');
   expect(host.textContent).not.toContain(memberId);
   expect(button('Create invitation')).toBeUndefined();
   expect(button('Remove member')).toBeUndefined();
@@ -95,9 +101,11 @@ it('shows only display labels and omits member administration for ordinary membe
 });
 
 it('discloses retained copies before removal and passes the scoped server decision to rotation', async () => {
-  const { fixture, api, changeMembership, host, button } = render('owner');
+  const { fixture, api, changeMembership, workspaceBusy, host, button } = render('owner');
 
   api.mockResolvedValue({ ids: [memberId], checkpoint: 'synthetic-checkpoint' });
+  workspaceBusy.set(true);
+  fixture.detectChanges();
   button('Remove member')?.click();
   fixture.detectChanges();
 
@@ -105,6 +113,12 @@ it('discloses retained copies before removal and passes the scoped server decisi
 
   expect(host.textContent).toContain('They may still have copies of data or keys they already received.');
   expect(host.querySelector('#household-remove-heading')).toBe(fixture.nativeElement.ownerDocument.activeElement);
+  expect(button('Remove member and rotate key')?.disabled).toBe(true);
+  expect(api).not.toHaveBeenCalled();
+  expect(changeMembership).not.toHaveBeenCalled();
+
+  workspaceBusy.set(false);
+  fixture.detectChanges();
 
   button('Remove member and rotate key')?.click();
 
@@ -117,7 +131,7 @@ it('discloses retained copies before removal and passes the scoped server decisi
 });
 
 it('explains the history limit when the server refuses a new invitation', async () => {
-  const { fixture, api, host } = render('co-admin');
+  const { fixture, api, host } = render('co-admin', 'invitations');
 
   api.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: 'household_history_limit' } }));
 

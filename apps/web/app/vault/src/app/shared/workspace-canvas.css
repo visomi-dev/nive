@@ -30,3 +30,15 @@ button.workspace-row:disabled {
 app-shell.workspace-frame [data-slot='shell-panel'] {
   background-color: var(--nive-canvas);
 }
+
+.workspace-summary {
+  @apply rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10;
+}
+
+.workspace-summary-amount {
+  @apply text-3xl font-bold wrap-anywhere tabular-nums;
+}
+
+.workspace-period {
+  @apply flex items-center gap-2;
+}

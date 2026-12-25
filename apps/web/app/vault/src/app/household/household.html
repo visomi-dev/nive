@@ -1,83 +1,106 @@
 @let step = this.step();
 @let ledger = store.ledger();
+@let screen = this.screen();
+@let isSettingsPage = screen.startsWith('settings') && screen !== 'settings/profile';
+@let recovery = workspace.privateResource.recovery.passphrase();
+@let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
+@let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
+@let pending = workspace.privateResource.pending();
+@let awaiting = workspace.awaitingHouseholdVerification();
+@let online = sync.networkOnline();
 
-<div class="mx-auto grid w-full max-w-4xl" [class.gap-4]="step" [class.gap-6]="!step" [class.py-6]="!step">
-  @if (copyTarget(); as copy) {
-    <app-household-copy-form
-      class="grid gap-4"
-      [household]="workspace"
-      [target]="copy.target"
-      [currency]="copy.currency"
-      [movementId]="sharedMovementId"
-      (completed)="finishCopy()"
+<div class="mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere">
+  @if (!step && screen === 'expenses/copy') {
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      [routerLink]="copyReturnPath()"
+      [fragment]="sharedMovementId()"
+      i18n="@@householdCopyBack"
     >
-      <app-vault-unlock [embedded]="true" />
-    </app-household-copy-form>
-  } @else {
-    @if (step === 'household') {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedHouseholdCreate">
-        Create your household
-      </h1>
-    } @else if (step === 'household-invite') {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedHouseholdInvite">
-        Invite members
-      </h1>
-    } @else if (step !== 'household-bring') {
-      <header class="flex flex-wrap items-center justify-between gap-3">
-        <h1 appUI appNavigationHeading #heading>
-          @if (ledger?.name; as name) {
-            {{ name }}
-          } @else {
-            <ng-container i18n="@@householdTitle">Household</ng-container>
-          }
-        </h1>
+      Back to your movement
+    </a>
+  }
 
-        <div class="flex flex-wrap gap-2">
-          @if (ledgerView(); as ledger) {
-            <button
-              appUI
-              type="button"
-              [disabled]="!store.canWrite() || ledger.editing()"
-              [variant]="backupPrimary() ? 'secondary' : 'primary'"
-              (click)="ledger.startEntry('expense')"
-              i18n="@@householdAddExpense"
-            >
-              Add expense
-            </button>
+  @if (step === 'household') {
+    <h1
+      class="workspace-title"
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      id="welcome-title"
+      i18n="@@guidedHouseholdCreate"
+    >
+      Create your household
+    </h1>
+  } @else if (step === 'household-invite') {
+    <h1
+      class="workspace-title"
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      id="welcome-title"
+      i18n="@@guidedHouseholdInvite"
+    >
+      Invite members
+    </h1>
+  } @else if ((!ledger || !online) && !step && !copyTarget()) {
+    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" #heading i18n="@@householdTitle">
+      Household
+    </h1>
+  }
 
-            <button
-              appUI
-              type="button"
-              variant="secondary"
-              [disabled]="!store.canWrite() || ledger.editing()"
-              (click)="ledger.startEntry('contribution')"
-              i18n="@@householdAddContribution"
-            >
-              Add contribution
-            </button>
-          }
+  @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
+  @let notice = !unknownBatch && showNotice && workspace.notice();
 
-          @if (workspace.vaultReady()) {
-            <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
-              Lock household vault
-            </button>
-          }
-        </div>
-      </header>
+  @if (online && workspace.vaultReady()) {
+    @if (!step && ledger && isSettingsPage) {
+      @if (screen === 'settings') {
+        <a
+          appUI
+          app-workspace-back-link
+          underline="none"
+          routerLink="/household"
+          queryParamsHandling="preserve"
+          i18n="@@householdTitle"
+        >
+          Household
+        </a>
+      } @else {
+        <a
+          appUI
+          app-workspace-back-link
+          underline="none"
+          routerLink="/household/settings"
+          queryParamsHandling="preserve"
+          i18n="@@householdSettings"
+        >
+          Household settings
+        </a>
+      }
     }
 
-    @let recovery = workspace.privateResource.recovery.passphrase();
-    @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
-    @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
-    @if (!sync.networkOnline()) {
-      <p role="status" i18n="@@householdOnline">Connect to the internet to open your Household.</p>
-    } @else if (recovery || workspace.canInitialize()) {
-      <app-vault-ceremony class="block max-w-xl" />
-    } @else if (workspace.vaultReady()) {
-      <app-pin-retirement />
+    <div class="grid gap-2 empty:hidden">
+      @if (notice) {
+        <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
+      }
+
+      @if (workspace.privateResource.pinRetirement()) {
+        <app-pin-retirement />
+      }
+
+      @if (phase() === 'rotating' && !step) {
+        <app-household-members
+          section="rotation"
+          [ledgerReady]="!!ledger"
+          [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner"
+          class="rounded-xl border border-amber-500/45 p-3"
+        />
+      }
 
       @if (conflict) {
-        <section appUI="card" aria-labelledby="household-conflict">
+        <section class="grid gap-2 rounded-xl border border-amber-500/45 p-3" aria-labelledby="household-conflict">
           <h2 appUI uiSize="sm" id="household-conflict">
             @if (unknownBatch) {
               <ng-container i18n="@@householdBatchOutcomeUnknown">Sync outcome unknown</ng-container>
@@ -119,128 +142,159 @@
             }
           </button>
         </section>
-      } @else if (workspace.privateResource.pending()) {
-        <p role="status" i18n="@@householdPending">Waiting for the household backup.</p>
+      }
+    </div>
+  }
 
-        @if (sync.phase() === 'retry') {
-          <button appUI type="button" variant="secondary" (click)="sync.retry()" i18n="@@householdRetryBackup">
-            Retry backup
+  @if (online && copyTarget(); as copy) {
+    <app-household-copy-form
+      class="grid gap-4"
+      [household]="workspace"
+      [target]="copy.target"
+      [currency]="copy.currency"
+      [movementId]="sharedMovementId()"
+      (completed)="finishCopy()"
+    >
+      <app-vault-unlock [embedded]="true" />
+    </app-household-copy-form>
+  } @else if (!online) {
+  } @else if (recovery || workspace.canInitialize()) {
+    <app-vault-ceremony class="block max-w-xl" />
+  } @else if (workspace.vaultReady()) {
+    @if (ledger) {
+      @switch (step) {
+        @case ('household') {
+          <button appUI type="button" class="w-fit" (click)="completed.emit()" i18n="@@guidedHouseholdReviewInvites">
+            Review invitations
           </button>
         }
-      }
+        @case ('household-invite') {
+          <p appUI tone="muted" i18n="@@guidedHouseholdInviteLater">
+            You can also invite members later from Household.
+          </p>
 
-      @if (ledger) {
-        @switch (step) {
-          @case ('household') {
-            <button appUI type="button" class="w-fit" (click)="completed.emit()" i18n="@@guidedHouseholdReviewInvites">
-              Review invitations
-            </button>
-          }
-          @case ('household-invite') {
-            <p appUI tone="muted" i18n="@@guidedHouseholdInviteLater">
-              You can also invite members later from Household.
-            </p>
+          <app-household-members
+            #invitation
+            [guided]="true"
+            [ledgerReady]="true"
+            [ownerLabel]="ledger.members[0].name"
+          />
 
-            <app-household-members
-              #invitation
-              [guided]="true"
-              [ledgerReady]="true"
-              [ownerLabel]="ledger.members[0].name"
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-fit"
+            [disabled]="invitation.busy()"
+            (click)="completed.emit()"
+          >
+            @if (invitation.hasCreatedInvite()) {
+              <ng-container i18n="@@guidedHouseholdFinishInvites">Finish inviting members</ng-container>
+            } @else {
+              <ng-container i18n="@@guidedHouseholdSkipInvite">Skip invitations</ng-container>
+            }
+          </button>
+        }
+        @case ('household-bring') {}
+        @default {
+          @if (isSettingsPage) {
+            <ng-container [ngTemplateOutlet]="settings" />
+          } @else if (screen === 'expenses/copy') {
+            @if (!sharedMovementId()) {
+              <p role="status" i18n="@@householdEntryMissing">We couldn't find this transaction.</p>
+            }
+          } @else {
+            <app-household-ledger-view
+              class="grid min-w-0 gap-4"
+              [ledger]="ledger"
+              [screen]="screen"
+              [fragment]="fragment()"
+              [(month)]="month"
+              [can-invite]="roster.canManage()"
             />
-
-            <button
-              appUI
-              type="button"
-              variant="secondary"
-              class="w-fit"
-              [disabled]="invitation.busy()"
-              (click)="completed.emit()"
-            >
-              @if (invitation.hasCreatedInvite()) {
-                <ng-container i18n="@@guidedHouseholdFinishInvites">Finish inviting members</ng-container>
-              } @else {
-                <ng-container i18n="@@guidedHouseholdSkipInvite">Skip invitations</ng-container>
-              }
-            </button>
-          }
-          @case ('household-bring') {}
-          @default {
-            <app-household-ledger-view [ledger]="ledger" [backup-primary]="backupPrimary()" />
           }
         }
-      } @else if (store.needsProfile() && store.canRenameOwner()) {
-        <section appUI="card" class="max-w-xl" [attr.aria-labelledby]="step ? 'welcome-title' : 'household-profile'">
-          @if (!step) {
-            <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
+      }
+    } @else if (store.needsProfile() && store.canRenameOwner()) {
+      <section appUI="card" class="max-w-xl" [attr.aria-labelledby]="step ? 'welcome-title' : 'household-profile'">
+        @if (!step) {
+          <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
+        }
+
+        <form #profileForm class="grid gap-4" (submit)="saveProfileButton.track(saveProfile($event, profileForm))">
+          <app-field control-id="household-title" label="Household name" i18n-label="@@guidedHouseholdName">
+            <input #householdName appUI id="household-title" name="householdName" maxlength="80" [required]="!!step" />
+          </app-field>
+
+          <app-field control-id="household-name" label="Display name" i18n-label="@@householdName">
+            <input #profileName appUI id="household-name" name="name" maxlength="80" required />
+          </app-field>
+
+          <app-field
+            control-id="household-currency"
+            label="Household currency"
+            i18n-label="@@householdCurrency"
+            description="Your household expenses and contributions use this currency."
+            i18n-description="@@householdCurrencyHelp"
+            #currencyField="appField"
+          >
+            <select
+              appUI
+              id="household-currency"
+              name="currency"
+              required
+              [attr.aria-describedby]="currencyField.describedBy()"
+            >
+              <option value="" i18n="@@householdChooseCurrency">Choose a currency</option>
+
+              @for (code of currencies; track code) {
+                <option [value]="code">{{ code }}</option>
+              }
+            </select>
+          </app-field>
+
+          @if (profileError()) {
+            <p role="alert" i18n="@@householdProfileError">
+              We couldn’t save your household details. Check the name and currency.
+            </p>
           }
 
-          <form #profileForm class="grid gap-4" (submit)="saveProfileButton.track(saveProfile($event, profileForm))">
-            @if (step) {
-              <app-field control-id="household-title" label="Household name" i18n-label="@@guidedHouseholdName">
-                <input #householdName appUI id="household-title" name="householdName" maxlength="80" required />
-              </app-field>
-            }
-
-            <app-field control-id="household-name" label="Display name" i18n-label="@@householdName">
-              <input #profileName appUI id="household-name" name="name" maxlength="80" required />
-            </app-field>
-
-            <app-field
-              control-id="household-currency"
-              label="Household currency"
-              i18n-label="@@householdCurrency"
-              description="Your household expenses and contributions use this currency."
-              i18n-description="@@householdCurrencyHelp"
-              #currencyField="appField"
-            >
-              <select
-                appUI
-                id="household-currency"
-                name="currency"
-                required
-                [attr.aria-describedby]="currencyField.describedBy()"
-              >
-                <option value="" i18n="@@householdChooseCurrency">Choose a currency</option>
-
-                @for (code of currencies; track code) {
-                  <option [value]="code">{{ code }}</option>
-                }
-              </select>
-            </app-field>
-
-            @if (profileError()) {
-              <p role="alert" i18n="@@householdProfileError">
-                We couldn’t save your household details. Check the name and currency.
-              </p>
-            }
-
-            <button
-              appUI
-              #saveProfileButton="appButton"
-              uiBusyDelay="300"
-              class="w-full sm:w-fit"
-              type="submit"
-              [disabled]="!saveProfileButton.pending() && !store.canWrite()"
-              i18n="@@householdStartLedger"
-            >
-              Save household details
-            </button>
-          </form>
-        </section>
-      } @else if (store.unreadable()) {
-        <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
-      } @else {
-        <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
-      }
-
-      @if (!step) {
-        <app-household-members [ledgerReady]="!!ledger" [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner" />
-      }
-    } @else if (workspace.awaitingHouseholdVerification()) {
+          <button
+            appUI
+            #saveProfileButton="appButton"
+            uiBusyDelay="300"
+            class="w-full sm:w-fit"
+            type="submit"
+            [disabled]="!saveProfileButton.pending() && !store.canSave()"
+            i18n="@@householdStartLedger"
+          >
+            Save household details
+          </button>
+        </form>
+      </section>
+    } @else if (store.unreadable()) {
+      <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
+    } @else {
       <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
-    } @else if (workspace.enrolled() && workspace.hasBinding()) {
+    }
+  } @else if (awaiting) {
+    <div class="grid gap-2 rounded-xl border border-amber-500/45 p-3">
+      <p role="status" i18n="@@householdVerifying">Checking your access to the household…</p>
+
+      @if (sync.phase() === 'retry') {
+        <button appUI type="button" variant="secondary" (click)="sync.retry()" i18n="@@householdRetryAccess">
+          Try again
+        </button>
+      }
+    </div>
+
+    <ng-container [ngTemplateOutlet]="ledgerLoading" />
+  } @else if (workspace.enrolled() && workspace.hasBinding()) {
+    @if (step) {
       <app-vault-unlock [embedded]="true" />
-    } @else if (workspace.enrolled()) {
+    }
+  } @else if (workspace.enrolled()) {
+    @if (step) {
       <section appUI="card" class="max-w-xl">
         <p appUI i18n="@@vaultDeviceRestoreOptions">Use a linked device or your 12 words to unlock your vault here.</p>
 
@@ -253,43 +307,48 @@
           Link a device
         </a>
       </section>
-    } @else if (workspace.loading() && !discovery()) {
-      <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
-    } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
-      <section appUI="card" class="max-w-xl">
+    }
+  } @else if (workspace.loading() && !discovery()) {
+    <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
+  } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
+    <section class="grid gap-3">
+      @if (step) {
         <p appUI i18n="@@householdSeparate">Use this vault for shared expenses.</p>
+      } @else {
+        <app-welcome-art kind="account" prefix="household-empty" class="mx-auto block w-full max-w-48" />
 
-        <button
-          appUI
-          class="w-full sm:w-fit"
-          type="button"
-          (click)="discover(true)"
-          uiBusyDelay="300"
-          [uiBusy]="discovery() === 'create'"
-          i18n="@@householdCreate"
-        >
-          Create Household
-        </button>
-      </section>
-    } @else {
+        <p appUI i18n="@@householdEmptyIntro">Keep track of what you spend together.</p>
+      }
+
       <button
         appUI
         class="w-full sm:w-fit"
         type="button"
-        variant="secondary"
-        (click)="discover(false)"
+        (click)="discover(true)"
         uiBusyDelay="300"
-        [uiBusy]="discovery() === 'retry'"
-        i18n="@@householdRetry"
+        [uiBusy]="discovery() === 'create'"
+        i18n="@@householdCreate"
       >
-        Try loading Household again
+        Create Household
       </button>
-    }
+    </section>
+  } @else {
+    <button
+      appUI
+      class="w-full sm:w-fit"
+      type="button"
+      variant="secondary"
+      (click)="discover(false)"
+      uiBusyDelay="300"
+      [uiBusy]="discovery() === 'retry'"
+      i18n="@@householdRetry"
+    >
+      Try loading Household again
+    </button>
+  }
 
-    @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
-    @if (!unknownBatch && workspace.notice() && showNotice) {
-      <p role="status">{{ workspace.notice() }}</p>
-    }
+  @if (notice && online && !workspace.vaultReady()) {
+    <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
   }
 
   <ng-content />
@@ -305,4 +364,134 @@
   <section appUI="card">
     <app-loading-skeleton shape="table" />
   </section>
+</ng-template>
+
+<ng-template #settings>
+  @if (screen === 'settings') {
+    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
+      Household settings
+    </h1>
+
+    <ul class="list-none">
+      @for (row of settingsRows(); track row.path) {
+        <li>
+          <a
+            class="workspace-row no-underline ui-focus-ring"
+            [routerLink]="['/household/settings', row.path]"
+            queryParamsHandling="preserve"
+          >
+            <svg
+              aria-hidden="true"
+              class="size-10 shrink-0 rounded-xl bg-emerald-900/8 p-2.5 text-emerald-900 dark:bg-emerald-100/10 dark:text-emerald-200"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path [attr.d]="row.icon" />
+            </svg>
+
+            <span class="min-w-0 flex-1">{{ row.label }}</span>
+
+            <span aria-hidden="true">›</span>
+          </a>
+        </li>
+      }
+    </ul>
+
+    @if (role() === 'owner') {
+      <a
+        appUI
+        class="mt-3 flex min-h-11 items-center border-t border-zinc-200 py-3 text-red-700 dark:border-zinc-700 dark:text-red-300"
+        routerLink="/household/settings/delete"
+        queryParamsHandling="preserve"
+        i18n="@@householdDelete"
+      >
+        Delete Household
+      </a>
+    }
+  } @else {
+    @if (screen === 'settings/people') {
+      <app-household-members
+        section="people"
+        [ledgerReady]="!!ledger"
+        [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner"
+      />
+    } @else if (screen === 'settings/invitations' && roster.canManage()) {
+      <app-household-members
+        section="invitations"
+        [ledgerReady]="!!ledger"
+        [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner"
+      />
+    } @else if (screen === 'settings/backup' && phase() === 'ready') {
+      <app-household-recovery />
+
+      <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="lock()" i18n="@@householdLock">
+        Lock household vault
+      </button>
+    } @else if (screen === 'settings/delete' && role() === 'owner') {
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdDeleteTitle">
+        Delete this household?
+      </h1>
+
+      @if (ledger?.name; as name) {
+        <p appUI class="font-semibold">{{ name }}</p>
+      }
+
+      <p appUI i18n="@@householdDeleteWarning">
+        This permanently deletes shared transactions and their cloud backup. Copies already saved on devices may remain.
+      </p>
+
+      @if (pending) {
+        <p appUI i18n="@@householdDeleteUnsynced">
+          You’ll also lose the household changes that haven’t synced on this device.
+        </p>
+      }
+
+      @if (deleteFailed()) {
+        <p appUI role="alert" i18n="@@householdDeleteFailed">We couldn’t delete this household. Try again.</p>
+      }
+
+      <button
+        appUI
+        #remove="appButton"
+        uiBusyDelay="300"
+        type="button"
+        variant="danger"
+        class="w-full sm:w-fit"
+        [disabled]="!remove.pending() && workspace.busy()"
+        (click)="remove.track(deleteHousehold())"
+        i18n="@@householdDelete"
+      >
+        Delete Household
+      </button>
+
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        class="w-fit ui-quiet-action"
+        [disabled]="workspace.busy()"
+        routerLink="/household/settings"
+        queryParamsHandling="preserve"
+        i18n="@@householdCancel"
+      >
+        Cancel
+      </button>
+    } @else if (roster.directory() || roster.failure()) {
+      <h1
+        class="workspace-title"
+        appUI
+        appNavigationHeading
+        [appHeadingFocus]="true"
+        i18n="@@householdSettingUnavailable"
+      >
+        This setting is unavailable
+      </h1>
+    } @else {
+      <app-loading-skeleton shape="rows" />
+    }
+  }
 </ng-template>

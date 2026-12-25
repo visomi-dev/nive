@@ -25,12 +25,21 @@ export class VaultSyncIndicator {
   protected readonly requests = computed(() =>
     this.session.full() && !this.hidePairingNotices() ? this.pairings.pending() : [],
   );
-  protected readonly sessionOffline = computed(() => this.session.status() === 'offline');
+
+  readonly household = input(false);
+  protected readonly householdOffline = computed(() => this.household() && !this.sync.networkOnline());
+  protected readonly sessionOffline = computed(() => !this.householdOffline() && this.session.status() === 'offline');
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly showSyncNotice = input(true, { alias: 'show-sync-notice' });
   protected readonly needsSyncAttention = computed(() => {
     const phase = this.sync.displayPhase();
+    const attention = phase === 'retry' || phase === 'waiting' || phase === 'offline';
 
-    return phase === 'retry' || phase === 'waiting' || phase === 'offline';
+    return this.householdOffline() || (this.showSyncNotice() && attention);
   });
+
+  protected readonly waitingForBackup = $localize`:@@vaultSyncWaiting:Waiting for backup`;
 
   readonly notice = input('');
   protected readonly label = computed(() => {
@@ -40,7 +49,18 @@ export class VaultSyncIndicator {
       return notice;
     }
 
-    switch (this.sync.displayPhase()) {
+    if (this.householdOffline()) {
+      return $localize`:@@householdOnline:Connect to the internet to open your Household.`;
+    }
+
+    const phase = this.sync.displayPhase();
+    const retryPending = phase === 'retry' && this.sync.hasPendingChanges();
+
+    if (this.household() && (phase === 'waiting' || retryPending)) {
+      return $localize`:@@householdPending:Waiting for the household backup.`;
+    }
+
+    switch (phase) {
       case 'syncing':
         return $localize`:@@vaultSyncInProgress:Syncing your data…`;
       case 'synced':
@@ -48,7 +68,7 @@ export class VaultSyncIndicator {
       case 'retry':
         return $localize`:@@vaultSyncFailed:We couldn’t sync your data`;
       case 'waiting':
-        return $localize`:@@vaultSyncWaiting:Waiting for backup`;
+        return this.waitingForBackup;
       case 'offline':
         return $localize`:@@vaultSyncOffline:Your data is offline`;
       default:

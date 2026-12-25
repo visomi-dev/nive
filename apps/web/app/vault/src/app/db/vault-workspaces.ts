@@ -121,6 +121,10 @@ export class VaultWorkspaces {
       return;
     }
 
+    await this.deleteWorkspace(item, abortSignal);
+  }
+
+  async deleteWorkspace(item: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
     await this.api.vault(
       `/workspaces/${item.tenantId}/${item.scopeId}`,
       { confirmScopeId: item.scopeId },
@@ -226,23 +230,25 @@ export class VaultWorkspaces {
     abortSignal: AbortSignal,
     setup = false,
     selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
-  ): Promise<{ target: VaultTarget | null; hasPersonal: boolean }> {
+  ): Promise<{ target: VaultTarget | null; hasPersonal: boolean; isDefault: boolean }> {
     const reservation = await (setup ? this.startSetup(abortSignal, false, 'family') : null);
     let workspace = reservation;
     let hasPersonal = false;
+    let isDefault = false;
 
     if (!workspace) {
       const directory = await this.findWorkspace('family', abortSignal, selected);
 
       workspace = directory.workspace;
       hasPersonal = directory.hasPersonal;
+      isDefault = directory.isDefault;
     }
 
     if (selected && !workspace) {
       throw Object.assign(new Error('scope_access_denied'), { code: 'scope_access_denied' });
     }
 
-    return { target: workspace ? { ...workspace, objectId: householdLedgerObjectId } : null, hasPersonal };
+    return { target: workspace ? { ...workspace, objectId: householdLedgerObjectId } : null, hasPersonal, isDefault };
   }
 
   async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
@@ -256,7 +262,7 @@ export class VaultWorkspaces {
     );
   }
 
-  async forgetLocal(target: VaultWorkspacePage['items'][number], abortSignal: AbortSignal) {
+  async forgetLocal(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
     const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
 
     if (!binding) {
@@ -457,6 +463,7 @@ export class VaultWorkspaces {
     selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
   ) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
+    let explicit: VaultWorkspacePage['items'][number] | undefined;
     let pendingSetup = false;
     let hasPersonal = false;
 
@@ -466,18 +473,25 @@ export class VaultWorkspaces {
       for (const item of page.items) {
         hasPersonal ||= preferWorkspace(item, undefined, 'personal');
 
-        if (preferWorkspace(item, primary, kind, selected)) {
+        if (preferWorkspace(item, primary, kind)) {
           primary = item;
+        }
+
+        if (selected && preferWorkspace(item, undefined, kind, selected)) {
+          explicit = item;
         }
       }
     }
 
-    if (primary?.deletingBackup) {
+    const workspace = selected ? explicit : primary;
+
+    if (workspace?.deletingBackup) {
       throw new VaultError('unavailable');
     }
 
     return {
-      workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null,
+      workspace: workspace ? { tenantId: workspace.tenantId, scopeId: workspace.scopeId } : null,
+      isDefault: Boolean(workspace && workspace === primary),
       pendingSetup,
       hasPersonal,
     };

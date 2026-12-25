@@ -9,7 +9,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 import { type AuthRenderContext } from '../auth/session/models';
 import { destination as authDestination, safeReturnTo } from '../auth/session/navigation';
-import { personalPath } from '../auth/session/personal-return';
+import { isWorkspacePath } from '../auth/session/workspace-return';
 
 import { createSsrProxyPolicy } from './ssr-proxy-policy';
 import { createSsrRequest } from './ssr-request';
@@ -300,7 +300,7 @@ export function createAngularApp(
 
       // A document redirect cannot save a private fragment. Bootstrap on the vault
       // origin so the client guard can keep it in this tab before leaving for sign-in.
-      if (surface === 'vault' && personalPath.test(`/${segments.join('/')}`)) {
+      if (surface === 'vault' && isWorkspacePath(`/${segments.join('/')}`)) {
         const shell = await splitShell(locale);
 
         response

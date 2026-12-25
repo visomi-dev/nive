@@ -101,10 +101,11 @@ it('selects legacy Personal and Household independently across directory pages',
     owner: true,
     createdAt: '2026-02-01T00:00:00.000Z',
   };
+  const invited = { ...family, scopeId: '55555555-5555-4555-8555-555555555555', owner: false };
   const vault = vi
     .fn<DatabaseHttp['vault']>()
     .mockImplementation(async (path) =>
-      path.includes('after=') ? { items: [personal], next: null } : { items: [family], next: family.scopeId },
+      path.includes('after=') ? { items: [personal, family], next: null } : { items: [invited], next: invited.scopeId },
     );
 
   TestBed.configureTestingModule({
@@ -127,13 +128,24 @@ it('selects legacy Personal and Household independently across directory pages',
     objectId: personalLedgerObjectId,
   });
 
-  await expect(directory.householdTarget(signal)).resolves.toEqual({
+  const defaultHousehold = {
     target: {
       tenantId: family.tenantId,
       scopeId: family.scopeId,
       objectId: householdLedgerObjectId,
     },
     hasPersonal: true,
+    isDefault: true,
+  };
+
+  await expect(directory.householdTarget(signal)).resolves.toEqual(defaultHousehold);
+
+  await expect(directory.householdTarget(signal, false, family)).resolves.toEqual(defaultHousehold);
+
+  await expect(directory.householdTarget(signal, false, invited)).resolves.toEqual({
+    target: { tenantId: invited.tenantId, scopeId: invited.scopeId, objectId: householdLedgerObjectId },
+    hasPersonal: true,
+    isDefault: false,
   });
 
   localStorage.removeItem('nive:personal-workspace:synthetic-resolution-owner');

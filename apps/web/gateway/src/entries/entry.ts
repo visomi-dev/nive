@@ -2,7 +2,7 @@ import './csp-validation';
 
 import { z } from 'zod';
 
-import { personalDocumentReturn, vaultDocument } from '../document-paths';
+import { vaultDocumentReturn, vaultDocument } from '../document-paths';
 
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
@@ -50,7 +50,7 @@ function safePath(requested: string | null): string {
     return `/${locale}/`;
   }
 
-  const url = new URL(personalDocumentReturn(requested), location.origin);
+  const url = new URL(vaultDocumentReturn(requested), location.origin);
 
   const account =
     /^\/(en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/;

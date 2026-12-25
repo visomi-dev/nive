@@ -123,7 +123,12 @@ export class HouseholdCopyForm {
   }
 
   protected async save(): Promise<void> {
-    if (this.busy() || !this.ready() || (this.phase() === 'personal' && !this.selected().size)) {
+    if (
+      this.busy() ||
+      this.active().interactiveBusy() ||
+      !this.ready() ||
+      (this.phase() === 'personal' && !this.selected().size)
+    ) {
       return;
     }
 
@@ -225,15 +230,21 @@ export class HouseholdCopyForm {
     const description = $localize`:@@householdSharedExpense:Shared expense`;
     const next = copyHouseholdEntries(ledger, member, this.copies, description);
 
-    if (next !== ledger) {
-      await this.householdStore.save((current) => {
-        if (current !== ledger) {
-          throw new Error('household_copy_stale');
-        }
-
-        return next;
-      });
+    if (next === ledger) {
+      return;
     }
+
+    if (!this.householdStore.canSave()) {
+      throw new Error('household_copy_unavailable');
+    }
+
+    await this.householdStore.save((current) => {
+      if (current !== ledger) {
+        throw new Error('household_copy_stale');
+      }
+
+      return next;
+    });
   }
 
   private readonly continueAfterOpen = effect(() => {

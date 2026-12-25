@@ -1,70 +1,82 @@
-<section
-  appUI="card"
-  class="grid gap-4"
-  [attr.aria-labelledby]="guided() ? 'welcome-title' : 'household-members-heading'"
->
-  @if (!guided()) {
-    <h2 #membersHeading appUI uiSize="sm" id="household-members-heading" tabindex="-1" i18n="@@householdMembers">
+<section class="grid gap-4 wrap-anywhere">
+  @if (!guided() && section() === 'people') {
+    <h1
+      class="workspace-title"
+      #membersHeading
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      id="household-members-heading"
+      i18n="@@householdMembers"
+    >
       Household members
-    </h2>
+    </h1>
 
     @if (roster.directory(); as directory) {
       <ul class="grid gap-2">
         @for (member of directory.members; track member.id) {
-          <li class="flex flex-wrap items-center gap-3">
-            <span>{{ name(member) }} · {{ roleName(member.role) }}</span>
+          <li
+            class="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 border-b border-zinc-200 py-3 dark:border-zinc-700"
+          >
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/10"
+              aria-hidden="true"
+            >
+              {{ name(member).charAt(0).toLocaleUpperCase() }}
+            </span>
 
-            @if (directory.role === 'owner' && member.role !== 'owner') {
-              @if (member.role === 'member') {
-                <button
-                  appUI
-                  #changeRoleButton="appButton"
-                  uiBusyDelay="300"
-                  type="button"
-                  variant="secondary"
-                  [disabled]="!changeRoleButton.pending() && busy()"
-                  (click)="changeRoleButton.track(changeRole(member, 'co-admin'))"
-                  i18n="@@householdAppointCoAdmin"
-                >
-                  Appoint co-admin
-                </button>
-              } @else {
-                <button
-                  appUI
-                  #changeRoleButton="appButton"
-                  uiBusyDelay="300"
-                  type="button"
-                  variant="secondary"
-                  [disabled]="!changeRoleButton.pending() && busy()"
-                  (click)="changeRoleButton.track(changeRole(member, 'member'))"
-                  i18n="@@householdDemoteCoAdmin"
-                >
-                  Remove co-admin role
-                </button>
-              }
-            }
+            <div class="flex min-h-9 min-w-0 items-center justify-between gap-2">
+              <span class="min-w-0 font-semibold">{{ name(member) }}</span>
 
-            @if (canRemove(directory.role, member)) {
-              <button
-                appUI
-                type="button"
-                variant="secondary"
-                [disabled]="busy() || workspace.busy()"
-                (click)="confirmRemoval(member)"
-                i18n="@@householdRemoveMember"
-              >
-                Remove member
-              </button>
+              <span appUI="text" uiSize="sm" tone="muted" class="min-w-0 text-end">{{ roleName(member.role) }}</span>
+            </div>
+
+            @let canChangeRole = directory.role === 'owner' && member.role !== 'owner';
+            @let removable = canRemove(directory.role, member);
+
+            @if (canChangeRole || removable) {
+              <div class="col-start-2 flex min-w-0 gap-2">
+                @if (canChangeRole) {
+                  <button
+                    appUI
+                    #changeRoleButton="appButton"
+                    uiBusyDelay="300"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    class="min-w-[44px]! px-2!"
+                    [disabled]="!changeRoleButton.pending() && busy()"
+                    (click)="
+                      changeRoleButton.track(changeRole(member, member.role === 'member' ? 'co-admin' : 'member'))
+                    "
+                  >
+                    @if (member.role === 'member') {
+                      <ng-container i18n="@@householdAppointCoAdmin">Appoint co-admin</ng-container>
+                    } @else {
+                      <ng-container i18n="@@householdDemoteCoAdmin">Remove co-admin role</ng-container>
+                    }
+                  </button>
+                }
+
+                @if (removable) {
+                  <button
+                    appUI
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    class="min-w-[44px]! px-2!"
+                    [disabled]="busy() || workspace.interactiveBusy()"
+                    (click)="confirmRemoval(member)"
+                    i18n="@@householdRemoveMember"
+                  >
+                    Remove member
+                  </button>
+                }
+              </div>
             }
           </li>
         }
       </ul>
-
-      @if (directory.role === 'owner') {
-        <a appUI="button" variant="secondary" routerLink="/vault" class="w-fit" i18n="@@householdManageDeletion">
-          Manage Household deletion
-        </a>
-      }
     } @else if (!roster.failure()) {
       <app-loading-skeleton shape="rows" />
     }
@@ -74,29 +86,25 @@
     <p role="alert" i18n="@@householdMembersUnavailable">Household members couldn’t be loaded.</p>
   }
 
-  @if (!guided()) {
-    @if (phase() === 'rotating') {
-      <p role="status" i18n="@@householdRotationPending">
-        You can save household changes once the key change finishes.
-      </p>
+  @if (!guided() && section() === 'rotation' && phase() === 'rotating') {
+    <p role="status" i18n="@@householdRotationPending">You can save household changes once the key change finishes.</p>
 
-      @if (roster.canManage()) {
-        <button
-          appUI
-          #rotateButton="appButton"
-          uiBusyDelay="300"
-          type="button"
-          [disabled]="!rotateButton.pending() && workspace.busy()"
-          (click)="rotateButton.track(rotate())"
-          i18n="@@householdFinishRotation"
-        >
-          Finish securing this household
-        </button>
-      }
-    } @else if (phase() === 'ready') {
-      <app-household-recovery />
+    @if (roster.canManage()) {
+      <button
+        appUI
+        #rotateButton="appButton"
+        uiBusyDelay="300"
+        type="button"
+        [disabled]="!rotateButton.pending() && workspace.busy()"
+        (click)="rotateButton.track(rotate())"
+        i18n="@@householdFinishRotation"
+      >
+        Finish securing this household
+      </button>
     }
+  }
 
+  @if (!guided() && section() === 'people') {
     @if (removal(); as member) {
       <section class="grid gap-2" aria-labelledby="household-remove-heading">
         <h3
@@ -136,10 +144,20 @@
     }
   }
 
-  @if (ledgerReady() && roster.canManage()) {
+  @if ((guided() || section() === 'invitations') && ledgerReady() && roster.canManage()) {
     <section class="grid gap-3" [attr.aria-labelledby]="guided() ? null : 'household-invitations-heading'">
       @if (!guided()) {
-        <h3 appUI uiSize="sm" id="household-invitations-heading" i18n="@@householdInvitations">Invitations</h3>
+        <h1
+          class="workspace-title"
+          #membersHeading
+          appUI
+          appNavigationHeading
+          [appHeadingFocus]="true"
+          id="household-invitations-heading"
+          i18n="@@householdInvitations"
+        >
+          Invitations
+        </h1>
       }
 
       @if (newLink(); as link) {
@@ -247,7 +265,7 @@
     </section>
   }
 
-  @if (!guided()) {
+  @if (!guided() && section() === 'invitations') {
     @if (review(); as selected) {
       <section class="grid gap-3" aria-labelledby="household-review-heading">
         <h3
@@ -337,8 +355,8 @@
       #refreshMembers="appButton"
       uiBusyDelay="300"
       type="button"
-      variant="secondary"
-      class="w-fit"
+      variant="ghost"
+      class="w-fit ui-quiet-action"
       [disabled]="!refreshMembers.pending() && busy()"
       (click)="refreshMembers.track(roster.refresh())"
       i18n="@@householdRefreshMembers"

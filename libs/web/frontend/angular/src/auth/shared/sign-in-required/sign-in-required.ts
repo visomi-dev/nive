@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { SurfaceLinks } from '../../../shared/surface-links';
 import { Alert, Button, CenteredLoader, Heading, LinkButton } from '../../../ui';
 import { safeReturnTo } from '../../session/navigation';
-import { rememberPersonalFragment } from '../../session/personal-return';
+import { rememberWorkspaceFragment } from '../../session/workspace-return';
 import { Session } from '../../session/session';
 
 @Component({
@@ -56,6 +56,6 @@ export class SignInRequired {
   }
 
   protected keepReturnFragment(): void {
-    rememberPersonalFragment(this.document.defaultView, this.router.url);
+    rememberWorkspaceFragment(this.document.defaultView, this.router.url);
   }
 }

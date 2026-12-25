@@ -10,12 +10,15 @@ import { NavigationStart, provideRouter, Router, RouterOutlet } from '@angular/r
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { emptyLedger, addAccount } from '@nive/finance';
+import { createHouseholdLedger, householdLedgerObjectId } from '@nive/household';
 import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
+import { householdMatcher } from '../household/household-route';
+import { HouseholdStore } from '../household/household-store';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -123,7 +126,7 @@ function fixture(
       state.set('ready');
       plaintext.set('Synthetic private A');
     }),
-    save: vi.fn(async () => undefined),
+    save: vi.fn<VaultResource['save']>(async () => undefined),
     savePersonalLedger: vi.fn<VaultResource['savePersonalLedger']>(async () => undefined),
     enrollWithMethod: vi.fn(async () => undefined),
     changeAccess: vi.fn<VaultResource['changeAccess']>(async () => undefined),
@@ -151,6 +154,7 @@ function fixture(
   };
   const stopWatching = vi.fn();
   const personalTarget = vi.fn(async () => a);
+  const householdTarget = vi.fn(async () => ({ target: a, hasPersonal: true, isDefault: true }));
   const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
     queueMicrotask(() => notify(0));
 
@@ -169,6 +173,7 @@ function fixture(
           component: TestLayout,
           children: [
             { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
+            { matcher: householdMatcher, data: { householdVault: true }, component: VaultPage },
             {
               path: 'personal',
               data: { personalVault: true, offlinePersonal: true },
@@ -199,6 +204,7 @@ function fixture(
     set: {
       providers: [
         VaultWorkspace,
+        HouseholdStore,
         LedgerChanges,
         LedgerStore,
         VaultProfile,
@@ -207,6 +213,7 @@ function fixture(
           provide: VaultWorkspaces,
           useValue: {
             personalTarget,
+            householdTarget,
             deleting: signal(null),
             loadFailure: signal(null),
             page: signal(null),
@@ -223,7 +230,16 @@ function fixture(
     },
   });
 
-  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget, sessionVersion };
+  return {
+    privateResource,
+    requests,
+    capabilities,
+    watchVault,
+    stopWatching,
+    personalTarget,
+    householdTarget,
+    sessionVersion,
+  };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -246,6 +262,130 @@ async function navigateBacked(harness: RouterTestingHarness) {
 
   return page;
 }
+
+it.each([true, false])(
+  'returns from an explicit Household backup to the default selection (same: %s)',
+  async (same) => {
+    const f = fixture();
+
+    f.householdTarget.mockResolvedValueOnce({ target: a, hasPersonal: true, isDefault: same });
+    f.householdTarget.mockResolvedValueOnce({ target: b, hasPersonal: true, isDefault: true });
+    f.watchVault.mockReturnValue(f.stopWatching);
+    f.privateResource.verifiedCursor.set(1);
+
+    const harness = await RouterTestingHarness.create();
+    const selection = new URLSearchParams({ tenantId: a.tenantId, scopeId: a.scopeId });
+
+    await harness.navigateByUrl(`/household/settings/backup?${selection}`);
+
+    const page = workspace(harness);
+
+    await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+    await page.unlock();
+
+    await harness.fixture.whenStable();
+
+    expect(page.vaultReady()).toBe(true);
+    expect(f.watchVault).toHaveBeenCalledOnce();
+
+    const requestsBefore = f.requests.length;
+    const reconciliationsBefore = f.privateResource.synchronize.mock.calls.length;
+
+    await harness.navigateByUrl('/household');
+
+    if (same) {
+      expect(page.vaultReady()).toBe(true);
+      expect(f.householdTarget).toHaveBeenCalledOnce();
+      expect(f.watchVault).toHaveBeenCalledOnce();
+      expect(f.stopWatching).not.toHaveBeenCalled();
+      expect(f.requests).toHaveLength(requestsBefore);
+      expect(f.privateResource.synchronize).toHaveBeenCalledTimes(reconciliationsBefore);
+    } else {
+      await vi.waitFor(() => expect(page.target()).toEqual(b));
+
+      expect(f.householdTarget).toHaveBeenCalledTimes(2);
+      expect(f.stopWatching).toHaveBeenCalledOnce();
+      expect(page.vaultReady()).toBe(false);
+    }
+  },
+);
+
+it.each(['current', 'stale'] as const)(
+  'opens a Household editor during reconciliation and queues a %s ledger save',
+  async (revision) => {
+    const f = fixture();
+    const target = { ...a, objectId: householdLedgerObjectId };
+    const ledger = createHouseholdLedger('MXN', { id: crypto.randomUUID(), name: 'Synthetic owner' });
+    const pull = deferred<undefined>();
+
+    f.householdTarget.mockResolvedValue({ target, hasPersonal: true, isDefault: true });
+    f.watchVault.mockReturnValue(f.stopWatching);
+    f.privateResource.verifiedCursor.set(1);
+    f.privateResource.object.set({ text: JSON.stringify(ledger), revision: 1 });
+
+    const harness = await RouterTestingHarness.create('/household');
+    const page = workspace(harness);
+    const store = harness.fixture.debugElement.query(By.directive(VaultPage)).injector.get(HouseholdStore);
+
+    await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+    await page.unlock();
+
+    await harness.fixture.whenStable();
+
+    f.privateResource.synchronized.set(true);
+    f.privateResource.synchronize.mockReturnValueOnce(pull.promise);
+    f.watchVault.mock.lastCall![1](0);
+    TestBed.tick();
+
+    expect(page.busy()).toBe(true);
+
+    await harness.navigateByUrl('/household/expenses/add');
+
+    expect(f.householdTarget).toHaveBeenCalledOnce();
+    expect(f.stopWatching).not.toHaveBeenCalled();
+    expect(store.canSave()).toBe(true);
+
+    const commit = vi.fn();
+
+    f.privateResource.save.mockImplementation(async (_target, _text, _revision, authorize) => {
+      authorize?.();
+      commit();
+    });
+
+    const rename = () => ({ ...ledger, name: 'Synthetic new name' });
+    const saving = store.save(rename);
+
+    expect(store.canSave()).toBe(false);
+    expect(f.privateResource.save).not.toHaveBeenCalled();
+
+    await expect(store.save(rename)).rejects.toMatchObject({ code: 'unavailable' });
+
+    if (revision === 'stale') {
+      f.privateResource.object.set({ text: JSON.stringify({ ...ledger, name: 'Synthetic synced name' }), revision: 2 });
+      pull.resolve(undefined);
+
+      await expect(saving).rejects.toMatchObject({ code: 'revision-conflict' });
+
+      expect(commit).not.toHaveBeenCalled();
+    } else {
+      pull.resolve(undefined);
+
+      await expect(saving).resolves.toBeUndefined();
+
+      expect(commit).toHaveBeenCalledOnce();
+    }
+
+    expect(f.privateResource.save).toHaveBeenCalledExactlyOnceWith(
+      target,
+      JSON.stringify(rename()),
+      1,
+      expect.any(Function),
+      false,
+    );
+  },
+);
 
 it.each(['unlock', 'resume'] as const)('reconciles after %s without a realtime notification', async (action) => {
   const f = fixture();

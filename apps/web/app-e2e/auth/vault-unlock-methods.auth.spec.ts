@@ -4,6 +4,7 @@ import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
   expect,
+  expireAuthentication,
   openVaultSecurity,
   passkeySignup,
   saveRecoveryWords,
@@ -11,7 +12,7 @@ import {
   test,
   virtualPasskey,
 } from './support/fixtures';
-import { createHousehold, householdPin, openHousehold } from './support/household';
+import { addExpense, createHousehold, householdSettings, householdPin, openHousehold } from './support/household';
 import { enterResetPin, forgotPin, submitResetWords, verifyResetAccount } from './support/pin-reset';
 
 const pin = '048261';
@@ -526,6 +527,10 @@ test(
 
     const household = page.url();
 
+    await addExpense(page, 'Synthetic market before PIN reset');
+
+    await householdSettings(page, 'Household backup');
+
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 
     await forgotPin(page).click();
@@ -544,7 +549,9 @@ test(
 
     await openHousehold(page, householdPin);
 
-    await page.getByRole('button', { name: 'Set up Household recovery' }).click();
+    await householdSettings(page, 'Household backup');
+
+    await page.getByRole('button', { name: 'Set up household backup' }).click();
 
     await page.getByLabel('Your 12 words', { exact: true }).fill(words);
 
@@ -556,17 +563,50 @@ test(
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+    await page.goto(household);
+
+    await openHousehold(page, householdPin);
+
+    await page.getByRole('link', { name: /Synthetic market before PIN reset/ }).click();
+
+    const detail = new URL(page.url());
+    const entryId = detail.hash.slice('#expense-'.length);
+
+    expect(detail.pathname).toBe('/en/household/expenses/detail');
+    expect(entryId).toMatch(/^[a-f0-9-]{36}$/);
+
+    const requests: string[] = [];
+
+    page.on('request', (request) => requests.push(request.url()));
+
+    await expireAuthentication(email);
+
+    await page.reload();
+
     await forgotPin(page).click();
+
+    await expect(page).toHaveURL(
+      (reset) =>
+        reset.pathname === '/en/vault/pairing' && reset.hash === '#forgot-pin' && !reset.href.includes(entryId),
+    );
 
     await submitResetWords(page, words, email);
 
     await enterResetPin(page, '372658');
 
-    await expect(page).toHaveURL(/\/en\/household\?/, { timeout: 20_000 });
+    await expect(page).toHaveURL(detail.href, { timeout: 20_000 });
+
+    await expect(page.getByText('Synthetic market before PIN reset', { exact: true })).toBeVisible();
 
     await page.reload();
 
     await openHousehold(page, '372658');
+
+    await expect(page.getByText('Synthetic market before PIN reset', { exact: true })).toBeVisible();
+
+    expect(requests.some((request) => request.includes(entryId))).toBe(false);
 
     await page.goto(personal);
 

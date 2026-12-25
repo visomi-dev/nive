@@ -57,6 +57,7 @@ export class VaultWorkspace {
   private readonly policy = inject(VaultProfile);
 
   private readonly rendered = signal(false);
+  private readonly householdDiscovery = signal(true);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
   private readonly noticeState = signal<{ message: string; withRecovery?: boolean; wrongPin?: boolean } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
@@ -141,11 +142,11 @@ export class VaultWorkspace {
   );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
-  private readonly keepingPersonalView = computed(
-    () => this.offlinePersonal && this.vaultView.preservesTarget(this.navigation.context().id),
+  private readonly keepingWorkspaceView = computed(
+    () => (this.household || this.offlinePersonal) && this.vaultView.preservesTarget(this.navigation.context().id),
   );
   private readonly watchingAvailable = computed(
-    () => this.authorized() && this.networkAuthorized() && (!this.navigation.active() || this.keepingPersonalView()),
+    () => this.authorized() && this.networkAuthorized() && (!this.navigation.active() || this.keepingWorkspaceView()),
   );
 
   private readonly personal =
@@ -156,7 +157,9 @@ export class VaultWorkspace {
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
 
   private navigationSignal: AbortSignal | undefined;
+  private defaultHousehold: VaultTarget | undefined;
   private controller = new AbortController();
+  private membershipChange: AbortSignal | undefined;
   private reconciling: Promise<void> | undefined;
 
   readonly pinDraft = signal('');
@@ -225,6 +228,7 @@ export class VaultWorkspace {
   readonly bindingLoaded = this.methodLoaded.asReadonly();
   readonly workspaces = this.workspaceDirectory.page;
   readonly discoveryFailure = this.workspaceDirectory.loadFailure.asReadonly();
+  readonly householdDiscovering = this.householdDiscovery.asReadonly();
   readonly target = this.targetState.asReadonly();
   readonly pendingPersonalSetup = this.pendingPersonalSetupState.asReadonly();
 
@@ -348,6 +352,21 @@ export class VaultWorkspace {
     return this.run((abortSignal) => this.workspaceDirectory.deleteSelected(abortSignal));
   }
 
+  async deleteHousehold(): Promise<boolean> {
+    const target = this.target();
+    let deleted = false;
+
+    if (this.household && target) {
+      await this.run(async (abortSignal) => {
+        await this.workspaceDirectory.deleteWorkspace(target, abortSignal);
+
+        deleted = true;
+      });
+    }
+
+    return deleted;
+  }
+
   enrollRecovery(replaceId?: string, options?: { words?: string; coverHouseholds?: (words: string) => Promise<void> }) {
     return this.run(
       async (abortSignal) => {
@@ -422,15 +441,23 @@ export class VaultWorkspace {
     }
 
     await this.run(
-      async () => {
+      async (abortSignal) => {
         if (startReviewedChange && !startReviewedChange()) {
           return;
         }
 
-        await this.privateResource.changeAccess(this.requiredTarget(), decision);
+        this.membershipChange = abortSignal;
 
-        committed = true;
-        this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+        try {
+          await this.privateResource.changeAccess(this.requiredTarget(), decision);
+
+          committed = true;
+          this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+        } finally {
+          if (this.membershipChange === abortSignal) {
+            this.membershipChange = undefined;
+          }
+        }
       },
       { afterBackground: Boolean(startReviewedChange), rateLimit },
     );
@@ -802,21 +829,17 @@ export class VaultWorkspace {
   }
 
   private current(abortSignal: AbortSignal): void {
+    const keepsHouseholdOperation = this.household && this.keepingWorkspaceView() && this.authorized();
     const changingView =
-      this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation;
+      !this.personal &&
+      (this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation);
     // Personal owns its opening operation above the topic outlet, even before it can reuse a verified view.
-    const interrupted =
-      this.navigation.active() &&
-      !this.keepingPersonalView() &&
-      !(this.offlinePersonal && this.vaultView.continuesPersonal());
+    const keepsPersonalOperation =
+      this.offlinePersonal && (this.keepingWorkspaceView() || this.vaultView.continuesWorkspace());
+    const navigatingAway = this.navigation.active() && !keepsPersonalOperation;
+    const interrupted = !keepsHouseholdOperation && (changingView || navigatingAway);
 
-    if (
-      abortSignal.aborted ||
-      abortSignal !== this.controller.signal ||
-      (!this.personal && changingView) ||
-      interrupted ||
-      !this.sameSession()
-    ) {
+    if (abortSignal.aborted || abortSignal !== this.controller.signal || interrupted || !this.sameSession()) {
       throw new VaultError('stale-operation');
     }
   }
@@ -831,6 +854,7 @@ export class VaultWorkspace {
     }
 
     this.noticeState.set(null);
+    this.householdDiscovery.set(true);
 
     this.privateResource.close();
     this.vault.release();
@@ -843,6 +867,7 @@ export class VaultWorkspace {
     this.workspaceDirectory.reset();
     this.policy.reset();
     this.targetState.set(null);
+    this.defaultHousehold = undefined;
     this.pendingPersonalSetupState.set(false);
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
@@ -986,7 +1011,14 @@ export class VaultWorkspace {
     const selected = params.has('tenantId')
       ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
       : undefined;
-    const { target, hasPersonal } = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
+    const { target, hasPersonal, isDefault } = await this.workspaceDirectory.householdTarget(
+      abortSignal,
+      setup,
+      selected,
+    );
+
+    this.current(abortSignal);
+    this.defaultHousehold = isDefault ? (target ?? undefined) : undefined;
 
     await this.loadTarget(target, abortSignal, policy);
 
@@ -1052,8 +1084,19 @@ export class VaultWorkspace {
 
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
-    const resume = () => this.privateResource.resume(target, binding, this.rpId(), deferServer);
     const warm = (this.household || this.personal) && this.vault.canResume(binding);
+    const resume = async () => {
+      await this.privateResource.resume(target, binding, this.rpId(), deferServer);
+
+      if (!warm || !this.household || deferServer || !this.vaultReady()) {
+        return;
+      }
+
+      // Membership verification alone does not reconcile a newly opened Household writer.
+      this.current(abortSignal);
+
+      await this.privateResource.synchronize(target, false);
+    };
 
     await (warm ? this.trackSync(resume, abortSignal) : resume());
 
@@ -1105,15 +1148,24 @@ export class VaultWorkspace {
   });
 
   private readonly keepPersonalView = effect((onCleanup) => {
-    if (!this.offlinePersonal) {
+    if (!this.personal || !this.offlinePersonal) {
       return;
     }
 
     const { cancellation } = this.navigation.context();
     const accept = () => {
+      if (this.target() && this.vaultView.changesWorkspaceTarget()) {
+        this.reset(true);
+        this.busyState.set(null);
+        this.privateResource.lockScope();
+
+        return;
+      }
+
+      const eligible = this.vaultReady() && this.sameSession() && (!this.session.full() || this.authorized());
       const writerReady = this.privateResource.verifiedCursor() !== null && Boolean(this.privateResource.membership());
 
-      this.vaultView.acceptView(this.target(), this.vaultReady() && this.sameSession(), writerReady);
+      this.vaultView.acceptView(this.target(), eligible, writerReady);
     };
 
     cancellation.addEventListener('abort', accept, { once: true });
@@ -1178,11 +1230,31 @@ export class VaultWorkspace {
     const context = this.navigation.context();
 
     untracked(() => {
-      const reuseOpenVault = this.vaultView.preservesTarget(context.id);
+      const canKeepTarget = () => (this.household ? this.authorized() : this.sameSession());
+      const reuseOpenVault = this.vaultView.preservesTarget(context.id) && canKeepTarget();
 
-      this.reset(reuseOpenVault);
+      if (!reuseOpenVault) {
+        this.reset();
+      }
+
       this.navigationSignal = context.cancellation;
-      const cancel = () => this.reset(this.vaultView.acceptView(this.target(), !this.busy() && this.sameSession()));
+      const cancel = () => {
+        const busy = this.busy();
+        const continuesHousehold = this.household && this.vaultView.continuesWorkspace(this.defaultHousehold);
+        const background = this.busyState() === 'background';
+        const keepsUpdate = continuesHousehold && (background || this.membershipChange === this.controller.signal);
+        const eligible = canKeepTarget() && (!busy || keepsUpdate);
+        const reconciled = !busy && this.privateResource.synchronized();
+        const writerReady = this.household && (background || reconciled) && Boolean(this.canWriteObject());
+        const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady, this.defaultHousehold);
+
+        // Keep reconciliation across editors as well. A pending rotation receipt still only follows read screens.
+        if (accepted && keepsUpdate) {
+          return;
+        }
+
+        this.reset(accepted);
+      };
 
       context.cancellation.addEventListener('abort', cancel, { once: true });
       onCleanup(() => context.cancellation.removeEventListener('abort', cancel));
@@ -1193,7 +1265,13 @@ export class VaultWorkspace {
 
       void this.run(async (abortSignal) => {
         if (this.household) {
-          await this.loadHousehold(abortSignal);
+          try {
+            await this.loadHousehold(abortSignal);
+          } finally {
+            if (this.activeOperation(abortSignal)) {
+              this.householdDiscovery.set(false);
+            }
+          }
 
           return;
         }

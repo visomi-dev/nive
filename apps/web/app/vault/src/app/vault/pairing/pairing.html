@@ -1,6 +1,6 @@
 @if (forgotPin()) {
   @for (target of pairingTargets(); track target.tenantId + target.scopeId + target.objectId + resetReturnPath()) {
-    <app-vault-pin-reset [target]="target" [destination]="resetReturnPath()" [personalReturn]="personalReturn()" />
+    <app-vault-pin-reset [target]="target" [destination]="resetReturnPath()" [workspaceReturn]="workspaceReturn()" />
   } @empty {
     <h1 appUI appNavigationHeading i18n="@@vaultPinResetTitle">Create a new PIN</h1>
 

@@ -2,7 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
-import { expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
+import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
+import { householdSync } from './support/household';
 import { beginMovement, createLedgerAccount, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { button, completeGuidedPinSetup, heading, householdQuestion, radio, startHandoff } from './support/welcome';
 
@@ -105,24 +106,35 @@ test(
 
     await expect(page).toHaveURL('/en/household');
 
-    await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: household, level: 1 })).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const actions = page.getByRole('heading', { name: household, exact: true }).locator('..');
-    const addExpense = actions.getByRole('button', { name: 'Add expense', exact: true });
+    const addExpense = page.getByRole('link', { name: 'Add expense', exact: true });
+    const addContribution = page.getByRole('link', { name: 'Add contribution', exact: true });
+    const expenses = page.getByRole('region', { name: 'Expenses and contributions' });
 
-    await expect(actions.getByRole('button', { name: 'Add contribution', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'View all', exact: true }).click();
+
+    await expect(addContribution).toBeVisible();
 
     await addExpense.press('Enter');
 
+    await expect(page.getByRole('heading', { name: 'New expense', level: 1 })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
     await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
 
-    await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+    await page.getByRole('link', { name: 'Cancel', exact: true }).press('Enter');
 
     await expect(page.getByRole('heading', { name: 'New expense' })).toHaveCount(0);
 
     await addExpense.press('Enter');
+
+    await expect(page.getByRole('heading', { name: 'New expense', level: 1 })).toBeFocused();
+
+    await page.keyboard.press('Tab');
 
     await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
 
@@ -132,13 +144,17 @@ test(
 
     await page.getByLabel('Description', { exact: true }).fill(expense);
 
-    await page.getByRole('button', { name: 'Save transaction' }).press('Enter');
+    const save = page.getByRole('button', { name: 'Save transaction', exact: true });
 
-    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+    await expect(save).toBeEnabled(householdSync);
+
+    await save.press('Enter');
+
+    await expect(expenses.getByText(expense, { exact: true })).toBeVisible(householdSync);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.getByRole('button', { name: 'Add contribution' }).click();
+    await addContribution.click();
 
     await page.getByLabel('Amount', { exact: true }).fill('35');
 
@@ -154,17 +170,23 @@ test(
 
     await page.getByLabel('Your PIN', { exact: true }).fill(familyPin);
 
-    await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: 20_000 });
+    await expect(expenses.getByText(expense, { exact: true })).toBeVisible({ timeout: 20_000 });
 
-    await expect(page.getByText(contribution, { exact: false })).toBeVisible();
+    await expect(expenses.getByText(contribution, { exact: true })).toBeVisible();
+
+    await expect(expenses.locator('[data-household-total-contributed]')).toHaveText('$35 contributed this month');
+
+    await page.getByRole('main').getByRole('link', { name: 'Household', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: household, exact: true })).toBeVisible();
 
-    const totals = page.getByRole('region', { name: 'Monthly totals' });
+    await expect(page.locator('[data-household-spent]')).toHaveText('$16.25');
 
-    await expect(totals.locator('dd')).toHaveText(['MXN 16.25', 'MXN 35.00', 'MXN 16.25', 'MXN 35.00']);
+    await expect(page.locator('[data-household-paid]')).toHaveText('$16.25');
 
-    await waitForRequestWindow();
+    await expect(page.locator('[data-household-contributed]')).toHaveText('$35 contributed');
+
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     await navigate('Personal');
 
@@ -245,7 +267,7 @@ test(
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
       // The offline scenario deliberately locks the vault. Reserve a fresh budget for that explicit PIN unlock.
-      await waitForRequestWindow();
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.context().setOffline(false);
     }
@@ -295,7 +317,7 @@ test(
     const pinObserver = await page.evaluateHandle(() => {
       const state = { shown: false };
       const observer = new MutationObserver(() => {
-        state.shown ||= document.querySelector('#vault-pin') !== null;
+        state.shown ||= document.querySelector('#vault-return-pin, #vault-pin') !== null;
       });
 
       observer.observe(document.body, { childList: true, subtree: true });
@@ -312,7 +334,11 @@ test(
 
     expect(response.headers()['retry-after']).toBe('60');
 
-    await expect(vaultSync(page)).toHaveText('Syncing your data…');
+    await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(1);
+
+    await expect(page.getByRole('button', { name: 'Create Household', exact: true })).toHaveCount(0);
+
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
 
     await expect(page.getByLabel('Your PIN', { exact: true })).toHaveCount(0);
 
@@ -475,19 +501,35 @@ test(
 
     await screenshot(page, '04-done');
 
+    await waitForRequestWindow();
+
     await button(page, 'Open Household').click();
 
-    const totals = page.getByRole('region', { name: 'Monthly totals' });
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
-    await expect(totals.locator('dd')).toHaveText(['MXN 24.50', 'MXN 2.00', 'MXN 24.50', 'MXN 2.00']);
+    await expect(page.locator('[data-household-spent]')).toHaveText('$24.50');
 
-    await expect(page.getByText(`Expense · ${expense}`, { exact: true })).toBeVisible();
+    await expect(page.locator('[data-household-paid]')).toHaveText('$24.50');
 
-    await expect(page.getByText(`Contribution · ${contribution}`, { exact: true })).toBeVisible();
+    await expect(page.locator('[data-household-contributed]')).toHaveText('$2 contributed');
 
-    await expect(page.getByText(later, { exact: false })).toHaveCount(0);
+    await page.getByRole('link', { name: 'View all', exact: true }).click();
+
+    const sharedExpenses = page.getByRole('region', { name: 'Expenses and contributions' });
+
+    await expect(sharedExpenses).toBeVisible(householdSync);
+
+    await expect(sharedExpenses.locator('[data-household-total-contributed]')).toHaveText('$2 contributed this month');
+
+    await expect(sharedExpenses.getByText(expense, { exact: true })).toBeVisible();
+
+    await expect(sharedExpenses.getByText(contribution, { exact: true })).toBeVisible();
+
+    await expect(sharedExpenses.getByText(later, { exact: false })).toHaveCount(0);
 
     const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     await nav.getByRole('link', { name: 'Personal', exact: true }).click();
 
@@ -500,6 +542,10 @@ test(
 
     await row(contribution).getByRole('link').click();
 
+    await expect(personal.getByRole('heading', { name: contribution, exact: true, level: 1 })).toBeVisible(
+      householdSync,
+    );
+
     await expect(personal).toContainText('Transfer');
 
     await expect(personal).toContainText('Already in your household');
@@ -508,6 +554,8 @@ test(
 
     await row(expense).getByRole('link').click();
 
+    await expect(personal.getByRole('heading', { name: expense, exact: true, level: 1 })).toBeVisible(householdSync);
+
     await expect(personal).toContainText('Expense');
 
     await expect(personal.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
@@ -515,6 +563,8 @@ test(
     await personalTopic(page, 'movements');
 
     await row(later).getByRole('link').click();
+
+    await expect(personal.getByRole('heading', { name: later, exact: true, level: 1 })).toBeVisible(householdSync);
 
     await expect(personal.getByRole('button', { name: 'Share with household' })).toBeEnabled();
 

@@ -129,10 +129,10 @@ export class VaultPinReset {
     return this.links.reauthenticate(this.router.serializeUrl(url));
   });
 
-  readonly personalReturn = input<string | undefined>();
+  readonly workspaceReturn = input<string | undefined>();
 
-  protected rememberPersonalReturn(): void {
-    const path = this.personalReturn();
+  protected rememberWorkspaceReturn(): void {
+    const path = this.workspaceReturn();
 
     if (path) {
       // Account verification opens a new document and cannot carry private fragments in its return query.
@@ -306,13 +306,13 @@ export class VaultPinReset {
         },
       }),
     };
-    const personal = this.personalReturn();
-    const navigation = personal
-      ? this.router.navigateByUrl(personal, options)
+    const returnTo = this.workspaceReturn();
+    const navigation = returnTo
+      ? this.router.navigateByUrl(returnTo, options)
       : this.router.navigate([this.destination()], { ...options, queryParams: this.target() });
     const navigated = await navigation.catch(() => false);
 
-    if (personal && navigated) {
+    if (returnTo && navigated) {
       savePinResetReturn(this.document.defaultView, this.target(), null);
     }
 
