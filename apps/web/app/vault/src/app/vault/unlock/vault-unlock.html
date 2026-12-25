@@ -1,4 +1,4 @@
-@if (embedded() || params().has('tenantId')) {
+@if (embedded() || settingsUnlock || params().has('tenantId')) {
   <div class="mx-auto grid w-full max-w-md gap-3 text-center sm:py-3">
     @let locked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
     @let usePasskey = workspace.showPrf() && (workspace.capabilities.prf() !== 'unavailable' || !workspace.showPin());
@@ -107,6 +107,7 @@
               class="inline-flex min-h-11 items-center"
               routerLink="/vault/pairing"
               [queryParams]="target"
+              [state]="pairingReturn()"
               fragment="forgot-pin"
               i18n="@@vaultForgotPin"
             >
@@ -120,6 +121,7 @@
             class="inline-flex min-h-11 items-center"
             routerLink="/vault/pairing"
             [queryParams]="target"
+            [state]="pairingReturn()"
             i18n="@@vaultUnlockLinkAnotherDevice"
           >
             Link another device

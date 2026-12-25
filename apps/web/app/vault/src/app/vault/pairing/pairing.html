@@ -9,19 +9,27 @@
     <a appUI routerLink="/vault" i18n="@@vaultExistingWorkspaces">Your vaults</a>
   }
 } @else {
-  <section class="flex max-w-4xl min-w-0 flex-col gap-3 sm:gap-6">
-    <header class="space-y-1 sm:space-y-2">
-      <a appUI class="inline-flex min-h-11 items-center" [routerLink]="returnLink()">
+  <section class="grid w-full max-w-[38rem] min-w-0 gap-4">
+    <header class="grid gap-4">
+      <a appUI underline="none" app-workspace-back-link [routerLink]="returnLink()">
         @if (connectingElsewhere()) {
           <ng-container i18n="@@vaultReturnHelpBack">Back to unlock</ng-container>
+        } @else if (returnPath() === '/menu/security') {
+          <ng-container i18n="@@authSecurity">Security</ng-container>
+        } @else if (returnPath()?.endsWith('/devices')) {
+          <ng-container i18n="@@menuDevices">Devices</ng-container>
+        } @else if (returnPath() === '/vault/words') {
+          <ng-container i18n="@@menuWords">Your 12 words</ng-container>
         } @else {
           <ng-container i18n="@@vaultPairingBack">Back to your vault</ng-container>
         }
       </a>
 
-      <h1 appUI appNavigationHeading>
+      <h1 appUI appNavigationHeading [appHeadingFocusOnDocumentEntry]="true" class="workspace-title">
         @if (recovering()) {
           <ng-container i18n="@@vaultRestoreStart">Recover your vault</ng-container>
+        } @else if (methods()) {
+          <ng-container i18n="@@menuUnlockMethods">PIN and fingerprint or face</ng-container>
         } @else {
           <ng-container i18n="@@vaultLinkDevice">Link a device</ng-container>
         }
@@ -40,13 +48,14 @@
         track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
       ) {
         <app-example-vault-devices
-          class="[&>section:has([data-browser-pairing-actions])]:border-0! [&>section:has([data-browser-pairing-actions])]:bg-transparent! [&>section:has([data-browser-pairing-actions])]:p-0!"
+          class="grid min-w-0 gap-4 [&>section]:border-0! [&>section]:bg-transparent! [&>section]:p-0! [&>section:last-child_button]:w-fit! [&>section>header]:sr-only"
           [target]="target"
           [household]="householdPairing()"
           [rpId]="rpId"
           [backed]="pairingBackedSample()"
           [review]="pairingRequestId()"
           [recover]="recoverWords()"
+          [return-link]="workspaceReturn() ? returnLink() : undefined"
         >
           <a
             appUI

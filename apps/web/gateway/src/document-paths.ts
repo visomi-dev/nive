@@ -1,5 +1,5 @@
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding|delete|(?:devices|words)(?:\/unlock)?))?)\/?$/.test(
     path,
   );
 }
@@ -9,6 +9,21 @@ export function vaultDocumentReturn(value: string): string {
 
   if (/^\/(?:en|es)\/household(?=\/|$)/.test(path) && vaultDocument(path)) {
     return householdDocumentReturn(value, path);
+  }
+
+  if (/^\/(?:en|es)\/vault\/(?:delete|(?:devices|words)(?:\/unlock)?)$/.test(path)) {
+    const { searchParams } = new URL(value, 'https://internal.invalid');
+    const query = new URLSearchParams();
+    const keys = ['tenantId', 'scopeId', 'objectId'];
+    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+    if (!path.endsWith('/delete') && keys.every((key) => uuid.test(searchParams.get(key) ?? ''))) {
+      for (const key of keys) {
+        query.set(key, searchParams.get(key)!);
+      }
+    }
+
+    return query.size ? `${path}?${query}` : path;
   }
 
   return personalDocumentReturn(value, path);
@@ -68,4 +83,11 @@ function householdDocumentReturn(value: string, path: string): string {
   }
 
   return `${path}?${query}`;
+}
+
+export function publicVaultFragment(path: string, fragment: string): boolean {
+  return (
+    /^\/(?:en|es)\/vault\/pairing$/.test(path) &&
+    ['#vault-local-methods', '#12-words', '#another-browser'].includes(fragment)
+  );
 }

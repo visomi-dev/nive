@@ -30,6 +30,7 @@ import {
 } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { VaultDevices } from '../vault/devices/vault-devices';
 import type { VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { householdVaultScope } from '../db/vault-resource';
@@ -53,6 +54,7 @@ import { householdScreen } from './household-route';
 @Component({
   selector: 'app-household',
   imports: [
+    VaultDevices,
     PinRetirement,
     PinRecoveryReview,
     LoadingSkeleton,
@@ -146,6 +148,12 @@ export class Household {
         icon: 'm12 2 8 4v6c0 4-4 8-8 10-4-2-8-6-8-10V6zm-3 10 2 2 4-4',
       });
     }
+
+    rows.push({
+      path: 'devices',
+      label: $localize`:@@menuDevices:Devices`,
+      icon: 'M7 3h10v18H7zM11 17h2',
+    });
 
     if (this.role() === 'owner') {
       rows.push({

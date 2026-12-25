@@ -282,7 +282,7 @@ test(
 
       await expect(peer).toHaveURL(workspace);
 
-      await expect(peer.getByRole('heading', { level: 1, name: 'Vault', exact: true })).toBeVisible();
+      await expect(peer.getByRole('heading', { level: 1, name: /^(Vaults|Personal vault)$/ })).toBeVisible();
 
       await expect(openPersonal(peer)).toHaveCount(0);
 

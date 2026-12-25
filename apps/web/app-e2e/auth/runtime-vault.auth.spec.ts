@@ -239,7 +239,7 @@ test(
 
       await page.goto('/en/vault');
 
-      await page.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
+      await page.getByRole('button', { name: /^Personal vault/ }).click();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -571,9 +571,9 @@ test(
 
       await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
-      const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
+      const devices = page.getByRole('link', { name: 'Devices', exact: true });
 
-      await expect(revoke).toBeVisible({ timeout: 15_000 });
+      await expect(devices).toBeVisible({ timeout: 15_000 });
 
       await expect(local.status()).resolves.toMatchObject({
         stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
@@ -601,7 +601,9 @@ test(
 
       await waitForRequestWindow(14);
 
-      await revoke.click();
+      await devices.click();
+
+      await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
 
       await page
         .getByRole('dialog', { name: 'Why remove this device?', exact: true })
@@ -703,7 +705,7 @@ test(
 
       await saveRecoveryWords(member);
 
-      await expect(member.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+      await expect(member.getByRole('button', { name: 'Replace this backup', exact: true })).toBeVisible(householdSync);
 
       await householdHome(member);
 

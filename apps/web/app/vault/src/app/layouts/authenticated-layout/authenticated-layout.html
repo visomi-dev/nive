@@ -141,19 +141,6 @@
         </div>
       }
 
-      @if (!setup() && onVaultPage()) {
-        <a
-          appUI
-          underline="none"
-          routerLink="/menu/security"
-          aria-label="Back to security"
-          i18n-aria-label="@@menuBackSecurity"
-          app-workspace-back-link
-        >
-          <ng-container i18n="@@authSecurity">Security</ng-container>
-        </a>
-      }
-
       @for (owner of [currentOwner]; track owner) {
         <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
       }

@@ -386,7 +386,9 @@ test(
 
       await survivor.getByRole('button', { name: 'Set up backup', exact: true }).click();
 
-      await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+      const replaceHouseholdBackup = survivor.getByRole('button', { name: 'Replace this backup', exact: true });
+
+      await expect(replaceHouseholdBackup).toBeVisible(householdSync);
 
       await waitForRequestWindow(26);
 
@@ -398,7 +400,7 @@ test(
 
       await expect(survivor).toHaveURL(household.href);
 
-      await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
+      await expect(replaceHouseholdBackup).toBeVisible(householdSync);
 
       await expect(survivor.getByLabel('Your 12 words', { exact: true })).toHaveCount(0);
 

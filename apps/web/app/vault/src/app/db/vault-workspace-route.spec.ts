@@ -49,7 +49,7 @@ const b: VaultTarget = {
   scopeId: '55555555-5555-4555-8555-555555555555',
   objectId: '66666666-6666-4666-8666-666666666666',
 };
-const url = (target: VaultTarget) => `/vault?${new URLSearchParams(target)}`;
+const url = (target: VaultTarget, path = '/vault') => `${path}?${new URLSearchParams(target)}`;
 
 function fixture(
   guard: () => boolean | Promise<boolean> = () => true,
@@ -175,6 +175,8 @@ function fixture(
           component: TestLayout,
           children: [
             { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
+            { path: 'vault/devices', data: { vaultSection: 'devices' }, component: VaultPage },
+            { path: 'vault/words', data: { vaultSection: 'words' }, component: VaultPage },
             { matcher: householdMatcher, data: { householdVault: true }, component: VaultPage },
             {
               path: 'personal',
@@ -255,8 +257,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-async function navigateBacked(harness: RouterTestingHarness) {
-  await harness.navigateByUrl(url(a));
+async function navigateBacked(harness: RouterTestingHarness, address = url(a)) {
+  await harness.navigateByUrl(address);
 
   const page = workspace(harness);
 
@@ -597,13 +599,67 @@ it('reserves recovery setup while a background Vault pull finishes', async () =>
   expect(page.notice()).toBe('');
 });
 
-it.each([false, true])('keeps backup details and the PIN through reconciliation (rotation = %s)', async (rotating) => {
+it('keeps PIN entry focused and editable during a background Vault pull', async () => {
   const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
 
   watchVault.mockImplementation(() => stopWatching);
 
   const harness = await RouterTestingHarness.create();
-  const page = await navigateBacked(harness);
+  const page = await navigateBacked(harness, url(a, '/vault/words'));
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin();
+
+  await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledOnce());
+
+  await harness.fixture.whenStable();
+
+  const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#recovery-pin')!;
+  const pull = deferred<undefined>();
+
+  input.focus();
+  input.value = '048';
+  input.dispatchEvent(new Event('input'));
+
+  expect(input.ownerDocument.activeElement).toBe(input);
+  expect(page.recoveryPin()).toBe('048');
+
+  privateResource.synchronize.mockReturnValueOnce(pull.promise);
+  watchVault.mock.lastCall![1](0);
+
+  try {
+    await vi.waitFor(() => expect(page.busy()).toBe(true));
+
+    harness.detectChanges();
+
+    expect(page.interactiveBusy()).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(input.ownerDocument.activeElement).toBe(input);
+
+    input.value += '261';
+    input.dispatchEvent(new Event('input'));
+
+    expect(page.recoveryPin()).toBe('048261');
+  } finally {
+    pull.resolve(undefined);
+  }
+
+  await harness.fixture.whenStable();
+
+  expect(page.busy()).toBe(false);
+  expect(input.disabled).toBe(false);
+  expect(input.ownerDocument.activeElement).toBe(input);
+  expect(input.value).toBe('048261');
+});
+
+it.each([false, true])('keeps the backup setup and PIN through reconciliation (rotation = %s)', async (rotating) => {
+  const { privateResource, watchVault, stopWatching } = fixture(undefined, 'unavailable', true, 'pin-argon2id');
+
+  watchVault.mockImplementation(() => stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness, url(a, '/vault/words'));
 
   page.pinDraft.set('048261');
 
@@ -612,13 +668,10 @@ it.each([false, true])('keeps backup details and the PIN through reconciliation 
   await vi.waitFor(() => expect(privateResource.synchronize).toHaveBeenCalledOnce());
 
   const host = harness.routeNativeElement!;
-  const details = () => host.querySelector<HTMLDetailsElement>('details#vault-backup');
-  const input = () => details()?.querySelector('input');
+  const input = () => host.querySelector<HTMLInputElement>('#recovery-pin');
 
   await vi.waitFor(() => expect(input()?.disabled).toBe(false));
 
-  details()!.open = true;
-  details()!.dispatchEvent(new Event('toggle'));
   input()!.value = '048';
   input()!.dispatchEvent(new Event('input'));
 
@@ -655,7 +708,7 @@ it.each([false, true])('keeps backup details and the PIN through reconciliation 
 
   expect(page.busy()).toBe(true);
   expect(page.vaultReady()).toBe(true);
-  expect(Boolean(details())).toBe(!rotating);
+  expect(Boolean(input())).toBe(!rotating);
 
   pull.resolve(undefined);
 
@@ -664,7 +717,7 @@ it.each([false, true])('keeps backup details and the PIN through reconciliation 
   await harness.fixture.whenStable();
 
   expect(input()?.value).toBe('048');
-  expect(details()?.open).toBe(true);
+  expect(input()?.disabled).toBe(false);
 });
 
 async function reviewDeviceRemoval() {
@@ -692,7 +745,7 @@ async function reviewDeviceRemoval() {
   });
 
   const harness = await RouterTestingHarness.create();
-  const page = await navigateBacked(harness);
+  const page = await navigateBacked(harness, url(a, '/vault/devices'));
 
   await page.unlock();
 

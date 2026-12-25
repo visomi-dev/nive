@@ -108,7 +108,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const signIn = await credentialIds(signInRp);
       const directory = '/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
-      const open = page.getByRole('button', { name: /^Unlock your vault/ });
+      const open = page.getByRole('button', { name: /^Personal vault/ });
       const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
       const personal = openPersonal(page);
 
@@ -214,7 +214,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await page.goto(directory);
 
-      await expect(page.getByRole('heading', { name: 'Your vaults', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Vaults', exact: true })).toBeVisible();
 
       await expect(open).toHaveCount(1);
 
@@ -281,7 +281,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
         await expect(page).toHaveURL(url);
 
-        await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible();
 
         await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
 

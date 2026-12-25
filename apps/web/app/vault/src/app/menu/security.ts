@@ -31,9 +31,6 @@ export class MenuSecurity {
 
   protected readonly settingsReady = signal(false);
 
-  protected readonly canManageWords = computed(
-    () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
-  );
   protected readonly canLock = computed(
     () => !this.workspace.loading() && this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
   );
@@ -56,6 +53,8 @@ export class MenuSecurity {
 
     return this.pairingParams() ? '/vault/pairing' : '/vault/passkeys';
   });
+
+  protected readonly unlockMethodsReturn = { workspaceReturn: '/menu/security' };
 
   readonly returnPending = computed(() => !this.settingsReady());
   readonly returnVault = computed(() => (this.returnPending() || this.workspace.hasBinding() ? this.workspace : null));

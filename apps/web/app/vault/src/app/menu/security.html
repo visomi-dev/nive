@@ -16,12 +16,9 @@
 
   <ul class="menu-list">
     <li>
-      @let manageWords = canManageWords();
       <a
         class="workspace-row ui-focus-ring"
-        [routerLink]="settingsReady() ? '/vault' : null"
-        [queryParams]="manageWords ? { open: 'personal' } : null"
-        [fragment]="manageWords ? 'vault-backup' : undefined"
+        routerLink="/vault/words"
         aria-labelledby="menu-words-label"
         aria-describedby="menu-words-status"
       >
@@ -54,6 +51,7 @@
         [routerLink]="unlockMethodsPath()"
         [queryParams]="pairing"
         [fragment]="pairing ? 'vault-local-methods' : undefined"
+        [state]="unlockMethodsReturn"
       >
         <span i18n="@@menuUnlockMethods">PIN and fingerprint or face</span>
 
@@ -62,12 +60,7 @@
     </li>
 
     <li>
-      <a
-        class="workspace-row ui-focus-ring"
-        routerLink="/vault"
-        [queryParams]="{ open: 'personal' }"
-        fragment="vault-access-heading"
-      >
+      <a class="workspace-row ui-focus-ring" routerLink="/vault/devices">
         <span i18n="@@menuDevices">Devices</span>
 
         <ng-container [ngTemplateOutlet]="chevron" />
@@ -76,7 +69,7 @@
 
     <li>
       <a class="workspace-row ui-focus-ring" routerLink="/vault">
-        <span i18n="@@menuVaults">Vaults and backups</span>
+        <span i18n="@@menuVaults">Vaults</span>
 
         <ng-container [ngTemplateOutlet]="chevron" />
       </a>

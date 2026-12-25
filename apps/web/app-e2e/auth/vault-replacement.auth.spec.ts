@@ -33,13 +33,19 @@ test(
     await page.getByRole('button', { name: 'Create PIN', exact: true }).click();
 
     const originalWords = await saveRecoveryWords(page);
-    const access = page.getByRole('region', { name: 'Vault access', exact: true });
-    const backups = access.getByRole('listitem').filter({ hasText: 'Recovery backup' });
+    const workspace = page.url();
+
+    await waitForRequestWindow();
+
+    await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
+
+    const access = page.getByRole('main');
+    const backups = access.getByRole('button', { name: /^12 saved words .+ Replace$/ });
 
     await expect(backups).toHaveCount(1);
 
     const originalIdentity = await backups
-      .locator('[id^="vault-member-"]')
+      .locator('time')
       .getAttribute('id')
       .then((id) => id?.replace('vault-member-', ''));
     const transitions: string[] = [];
@@ -76,7 +82,7 @@ test(
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-    await backups.getByRole('button', { name: 'Replace this backup', exact: true }).click();
+    await backups.click();
 
     await access.getByLabel('Your PIN', { exact: true }).fill('048261');
 
@@ -97,9 +103,8 @@ test(
 
     await expect(backups).toHaveCount(1);
 
-    await expect(backups.locator(`[id="vault-member-${originalIdentity}"]`)).toHaveCount(0);
+    await expect(access.locator(`[id="vault-member-${originalIdentity}"]`)).toHaveCount(0);
 
-    const workspace = page.url();
     const fresh = await browser.newContext({
       baseURL: info.project.use.baseURL,
       extraHTTPHeaders: authClientHeaders(),

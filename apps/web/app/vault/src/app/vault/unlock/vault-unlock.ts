@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { afterRenderEffect, Component, signal, inject, input, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, signal, inject, input, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -15,14 +15,27 @@ import { chainedVaultUnlock } from '../vault-navigation';
 })
 export class VaultUnlock {
   private readonly document = inject(DOCUMENT);
-  private startUnlock = inject(Router).currentNavigation()?.extras.info === chainedVaultUnlock;
+  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
   private readonly pin = viewChild(PinInput);
 
+  private startUnlock = this.router.currentNavigation()?.extras.info === chainedVaultUnlock;
+
   protected readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   protected readonly pinSelected = signal(false);
   protected readonly pinPending = signal(false);
+
+  protected readonly settingsUnlock = Boolean(this.route.snapshot.data['vaultSection']);
+  protected readonly pairingReturn = computed(() => {
+    const url = this.router.lastSuccessfulNavigation()?.finalUrl;
+
+    if (this.settingsUnlock && url) {
+      return { workspaceReturn: url.toString().replace(/^(\/vault\/(?:words|devices))\/unlock/, '$1') };
+    }
+
+    return undefined;
+  });
 
   readonly workspace = inject(VaultWorkspace);
 
@@ -48,7 +61,7 @@ export class VaultUnlock {
 
   private readonly tryChainedUnlock = afterRenderEffect(() => {
     if (!(
-      (this.embedded() || this.params().has('tenantId')) &&
+      (this.embedded() || this.settingsUnlock || this.params().has('tenantId')) &&
       (this.startUnlock || this.workspace.canUseCombinedPasskey?.()) &&
       this.workspace.available() &&
       !this.workspace.busy() &&

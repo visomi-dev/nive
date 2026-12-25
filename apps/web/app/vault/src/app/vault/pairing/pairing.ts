@@ -6,8 +6,9 @@ import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Link } from '@nive/web-angular/ui';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
-import { householdPath, personalPath } from '@nive/web-angular/auth/session/workspace-return';
+import { householdPath, personalPath, vaultSettingsPath } from '@nive/web-angular/auth/session/workspace-return';
 
+import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { VaultPinReset } from '../pin-reset/pin-reset';
 import { savedPinResetReturn } from '../vault-navigation';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
@@ -17,7 +18,7 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 
 @Component({
   selector: 'app-vault-pairing',
-  imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices, VaultPinReset],
+  imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices, VaultPinReset, WorkspaceBackLink],
   providers: [VaultProfile, VaultWorkspaces],
   templateUrl: './pairing.html',
 })
@@ -80,18 +81,28 @@ export class VaultPairing {
 
     const allowed = this.householdPairing() ? householdPath : personalPath;
 
-    if (typeof saved !== 'string' || !allowed.test(saved.split(/[?#]/, 1)[0])) {
+    if (typeof saved !== 'string') {
       return;
     }
 
-    const destination = safeReturnTo(saved, '/');
+    const pathname = saved.split(/[?#]/, 1)[0];
 
-    if (destination) {
-      return destination + new URL(saved, 'https://internal.invalid').hash;
+    if (pathname === '/menu/security') {
+      return saved === '/menu/security' ? saved : undefined;
+    }
+
+    if (allowed.test(pathname) || vaultSettingsPath.test(pathname)) {
+      const destination = safeReturnTo(saved, '/');
+
+      if (destination) {
+        return destination + new URL(saved, 'https://internal.invalid').hash;
+      }
     }
 
     return undefined;
   });
+  protected readonly returnPath = computed(() => this.workspaceReturn()?.split(/[?#]/, 1)[0]);
+  protected readonly methods = computed(() => this.fragment() === 'vault-local-methods');
   protected readonly returnLink = computed(() => {
     const saved = this.workspaceReturn();
 

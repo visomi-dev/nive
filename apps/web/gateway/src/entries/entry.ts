@@ -2,7 +2,7 @@ import './csp-validation';
 
 import { z } from 'zod';
 
-import { vaultDocumentReturn, vaultDocument } from '../document-paths';
+import { publicVaultFragment, vaultDocumentReturn, vaultDocument } from '../document-paths';
 
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
@@ -65,7 +65,11 @@ function safePath(requested: string | null): string {
 
   const allowed = surface === 'vault' ? vaultDocument(url.pathname) : account.test(url.pathname);
 
-  return url.origin === location.origin && allowed && !url.hash ? url.pathname + url.search : `/${locale}/`;
+  const fragmentAllowed = !url.hash || (surface === 'vault' && publicVaultFragment(url.pathname, url.hash));
+
+  return url.origin === location.origin && allowed && fragmentAllowed
+    ? url.pathname + url.search + url.hash
+    : `/${locale}/`;
 }
 
 function navigate(route: string, hash?: string, returnTo?: string) {

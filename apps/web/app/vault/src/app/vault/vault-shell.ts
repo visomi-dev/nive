@@ -1,6 +1,5 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterOutlet, RouterLink } from '@angular/router';
-import { Link } from '@nive/web-angular/ui';
+import { ActivatedRoute, Router, RouterOutlet } from '@angular/router';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
@@ -10,7 +9,7 @@ import { VaultNavigation } from './vault-navigation';
 
 @Component({
   selector: 'app-vault-shell',
-  imports: [RouterOutlet, RouterLink, Link],
+  imports: [RouterOutlet],
   providers: vaultWorkspaceProviders,
   templateUrl: './vault-shell.html',
 })
@@ -23,7 +22,7 @@ export class VaultShell {
 
   readonly hideAppNavigation = computed(
     () =>
-      (this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[1]?.path === 'unlock' &&
+      (Boolean(this.router.lastSuccessfulNavigation()) &&
         this.route.firstChild?.snapshot.data['vaultUnlock'] === true) ||
       this.workspace.canInitialize() ||
       Boolean(this.workspace.privateResource.recovery.passphrase()),
@@ -31,7 +30,11 @@ export class VaultShell {
   readonly returnVault = computed(() => {
     const params = this.router.lastSuccessfulNavigation()?.finalUrl?.queryParamMap ?? this.route.snapshot.queryParamMap;
 
-    if (this.route.firstChild?.snapshot.data['vaultUnlock'] !== true || params.has('tenantId')) {
+    if (
+      this.route.firstChild?.snapshot.data['vaultUnlock'] !== true ||
+      this.route.firstChild.snapshot.data['vaultSection'] ||
+      params.has('tenantId')
+    ) {
       return null;
     }
 
