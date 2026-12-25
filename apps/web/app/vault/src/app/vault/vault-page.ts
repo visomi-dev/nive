@@ -1,100 +1,110 @@
-import type { ElementRef } from '@angular/core';
 import {
   afterRenderEffect,
   Component,
   computed,
+  effect,
   inject,
   linkedSignal,
   signal,
+  untracked,
   viewChild,
-  viewChildren,
+  type ElementRef,
 } from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import {
-  LoadingSkeleton,
-  Alert,
-  Button,
-  Card,
-  Dialog,
-  Disclosure,
-  Field,
-  Heading,
-  LinkButton,
-  PinInput,
-  Text,
-} from '@nive/web-angular/ui';
+import { Alert, Button, Field, Heading, Link, LinkButton, LoadingSkeleton, PinInput, Text } from '@nive/web-angular/ui';
 
+import type { VaultWorkspacePage } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
-import { recoveryApprovedBy } from '../db/vault-membership-removal';
-import { PinRetirement } from '../vault/pin-reset/pin-retirement/pin-retirement';
+import { WorkspaceBackLink } from '../shared/workspace-back-link';
 
-import { RecoveryReminder } from './ceremony/recovery-reminder';
 import { VaultCeremony } from './ceremony/vault-ceremony';
+import { PinRetirement } from './pin-reset/pin-retirement/pin-retirement';
+import { VaultDevices } from './devices/vault-devices';
 import { vaultSetupReturn } from './vault-navigation';
+import { vaultSelectionFragment } from './vault-selection';
 
 @Component({
   selector: 'app-vault-page',
-  host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
-    PinRetirement,
-    RecoveryReminder,
-    LoadingSkeleton,
     Alert,
-    Card,
-    Dialog,
-    Disclosure,
-    PinInput,
     Button,
-    Field,
-    LinkButton,
-    Heading,
-    Text,
-    NavigationHeading,
-    RouterLink,
     DatePipe,
+    Field,
+    Heading,
+    Link,
+    LinkButton,
+    LoadingSkeleton,
+    NavigationHeading,
     NgTemplateOutlet,
+    PinInput,
+    PinRetirement,
+    RouterLink,
+    Text,
     VaultCeremony,
+    VaultDevices,
+    WorkspaceBackLink,
   ],
   templateUrl: './vault-page.html',
 })
 export class VaultPage {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
-  private readonly accessDialog = viewChild<Dialog>('accessDialog');
+  private readonly params = toSignal(this.route.queryParamMap);
+  private readonly fragment = toSignal(this.route.fragment);
 
-  private readonly accessFocus = signal<string | null>(null);
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
 
-  readonly workspace = inject(VaultWorkspace);
-  private readonly backupDevice = computed(() => this.workspace.privateResource.membership()?.deviceId);
-
-  private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
-  private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
-
-  private accessInvoker = '';
-
-  protected readonly openBackup = inject(ActivatedRoute).snapshot.fragment === 'vault-backup';
-
-  protected readonly decision = signal<{
-    ids: string[];
-    backups: number;
-    checkpoint: string;
-    cancellation: AbortSignal;
-  } | null>(null);
-  protected readonly backupRemoved = signal(false);
-  protected readonly accessError = signal(false);
-  protected readonly accessProgress = signal<'waiting' | 'updating' | null>(null);
   protected readonly focusRecoveryResult = signal(false);
-  protected readonly replacingRecovery = signal<string | undefined>(undefined);
-  protected readonly backupOpened = linkedSignal({
-    source: () => [this.workspace.target(), this.backupDevice()],
-    computation: () => false,
+  protected readonly addingRecovery = signal(false);
+  protected readonly replacingRecovery = linkedSignal({
+    source: () => this.workspace.target(),
+    computation: () => undefined as string | undefined,
   });
 
+  readonly workspace = inject(VaultWorkspace);
+  protected readonly ownedVaults = computed(
+    () => this.workspace.workspaces()?.items.filter(({ owner }) => owner) ?? [],
+  );
+  protected readonly deletionTarget = computed(() =>
+    this.ownedVaults().find((item) => this.vaultKey(item) === this.fragment()),
+  );
+  protected readonly fragmentPending = computed(() => Boolean(this.fragment() && this.workspace.workspaces()?.next));
+  protected readonly selectedVault = computed(() => vaultSelectionFragment(this.workspace.target()));
+  protected readonly pairingReturn = computed(() => ({
+    workspaceReturn: this.router.lastSuccessfulNavigation()?.finalUrl?.toString(),
+  }));
+  protected readonly recoveryCopies = computed(() => {
+    const access = this.workspace.privateResource.membership();
+
+    if (!access) {
+      return [];
+    }
+
+    const members = access.verified.head.members;
+    const owner = members.get(access.deviceId)?.challenge.ownerId;
+
+    return access.registry.devices.filter(({ id, revokedAt, removalRequested }) => {
+      const member = members.get(id);
+
+      return (
+        !revokedAt &&
+        !removalRequested &&
+        member?.memberKind === 'recovery' &&
+        Boolean(owner) &&
+        member.challenge.ownerId === owner
+      );
+    });
+  });
+  protected readonly backupReady = computed(() =>
+    this.workspace.privateResource.membership()
+      ? this.recoveryCopies().length > 0
+      : this.workspace.recoveryWordsAvailable(),
+  );
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
 
@@ -115,31 +125,6 @@ export class VaultPage {
     () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
   );
   protected readonly householdAccess = computed(() => this.workspace.privateResource.membership()?.registry.household);
-  protected readonly accessMembers = computed(() => {
-    const access = this.workspace.privateResource.membership();
-
-    const owner = access?.verified.head.members.get(access.deviceId)?.challenge.ownerId;
-
-    return (
-      access?.registry.devices
-        .filter(({ id, revokedAt }) => !revokedAt && access.verified.head.members.get(id)?.challenge.ownerId === owner)
-        .map((row) => ({
-          ...row,
-          current: row.id === access.deviceId,
-          kind: access.verified.head.members.get(row.id)?.memberKind,
-          canReplace:
-            !access.registry.household &&
-            access.registry.phase === 'ready' &&
-            !row.removalRequested &&
-            access.verified.head.members.get(row.id)?.memberKind === 'recovery',
-        }))
-        .sort(
-          (left, right) =>
-            Number(right.current) - Number(left.current) ||
-            Number(left.kind === 'recovery') - Number(right.kind === 'recovery'),
-        ) ?? []
-    );
-  });
   protected readonly needsRecoveryBackup = computed(() => {
     const head = this.workspace.privateResource.membership()?.verified.head;
 
@@ -151,8 +136,25 @@ export class VaultPage {
     );
   });
 
+  protected readonly section = this.route.snapshot.data['vaultSection'];
   protected readonly recoveredBackup = this.router.currentNavigation()?.extras.state?.['replaceRecoveryId'];
   protected readonly setupReturnState = { returningFromVaultSetup: true };
+
+  protected vaultKey(item: { tenantId: string; scopeId: string }): string {
+    return `${item.tenantId}/${item.scopeId}`;
+  }
+
+  protected async deleteVault(item: VaultWorkspacePage['items'][number]): Promise<void> {
+    const start = this.router.lastSuccessfulNavigation();
+
+    this.workspace.deleting.set(item);
+
+    await this.workspace.deleteSelected();
+
+    if (!this.workspace.deleting() && this.router.lastSuccessfulNavigation() === start) {
+      await this.router.navigate(['/vault'], { replaceUrl: true });
+    }
+  }
 
   protected async replaceBackup(deviceId: string): Promise<void> {
     await this.workspace.enrollRecovery(deviceId);
@@ -160,98 +162,28 @@ export class VaultPage {
     this.replacingRecovery.set(undefined);
   }
 
-  protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
-    const access = this.workspace.privateResource.membership();
+  protected async setUpBackup(): Promise<void> {
+    await this.workspace.enrollRecovery();
 
-    if (!access) {
-      return;
-    }
-
-    this.accessInvoker = invoker.id;
-    this.accessFocus.set(null);
-    this.accessError.set(false);
-
-    const ids = deviceId
-      ? [deviceId]
-      : this.accessMembers()
-          .filter((row) => !row.current && row.removalRequested === true)
-          .map(({ id }) => id);
-
-    this.decision.set({
-      ids,
-      backups: recoveryApprovedBy(access.verified, ids).length,
-      checkpoint: access.verified.head.pin.checkpoint,
-      cancellation: this.workspace.vault.cancellation(),
-    });
-  }
-
-  protected cancelAccess(event: Event): void {
-    const dialog = this.accessDialog();
-
-    if (!(dialog && this.decision())) {
-      return;
-    }
-
-    event.preventDefault();
-    this.closeAccess(dialog);
-  }
-
-  protected closeAccess(dialog: Dialog, confirmed = false): void {
-    if (this.accessProgress() === 'updating' || !this.decision()) {
-      return;
-    }
-
-    dialog.close();
-    this.decision.set(null);
-    this.accessFocus.set(confirmed ? '' : this.accessInvoker);
-  }
-
-  protected async confirmAccess(dialog: Dialog, lostOrStolen = false): Promise<void> {
-    const decision = this.decision();
-
-    if (!decision || this.accessProgress() || this.accessError()) {
-      return;
-    }
-
-    const { ids, checkpoint, cancellation } = decision;
-    const stillReviewing = () =>
-      this.decision() === decision && this.accessDialog() === dialog && !cancellation.aborted;
-
-    this.accessProgress.set('waiting');
-
-    const done = await this.workspace
-      .changeMembership(
-        { ids, checkpoint, lostOrStolen },
-        $localize`:@@vaultRotationComplete:Vault access updated.`,
-        () => {
-          const access = this.workspace.privateResource.membership();
-
-          if (
-            !stillReviewing() ||
-            !this.workspace.vaultReady() ||
-            access?.verified.head.pin.checkpoint !== checkpoint
-          ) {
-            return false;
-          }
-
-          this.accessProgress.set('updating');
-
-          return true;
-        },
-      )
-      .finally(() => this.accessProgress.set(null));
-
-    if (!stillReviewing()) {
-      return;
-    }
-
-    if (done) {
-      this.backupRemoved.set(lostOrStolen && decision.backups > 0);
-      this.closeAccess(dialog, true);
-    } else {
-      this.accessError.set(true);
+    if (this.recoveryWords()) {
+      this.addingRecovery.set(false);
     }
   }
+
+  private readonly loadDeletionTarget = effect(() => {
+    const next = this.workspace.workspaces()?.next;
+
+    if (
+      this.section === 'delete' &&
+      this.fragment() &&
+      !this.deletionTarget() &&
+      next &&
+      !this.workspace.busy() &&
+      !this.workspace.discoveryFailure()
+    ) {
+      untracked(() => void this.workspace.discoverWorkspaces(next));
+    }
+  });
 
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
@@ -270,38 +202,8 @@ export class VaultPage {
       }
 
       if (this.workspace.vaultReady() && this.document.activeElement === this.document.body) {
-        this.accessHeading()?.nativeElement.focus();
+        this.heading()?.nativeElement.focus();
       }
-    },
-  });
-
-  private readonly renderAccessDialog = afterRenderEffect({
-    write: () => {
-      const decision = this.decision();
-      const dialog = this.accessDialog();
-
-      if (decision) {
-        if (dialog && !decision.cancellation.aborted) {
-          dialog.showModal();
-        } else {
-          dialog?.close();
-          this.decision.set(null);
-        }
-
-        return;
-      }
-
-      const id = this.accessFocus();
-
-      if (id === null) {
-        return;
-      }
-
-      const trigger = this.accessTriggers().find(({ nativeElement }) => nativeElement.id === id);
-      const target = trigger?.nativeElement ?? this.accessHeading()?.nativeElement;
-
-      target?.focus();
-      this.accessFocus.set(null);
     },
   });
 }

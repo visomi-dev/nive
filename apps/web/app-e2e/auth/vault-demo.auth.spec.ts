@@ -20,38 +20,36 @@ import {
 } from './support/fixtures';
 
 test(
-  'offers setup first and shows vault privacy after setup in both languages',
+  'shows the vault list and keeps privacy copy out of the settings rows in both languages',
   { tag: ['@vault-setup', '@i18n'] },
   async ({ page }) => {
     await signup(page);
 
     const copies = [
-      ['/en/vault', 'Set up my vault', 'Vault privacy', 'Your data is encrypted on your device.'],
-      ['/es/vault', 'Configurar mi bóveda', 'Privacidad de la bóveda', 'Tus datos se cifran en tu dispositivo.'],
+      ['/en/vault', 'Set up my vault', 'Vaults', 'Personal vault'],
+      ['/es/vault', 'Configurar mi bóveda', 'Bóvedas', 'Bóveda personal'],
     ];
 
-    for (const [path, setup, summary] of copies) {
+    for (const [path, setup, title] of copies) {
       await page.goto(path);
 
-      await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 
-      await expect(page.getByText(summary, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
     }
 
     await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
-    for (const [path, , summary, copy] of copies) {
+    for (const [path, , title, personal] of copies) {
       await page.goto(path);
 
-      const disclosure = page.locator('details').filter({ has: page.getByText(summary, { exact: true }) });
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 
-      await disclosure.locator(':scope > summary').click();
+      await expect(page.getByRole('button', { name: new RegExp(`^${personal}`) })).toBeVisible();
 
-      await expect(disclosure).toHaveJSProperty('open', true);
-
-      await expect(disclosure.getByText(copy, { exact: true })).toBeVisible();
+      await expect(page.locator('app-vault-page details')).toHaveCount(0);
     }
   },
 );
@@ -74,11 +72,11 @@ test(
 
     const security = await openVaultSecurity(page);
 
-    await security.getByRole('link', { name: 'Vaults and backups' }).click();
+    await security.getByRole('link', { name: 'Vaults' }).click();
 
     await expect(page).toHaveURL(/\/vault$/);
 
-    await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vaults', level: 1 })).toBeVisible();
 
     await expect(page.getByRole('status').filter({ hasText: 'Data backups are unavailable right now.' })).toBeVisible();
 
@@ -255,9 +253,9 @@ test(
 
     await page.getByRole('main').getByRole('link', { name: 'Security', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Vaults and backups', exact: true }).click();
+    await page.getByRole('link', { name: 'Vaults', exact: true }).click();
 
-    await page.getByRole('button', { name: /Unlock your vault/ }).click();
+    await page.getByRole('button', { name: /^Personal vault/ }).click();
 
     await expect(page).toHaveURL(workspace);
 

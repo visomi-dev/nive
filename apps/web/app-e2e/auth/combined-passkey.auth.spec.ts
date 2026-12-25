@@ -317,7 +317,7 @@ test(
 
       await expect(peer.getByRole('alert').getByRole('link', { name: 'Save your 12 words' })).toHaveAttribute(
         'href',
-        /\/en\/vault\?.+#vault-backup$/,
+        /\/en\/vault\/words#vault=/,
       );
     } finally {
       await fresh.close();

@@ -1,21 +1,65 @@
 @let showingRecovery = !!recoveryWords();
+@let setup = workspace.canInitialize() || setupReturn() || personalSetup() || returnToAgent();
 
-@if (!showingRecovery) {
-  <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
-}
+<section class="grid w-full max-w-[38rem] gap-4" [class.mx-auto]="showingRecovery || workspace.canInitialize()">
+  @if (showingRecovery) {
+    <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
+  } @else {
+    @if (!setup) {
+      @if (section === 'delete' || (workspace.target() && !section)) {
+        <a appUI underline="none" app-workspace-back-link routerLink="/vault" i18n="@@menuVaults">Vaults</a>
+      } @else {
+        <a
+          appUI
+          underline="none"
+          app-workspace-back-link
+          routerLink="/menu/security"
+          aria-label="Back to security"
+          i18n-aria-label="@@menuBackSecurity"
+          i18n="@@authSecurity"
+        >
+          Security
+        </a>
+      }
+    }
 
-<section
-  class="mx-auto max-w-xl space-y-4 sm:space-y-8 sm:py-6"
-  [attr.aria-busy]="workspace.busy() && !showingRecovery && !workspace.vaultReady()"
->
-  @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
-  @if (workspace.loading() && !workspace.canUnlockPin()) {
-    <app-loading-skeleton shape="rows" />
-  } @else if (!workspace.canUnlockPin()) {
-    <p role="status" i18n="@@vaultBackupUnavailable">Data backups are unavailable right now.</p>
-  } @else if (!workspace.target()) {
-    @if (workspace.discoveryFailure(); as failure) {
-      <div class="grid gap-3">
+    @if (section === 'devices') {
+      <app-vault-devices />
+    } @else {
+      <h1
+        appUI
+        appNavigationHeading
+        [appHeadingFocusOnDocumentEntry]="true"
+        [appHeadingFocus]="focusRecoveryResult() || !!deletionTarget() || !!replacingRecovery() || addingRecovery()"
+        class="workspace-title"
+        #heading
+      >
+        @if (section === 'words') {
+          <ng-container i18n="@@menuWords">Your 12 words</ng-container>
+        } @else if (section === 'delete' && deletionTarget()) {
+          <ng-container i18n="@@vaultDeleteTitle">Delete this vault?</ng-container>
+        } @else if (section === 'delete') {
+          <ng-container i18n="@@vaultDelete">Delete vault</ng-container>
+        } @else if (workspace.target() && !setup) {
+          <ng-container [ngTemplateOutlet]="vaultName" [ngTemplateOutletContext]="{ household: householdAccess() }" />
+        } @else if (setup) {
+          <ng-container i18n="@@vaultDemoTitle">Vault</ng-container>
+        } @else {
+          <ng-container i18n="@@menuVaults">Vaults</ng-container>
+        }
+      </h1>
+    }
+
+    @if (section === 'devices') {
+      @if (!workspace.target() && workspace.workspaces()) {
+        <ng-container [ngTemplateOutlet]="chooseVault" />
+      }
+    } @else if (workspace.loading() && !workspace.canUnlockPin()) {
+      <app-loading-skeleton shape="rows" />
+    } @else if (!workspace.canUnlockPin()) {
+      <p role="status" i18n="@@vaultBackupUnavailable">Data backups are unavailable right now.</p>
+    } @else if (!workspace.target()) {
+      @if (workspace.discoveryFailure(); as failure) {
         <div appUI="alert" tone="warning" role="alert" i18n="@@vaultDiscoveryFailed">Couldn't load your vaults</div>
 
         <button
@@ -24,458 +68,375 @@
           uiBusyDelay="300"
           type="button"
           variant="secondary"
-          class="w-full sm:w-fit"
+          class="min-h-11 w-fit"
           [disabled]="!discover.pending() && workspace.busy()"
           (click)="discover.track(workspace.discoverWorkspaces(failure.after))"
           i18n="@@exampleRetryWorkspaces"
         >
           Reload your vaults
         </button>
-      </div>
-    }
+      }
 
-    @if (workspace.workspaces(); as workspaces) {
-      @let setupOnly =
-        !workspace.discoveryFailure() &&
-        !hasPersonalWorkspaces() &&
-        !workspaces.next &&
-        (!workspaces.items.length || setupReturn());
-      @if (workspaces.items.length && !setupOnly) {
-        <section class="grid gap-3" aria-labelledby="existing-vaults">
-          <h2 appUI id="existing-vaults" i18n="@@vaultExistingWorkspaces">Your vaults</h2>
+      @if (workspace.workspaces(); as workspaces) {
+        @if (section === 'words') {
+          <p appUI tone="muted" i18n="@@menuWordsPending">Backup pending</p>
 
-          <ul class="grid gap-3">
-            @for (item of workspaces.items; track item.scopeId) {
-              <li class="min-w-0" [attr.data-vault-workspace]="item.scopeId">
-                <article appUI padding="sm">
-                  <div class="grid gap-1">
-                    @if (item.kind === 'family') {
-                      <h3 appUI uiSize="sm" i18n="@@vaultHouseholdTitle">Household vault</h3>
-                    } @else {
-                      <h3 appUI uiSize="sm" i18n="@@vaultPersonalTitle">Personal vault</h3>
-                    }
+          <ng-container [ngTemplateOutlet]="chooseVault" />
+        } @else if (section === 'delete') {
+          @if (deletionTarget(); as item) {
+            <p appUI class="font-semibold">
+              <ng-container
+                [ngTemplateOutlet]="vaultName"
+                [ngTemplateOutletContext]="{ household: item.kind === 'family' }"
+              />
+            </p>
 
-                    <p appUI tone="muted" i18n="@@vaultCreatedDate">
-                      Created
-                      <time [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'mediumDate' }}</time>
-                    </p>
-                  </div>
+            <p appUI i18n="@@vaultDeleteWarning">
+              This deletes the vault and its cloud backup. Copies already saved on devices may remain.
+            </p>
 
-                  <button
-                    appUI
-                    #openVault="appButton"
-                    uiBusyDelay="300"
-                    type="button"
-                    class="w-full sm:w-fit"
-                    [disabled]="!openVault.pending() && (workspace.busy() || item.deletingBackup)"
-                    (click)="openVault.track(workspace.openWorkspace(item))"
-                    i18n="@@vaultOpenWorkspace"
-                  >
-                    Unlock your vault
-                  </button>
-
-                  <details appUI appearance="subtle">
-                    <summary>
-                      @if (item.owner) {
-                        <ng-container i18n="@@vaultManage">Manage vault</ng-container>
-                      } @else {
-                        <ng-container i18n="@@vaultDetails">Vault details</ng-container>
-                      }
-                    </summary>
-
-                    <div class="grid gap-3">
-                      @if (item.owner && workspace.deleting()?.scopeId === item.scopeId) {
-                        <p appUI i18n="@@vaultDeleteWarning">
-                          Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies
-                          already saved on devices may remain.
-                        </p>
-
-                        <div class="flex flex-wrap gap-2">
-                          <button
-                            appUI
-                            #deleteVault="appButton"
-                            uiBusyDelay="300"
-                            variant="danger"
-                            type="button"
-                            class="w-full sm:w-fit"
-                            [disabled]="!deleteVault.pending() && workspace.busy()"
-                            (click)="deleteVault.track(workspace.deleteSelected())"
-                            i18n="@@vaultDeleteConfirm"
-                          >
-                            Permanently delete this vault
-                          </button>
-
-                          <button
-                            appUI
-                            variant="secondary"
-                            type="button"
-                            class="w-full sm:w-fit"
-                            [disabled]="workspace.busy()"
-                            (click)="workspace.deleting.set(null)"
-                            i18n="@@vaultDeleteCancel"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      } @else if (item.owner) {
-                        <button
-                          appUI
-                          variant="secondary"
-                          type="button"
-                          class="w-full sm:w-fit"
-                          [disabled]="workspace.busy()"
-                          (click)="workspace.deleting.set(item)"
-                        >
-                          <span class="text-red-700 dark:text-red-300" i18n="@@vaultDelete">Delete vault</span>
-                        </button>
-                      }
-                    </div>
-                  </details>
-                </article>
-              </li>
-            }
-          </ul>
-
-          @if (workspaces.next; as next) {
             <button
               appUI
-              #discover="appButton"
+              #remove="appButton"
               uiBusyDelay="300"
               type="button"
-              variant="secondary"
-              class="w-full sm:w-fit"
-              [disabled]="!discover.pending() && workspace.busy()"
-              (click)="discover.track(workspace.discoverWorkspaces(next))"
-              i18n="@@exampleMoreWorkspaces"
+              variant="danger"
+              class="min-h-11 w-fit max-w-full whitespace-normal!"
+              [disabled]="!remove.pending() && workspace.busy()"
+              (click)="remove.track(deleteVault(item))"
+              i18n="@@vaultDeleteConfirm"
             >
-              Show more vaults
+              Permanently delete this vault
             </button>
-          }
-        </section>
-      }
 
-      @if (workspace.objectBackups()) {
-        @if (setupOnly) {
-          <p appUI tone="muted" i18n="@@vaultSetupRequired">Set up your space to save transactions.</p>
-        }
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              class="min-h-11 w-fit ui-quiet-action"
+              [disabled]="workspace.busy()"
+              routerLink="/vault"
+              i18n="@@vaultDeleteCancel"
+            >
+              Cancel
+            </button>
+          } @else if (fragmentPending()) {
+            <app-loading-skeleton shape="rows" />
+          } @else if (ownedVaults().length) {
+            <ul>
+              @for (item of ownedVaults(); track vaultKey(item)) {
+                <li [attr.data-vault-workspace]="item.scopeId">
+                  <a class="workspace-row ui-focus-ring" routerLink="/vault/delete" [fragment]="vaultKey(item)">
+                    <ng-container [ngTemplateOutlet]="directoryRow" [ngTemplateOutletContext]="{ $implicit: item }" />
+                  </a>
+                </li>
+              }
+            </ul>
 
-        <button
-          appUI
-          #createVault="appButton"
-          uiBusyDelay="300"
-          type="button"
-          class="w-full sm:w-fit"
-          [disabled]="!createVault.pending() && workspace.busy()"
-          (click)="createVault.track(workspace.createWorkspace())"
-        >
-          @if (workspaces.pendingSetup) {
-            <span i18n="@@vaultResumeSetup">Continue vault setup</span>
-          } @else if (hasPersonalWorkspaces()) {
-            <span i18n="@@vaultCreateAnother">Create another vault</span>
+            <ng-container [ngTemplateOutlet]="moreVaults" [ngTemplateOutletContext]="{ next: workspaces.next }" />
           } @else {
-            <span i18n="@@vaultDemoSetup">Set up my vault</span>
+            <p appUI tone="muted" i18n="@@vaultNothingToDelete">No vaults to delete.</p>
+
+            <ng-container [ngTemplateOutlet]="moreVaults" [ngTemplateOutletContext]="{ next: workspaces.next }" />
           }
-        </button>
-      } @else if (!workspaces.items.length || setupOnly) {
-        <p role="status" i18n="@@vaultBackupStorageDisabled">We can’t back up your data right now. Try again later.</p>
-      }
-    } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
-      <app-loading-skeleton shape="rows" />
-    }
-  } @else if (showingRecovery || workspace.canInitialize()) {
-    <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
-  } @else if (configuredVaultLocked) {
-    <app-loading-skeleton shape="rows" />
-  } @else {
-    @if (workspace.vaultReady() && setupReturn(); as destination) {
-      <a appUI="button" [routerLink]="destination" [state]="setupReturnState">
-        @if (setupReturnPath()?.startsWith('/personal')) {
-          <ng-container i18n="@@vaultOpenPersonal">Open personal finances</ng-container>
         } @else {
-          <ng-container i18n="@@vaultSetupReturn">Continue to your workspace</ng-container>
+          @let setupOnly =
+            !workspace.discoveryFailure() &&
+            !hasPersonalWorkspaces() &&
+            !workspaces.next &&
+            (!workspaces.items.length || setupReturn());
+
+          @if (workspaces.items.length && !setupOnly) {
+            <ul aria-label="Your vaults" i18n-aria-label="@@vaultExistingWorkspaces">
+              @for (item of workspaces.items; track vaultKey(item)) {
+                <li [attr.data-vault-workspace]="item.scopeId">
+                  <button
+                    #openVault="appButton"
+                    appUI
+                    variant="ghost"
+                    uiBusyDelay="300"
+                    type="button"
+                    class="workspace-row rounded-none! whitespace-normal! ui-focus-ring"
+                    [disabled]="!openVault.pending() && (workspace.interactiveBusy() || item.deletingBackup)"
+                    (click)="openVault.track(workspace.openWorkspace(item))"
+                  >
+                    <ng-container [ngTemplateOutlet]="directoryRow" [ngTemplateOutletContext]="{ $implicit: item }" />
+                  </button>
+                </li>
+              }
+            </ul>
+
+            <ng-container [ngTemplateOutlet]="moreVaults" [ngTemplateOutletContext]="{ next: workspaces.next }" />
+          }
+
+          @if (workspace.objectBackups()) {
+            @if (setupOnly) {
+              <p appUI tone="muted" i18n="@@vaultSetupRequired">Set up your space to save transactions.</p>
+            }
+
+            <button
+              appUI
+              #createVault="appButton"
+              uiBusyDelay="300"
+              [variant]="workspaces.items.length && !setupOnly ? 'ghost' : 'primary'"
+              type="button"
+              class="min-h-11 w-fit"
+              [class.ui-quiet-action]="workspaces.items.length && !setupOnly"
+              [disabled]="!createVault.pending() && workspace.interactiveBusy()"
+              (click)="createVault.track(workspace.createWorkspace())"
+            >
+              @if (workspaces.pendingSetup) {
+                <span i18n="@@vaultResumeSetup">Continue vault setup</span>
+              } @else if (hasPersonalWorkspaces()) {
+                <span i18n="@@vaultCreateAnother">Create another vault</span>
+              } @else {
+                <span i18n="@@vaultDemoSetup">Set up my vault</span>
+              }
+            </button>
+          } @else if (!workspaces.items.length || setupOnly) {
+            <p role="status" i18n="@@vaultBackupStorageDisabled">
+              We can’t back up your data right now. Try again later.
+            </p>
+          }
+
+          @if (!setupOnly && (ownedVaults().length || workspaces.next)) {
+            <a
+              appUI
+              class="inline-flex min-h-11 w-fit items-center text-red-700 dark:text-red-300"
+              routerLink="/vault/delete"
+              i18n="@@vaultDelete"
+            >
+              Delete vault
+            </a>
+          }
         }
-      </a>
-    } @else if (workspace.vaultReady() && returnToAgent()) {
-      <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
-    } @else if (workspace.vaultReady() && householdAccess()) {
-      <a
-        appUI="button"
-        class="w-full sm:w-fit"
-        routerLink="/household"
-        [queryParams]="workspace.target()"
-        i18n="@@vaultOpenHousehold"
-      >
-        Open Household
-      </a>
-    } @else if (workspace.vaultReady()) {
-      <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
-        Open personal finances
-      </a>
-    } @else if (workspace.canPair() && !workspace.hasBinding()) {
-      <section appUI="card">
-        <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          Use a linked device or your 12 words to unlock your vault here.
-        </p>
+      } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
+        <app-loading-skeleton shape="rows" />
+      }
+    } @else if (workspace.canInitialize()) {
+      <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
+    } @else if (workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
+      <app-loading-skeleton shape="rows" />
+    } @else if (section === 'words') {
+      @if (backupReady() === true) {
+        <p appUI tone="muted" i18n="@@menuWordsSaved">Backup ready</p>
+      } @else if (backupReady() === false) {
+        <p appUI tone="muted" i18n="@@menuWordsPending">Backup pending</p>
+      }
 
-        <ng-container [ngTemplateOutlet]="linkDevice" />
-      </section>
-    }
-
-    @if (workspace.vaultReady()) {
-      <app-pin-retirement />
-
-      <section class="grid gap-3" aria-labelledby="vault-access-heading">
-        <h2
+      @if (householdAccess()) {
+        <a
           appUI
-          appNavigationHeading
-          appHeadingFragment="vault-access-heading"
-          uiSize="sm"
-          id="vault-access-heading"
-          #accessHeading
-          i18n="@@vaultAccessHeading"
+          class="inline-flex min-h-11 w-fit items-center"
+          routerLink="/household/settings/backup"
+          i18n="@@householdFreshRecovery"
         >
-          Vault access
-        </h2>
-
-        @if (workspace.canPair()) {
-          <div appUI="card" padding="sm" class="items-start">
-            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
-
-            <ng-container [ngTemplateOutlet]="linkDevice" />
-          </div>
+          Household backup
+        </a>
+      } @else if (canEnrollRecovery()) {
+        @if (needsRecoveryBackup()) {
+          <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
+            Save 12 new words to replace backups that no longer work.
+          </p>
         }
 
-        @let access = workspace.privateResource.membership();
-        @if (access) {
-          <ul class="grid gap-2">
-            @for (member of accessMembers(); track member.id) {
-              <li class="min-w-0">
-                <article appUI padding="sm">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="min-w-0 flex-1 basis-full sm:basis-48">
-                      <p appUI [id]="'vault-member-' + member.id">
-                        @if (member.current) {
-                          <span i18n="@@vaultThisMember">This device (this browser)</span>
-                        } @else if (member.kind === 'recovery') {
-                          <span i18n="@@vaultRecoveryMember">Recovery backup</span>
-                        } @else {
-                          <span i18n="@@vaultOtherMember">Another device</span>
-                        }
-                      </p>
+        @if (replacingRecovery(); as selected) {
+          <ng-container [ngTemplateOutlet]="manageRecovery" [ngTemplateOutletContext]="{ replaceId: selected }" />
+        } @else if (recoveryCopies().length && !addingRecovery()) {
+          <ul>
+            @for (backup of recoveryCopies(); track backup.id) {
+              <li>
+                <button
+                  type="button"
+                  class="workspace-row ui-focus-ring"
+                  [disabled]="!workspace.syncAvailable() || workspace.interactiveBusy()"
+                  (click)="replacingRecovery.set(backup.id)"
+                >
+                  <span class="min-w-0">
+                    <span i18n="@@vaultSavedWordsRow">12 saved words</span>
 
-                      @if (member.approvedAt) {
-                        <p appUI tone="muted" i18n="@@vaultMemberApproved">
-                          Approved {{ member.approvedAt | date: 'mediumDate' }}
-                        </p>
+                    <span class="block text-sm font-normal text-muted">
+                      @if (backup.approvedAt; as date) {
+                        <time [id]="'vault-member-' + backup.id" [attr.datetime]="date">
+                          {{ date | date: 'mediumDate' }}
+                        </time>
                       } @else {
-                        <p appUI tone="muted" i18n="@@vaultMemberDateUnavailable">Approval date unavailable</p>
+                        <ng-container i18n="@@vaultMemberDateUnavailable">Date unavailable</ng-container>
                       }
-                    </div>
+                    </span>
+                  </span>
 
-                    @if (!member.current && member.kind === 'device' && access.registry.phase === 'ready') {
-                      <button
-                        appUI
-                        variant="secondary"
-                        type="button"
-                        class="w-full sm:w-fit"
-                        aria-haspopup="dialog"
-                        aria-controls="vault-access-dialog"
-                        [attr.aria-describedby]="'vault-member-' + member.id"
-                        #accessTrigger
-                        [id]="'vault-revoke-' + member.id"
-                        (click)="reviewAccess(accessTrigger, member.id)"
-                        i18n="@@vaultRevokeMember"
-                      >
-                        Revoke device
-                      </button>
-                    }
-                  </div>
+                  <span class="ms-auto shrink-0 text-sm text-muted" i18n="@@vaultReplaceWordsRow">Replace</span>
+                </button>
 
-                  @if (member.canReplace && canEnrollRecovery()) {
-                    @if (member.id === recoveredBackup) {
-                      <p appUI tone="muted" i18n="@@vaultRecoveredBackup">You recovered your vault with this backup.</p>
-                    }
-
-                    @if (workspace.syncAvailable() && !workspace.busy()) {
-                      <button
-                        appUI
-                        variant="secondary"
-                        type="button"
-                        class="w-full sm:w-fit"
-                        (click)="replacingRecovery.set(member.id)"
-                        [attr.aria-describedby]="'vault-member-' + member.id"
-                        i18n="@@vaultReplaceBackup"
-                      >
-                        Replace this backup
-                      </button>
-                    }
-                  }
-                </article>
+                @if (backup.id === recoveredBackup) {
+                  <p appUI tone="muted" i18n="@@vaultRecoveredBackup">You recovered your vault with this backup.</p>
+                }
               </li>
             }
           </ul>
 
-          @if (backupRemoved()) {
-            <p role="status" i18n="@@vaultRemovedBackup">Save 12 new words to replace your old backup.</p>
-          }
-
-          @if (householdAccess()) {
-            @if (backupRemoved()) {
-              <a
-                appUI="button"
-                class="w-full sm:w-fit"
-                routerLink="/vault"
-                [queryParams]="{ open: 'personal' }"
-                fragment="vault-backup"
-                i18n="@@householdChangePersonalWords"
-              >
-                Change your words in Personal
-              </a>
-            }
-          } @else if (replacingRecovery(); as selected) {
-            <ng-container [ngTemplateOutlet]="manageRecovery" [ngTemplateOutletContext]="{ replaceId: selected }" />
-          } @else {
-            <ng-container [ngTemplateOutlet]="manageRecovery" />
-          }
-
-          @if (access.registry.phase === 'rotating') {
-            <button
-              appUI
-              variant="secondary"
-              type="button"
-              class="w-full sm:w-fit"
-              aria-haspopup="dialog"
-              aria-controls="vault-access-dialog"
-              #accessTrigger
-              id="vault-finish-securing"
-              (click)="reviewAccess(accessTrigger)"
-              i18n="@@vaultFinishSecuring"
-            >
-              Finish securing this vault
-            </button>
-          }
+          <button
+            appUI
+            variant="ghost"
+            type="button"
+            class="min-h-11 w-fit ui-quiet-action"
+            [disabled]="!workspace.syncAvailable() || workspace.interactiveBusy()"
+            (click)="addingRecovery.set(true)"
+            i18n="@@vaultAddAnotherBackup"
+          >
+            Set up another backup
+          </button>
+        } @else {
+          <ng-container [ngTemplateOutlet]="manageRecovery" />
         }
-
-        <dialog
-          appUI
-          #accessDialog="appUIDialog"
-          id="vault-access-dialog"
-          aria-labelledby="vault-access-decision"
-          (cancel)="cancelAccess($event)"
-        >
-          @if (decision(); as review) {
-            <div class="grid gap-4">
-              @if (review.ids.length) {
-                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultWhyRemoveDevice">
-                  Why remove this device?
-                </h3>
-
-                @if (review.backups) {
-                  <p appUI i18n="@@vaultLostBackupWarning">
-                    If it was lost or stolen, backups set up from it will stop working.
-                  </p>
-                }
-              } @else {
-                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
-
-                <p appUI i18n="@@vaultFinishRotationHelp">
-                  Finish the key change so you can use your vault and its active recovery backups again.
-                </p>
-              }
-
-              @if (accessError()) {
-                <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
-                  Vault access could not be updated. Close this dialog and review the current list before trying again.
-                </div>
-              } @else if (accessProgress()) {
-                <p appUI role="status" i18n="@@vaultAccessUpdating">Updating vault access…</p>
-              } @else if (workspace.interactiveBusy()) {
-                <p appUI role="status" i18n="@@vaultAccessWait">Wait for the current vault action to finish.</p>
-              }
-
-              <div class="flex flex-wrap gap-2">
-                <button
-                  appUI
-                  variant="secondary"
-                  type="button"
-                  class="w-full sm:w-fit"
-                  (click)="closeAccess(accessDialog)"
-                  [disabled]="accessProgress() === 'updating'"
-                  i18n="@@vaultAccessCancel"
-                >
-                  Cancel
-                </button>
-
-                @if (review.ids.length) {
-                  <button
-                    appUI
-                    variant="secondary"
-                    type="button"
-                    class="w-full sm:w-fit"
-                    [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
-                    (click)="confirmAccess(accessDialog)"
-                    i18n="@@vaultUnusedDevice"
-                  >
-                    I no longer use it
-                  </button>
-
-                  <button
-                    appUI
-                    variant="danger"
-                    type="button"
-                    class="w-full sm:w-fit"
-                    [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
-                    (click)="confirmAccess(accessDialog, true)"
-                    i18n="@@vaultLostDevice"
-                  >
-                    It was lost or stolen
-                  </button>
-                } @else {
-                  <button
-                    appUI
-                    #confirmAccessButton="appButton"
-                    uiBusyDelay="300"
-                    type="button"
-                    class="w-full sm:w-fit"
-                    [disabled]="!confirmAccessButton.pending() && (workspace.interactiveBusy() || accessError())"
-                    (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
-                    i18n="@@vaultAccessConfirm"
-                  >
-                    Confirm
-                  </button>
-                }
-              </div>
-            </div>
+      } @else if (workspace.canPair() && !workspace.hasBinding()) {
+        <ng-container [ngTemplateOutlet]="linkDevice" />
+      } @else if (workspace.vaultReady() && backupReady() === undefined && !workspace.notice()) {
+        <p appUI tone="muted" role="status" i18n="@@vaultBackupUnavailable">Data backups are unavailable right now.</p>
+      }
+    } @else if (workspace.vaultReady()) {
+      @if (setupReturn(); as destination) {
+        <a appUI="button" [routerLink]="destination" [state]="setupReturnState" class="min-h-11 w-fit">
+          @if (setupReturnPath()?.startsWith('/personal')) {
+            <ng-container i18n="@@vaultOpenPersonal">Open personal finances</ng-container>
+          } @else {
+            <ng-container i18n="@@vaultSetupReturn">Continue to your workspace</ng-container>
           }
-        </dialog>
-      </section>
+        </a>
+      } @else if (returnToAgent()) {
+        <a appUI="button" class="min-h-11 w-fit" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
+      } @else if (householdAccess()) {
+        <a
+          appUI="button"
+          class="min-h-11 w-fit"
+          routerLink="/household"
+          [queryParams]="workspace.target()"
+          i18n="@@vaultOpenHousehold"
+        >
+          Open Household
+        </a>
+      } @else {
+        <a
+          appUI="button"
+          class="min-h-11 w-fit"
+          routerLink="/personal"
+          [queryParams]="{ setup: personalSetup() }"
+          i18n="@@vaultOpenPersonal"
+        >
+          Open personal finances
+        </a>
+      }
+
+      @if (workspace.canPair()) {
+        <a
+          appUI
+          class="inline-flex min-h-11 w-fit items-center"
+          routerLink="/vault/pairing"
+          [queryParams]="workspace.pairingParams()"
+          i18n="@@vaultLinkDevice"
+        >
+          Link a device
+        </a>
+      }
+
+      @if (!setup) {
+        <ul>
+          <li>
+            <a class="workspace-row ui-focus-ring" routerLink="/vault/devices" [fragment]="selectedVault()">
+              <span i18n="@@menuDevices">Devices</span>
+
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </a>
+          </li>
+
+          <li>
+            <a
+              class="workspace-row ui-focus-ring"
+              routerLink="/vault/words"
+              [fragment]="selectedVault()"
+              [state]="{ replaceRecoveryId: recoveredBackup }"
+            >
+              <span i18n="@@menuWords">Your 12 words</span>
+
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </a>
+          </li>
+        </ul>
+      }
+    } @else if (workspace.canPair() && !workspace.hasBinding()) {
+      <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
+        Use a linked device or your 12 words to unlock your vault here.
+      </p>
+
+      <ng-container [ngTemplateOutlet]="linkDevice" />
     }
   }
 
-  @if (workspace.enrolled() || workspace.workspaces()?.items?.length) {
-    <details appUI appearance="subtle">
-      <summary i18n="@@vaultPrivacyDetails">Vault privacy</summary>
-
-      <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
-    </details>
+  @if (section !== 'devices' && workspace.vaultReady() && !showingRecovery) {
+    <app-pin-retirement />
   }
 
-  @if (workspace.vaultReady() && !showingRecovery && !workspace.household) {
-    <app-recovery-reminder />
-  }
-
-  @if (workspace.notice()) {
+  @if (section !== 'devices' && workspace.notice()) {
     <p role="status" aria-live="polite">{{ workspace.notice() }}</p>
   }
 </section>
 
+<ng-template #vaultName let-household="household">
+  @if (household) {
+    <ng-container i18n="@@vaultHouseholdTitle">Household vault</ng-container>
+  } @else {
+    <ng-container i18n="@@vaultPersonalTitle">Personal vault</ng-container>
+  }
+</ng-template>
+
+<ng-template #directoryRow let-item>
+  <span class="min-w-0">
+    <ng-container [ngTemplateOutlet]="vaultName" [ngTemplateOutletContext]="{ household: item.kind === 'family' }" />
+
+    <time class="block text-sm font-normal text-muted" [attr.datetime]="item.createdAt">
+      {{ item.createdAt | date: 'mediumDate' }}
+    </time>
+  </span>
+
+  <ng-container [ngTemplateOutlet]="chevron" />
+</ng-template>
+
+<ng-template #chevron>
+  <span class="ms-auto shrink-0 text-muted" aria-hidden="true">›</span>
+</ng-template>
+
+<ng-template #chooseVault>
+  <a appUI class="inline-flex min-h-11 w-fit items-center" routerLink="/vault" i18n="@@vaultExistingWorkspaces">
+    Your vaults
+  </a>
+</ng-template>
+
+<ng-template #moreVaults let-next="next">
+  @if (next) {
+    <button
+      appUI
+      #discover="appButton"
+      uiBusyDelay="300"
+      type="button"
+      variant="secondary"
+      class="min-h-11 w-fit"
+      [disabled]="!discover.pending() && workspace.busy()"
+      (click)="discover.track(workspace.discoverWorkspaces(next))"
+      i18n="@@exampleMoreWorkspaces"
+    >
+      Show more vaults
+    </button>
+  }
+</ng-template>
+
 <ng-template #linkDevice>
   <a
     appUI="button"
-    variant="secondary"
-    class="w-full sm:w-fit"
+    class="min-h-11 w-fit"
     routerLink="/vault/pairing"
     [queryParams]="workspace.pairingParams()"
+    [state]="section ? pairingReturn() : undefined"
     i18n="@@vaultLinkDevice"
   >
     Link a device
@@ -483,77 +444,70 @@
 </ng-template>
 
 <ng-template #manageRecovery let-replaceId="replaceId">
-  @if (canEnrollRecovery()) {
-    @if (needsRecoveryBackup()) {
-      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
-        Save 12 new words to replace backups that no longer work.
-      </p>
-    }
+  @if (replaceId) {
+    <p appUI tone="muted" i18n="@@vaultReplacementHelp">Save 12 new words before removing this backup.</p>
+  }
 
-    <details
+  @if (workspace.primaryPin()) {
+    <app-field control-id="recovery-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
+      <app-pin-input
+        [digits]="6"
+        [disabled]="workspace.busy()"
+        [value]="workspace.recoveryPin()"
+        (valueChange)="workspace.recoveryPin.set($event)"
+      />
+    </app-field>
+  }
+
+  @if (replaceId) {
+    <button
       appUI
-      id="vault-backup"
-      #backupDetails
-      [open]="backupOpened() || openBackup || !!replaceId || needsRecoveryBackup() || backupRemoved()"
-      (toggle)="backupOpened.set(backupDetails.open)"
+      type="button"
+      class="min-h-11 w-fit"
+      [disabled]="workspace.busy()"
+      (click)="replaceBackup(replaceId)"
+      i18n="@@vaultStartReplacement"
     >
-      <summary i18n="@@vaultManageRecovery">Manage vault backup</summary>
+      Set up 12 new words
+    </button>
 
-      <div class="grid gap-3">
-        @if (workspace.primaryPin()) {
-          <app-field control-id="recovery-pin" label="Your PIN" i18n-label="@@vaultPinLabel">
-            <app-pin-input
-              [digits]="6"
-              [disabled]="workspace.busy()"
-              [value]="workspace.recoveryPin()"
-              (valueChange)="workspace.recoveryPin.set($event)"
-            />
-          </app-field>
-        }
+    <button
+      appUI
+      variant="ghost"
+      type="button"
+      class="min-h-11 w-fit ui-quiet-action"
+      [disabled]="workspace.busy()"
+      (click)="replacingRecovery.set(undefined)"
+      i18n="@@vaultCancelReplacement"
+    >
+      Cancel replacement
+    </button>
+  } @else {
+    <button
+      appUI
+      #enrollRecoveryButton="appButton"
+      uiBusyDelay="300"
+      type="button"
+      class="min-h-11 w-fit"
+      [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
+      (click)="enrollRecoveryButton.track(setUpBackup())"
+      i18n="@@vaultAddRecovery"
+    >
+      Set up a vault backup
+    </button>
 
-        @if (replaceId) {
-          <p appUI tone="muted" i18n="@@vaultReplacementHelp">Save 12 new words before removing this backup.</p>
-
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            class="w-full sm:w-fit"
-            [disabled]="workspace.busy()"
-            (click)="replaceBackup(replaceId)"
-            i18n="@@vaultStartReplacement"
-          >
-            Set up 12 new words
-          </button>
-
-          <button
-            appUI
-            variant="ghost"
-            type="button"
-            class="w-full sm:w-fit"
-            [disabled]="workspace.busy()"
-            (click)="replacingRecovery.set(undefined)"
-            i18n="@@vaultCancelReplacement"
-          >
-            Cancel replacement
-          </button>
-        } @else {
-          <button
-            appUI
-            #enrollRecoveryButton="appButton"
-            uiBusyDelay="300"
-            variant="secondary"
-            type="button"
-            class="w-full sm:w-fit"
-            class="w-full sm:w-fit"
-            [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
-            (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"
-            i18n="@@vaultAddRecovery"
-          >
-            Set up a vault backup
-          </button>
-        }
-      </div>
-    </details>
+    @if (addingRecovery()) {
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        class="min-h-11 w-fit ui-quiet-action"
+        [disabled]="workspace.busy()"
+        (click)="addingRecovery.set(false)"
+        i18n="@@vaultDeleteCancel"
+      >
+        Cancel
+      </button>
+    }
   }
 </ng-template>

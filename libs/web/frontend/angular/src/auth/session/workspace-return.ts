@@ -2,7 +2,9 @@ export const personalPath =
   /^\/personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?\/?$/;
 
 export const householdPath =
-  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|profile|delete))?))?\/?$/;
+  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?\/?$/;
+
+export const vaultSettingsPath = /^\/vault\/(?:devices|words|delete)$/;
 
 const storageKey = 'nive:workspace-return';
 
@@ -13,7 +15,7 @@ export function isWorkspacePath(path: string): boolean {
 export function rememberWorkspaceFragment(view: Window | null, url: string): void {
   const [path, fragment] = url.split('#', 2);
 
-  if (!view || !isWorkspacePath(path.split('?')[0])) {
+  if (!view || !supportsFragmentReturn(path.split('?')[0])) {
     return;
   }
 
@@ -29,7 +31,7 @@ export function rememberWorkspaceFragment(view: Window | null, url: string): voi
 }
 
 export function takeWorkspaceReturn(view: Window | null, url: string): string | undefined {
-  if (!view || !isWorkspacePath(url.split(/[?#]/, 1)[0])) {
+  if (!view || !supportsFragmentReturn(url.split(/[?#]/, 1)[0])) {
     return;
   }
 
@@ -46,6 +48,10 @@ export function takeWorkspaceReturn(view: Window | null, url: string): string | 
   }
 
   return undefined;
+}
+
+function supportsFragmentReturn(path: string): boolean {
+  return isWorkspacePath(path) || vaultSettingsPath.test(path);
 }
 
 function workspaceDestination(path: string): string {

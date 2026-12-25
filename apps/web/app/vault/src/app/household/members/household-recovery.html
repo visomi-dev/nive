@@ -58,8 +58,8 @@
     appUI="button"
     variant="secondary"
     class="w-full sm:w-fit"
-    routerLink="/vault"
-    [queryParams]="workspace.target()"
+    routerLink="/household/settings/devices"
+    queryParamsHandling="preserve"
     i18n="@@householdManageDevices"
   >
     Manage your devices
@@ -87,9 +87,7 @@
             appUI="button"
             variant="secondary"
             class="w-full sm:w-fit"
-            routerLink="/vault"
-            [queryParams]="{ open: 'personal' }"
-            fragment="vault-backup"
+            routerLink="/vault/words"
             i18n="@@householdChangePersonalWords"
           >
             Change your words in Personal

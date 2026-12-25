@@ -12,7 +12,6 @@ import { Logout } from '@nive/web-angular/auth/session/logout';
 import { SignInRequired } from '@nive/web-angular/auth/shared/sign-in-required/sign-in-required';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 
-import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/vault-navigation';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { DatabaseHttp } from '../../shared/db/http';
@@ -34,7 +33,6 @@ type RoutedView = {
 @Component({
   selector: 'app-authenticated-layout',
   imports: [
-    WorkspaceBackLink,
     AuthShell,
     BrandMark,
     SignInRequired,
@@ -79,7 +77,6 @@ export class AuthenticatedLayout {
 
     return `/${path ?? ''}`;
   });
-  protected readonly onVaultPage = computed(() => this.segments()?.[0]?.path === 'vault');
   protected readonly setup = computed(
     () =>
       (this.segments()?.[0]?.path === 'welcome' && this.segments()?.length === 1) ||

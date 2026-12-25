@@ -2,9 +2,9 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { VaultWorkspace } from '../db/vault-workspace';
+import { VaultWorkspace } from '../../db/vault-workspace';
 
-import { VaultPage } from './vault-page';
+import { VaultDevices } from './vault-devices';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -39,7 +39,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
         },
       },
     ],
-  }).overrideComponent(VaultPage, {
+  }).overrideComponent(VaultDevices, {
     set: {
       template: `
         <h2 #accessHeading tabindex="-1">Vault access</h2>
@@ -63,7 +63,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
     },
   });
 
-  const fixture = TestBed.createComponent(VaultPage);
+  const fixture = TestBed.createComponent(VaultDevices);
 
   await fixture.whenStable();
 
@@ -102,4 +102,56 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
   expect(target).toBeTruthy();
   expect(host.ownerDocument.activeElement).toBe(target);
   expect(errors).not.toHaveBeenCalled();
+});
+
+it('shows the current device first and keeps other owners and backups out of the list', async () => {
+  const members = new Map([
+    ['other-device', { challenge: { ownerId: 'me' }, memberKind: 'device' }],
+    ['this-device', { challenge: { ownerId: 'me' }, memberKind: 'device' }],
+    ['my-backup', { challenge: { ownerId: 'me' }, memberKind: 'recovery' }],
+    ['household-member', { challenge: { ownerId: 'other' }, memberKind: 'device' }],
+  ]);
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          household: true,
+          canPair: () => false,
+          vaultReady: () => true,
+          notice: () => '',
+          privateResource: {
+            membership: () => ({
+              deviceId: 'this-device',
+              verified: { head: { members } },
+              registry: {
+                phase: 'ready',
+                devices: [...members.keys()].map((id) => ({ id, approvedAt: '2026-12-25T18:00:00Z' })),
+              },
+            }),
+          },
+        },
+      },
+    ],
+  });
+
+  const fixture = TestBed.createComponent(VaultDevices);
+
+  await fixture.whenStable();
+
+  const host: HTMLElement = fixture.nativeElement;
+  const rows = [...host.querySelectorAll('li')];
+
+  expect(rows.map((row) => row.id)).toEqual(['vault-member-this-device', 'vault-member-other-device']);
+  expect(rows[0].textContent?.trim()).toBe('This device');
+  expect(rows[0].querySelector('button')).toBeNull();
+
+  const remove = rows[1].querySelector('button');
+
+  expect(remove?.querySelector('time')?.dateTime).toBe('2026-12-25T18:00:00Z');
+  expect(remove?.textContent).toMatch(/Another device\s*Dec 25, 2026\s*Remove/);
+  expect(remove?.hasAttribute('aria-label')).toBe(false);
+  expect(host.textContent).toContain('Household vault');
 });

@@ -464,7 +464,9 @@ test(
 
         await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
-        await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
+        await page.getByRole('link', { name: 'Devices', exact: true }).click();
+
+        await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
 
         await Promise.all([
           page.waitForResponse((candidate) => candidate.url().endsWith('/devices/revoke') && candidate.ok()),

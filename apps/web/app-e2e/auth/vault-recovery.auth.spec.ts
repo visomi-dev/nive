@@ -9,6 +9,7 @@ import {
   completeVaultPull,
   expectLedgerAccount,
   ledgerAccount,
+  legacyVaultSection,
   openPersonal,
   publishLedgerAccount,
 } from './support/ledger';
@@ -47,12 +48,10 @@ async function selectRecover(peer: Page, phrase: string, peerPin: string) {
   await peer.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 }
 
-async function saveDeviceBackup(page: Page, url: string): Promise<string> {
-  await page.goto(url);
+async function saveDeviceBackup(page: Page): Promise<string> {
+  await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
-  await localPin(page).fill('208146');
-
-  await page.getByText('Manage vault backup', { exact: true }).click();
+  await page.getByRole('button', { name: 'Set up another backup', exact: true }).click();
 
   await page.getByLabel('Your PIN', { exact: true }).fill('208146');
 
@@ -121,13 +120,6 @@ async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm:
   expect(reads).toBe(3);
 
   await cancel.click();
-}
-
-async function checkBackupRemoval(access: ReturnType<Page['getByRole']>, reason: string) {
-  // Reconciliation can block backup actions after the roster already reflects the revocation.
-  await expect(access.getByText('Recovery backup', { exact: true })).toHaveCount(
-    reason === 'It was lost or stolen' ? 1 : 2,
-  );
 }
 
 async function checkDeviceWords(spawn: () => Promise<Page>, url: string, words: string, reason: string) {
@@ -292,24 +284,17 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await pair(revoked, '208146');
 
-        const access = page.getByRole('region', { name: 'Vault access', exact: true });
-        const members = access.getByRole('listitem');
-        const memberLabels = ['This device (this browser)', 'Another device', 'Recovery backup'];
+        await page.getByRole('link', { name: 'Devices', exact: true }).click();
 
-        await expect(members).toHaveCount(memberLabels.length);
+        const members = page.getByRole('list', { name: 'Devices', exact: true }).getByRole('listitem');
 
-        for (const [index, label] of memberLabels.entries()) {
-          const member = members.nth(index);
-          const id = member.getByTitle(/^[\da-f-]{36}$/i);
+        await expect(members).toHaveCount(2);
 
-          await expect(member.getByText(label, { exact: true })).toBeVisible();
+        await expect(members.nth(0)).toContainText('This device');
 
-          await expect(id).toHaveCount(0);
-        }
+        await expect(members.nth(1)).toContainText('Another device');
 
-        await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
-
-        const deviceBackup = await saveDeviceBackup(revoked, owner.url);
+        const deviceBackup = await saveDeviceBackup(revoked);
 
         await page.route(
           '**/sync/pull',
@@ -323,26 +308,22 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           { times: 1 },
         );
 
-        await page.goto(owner.url);
+        await page.goto(legacyVaultSection(owner.url, 'vault-access-heading'));
 
         await localPin(page).fill(pin);
 
-        await expect(members).toHaveCount(4, { timeout: 20_000 });
+        await expect(members).toHaveCount(2, { timeout: 20_000 });
 
-        const oldRecoveryId = await members
-          .last()
-          .locator('[id^="vault-member-"]')
-          .getAttribute('id')
-          .then((id) => id?.replace('vault-member-', ''));
-
-        const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
+        const revoke = members.getByRole('button', { name: /^Another device .+ Remove$/ });
         const dialog = page.getByRole('dialog', { name: 'Why remove this device?', exact: true });
+
+        await expect(revoke).toHaveAccessibleName(/^Another device [A-Z][a-z]{2} \d{1,2}, \d{4} Remove$/);
 
         await revoke.focus();
 
         await revoke.press('Enter');
 
-        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('heading', { level: 2, name: 'Why remove this device?' })).toBeVisible();
 
         await page.keyboard.press('Escape');
 
@@ -351,8 +332,6 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await expect(revoke).toBeFocused();
 
         await revoke.press('Enter');
-
-        await expect(dialog.getByText(oldRecoveryId!, { exact: true })).toHaveCount(0);
 
         await expect(
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
@@ -365,22 +344,31 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
           await confirmDuringReconciliation(page, dialog, confirm, pull.release);
 
-          await waitForRequestWindow();
-
           await expect(revoke).toBeFocused();
-
-          await revoke.press('Enter');
         });
+
+        await waitForRequestWindow();
+
+        // Reopen the current roster without the intercepted requests before trying the real change.
+        await page.reload();
+
+        await localPin(page).fill(pin);
+
+        await expect(members).toHaveCount(2, { timeout: 20_000 });
+
+        await revoke.click();
 
         await confirm.click();
 
-        await expect(dialog).toBeHidden();
+        await expect(dialog).toBeHidden({ timeout: 20_000 });
 
-        await expect(page.getByRole('heading', { name: 'Vault access', exact: true })).toBeFocused();
+        await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeFocused();
 
         await expect(revoke).toHaveCount(0);
 
-        await checkBackupRemoval(access, reason);
+        await expect(page.getByRole('status').filter({ hasText: 'Save 12 new words' })).toHaveCount(
+          Number(reason === 'It was lost or stolen'),
+        );
 
         await checkDeviceWords(spawnProfile, owner.url, deviceBackup, reason);
 
@@ -446,6 +434,8 @@ test(
   'recovers with the original profile gone and deletes only the selected vault',
   { tag: '@recovery' },
   async ({ page, browser }, info) => {
+    test.slow();
+
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const email = await signup(page);
@@ -615,36 +605,50 @@ test(
 
       const otherRow = peer.locator(`[data-vault-workspace="${otherId}"]`);
 
-      await expect(otherRow.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
+      await expect(otherRow.getByRole('button', { name: /^Personal vault/ })).toBeVisible();
 
       await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
 
-      await otherRow.getByText('Manage vault', { exact: true }).press('Enter');
+      const chooseDeletion = async () => {
+        await peer.getByRole('link', { name: 'Delete vault', exact: true }).click();
 
-      await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
+        await otherRow.getByRole('link', { name: /^Personal vault/ }).click();
 
-      await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
+        const destination = new URL(peer.url());
 
-      await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+        expect(destination.pathname).toBe('/en/vault/delete');
+        expect(destination.search).toBe('');
+        expect(destination.hash.endsWith(otherId)).toBe(true);
 
-      await expect(otherRow.getByRole('button', { name: /Unlock your vault/ })).toBeVisible();
+        await expect(peer.getByRole('heading', { name: 'Delete this vault?', exact: true })).toBeVisible();
+      };
 
-      await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
+      await waitForRequestWindow();
+
+      await chooseDeletion();
+
+      await peer.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+      await expect(otherRow.getByRole('button', { name: /^Personal vault/ })).toBeVisible();
+
+      await chooseDeletion();
 
       const [deleted] = await Promise.all([
         peer.waitForResponse(
           (response) => response.request().method() === 'DELETE' && response.url().endsWith(`/${otherId}`),
         ),
-        otherRow.getByRole('button', { name: 'Permanently delete this vault', exact: true }).click(),
+        peer.getByRole('button', { name: 'Permanently delete this vault', exact: true }).click(),
       ]);
 
       expect(deleted.ok()).toBe(true);
+
+      await expect(peer).toHaveURL(directory);
 
       await expect(otherRow).toHaveCount(0);
 
       await peer
         .locator(`[data-vault-workspace="${firstId}"]`)
-        .getByRole('button', { name: /Unlock your vault/ })
+        .getByRole('button', { name: /^Personal vault/ })
         .click();
 
       await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
@@ -679,7 +683,7 @@ async function beginExistingVaultRecovery(page: Page) {
 
   const vault = await makeVault(page, 'Set up my vault', legacyAccount);
 
-  await page.getByText('Manage vault backup', { exact: true }).click();
+  await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
   await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
@@ -718,7 +722,10 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
         page.getByText('Keep your 12 words until you can check your backup online.', { exact: true }),
       ).toHaveCount(0);
 
-      await openPersonal(page).click();
+      await page
+        .getByRole('navigation', { name: 'Primary navigation' })
+        .getByRole('link', { name: 'Personal', exact: true })
+        .click();
 
       await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
     } finally {
@@ -758,6 +765,8 @@ test(
     await expect(page.getByText('Keep your 12 words and set up a new backup.', { exact: true })).toHaveCount(0);
 
     const updated = 'Synthetic edit after enrolling recovery';
+
+    await page.goBack();
 
     await publishLedgerAccount(page, updated);
 

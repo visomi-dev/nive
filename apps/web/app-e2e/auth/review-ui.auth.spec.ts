@@ -53,7 +53,7 @@ test(
 
     await page.goto('/en/menu/security');
 
-    await main.getByRole('link', { name: 'Vaults and backups', exact: true }).press('Enter');
+    await main.getByRole('link', { name: 'Vaults', exact: true }).press('Enter');
 
     await expect(page).toHaveURL('/en/vault');
 

@@ -39,7 +39,10 @@ async function setup(url: string, { online = true, open = false, hasHousehold = 
       component: WorkspaceFixture,
     }));
 
-  routerRoutes.push({ path: 'vault/unlock', data: undefined, component: WorkspaceFixture });
+  routerRoutes.push(
+    { path: 'vault/unlock', component: WorkspaceFixture },
+    { path: 'vault/devices', component: WorkspaceFixture },
+  );
 
   TestBed.configureTestingModule({
     providers: [
@@ -226,7 +229,7 @@ it('keeps the Devices section selected across targeted vault unlock', async () =
 
   await unlockPage.switchView(false, target);
 
-  expect(router.url).toBe(`/vault${query}#vault-access-heading`);
+  expect(router.url).toBe(`/vault/devices${query}`);
 });
 
 it.each(['/vault', '/vault/onboarding', '//external.example', 'https://external.example/personal'])(
