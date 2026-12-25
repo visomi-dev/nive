@@ -124,6 +124,13 @@ export class VaultWorkspace {
   private readonly canSync = computed(
     () => this.vaultReady() || (this.awaitingHouseholdVerification() && this.privateResource.ready()),
   );
+  private readonly writableObject = computed(() => {
+    const resource = this.privateResource;
+    const editable = !resource.pending() || (!this.networkAuthorized() && resource.object()?.draft);
+    const verified = resource.synchronized() || resource.verifiedCursor() !== null;
+
+    return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
+  });
   private readonly authorized = computed(
     () =>
       this.sameSession() &&
@@ -163,13 +170,8 @@ export class VaultWorkspace {
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
-  readonly canWriteObject = computed(() => {
-    const resource = this.privateResource;
-    const editable = !resource.pending() || (!this.networkAuthorized() && resource.object()?.draft);
-    const verified = resource.synchronized() || resource.verifiedCursor() !== null;
-
-    return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
-  });
+  // A retained replica can be readable while the interactive vault resume is still running.
+  readonly canWriteObject = computed(() => !this.interactiveBusy() && this.writableObject());
   readonly showPrf = computed(
     () =>
       this.binding()?.method === 'passkey-prf' ||
@@ -424,23 +426,34 @@ export class VaultWorkspace {
     });
   }
 
-  async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {
+  async changeMembership(
+    decision: AccessDecision,
+    success: string,
+    startReviewedChange?: () => boolean,
+  ): Promise<boolean> {
     let committed = false;
 
-    await this.run(async (abortSignal) => {
-      this.membershipChange = abortSignal;
-
-      try {
-        await this.privateResource.changeAccess(this.requiredTarget(), decision);
-
-        committed = true;
-        this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
-      } finally {
-        if (this.membershipChange === abortSignal) {
-          this.membershipChange = undefined;
+    await this.run(
+      async (abortSignal) => {
+        if (startReviewedChange && !startReviewedChange()) {
+          return;
         }
-      }
-    });
+
+        this.membershipChange = abortSignal;
+
+        try {
+          await this.privateResource.changeAccess(this.requiredTarget(), decision);
+
+          committed = true;
+          this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+        } finally {
+          if (this.membershipChange === abortSignal) {
+            this.membershipChange = undefined;
+          }
+        }
+      },
+      { afterBackground: Boolean(startReviewedChange) },
+    );
 
     return committed;
   }
@@ -582,7 +595,7 @@ export class VaultWorkspace {
       async (abortSignal) => {
         const target = this.requiredTarget(true);
 
-        if (!this.canWriteObject()) {
+        if (!this.writableObject()) {
           if (this.privateResource.pending() && !this.privateResource.conflict()) {
             throw new PendingUploadError();
           }
