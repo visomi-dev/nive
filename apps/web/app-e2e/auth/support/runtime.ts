@@ -47,8 +47,9 @@ function runtimeEntrypoint(env: NodeJS.ProcessEnv, entrypoint: 'cli.mjs' | 'main
 export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal = false) {
   const cli = runtimeEntrypoint(env, 'cli.mjs');
   const argv = [process.execPath, cli, ...args];
+  const directory = env['NIVE_RUNTIME_DIR'];
   const limitCount = () =>
-    statSync(join(env['NIVE_RUNTIME_DIR']!, 'vault-429-count'), { throwIfNoEntry: false })?.size ?? 0;
+    directory ? (statSync(join(directory, 'vault-429-count'), { throwIfNoEntry: false })?.size ?? 0) : 0;
   const initialLimitCount = limitCount();
   const child = terminal
     ? spawn('script', ['-qefc', argv.map(quote).join(' '), '/dev/null'], { env: { ...env, SHELL: '/bin/sh' } })
@@ -57,6 +58,10 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
   let stdout = '';
   let exited = false;
   const exitReason = () => {
+    if (!directory) {
+      return 'output redacted';
+    }
+
     const output = stdout.replaceAll('\r', '');
 
     if (
