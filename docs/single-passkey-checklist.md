@@ -19,7 +19,8 @@ For each device:
 
 1. Open the preview page in Spanish and English. Check the short line above
    the signup button and the origin named by the system prompt. Cancel once,
-   retry, verify the email and save a small synthetic plan. Count prompts.
+   retry, verify the email and save a small synthetic plan. Save the 12 words
+   and confirm the backup during vault setup. Confirm that Home opens and count prompts.
    Expect one when creation returns PRF or two when the same passkey evaluates
    PRF in a follow-up. With no result, the account still works and the vault
    offers a local PIN.
@@ -32,9 +33,10 @@ For each device:
 4. Use the synced passkey in a fresh browser profile. Sign in, then confirm
    that the encrypted ledger needs pairing or the 12 words. Verify each
    available recovery route using synthetic data.
-5. Try removing the sole sign-in method. Add a separate sign-in method, then
-   try removal before saving a vault backup. Save the 12 words, remove the
-   passkey, and verify the alternate sign-in and vault recovery paths.
+5. Try removing the sole sign-in method. Add a separate sign-in method, remove
+   the passkey, and verify the alternate sign-in and vault recovery paths. Use
+   a synthetic existing vault without a backup to check that removal requires
+   saving the 12 words first.
 6. Repeat sign-in and unlock after switching new signup off. Try a
    two-passkey account and a password plus PIN account on the same deployment.
 

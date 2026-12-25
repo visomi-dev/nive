@@ -334,14 +334,6 @@
           <context context-type="linenumber">65,68</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authNewHere" datatype="html">
-        <source>New here?</source>
-      <target>¿Todavía no tienes cuenta?</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">79,82</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authCreateAccount" datatype="html">
         <source> Create an account </source>
       <target>Crear una cuenta</target>
@@ -360,14 +352,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authAlreadyAccount" datatype="html">
-        <source>Already have an account?</source>
-      <target>¿Ya tienes una cuenta?</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">65,69</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignIn" datatype="html">
@@ -436,14 +420,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
           <context context-type="linenumber">52</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasswordSigninDescription" datatype="html">
-        <source>We’ll ask for a verification code next.</source>
-        <target>Después te pediremos un código de verificación.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">66</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmail" datatype="html">

@@ -111,3 +111,39 @@ it.each(['navigation', 'account', 'destroy'] as const)(
     expect(f.close).toHaveBeenCalledTimes(1);
   },
 );
+
+it('ends a stalled vault database open and closes the connection if it arrives later', async () => {
+  vi.useFakeTimers();
+  const f = fixture();
+  let finishOpen!: (storage: IndexedDbVaultStorage) => void;
+  const native = new Promise<IndexedDbVaultStorage>((resolve) => {
+    finishOpen = resolve;
+  });
+  const failed = vi.fn();
+
+  f.openVault.mockReturnValueOnce(native);
+
+  const opening = f.database.vault(owner).catch(failed);
+
+  try {
+    await vi.waitFor(() => expect(f.openVault).toHaveBeenCalledOnce());
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'unavailable' }));
+
+    await expect(f.database.vault(owner)).resolves.toEqual({ close: f.close });
+
+    expect(f.close).not.toHaveBeenCalled();
+  } finally {
+    finishOpen({ close: f.close } as unknown as IndexedDbVaultStorage);
+
+    await opening;
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    vi.useRealTimers();
+  }
+
+  expect(f.close).toHaveBeenCalledOnce();
+});

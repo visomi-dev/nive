@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { formatMoney, type MovementInput } from '@nive/finance';
 import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
-import { expect, register, saveRecoveryWords } from './fixtures';
+import { expect, openVaultSecurity, register, saveRecoveryWords } from './fixtures';
 import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
@@ -51,14 +52,35 @@ export async function signupWithUnavailableBackup(page: Page): Promise<void> {
 export const openPersonal = (page: Page) =>
   page.locator('app-vault-page').getByRole('link', { name: /^(Open personal finances|Abrir finanzas personales)$/ });
 
+export async function openPersonalVaultDetails(page: Page) {
+  const security = await openVaultSecurity(page);
+
+  await security.getByRole('link', { name: 'Vaults and backups', exact: true }).click();
+
+  const vault = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Personal vault' }) });
+
+  await vault.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
+
+  await expect(openPersonal(page)).toBeVisible();
+}
+
 export const ledgerAccount = (page: Page, name: string) =>
   page
     .locator('section[aria-labelledby="personal-accounts"]')
     .getByRole('listitem')
     .filter({ has: page.getByText(name, { exact: true }) })
-    .filter({ has: page.getByText('· MXN 0.00', { exact: true }) });
+    .filter({ has: page.getByText('$0', { exact: true }) });
 
-export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator').getByRole('status');
+export function personalLedger(page: Page) {
+  const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+  const movements = page.locator('app-personal-movements');
+  const movementRows = movements.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
+  const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
+
+  return { accounts, movements, movementRows, budgetRows };
+}
+
+export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator [data-sync-status]');
 
 export async function setLedgerDay(page: Page, date: string): Promise<void> {
   const wallClock = await page.evaluateHandle(() => Date.now);
@@ -76,8 +98,113 @@ export async function setLedgerDay(page: Page, date: string): Promise<void> {
   }
 }
 
-async function submitLedgerAccount(page: Page, name: string): Promise<void> {
-  const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+export async function personalTopic(page: Page, topic: string) {
+  const target = `/personal/${topic}`;
+  const pathname = () => new URL(page.url()).pathname.replace(/^\/(en|es)/, '');
+  const indexBack = page.getByRole('link', { name: /^(Back to Personal|Volver a Personal)$/ });
+  const parent = /^\/personal\/([^/]+)\//.exec(pathname())?.[1];
+
+  if (parent) {
+    const previous = page.getByRole('link', {
+      name: /^(Back to (Accounts|Movements|Budget|Goals|Debts|Shopping)|Volver a (Cuentas|Movimientos|Presupuesto|Metas|Deudas|Compras))$/,
+    });
+
+    await previous.click();
+
+    await expect(page).toHaveURL(new RegExp(`/personal/${parent}(?:[?#]|$)`));
+  }
+
+  if (pathname() === target) {
+    await expect(indexBack).toBeVisible();
+
+    return;
+  }
+
+  if (pathname().startsWith('/personal/')) {
+    await indexBack.click();
+  } else if (pathname() !== '/personal') {
+    await page
+      .getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ })
+      .getByRole('link', { name: 'Personal', exact: true })
+      .click();
+  }
+
+  await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
+
+  await page.locator('app-personal-index').locator(`a[href*="${target}"]`).click();
+
+  await expect(page).toHaveURL(new RegExp(`${target}(?:[?#]|$)`));
+
+  await expect(indexBack).toBeVisible();
+}
+
+export async function lockPersonalVault(page: Page, options?: { stayInSecurity: boolean }) {
+  const returnUrl = page.url();
+  const security = await openVaultSecurity(page);
+
+  await security.getByRole('button', { name: 'Lock now', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+
+  if (options?.stayInSecurity) {
+    return;
+  }
+
+  await page.evaluate(() => history.go(-2));
+
+  await expect(page).toHaveURL(returnUrl);
+}
+
+export async function beginMovement(page: Page, kind: 'Expense' | 'Income' | 'Transfer') {
+  await personalTopic(page, 'movements');
+
+  const movements = page.getByRole('region', { name: 'Movements' });
+
+  await movements.getByRole('link', { name: 'Add movement', exact: true }).click();
+
+  await page.getByRole('main').getByRole('link', { name: kind, exact: true }).click();
+
+  return page.locator('app-movement-editor');
+}
+
+export async function seedLedgerMovement(
+  page: Page,
+  account: string,
+  movement: Pick<MovementInput, 'date' | 'note' | 'amountMinor'> & { kind: 'expense' | 'income'; category?: string },
+) {
+  const editor = await beginMovement(page, movement.kind === 'income' ? 'Income' : 'Expense');
+
+  await editor.getByText('Change note, account or date', { exact: true }).click();
+
+  await editor.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
+
+  await editor.getByLabel('Date', { exact: true }).fill(movement.date);
+
+  await editor.getByLabel('Amount', { exact: true }).fill(formatMoney(movement.amountMinor, 'MXN'));
+
+  await editor.getByLabel('Note', { exact: true }).fill(movement.note);
+
+  if (movement.category) {
+    await editor.getByRole('textbox', { name: 'Category', exact: true }).fill(movement.category);
+  }
+
+  await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+  await expect(page.locator('app-personal-movements').getByRole('status')).toHaveText('Movement saved.');
+
+  await personalTopic(page, 'movements');
+
+  await expect(
+    page.getByRole('list', { name: 'Movement list' }).getByText(movement.note, { exact: true }),
+  ).toBeVisible();
+}
+
+export async function submitLedgerAccount(page: Page, name: string) {
+  await personalTopic(page, 'accounts');
+
+  await page.getByRole('link', { name: 'Add account', exact: true }).click();
+
+  const accounts = page.locator('app-personal-accounts');
 
   await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
 
@@ -88,6 +215,10 @@ async function submitLedgerAccount(page: Page, name: string): Promise<void> {
 
 export async function createLedgerAccount(page: Page, name: string) {
   await submitLedgerAccount(page, name);
+
+  await expect(page.locator('app-personal-accounts').getByRole('status')).toHaveText('Account added.');
+
+  await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 }
@@ -103,8 +234,17 @@ export async function completeVaultPull<T>(page: Page, perform: () => Promise<T>
   return result;
 }
 
+function vaultLocation(page: Page) {
+  const location = new URL(page.url());
+
+  location.pathname = location.pathname.replace(/\/vault\/unlock$/, '/vault');
+
+  return location;
+}
+
 export async function publishLedgerAccount(page: Page, name: string) {
-  const inVault = /\/vault(?:\/unlock)?$/.test(new URL(page.url()).pathname);
+  const vaultUrl = vaultLocation(page);
+  const inVault = vaultUrl.pathname.endsWith('/vault');
 
   if (inVault) {
     await completeVaultPull(page, () => openPersonal(page).click());
@@ -119,7 +259,11 @@ export async function publishLedgerAccount(page: Page, name: string) {
     ]),
   );
 
-  expect(response.ok()).toBe(true);
+  expect(response.ok(), `Vault push returned HTTP ${response.status()}`).toBe(true);
+
+  await expect(page.locator('app-personal-accounts').getByRole('status')).toHaveText('Account added.');
+
+  await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 
@@ -129,7 +273,11 @@ export async function publishLedgerAccount(page: Page, name: string) {
     return;
   }
 
-  await completeVaultPull(page, () => page.goBack());
+  await completeVaultPull(page, async () => {
+    await page.evaluate(() => history.go(-4));
+
+    await expect(page).toHaveURL(vaultUrl.href);
+  });
 
   await expect(openPersonal(page)).toBeVisible();
 }
@@ -139,15 +287,17 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 
   await expect(personal).toBeVisible(unlockOptions);
 
-  const vaultUrl = page.url();
+  const vaultUrl = vaultLocation(page);
 
   await personal.click();
 
+  await personalTopic(page, 'accounts');
+
   await expect(ledgerAccount(page, name)).toBeVisible();
 
-  await page.goBack();
+  await page.evaluate(() => history.go(-2));
 
-  await expect(page).toHaveURL(vaultUrl);
+  await expect(page).toHaveURL(vaultUrl.href);
 
   await expect(openPersonal(page)).toBeVisible();
 }

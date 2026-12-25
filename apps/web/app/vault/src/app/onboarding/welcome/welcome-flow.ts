@@ -98,7 +98,9 @@ export function welcomeProgressSteps(steps: readonly WelcomeStep[], current: Wel
 
   const inHousehold = Boolean(householdSetupStep(current));
 
-  return steps.filter((step) => step !== 'done' && Boolean(householdSetupStep(step)) === inHousehold);
+  return steps
+    .filter((step) => step !== 'done' && Boolean(householdSetupStep(step)) === inHousehold)
+    .flatMap((step): (WelcomeStep | 'words')[] => (step === 'create' ? [step, 'words'] : [step]));
 }
 
 export function reachesHousehold(draft: Pick<WelcomeBranch, 'household'> & { step: WelcomeStep }): boolean {

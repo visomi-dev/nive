@@ -44,8 +44,14 @@
     </button>
   </form>
 } @else if (reminder(); as status) {
-  <article appUI layout="plain" class="max-w-lg space-y-3" aria-labelledby="deferred-recovery-title">
-    <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+  <article
+    appUI
+    layout="plain"
+    class="max-w-lg space-y-3"
+    [class]="compact() ? 'border-0! bg-transparent! p-0!' : ''"
+    aria-labelledby="deferred-recovery-title"
+  >
+    <div class="grid items-center gap-2" [class.grid-cols-[1fr_6rem]]="!compact()">
       <div>
         <h2 appUI uiSize="sm" id="deferred-recovery-title" i18n="@@vaultSaveRecoveryTitle">Save your 12 words</h2>
 
@@ -64,7 +70,9 @@
         </p>
       </div>
 
-      <app-welcome-art kind="words" />
+      @if (!compact()) {
+        <app-welcome-art kind="words" />
+      }
     </div>
 
     @if (online() && confirmingPin()) {
@@ -88,8 +96,10 @@
       <button
         appUI
         #viewWords="appButton"
-        [variant]="backupPrimary() || !hasOtherPrimary() ? 'primary' : 'secondary'"
-        class="min-h-11 w-full sm:w-auto"
+        [variant]="backupVariant()"
+        [class]="compact() && backupVariant() === 'ghost' ? 'border-0! px-0! underline aria-busy:pe-6!' : ''"
+        [class.w-full]="!compact() || backupVariant() === 'primary'"
+        class="min-h-11 sm:w-auto"
         type="button"
         (click)="viewWords.track(enroll())"
         i18n="@@shortRecoveryView"

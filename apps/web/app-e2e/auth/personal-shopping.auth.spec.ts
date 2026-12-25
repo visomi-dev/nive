@@ -1,14 +1,12 @@
 import { expect, signup, test } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
 test('records a partial shopping purchase as one budget expense', { tag: '@personal' }, async ({ page }) => {
   await signup(page);
 
-  await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
-
-  await page.locator('#mobile-navigation').getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.goto('/en/personal');
 
   await setupPersonalVault(page, 'pin', '048261');
 
@@ -16,10 +14,14 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-  const budgets = page.getByRole('region', { name: 'Budget plan' });
-  const shopping = page.getByRole('region', { name: 'Shopping lists' });
+  const budgets = page.locator('app-personal-budgets');
+  const shopping = page.locator('app-personal-shopping');
   const movements = page.getByRole('list', { name: 'Movement list' });
   const amounts = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem').locator('dd');
+
+  await personalTopic(page, 'budget');
+
+  await budgets.getByRole('link', { name: 'Create budget' }).click();
 
   await budgets.getByLabel('Budget account').selectOption({ label: 'Synthetic cash (MXN)' });
 
@@ -31,6 +33,10 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 
+  await personalTopic(page, 'shopping');
+
+  await shopping.getByRole('link', { name: 'Create list' }).click();
+
   await shopping.getByLabel('List name').fill('Synthetic reading list');
 
   await shopping.getByLabel('Shopping account').selectOption({ label: 'Synthetic cash (MXN)' });
@@ -41,7 +47,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   const list = shopping.getByRole('article', { name: 'Synthetic reading list' });
 
-  await expect(list.getByRole('heading', { name: 'Synthetic reading list' })).toBeFocused();
+  await expect(shopping.getByRole('heading', { name: 'Synthetic reading list', level: 1 })).toBeFocused();
 
   for (const [name, estimate] of [
     ['Notebook', '20'],
@@ -60,13 +66,46 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
     await expect(list.getByRole('list', { name: 'Pending items' }).getByText(name)).toBeVisible();
   }
 
-  await expect(list.getByText(/Estimated MXN\s25\.00/)).toBeVisible();
+  await expect(list.getByText('Estimated total', { exact: true })).toBeVisible();
 
-  await expect(list.getByText(/MXN\s100\.00 available/)).toBeVisible();
+  await expect(list.getByText('$25', { exact: true })).toBeVisible();
 
-  await expect(amounts).toHaveText(['MXN 100.00', 'MXN 0.00', 'MXN 0.00', 'MXN 100.00']);
+  await expect(list.getByText(/\$100 available/)).toBeVisible();
+
+  const notebook = list
+    .getByRole('list', { name: 'Pending items' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Notebook' });
+
+  await expect(notebook.getByRole('button')).toHaveCount(1);
+
+  await notebook.getByRole('button', { name: /Notebook/ }).click();
+
+  await expect(notebook.getByLabel('Item name', { exact: true })).toBeFocused();
+
+  await expect(notebook.getByRole('button', { name: /Remove item/ })).toBeVisible();
+
+  await notebook.getByRole('button', { name: 'Cancel' }).click();
+
+  const openBudgetDetail = async () => {
+    await personalTopic(page, 'budget');
+
+    await budgets.getByRole('link', { name: /Books/ }).click();
+  };
+
+  await openBudgetDetail();
+
+  await expect(amounts).toHaveText(['$100', '$0']);
+
+  await expect(budgets.locator('p.tabular-nums')).toHaveText('$100');
+
+  await personalTopic(page, 'movements');
 
   await expect(movements.getByText('No movements yet.')).toBeVisible();
+
+  await personalTopic(page, 'shopping');
+
+  await shopping.getByRole('link', { name: /Synthetic reading list/ }).click();
 
   await list.getByRole('button', { name: 'Record purchase' }).click();
 
@@ -86,17 +125,23 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-  await expect(movements.locator(':scope > li')).toHaveCount(1);
-
-  await expect(movements.getByText('Synthetic notebook purchase')).toBeVisible();
-
-  await expect(amounts).toHaveText(['MXN 100.00', 'MXN 18.00', 'MXN 0.00', 'MXN 82.00']);
-
-  await expect(list.getByText(/MXN\s82\.00 available/)).toBeVisible();
+  await expect(list.getByText(/\$82 available/)).toBeVisible();
 
   await expect(list.getByRole('list', { name: 'Pending items' }).getByRole('listitem')).toHaveCount(1);
 
   await expect(list.getByRole('list', { name: 'Pending items' })).toContainText('Pencil');
 
   await expect(list.getByText('Notebook', { exact: true })).toBeVisible();
+
+  await personalTopic(page, 'movements');
+
+  await expect(movements.locator(':scope > li')).toHaveCount(1);
+
+  await expect(movements.getByText('Synthetic notebook purchase')).toBeVisible();
+
+  await openBudgetDetail();
+
+  await expect(amounts).toHaveText(['$100', '$18']);
+
+  await expect(budgets.locator('p.tabular-nums')).toHaveText('$82');
 });

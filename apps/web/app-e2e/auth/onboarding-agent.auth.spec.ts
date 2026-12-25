@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
-import { expect, register, test } from './support/fixtures';
-import { completeVaultPull, setLedgerDay, vaultSync } from './support/ledger';
+import { authClientHeaders, expect, register, test } from './support/fixtures';
+import { completeVaultPull, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { connectRuntimeMcp, reviewRuntimeTransactionPlan, runtime, runtimeProcess } from './support/runtime';
 import { completeShortPin } from './support/short-signup';
 import { completeGuidedPinSetup, finishWithoutHousehold, resumeLegacyWelcome } from './support/welcome';
@@ -18,6 +18,8 @@ test(
   'links an agent in Welcome and detects the budget it builds',
   { tag: '@onboarding-agent' },
   async ({ page, baseURL }) => {
+    test.slow();
+
     const local = await runtime(baseURL!, { publishedBundle: process.env['VIS331_PUBLISHED_MCP_BUNDLE'] });
 
     try {
@@ -89,15 +91,23 @@ test(
         const request = /^Approve at: (.+)$/m.exec(login.output())![1];
         const code = /^Pairing code: (\d{6})$/m.exec(login.output())![1];
 
+        await link(page, 'I have the account code').click();
+
+        await expect(heading(page, 'Open the account request')).toBeFocused();
+
+        await expect(page).toHaveURL('/en/welcome?signIn=2');
+
+        await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
+
         await page.getByLabel('Approval link', { exact: true }).fill(request);
 
-        await button(page, 'Review request').click();
+        const reviewButton = button(page, 'Review request');
 
-        await expect(page).toHaveURL(/\/welcome\?requestId=/);
+        await expect(reviewButton).toHaveCount(1);
 
-        await expect(page.getByText('Step 0 of 0', { exact: true })).toHaveCount(0);
+        await expect(link(page, 'Review request')).toHaveCount(0);
 
-        const [review] = await Promise.all([page.waitForEvent('popup'), link(page, 'Review request').click()]);
+        const [review] = await Promise.all([page.waitForEvent('popup'), reviewButton.click()]);
 
         await review.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -129,9 +139,25 @@ test(
 
         const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
 
-        await link(page, 'Link a device').click();
+        await expect(heading(page, 'Open the vault request')).toBeFocused({ timeout: 35_000 });
 
-        await link(page, 'Review request').click();
+        const openVaultRequest = page
+          .locator('app-agent-setup')
+          .getByRole('link', { name: 'Review request', exact: true });
+
+        await expect(openVaultRequest).toHaveCount(1);
+
+        await expect(
+          page.locator('app-vault-sync-indicator').getByRole('link', { name: 'Review request', exact: true }),
+        ).toHaveCount(0);
+
+        await openVaultRequest.click();
+
+        await expect(heading(page, 'Approve access to your vault')).toBeFocused();
+
+        await expect(page).toHaveURL(
+          (url) => url.pathname === '/en/welcome' && [...url.searchParams.keys()].join() === 'requestId',
+        );
 
         await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -139,24 +165,26 @@ test(
 
         await button(page, 'Approve this device').click();
 
-        await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
-
         await joinVault.success();
+
+        expect(joinVault.output().includes('Vault joined and unlocked.')).toBe(true);
+
+        await expect(heading(page, 'Your assistant is ready')).toBeVisible({ timeout: 35_000 });
       } finally {
         joinVault.child.kill();
       }
 
-      await link(page, 'Home').first().click();
+      await link(page, 'Go to Home').click();
 
       await expect(page).toHaveURL('/en/home');
 
       await link(page, 'Resume setup').click();
 
-      await expect(heading(page, 'Your AI assistant is connected')).toBeFocused({ timeout: 35_000 });
+      await expect(heading(page, 'Your assistant is ready')).toBeFocused({ timeout: 35_000 });
 
-      await expect(page.getByRole('region', { name: 'Copy text for your assistant', exact: true })).toContainText(
-        'a budget from my statements',
-      );
+      await expect(page.getByText('Some changes need your approval in the terminal.')).toBeVisible();
+
+      await expect(page.getByText(/How much did I spend this month/)).toBeVisible();
 
       await button(page, 'Check for your plan').click();
 
@@ -248,9 +276,24 @@ test(
 
       await expect(page).toHaveURL('/en/home');
 
-      await expect(heading(page, 'Groceries')).toHaveCount(1);
+      await page.setExtraHTTPHeaders(authClientHeaders());
 
-      await expect(page.getByRole('progressbar', { name: '$0 of $7,432.50 MXN spent this month' })).toBeVisible();
+      await personalTopic(page, 'budget');
+
+      const category = page
+        .getByRole('list', { name: 'Budget lines' })
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
+
+      await expect(category).toHaveCount(1);
+
+      await category.getByRole('link').click();
+
+      const budget = page.getByRole('region', { name: 'Groceries', exact: true });
+
+      await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
+
+      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
 
       const mcp = await connectRuntimeMcp(local.env);
 
@@ -279,11 +322,15 @@ test(
         });
         const exported = z.object({ status: z.literal('exported'), path: z.string() }).parse(entry.structuredContent);
 
-        await expect(reviewRuntimeTransactionPlan(local, exported.path, 'y')).resolves.toMatchObject({
-          status: 'applied',
+        await completeVaultPull(page, async () => {
+          await expect(reviewRuntimeTransactionPlan(local, exported.path, 'y')).resolves.toMatchObject({
+            status: 'applied',
+          });
         });
 
-        await expect(page.getByRole('progressbar', { name: '$85 of $7,432.50 MXN spent this month' })).toBeVisible();
+        await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
+
+        await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
       } finally {
         await mcp.close();
       }
@@ -325,7 +372,7 @@ test(
 
     await expect(heading(page, 'How much will you save?')).toBeFocused();
 
-    await expect(page.getByText('Step 4 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 4 of 8', { exact: true })).toBeVisible();
 
     await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
 
@@ -398,13 +445,17 @@ test(
 
     await expect(page).toHaveURL('/en/personal');
 
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    await personalTopic(page, 'accounts');
 
-    await expect(accounts.getByText('Main account · MXN 25.00', { exact: true })).toBeVisible();
+    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+
+    await expect(accounts.getByRole('link', { name: /Main account/ })).toContainText('$25');
 
     await completeVaultPull(page, () => page.getByRole('link', { name: 'Home', exact: true }).first().click());
 
@@ -427,7 +478,36 @@ test('keeps the direct assistant route at a narrow desktop width', { tag: '@onbo
 
   await page.goto(path);
 
-  await expect(heading(page, 'Unlock your vault')).toBeVisible();
+  await expect(heading(page, 'Welcome back')).toBeVisible();
+
+  await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
+
+  await page.getByRole('main').getByLabel('Your PIN', { exact: true }).fill('048261');
+
+  await expect(heading(page, 'Connect your assistant')).toBeVisible();
 
   await expect(page).toHaveURL(path);
+
+  await link(page, 'Get a pairing code').click();
+
+  await link(page, 'I have the account code').click();
+
+  const resume = page.url();
+  const context = page.context();
+
+  await page.close();
+
+  const reopened = await context.newPage();
+
+  try {
+    await reopened.goto(resume);
+
+    await expect(heading(reopened, 'Welcome back')).toBeVisible();
+
+    await reopened.getByRole('main').getByLabel('Your PIN', { exact: true }).fill('048261');
+
+    await expect(heading(reopened, 'Open the account request')).toBeVisible();
+  } finally {
+    await reopened.close();
+  }
 });

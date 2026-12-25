@@ -1,17 +1,25 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { PRIMARY_OUTLET, Router } from '@angular/router';
-import { exampleVaultPairingListSchema, syntheticHybridPolicy, type WrappingContext } from '@visomi-stack/shared-db';
-import type { z } from 'zod';
+import { z } from 'zod';
+import {
+  exampleVaultPairingListSchema,
+  pairingOriginSchema,
+  syntheticHybridPolicy,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
+import { waitForVaultRetry } from '../shared/db/vault-retry';
 import { ClientDatabase } from '../shared/db/database';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
 import { watchVaultPairing } from './example-vault-pairing-watch';
+import { vaultPrivatePath } from './vault-contracts';
 
 type Request = z.infer<typeof exampleVaultPairingListSchema>[number];
+const originResponse = z.object({ origin: pairingOriginSchema.nullable() });
 
 @Service({ autoProvided: false })
 export class ExampleVaultPairingNotices {
@@ -24,12 +32,14 @@ export class ExampleVaultPairingNotices {
 
   private readonly rendered = signal(false);
   private readonly notices = signal<Request[]>([]);
+  private readonly times = signal(new Map<string, string | null>());
 
   private readonly reviewRequest = computed(() => {
     const url = this.router.lastSuccessfulNavigation()?.finalUrl;
 
     if (
-      url?.root.children[PRIMARY_OUTLET]?.segments[0]?.path === 'security' &&
+      url?.root.children[PRIMARY_OUTLET]?.segments[0]?.path === 'vault' &&
+      url.root.children[PRIMARY_OUTLET]?.segments[1]?.path === 'pairing' &&
       url.queryParamMap.get('sample') === 'vault-backup'
     ) {
       return url.queryParamMap.get('requestId');
@@ -39,12 +49,50 @@ export class ExampleVaultPairingNotices {
   });
 
   private wakeNotices?: () => void;
+  private nextOriginRead = 0;
 
   readonly pending = computed(() => {
     const review = this.reviewRequest();
 
     return this.notices().filter(({ requestId }) => requestId !== review);
   });
+
+  readonly requestTimes = this.times.asReadonly();
+
+  async readRequestTimes(requests: readonly Request[], abortSignal: AbortSignal): Promise<void> {
+    for (const request of requests) {
+      const { requestId } = request;
+
+      if (this.times().has(requestId)) {
+        continue;
+      }
+
+      // Leave room for the inbox and approval requests when several codes arrive at once.
+      await waitForVaultRetry(Math.max(0, this.nextOriginRead - Date.now()), abortSignal);
+
+      this.nextOriginRead = Date.now() + 3000;
+
+      const details = await this.api
+        .vault(`${vaultPrivatePath(request)}/devices/pairing/${requestId}/origin`, undefined, abortSignal)
+        .catch(() => undefined);
+
+      abortSignal.throwIfAborted();
+
+      if (details !== undefined) {
+        const response = originResponse.safeParse(details);
+        const requestedAt = response.success ? (response.data.origin?.requestedAt ?? null) : null;
+
+        this.times.update((times) => new Map(times).set(requestId, requestedAt));
+      }
+    }
+  }
+
+  private setNotices(requests: Request[]): void {
+    const active = new Set(requests.map(({ requestId }) => requestId));
+
+    this.times.update((times) => new Map([...times].filter(([id]) => active.has(id))));
+    this.notices.set(requests);
+  }
 
   private async load(abortSignal: AbortSignal): Promise<void> {
     try {
@@ -71,11 +119,11 @@ export class ExampleVaultPairingNotices {
       const requests = exampleVaultPairingListSchema.parse(raw);
 
       if (!abortSignal.aborted) {
-        this.notices.set(requests.filter((request) => scopes.has(`${request.tenantId}/${request.scopeId}`)));
+        this.setNotices(requests.filter((request) => scopes.has(`${request.tenantId}/${request.scopeId}`)));
       }
     } catch {
       if (!abortSignal.aborted) {
-        this.notices.set([]);
+        this.setNotices([]);
       }
     }
   }
@@ -86,7 +134,7 @@ export class ExampleVaultPairingNotices {
     this.session.operationVersion();
 
     if (!this.rendered() || !this.view) {
-      this.notices.set([]);
+      this.setNotices([]);
 
       return;
     }

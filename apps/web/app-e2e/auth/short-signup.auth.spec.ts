@@ -1,13 +1,21 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-import { ageDeferredBootstrap, expect, saveRecoveryWords, test } from './support/fixtures';
-import { saveShortExpense, saveShortPlan, shortSignup } from './support/short-signup';
-import { setLedgerDay } from './support/ledger';
+import { ageDeferredBootstrap, authClientHeaders, expect, saveRecoveryWords, test } from './support/fixtures';
+import {
+  bootstrapPath,
+  confirmShortBackup,
+  enterShortPin,
+  saveShortExpense,
+  saveShortPlan,
+  shortSignup,
+  useDeferredRecoveryFixture,
+} from './support/short-signup';
+import { beginMovement, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { button, heading, pin } from './support/welcome';
 
 for (const locale of ['en', 'es'] as const) {
   test(
-    `finishes the short password sign-up and backs up after an expense in ${locale}`,
+    `finishes the short password sign-up with recovery before the plan in ${locale}`,
     { tag: '@welcome' },
     async ({ page }) => {
       const journey = await shortSignup(page, 'pin', locale);
@@ -27,6 +35,8 @@ test(
     tag: '@welcome',
   },
   async ({ page }, info) => {
+    await useDeferredRecoveryFixture(page);
+
     const { copy } = await shortSignup(page, 'pin', 'en', false);
 
     await page.getByRole('button', { name: new RegExp(copy.statement) }).click();
@@ -78,7 +88,13 @@ test(
 
     await expect(page.getByText(copy.blocked, { exact: true })).toBeVisible();
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await expect(page.locator('app-personal-index').getByRole('heading', { level: 1 })).toHaveText('Personal');
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -86,10 +102,11 @@ test(
 
     await expect(movements.getByText('Synthetic entry 11', { exact: true })).toBeVisible();
 
-    const section = page.getByRole('region', { name: 'Movements', exact: true });
-    const editor = section.locator('app-movement-editor');
+    const section = page.locator('app-personal-movements');
     const submit = async () => {
-      await editor.getByLabel('Movement type', { exact: true }).selectOption('expense');
+      const editor = await beginMovement(page, 'Expense');
+
+      await editor.getByText('Change note, account or date', { exact: true }).click();
 
       await editor.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic account (MXN)' });
 
@@ -103,6 +120,8 @@ test(
     await submit();
 
     await expect(section.getByRole('alert')).toHaveText(copy.blocked);
+
+    await personalTopic(page, 'movements');
 
     await expect(movements.getByRole('listitem')).toHaveCount(11);
 
@@ -118,6 +137,10 @@ test(
 
     await submit();
 
+    await expect(section.getByRole('status')).toHaveText('Movement saved.');
+
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByText('Synthetic after import', { exact: true })).toBeVisible();
 
     await expect(movements.getByRole('listitem')).toHaveCount(12);
@@ -129,18 +152,19 @@ for (const locale of ['en', 'es'] as const) {
     `offers manual setup and keeps the selected invoice after saving the RFC in ${locale}`,
     { tag: '@welcome' },
     async ({ page }, info) => {
-      const { copy, take } = await shortSignup(page, 'pin', locale);
+      const journey = await shortSignup(page, 'pin', locale);
+      const { copy, take } = journey;
       const english = locale === 'en';
 
       await page.getByRole('button', { name: new RegExp(copy.assistant) }).click();
 
-      await expect(heading(page, english ? 'Connect your AI assistant' : 'Conecta tu asistente de IA')).toBeFocused();
+      await expect(page.locator('app-agent-setup h1')).toBeFocused();
 
-      await expect(
-        page.getByText(english ? 'You need a computer to connect it.' : 'Necesitas una computadora para conectarlo.', {
-          exact: false,
-        }),
-      ).toBeVisible();
+      await expect(page.locator('app-agent-setup')).toContainText(english ? 'On your computer' : 'En tu computadora');
+
+      await expect(page.locator('app-agent-setup')).toContainText(
+        english ? 'Your assistant runs on your computer.' : 'Tu asistente funciona en tu computadora.',
+      );
 
       await take('plan-assistant-phone');
 
@@ -201,6 +225,10 @@ for (const locale of ['en', 'es'] as const) {
       await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
 
       await expect(heading(page, copy.plan)).toBeFocused();
+
+      await saveShortPlan(page, journey);
+
+      await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
     },
   );
 }
@@ -210,6 +238,8 @@ for (const locale of ['en', 'es'] as const) {
     `requires recovery after seven days and still displays the Personal budget in ${locale}`,
     { tag: '@welcome' },
     async ({ page }) => {
+      await useDeferredRecoveryFixture(page);
+
       const journey = await shortSignup(page, 'pin', locale);
       const { copy, take } = journey;
 
@@ -243,7 +273,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await button(page, copy.cancel).click();
 
-      await expect(page.getByRole('heading', { name: /6,000(?![.\d])/ })).toBeVisible();
+      await expect(page.getByText(/6,000(?![.\d])/)).toBeVisible();
 
       await expect(button(page, copy.add)).toBeFocused();
 
@@ -265,26 +295,62 @@ test(
 
     await saveShortPlan(page, journey);
 
-    await expect(page.getByRole('heading', { name: 'You have $6,000 left' })).toBeVisible();
+    await expect(page.getByText('Left to spend $6,000', { exact: true })).toBeVisible();
 
     await button(page, copy.add).click();
+
+    const amount = page.getByLabel(copy.amount, { exact: true });
+
+    await amount.fill('30');
 
     const storageKey = await page.evaluate(() =>
       Object.keys(sessionStorage).find((key) => key.startsWith('nive:quick-expense:'))!,
     );
-    const committed = await page.evaluate((key) => sessionStorage.getItem(key)!, storageKey);
+    const pendingId = () => page.evaluate((key) => sessionStorage.getItem(key), storageKey);
 
-    await page.getByLabel(copy.amount, { exact: true }).fill('85,50');
+    await button(page, copy.cancel).click();
+
+    await expect(button(page, copy.add)).toBeFocused();
+
+    const idAfterCancel = await pendingId();
+
+    expect(idAfterCancel).toBeNull();
+
+    await button(page, copy.add).click();
+
+    await amount.fill('40');
+
+    await page.getByRole('link', { name: 'More details', exact: true }).click();
+
+    await expect(page).toHaveURL('/en/personal/movements');
+
+    await expect(heading(page, 'Movements')).toBeFocused();
+
+    const idAfterNavigation = await pendingId();
+
+    expect(idAfterNavigation).toBeNull();
+
+    await page.setExtraHTTPHeaders(authClientHeaders());
+
+    await page.getByRole('link', { name: copy.home, exact: true }).first().click();
+
+    await button(page, copy.add).click();
+
+    await amount.fill('85,50');
+
+    const committed = await pendingId();
+
+    expect(committed).toBeTruthy();
 
     await page.locator('#quick-note').fill('Synthetic first expense');
 
     await button(page, copy.save).click();
 
-    await expect(page.getByRole('heading', { name: 'You have $5,914.50 left' })).toBeVisible();
+    await expect(page.getByText('Left to spend $5,914.50', { exact: true })).toBeVisible();
 
     await page.evaluate(({ key, requestId }) => sessionStorage.setItem(key, requestId), {
       key: storageKey,
-      requestId: committed,
+      requestId: committed!,
     });
 
     await page.getByRole('link', { name: 'Personal', exact: true }).click();
@@ -293,7 +359,7 @@ test(
 
     await setLedgerDay(page, '2026-12-16');
 
-    await expect(page.getByRole('link', { name: 'Set your plan for this period' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Set your plan' })).toBeVisible();
 
     await button(page, copy.add).click();
 
@@ -306,3 +372,126 @@ test(
     await expect(page.getByText('Synthetic second expense', { exact: true })).toBeVisible();
   },
 );
+
+test(
+  'resumes words on reload and commits one vault and backup on repeated confirmation',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    const journey = await shortSignup(page, 'pin', 'en', false, async () => {
+      const words = page.locator('[data-vault-recovery-words]');
+
+      const bootstraps: string[] = [];
+      const scopes = new Set<string>();
+
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (path.endsWith('/devices/request')) {
+          scopes.add(path);
+        }
+      });
+
+      await page.route(bootstrapPath, async (route) => {
+        bootstraps.push(route.request().url());
+
+        await route.continue();
+      });
+
+      await enterShortPin(page, 'en');
+
+      await expect(words.locator('li')).toHaveCount(12, { timeout: 20_000 });
+
+      await expect(button(page, 'Back')).toHaveCount(0);
+
+      await expect(button(page, 'Sign out')).toBeHidden();
+
+      await page.reload();
+
+      await expect(words).toHaveCount(0);
+
+      await button(page, 'Back').click();
+
+      await expect(heading(page, 'Your plan')).toBeFocused();
+
+      await page.getByRole('button', { name: /Upload my bank statement/ }).click();
+
+      await enterShortPin(page, 'en');
+
+      await expect(words.locator('li')).toHaveCount(12, { timeout: 20_000 });
+
+      await page.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
+
+      const response = page.waitForResponse((reply) => reply.url().endsWith('/devices/bootstrap'));
+
+      await button(page, 'Confirm vault backup').evaluate((element: HTMLButtonElement) => {
+        element.click();
+        element.click();
+      });
+
+      const committed = await response;
+      const result: unknown = await committed.json();
+
+      expect(committed.ok()).toBe(true);
+      expect(result).toMatchObject({ epoch: 2 });
+
+      await expect(heading(page, 'Upload your bank statement')).toBeFocused();
+
+      await button(page, 'Back to my plan').click();
+
+      await expect(heading(page, 'Your plan')).toBeFocused();
+
+      expect(bootstraps).toHaveLength(1);
+      expect(scopes.size).toBe(1);
+    });
+
+    await saveShortPlan(page, journey);
+
+    await page.getByRole('link', { name: 'Menu', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Security', exact: true }).click();
+
+    await expect(page.getByText('Backup ready', { exact: true })).toBeVisible();
+  },
+);
+
+test('retries a failed setup backup on the same reservation', { tag: '@welcome' }, async ({ page }) => {
+  const journey = await shortSignup(page, 'pin', 'en', false, async () => {
+    let target = '';
+
+    await page.route(
+      bootstrapPath,
+      async (route) => {
+        target = route.request().url();
+
+        await route.fulfill({ status: 503 });
+      },
+      { times: 1 },
+    );
+
+    await enterShortPin(page, 'en');
+
+    await confirmShortBackup(page, 'en');
+
+    await expect(
+      page.getByText('Keep your 12 words until you can check your backup online.', { exact: false }),
+    ).toBeVisible();
+
+    await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
+
+    await expect(heading(page, 'Enter your PIN')).toBeFocused();
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    const response = page.waitForResponse((reply) => reply.url() === target);
+
+    await button(page, 'Confirm PIN').click();
+
+    const committed = await response;
+    const result: unknown = await committed.json();
+
+    expect(committed.ok()).toBe(true);
+    expect(result).toMatchObject({ epoch: 2 });
+  });
+
+  await saveShortPlan(page, journey);
+});

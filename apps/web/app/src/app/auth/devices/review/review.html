@@ -1,15 +1,42 @@
 <section class="flex max-w-lg min-w-0 flex-col gap-3 sm:gap-6">
   <header class="space-y-3">
     @if (!inline()) {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@authReviewDeviceTitle">
-        Review a device request
+      @if (kind() === 'local-agent') {
+        <p appUI tone="muted" class="flex items-center gap-2 font-medium">
+          <svg
+            class="size-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <path d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4 17h2" />
+          </svg>
+
+          <span class="sm:hidden" i18n="@@agentOnPhone">On this phone</span>
+
+          <span class="hidden sm:inline" i18n="@@agentOnDevice">On this device</span>
+        </p>
+      }
+
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true">
+        @if (kind() === 'local-agent') {
+          <ng-container i18n="@@agentAccountReviewTitle">Approve account access</ng-container>
+        } @else {
+          <ng-container i18n="@@authReviewDeviceTitle">Review a device request</ng-container>
+        }
       </h1>
     }
 
-    @if (kind() === 'local-agent') {
-      <p appUI tone="muted" i18n="@@authReviewLocalAgentWarning">
-        Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes.
+    @if (kind() === 'local-agent' && status() === 'pending') {
+      <p appUI tone="muted" i18n="@@agentAccountApprovalMeaning">
+        This lets your AI assistant sign in to your Nive account.
       </p>
+
+      <div appUI="alert" tone="warning" i18n="@@agentAccountApprovalWarning">
+        Approve only if you just started this request.
+      </div>
     } @else if (kind() === 'browser') {
       <p appUI tone="muted" i18n="@@authReviewDeviceWarning">
         Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.
@@ -59,6 +86,8 @@
         </button>
       </div>
     </form>
+  } @else if (accountApproved()) {
+    <p role="status" i18n="@@agentAccountAlreadyApproved">Your account request is already approved.</p>
   } @else if (status()) {
     <p role="status">
       @switch (status()) {
@@ -83,9 +112,22 @@
     <p role="status" i18n="@@authDeviceLinkInvalid">Open the link shown on the device that requested access.</p>
   }
 
+  @if (needsNewCode()) {
+    <p appUI i18n="@@agentAccountNewCode">To try again, get a new code on your computer.</p>
+  }
+
   <app-auth-feedback [action]="action" />
 
-  @if (!inline()) {
+  @if (kind() === 'local-agent') {
+    <a
+      appUI
+      [href]="links.href('vault', '/welcome/agent?signIn=1')"
+      i18n="@@agentBackToGuide"
+      class="inline-flex min-h-11 items-center"
+    >
+      Back to your AI assistant
+    </a>
+  } @else if (!inline()) {
     <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
       Back to security
     </a>

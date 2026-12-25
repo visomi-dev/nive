@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, LOCALE_ID, afterNextRender, inject, signal } from '@angular/core';
 
-import { Card, ThemeSwitcher } from '../../../ui';
+import { ThemeSwitcher } from '../../../ui';
 import { LanguageSwitcher } from '../../../i18n/language-switcher/language-switcher';
 import { PrivacyLink } from '../../../observability/privacy-link/privacy-link';
 import { BrandMark } from '../../../shared/brand-mark/brand-mark';
@@ -9,7 +9,7 @@ import { webOrigin } from '../../../shared/web-surface';
 
 @Component({
   selector: 'app-auth-shell',
-  imports: [PrivacyLink, ThemeSwitcher, LanguageSwitcher, Card, BrandMark],
+  imports: [PrivacyLink, ThemeSwitcher, LanguageSwitcher, BrandMark],
   templateUrl: './auth-shell.html',
 })
 export class AuthShell {

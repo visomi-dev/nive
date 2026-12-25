@@ -74,6 +74,7 @@ export class LocalImport {
   protected readonly duplicate = signal(false);
   protected readonly saved = signal(false);
   protected readonly fileReading = signal(false);
+  protected readonly fileName = signal('');
 
   protected readonly invoiceSelected = computed(() => this.invoice() !== null);
 
@@ -92,6 +93,7 @@ export class LocalImport {
     reference: $localize`:@@onboardingReference:Reference`,
   };
 
+  readonly standalone = input(false);
   readonly expanded = model(false);
   readonly request = input<string>();
   readonly applied = output<{ before: Ledger; after: Ledger }>();
@@ -122,6 +124,7 @@ export class LocalImport {
 
     picker.value = '';
     this.clear();
+    this.fileName.set(file.name);
 
     if (this.savingRfc()) {
       this.queuedFile = file;

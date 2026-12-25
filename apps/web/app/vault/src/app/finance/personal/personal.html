@@ -1,76 +1,53 @@
-<section class="grid min-w-0 gap-4 sm:gap-6">
-  <header class="space-y-2">
-    @if (webStep(); as step) {
-      <p appUI tone="muted" i18n="@@onboardingSetUpWeb">Set up on the web</p>
+<div class="grid w-full max-w-[38rem] min-w-0 gap-4">
+  @if (webSetup() || !checkedVault() || !store.ledger()) {
+    <header class="space-y-2">
+      @if (webStep(); as step) {
+        <p appUI tone="muted" i18n="@@onboardingSetUpWeb">Set up on the web</p>
 
-      <p class="text-sm" i18n="@@webSetupProgress">Step {{ webStepNumber() }} of 3</p>
+        <p class="text-sm" i18n="@@webSetupProgress">Step {{ webStepNumber() }} of 3</p>
 
-      @for (active of [step]; track active) {
-        <h1 appUI appNavigationHeading [appHeadingFocus]="true">
-          @switch (active) {
-            @case ('account') {
-              <ng-container i18n="@@webSetupAccount">Add your first account</ng-container>
+        @for (active of [step]; track active) {
+          <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="checkedVault()">
+            @switch (active) {
+              @case ('account') {
+                <ng-container i18n="@@webSetupAccount">Add your first account</ng-container>
+              }
+              @case ('movement') {
+                <ng-container i18n="@@webSetupMovement">Add your first movement</ng-container>
+              }
+              @case ('done') {
+                <ng-container i18n="@@personalPageTitle">Personal</ng-container>
+              }
+              @default {
+                <ng-container i18n="@@webSetupVault">Set up or unlock your vault</ng-container>
+              }
             }
-            @case ('movement') {
-              <ng-container i18n="@@webSetupMovement">Add your first movement</ng-container>
-            }
-            @case ('done') {
-              <ng-container i18n="@@personalPageTitle">Personal finances</ng-container>
-            }
-            @default {
-              <ng-container i18n="@@webSetupVault">Set up or unlock your vault</ng-container>
-            }
+          </h1>
+        }
+
+        <p role="status" class="sr-only">
+          @if (step === 'movement') {
+            <ng-container i18n="@@webSetupAccountComplete">First account added.</ng-container>
+          } @else if (step === 'account') {
+            <ng-container i18n="@@webSetupVaultComplete">Your space is ready.</ng-container>
           }
+        </p>
+      } @else {
+        <h1
+          appUI
+          appNavigationHeading
+          class="workspace-title"
+          [appHeadingFocusOnDocumentEntry]="true"
+          [appHeadingFocus]="returnHeadingFocus()"
+          i18n="@@personalPageTitle"
+        >
+          Personal
         </h1>
       }
+    </header>
+  }
 
-      <p role="status" class="sr-only">
-        @if (step === 'movement') {
-          <ng-container i18n="@@webSetupAccountComplete">First account added.</ng-container>
-        } @else if (step === 'account') {
-          <ng-container i18n="@@webSetupVaultComplete">Your space is ready.</ng-container>
-        }
-      </p>
-    } @else {
-      <h1 appUI appNavigationHeading [appHeadingFocusOnDocumentEntry]="true" i18n="@@personalPageTitle">
-        Personal finances
-      </h1>
-    }
-
-    <p appUI tone="muted" i18n="@@personalVaultPrivacy">
-      Your vault encrypts your accounts and transactions and syncs them to your linked devices.
-    </p>
-  </header>
-
-  <app-recovery-reminder />
-
-  <div role="status" [class.sr-only]="!movementCapacity()">
-    @if (movementCapacity(); as capacity) {
-      <div appUI="alert" [tone]="capacity.nearLimit ? 'warning' : 'accent'">
-        @if (capacity.remaining === 0) {
-          <ng-container i18n="@@personalMovementCapacityFull">
-            You’ve reached your transaction limit. You can still edit existing transactions.
-          </ng-container>
-        } @else if (capacity.nearLimit) {
-          <ng-container i18n="@@personalMovementCapacityWarning">
-            You can add only
-            {{
-              capacity.remaining // i18n(ph="remaining")
-            }}
-            more before you reach your transaction limit.
-          </ng-container>
-        } @else {
-          <ng-container i18n="@@personalMovementCapacityNotice">
-            You’re nearing your transaction limit. You can add
-            {{
-              capacity.remaining // i18n(ph="remaining")
-            }}
-            more.
-          </ng-container>
-        }
-      </div>
-    }
-  </div>
+  <app-recovery-reminder class="contents" />
 
   @if (setup(); as step) {
     <app-bring-movements [step]="step" />
@@ -78,100 +55,16 @@
     <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">
       Add transactions without a file
     </a>
-  } @else if (store.ready() && !webSetup() && emptyWorkspace() && !importResult()) {
-    <a
-      appUI="button"
-      class="justify-self-start"
-      routerLink="/personal"
-      [queryParams]="{ setup: 'choose' }"
-      i18n="@@onboardingBring"
-    >
-      Import transactions
-    </a>
   }
 
-  <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="personal-vault">
-    <h2 appUI uiSize="md" id="personal-vault" i18n="@@personalVaultHeading">Vault</h2>
-
-    @if (store.ready()) {
-      <button #vaultButton appUI type="button" variant="secondary" (click)="lock()" i18n="@@personalVaultLock">
-        Lock vault
-      </button>
-    } @else if (usePin()) {
-      <form class="grid max-w-[33rem] gap-4" (submit)="unlockPin.track(open($event))">
-        <app-field
-          control-id="personal-pin"
-          label="Your PIN"
-          i18n-label="@@vaultPinLabel"
-          description="6 digits"
-          i18n-description="@@vaultPinLength"
-          data-show-error
-          [manual-error]="pinError()"
-        >
-          <app-pin-input
-            #localPin
-            required
-            [disabled]="busy()"
-            [value]="pinDraft()"
-            (valueChange)="updatePin($event)"
-          />
-        </app-field>
-
-        <button
-          appUI
-          #unlockPin="appButton"
-          uiBusyDelay="300"
-          type="submit"
-          class="justify-self-start"
-          [disabled]="!unlockPin.pending() && busy()"
-          i18n="@@vaultPanelPinUnlock"
-        >
-          Unlock with PIN
-        </button>
-      </form>
-
-      @if (workspace.canPair() && workspace.pairingParams(); as target) {
-        <a
-          appUI
-          variant="muted"
-          routerLink="/vault/pairing"
-          class="inline-flex min-h-11 items-center"
-          fragment="forgot-pin"
-          [queryParams]="{
-            tenantId: target.tenantId,
-            scopeId: target.scopeId,
-            objectId: target.objectId,
-            sample: target.sample,
-            from: 'personal',
-          }"
-          i18n="@@vaultForgotPin"
-        >
-          I forgot my PIN
-        </a>
-      }
-    } @else if (store.configured() === true) {
-      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-        Your device will ask for your fingerprint, face or PIN.
-      </p>
-
-      <button
-        #vaultButton
-        appUI
-        #unlockPasskey="appButton"
-        uiBusyDelay="300"
-        type="button"
-        [disabled]="!unlockPasskey.pending() && busy()"
-        (click)="unlockPasskey.track(open())"
-        i18n="@@personalVaultUnlock"
-      >
-        Unlock your vault
-      </button>
-    } @else if (workspace.canPair()) {
+  @let conflict = store.ready() && workspace.privateResource.conflict();
+  @if (!checkedVault()) {
+    <p appUI role="status" tone="muted" i18n="@@pageLoading">Loading page…</p>
+  } @else if (!store.ledger() && !store.upgradeRequired() && !managedVaultLocked()) {
+    @if (workspace.canPair()) {
       <a appUI="button" routerLink="/vault/pairing" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">
         Link a device
       </a>
-    } @else if (store.configured() === null && !checkedVault()) {
-      <app-loading-skeleton shape="form" />
     } @else {
       <button
         appUI
@@ -185,12 +78,9 @@
         Check vault again
       </button>
     }
+  }
 
-    @if (store.ready()) {
-      <app-pin-retirement />
-    }
-
-    @let conflict = store.ready() && workspace.privateResource.conflict();
+  <div class="empty:hidden">
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
     @if (conflict) {
@@ -229,31 +119,21 @@
           <ng-container i18n="@@personalDiscardPending">Discard change and load synced version</ng-container>
         }
       </button>
-    } @else if (store.ready() && workspace.privateResource.pending()) {
-      <p appUI role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
     }
 
     @if (store.upgradeRequired()) {
       <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>
-    } @else if (vaultNotice() || (!unknownBatch && !quotaRejected && workspace.notice()); as notice) {
+    } @else if (!unknownBatch && !quotaRejected && displayedVaultNotice(); as notice) {
       <p appUI role="alert">{{ notice }}</p>
     }
-  </section>
+  </div>
 
-  @if (store.configured() === null && !checkedVault() && !setup() && !webSetup()) {
-    <section appUI="card" padding="sm" layout="plain" class="space-y-4">
-      <h2 appUI uiSize="md" i18n="@@personalToday">Today</h2>
-
-      <app-loading-skeleton shape="summary" />
-    </section>
+  @if (store.ready()) {
+    <app-pin-retirement class="contents" />
   }
 
-  @if (store.ledger()) {
-    @if (!setup() && !webSetup()) {
-      <app-today-summary />
-    }
-
-    @if (importResult(); as result) {
+  @if (checkedVault() && store.ledger()) {
+    @if (indexRoute() && requested() && importResult(); as result) {
       <section appUI="card" layout="plain" class="space-y-3" aria-labelledby="import-result-title">
         <h2 appUI appNavigationHeading [appHeadingFocus]="true" id="import-result-title" i18n="@@onboardingImportSaved">
           Import complete
@@ -265,9 +145,9 @@
               <a
                 appUI="button"
                 variant="secondary"
-                routerLink="/personal"
-                queryParamsHandling="preserve"
-                fragment="personal-accounts"
+                routerLink="/personal/accounts"
+                [queryParams]="{ setup: null, entry: null }"
+                queryParamsHandling="merge"
                 i18n="@@onboardingAccounts"
               >
                 Accounts
@@ -278,9 +158,9 @@
               <a
                 appUI="button"
                 variant="secondary"
-                routerLink="/personal"
-                queryParamsHandling="preserve"
-                fragment="personal-movements"
+                routerLink="/personal/movements"
+                [queryParams]="{ setup: null, entry: null }"
+                queryParamsHandling="merge"
                 i18n="@@personalMovements"
               >
                 Movements
@@ -291,9 +171,9 @@
               <a
                 appUI="button"
                 variant="secondary"
-                routerLink="/personal"
-                queryParamsHandling="preserve"
-                fragment="personal-budgets"
+                routerLink="/personal/budget"
+                [queryParams]="{ setup: null, entry: null }"
+                queryParamsHandling="merge"
                 i18n="@@onboardingBudgets"
               >
                 Budgets
@@ -306,20 +186,14 @@
       </section>
     }
 
-    <app-personal-accounts [hidden]="!!setup() || webStep() === 'movement'" [month]="month()" [fragment]="fragment()" />
+    @if (webSetup()) {
+      <app-personal-accounts [embedded]="true" [hidden]="webStep() !== 'account'" />
 
-    <app-local-import
-      [hidden]="webSetup() || setup() === 'choose'"
-      [expanded]="setup() === 'local'"
-      (applied)="showImportResult($event)"
-    />
-
-    @if (!setup() && !webSetup()) {
-      <app-personal-budgets [imported-period]="importedPeriod()" />
-
-      <app-personal-shopping />
+      <app-personal-movements [embedded]="true" [hidden]="webStep() !== 'movement'" />
+    } @else if (showGuidedImport()) {
+      <app-local-import [expanded]="true" (applied)="showImportResult($event)" />
+    } @else if (!setup()) {
+      <router-outlet class="hidden" />
     }
-
-    <app-personal-movements [hidden]="!!setup() || webStep() === 'account'" [(month)]="month" />
   }
-</section>
+</div>

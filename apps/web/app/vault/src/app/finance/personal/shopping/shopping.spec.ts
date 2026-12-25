@@ -69,7 +69,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   const list = host.querySelector('article')!;
 
-  expect(list.querySelector('h3')).toBe(document.activeElement);
+  expect(list.querySelector('h2')).toBe(document.activeElement);
   expect(host.querySelector('#shopping-create-category')?.getAttribute('list')).toBe('shopping-categories');
   expect(list.textContent).toMatch(/MXN\s50\.00 available/);
   expect(list.textContent).not.toContain('Estimate');
@@ -101,6 +101,14 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   expect(list.textContent).not.toMatch(/Estimated|Your estimate is/);
 
   const bookmark = [...list.querySelectorAll('li')].find((item) => item.textContent?.includes('Bookmark'))!;
+
+  bookmark.querySelector<HTMLButtonElement>('button')!.click();
+
+  await fixture.whenStable();
+
+  expect(input('shopping-item-name').value).toBe('Bookmark');
+  expect(input('shopping-item-name')).toBe(document.activeElement);
+
   const removeBookmark = [...bookmark.querySelectorAll('button')].find((entry) =>
     entry.textContent?.trimStart().startsWith('Remove item'),
   )!;
@@ -129,7 +137,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await submit('shopping-purchase-amount');
 
   expect(host.querySelector('[role="status"]')?.textContent).toBe('Purchase recorded.');
-  expect(list.querySelector('h3')).toBe(document.activeElement);
+  expect(list.querySelector('h2')).toBe(document.activeElement);
   expect(list.querySelector('a')?.getAttribute('href')).toBe('/personal#personal-movements');
   expect(ledger().movements).toMatchObject([{ movement: { date: '2024-01-05', amountMinor: '1050' } }]);
 

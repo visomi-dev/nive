@@ -1,10 +1,11 @@
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { SurfaceLinks } from '../../../shared/surface-links';
 import { Alert, Button, CenteredLoader, Heading, LinkButton } from '../../../ui';
 import { safeReturnTo } from '../../session/navigation';
+import { rememberPersonalFragment } from '../../session/personal-return';
 import { Session } from '../../session/session';
 
 @Component({
@@ -13,6 +14,7 @@ import { Session } from '../../session/session';
   templateUrl: './sign-in-required.html',
 })
 export class SignInRequired {
+  private readonly document = inject(DOCUMENT);
   private readonly session = inject(Session);
   private readonly links = inject(SurfaceLinks);
   private readonly location = inject(Location);
@@ -51,5 +53,9 @@ export class SignInRequired {
     } finally {
       this.retrying.set(false);
     }
+  }
+
+  protected keepReturnFragment(): void {
+    rememberPersonalFragment(this.document.defaultView, this.router.url);
   }
 }

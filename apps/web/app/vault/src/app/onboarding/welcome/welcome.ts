@@ -19,7 +19,6 @@ import { CenteredLoader } from '@nive/web-angular/ui/feedback/centered-loader';
 import {
   Alert,
   Button,
-  Card,
   Field,
   Heading,
   Input,
@@ -91,7 +90,6 @@ type WelcomeStep = WelcomeCheckpoint['step'];
     AgentSetup,
     Alert,
     Button,
-    Card,
     CopyCode,
     Field,
     Heading,
@@ -156,9 +154,10 @@ export class Welcome {
 
   protected readonly steps = computed(() => welcomeFlow(this.draft() ?? { goal: 'spend', method: 'web' }));
   protected readonly householdStep = computed(() => householdSetupStep(this.draft()?.step));
+  protected readonly savingWords = computed(() => Boolean(this.workspace.privateResource.recovery.passphrase()));
   protected readonly numberedSteps = computed(() => welcomeProgressSteps(this.steps(), this.draft()?.step));
   protected readonly position = computed(() => {
-    const step = this.draft()?.step;
+    const step = this.savingWords() ? 'words' : this.draft()?.step;
 
     return this.numberedSteps().findIndex((candidate) => candidate === step) + 1;
   });
@@ -214,6 +213,8 @@ export class Welcome {
   protected readonly choices = computed(() => guidedChoices(this.locale, this.draft()?.period ?? 'monthly'));
 
   protected readonly homeState = { returningFromVaultSetup: true };
+
+  readonly hidePairingNotices = this.showAgent;
 
   protected readonly prepareInitialPin = () => {
     this.error.set('');
@@ -313,15 +314,10 @@ export class Welcome {
     }
 
     this.error.set('');
-    const mobile = this.view?.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    const security = this.session.snapshot().method === 'password' ? 'pin' : null;
+    const step = method === 'agent' && this.workspace.vaultReady() ? 'agent' : 'create';
 
-    if (method === 'agent' && mobile) {
-      this.update({ method, step: 'assistant-phone' });
-    } else {
-      const security = this.session.snapshot().method === 'password' ? 'pin' : null;
-
-      this.update({ method, step: 'create', security });
-    }
+    this.update({ method, step, security });
   }
 
   protected backToPlan(): void {
@@ -654,6 +650,12 @@ export class Welcome {
   }
 
   private reconcileShort(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
+    if (draft.step === 'assistant-phone') {
+      this.startShort('agent');
+
+      return;
+    }
+
     if (this.startPinBeforePlan(draft, state)) {
       this.draft.set({ ...draft, step: 'create', security: 'pin' });
 
@@ -735,7 +737,6 @@ export class Welcome {
 
     this.hasCheckpoint.set(hasCheckpoint);
     this.draft.set(draft);
-    this.workspace.deferRecoverySetup.set(Boolean(draft.short));
     untracked(() => void this.entry.detect());
   });
 
