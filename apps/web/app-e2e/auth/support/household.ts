@@ -11,6 +11,7 @@ import {
   saveRecoveryWords,
   surfacePath,
   virtualPasskey,
+  waitForRequestWindow,
 } from './fixtures';
 import { vaultSync } from './ledger';
 import { shortSignup, saveShortPlan, useDeferredRecoveryFixture } from './short-signup';
@@ -145,6 +146,8 @@ export async function joinHousehold(
   beforeAccept?: (recipient: Page, url: string) => Promise<void>,
 ) {
   await householdSettings(owner, 'Invitations');
+
+  await waitForRequestWindow(25);
 
   await owner.getByLabel('Invitee email address').fill(email);
 
@@ -316,6 +319,8 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
   await page.context().setExtraHTTPHeaders(authClientHeaders());
 
   await createHouseholdForMethod(page, method);
+
+  await waitForRequestWindow(30);
 
   // Start a new document and unlock only Personal. Household remains cold.
   await page.goto(surfacePath('vault', '/en/vault?open=personal'));

@@ -399,20 +399,32 @@ it('cannot prove a partial batch and deletes the proof when compaction reaches t
   await expect(f.activity(through)).resolves.toMatchObject({ status: 200, body: { floor: through, events: null } });
 });
 
-it('authorizes activity using an address budget separate from regular vault traffic', async () => {
-  const f = await setupActivity();
-  const key = createHmac('sha256', syntheticPersistenceSecret).update('vault:127.0.0.1').digest('hex');
-  const counter = { attempts: 60, expiresAt: new Date(Date.now() + 60_000) };
+it.each(['vault-account', 'vault-activity'] as const)(
+  'keeps the other vault traffic available when %s is full',
+  async (scope) => {
+    const f = await setupActivity();
+    const prefix = `${scope}:`;
+    const key =
+      prefix +
+      createHmac('sha256', syntheticPersistenceSecret).update(prefix).update(f.owner.actor.principal.id).digest('hex');
+    const counter = { attempts: 60, expiresAt: new Date(Date.now() + 60_000) };
 
-  await resource.db
-    .insert(authSchema.rateLimits)
-    .values({ key, ...counter })
-    .onConflictDoUpdate({ target: authSchema.rateLimits.key, set: counter });
+    await resource.db
+      .insert(authSchema.rateLimits)
+      .values({ key, ...counter })
+      .onConflictDoUpdate({ target: authSchema.rateLimits.key, set: counter });
 
-  await expect(f.owner.call(`${f.path}/devices`)).resolves.toMatchObject({ status: 429 });
+    if (scope === 'vault-account') {
+      await expect(f.owner.call(`${f.path}/devices`)).resolves.toMatchObject({ status: 429 });
 
-  await expect(f.activity(empty)).resolves.toMatchObject({ status: 200, body: { events: null } });
-});
+      await expect(f.activity(empty)).resolves.toMatchObject({ status: 200, body: { events: null } });
+    } else {
+      await expect(f.activity(empty)).resolves.toMatchObject({ status: 429 });
+
+      await expect(f.owner.call(`${f.path}/devices`)).resolves.toMatchObject({ status: 200 });
+    }
+  },
+);
 
 it.each(['account', 'vault'] as const)('purges proofs on %s deletion', async (kind) => {
   const f = await setupActivity();

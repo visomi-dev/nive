@@ -24,6 +24,11 @@ const cachedSchema = z.object({
 });
 
 type Status = z.infer<typeof cachedSchema>;
+type ServerClock = { serverTime: number; deviceTime: number; tick: number };
+
+// Linking a device opens several screens in a row, each with its own reader. They share one server observation.
+const clockSharedFor = 60_000;
+const recentClocks = new Map<string, ServerClock>();
 
 export function recoveryDeadline(ledger: Ledger, approvedAt: number, observedAt: number) {
   const expenses = new Set(
@@ -44,7 +49,7 @@ export class DeferredRecoveryRequired extends Error {
 export class DeferredRecovery {
   private readonly state = signal<{ key: string; status: Status } | null>(null);
 
-  private clock?: { serverTime: number; deviceTime: number; tick: number };
+  private clock?: ServerClock;
 
   constructor(
     private readonly api: DatabaseHttp,
@@ -96,7 +101,7 @@ export class DeferredRecovery {
   ): Promise<void> {
     let status = this.cached(path);
 
-    const calibrate = refresh && !this.clock;
+    const calibrate = refresh && this.needsClock(path, status);
 
     if (online && (!status || calibrate)) {
       const fetched = await this.fetch(path, abortSignal);
@@ -127,6 +132,12 @@ export class DeferredRecovery {
     }
   }
 
+  private needsClock(path: string, status: Status | undefined): boolean {
+    this.clock ??= recentClock(path, status);
+
+    return !this.clock;
+  }
+
   private async fetch(path: string, abortSignal: AbortSignal): Promise<Status | undefined> {
     try {
       const raw = await this.api.vault(`${path}/recovery-deferral`, undefined, abortSignal);
@@ -136,6 +147,7 @@ export class DeferredRecovery {
       const serverMillis = Date.parse(serverTime);
 
       this.clock = { serverTime: serverMillis, deviceTime, tick: performance.now() };
+      recentClocks.set(path, this.clock);
 
       return {
         ...cached,
@@ -189,6 +201,18 @@ export class DeferredRecovery {
 
     return current?.key === path ? current.status : undefined;
   }
+}
+
+/** A clock applies only to the cached status that recorded it. */
+function recentClock(path: string, status: Status | undefined): ServerClock | undefined {
+  const clock = recentClocks.get(path);
+
+  return clock &&
+    clock.serverTime === status?.serverTime &&
+    clock.deviceTime === status.deviceTime &&
+    performance.now() - clock.tick < clockSharedFor
+    ? clock
+    : undefined;
 }
 
 export function recoveryDeferralKey(path: string): string {

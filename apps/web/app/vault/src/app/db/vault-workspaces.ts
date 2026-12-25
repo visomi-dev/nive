@@ -321,7 +321,12 @@ export class VaultWorkspaces {
     return undefined;
   }
 
-  async enrollment(target: VaultTarget, binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+  async enrollment(
+    target: VaultTarget,
+    binding: WrappingContext | undefined,
+    abortSignal: AbortSignal,
+    pauseUnlock = false,
+  ) {
     const verified = await this.verifiedEnrollment(binding, abortSignal);
 
     if (verified) {
@@ -329,7 +334,10 @@ export class VaultWorkspaces {
     }
 
     try {
-      const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
+      const path = `${vaultPrivatePath(target)}/devices`;
+      const raw = await (pauseUnlock
+        ? this.api.vault(path, undefined, abortSignal, 'GET', { pauseUnlock })
+        : this.api.vault(path, undefined, abortSignal));
       const registry = rosterSchema.parse(raw);
 
       if (!registry.objectBackup) {
@@ -510,6 +518,7 @@ export class VaultWorkspaces {
       const raw = await retryVaultRequest(
         () => this.api.vault(`/workspaces?${query}`, undefined, abortSignal),
         abortSignal,
+        this.api.waitForLimit,
       );
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 

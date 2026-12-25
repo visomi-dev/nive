@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { budgetPeriodContaining, changePlanSchema, localCalendarDate, nextBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
-import { expect, signup, test } from './support/fixtures';
+import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   beginMovement,
   completeVaultPull,
@@ -162,6 +162,8 @@ test(
       expect(mode & 0o777).toBe(0o600);
       expect(exportedPlan.operations).toEqual(plan.operations);
 
+      await waitForRequestWindow(16);
+
       const apply = () => connected.call('nive_apply_plan', { plan: exportedPlan });
 
       approve = false;
@@ -197,6 +199,8 @@ test(
       await page.goto(personalUrl);
 
       const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
+
+      await waitForRequestWindow(24);
 
       await completeVaultPull(page, () => pinField.fill(browserPin));
 

@@ -1,6 +1,6 @@
 import { isSyncActivityRequest, syntheticHybridPolicy } from '@visomi-stack/shared-db';
 import type { BackupObjects } from '@visomi-stack/backend-db';
-import { HttpError, routes } from '@visomi-stack/web-backend-shared';
+import { AuthHttpError, HttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
@@ -44,9 +44,22 @@ export const errors: ErrorRequestHandler = (error, _request, _response, next) =>
   }
 };
 
-export function persistenceGuards(auth: AuthRuntime) {
-  const vault = rateLimit(auth.requestLimits, auth.config, 'vault');
+export function persistenceGuards(
+  auth: Pick<AuthRuntime, 'config' | 'requestLimits' | 'requireInitialized' | 'requireVerifiedSession'>,
+) {
+  const vault = Router();
+  const byAddress = rateLimit(auth.requestLimits, auth.config, 'vault-address');
+  const byAccount = rateLimit(auth.requestLimits, auth.config, 'vault-account');
   const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
+
+  vault.use(auth.requireVerifiedSession, csrf(auth.config), requireSameOriginBrowser);
+  vault.use(((error, request, response, next) => {
+    // An unverified session or a rejected browser request cannot spend an account's budget.
+    byAddress(request, response, (limitError) => next(limitError ?? error));
+  }) satisfies ErrorRequestHandler);
+  vault.use((request, response, next) =>
+    (isSyncActivityRequest(request) ? activity : byAccount)(request, response, next),
+  );
 
   return [
     (_request: Request, response: Response, next: NextFunction) => {
@@ -54,11 +67,16 @@ export function persistenceGuards(auth: AuthRuntime) {
       next();
     },
     auth.requireInitialized,
-    auth.requireVerifiedSession,
-    (request: Request, response: Response, next: NextFunction) =>
-      (isSyncActivityRequest(request) ? activity : vault)(request, response, next),
-    csrf(auth.config),
+    vault,
   ];
+}
+
+function requireSameOriginBrowser(request: Request, _response: Response, next: NextFunction): void {
+  const site = request.get('sec-fetch-site');
+
+  // A top-level cross-origin GET can carry a SameSite=Lax session cookie.
+  // Native clients and direct navigation may omit the header or report "none".
+  next(site === 'cross-site' || site === 'same-site' ? new AuthHttpError(403, 'csrf_invalid') : undefined);
 }
 
 export const vaultPath = '/vault';

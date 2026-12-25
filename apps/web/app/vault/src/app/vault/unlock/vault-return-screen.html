@@ -15,7 +15,9 @@
 
       @if (waiting()) {
         <div role="status" class="grid justify-items-center" data-vault-return-waiting>
-          @if (announceWaiting()) {
+          @if (vault.waitingForLimit()) {
+            <span i18n="@@vaultSyncResuming">Syncing will continue in a moment.</span>
+          } @else if (announceWaiting()) {
             <span appUI="loader" aria-hidden="true"></span>
 
             <span class="sr-only" i18n="@@pageLoading">Loading page…</span>
@@ -108,12 +110,6 @@
               I forgot my PIN
             </a>
           }
-
-          <p role="status" [class.sr-only]="!pinPending()">
-            @if (pinPending()) {
-              <ng-container i18n="@@vaultOpening">Unlocking your vault…</ng-container>
-            }
-          </p>
         } @else {
           <button
             #unlockButton
@@ -159,6 +155,18 @@
         <p class="sr-only" aria-live="polite">
           @if (helpAvailable() && !recoveryOptions && !enteringPin) {
             {{ helpLabel }}
+          }
+        </p>
+
+        <p
+          [attr.role]="enteringPin || vault.unlockPaused() ? 'status' : null"
+          aria-live="polite"
+          [class.sr-only]="!vault.unlockPauseMessage() && !pinPending()"
+        >
+          @if (vault.unlockPauseMessage(); as message) {
+            {{ message }}
+          } @else if (pinPending()) {
+            <ng-container i18n="@@vaultOpening">Unlocking your vault…</ng-container>
           }
         </p>
 

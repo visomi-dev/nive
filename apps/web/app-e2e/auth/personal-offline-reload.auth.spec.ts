@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The cold-reload journeys share offline draft and browser fixtures. */
 import { randomBytes } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 
@@ -5,7 +6,15 @@ import type { Locator, Page } from '@playwright/test';
 
 import { waitForAppShellPrefetch } from '../support/app-worker';
 
-import { authClientHeaders, expect, logout, requestPairingWithPin, signup, test as authTest } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  logout,
+  requestPairingWithPin,
+  signup,
+  test as authTest,
+  waitForRequestWindow,
+} from './support/fixtures';
 import {
   beginMovement,
   completeVaultPull,
@@ -464,6 +473,8 @@ test(
 
       await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
+      await waitForRequestWindow(34);
+
       await peer.goto(workspace);
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
@@ -494,6 +505,8 @@ test(
 
       await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
 
+      await waitForRequestWindow(22);
+
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
       await expect(vaultSync(peer)).toHaveText('Your data is synced');
@@ -507,6 +520,8 @@ test(
       await completeVaultPull(page, () => openPersonal(page).click());
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+      await waitForRequestWindow(26);
 
       await setOffline(true);
 

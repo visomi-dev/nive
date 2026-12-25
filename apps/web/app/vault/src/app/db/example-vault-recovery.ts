@@ -18,6 +18,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { readRecoveryCopy, readRecoveryText, writeRecoveryCopy } from '@visomi-stack/web-frontend-db';
 
+import { rejectedByVaultLimiter } from '../shared/db/vault-retry';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
@@ -149,7 +150,9 @@ async function prepareIdentity(
   // Enrollment challenges are issued for five minutes. Use the monotonic clock from request start.
   const deadline = performance.now() + 300_000;
   const raw = await api
-    .vault(`${path}/devices/request`, { deviceId, keys, ...(household && { recovery: true }) }, signal)
+    .vault(`${path}/devices/request`, { deviceId, keys, ...(household && { recovery: true }) }, signal, 'POST', {
+      waitIfLimited: true,
+    })
     .catch((error: unknown) => {
       // A base API rejects the new request before issuing a challenge.
       if (household && error instanceof HttpErrorResponse && error.error?.error === 'request_invalid') {
@@ -236,13 +239,15 @@ export async function readRecoveryWords(
   words: string,
   signal: AbortSignal,
 ) {
-  const raw = await api.vault(`${path}/recovery-copies`, {}, signal).catch((error: unknown) => {
-    if (error instanceof HttpErrorResponse && error.status === 429) {
-      throw new RecoveryCopiesRateLimited();
-    }
+  const raw = await api
+    .vault(`${path}/recovery-copies`, {}, signal, 'POST', { waitIfLimited: true })
+    .catch((error: unknown) => {
+      if (error instanceof HttpErrorResponse && error.status === 429 && !rejectedByVaultLimiter(error)) {
+        throw new RecoveryCopiesRateLimited();
+      }
 
-    throw error;
-  });
+      throw error;
+    });
   const parsed = recoveryCopiesSchema.safeParse(raw);
 
   if (!parsed.success) {
@@ -413,7 +418,7 @@ export async function recoverCheckpointApproval(
       signal.throwIfAborted();
     }
 
-    await api.vault(`${path}/devices/approve`, record, signal);
+    await api.vault(`${path}/devices/approve`, record, signal, 'POST', { waitIfLimited: true });
   }
 
   return { deviceId: id, signing, membership: head.pin };

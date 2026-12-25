@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { rateLimit as expressRateLimit } from 'express-rate-limit';
 
 import { freshMaxAge, surfaceOrigin, type AuthConfig } from './config';
+import { requireFull } from './identity';
 import type { RequestLimitStore } from './request-limit-store';
 
 export function csrf(config: AuthConfig): RequestHandler {
@@ -40,11 +41,9 @@ export function csrf(config: AuthConfig): RequestHandler {
 export function rateLimit(
   store: RequestLimitStore,
   config: AuthConfig,
-  area: 'auth' | 'vault' | 'vault-activity' = 'auth',
+  scope: 'auth' | 'vault-address' | 'vault-account' | 'vault-activity' = 'auth',
 ): Router {
   const router = Router();
-  // History reads leave the Vault sync address budget available. All areas share the global ceiling.
-  const addressPrefix = area === 'auth' ? '' : `${area}:`;
   const options = {
     windowMs: 60_000,
     store,
@@ -53,7 +52,7 @@ export function rateLimit(
     passOnStoreError: false,
     skip: (request: Request) => request.method === 'OPTIONS',
     handler: rejectLimitedRequest,
-    // Both limiters share a stateless adapter, with distinct address/global keys.
+    // Both limiters share a stateless adapter, with distinct subject/global keys.
     // Address keys deliberately retain the existing exact-address HMAC policy.
     validate: { unsharedStore: false, keyGeneratorIpFallback: false },
     // Third-party diagnostics can contain request/database values. HTTP errors
@@ -65,11 +64,21 @@ export function rateLimit(
     expressRateLimit({
       ...options,
       limit: 60,
-      keyGenerator: (request: Request) =>
-        createHmac('sha256', config.secret)
-          .update(addressPrefix)
+      keyGenerator: (request: Request) => {
+        const hmac = createHmac('sha256', config.secret);
+
+        if (scope === 'vault-account' || scope === 'vault-activity') {
+          // Both account budgets run after the vault session and browser guards.
+          const prefix = `${scope}:`;
+
+          return prefix + hmac.update(prefix).update(requireFull(request.user).id).digest('hex');
+        }
+
+        return hmac
+          .update(scope === 'vault-address' ? 'vault:' : '')
           .update(request.ip ?? 'unknown')
-          .digest('hex'),
+          .digest('hex');
+      },
     }),
   );
   router.use(expressRateLimit({ ...options, limit: 1000, keyGenerator: () => 'global' }));

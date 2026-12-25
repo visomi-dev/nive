@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { VaultError } from '@visomi-stack/shared-db';
 import { firstValueFrom, fromEvent, takeUntil, timer } from 'rxjs';
 
 export function isTransientVaultFailure(error: unknown): error is HttpErrorResponse {
@@ -11,8 +12,28 @@ export function isTransientVaultFailure(error: unknown): error is HttpErrorRespo
   return error.status === 0 || error.status === 429 || serverError;
 }
 
+export function rejectedByVaultLimiter(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    error.status === 429 &&
+    error.error?.error === 'rate_limited' &&
+    error.headers.has('Retry-After')
+  );
+}
+
+export class VaultUnlockPaused extends VaultError {
+  constructor(readonly retryAt: number) {
+    super('unavailable');
+    this.name = 'VaultUnlockPaused';
+  }
+}
+
 /** Retry reads and idempotent sync requests while the owning operation is active. */
-export async function retryVaultRequest<T>(request: () => Promise<T>, signal: AbortSignal): Promise<T> {
+export async function retryVaultRequest<T>(
+  request: () => Promise<T>,
+  signal: AbortSignal,
+  waitForLimit = waitForVaultRetry,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
 
@@ -29,7 +50,7 @@ export async function retryVaultRequest<T>(request: () => Promise<T>, signal: Ab
 
       const delay = Math.max(1000 * 2 ** attempt, retryAfter(error));
 
-      await waitForVaultRetry(delay, signal);
+      await (error.status === 429 ? waitForLimit(delay, signal) : waitForVaultRetry(delay, signal));
     }
   }
 }
@@ -42,7 +63,7 @@ export async function waitForVaultRetry(delay: number, signal: AbortSignal): Pro
   signal.throwIfAborted();
 }
 
-export function retryAfter(error: HttpErrorResponse): number {
+export function retryAfter(error: { status: number; headers: Pick<HttpErrorResponse['headers'], 'get'> }): number {
   const header = error.headers.get('Retry-After')?.trim() ?? '';
 
   const seconds = Number(header);

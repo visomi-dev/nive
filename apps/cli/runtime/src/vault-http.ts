@@ -205,7 +205,14 @@ export class VaultHttp {
       for (;;) {
         signal.throwIfAborted();
         changed = new AbortController();
-        const value = await read();
+        // The browser approving this request shares the account limit. Keep waiting for its answer.
+        const value = await read().catch((error: unknown) => {
+          if (error instanceof VaultHttpError && error.status === 429) {
+            return undefined;
+          }
+
+          throw error;
+        });
 
         if (value !== undefined) {
           return value;

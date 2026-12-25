@@ -44,18 +44,20 @@ globalThis.fetch = (input, init) => {
   const response = fetch(input, { ...init, headers });
   const sync = agent && diagnosticsMarker && /\/sync\/(push|pull)$/.exec(url.pathname);
 
-  if (!sync) {
-    return response;
-  }
-
   return response.then((result) => {
-    const request = {
-      requestId: result.headers.get('x-request-id'),
-      operation: `vault.sync.${sync[1]}`,
-      status: result.status,
-    };
+    if (result.status === 429 && url.pathname.startsWith('/api/vault/')) {
+      appendFileSync(join(directory, 'vault-429-count'), '1', { mode: 0o600 });
+    }
 
-    appendFileSync(join(directory, 'sync-responses.jsonl'), `${JSON.stringify(request)}\n`, { mode: 0o600 });
+    if (sync) {
+      const request = {
+        requestId: result.headers.get('x-request-id'),
+        operation: `vault.sync.${sync[1]}`,
+        status: result.status,
+      };
+
+      appendFileSync(join(directory, 'sync-responses.jsonl'), `${JSON.stringify(request)}\n`, { mode: 0o600 });
+    }
 
     return result;
   });

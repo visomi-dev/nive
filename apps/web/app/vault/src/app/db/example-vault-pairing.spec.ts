@@ -190,7 +190,15 @@ it.each([
   expect(pairing.recoveryInput()).toBeNull();
   expect(pairing.recoveryPassphrase().length).toBe(0);
   expect(roster).not.toHaveBeenCalled();
-  expect(api.vault).toHaveBeenCalledExactlyOnceWith('/recovery-authentication', undefined, expect.any(AbortSignal));
+  expect(api.vault).toHaveBeenCalledExactlyOnceWith(
+    '/recovery-authentication',
+    undefined,
+    expect.any(AbortSignal),
+    'GET',
+    {
+      waitIfLimited: true,
+    },
+  );
 });
 
 it.each([
@@ -415,7 +423,10 @@ it.each([
 
   await vi.waitFor(() => expect(pairing.recoveryVerified()).toBe(true));
 
-  expect(api.vault).toHaveBeenCalledWith('/recovery-authentication', undefined, expect.any(AbortSignal));
+  expect(api.vault).toHaveBeenCalledWith('/recovery-authentication', undefined, expect.any(AbortSignal), 'GET', {
+    waitIfLimited: true,
+  });
+
   api.vault.mockClear();
 
   pairing.setRecoveryWords(phrase);

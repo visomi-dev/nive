@@ -131,7 +131,8 @@ test(
   'reviews a synthetic financial journey over MCP and recovers across a runtime restart',
   { tag: ['@runtime', '@personal-import', '@telemetry'] },
   async ({ page, baseURL }) => {
-    test.slow();
+    // The browser and runtime share a window across the read, review, restart and replay phases.
+    test.setTimeout(240_000);
 
     const local = await runtime(baseURL!, { captureTelemetry: true });
     const clients: JourneyClient[] = [];
@@ -320,7 +321,7 @@ test(
       });
 
       await test.step('Kill both runtime processes with approval pending', async () => {
-        await waitForRequestWindow();
+        await waitForRequestWindow(18);
 
         let prompt = '';
         let cancelReview: (() => void) | undefined;
@@ -459,7 +460,7 @@ test(
       });
 
       await test.step('Revoke the runtime and refuse its next read and write', async () => {
-        await waitForRequestWindow();
+        await waitForRequestWindow(22);
 
         await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 

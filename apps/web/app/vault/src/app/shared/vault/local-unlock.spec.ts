@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../db/database';
+import { VaultUnlockPaused } from '../db/vault-retry';
 
 import type { VaultSession } from './vault-session';
-import { openLocalVault } from './local-unlock';
+import { browserPrfUnlock, openLocalVault } from './local-unlock';
 
 const target = {
   tenantId: '11111111-1111-4111-8111-111111111111',
@@ -195,4 +196,26 @@ it('rejects an alternate retired while its custody opened and leaves primary unl
   expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
 
   await expect(openLocalVault(f.options)).resolves.toHaveProperty('binding', binding);
+});
+
+it('keeps the passkey wait through the PRF error boundary without prompting the authenticator', async () => {
+  const get = vi.fn();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ csrfToken: 'synthetic' }))
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }));
+  const view = {
+    crypto,
+    fetch,
+    location: new URL(binding.origin),
+    navigator: { onLine: true, credentials: { get } },
+  } as unknown as Window;
+  const prf = browserPrfUnlock(view, 'synthetic.example.test');
+  const signal = new AbortController().signal;
+
+  await expect(prf.forDevice({ ...binding, method: 'passkey-prf', methodId: 'AQ' }, signal)).rejects.toBeInstanceOf(
+    VaultUnlockPaused,
+  );
+
+  expect(get).not.toHaveBeenCalled();
 });

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
-import { authClientHeaders, expect, expectNoVaultFrame, test } from './support/fixtures';
+import { authClientHeaders, expect, expectNoVaultFrame, test, waitForRequestWindow } from './support/fixtures';
 import { personalTopic } from './support/ledger';
 import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
@@ -434,7 +434,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await expect(assistant).toHaveCount(0);
 
-      // The fixture keeps separate request budgets for successive synthetic clients.
+      // The address change applies to auth traffic. Home and Personal share the account budget.
       await page.setExtraHTTPHeaders(authClientHeaders());
 
       const post = async (value: string, description: string) => {
@@ -450,6 +450,8 @@ for (const locale of ['en', 'es'] as const) {
       };
 
       await setLedgerDay(page, '2026-12-09');
+
+      await waitForRequestWindow(20);
 
       await post('285', 'Recarga del Metro');
 
@@ -493,6 +495,8 @@ for (const locale of ['en', 'es'] as const) {
 
       await page.setExtraHTTPHeaders(authClientHeaders());
 
+      await waitForRequestWindow(18);
+
       await list.getByRole('link', { name: labels.all, exact: true }).click();
 
       await expect(page).toHaveURL(`/${locale}/personal/movements`);
@@ -528,6 +532,8 @@ for (const locale of ['en', 'es'] as const) {
       await capture('no-plan');
 
       await page.setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(26);
 
       await setPlan.click();
 

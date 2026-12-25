@@ -59,7 +59,13 @@
 
   @let conflict = store.ready() && workspace.privateResource.conflict();
   @if (!checkedVault()) {
-    <p appUI role="status" tone="muted" i18n="@@pageLoading">Loading page…</p>
+    <p appUI role="status" tone="muted">
+      @if (workspace.waitingForLimit()) {
+        <ng-container i18n="@@vaultSyncResuming">Syncing will continue in a moment.</ng-container>
+      } @else {
+        <ng-container i18n="@@pageLoading">Loading page…</ng-container>
+      }
+    </p>
   } @else if (!store.ledger() && !store.upgradeRequired() && !managedVaultLocked()) {
     @if (workspace.canPair()) {
       <a appUI="button" routerLink="/vault/pairing" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">

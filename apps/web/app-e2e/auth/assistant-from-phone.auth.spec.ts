@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
-import { authClientHeaders, expect, test } from './support/fixtures';
+import { authClientHeaders, expect, test, waitForRequestWindow } from './support/fixtures';
 import { runtime, runtimeProcess } from './support/runtime';
 import { shortSignup } from './support/short-signup';
 
@@ -155,7 +155,8 @@ test(
   'resumes both phone approvals and reports their outcomes',
   { tag: ['@onboarding-agent', '@pairing'] },
   async ({ page, baseURL }) => {
-    test.slow();
+    // Four vault approval outcomes and two account reviews span several real windows.
+    test.setTimeout(390_000);
 
     const { email, copy } = await shortSignup(page, 'pin', 'es', false);
     const local = await runtime(baseURL!);
@@ -165,6 +166,9 @@ test(
     const vaultCommand = heading(page, 'Conecta tu asistente de IA');
 
     async function reopen(title: string) {
+      // Leave room for the assistant's own requests while it waits for an answer.
+      await waitForRequestWindow(20);
+
       await page.reload();
 
       await expect(heading(page, 'Hola de nuevo')).toBeVisible();
@@ -294,21 +298,23 @@ test(
 
           await link(page, 'Volver a la configuración de la bóveda').click();
         },
-        openLatestRequest,
-        2,
+        { requestCount: 2 },
       );
 
-      await reviewVault(async ({ code }) => {
-        const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
+      await reviewVault(
+        async ({ code }) => {
+          const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
 
-        await submitVaultCode(wrongCode);
+          await submitVaultCode(wrongCode);
 
-        await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
+          await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
 
-        await capture(page, 'vault-wrong-code');
+          await capture(page, 'vault-wrong-code');
 
-        await link(page, 'Volver a la configuración de la bóveda').click();
-      }, pasteApprovalLink);
+          await link(page, 'Volver a la configuración de la bóveda').click();
+        },
+        { openRequest: pasteApprovalLink },
+      );
 
       await page.clock.install();
 
@@ -332,14 +338,14 @@ test(
         await link(page, 'Volver a la configuración de la bóveda').click();
       });
 
-      await reviewVault(async ({ code }, process) => {
-        // Give approval, sync, and the final reopen a fresh request window on the phone.
-        await page.setExtraHTTPHeaders(authClientHeaders());
+      await reviewVault(
+        async ({ code }, process) => {
+          await submitVaultCode(code);
 
-        await submitVaultCode(code);
-
-        await process.success();
-      });
+          await process.success();
+        },
+        { vaultRequests: 40 },
+      );
 
       const ready = 'Tu asistente está listo';
 
@@ -415,11 +421,15 @@ test(
         request: { url: string; code: string },
         runtimeJoin: ReturnType<typeof runtimeProcess>,
       ) => Promise<void>,
-      openRequest: (url: string) => Promise<void> = openLatestRequest,
-      requestCount = 1,
+      {
+        openRequest = openLatestRequest,
+        requestCount = 1,
+        vaultRequests = 28,
+      }: { openRequest?: (url: string) => Promise<void>; requestCount?: number; vaultRequests?: number } = {},
     ) {
-      // The test compresses four return visits by using the fixture's separate client request windows.
       await page.setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(vaultRequests);
 
       const runtimeJoin = local.command(['join']);
 
@@ -456,6 +466,9 @@ test(
     }
 
     async function submitVaultCode(code: string) {
+      // The assistant and the phone spend the same account budget while they verify the code.
+      await waitForRequestWindow(28);
+
       await pairingCode(page).fill(code);
 
       await page.getByLabel(copy.pin, { exact: true }).fill('048261');

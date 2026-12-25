@@ -8,19 +8,28 @@ import {
 } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError } from 'rxjs';
-import { VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
-import { retryAfter, waitForVaultRetry } from './vault-retry';
+import { VaultSyncStatus } from '../vault/vault-sync-status';
+
+import { VaultUnlockPaused, rejectedByVaultLimiter, retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 type VaultCooldown = { until: number; pause: AbortController };
 const cooldown = new WeakMap<AbortSignal, VaultCooldown>();
+const activityCooldown = new WeakMap<AbortSignal, number>();
 const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
 type RequestFence = <T>(start: () => Promise<T>) => Promise<T>;
-type RequestOptions = { timeoutMs?: number; fence?: RequestFence; retirement?: boolean };
+type RequestOptions = {
+  timeoutMs?: number;
+  fence?: RequestFence;
+  retirement?: boolean;
+  pauseUnlock?: boolean;
+  waitIfLimited?: boolean;
+};
 const requestFence = new HttpContextToken<RequestFence | undefined>(() => undefined);
 
 /** Run after the auth interceptor has obtained a CSRF token, immediately before transport starts. */
@@ -47,6 +56,10 @@ export class DatabaseHttp {
   private readonly session = inject(Session);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly syncStatus = inject(VaultSyncStatus);
+
+  readonly waitForLimit = (delay: number, signal: AbortSignal, action = false): Promise<void> =>
+    this.syncStatus.duringLimitWait(() => waitForVaultRetry(delay, signal), action);
 
   async vault(
     path: string,
@@ -82,7 +95,7 @@ export class DatabaseHttp {
     recoveryApprovals.set(session, approvals);
 
     // The user already confirmed the backup. Let this write finish across route changes in the same session.
-    const approval = this.send(`${roster}/approve`, { body, method: 'POST' });
+    const approval = this.send(`${roster}/approve`, { body, method: 'POST', waitIfLimited: true });
 
     approvals.set(roster, approval);
 
@@ -106,6 +119,8 @@ export class DatabaseHttp {
       timeoutMs,
       fence,
       retirement,
+      pauseUnlock,
+      waitIfLimited,
       destroyRef,
     }: RequestOptions & { body?: unknown; signal?: AbortSignal; method: string; destroyRef?: DestroyRef },
   ): Promise<unknown> {
@@ -127,12 +142,24 @@ export class DatabaseHttp {
     const removeDestroy = destroyRef?.onDestroy(cancel);
 
     try {
-      const result = await this.request(path, method, body, {
-        session: current,
-        signal: controller.signal,
-        timeoutMs,
-        fence,
-        retirement,
+      const send = () =>
+        this.request(path, method, body, {
+          session: current,
+          signal: controller.signal,
+          timeoutMs,
+          fence,
+          retirement,
+          pauseUnlock,
+          waitIfLimited,
+        });
+      const result = await send().catch((error: unknown) => {
+        if (!waitIfLimited || !rejectedByVaultLimiter(error)) {
+          throw error;
+        }
+
+        // This response comes from the guard before the operation runs. The normal
+        // cooldown and custody fence apply again to the deferred send.
+        return send();
       });
 
       if (
@@ -162,14 +189,23 @@ export class DatabaseHttp {
       timeoutMs = 15_000,
       fence,
       retirement,
+      pauseUnlock,
+      waitIfLimited,
     }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
-    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, true)) > 0) {
+    const activity = isSyncActivityRequest({ method, path });
+    const budget = activity ? activityCooldown : undefined;
+
+    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
       return Promise.reject(new HttpErrorResponse({ status: 429 }));
     }
 
-    for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
-      await waitForVaultRetry(delay, signal);
+    for (let delay = remainingCooldown(session, budget); delay > 0; delay = remainingCooldown(session, budget)) {
+      if (pauseUnlock) {
+        throw new VaultUnlockPaused(Date.now() + delay);
+      }
+
+      await (activity ? waitForVaultRetry(delay, signal) : this.waitForLimit(delay, signal, waitIfLimited));
     }
 
     signal.throwIfAborted();
@@ -184,7 +220,15 @@ export class DatabaseHttp {
       return result;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
-        recordCooldown(session, Date.now() + retryAfter(error), retirement);
+        const retryAt = recordCooldown(
+          session,
+          Date.now() + retryAfter(error),
+          retirement ? retirementCooldown : budget,
+        );
+
+        if (pauseUnlock) {
+          throw new VaultUnlockPaused(retryAt);
+        }
       }
 
       if (error instanceof TimeoutError) {
@@ -215,12 +259,14 @@ function vaultCooldown(session: AbortSignal): VaultCooldown {
   return next;
 }
 
-function recordCooldown(session: AbortSignal, until: number, retirement?: boolean): void {
-  // Background device removal has its own retry window. Leave the ordinary sync queue available.
-  if (retirement) {
-    retirementCooldown.set(session, Math.max(retirementCooldown.get(session) ?? 0, until));
+function recordCooldown(session: AbortSignal, until: number, isolated?: WeakMap<AbortSignal, number>): number {
+  // Activity and background device removal leave the ordinary sync queue available.
+  if (isolated) {
+    const retryAt = Math.max(isolated.get(session) ?? 0, until);
 
-    return;
+    isolated.set(session, retryAt);
+
+    return retryAt;
   }
 
   const limit = vaultCooldown(session);
@@ -230,10 +276,12 @@ function recordCooldown(session: AbortSignal, until: number, retirement?: boolea
   if (limit.until > Date.now()) {
     limit.pause.abort();
   }
+
+  return limit.until;
 }
 
-function remainingCooldown(session: AbortSignal, retirement = false): number {
-  const until = retirement ? retirementCooldown.get(session) : cooldown.get(session)?.until;
+function remainingCooldown(session: AbortSignal, isolated?: WeakMap<AbortSignal, number>): number {
+  const until = isolated ? isolated.get(session) : cooldown.get(session)?.until;
 
   return (until ?? 0) - Date.now();
 }
