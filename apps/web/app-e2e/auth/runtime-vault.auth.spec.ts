@@ -665,6 +665,9 @@ test(
           };
         };
       };
+
+      await waitForRequestWindow(28);
+
       const { data } = await readMonth();
       const participant = data.totals.members.find(({ name }) => name === 'Synthetic runtime member');
 
@@ -719,6 +722,8 @@ test(
             expect.objectContaining({ description: fromWeb, payerId: participant!.id }),
           ]),
         );
+
+      await waitForRequestWindow(22);
 
       const review = local.command(['household', 'expense', 'void', '--id', expenseId, '--scope', workspace.scopeId]);
 

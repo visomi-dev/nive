@@ -1,5 +1,14 @@
 import type { ElementRef } from '@angular/core';
-import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -60,6 +69,9 @@ export class VaultPage {
   private readonly accessFocus = signal<string | null>(null);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
 
+  readonly workspace = inject(VaultWorkspace);
+  private readonly backupDevice = computed(() => this.workspace.privateResource.membership()?.deviceId);
+
   private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
   private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
 
@@ -67,12 +79,21 @@ export class VaultPage {
 
   protected readonly openBackup = inject(ActivatedRoute).snapshot.fragment === 'vault-backup';
 
-  protected readonly decision = signal<{ ids: string[]; backups: number; checkpoint: string } | null>(null);
+  protected readonly decision = signal<{
+    ids: string[];
+    backups: number;
+    checkpoint: string;
+    cancellation: AbortSignal;
+  } | null>(null);
   protected readonly backupRemoved = signal(false);
   protected readonly accessError = signal(false);
-  protected readonly accessSubmitting = signal(false);
+  protected readonly accessProgress = signal<'waiting' | 'updating' | null>(null);
   protected readonly focusRecoveryResult = signal(false);
   protected readonly replacingRecovery = signal<string | undefined>(undefined);
+  protected readonly backupOpened = linkedSignal({
+    source: () => [this.workspace.target(), this.backupDevice()],
+    computation: () => false,
+  });
 
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
@@ -86,8 +107,6 @@ export class VaultPage {
 
     return path ? this.router.parseUrl(path) : null;
   });
-
-  readonly workspace = inject(VaultWorkspace);
   protected readonly recoveryWords = computed(() => this.workspace.privateResource.recovery?.passphrase());
   protected readonly hasPersonalWorkspaces = computed(
     () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,
@@ -162,6 +181,7 @@ export class VaultPage {
       ids,
       backups: recoveryApprovedBy(access.verified, ids).length,
       checkpoint: access.verified.head.pin.checkpoint,
+      cancellation: this.workspace.vault.cancellation(),
     });
   }
 
@@ -177,7 +197,7 @@ export class VaultPage {
   }
 
   protected closeAccess(dialog: Dialog, confirmed = false): void {
-    if (this.accessSubmitting() || !this.decision()) {
+    if (this.accessProgress() === 'updating' || !this.decision()) {
       return;
     }
 
@@ -189,17 +209,41 @@ export class VaultPage {
   protected async confirmAccess(dialog: Dialog, lostOrStolen = false): Promise<void> {
     const decision = this.decision();
 
-    if (!decision || this.workspace.busy()) {
+    if (!decision || this.accessProgress() || this.accessError()) {
       return;
     }
 
-    this.accessError.set(false);
+    const { ids, checkpoint, cancellation } = decision;
+    const stillReviewing = () =>
+      this.decision() === decision && this.accessDialog() === dialog && !cancellation.aborted;
 
-    this.accessSubmitting.set(true);
+    this.accessProgress.set('waiting');
 
     const done = await this.workspace
-      .changeMembership({ ...decision, lostOrStolen }, $localize`:@@vaultRotationComplete:Vault access updated.`)
-      .finally(() => this.accessSubmitting.set(false));
+      .changeMembership(
+        { ids, checkpoint, lostOrStolen },
+        $localize`:@@vaultRotationComplete:Vault access updated.`,
+        () => {
+          const access = this.workspace.privateResource.membership();
+
+          if (
+            !stillReviewing() ||
+            !this.workspace.vaultReady() ||
+            access?.verified.head.pin.checkpoint !== checkpoint
+          ) {
+            return false;
+          }
+
+          this.accessProgress.set('updating');
+
+          return true;
+        },
+      )
+      .finally(() => this.accessProgress.set(null));
+
+    if (!stillReviewing()) {
+      return;
+    }
 
     if (done) {
       this.backupRemoved.set(lostOrStolen && decision.backups > 0);
@@ -233,8 +277,16 @@ export class VaultPage {
 
   private readonly renderAccessDialog = afterRenderEffect({
     write: () => {
-      if (this.decision()) {
-        this.accessDialog()?.showModal();
+      const decision = this.decision();
+      const dialog = this.accessDialog();
+
+      if (decision) {
+        if (dialog && !decision.cancellation.aborted) {
+          dialog.showModal();
+        } else {
+          dialog?.close();
+          this.decision.set(null);
+        }
 
         return;
       }

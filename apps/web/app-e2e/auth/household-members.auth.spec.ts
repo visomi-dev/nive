@@ -388,6 +388,8 @@ test(
 
       await expect(survivor.getByRole('button', { name: 'Replace this backup' })).toBeVisible(householdSync);
 
+      await waitForRequestWindow(26);
+
       await survivor.getByRole('button', { name: 'Lock household vault', exact: true }).click();
 
       await expect(survivor.getByLabel('Your PIN', { exact: true })).toBeEnabled({ timeout: 20_000 });
@@ -403,6 +405,8 @@ test(
       await householdHome(survivor);
 
       evidence.mark('Share an expense and verify the invited member’s Personal vault');
+
+      await waitForRequestWindow(22);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 

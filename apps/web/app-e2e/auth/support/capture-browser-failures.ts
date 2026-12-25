@@ -20,10 +20,15 @@ export async function captureBrowserFailures(browser: Browser, run: () => Promis
 
     limitedResponses++;
 
-    if (new URL(response.url()).pathname.startsWith('/api/vault/')) {
-      // The browser can still be waiting after the database window itself expires.
-      vaultRetryAt.set(info, Date.now() + 60_000);
+    if (!new URL(response.url()).pathname.startsWith('/api/vault/')) {
+      return;
     }
+
+    // The browser can still be waiting after the database window itself expires.
+    const header = response.headers()['retry-after'];
+    const delay = header !== undefined && /^\d+$/.test(header) ? Number(header) * 1000 : 60_000;
+
+    vaultRetryAt.set(info, Math.max(vaultRetryAt.get(info) ?? 0, Date.now() + delay));
   };
   const record = (message: ConsoleMessage) => {
     const page = message.page();

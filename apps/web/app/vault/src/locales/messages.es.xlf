@@ -11214,6 +11214,22 @@
           <context context-type="linenumber">388,389</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultAccessUpdating" datatype="html">
+        <source>Updating vault access…</source>
+        <target>Actualizando el acceso a la bóveda…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">380,381</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultAccessWait" datatype="html">
+        <source>Wait for the current vault action to finish.</source>
+        <target>Espera a que termine la operación en curso en tu bóveda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">382,385</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultAccessCancel" datatype="html">
         <source> Cancel </source>
         <target>Cancelar</target>

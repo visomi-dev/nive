@@ -28,7 +28,7 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
-import { retryVaultRequest } from '../shared/db/vault-retry';
+import { retryAfter, retryVaultRequest, waitForVaultRetry } from '../shared/db/vault-retry';
 
 import { rosterSchema } from './vault-contracts';
 import { membershipRemoval } from './vault-membership-removal';
@@ -464,8 +464,20 @@ export async function updateVaultMembership(
 ): Promise<VaultRoster> {
   const { binding, custody, signal, retirement } = context;
   const budgetGeneration = 'budgetGeneration' in decision ? decision.budgetGeneration : undefined;
-  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) =>
-    commitMembership(api, path, { ...context, endpoint }, current, record).then(refresh, async (error: unknown) => {
+  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) => {
+    const write = () => commitMembership(api, path, { ...context, endpoint }, current, record);
+    const response = write().catch(async (error: unknown) => {
+      if (retirement || !('ids' in decision) || !(error instanceof HttpErrorResponse) || error.status !== 429) {
+        throw error;
+      }
+
+      // The limiter rejected the write before it reached the vault. Recheck the same signed checkpoint on retry.
+      await waitForVaultRetry(retryAfter(error), signal);
+
+      return write();
+    });
+
+    return response.then(refresh, async (error: unknown) => {
       if (retirement || !shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
         throw error;
       }
@@ -488,6 +500,7 @@ export async function updateVaultMembership(
 
       throw error;
     });
+  };
   const initial = await refresh();
   const { registry, verified } = initial;
 

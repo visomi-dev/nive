@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- Keep the existing-vault recovery scenarios together in the same auth shard. */
 import { randomUUID } from 'node:crypto';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -27,11 +27,11 @@ import {
   saveRecoveryWords,
   signup,
   test,
+  waitForRequestWindow,
   virtualPasskey,
   vaultUnlockUrl,
   addSignInPasskey,
   enrollVaultPasskey,
-  waitForRequestWindow,
 } from './support/fixtures';
 
 const directory = '/en/vault';
@@ -81,8 +81,78 @@ async function saveDeviceBackup(page: Page, url: string): Promise<string> {
   return saveRecoveryWords(page);
 }
 
+function holdRequest() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return { pending, release };
+}
+
+async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm: Locator, releasePull: () => void) {
+  const retry = holdRequest();
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+  const status = dialog.getByRole('status');
+  let reads = 0;
+
+  await page.route(
+    '**/devices',
+    async (route) => {
+      const attempt = ++reads;
+
+      if (attempt > 1) {
+        await retry.pending;
+      }
+
+      // Exercise both retries and leave the deliberate failure without a pause for the next action.
+      await route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': attempt === 3 ? '0' : '1' },
+        json: { error: 'rate_limited' },
+      });
+    },
+    { times: 3 },
+  );
+
+  try {
+    await confirm.click();
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeEnabled();
+
+    expect(reads).toBe(0);
+
+    const throttled = page.waitForResponse(
+      (response) => response.url().endsWith('/devices') && response.status() === 429,
+    );
+
+    releasePull();
+
+    await throttled;
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeDisabled();
+  } finally {
+    retry.release();
+  }
+
+  await expect(dialog.getByRole('alert')).toContainText('Vault access could not be updated.');
+
+  await expect(status).toHaveCount(0);
+
+  await expect(cancel).toBeEnabled();
+
+  expect(reads).toBe(3);
+
+  await cancel.click();
+}
+
 async function checkBackupRemoval(access: ReturnType<Page['getByRole']>, reason: string) {
-  await expect(access.getByRole('button', { name: 'Replace this backup' })).toHaveCount(
+  // Reconciliation can block backup actions after the roster already reflects the revocation.
+  await expect(access.getByText('Recovery backup', { exact: true })).toHaveCount(
     reason === 'It was lost or stolen' ? 1 : 2,
   );
 }
@@ -97,6 +167,8 @@ async function checkDeviceWords(spawn: () => Promise<Page>, url: string, words: 
   await startVaultRecovery(peer);
 
   await chooseRecoveryPin(peer);
+
+  await waitForRequestWindow(20);
 
   await selectRecover(peer, words, '420618');
 
@@ -241,6 +313,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(peer, oldNote);
 
+        // The next peer action opens a fresh document. Stop its background sync during the owner's check.
+        await peer.goto('about:blank');
+
         await waitForRequestWindow(16);
 
         await page.goto(owner.url);
@@ -249,6 +324,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(page, oldNote, { timeout: 20_000 });
       };
+
+      const pull = holdRequest();
+      const pullStarted = holdRequest();
 
       try {
         const revoked = await spawnProfile(45);
@@ -272,17 +350,37 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
 
-        await waitForRequestWindow(28);
+        await page.goto('about:blank');
+
+        // Leave room for the two profiles to save the backup and reopen Vault access.
+        await waitForRequestWindow(49);
 
         const deviceBackup = await saveDeviceBackup(revoked, owner.url);
 
         await waitForRequestWindow(14);
+
+        await page.route(
+          '**/sync/pull',
+          async (route) => {
+            pullStarted.release();
+
+            await pull.pending;
+
+            await route.continue();
+          },
+          { times: 1 },
+        );
+
+        await page.context().setExtraHTTPHeaders(authClientHeaders());
 
         await page.goto(owner.url);
 
         await localPin(page).fill(pin);
 
         await expect(members).toHaveCount(4, { timeout: 20_000 });
+
+        // This profile next returns to verify that its old PIN cannot open the new generation.
+        await revoked.goto('about:blank');
 
         const oldRecoveryId = await members
           .last()
@@ -313,9 +411,21 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
         ).toBeVisible();
 
-        await waitForRequestWindow(21);
+        const confirm = dialog.getByRole('button', { name: reason, exact: true });
 
-        await dialog.getByRole('button', { name: reason, exact: true }).click();
+        await test.step('Keep the tap during a vault pull and show progress through a rate-limited roster read', async () => {
+          await pullStarted.pending;
+
+          await confirmDuringReconciliation(page, dialog, confirm, pull.release);
+
+          await waitForRequestWindow(21);
+
+          await expect(revoke).toBeFocused();
+
+          await revoke.press('Enter');
+        });
+
+        await confirm.click();
 
         await expect(dialog).toBeHidden();
 
@@ -325,7 +435,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await checkBackupRemoval(access, reason);
 
-        await checkDeviceWords(spawnProfile, owner.url, deviceBackup, reason);
+        await page.goto('about:blank');
+
+        await checkDeviceWords(() => spawnProfile(36), owner.url, deviceBackup, reason);
 
         await waitForRequestWindow(24);
 
@@ -379,6 +491,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await pair(newcomer, '104608');
 
+        await page.goto('about:blank');
+
         await waitForRequestWindow(18);
 
         await newcomer.goto(newNoteUrl.href);
@@ -387,6 +501,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(newcomer, newNote, { timeout: 20_000 });
       } finally {
+        pull.release();
+
         await Promise.all(contexts.map((context) => context.close()));
       }
     },

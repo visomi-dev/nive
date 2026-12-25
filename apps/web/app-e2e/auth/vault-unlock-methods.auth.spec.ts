@@ -226,6 +226,8 @@ test(
 
     await expectLedgerAccount(page, original, { timeout: 20_000 });
 
+    await waitForRequestWindow(22);
+
     await page.reload();
 
     await selectPin(page);
@@ -601,11 +603,15 @@ test(
 
     await submitResetWords(page, words, email);
 
+    await waitForRequestWindow(29);
+
     await enterResetPin(page, '372658');
 
     await expect(page).toHaveURL(detail.href, { timeout: 20_000 });
 
     await expect(page.getByText('Synthetic market before PIN reset', { exact: true })).toBeVisible();
+
+    await waitForRequestWindow(24);
 
     await page.reload();
 

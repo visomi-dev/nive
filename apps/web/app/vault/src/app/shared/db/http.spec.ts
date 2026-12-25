@@ -8,7 +8,7 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultSyncStatus } from '../vault/vault-sync-status';
 
 import { retryVaultRequest } from './vault-retry';
-import { DatabaseHttp, vaultRequestFence } from './http';
+import { DatabaseHttp, vaultRateLimit, vaultRequestFence } from './http';
 
 it('checks custody after asynchronous CSRF acquisition before a sync request reaches the backend', async () => {
   let releaseToken!: (value: string) => void;
@@ -81,7 +81,7 @@ function transport() {
     ],
   });
 
-  return { api: TestBed.inject(DatabaseHttp), control: TestBed.inject(HttpTestingController) };
+  return { api: TestBed.inject(DatabaseHttp), control: TestBed.inject(HttpTestingController), session };
 }
 
 it('releases the fence before the server responds and cancels the in-flight request on unsubscribe', async () => {
@@ -238,8 +238,9 @@ it.each(['resume', 'cancel'] as const)('can %s a pairing write rejected before e
   vi.useFakeTimers();
 
   try {
-    const { api, control } = transport();
+    const { api, control, session } = transport();
     const sync = TestBed.inject(VaultSyncStatus);
+    const cooldown = vaultRateLimit(session.signal);
     const operation = new AbortController();
     const path = '/synthetic/devices/pairing/code';
     const body = { step: 'r1' };
@@ -263,6 +264,7 @@ it.each(['resume', 'cancel'] as const)('can %s a pairing write rejected before e
     await vi.advanceTimersByTimeAsync(0);
 
     expect(sync.displayPhase()).toBe('continuing');
+    expect(cooldown.aborted).toBe(true);
     control.expectNone(`/api/vault${path}`);
 
     if (action === 'cancel') {
@@ -283,6 +285,34 @@ it.each(['resume', 'cancel'] as const)('can %s a pairing write rejected before e
     await result;
 
     expect(sync.waitingForLimit()).toBe(false);
+    control.verify();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('returns a guarded removal rejection to the reviewed operation without scheduling a transport replay', async () => {
+  vi.useFakeTimers();
+
+  try {
+    const { api, control } = transport();
+    const path = '/synthetic/devices/revoke';
+    const rejected = expect(api.vault(path, {})).rejects.toMatchObject({ status: 429 });
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    control
+      .expectOne(`/api/vault${path}`)
+      .flush(
+        { error: 'rate_limited' },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '60' } },
+      );
+
+    await rejected;
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    control.expectNone(`/api/vault${path}`);
     control.verify();
   } finally {
     vi.useRealTimers();

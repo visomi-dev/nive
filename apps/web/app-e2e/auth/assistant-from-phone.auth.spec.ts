@@ -297,21 +297,23 @@ test(
 
           await link(page, 'Volver a la configuración de la bóveda').click();
         },
-        openLatestRequest,
-        2,
+        { requestCount: 2 },
       );
 
-      await reviewVault(async ({ code }) => {
-        const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
+      await reviewVault(
+        async ({ code }) => {
+          const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
 
-        await submitVaultCode(wrongCode);
+          await submitVaultCode(wrongCode);
 
-        await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
+          await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
 
-        await capture(page, 'vault-wrong-code');
+          await capture(page, 'vault-wrong-code');
 
-        await link(page, 'Volver a la configuración de la bóveda').click();
-      }, pasteApprovalLink);
+          await link(page, 'Volver a la configuración de la bóveda').click();
+        },
+        { openRequest: pasteApprovalLink },
+      );
 
       await page.clock.install();
 
@@ -335,11 +337,14 @@ test(
         await link(page, 'Volver a la configuración de la bóveda').click();
       });
 
-      await reviewVault(async ({ code }, process) => {
-        await submitVaultCode(code);
+      await reviewVault(
+        async ({ code }, process) => {
+          await submitVaultCode(code, 28);
 
-        await process.success();
-      });
+          await process.success();
+        },
+        { vaultRequests: 40 },
+      );
 
       const ready = 'Tu asistente está listo';
 
@@ -415,12 +420,15 @@ test(
         request: { url: string; code: string },
         runtimeJoin: ReturnType<typeof runtimeProcess>,
       ) => Promise<void>,
-      openRequest: (url: string) => Promise<void> = openLatestRequest,
-      requestCount = 1,
+      {
+        openRequest = openLatestRequest,
+        requestCount = 1,
+        vaultRequests = 28,
+      }: { openRequest?: (url: string) => Promise<void>; requestCount?: number; vaultRequests?: number } = {},
     ) {
       await page.setExtraHTTPHeaders(authClientHeaders());
 
-      await waitForRequestWindow(28);
+      await waitForRequestWindow(vaultRequests);
 
       const runtimeJoin = local.command(['join']);
 
@@ -456,8 +464,8 @@ test(
       }
     }
 
-    async function submitVaultCode(code: string) {
-      await waitForRequestWindow(14);
+    async function submitVaultCode(code: string, vaultRequests = 14) {
+      await waitForRequestWindow(vaultRequests);
 
       await pairingCode(page).fill(code);
 

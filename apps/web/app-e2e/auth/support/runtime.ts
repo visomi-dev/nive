@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -46,12 +47,27 @@ function runtimeEntrypoint(env: NodeJS.ProcessEnv, entrypoint: 'cli.mjs' | 'main
 export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal = false) {
   const cli = runtimeEntrypoint(env, 'cli.mjs');
   const argv = [process.execPath, cli, ...args];
+  const limitCount = () =>
+    statSync(join(env['NIVE_RUNTIME_DIR']!, 'vault-429-count'), { throwIfNoEntry: false })?.size ?? 0;
+  const initialLimitCount = limitCount();
   const child = terminal
     ? spawn('script', ['-qefc', argv.map(quote).join(' '), '/dev/null'], { env: { ...env, SHELL: '/bin/sh' } })
     : spawn(process.execPath, [cli, ...args], { env });
   const finished = once(child, 'close');
   let stdout = '';
   let exited = false;
+  const exitReason = () => {
+    const output = stdout.replaceAll('\r', '');
+
+    if (
+      /^The server request limit was reached\. Retry in a minute\.(?: \(rate_limited\))?$/m.test(output) ||
+      /^\{(?:"status":"error",)?"error":"rate_limited"[,}]/m.test(output)
+    ) {
+      return 'rate_limited';
+    }
+
+    return limitCount() > initialLimitCount ? 'vault_429_observed' : 'unclassified';
+  };
 
   void finished.then(() => {
     exited = true;
@@ -71,7 +87,7 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
         .poll(() => stdout.includes(prompt) || exited, { timeout: 30_000, message: `Expected runtime prompt ${label}` })
         .toBe(true);
 
-      expect(stdout.includes(prompt), `Runtime exited before ${label}`).toBe(true);
+      expect(stdout.includes(prompt), `Runtime exited before ${label} (${exitReason()})`).toBe(true);
 
       child.stdin.write(`${answer}\n`);
     },
@@ -80,7 +96,7 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
 
       const [code] = await finished;
 
-      expect(code, `Runtime CLI exited with code ${code} (output redacted)`).toBe(0);
+      expect(code, `Runtime CLI exited with code ${code} (${exitReason()})`).toBe(0);
     },
   };
 }

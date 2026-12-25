@@ -199,27 +199,16 @@ it('reads and verifies the approver roster once for the PAKE pin and the signed 
   ).resolves.toBe('approved');
 
   expect(api.vault.mock.calls.map(([request]) => request)).toEqual([`${path}/devices`, `${path}/devices/approve`]);
+  expect(api.vault.mock.calls[0]).toEqual([`${path}/devices`, undefined, signal, 'GET', { waitIfLimited: true }]);
   expect(authenticate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ membership: head.pin }));
   expect(api.vault.mock.calls[1][1]).toMatchObject({
     payload: { previous: head.pin.checkpoint, change: { kind: 'approve', proof: peer } },
   });
 });
 
-it.each([200, 429])('uses one roster for revoke and rotate when rotation returns %i', async (status) => {
+it('uses one roster for revoke and rotate', async () => {
   const { api, vault, path, context, peer, head, refresh } = await fixture(true, 'pin-argon2id');
-  const send = api.vault.getMockImplementation()!;
-
-  if (status === 429) {
-    api.vault.mockImplementation(async (request, body) => {
-      if (request.endsWith('/rotate')) {
-        return Promise.reject(new HttpErrorResponse({ status: 429 }));
-      }
-
-      return send(request, body);
-    });
-  }
-
-  const operation = updateVaultMembership(
+  const registry = await updateVaultMembership(
     api as unknown as DatabaseHttp,
     path,
     context,
@@ -227,17 +216,8 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
     refresh,
   );
 
-  if (status === 429) {
-    await expect(operation).rejects.toMatchObject({ status: 429 });
-
-    expect(vault.advanceGeneration).not.toHaveBeenCalled();
-  } else {
-    const registry = await operation;
-
-    expect(registry.key.generation).toBe(2);
-    expect(vault.advanceGeneration).toHaveBeenCalledOnce();
-  }
-
+  expect(registry.key.generation).toBe(2);
+  expect(vault.advanceGeneration).toHaveBeenCalledOnce();
   expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
     `${path}/devices`,
     `${path}/devices/revoke`,
@@ -246,6 +226,69 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   const revoked = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
 
   expect(api.vault.mock.calls[2][1]).toMatchObject({ payload: { previous: revoked.next } });
+});
+
+it.each([
+  { phase: 'revoke', stale: false },
+  { phase: 'rotate', stale: false },
+  { phase: 'revoke', stale: true },
+] as const)('handles a rate-limited $phase with a stale checkpoint = $stale', async ({ phase, stale }) => {
+  const { api, vault, path, context, peer, head, refresh } = await fixture(true, 'pin-argon2id');
+  const send = api.vault.getMockImplementation()!;
+  const endpoint = `${path}/devices/${phase}`;
+  const calls = () => api.vault.mock.calls.filter(([request]) => request === endpoint);
+
+  api.vault.mockImplementation(async (request, body) => {
+    if (request === endpoint && calls().length === 1) {
+      return Promise.reject(new HttpErrorResponse({ status: 429 }));
+    }
+
+    return send(request, body);
+  });
+
+  vi.useFakeTimers();
+
+  try {
+    const operation = updateVaultMembership(
+      api as unknown as DatabaseHttp,
+      path,
+      context,
+      { ids: [peer.deviceId], checkpoint: head.pin.checkpoint },
+      refresh,
+    );
+    const outcome = stale
+      ? expect(operation).rejects.toMatchObject({ code: 'revision-conflict' })
+      : expect(operation).resolves.toMatchObject({ key: { generation: 2 } });
+
+    await vi.waitFor(() => expect(calls()).toHaveLength(1));
+
+    await vi.advanceTimersByTimeAsync(59_000);
+
+    expect(calls()).toHaveLength(1);
+    expect(vault.advanceGeneration).not.toHaveBeenCalled();
+
+    if (stale) {
+      vi.spyOn(context.storage, 'membershipPin').mockResolvedValueOnce({
+        ...head.pin,
+        checkpoint: 'changed-checkpoint',
+      });
+    }
+
+    await vi.runOnlyPendingTimersAsync();
+
+    await outcome;
+
+    if (stale) {
+      expect(calls()).toHaveLength(1);
+      expect(vault.advanceGeneration).not.toHaveBeenCalled();
+    } else {
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1][1]).toBe(calls()[0][1]);
+      expect(vault.advanceGeneration).toHaveBeenCalledOnce();
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each(['success', 'lost response', 'unverified', 'rejected'] as const)(

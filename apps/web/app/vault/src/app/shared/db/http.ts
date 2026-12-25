@@ -16,7 +16,8 @@ import { VaultSyncStatus } from '../vault/vault-sync-status';
 import { VaultUnlockPaused, rejectedByVaultLimiter, retryAfter, waitForVaultRetry } from './vault-retry';
 
 // Route providers are recreated during navigation. The server budget is shared across those routes.
-const cooldown = new WeakMap<AbortSignal, number>();
+type VaultCooldown = { until: number; pause: AbortController };
+const cooldown = new WeakMap<AbortSignal, VaultCooldown>();
 const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
@@ -191,7 +192,7 @@ export class DatabaseHttp {
       waitIfLimited,
     }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
-    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
+    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, true)) > 0) {
       return Promise.reject(new HttpErrorResponse({ status: 429 }));
     }
 
@@ -215,14 +216,7 @@ export class DatabaseHttp {
       return result;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
-        const until = Date.now() + retryAfter(error);
-
-        // Background device removal has its own retry window. Leave the ordinary sync queue available.
-        const limits = retirement ? retirementCooldown : cooldown;
-
-        const retryAt = Math.max(limits.get(session) ?? 0, until);
-
-        limits.set(session, retryAt);
+        const retryAt = recordCooldown(session, Date.now() + retryAfter(error), retirement);
 
         if (pauseUnlock) {
           throw new VaultUnlockPaused(retryAt);
@@ -238,8 +232,50 @@ export class DatabaseHttp {
   }
 }
 
-function remainingCooldown(session: AbortSignal, limits = cooldown): number {
-  return (limits.get(session) ?? 0) - Date.now();
+/** Aborts when ordinary vault requests begin respecting a server pause. */
+export function vaultRateLimit(session: AbortSignal): AbortSignal {
+  return vaultCooldown(session).pause.signal;
+}
+
+function vaultCooldown(session: AbortSignal): VaultCooldown {
+  const current = cooldown.get(session);
+
+  if (current && (!current.pause.signal.aborted || current.until > Date.now())) {
+    return current;
+  }
+
+  const next = { until: 0, pause: new AbortController() };
+
+  cooldown.set(session, next);
+
+  return next;
+}
+
+function recordCooldown(session: AbortSignal, until: number, retirement?: boolean): number {
+  // Background device removal has its own retry window. Leave the ordinary sync queue available.
+  if (retirement) {
+    const retryAt = Math.max(retirementCooldown.get(session) ?? 0, until);
+
+    retirementCooldown.set(session, retryAt);
+
+    return retryAt;
+  }
+
+  const limit = vaultCooldown(session);
+
+  limit.until = Math.max(limit.until, until);
+
+  if (limit.until > Date.now()) {
+    limit.pause.abort();
+  }
+
+  return limit.until;
+}
+
+function remainingCooldown(session: AbortSignal, retirement = false): number {
+  const until = retirement ? retirementCooldown.get(session) : cooldown.get(session)?.until;
+
+  return (until ?? 0) - Date.now();
 }
 
 function validPath(path: string): boolean {
