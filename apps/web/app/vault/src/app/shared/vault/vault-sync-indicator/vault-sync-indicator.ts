@@ -39,6 +39,8 @@ export class VaultSyncIndicator {
     return this.householdOffline() || (this.showSyncNotice() && attention);
   });
 
+  protected readonly waitingForBackup = $localize`:@@vaultSyncWaiting:Waiting for backup`;
+
   readonly notice = input('');
   protected readonly label = computed(() => {
     const notice = this.notice();
@@ -66,7 +68,7 @@ export class VaultSyncIndicator {
       case 'retry':
         return $localize`:@@vaultSyncFailed:We couldn’t sync your data`;
       case 'waiting':
-        return $localize`:@@vaultSyncWaiting:Waiting for backup`;
+        return this.waitingForBackup;
       case 'offline':
         return $localize`:@@vaultSyncOffline:Your data is offline`;
       default:

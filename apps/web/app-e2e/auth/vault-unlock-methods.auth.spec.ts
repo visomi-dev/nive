@@ -588,7 +588,8 @@ test(
     await forgotPin(page).click();
 
     await expect(page).toHaveURL(
-      (reset) => reset.pathname === '/en/vault/pairing' && reset.hash === '#forgot-pin' && !reset.href.includes(entryId),
+      (reset) =>
+        reset.pathname === '/en/vault/pairing' && reset.hash === '#forgot-pin' && !reset.href.includes(entryId),
     );
 
     await submitResetWords(page, words, email);

@@ -13,6 +13,7 @@
     <a
       appUI
       app-workspace-back-link
+      underline="none"
       [routerLink]="copyReturnPath()"
       [fragment]="sharedMovementId()"
       i18n="@@householdCopyBack"
@@ -340,7 +341,14 @@
 
 <ng-template #settings>
   @if (screen === 'settings') {
-    <a appUI app-workspace-back-link routerLink="/household" queryParamsHandling="preserve" i18n="@@householdTitle">
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      routerLink="/household"
+      queryParamsHandling="preserve"
+      i18n="@@householdTitle"
+    >
       Household
     </a>
 
@@ -392,6 +400,7 @@
     <a
       appUI
       app-workspace-back-link
+      underline="none"
       routerLink="/household/settings"
       queryParamsHandling="preserve"
       i18n="@@householdSettings"
@@ -414,14 +423,7 @@
     } @else if (screen === 'settings/backup' && phase() === 'ready') {
       <app-household-recovery />
 
-      <button
-        appUI
-        type="button"
-        variant="ghost"
-        class="w-fit ui-quiet-action"
-        (click)="lock()"
-        i18n="@@householdLock"
-      >
+      <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="lock()" i18n="@@householdLock">
         Lock household vault
       </button>
     } @else if (screen === 'settings/delete' && role() === 'owner') {

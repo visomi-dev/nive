@@ -149,6 +149,7 @@ export class VaultWorkspace {
 
   private navigationSignal: AbortSignal | undefined;
   private controller = new AbortController();
+  private membershipChange: AbortSignal | undefined;
   private reconciling: Promise<void> | undefined;
 
   readonly pinDraft = signal('');
@@ -425,11 +426,19 @@ export class VaultWorkspace {
   async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {
     let committed = false;
 
-    await this.run(async () => {
-      await this.privateResource.changeAccess(this.requiredTarget(), decision);
+    await this.run(async (abortSignal) => {
+      this.membershipChange = abortSignal;
 
-      committed = true;
-      this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+      try {
+        await this.privateResource.changeAccess(this.requiredTarget(), decision);
+
+        committed = true;
+        this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+      } finally {
+        if (this.membershipChange === abortSignal) {
+          this.membershipChange = undefined;
+        }
+      }
     });
 
     return committed;
@@ -786,20 +795,17 @@ export class VaultWorkspace {
   }
 
   private current(abortSignal: AbortSignal): void {
+    const keepsHouseholdOperation = this.household && this.keepingWorkspaceView() && this.authorized();
     const changingView =
-      this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation;
+      !this.personal &&
+      (this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation);
     // Personal owns its opening operation above the topic outlet, even before it can reuse a verified view.
     const keepsPersonalOperation =
       this.offlinePersonal && (this.keepingWorkspaceView() || this.vaultView.continuesWorkspace());
-    const interrupted = this.navigation.active() && !keepsPersonalOperation;
+    const navigatingAway = this.navigation.active() && !keepsPersonalOperation;
+    const interrupted = !keepsHouseholdOperation && (changingView || navigatingAway);
 
-    if (
-      abortSignal.aborted ||
-      abortSignal !== this.controller.signal ||
-      (!this.personal && changingView) ||
-      interrupted ||
-      !this.sameSession()
-    ) {
+    if (abortSignal.aborted || abortSignal !== this.controller.signal || interrupted || !this.sameSession()) {
       throw new VaultError('stale-operation');
     }
   }
@@ -1148,10 +1154,21 @@ export class VaultWorkspace {
 
       this.navigationSignal = context.cancellation;
       const cancel = () => {
-        const eligible = !this.busy() && canKeepTarget();
-        const writerReady = this.household && this.privateResource.synchronized() && Boolean(this.canWriteObject());
+        const busy = this.busy();
+        const continuesHousehold = this.household && this.vaultView.continuesWorkspace();
+        const updatingVault = this.busyState() === 'background' || this.membershipChange === this.controller.signal;
+        const keepsUpdate = continuesHousehold && updatingVault;
+        const eligible = canKeepTarget() && (!busy || keepsUpdate);
+        const writerReady =
+          this.household && !busy && this.privateResource.synchronized() && Boolean(this.canWriteObject());
+        const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady);
 
-        this.reset(this.vaultView.acceptView(this.target(), eligible, writerReady));
+        // The same Household owns the operation across read screens, including a pending rotation receipt.
+        if (accepted && keepsUpdate) {
+          return;
+        }
+
+        this.reset(accepted);
       };
 
       context.cancellation.addEventListener('abort', cancel, { once: true });

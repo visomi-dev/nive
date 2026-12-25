@@ -7,6 +7,7 @@
     <a
       appUI
       app-workspace-back-link
+      underline="none"
       routerLink="/household/settings"
       queryParamsHandling="preserve"
       i18n="@@householdSettings"
@@ -14,13 +15,21 @@
       Household settings
     </a>
   } @else if (page === 'expenses') {
-    <a appUI app-workspace-back-link routerLink="/household" queryParamsHandling="preserve" i18n="@@householdTitle">
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      routerLink="/household"
+      queryParamsHandling="preserve"
+      i18n="@@householdTitle"
+    >
       Household
     </a>
   } @else {
     <a
       appUI
       app-workspace-back-link
+      underline="none"
       routerLink="/household/expenses"
       queryParamsHandling="preserve"
       i18n="@@householdActivity"
@@ -99,17 +108,17 @@
 
     <ng-container [ngTemplateOutlet]="monthControl" />
 
-    @if (canWrite) {
-      <a
-        appUI="button"
-        class="min-h-11 w-full sm:w-fit"
-        routerLink="/household/expenses/add"
-        queryParamsHandling="preserve"
-        i18n="@@householdAddExpense"
-      >
-        Add expense
-      </a>
-    }
+    <!-- Keep the rows below the action in place during background reconciliation. -->
+    <a
+      appUI="button"
+      class="min-h-11 w-full sm:w-fit"
+      [class.invisible]="!canWrite"
+      routerLink="/household/expenses/add"
+      queryParamsHandling="preserve"
+      i18n="@@householdAddExpense"
+    >
+      Add expense
+    </a>
 
     <section aria-labelledby="household-paid-heading">
       <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
@@ -141,16 +150,21 @@
         }
       </ul>
 
-      @if (canInvite() && store.activeMembers().length === 1) {
-        <a
-          appUI
-          class="inline-flex min-h-11 items-center"
-          routerLink="/household/settings/invitations"
-          queryParamsHandling="preserve"
-          i18n="@@householdInviteSomeone"
-        >
-          Invite someone
-        </a>
+      @if (store.activeMembers().length === 1) {
+        <!-- Keep links below the roster in place while invitation access loads. -->
+        <div class="flex min-h-11 items-center">
+          @if (canInvite()) {
+            <a
+              appUI
+              class="inline-flex min-h-11 items-center"
+              routerLink="/household/settings/invitations"
+              queryParamsHandling="preserve"
+              i18n="@@householdInviteSomeone"
+            >
+              Invite someone
+            </a>
+          }
+        </div>
       }
     </section>
 

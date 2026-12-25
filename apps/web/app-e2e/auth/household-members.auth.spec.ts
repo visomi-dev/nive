@@ -10,6 +10,7 @@ import {
   signup,
   startVaultRecovery,
   test,
+  waitForRequestWindow,
 } from './support/fixtures';
 import {
   personalTopic,
@@ -56,6 +57,33 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function holdRotationKeyWrite(page: Page) {
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+
+    IDBObjectStore.prototype.add = function (this: IDBObjectStore, ...args: Parameters<typeof add>) {
+      const request = add.apply(this, args);
+
+      if (this.name === 'keys') {
+        IDBObjectStore.prototype.add = add;
+
+        const transaction = this.transaction;
+        const complete = transaction.oncomplete;
+
+        transaction.oncomplete = (event) => {
+          // The real transaction committed. Hold its notification to the tab's vault.
+          window.addEventListener('test-complete-rotation-key-write', () => complete?.call(transaction, event), {
+            once: true,
+          });
+          document.documentElement.dataset['rotationKeyStored'] = 'true';
+        };
+      }
+
+      return request;
+    };
+  });
+}
+
 async function enterRecoveryWords(page: Page, words: string) {
   await page.getByLabel('Your 12 words', { exact: true }).fill(words);
 
@@ -98,6 +126,101 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
 
   await expect(ledgerAccount(page, 'Synthetic survivor personal cash')).toBeVisible();
 }
+
+test(
+  'keeps the owner’s Household open when they go back while a member removal finishes',
+  { tag: ['@household', '@sync'] },
+  async ({ page: owner, browser, baseURL }) => {
+    test.setTimeout(180_000);
+    const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+    const committed = deferred<{ status: number; roster: string }>();
+    const release = deferred<void>();
+    const rotation = '**/domains/private-resources/devices/rotate';
+
+    try {
+      const member = await memberContext.newPage();
+      const memberName = 'Synthetic departing member';
+
+      await signup(owner);
+
+      const memberEmail = await signup(member);
+
+      await owner.goto('/en/personal');
+
+      await setupPersonalVault(owner, 'pin');
+
+      await householdHome(owner);
+
+      await createHousehold(owner);
+
+      await joinHousehold(owner, member, memberEmail, memberName);
+
+      await householdSettings(owner, 'Household members');
+
+      await waitForRequestWindow();
+
+      const row = owner.getByRole('listitem').filter({ hasText: memberName });
+
+      await row.getByRole('button', { name: 'Remove member' }).click();
+
+      await owner.route(rotation, async (route) => {
+        const response = await route.fetch();
+        const roster = new URL(route.request().url()).pathname.replace(/\/rotate$/, '');
+
+        committed.resolve({ status: response.status(), roster });
+
+        await release.promise;
+
+        await route.fulfill({ response });
+      });
+
+      await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
+
+      const receipt = await committed.promise;
+
+      expect(receipt.status).toBe(200);
+
+      // The roster already reflects the removal while the owner's rotation receipt is still in flight.
+      await expect(row).toHaveCount(0, householdSync);
+
+      const rejected = await member.request.get(receipt.roster);
+
+      expect(rejected.status()).toBe(403);
+
+      await holdRotationKeyWrite(owner);
+
+      release.resolve();
+
+      await expect(owner.locator('html')).toHaveAttribute('data-rotation-key-stored', 'true');
+
+      await owner.getByRole('link', { name: 'Household settings', exact: true }).click();
+
+      await expect(owner).toHaveURL(/\/household\/settings$/);
+
+      await expect(owner.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
+
+      await owner.evaluate(() => window.dispatchEvent(new Event('test-complete-rotation-key-write')));
+
+      await expect(
+        owner.getByText('Household access updated. Check whether you need new recovery words.'),
+      ).toBeVisible();
+
+      await owner.getByRole('link', { name: 'Household backup', exact: true }).click();
+
+      await expect(owner.getByRole('heading', { name: 'Household backup', exact: true })).toBeVisible();
+
+      await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible(
+        householdSync,
+      );
+    } finally {
+      release.resolve();
+
+      await owner.unrouteAll({ behavior: 'wait' });
+
+      await memberContext.close();
+    }
+  },
+);
 
 test(
   'shares Household with two accounts and rotates away a removed member',

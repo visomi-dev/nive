@@ -1,11 +1,68 @@
+import type { Page } from '@playwright/test';
+
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { householdSettings, householdSync } from './support/household';
+import { householdSync } from './support/household';
 import { captureSpanishCopy, finalScreenshots } from './support/household-screenshots';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 const recurringTimeout = finalScreenshots ? 360_000 : 240_000;
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+
+async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promise<void>) {
+  const roster = '**/domains/private-resources/devices/household';
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route(roster, async (route) => {
+    const response = await route.fetch();
+
+    expect(response.status()).toBe(200);
+
+    await gate;
+
+    await route.fulfill({ response });
+  });
+
+  try {
+    await openHousehold();
+
+    const settings = page.getByRole('link', { name: 'Household settings', exact: true });
+    const invite = page.getByRole('link', { name: 'Invite someone', exact: true });
+    const settingsTop = () => settings.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+
+    await expect(settings).toBeVisible();
+
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+
+    await expect(invite).toHaveCount(0);
+
+    const beforeRoster = await settingsTop();
+
+    // Hydrating invitation permissions must not move the Settings link.
+    release();
+
+    await expect(invite).toBeVisible();
+
+    const afterRoster = await settingsTop();
+
+    expect(afterRoster).toBe(beforeRoster);
+
+    await settings.click();
+
+    await expect(page).toHaveURL('/en/household/settings');
+
+    await page.getByRole('link', { name: 'Household backup', exact: true }).click();
+  } finally {
+    release();
+
+    await page.unroute(roster);
+  }
+}
 
 test(
   'records a due recurring expense and reviews a shared personal expense before saving',
@@ -145,9 +202,9 @@ test(
       .getByRole('listitem')
       .filter({ hasText: movement });
 
-    await navigate('Household');
+    await waitForRequestWindow();
 
-    await householdSettings(page, 'Household backup');
+    await openBackupWhileRosterLoads(page, () => navigate('Household'));
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 

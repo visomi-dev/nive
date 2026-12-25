@@ -542,7 +542,9 @@ test(
 
     await row(contribution).getByRole('link').click();
 
-    await expect(personal.getByRole('heading', { name: contribution, exact: true, level: 1 })).toBeVisible(householdSync);
+    await expect(personal.getByRole('heading', { name: contribution, exact: true, level: 1 })).toBeVisible(
+      householdSync,
+    );
 
     await expect(personal).toContainText('Transfer');
 
