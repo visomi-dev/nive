@@ -4,7 +4,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
-import { setLedgerDay } from './support/ledger';
+import { personalTopic, setLedgerDay } from './support/ledger';
 import {
   button,
   completeGuidedPinSetup,
@@ -31,7 +31,7 @@ async function startGuidedImport(page: Page, goal = 'Make it to payday'): Promis
   await button(page, 'Continue').click();
 
   await expect(
-    page.getByText('Step 4 of 7', { exact: true }).or(page.getByText('Step 4 of 8', { exact: true })),
+    page.getByText('Step 4 of 8', { exact: true }).or(page.getByText('Step 4 of 9', { exact: true })),
   ).toBeVisible();
 
   await completeGuidedPinSetup(page);
@@ -141,7 +141,7 @@ test(
 
     await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 
-    await expect(page.getByText('Step 6 of 7', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 7 of 8', { exact: true })).toBeVisible();
 
     await expect(radio(page, '$12,000 MXN')).toBeChecked();
 
@@ -167,9 +167,21 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
+    await personalTopic(page, 'budget');
 
-    await page.getByRole('link', { name: 'Edit budget', exact: true }).click();
+    await page.getByRole('link', { name: /^My spending\b/ }).click();
+
+    const budget = page.getByRole('region', { name: 'My spending', exact: true });
+
+    await expect(budget.locator('dd')).toHaveText(['$12,000', '$0']);
+
+    await expect(budget.locator('p.tabular-nums')).toHaveText('$12,000');
+
+    await budget.getByRole('button', { name: 'Edit budget', exact: true }).click();
+
+    await expect(budget.getByRole('heading', { name: 'Edit budget', exact: true })).toBeVisible();
+
+    await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -179,7 +191,7 @@ test(
 
     await expect(movements.getByText('Synthetic pen', { exact: true })).toBeVisible();
 
-    await openLocalImporter(importer);
+    await openLocalImporter(page);
 
     await loadCsv();
 
@@ -187,13 +199,19 @@ test(
 
     await expect(approve).toBeDisabled();
 
+    await personalTopic(page, 'movements');
+
     await expect(movements.getByRole('listitem')).toHaveCount(2);
 
-    await expect(page.locator('app-personal-budgets li').filter({ has: heading(page, 'My spending') })).toHaveCount(1);
+    await personalTopic(page, 'budget');
 
     await expect(
-      page.locator('app-personal-accounts li').filter({ has: page.getByText('Main account', { exact: true }) }),
+      page.locator('app-personal-budgets li').filter({ has: page.getByRole('link', { name: /My spending/ }) }),
     ).toHaveCount(1);
+
+    await personalTopic(page, 'accounts');
+
+    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /^Main account\b/ })).toHaveCount(1);
   },
 );
 
@@ -305,11 +323,17 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$0 of $6,000 MXN saved' })).toBeVisible();
+    await personalTopic(page, 'goals');
 
-    await expect(heading(page, 'My savings goal')).toHaveCount(1);
+    await page.getByRole('link', { name: /^My savings goal\b/ }).click();
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    const goal = page.getByRole('region', { name: 'My savings goal', exact: true });
+
+    await expect(goal.locator('p.tabular-nums')).toHaveText('$0');
+
+    await expect(goal).toContainText('Target $6,000 by');
+
+    await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
@@ -362,5 +386,5 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await button(page, 'Go to Home').click();
 
-  await expect(page.getByRole('progressbar', { name: '$0 of $12,000 MXN spent this month' })).toBeVisible();
+  await expect(page.getByText('Left to spend $12,000', { exact: true })).toBeVisible();
 });

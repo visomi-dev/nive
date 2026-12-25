@@ -9,6 +9,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 import { type AuthRenderContext } from '../auth/session/models';
 import { destination as authDestination, safeReturnTo } from '../auth/session/navigation';
+import { personalPath } from '../auth/session/personal-return';
 
 import { createSsrProxyPolicy } from './ssr-proxy-policy';
 import { createSsrRequest } from './ssr-request';
@@ -282,7 +283,7 @@ export function createAngularApp(
     rateLimit({ ...limits, limit: 600, keyGenerator: () => 'ssr' }),
   );
 
-  documents.use((request, response, next) => {
+  documents.use(async (request, response, next) => {
     if (proxyPolicy && !proxyPolicy.accepts(request)) {
       next(new HttpError(400, 'request_invalid'));
 
@@ -295,6 +296,22 @@ export function createAngularApp(
     const redirect = protectedRedirect(request, auth, options);
 
     if (redirect) {
+      const [, locale, ...segments] = request.path.split('/');
+
+      // A document redirect cannot save a private fragment. Bootstrap on the vault
+      // origin so the client guard can keep it in this tab before leaving for sign-in.
+      if (surface === 'vault' && personalPath.test(`/${segments.join('/')}`)) {
+        const shell = await splitShell(locale);
+
+        response
+          .type('html')
+          .set('cache-control', 'private, no-store')
+          .set('content-security-policy', shellPolicy(shell, shellNonce))
+          .send(shell);
+
+        return;
+      }
+
       response.set('cache-control', 'no-store').redirect(302, redirect);
 
       return;

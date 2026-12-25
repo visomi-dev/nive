@@ -40,6 +40,7 @@ export class VaultSession {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly revision = signal(0);
+  private readonly explicitLocks = signal(0);
   private readonly selected = signal<{ id: string; version: number; ownerId: string } | null>(null);
   private readonly phase = signal<VaultState>('locked');
   private readonly cleartext = signal('');
@@ -86,6 +87,8 @@ export class VaultSession {
       ? this.catalog().filter((binding) => binding.ownerId === localVaultOwner(this.session))
       : [],
   );
+
+  readonly explicitLockVersion = this.explicitLocks.asReadonly();
 
   readonly writer = () => this.active().vault.writer;
 
@@ -411,6 +414,11 @@ export class VaultSession {
     this.revision.update((value) => value + 1);
   }
 
+  lockExplicitly(): void {
+    this.explicitLocks.update((value) => value + 1);
+    this.lock();
+  }
+
   lock(broadcast = true): void {
     this.activity?.stop();
     this.activity = undefined;
@@ -479,7 +487,10 @@ export class VaultSession {
         this.alternateScopes.has(id) !== Boolean(alternate) || this.bindings.get(id)?.method !== context.method,
       openStorage: () => openVaultStorage(this.database, session),
       onState: (created, state) => this.updateScopeState(created, state),
-      onLock: () => this.lock(false),
+      onLock: () => {
+        this.explicitLocks.update((value) => value + 1);
+        this.lock(false);
+      },
     });
 
     assertVaultCurrent(session.isCurrent);

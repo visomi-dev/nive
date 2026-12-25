@@ -37,6 +37,8 @@ async function setup(url: string, { online = true, open = false } = {}) {
       component: WorkspaceFixture,
     }));
 
+  routerRoutes.push({ path: 'vault/unlock', data: undefined, component: WorkspaceFixture });
+
   TestBed.configureTestingModule({
     providers: [
       provideRouter(routerRoutes),
@@ -203,6 +205,23 @@ it.each(['/vault', '/welcome', '/welcome/agent'])('allows setup itself at %s wit
   }
 
   expect(router.url).toBe(path);
+});
+
+it('keeps the Devices section selected across targeted vault unlock', async () => {
+  const { harness, router } = await setup('/vault?open=personal#vault-access-heading');
+  const vaultPage = harness.routeDebugElement!.injector.get(VaultNavigation);
+
+  await vaultPage.switchView(true, target);
+
+  const query = '?tenantId=tenant&scopeId=scope&objectId=ledger';
+
+  expect(router.url).toBe(`/vault/unlock${query}#vault-access-heading`);
+
+  const unlockPage = harness.routeDebugElement!.injector.get(VaultNavigation);
+
+  await unlockPage.switchView(false, target);
+
+  expect(router.url).toBe(`/vault${query}#vault-access-heading`);
 });
 
 it.each(['/vault', '/vault/onboarding', '//external.example', 'https://external.example/personal'])(

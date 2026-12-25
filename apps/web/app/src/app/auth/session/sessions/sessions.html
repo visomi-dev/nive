@@ -1,4 +1,4 @@
-<section class="flex max-w-2xl min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-3">
     <h1 appUI appNavigationHeading i18n="@@authSessions">Sessions</h1>
 
@@ -51,7 +51,7 @@
     <app-loading-skeleton shape="rows" />
   } @else {
     @for (entry of entries(); track entry.id) {
-      <section appUI="card">
+      <section class="grid gap-3 border-y border-muted/30 py-4">
         <h2 class="font-semibold">{{ entry.current ? currentLabel : otherLabel }}</h2>
 
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
@@ -77,7 +77,8 @@
           [attr.aria-expanded]="confirm() === entry.id"
           [attr.aria-controls]="'session-confirmation-' + entry.id"
           appUI
-          variant="secondary"
+          variant="ghost"
+          class="ui-quiet-action justify-self-start"
           [disabled]="action.busy()"
           (click)="toggleRevocationConfirmation(entry.id)"
           i18n="@@authEndSession"

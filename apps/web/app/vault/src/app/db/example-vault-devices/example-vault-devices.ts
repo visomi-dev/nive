@@ -163,10 +163,13 @@ export class ExampleVaultDevices {
   protected manualProof = '';
 
   readonly runtimePairing = input(false);
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly assistantReview = input(false, { alias: 'assistant-review' });
   readonly linked = output<void>();
   readonly backed = input(false);
   readonly review = input<string>();
   readonly rpId = input.required<string>();
+  readonly recover = input(false);
 
   readonly recovering = computed(() => Boolean(this.pairing.recoveryMode() ?? this.pairing.recoveryReauth()));
 
@@ -372,9 +375,15 @@ export class ExampleVaultDevices {
     },
   });
 
-  private readonly initialize = afterNextRender(
-    () => void this.pairing.initialize(this.target(), this.rpId(), this.backed()),
-  );
+  private readonly initialize = afterNextRender(() => {
+    const navigation = this.navigation.context().cancellation;
+
+    void this.pairing.initialize(this.target(), this.rpId(), this.backed()).then(() => {
+      if (this.recover() && !navigation.aborted) {
+        this.pairing.selectRecovery('words');
+      }
+    });
+  });
 
   private readonly loadReview = effect((cleanup) => {
     const requestId = this.review();
@@ -384,7 +393,7 @@ export class ExampleVaultDevices {
     }
 
     const controller = new AbortController();
-    const ready = untracked(() => this.pairing.approverReady());
+    const ready = this.pairing.approverReady();
 
     this.reviewCode.set('');
     void this.pairing.loadReview(ready ? requestId : undefined, controller.signal);

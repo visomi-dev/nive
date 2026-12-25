@@ -1,4 +1,4 @@
-<section class="flex max-w-4xl min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-2">
     <h1 appUI appNavigationHeading i18n="@@authSecurity">Security</h1>
   </header>
@@ -8,32 +8,39 @@
   @if (action.loading()) {
     <app-loading-skeleton shape="cards" />
   } @else {
-    <div class="grid gap-4 sm:grid-cols-2">
-      <section appUI="card">
+    <div class="grid divide-y divide-muted/30">
+      <section class="grid gap-1 py-3">
         <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
 
         <p appUI tone="muted" i18n="@@authPasskeysDescription">Manage the passkeys you use to sign in.</p>
 
         <a
           appUI
-          class="mt-auto inline-flex min-h-11 items-center self-start"
+          class="inline-flex min-h-11 w-fit items-center"
           routerLink="/security/passkeys"
           i18n="@@authManagePasskeys"
         >
           Manage passkeys
         </a>
 
-        <a appUI [href]="links.href('vault', '/vault/passkeys')" i18n="@@vaultUnlockPasskeys">Vault passkeys</a>
+        <a
+          appUI
+          class="inline-flex min-h-11 w-fit items-center"
+          [href]="links.href('vault', '/vault/passkeys')"
+          i18n="@@vaultUnlockPasskeys"
+        >
+          Vault passkeys
+        </a>
       </section>
 
-      <section appUI="card">
+      <section class="grid gap-1 py-3">
         <h2 appUI uiSize="sm" i18n="@@authPassword">Password</h2>
 
         <p appUI tone="muted">{{ methods()?.password ? enabled : disabled }}</p>
 
         <a
           appUI
-          class="mt-auto inline-flex min-h-11 items-center self-start"
+          class="inline-flex min-h-11 w-fit items-center"
           routerLink="/security/password"
           i18n="@@authManagePassword"
         >
@@ -42,14 +49,14 @@
       </section>
 
       @if (session.providers()?.google?.enabled || methods()?.google?.length) {
-        <section appUI="card">
+        <section class="grid gap-1 py-3">
           <h2 appUI uiSize="sm">Google</h2>
 
           <p appUI tone="muted">{{ methods()?.google?.length ? enabled : disabled }}</p>
 
           <a
             appUI
-            class="mt-auto inline-flex min-h-11 items-center self-start"
+            class="inline-flex min-h-11 w-fit items-center"
             routerLink="/security/google"
             i18n="@@authManageGoogle"
           >
@@ -59,14 +66,14 @@
       }
 
       @if (session.providers()?.totp || methods()?.totp) {
-        <section appUI="card">
+        <section class="grid gap-1 py-3">
           <h2 appUI uiSize="sm" i18n="@@authAuthenticator">Authenticator app</h2>
 
           <p appUI tone="muted">{{ methods()?.totp ? enabled : disabled }}</p>
 
           <a
             appUI
-            class="mt-auto inline-flex min-h-11 items-center self-start"
+            class="inline-flex min-h-11 w-fit items-center"
             routerLink="/security/totp"
             i18n="@@authManageAuthenticator"
           >
@@ -76,7 +83,7 @@
           @if (methods()?.totp) {
             <a
               appUI
-              class="mt-auto inline-flex min-h-11 items-center self-start"
+              class="inline-flex min-h-11 w-fit items-center"
               routerLink="/security/recovery-codes"
               i18n="@@authBackupCodes"
             >
@@ -86,7 +93,7 @@
         </section>
       }
 
-      <section appUI="card">
+      <section class="grid gap-1 py-3">
         <h2 appUI uiSize="sm" i18n="@@authSessions">Sessions</h2>
 
         <p appUI tone="muted" i18n="@@authSessionsDescription">
@@ -95,7 +102,7 @@
 
         <a
           appUI
-          class="mt-auto inline-flex min-h-11 items-center self-start"
+          class="inline-flex min-h-11 w-fit items-center"
           routerLink="/security/sessions"
           i18n="@@authManageSessions"
         >
@@ -103,17 +110,12 @@
         </a>
       </section>
 
-      <section appUI="card">
+      <section class="grid gap-1 py-3">
         <h2 appUI uiSize="sm" i18n="@@authAccount">Account</h2>
 
         <p appUI tone="muted" i18n="@@authEmailSecurityDescription">Keep your recovery email up to date.</p>
 
-        <a
-          appUI
-          class="mt-auto inline-flex min-h-11 items-center self-start"
-          routerLink="/account"
-          i18n="@@authManageAccount"
-        >
+        <a appUI class="inline-flex min-h-11 w-fit items-center" routerLink="/account" i18n="@@authManageAccount">
           Manage account
         </a>
       </section>

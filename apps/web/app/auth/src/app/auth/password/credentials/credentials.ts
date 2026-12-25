@@ -3,7 +3,7 @@ import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text, Link, Field, Input } from '@nive/web-angular/ui';
+import { Button, Heading, Link, Field, Input } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -16,19 +16,7 @@ import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
 
 @Component({
   selector: 'app-password-credentials',
-  imports: [
-    NavigationHeading,
-    WelcomeArt,
-    Button,
-    Heading,
-    Text,
-    Link,
-    Field,
-    Input,
-    FormField,
-    RouterLink,
-    AuthFeedback,
-  ],
+  imports: [NavigationHeading, WelcomeArt, Button, Heading, Link, Field, Input, FormField, RouterLink, AuthFeedback],
   providers: [Action, AuthHttp, Passwords, Passkeys],
   templateUrl: './credentials.html',
 })
@@ -63,7 +51,6 @@ export class PasswordCredentials {
   readonly title = this.signup
     ? $localize`:@@authPasswordSignUpTitle:Create your account`
     : $localize`:@@authPasswordSignInTitle:Sign in with a password`;
-  readonly description = $localize`:@@authPasswordSigninDescription:We’ll ask for a verification code next.`;
   readonly emailLabel = $localize`:@@authEmail:Email address`;
   readonly passwordLabel = $localize`:@@authPassword:Password`;
   readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;

@@ -20,6 +20,7 @@ import {
   waitForRequestWindow,
 } from './support/fixtures';
 import {
+  personalTopic,
   compactBrowserLedger,
   completeVaultPull,
   openPersonal,
@@ -162,10 +163,14 @@ test(
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
-      const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+      await personalTopic(page, 'accounts');
+
+      const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
       const movements = page.getByRole('region', { name: 'Movements', exact: true });
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+      await personalTopic(page, 'movements');
 
       await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
 
@@ -206,7 +211,11 @@ test(
         stdout: added.stdout,
       });
 
-      await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
+
+      await personalTopic(page, 'movements');
 
       const posted = movements.getByRole('listitem').filter({ hasText: note });
 
@@ -221,7 +230,9 @@ test(
         }),
       ).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"terminal_required"') });
 
-      await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
 
       const voided = local.command(['tx', 'void', '--id', movementId]);
 
@@ -237,9 +248,11 @@ test(
         voided.child.kill();
       }
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
 
-      await expect(posted.getByText('Void', { exact: true })).toBeVisible();
+      await personalTopic(page, 'movements');
+
+      await expect(posted).toContainText(/\bVoid\b/);
 
       const batch = join(local.directory, 'import-batch.json');
       const exportPath = join(local.directory, 'import-review.json');
@@ -308,7 +321,11 @@ test(
         apply.child.kill();
       }
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+      await personalTopic(page, 'movements');
 
       await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
 
@@ -338,7 +355,7 @@ test(
 
       const email = await signup(page);
 
-      await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await page.goto('/en/personal');
 
       await setupPersonalVault(page, 'pin');
 
@@ -449,10 +466,7 @@ test(
       const email = await signup(member);
       const guestEmail = await signup(guest);
 
-      await owner
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Personal finances', exact: true })
-        .click();
+      await owner.goto('/en/personal');
 
       await setupPersonalVault(owner, 'pin');
 

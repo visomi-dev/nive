@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
@@ -14,7 +14,7 @@ it('routes a verified local vault to unlock when the backup service is unavailab
 
   TestBed.configureTestingModule({
     providers: [
-      { provide: ActivatedRoute, useValue: { firstChild: null } },
+      { provide: ActivatedRoute, useValue: { firstChild: null, snapshot: { queryParamMap: convertToParamMap({}) } } },
       { provide: VaultNavigation, useValue: { switchView } },
       {
         provide: VaultWorkspace,

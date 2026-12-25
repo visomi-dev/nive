@@ -3,27 +3,32 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
 
-import { VaultSession } from '../../shared/vault/vault-session';
+import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
+import { Menu } from '../../menu/menu';
+import { VaultSignOut } from '../../shared/vault/vault-sign-out';
 
 import { AuthenticatedLayout } from './authenticated-layout';
 
 @Component({ selector: 'app-vault-route-fixture', template: '<h1>Fixture route</h1>' })
 class VaultRouteFixture {}
 
-async function setupLayout() {
+@Component({ selector: 'app-vault-setup-fixture', template: '<h1>Vault setup</h1>' })
+class VaultSetupFixture {
+  readonly hideAppNavigation = signal(true);
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+async function setupLayout(path = '/home') {
   const user = signal({
     id: '11111111-1111-4111-8111-111111111111',
     email: 'synthetic@example.test',
     emailVerified: true,
   });
-  const resumable = signal(false);
-  const vault = {
-    knownBindings: () => [{}],
-    canResume: resumable,
-    lock: vi.fn(() => resumable.set(false)),
-  };
+  const logout = vi.spyOn(VaultSignOut.prototype, 'run').mockResolvedValue(undefined);
 
   TestBed.configureTestingModule({
     providers: [
@@ -34,7 +39,11 @@ async function setupLayout() {
           component: AuthenticatedLayout,
           children: [
             { path: 'home', component: VaultRouteFixture },
-            { path: 'account', component: VaultRouteFixture },
+            { path: 'vault', component: VaultRouteFixture },
+            { path: 'vault/setup', component: VaultSetupFixture },
+            { path: 'welcome', component: VaultRouteFixture },
+            { path: 'menu', component: Menu },
+            { path: 'menu/account', component: Menu, data: { menuSection: 'account' } },
           ],
         },
       ]),
@@ -51,41 +60,85 @@ async function setupLayout() {
     ],
   });
 
-  TestBed.overrideProvider(VaultSession, { useValue: vault });
+  TestBed.overrideProvider(ExampleVaultPairingNotices, { useValue: { pending: signal([]) } });
+  TestBed.overrideProvider(Action, {
+    useValue: { busy: () => false, pending: () => null, error: () => '', errorFocus: () => 0, notice: () => '' },
+  });
 
-  const harness = await RouterTestingHarness.create('/home');
+  const harness = await RouterTestingHarness.create(path);
 
-  return { harness, resumable, vault };
+  return { harness, logout };
 }
 
-it('keeps primary navigation icons distinct and shortens the mobile Personal label', async () => {
+it('renders the same four destinations in both navigation landmarks', async () => {
   const { harness } = await setupLayout();
-  const links = [...harness.routeNativeElement!.querySelectorAll('nav[appUI="navbar"] a')];
+  const root = harness.routeNativeElement!;
+  const mobile = [...root.querySelectorAll('nav[appUI="navbar"] a')];
+  const desktop = [...root.querySelectorAll('app-sidebar nav a')];
 
-  expect(links.map((link) => link.textContent?.trim())).toEqual(['Home', 'Personal', 'Household', 'Vault']);
-  expect(new Set(links.map((link) => link.querySelector('path')?.getAttribute('d'))).size).toBe(links.length);
-  expect(harness.routeNativeElement!.querySelector('app-sidebar a[href="/personal"]')?.textContent?.trim()).toBe(
-    'Personal finances',
-  );
+  expect(root.querySelector('header[app-topbar]')).toBeNull();
+  expect(mobile.map((link) => link.textContent?.trim())).toEqual(['Home', 'Personal', 'Household', 'Menu']);
+  expect(desktop.map((link) => link.textContent?.trim())).toEqual(mobile.map((link) => link.textContent?.trim()));
+  expect(new Set(mobile.map((link) => link.querySelector('path')?.getAttribute('d'))).size).toBe(4);
+  expect(root.querySelector('nav[appUI="navbar"] a[aria-current="page"]')?.getAttribute('href')).toBe('/home');
 });
 
-it('offers to lock an open vault in the account menu', async () => {
-  const { harness, resumable, vault } = await setupLayout();
-  const lockButtons = () =>
-    [...(harness.routeNativeElement?.querySelectorAll('button') ?? [])].filter(
-      (button) => button.textContent?.trim() === 'Lock vault',
-    );
+it.each(['/vault', '/menu/account'])('marks Menu current for %s', async (path) => {
+  const { harness } = await setupLayout(path);
 
-  expect(lockButtons()).toHaveLength(0);
-  resumable.set(true);
+  expect(
+    harness.routeNativeElement!.querySelector('nav[appUI="navbar"] a[aria-current="page"]')?.getAttribute('href'),
+  ).toBe('/menu');
+});
 
-  await harness.fixture.whenStable();
+it.each(['/welcome', '/vault/setup'])('keeps a sign-out action and hides navigation on %s', async (path) => {
+  const { harness, logout } = await setupLayout(path);
+  const root = harness.routeNativeElement!;
 
-  expect(lockButtons().length).toBeGreaterThan(0);
-  lockButtons()[0].click();
+  expect(root.querySelectorAll('app-sidebar, nav[appUI="navbar"]')).toHaveLength(0);
+  expect(root.querySelectorAll('main h1')).toHaveLength(1);
+  expect(root.querySelector('a[href$="#workspace-main"]')?.textContent?.trim()).toBe('Skip to content');
 
-  await harness.fixture.whenStable();
+  const button = root.querySelector('header button') as HTMLButtonElement;
 
-  expect(vault.lock).toHaveBeenCalledOnce();
-  expect(lockButtons()).toHaveLength(0);
+  expect(button.textContent?.trim()).toBe('Sign out');
+
+  expect(button.disabled).toBe(false);
+
+  button.click();
+
+  expect(logout).toHaveBeenCalledOnce();
+});
+
+it('puts six actions on Menu and signs out through the shared action', async () => {
+  const { harness, logout } = await setupLayout('/menu');
+  const root = harness.routeNativeElement!;
+  const items = [...root.querySelectorAll('main li')];
+
+  expect(root.querySelector('main h1')?.textContent?.trim()).toBe('Menu');
+  expect(items.map((item) => item.textContent?.trim())).toEqual([
+    'Your AI assistant',
+    'Security',
+    'Your account',
+    'Preferences',
+    'Help and privacy',
+    'Sign out',
+  ]);
+
+  expect(items.flatMap((item) => [...item.querySelectorAll('a')].map((link) => link.getAttribute('href')))).toEqual([
+    '/welcome/agent',
+    '/menu/security',
+    '/menu/account',
+    '/menu/preferences',
+    '/menu/help',
+  ]);
+
+  const button = items[5].querySelector('button')!;
+
+  expect(button.disabled).toBe(false);
+  expect(button.querySelector('.menu-chevron')).toBeNull();
+
+  button.click();
+
+  expect(logout).toHaveBeenCalledOnce();
 });

@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   accountBalances,
   accountInput,
@@ -22,6 +22,7 @@ import {
   isSavingsDestination,
   ledgerAccount,
   ledgerLabel,
+  movementBalances,
   parseMoney,
   type AccountProfile,
   type Currency,
@@ -29,12 +30,18 @@ import {
   type Ledger,
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
-import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Navigation } from '@nive/web-angular/shared/navigation';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
+import { PersonalActionRow } from '../personal-action-row';
+import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
+import { topicRoute } from '../personal-route';
+import { PersonalState } from '../personal-state';
+import { totalsByCurrency } from '../personal-summary';
 import { LedgerStore } from '../ledger-store';
 import { debtPlanFragment, LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
@@ -56,12 +63,14 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   host: { class: 'block min-w-0' },
   selector: 'app-personal-accounts',
   imports: [
+    PersonalActionRow,
+    WorkspaceBackLink,
     NavigationHeading,
     AccountDebtPlan,
     AccountProfileFields,
     AccountSavings,
     Button,
-    Card,
+    Link,
     LedgerDate,
     Field,
     FormField,
@@ -81,6 +90,8 @@ export class Accounts {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
+  private readonly state = inject(PersonalState, { optional: true });
+  private readonly navigation = inject(Navigation);
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
   private readonly editProfileFields = viewChild<AccountProfileFields>('editProfile');
@@ -91,6 +102,8 @@ export class Accounts {
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private readonly accountName = viewChild.required<ElementRef<HTMLInputElement>>('accountName');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+
+  protected readonly debts = inject(ActivatedRoute).snapshot.data['debts'] === true;
 
   protected readonly createProfileFields = viewChild.required<AccountProfileFields>('createProfile');
 
@@ -104,18 +117,25 @@ export class Accounts {
 
   protected readonly fields = form(this.draft, accountForm);
 
-  protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
-  protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
+  protected readonly route = topicRoute();
+
+  protected readonly id = computed(() => {
+    const id = this.route.id();
+
+    return this.debts && id?.startsWith('debt-plan-') ? id.slice('debt-plan-'.length) : id;
+  });
 
   readonly month = input('');
-  protected readonly savingsDate = computed(() => {
-    const month = this.month();
+  protected readonly monthInView = computed(() => this.state?.month() ?? this.month());
 
-    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
-  });
+  readonly fragment = input<string | null>(null);
+  protected readonly fragmentInView = computed(() => this.fragment() ?? this.navigation.fragmentFocus().fragment);
+  protected readonly multipleCurrencies = computed(
+    () => new Set(this.store.ledger()?.accounts.map((account) => account.currency)).size > 1,
+  );
   protected readonly balances = computed(() => {
     const ledger = this.store.ledger();
-    const month = this.month();
+    const month = this.monthInView();
 
     if (!ledger) {
       return [];
@@ -123,7 +143,40 @@ export class Accounts {
 
     return closingBalances(ledger, month || undefined);
   });
+  protected readonly records = computed(() => {
+    const balances = this.balances();
 
+    return this.debts ? balances.filter(({ profile }) => profile?.kind === 'debt') : balances;
+  });
+  protected readonly detail = computed(() => this.records().find(({ id }) => id === this.id()));
+  protected readonly totals = computed(() =>
+    totalsByCurrency(
+      this.records().filter(({ archived }) => !archived),
+      (account) => (this.debts ? (this.recordedOwed(account) ?? '0') : account.balanceMinor),
+    ),
+  );
+  protected readonly subtractsDebt = computed(() =>
+    this.records().some((account) => !account.archived && this.recordedOwed(account) !== null),
+  );
+  protected readonly breakdown = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger
+      ? movementBalances(ledger, { ...this.state?.selection(), month: this.monthInView() || undefined })
+      : [];
+  });
+  protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
+  protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
+  protected readonly savingsDate = computed(() => {
+    const month = this.monthInView();
+
+    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
+  });
+
+  protected readonly topic = this.debts ? '/personal/debts' : '/personal/accounts';
+  protected readonly backToTopic = this.debts
+    ? $localize`:@@personalBackDebts:Back to Debts`
+    : $localize`:@@personalBackAccounts:Back to Accounts`;
   protected readonly isSavingsDestination = isSavingsDestination;
   protected readonly debtPlanFragment = debtPlanFragment;
   protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter the debt balance as a negative amount.`;
@@ -131,7 +184,7 @@ export class Accounts {
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
 
-  readonly fragment = input<string | null>(null);
+  readonly embedded = input(false);
 
   protected async createAccount(event: Event): Promise<void> {
     event.preventDefault();

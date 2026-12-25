@@ -1,4 +1,4 @@
-<section class="flex min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-3">
     <h1 appUI appNavigationHeading i18n="@@authEnrollTitle">Set up a new way to sign in</h1>
 
@@ -27,11 +27,11 @@
 
     <button
       appUI
-      variant="secondary"
+      variant="ghost"
       [disabled]="action.busy()"
       (click)="restart()"
       i18n="@@authStartAgain"
-      class="w-full"
+      class="ui-quiet-action self-start"
     >
       Start again
     </button>
@@ -39,11 +39,11 @@
     @if (pending()?.factor === 'totp') {
       <button
         appUI
-        variant="secondary"
+        variant="ghost"
         [disabled]="action.busy()"
         (click)="switchVerificationMethod()"
         i18n="@@authSwitchFactor"
-        class="w-full"
+        class="ui-quiet-action self-start"
       >
         Change verification method
       </button>
@@ -94,10 +94,10 @@
           [description]="policy"
           [error]="fields.password().errors()[0]?.message ?? ''"
         >
-          <div class="relative">
+          <div class="flex flex-wrap items-center gap-x-2">
             <input
               appUI
-              class="pr-24"
+              class="min-w-0 flex-[1_1_8rem]"
               id="replacement-password"
               [type]="visible() ? 'text' : 'password'"
               autocomplete="new-password"
@@ -111,7 +111,7 @@
               variant="ghost"
               size="sm"
               type="button"
-              class="absolute inset-y-0 right-0 min-w-16"
+              class="px-0 underline underline-offset-4"
               [attr.aria-pressed]="visible()"
               aria-controls="replacement-password"
               aria-label="Show or hide password"
@@ -126,7 +126,7 @@
         <button
           appUI
           type="submit"
-          class="w-full"
+          class="ui-quiet-action self-start"
           [disabled]="action.busy() && !(action.pending() === 'password')"
           i18n="@@authSavePassword"
           [uiBusy]="action.pending() === 'password'"
@@ -141,12 +141,12 @@
 
   <button
     appUI
-    variant="secondary"
+    variant="ghost"
     [disabled]="action.busy() && !(action.pending() === 'logout')"
     (click)="logout()"
     [uiBusy]="action.pending() === 'logout'"
     i18n="@@authSignOut"
-    class="w-full"
+    class="ui-quiet-action self-start"
   >
     Sign out
   </button>
