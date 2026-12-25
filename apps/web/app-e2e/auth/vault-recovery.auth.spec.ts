@@ -695,9 +695,12 @@ async function beginExistingVaultRecovery(page: Page) {
 
   await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
-  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
-
+  const recoveryPin = localPin(page);
   const recoverySetup = page.getByRole('button', { name: 'Set up a vault backup', exact: true });
+
+  await recoveryPin.fill(pin);
+
+  await expect(recoveryPin).toHaveClass(/\bpin-complete\b/);
 
   await expect(recoverySetup).toBeEnabled();
 
@@ -745,13 +748,18 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
 
   const [approved, pull] = await Promise.all([
     page.waitForResponse('**/devices/approve'),
-    page.waitForResponse('**/sync/pull'),
+    page.waitForRequest(
+      (request) => request.url().endsWith('/sync/pull') && new URL(page.url()).pathname.endsWith('/personal'),
+    ),
     navigate(),
   ]);
 
   expect(approved.ok()).toBe(true);
-  expect(pull.ok(), `Vault pull returned HTTP ${pull.status()}`).toBe(true);
-  expect(pull.request().postDataJSON().authorization.epoch).toBe(approved.request().postDataJSON().payload.epoch);
+
+  const response = await pull.response();
+
+  expect(response?.ok(), `Vault pull returned HTTP ${response?.status() ?? 'no response'}`).toBe(true);
+  expect(pull.postDataJSON().authorization.epoch).toBe(approved.request().postDataJSON().payload.epoch);
 
   await personalTopic(page, 'accounts');
 

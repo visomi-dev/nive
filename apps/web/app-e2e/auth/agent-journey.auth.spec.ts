@@ -26,7 +26,6 @@ import {
   personalLedger,
   personalTopic,
   completeVaultPull,
-  openPersonal,
   publishLedgerAccount,
   seedLedgerMovement,
   setupPersonalVault,
@@ -498,7 +497,14 @@ test(
       });
 
       await test.step('See each account, movement and budget once in the browser', async () => {
-        await completeVaultPull(page, () => openPersonal(page).click());
+        await completeVaultPull(page, () =>
+          page
+            .getByRole('navigation', { name: 'Primary navigation' })
+            .getByRole('link', { name: 'Personal', exact: true })
+            .click(),
+        );
+
+        await expect(page).toHaveURL('/en/personal');
 
         await personalTopic(page, 'accounts');
 
