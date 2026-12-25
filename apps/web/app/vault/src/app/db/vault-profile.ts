@@ -32,20 +32,22 @@ export class VaultProfile {
     const { signal: abortSignal } = this.controller;
     const session = this.session.cancellation();
 
-    const request = retryVaultRequest(() => this.read(abortSignal), abortSignal).then((profile) => {
-      abortSignal.throwIfAborted();
-      session.throwIfAborted();
+    const request = retryVaultRequest(() => this.read(abortSignal), abortSignal, this.api.waitForLimit).then(
+      (profile) => {
+        abortSignal.throwIfAborted();
+        session.throwIfAborted();
 
-      this.value.set(profile);
+        this.value.set(profile);
 
-      try {
-        this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
-      } catch {
-        // Offline unlock can still use the current hostname as its RP ID.
-      }
+        try {
+          this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
+        } catch {
+          // Offline unlock can still use the current hostname as its RP ID.
+        }
 
-      return profile;
-    });
+        return profile;
+      },
+    );
 
     // A workspace with verified local PIN custody can proceed while this request settles.
     void request.catch(() => {

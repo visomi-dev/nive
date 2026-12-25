@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
-import { authClientHeaders, expect } from './fixtures';
+import { authClientHeaders, expect, waitForRequestWindow } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
 const workspaceBundle = join(workspaceRoot, 'dist/apps/cli/runtime');
@@ -46,12 +47,32 @@ function runtimeEntrypoint(env: NodeJS.ProcessEnv, entrypoint: 'cli.mjs' | 'main
 export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal = false) {
   const cli = runtimeEntrypoint(env, 'cli.mjs');
   const argv = [process.execPath, cli, ...args];
+  const directory = env['NIVE_RUNTIME_DIR'];
+  const limitCount = () =>
+    directory ? (statSync(join(directory, 'vault-429-count'), { throwIfNoEntry: false })?.size ?? 0) : 0;
+  const initialLimitCount = limitCount();
   const child = terminal
     ? spawn('script', ['-qefc', argv.map(quote).join(' '), '/dev/null'], { env: { ...env, SHELL: '/bin/sh' } })
     : spawn(process.execPath, [cli, ...args], { env });
   const finished = once(child, 'close');
   let stdout = '';
   let exited = false;
+  const exitReason = () => {
+    if (!directory) {
+      return 'output redacted';
+    }
+
+    const output = stdout.replaceAll('\r', '');
+
+    if (
+      /^The server request limit was reached\. Retry in a minute\.(?: \(rate_limited\))?$/m.test(output) ||
+      /^\{(?:"status":"error",)?"error":"rate_limited"[,}]/m.test(output)
+    ) {
+      return 'rate_limited';
+    }
+
+    return limitCount() > initialLimitCount ? 'vault_429_observed' : 'unclassified';
+  };
 
   void finished.then(() => {
     exited = true;
@@ -71,16 +92,33 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
         .poll(() => stdout.includes(prompt) || exited, { timeout: 30_000, message: `Expected runtime prompt ${label}` })
         .toBe(true);
 
-      expect(stdout.includes(prompt), `Runtime exited before ${label}`).toBe(true);
+      expect(stdout.includes(prompt), `Runtime exited before ${label} (${exitReason()})`).toBe(true);
 
       child.stdin.write(`${answer}\n`);
+    },
+    // Joining a vault derives the PIN key before it prints this link, so a busy machine needs more than 5 seconds.
+    approvalUrl: async () => {
+      const link = /^Approve at: (.+)$/m;
+
+      await expect
+        .poll(() => link.test(stdout.replaceAll('\r', '')) || exited, {
+          message: 'Expected runtime approval URL',
+          timeout: 20_000,
+        })
+        .toBe(true);
+
+      const url = link.exec(stdout.replaceAll('\r', ''))?.[1];
+
+      expect(url, `Runtime exited before its approval URL (${exitReason()})`).toBeDefined();
+
+      return url!;
     },
     success: async () => {
       await expect.poll(() => exited, { timeout: 30_000 }).toBe(true);
 
       const [code] = await finished;
 
-      expect(code, `Runtime CLI exited with code ${code} (output redacted)`).toBe(0);
+      expect(code, `Runtime CLI exited with code ${code} (${exitReason()})`).toBe(0);
     },
   };
 }
@@ -225,8 +263,11 @@ export async function runtime(
     directory,
     env,
     command: (args: string[]) => runtimeProcess(env, args, true),
-    status: () =>
-      execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 }),
+    status: async () => {
+      await waitForRequestWindow(6);
+
+      return execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 });
+    },
     diagnostics: () => diagnostics,
     diagnosticsMarker,
     waitUntilReady,
@@ -353,6 +394,8 @@ export async function joinRuntimeVault(
   browserPin: string,
   { fromOpenVault = false } = {},
 ) {
+  await waitForRequestWindow(34);
+
   const command = local.command(['join']);
 
   try {
@@ -360,18 +403,10 @@ export async function joinRuntimeVault(
 
     await command.respond('Confirm new vault PIN: ', runtimePin);
 
-    await expect
-      .poll(() => /^Approve at: .+$/m.test(command.output()), {
-        message: 'Expected runtime approval URL',
-        timeout: 20_000,
-      })
-      .toBe(true);
-
+    const approvalUrl = await command.approvalUrl();
     const code = /^Vault pairing code: (\d{8})$/m.exec(command.output())![1];
 
     if (!fromOpenVault) {
-      const approvalUrl = /^Approve at: (.+)$/m.exec(command.output())![1];
-
       await page.goto(approvalUrl);
 
       await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
@@ -443,8 +478,11 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     throw connectionError;
   }
 
-  const call = (name: string, args: Record<string, unknown> = {}) =>
-    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000, signal: transport.invalidOutput });
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    await waitForRequestWindow(10);
+
+    return client.callTool({ name, arguments: args }, undefined, { timeout: 20_000, signal: transport.invalidOutput });
+  };
 
   return {
     client,

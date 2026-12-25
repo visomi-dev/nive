@@ -1,8 +1,10 @@
+import { EventEmitter } from 'node:events';
+
 import { expect, it, vi } from 'vitest';
 
 import { AccountClient } from './account-client';
 import type { AccountCredentials } from './account-credential';
-import { VaultHttp } from './vault-http';
+import { VaultHttp, VaultHttpError } from './vault-http';
 
 const origin = 'http://127.0.0.1:8080';
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -101,4 +103,26 @@ it('requires an explicit scope when owner and member Households both match', asy
   });
 
   expect(request).toHaveBeenCalledTimes(4);
+});
+
+it('keeps waiting for a pairing answer after the account limit and reports other failures', async () => {
+  const signal = new AbortController().signal;
+  const http = await runtime(signal);
+  const socket = Object.assign(new EventEmitter(), { connected: false, connect: vi.fn(), disconnect: vi.fn() });
+
+  vi.spyOn(http, 'socket').mockResolvedValue(socket as unknown as Awaited<ReturnType<VaultHttp['socket']>>);
+  const read = vi
+    .fn<() => Promise<string | undefined>>()
+    .mockRejectedValueOnce(new VaultHttpError(429, 'rate_limited'))
+    .mockResolvedValueOnce('answer');
+
+  await expect(http.waitForPairing(read, signal)).resolves.toBe('answer');
+
+  expect(read).toHaveBeenCalledTimes(2);
+
+  read.mockRejectedValueOnce(new VaultHttpError(404));
+
+  await expect(http.waitForPairing(read, signal)).rejects.toMatchObject({ status: 404 });
+
+  expect(socket.disconnect).toHaveBeenCalledTimes(2);
 });

@@ -382,8 +382,13 @@ budgets. WebAuthn ceremonies expire after three minutes. Sessions have an absolu
 tombstones remain immutable and are not pruned.
 
 The auth router uses `express-rate-limit` with an injected PostgreSQL store for
-60 requests per exact address and 1,000 requests globally per minute. Addresses
-are HMACed before reaching storage. Expiration resets counters during an atomic
+60 requests per exact address per minute. The vault router gives each verified
+account two 60-per-minute budgets across all its connections, one for activity
+reads and one for other vault requests. Vault requests rejected by the session,
+CSRF or same-origin guard use a separate 60-per-minute exact-address budget.
+The auth and vault routers share the 1,000-per-minute
+global ceiling. Account IDs and addresses are HMACed before reaching storage
+using separate inputs for each budget. Expiration resets counters during an atomic
 upsert; no memory store, maintenance timer or database connection is created by
 the middleware. Storage failures stop the request. Rate-limit diagnostics are
 discarded because they can include client/database values; controlled failures

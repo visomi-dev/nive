@@ -15,6 +15,7 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 
 import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
+import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -59,6 +60,7 @@ export class VaultWorkspace {
 
   private readonly rendered = signal(false);
   private readonly householdDiscovery = signal(true);
+  private readonly unlockRetryAt = signal<number | 'ready' | null>(null);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
   private readonly noticeState = signal<{ message: string; withRecovery?: boolean; wrongPin?: boolean } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
@@ -149,6 +151,7 @@ export class VaultWorkspace {
   private readonly watchingAvailable = computed(
     () => this.authorized() && this.networkAuthorized() && (!this.navigation.active() || this.keepingWorkspaceView()),
   );
+  private readonly unlockRetryPending = computed(() => typeof this.unlockRetryAt() === 'number');
 
   private readonly personal =
     !this.household &&
@@ -181,8 +184,22 @@ export class VaultWorkspace {
       this.alternate()?.method === 'passkey-prf' ||
       (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
-  readonly canUnlockPasskey = computed(() => this.showPrf() && (this.available() || this.canUnlockLocally(false)));
-  readonly canUnlockPin = computed(() => this.available() || this.canUnlockLocally(this.retainedPin()));
+  readonly canUnlockPasskey = computed(
+    () => !this.unlockRetryPending() && this.showPrf() && (this.available() || this.canUnlockLocally(false)),
+  );
+  readonly canUnlockPin = computed(
+    () => !this.unlockRetryPending() && (this.available() || this.canUnlockLocally(this.retainedPin())),
+  );
+  readonly unlockPaused = computed(() => this.unlockRetryAt() !== null);
+  readonly unlockPauseMessage = computed(() => {
+    if (!this.unlockPaused()) {
+      return '';
+    }
+
+    return this.unlockRetryPending()
+      ? $localize`:@@vaultUnlockWait:Wait a moment and try again.`
+      : $localize`:@@vaultUnlockReady:Try unlocking again.`;
+  });
   readonly canInitialize = computed(
     () => this.methodLoaded() && this.objectBackups() && this.backedScope() === 'empty',
   );
@@ -227,6 +244,7 @@ export class VaultWorkspace {
   });
   readonly pinUnlockError = computed(() => (this.noticeState()?.wrongPin ? (this.noticeState()?.message ?? '') : ''));
 
+  readonly waitingForLimit = this.syncStatus.waitingForLimit;
   readonly recoveryWordsAvailable = this.recoveryWords.asReadonly();
   readonly backedSample = true;
   readonly hasAlternate = this.alternate.asReadonly();
@@ -449,6 +467,10 @@ export class VaultWorkspace {
 
     await this.run(
       async (abortSignal) => {
+        if (rateLimit?.aborted) {
+          return;
+        }
+
         if (startReviewedChange && !startReviewedChange()) {
           return;
         }
@@ -484,16 +506,25 @@ export class VaultWorkspace {
   }
 
   async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal): Promise<void> {
+    if (!initialize && this.unlockRetryPending()) {
+      return;
+    }
+
     await this.run(async (abortSignal) => {
       if (!(initialize ? this.canInitialize() : this.enrolled() && this.showPrf())) {
         throw new VaultError('unavailable');
       }
 
+      this.unlockRetryAt.set(null);
       const opening = this.openSelectedVault(abortSignal, initialize, undefined, returnRequest);
 
       try {
         await opening;
       } catch (error) {
+        if (error instanceof VaultUnlockPaused) {
+          throw error;
+        }
+
         if (returnRequest) {
           const code = vaultErrorCode(error);
 
@@ -535,6 +566,10 @@ export class VaultWorkspace {
   }
 
   async unlockWithPin(initialize = false, returning = false): Promise<void> {
+    if (!initialize && this.unlockRetryPending()) {
+      return;
+    }
+
     const value = this.pinDraft();
     const confirmation = this.pinConfirmation();
 
@@ -542,6 +577,8 @@ export class VaultWorkspace {
 
     await this.run(async (cancel) => {
       try {
+        this.unlockRetryAt.set(null);
+
         await openWithVaultPin(this, { value, confirmation, initialize }, (pin) =>
           this.openSelectedVault(cancel, initialize, pin),
         );
@@ -564,6 +601,7 @@ export class VaultWorkspace {
   }
 
   lock(): void {
+    this.unlockRetryAt.set(null);
     this.clearPinInputs();
 
     if (this.household) {
@@ -721,7 +759,7 @@ export class VaultWorkspace {
         deferServer,
         pin,
         returnRequest,
-        refresh: () => this.loadBinding(target, abortSignal, deferServer),
+        refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),
         current: () => {
           returnRequest?.throwIfAborted();
           this.current(abortSignal);
@@ -796,13 +834,19 @@ export class VaultWorkspace {
     return target;
   }
 
-  private async loadBinding(target: VaultTarget, abortSignal: AbortSignal, localOnly = false): Promise<void> {
+  private async loadBinding(
+    target: VaultTarget,
+    abortSignal: AbortSignal,
+    localOnly = false,
+    pauseUnlock = false,
+  ): Promise<void> {
     const { state, alternate } = await readVaultBinding({
       vault: this.vault,
       directory: this.workspaceDirectory,
       target,
       abortSignal,
       localOnly,
+      pauseUnlock,
       backed: true,
       current: () => this.current(abortSignal),
     });
@@ -876,6 +920,7 @@ export class VaultWorkspace {
     this.targetState.set(null);
     this.defaultHousehold = undefined;
     this.pendingPersonalSetupState.set(false);
+    this.unlockRetryAt.set(null);
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
     this.recoveryPin.set('');
@@ -980,6 +1025,13 @@ export class VaultWorkspace {
       error instanceof PendingUploadError ||
       error instanceof DeferredRecoveryRequired
     ) {
+      return;
+    }
+
+    if (error instanceof VaultUnlockPaused) {
+      this.privateResource.lockScope();
+      this.unlockRetryAt.set(error.retryAt);
+
       return;
     }
 
@@ -1091,7 +1143,7 @@ export class VaultWorkspace {
 
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
-    const warm = (this.household || this.personal) && this.vault.canResume(binding);
+    const warm = this.vault.canResume(binding);
     const resume = async () => {
       await this.privateResource.resume(target, binding, this.rpId(), deferServer);
 
@@ -1105,7 +1157,9 @@ export class VaultWorkspace {
       await this.privateResource.synchronize(target, false);
     };
 
-    await (warm ? this.trackSync(resume, abortSignal) : resume());
+    const tracked = warm && (!deferServer || this.household || this.personal);
+
+    await (tracked ? this.trackSync(resume, abortSignal) : resume());
 
     this.current(abortSignal);
 
@@ -1133,6 +1187,23 @@ export class VaultWorkspace {
 
     return target;
   }
+
+  private readonly enableUnlockRetry = effect((onCleanup) => {
+    const retryAt = this.unlockRetryAt();
+
+    if (typeof retryAt !== 'number') {
+      return;
+    }
+
+    const timer = setTimeout(
+      () => {
+        this.unlockRetryAt.update((current) => (current === retryAt ? 'ready' : current));
+      },
+      Math.max(0, retryAt - Date.now()),
+    );
+
+    onCleanup(() => clearTimeout(timer));
+  });
 
   private readonly clearSessionState = effect(() => {
     this.session.operationVersion();

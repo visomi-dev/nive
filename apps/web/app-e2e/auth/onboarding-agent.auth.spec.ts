@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
-import { authClientHeaders, expect, register, test } from './support/fixtures';
+import { authClientHeaders, expect, register, test, waitForRequestWindow } from './support/fixtures';
 import { completeVaultPull, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { connectRuntimeMcp, reviewRuntimeTransactionPlan, runtime, runtimeProcess } from './support/runtime';
 import { completeShortPin } from './support/short-signup';
@@ -128,6 +128,8 @@ test(
         'npx -y @gonive/mcp join',
       );
 
+      await waitForRequestWindow(29);
+
       const joinVault = local.command(['join']);
 
       try {
@@ -135,7 +137,7 @@ test(
 
         await joinVault.respond('Confirm new vault PIN: ', '208146');
 
-        await expect.poll(() => /^Approve at: .+$/m.test(joinVault.output())).toBe(true);
+        await joinVault.approvalUrl();
 
         const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
 
@@ -247,6 +249,8 @@ test(
       await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
 
       await expect(button(page, 'Check progress')).toBeEnabled();
+
+      await waitForRequestWindow(23);
 
       await page.reload();
 

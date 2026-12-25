@@ -139,6 +139,8 @@ test(
 
       await mateo.context().setExtraHTTPHeaders(authClientHeaders());
 
+      await waitForRequestWindow(28);
+
       await joinHousehold(page, mateo, email, 'Mateo', captureSpanishInvite);
 
       const memberSettings = mateo.getByRole('link', { name: 'Household settings', exact: true });
@@ -154,6 +156,9 @@ test(
       ).toHaveCount(0);
 
       const add = page.getByRole('link', { name: 'Add expense', exact: true });
+
+      await waitForRequestWindow(24);
+
       const save = page.getByRole('button', { name: 'Save transaction', exact: true });
 
       await add.click();
@@ -348,7 +353,7 @@ test(
 
       await page.emulateMedia({ colorScheme: 'dark' });
 
-      // A second document repeats the vault checks with a fresh synthetic client budget.
+      // Use a separate synthetic connection for the second document's sign-in checks.
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.goto(detail.href.replace('/en/', '/es/'));

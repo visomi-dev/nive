@@ -22,6 +22,7 @@ import type { ClientDatabase } from '../shared/db/database';
 import { enrollVaultPasskey, ensureVaultPasskeys, listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
+import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import type { DatabaseHttp } from '../shared/db/http';
 
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
@@ -431,7 +432,7 @@ export async function openWithBindingRefresh(
         unsupportedPrf();
       }
 
-      await refresh();
+      await (error instanceof VaultUnlockPaused ? undefined : refresh());
     } catch {
       // Keep the open failure even if the view or binding refresh failed.
     }
@@ -547,6 +548,7 @@ export async function readVaultBinding({
   abortSignal,
   localOnly,
   backed,
+  pauseUnlock,
   current,
 }: {
   vault: VaultSession;
@@ -555,6 +557,7 @@ export async function readVaultBinding({
   abortSignal: AbortSignal;
   localOnly: boolean;
   backed: boolean;
+  pauseUnlock?: boolean;
   current: () => void;
 }) {
   const binding = await vault.localLatestBinding(vaultLocalKey(target));
@@ -567,7 +570,7 @@ export async function readVaultBinding({
 
   const state = await (localOnly
     ? directory.verifiedEnrollment(binding, abortSignal)
-    : directory.enrollment(target, binding, abortSignal));
+    : directory.enrollment(target, binding, abortSignal, pauseUnlock));
 
   current();
   const paired = state?.phase === 'enrolled' && state.binding;

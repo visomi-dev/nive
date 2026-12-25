@@ -78,6 +78,8 @@ test(
       }
     });
 
+    await waitForRequestWindow(25);
+
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     await backups.click();

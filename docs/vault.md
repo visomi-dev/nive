@@ -170,8 +170,8 @@ Staged import blocks, cleanup and receipt-only retries do not create saves. If t
 cannot be reconstructed, the browser can show the verified save without
 movement details. Missing proofs or missing batch members leave the author
 unknown. Financial details from activity are never written to disk or sent
-to telemetry. The activity read runs outside HTTP instrumentation and uses a
-separate address budget from ordinary vault sync.
+to telemetry. The activity read runs outside HTTP instrumentation and has its
+own budget of 60 requests per account per minute.
 
 The feed covers retained events beginning at rollout. Compaction and vault
 deletion remove associated proofs, as does the full data reset. Deleting the

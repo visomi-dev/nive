@@ -188,6 +188,8 @@ test(
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
+    await waitForRequestWindow(24);
+
     await navigate('Personal');
 
     const returnScreen = page.getByRole('region', { name: 'Welcome back', exact: true });
@@ -266,8 +268,10 @@ test(
 
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
-      // The offline scenario deliberately locks the vault. Reserve a fresh budget for that explicit PIN unlock.
+      // The offline scenario locks the vault. Leave room for the explicit PIN unlock on reconnect.
       await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(16);
 
       await page.context().setOffline(false);
     }

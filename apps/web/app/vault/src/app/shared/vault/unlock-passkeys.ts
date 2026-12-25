@@ -7,6 +7,8 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
+import { VaultUnlockPaused, retryAfter } from '../db/vault-retry';
+
 const endpoint = '/api/vault/unlock-passkeys';
 
 export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promise<{ credentialIds: string[] }> {
@@ -153,6 +155,10 @@ async function vaultRequest(view: Window, path: string, body: object, signal: Ab
     body: JSON.stringify(body),
     signal,
   });
+
+  if (response.status === 429 && path.startsWith('/authentication/')) {
+    throw new VaultUnlockPaused(Date.now() + retryAfter(response));
+  }
 
   if (!response.ok) {
     throw new VaultError('passkey-not-registered');

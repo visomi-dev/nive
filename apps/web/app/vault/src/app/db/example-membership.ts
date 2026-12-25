@@ -371,15 +371,17 @@ export async function readVaultMembership(
     committed,
     allowPasskey = false,
     retirement = false,
+    pauseUnlock = false,
   }: {
     expected: Omit<WrappingContext['key'], 'generation'>;
     committed?: CheckedMembership;
     allowPasskey?: boolean;
     retirement?: boolean;
+    pauseUnlock?: boolean;
   },
 ) {
   const { registry, verified } = await (committed ??
-    fetchMembership(api, path, { binding, storage, expected, signal, retirement }));
+    fetchMembership(api, path, { binding, storage, expected, signal, retirement, pauseUnlock }));
   const matches = await matchesCurrentDevice(registry, binding, custody);
 
   signal.throwIfAborted();
@@ -430,18 +432,23 @@ async function fetchMembership(
     expected,
     signal,
     retirement,
+    pauseUnlock,
   }: {
     binding: WrappingContext;
     storage: IndexedDbReplicaStorage;
     expected: Omit<WrappingContext['key'], 'generation'>;
     signal: AbortSignal;
     retirement: boolean;
+    pauseUnlock: boolean;
   },
 ): Promise<CheckedMembership> {
-  const get = () => api.vault(`${path}/devices`, undefined, signal);
+  const get = () =>
+    pauseUnlock
+      ? api.vault(`${path}/devices`, undefined, signal, 'GET', { pauseUnlock })
+      : api.vault(`${path}/devices`, undefined, signal);
   const response = await (retirement
     ? api.vault(`${path}/devices`, undefined, signal, 'GET', { retirement })
-    : retryVaultRequest(get, signal));
+    : retryVaultRequest(get, signal, api.waitForLimit));
   const registry = rosterSchema.parse(response);
   const verified = await checkMembership(registry, binding.ownerId, storage, expected);
 

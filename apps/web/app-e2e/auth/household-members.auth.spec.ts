@@ -131,6 +131,8 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
     route.fulfill({ json: { copies: [] } }),
   );
 
+  await waitForRequestWindow(28);
+
   await page.goto(pairingUrl);
 
   await startVaultRecovery(page);
@@ -388,6 +390,8 @@ test(
 
       await expect(replaceHouseholdBackup).toBeVisible(householdSync);
 
+      await waitForRequestWindow(26);
+
       await survivor.getByRole('button', { name: 'Lock household vault', exact: true }).click();
 
       await expect(survivor.getByLabel('Your PIN', { exact: true })).toBeEnabled({ timeout: 20_000 });
@@ -403,6 +407,8 @@ test(
       await householdHome(survivor);
 
       evidence.mark('Share an expense and verify the invited member’s Personal vault');
+
+      await waitForRequestWindow(22);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 
@@ -446,6 +452,8 @@ test(
 
       await owner.context().setExtraHTTPHeaders(authClientHeaders());
 
+      await waitForRequestWindow(36);
+
       evidence.mark('Remove the invited member and rotate the Household key');
 
       await removeHouseholdMember(owner, 'Synthetic invited member');
@@ -473,6 +481,8 @@ test(
 
       // Keep the recently verified account session and start with empty browser vault storage.
       const sessionCookies = await survivorContext.cookies();
+
+      await waitForRequestWindow(28);
 
       await freshContext.addCookies(sessionCookies);
 

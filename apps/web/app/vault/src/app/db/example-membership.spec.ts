@@ -199,6 +199,7 @@ it('reads and verifies the approver roster once for the PAKE pin and the signed 
   ).resolves.toBe('approved');
 
   expect(api.vault.mock.calls.map(([request]) => request)).toEqual([`${path}/devices`, `${path}/devices/approve`]);
+  expect(api.vault.mock.calls[0]).toEqual([`${path}/devices`, undefined, signal, 'GET', { waitIfLimited: true }]);
   expect(authenticate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ membership: head.pin }));
   expect(api.vault.mock.calls[1][1]).toMatchObject({
     payload: { previous: head.pin.checkpoint, change: { kind: 'approve', proof: peer } },

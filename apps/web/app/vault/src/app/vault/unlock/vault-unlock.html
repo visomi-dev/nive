@@ -46,7 +46,10 @@
               uiBusyDelay="300"
               type="button"
               class="w-full"
-              [disabled]="!passkeyButton.pending() && (!workspace.available() || workspace.busy())"
+              [disabled]="
+                !passkeyButton.pending() &&
+                (!workspace.available() || !workspace.canUnlockPasskey() || workspace.busy())
+              "
               (click)="passkeyButton.track(workspace.unlock())"
               i18n="@@vaultUsePasskey"
             >
@@ -127,9 +130,9 @@
       }
     }
 
-    @if (workspace.notice() && !(enteringPin && workspace.pinUnlockError())) {
-      <p role="status" aria-live="polite">{{ workspace.notice() }}</p>
-    }
+    @let notice =
+      workspace.unlockPauseMessage() || (enteringPin && workspace.pinUnlockError() ? '' : workspace.notice());
+    <p role="status" [class.sr-only]="!notice">{{ notice }}</p>
   </div>
 } @else if (!workspace.bindingLoaded() && workspace.notice(); as notice) {
   <p role="status" class="mx-auto max-w-md text-center">{{ notice }}</p>

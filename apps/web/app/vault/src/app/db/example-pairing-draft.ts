@@ -278,7 +278,7 @@ export class ExamplePairingDraft {
 
   async publish(context: WrappingContext, proof: DeviceProof, abortSignal: AbortSignal) {
     const published = await this.apiOptions.api
-      .vault(`${vaultPrivatePath(this.target)}/devices/pairing`, proof, abortSignal)
+      .vault(`${vaultPrivatePath(this.target)}/devices/pairing`, proof, abortSignal, 'POST', { waitIfLimited: true })
       .catch((error: unknown) => {
         if (this.retired(error)) {
           this.save(context);

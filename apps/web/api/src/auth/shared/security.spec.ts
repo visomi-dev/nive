@@ -1,13 +1,17 @@
+import { createHmac } from 'node:crypto';
+
 import type { Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import type { Request, RequestHandler, Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import { authService } from '../../../tests/support/injection';
+import { persistenceGuards } from '../../db/router';
 
 import { authConfig } from './config';
+import { requireFull, type Principal } from './identity';
 import { RequestLimitStore } from './request-limit-store';
 import { csrf, rateLimit, requireFresh, requireRecoveryAuthentication } from './security';
 
@@ -85,38 +89,36 @@ describe('authentication request protections', () => {
     expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '60');
   });
 
-  it.each([
-    ['auth', 'vault'],
-    ['vault', 'auth'],
-    ['vault-activity', 'vault'],
-    ['vault', 'vault-activity'],
-  ] as const)('isolates the %s address budget from %s and shares the global ceiling', async (area, otherArea) => {
-    const counters = new Map<string, number>();
-    const dialect = new PgDialect();
-    const execute = vi.fn().mockImplementation(async (query: SQL) => {
-      const key = dialect.sqlToQuery(query).params[0] as string;
-      const attempts = (counters.get(key) ?? 0) + 1;
+  it.each(['auth', 'vault-address'] as const)(
+    'isolates the %s address budget and shares the global ceiling',
+    async (area) => {
+      const counters = new Map<string, number>();
+      const dialect = new PgDialect();
+      const execute = vi.fn().mockImplementation(async (query: SQL) => {
+        const key = dialect.sqlToQuery(query).params[0] as string;
+        const attempts = (counters.get(key) ?? 0) + 1;
 
-      counters.set(key, attempts);
+        counters.set(key, attempts);
 
-      return { rows: [{ attempts }] };
-    });
-    const middleware = limits(execute, area);
-    const other = limits(execute, otherArea);
-    const request = { method: 'GET', ip: '198.18.1.1' };
-    const response = { setHeader: vi.fn() } as unknown as Response;
+        return { rows: [{ attempts }] };
+      });
+      const middleware = limits(execute, area);
+      const other = limits(execute, area === 'auth' ? 'vault-address' : 'auth');
+      const request = { method: 'GET', ip: '198.18.1.1' };
+      const response = { setHeader: vi.fn() } as unknown as Response;
 
-    for (let attempts = 0; attempts < 60; attempts++) {
-      await expect(invoke(middleware, request)).resolves.toBeUndefined();
-    }
+      for (let attempts = 0; attempts < 60; attempts++) {
+        await expect(invoke(middleware, request)).resolves.toBeUndefined();
+      }
 
-    await expect(invoke(middleware, request, response)).resolves.toMatchObject({ status: 429 });
+      await expect(invoke(middleware, request, response)).resolves.toMatchObject({ status: 429 });
 
-    await expect(invoke(other, request)).resolves.toBeUndefined();
+      await expect(invoke(other, request)).resolves.toBeUndefined();
 
-    expect(counters.get('global')).toBe(61);
-    expect(counters.size).toBe(3);
-  });
+      expect(counters.get('global')).toBe(61);
+      expect(counters.size).toBe(3);
+    },
+  );
 
   it('fails closed if shared rate-limit storage is unavailable', async () => {
     const middleware = limits(vi.fn().mockRejectedValue(new Error('SYNTHETIC_PRIVATE_SQL')));
@@ -200,4 +202,167 @@ it.each([
   });
 
   expect(error && 'code' in error ? error.code : undefined).toBe(code);
+});
+
+const principal = (id: string, level: Principal['level'] = 'full'): Principal => ({
+  id,
+  level,
+  authenticatedAt: Date.now(),
+  version: 1,
+  method: 'password',
+  email: null,
+  emailVerified: true,
+  secondFactor: 'totp',
+});
+const accountKey = (id: string, scope = 'vault-account') =>
+  `${scope}:${createHmac('sha256', config.secret).update(`${scope}:`).update(id).digest('hex')}`;
+const activityPath = '/tenants/synthetic/scopes/synthetic/domains/private-resources/sync/activity';
+const activityHeaders: Record<string, string> = {
+  host: 'localhost',
+  origin: config.origin,
+  'x-csrf-token': 'synthetic',
+};
+const activity: Partial<Request> = {
+  method: 'POST',
+  url: activityPath,
+  path: activityPath,
+  session: { csrf: 'synthetic' } as Request['session'],
+  get: ((name: string) => activityHeaders[name]) as Request['get'],
+};
+
+function vaultLimits() {
+  const counters = new Map<string, number>();
+  const dialect = new PgDialect();
+  const execute = vi.fn().mockImplementation(async (query: SQL) => {
+    const key = dialect.sqlToQuery(query).params[0] as string;
+    const attempts = (counters.get(key) ?? 0) + 1;
+
+    counters.set(key, attempts);
+
+    return { rows: [{ attempts }] };
+  });
+  const requestLimits = authService(RequestLimitStore, { execute } as unknown as Database, config);
+  const router = Router();
+
+  router.use(
+    ...persistenceGuards({
+      config,
+      requestLimits,
+      requireInitialized: (_request, _response, next) => next(),
+      requireVerifiedSession: (request, _response, next) => {
+        try {
+          requireFull(request.user);
+        } catch (error) {
+          next(error);
+
+          return;
+        }
+
+        next();
+      },
+    }),
+  );
+
+  const send = (request: Partial<Request> = {}) =>
+    invoke(router, { method: 'GET', ip: '198.18.1.1', get: vi.fn(), ...request }, {
+      set: vi.fn(),
+      setHeader: vi.fn(),
+    } as unknown as Response);
+
+  return { counters, send };
+}
+
+it.each([
+  ['vault-account', {}, 'vault-activity', activity],
+  ['vault-activity', activity, 'vault-account', {}],
+] as const)(
+  'shares %s across sessions and addresses and isolates accounts and request types',
+  async (scope, request, other, otherRequest) => {
+    const { send, counters } = vaultLimits();
+    const user = principal('synthetic-account-a');
+    const otherUser = principal('synthetic-account-b');
+
+    for (let hits = 0; hits < 60; hits++) {
+      await expect(send({ ...request, user, sessionID: 'session-a' })).resolves.toBeUndefined();
+    }
+
+    await expect(send({ ...request, user, sessionID: 'session-b' })).resolves.toMatchObject({ status: 429 });
+
+    await expect(send({ ...request, user, ip: '198.18.1.2' })).resolves.toMatchObject({ status: 429 });
+
+    await expect(send({ ...request, user: otherUser })).resolves.toBeUndefined();
+
+    await expect(send({ ...otherRequest, user })).resolves.toBeUndefined();
+
+    expect(counters.get(accountKey(user.id, scope))).toBe(62);
+    expect(counters.get(accountKey(otherUser.id, scope))).toBe(1);
+    expect(counters.get(accountKey(user.id, other))).toBe(1);
+    expect(counters.get('global')).toBe(62);
+    expect(counters.has(user.id)).toBe(false);
+  },
+);
+
+it('counts missing and partial vault sessions by address and keeps their authorization responses', async () => {
+  const { send, counters } = vaultLimits();
+
+  for (let hits = 0; hits < 56; hits++) {
+    await expect(send()).resolves.toMatchObject({ status: 401, code: 'authentication_required' });
+  }
+
+  await expect(send(activity)).resolves.toMatchObject({ status: 401, code: 'authentication_required' });
+
+  for (const level of ['unverified', 'recovery', 'enrollment'] as const) {
+    await expect(send({ user: principal('synthetic-account', level) })).resolves.toMatchObject({
+      status: 403,
+      code: 'account_verification_required',
+    });
+  }
+
+  await expect(send(activity)).resolves.toMatchObject({ status: 429 });
+
+  await expect(send({ ip: '198.18.1.2' })).resolves.toMatchObject({ status: 401 });
+
+  const user = principal('synthetic-account');
+
+  expect(counters.has(accountKey(user.id))).toBe(false);
+  expect(counters.has(accountKey(user.id, 'vault-activity'))).toBe(false);
+
+  await expect(send({ user })).resolves.toBeUndefined();
+
+  await expect(send({ ...activity, user })).resolves.toBeUndefined();
+
+  expect(counters.get(accountKey(user.id))).toBe(1);
+  expect(counters.get(accountKey(user.id, 'vault-activity'))).toBe(1);
+  expect(counters.get('global')).toBe(63);
+});
+
+it('charges a connection when CSRF or cross-origin browser checks fail and keeps the shared global cap', async () => {
+  const { send, counters } = vaultLimits();
+  const user = principal('synthetic-account');
+
+  await expect(send({ ...activity, user, get: vi.fn() })).resolves.toMatchObject({ status: 403, code: 'csrf_invalid' });
+
+  await expect(
+    send({
+      user,
+      get: vi.fn((name: string) => (name === 'sec-fetch-site' ? 'cross-site' : undefined)) as Request['get'],
+    }),
+  ).resolves.toMatchObject({ status: 403, code: 'csrf_invalid' });
+
+  const addressKey = createHmac('sha256', config.secret).update('vault:198.18.1.1').digest('hex');
+
+  expect([...counters]).toEqual([
+    [addressKey, 2],
+    ['global', 2],
+  ]);
+
+  counters.set('global', 1000);
+
+  await expect(send({ user })).resolves.toMatchObject({ status: 429 });
+
+  await expect(send({ ...activity, user })).resolves.toMatchObject({ status: 429 });
+
+  expect(counters.get(accountKey(user.id))).toBe(1);
+  expect(counters.get(accountKey(user.id, 'vault-activity'))).toBe(1);
+  expect(counters.get('global')).toBe(1002);
 });

@@ -67,6 +67,46 @@ it('reads exactly once more when several socket hints arrive during a read', asy
   watch.stop();
 });
 
+it('reads the first hint at once and shares one later read among the hints that follow it', async () => {
+  const { view } = pairingWindow();
+  const refresh = vi.fn(async () => undefined);
+  const watch = watchVaultPairing(view, refresh, () => true, 3000);
+
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(refresh).toHaveBeenCalledOnce();
+
+  watch.wake();
+
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(refresh).toHaveBeenCalledTimes(2);
+
+  watch.wake();
+
+  await vi.advanceTimersByTimeAsync(1000);
+
+  watch.wake();
+
+  await vi.advanceTimersByTimeAsync(1999);
+
+  expect(refresh).toHaveBeenCalledTimes(2);
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(refresh).toHaveBeenCalledTimes(3);
+
+  await vi.advanceTimersByTimeAsync(29_999);
+
+  expect(refresh).toHaveBeenCalledTimes(3);
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(refresh).toHaveBeenCalledTimes(4);
+
+  watch.stop();
+});
+
 it('recovers a lost hint at 30 seconds while connected and polls at 10 seconds while disconnected', async () => {
   const { view } = pairingWindow();
   let serverRevision = 1;

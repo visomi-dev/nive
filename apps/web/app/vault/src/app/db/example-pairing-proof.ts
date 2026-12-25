@@ -29,7 +29,9 @@ export async function requestPairingProof(
     abortSignal: AbortSignal;
   },
 ) {
-  const raw = await api.vault(`${path}/devices/request`, { deviceId, keys }, abortSignal);
+  const raw = await api.vault(`${path}/devices/request`, { deviceId, keys }, abortSignal, 'POST', {
+    waitIfLimited: true,
+  });
   const challenge = deviceChallengeSchema.parse(raw);
 
   const keyDomainMismatch = keyDomainId(ownerId, challenge.key) !== keyDomainId(ownerId, key);

@@ -186,7 +186,9 @@ export class ExamplePairingEnrollment {
 
       vault.requirePrimary(existing);
 
-      await (submit ? submit(approval) : api.vault(`${path}/devices/approve`, approval, signal));
+      await (submit
+        ? submit(approval)
+        : api.vault(`${path}/devices/approve`, approval, signal, 'POST', { waitIfLimited: true }));
 
       return 'approved';
     } finally {
@@ -367,7 +369,9 @@ export class ExamplePairingEnrollment {
   }
 
   async roster(ownerId: string, signal: AbortSignal) {
-    const raw = await this.options.api.vault(`${this.options.path}/devices`, undefined, signal);
+    const raw = await this.options.api.vault(`${this.options.path}/devices`, undefined, signal, 'GET', {
+      waitIfLimited: true,
+    });
     const registry = rosterSchema.parse(raw);
     const expected = { ...vaultLocalKey(this.options.target), generation: registry.key.generation };
 
