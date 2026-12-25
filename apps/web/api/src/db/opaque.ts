@@ -29,6 +29,7 @@ import { keyDevicePredicate, keyPredicate, VaultAccess } from './vault-access';
 import { BackupPayloads, type BackupReference } from './backup-payload';
 import { authorizeSyncDevice, recognizeRuntimeDevice } from './sync-device';
 import { syncStreamPosition, SyncStateCheckpoints } from './sync-state';
+import { readSyncActivity, storeSyncPublishProof } from './sync-activity';
 
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 const generationInvocationLimit = 2 ** 30;
@@ -63,6 +64,12 @@ export class OpaqueSync {
     this.vault = new VaultAccess(access);
     this.payloads = new BackupPayloads(objects);
     this.checkpoints = new SyncStateCheckpoints(access, this.payloads);
+  }
+
+  activity(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
+    const { access, vault, payloads } = this;
+
+    return readSyncActivity({ access, vault, payloads }, actor, target, domain, { raw, csrf });
   }
 
   async read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
@@ -220,6 +227,7 @@ export class OpaqueSync {
           registry,
           writer,
           target: authorizedTarget,
+          authorization,
         } = await authorizeSyncDevice(this.vault, context, policy, {
           authorization: value.authorization,
           operationId: value.operationId,
@@ -334,6 +342,13 @@ export class OpaqueSync {
             bytes: row.bytes,
           })),
         );
+
+        await storeSyncPublishProof(context, stream, cursor, {
+          ...authorization,
+          protocol,
+          count: members.length,
+          localAgent: actor.principal.method === 'local-agent',
+        });
 
         await context.tx
           .insert(streams)

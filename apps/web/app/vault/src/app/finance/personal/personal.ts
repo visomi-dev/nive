@@ -15,6 +15,7 @@ import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retireme
 import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
 import { needsVaultReturn } from '../../vault/unlock/vault-return-screen';
 
+import { PersonalActivityState } from './activity/personal-activity-state';
 import { Accounts } from './accounts/accounts';
 import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './ledger-changes';
 import { Movements } from './movements/movements';
@@ -42,7 +43,7 @@ import { PersonalState } from './personal-state';
     RouterOutlet,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalState],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {

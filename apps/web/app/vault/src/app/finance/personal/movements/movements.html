@@ -153,7 +153,9 @@
             />
           }
         } @else {
-          <ng-container [ngTemplateOutlet]="movementDetail" [ngTemplateOutletContext]="{ $implicit: entry }" />
+          @for (movement of [entry]; track movement.id) {
+            <ng-container [ngTemplateOutlet]="movementDetail" [ngTemplateOutletContext]="{ $implicit: movement }" />
+          }
         }
       } @else if (id()) {
         <p appUI i18n="@@personalItemUnavailable">This item isn’t available.</p>
@@ -331,6 +333,10 @@
           </li>
         }
       </ul>
+
+      @if (route.routed) {
+        <app-personal-activity-panel />
+      }
     }
   }
 </section>
@@ -459,8 +465,8 @@
         </div>
       }
 
-      @if (entry.revision) {
-        <details>
+      @if (entry.revision || (route.routed && activity?.canRead())) {
+        <details appPersonalActivity>
           <summary
             class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
             i18n="@@personalRevisionHistory"

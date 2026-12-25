@@ -45,6 +45,7 @@ export async function authorizeSyncDevice(
     key,
     registry,
     target,
+    authorization,
     localAgent: device.localAgent,
     writer: {
       id: authorization.deviceId,

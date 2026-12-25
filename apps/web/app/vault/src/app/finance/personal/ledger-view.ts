@@ -2,7 +2,15 @@ import { LOCALE_ID, Pipe, inject } from '@angular/core';
 import type { PipeTransform } from '@angular/core';
 import { formatMoney, type Currency, type ImportSource, type MovementInput } from '@nive/finance';
 
+import type { ActivityDevice } from '../../db/personal-activity';
+
 export { localCalendarDate as localDate } from '@nive/finance';
+
+export function activityDeviceLabel(device: ActivityDevice): string {
+  return device === 'unnamed'
+    ? $localize`:@@personalActivityAssistantMark:Saved with your AI assistant`
+    : $localize`:@@personalActivityUnlinkedMark:Saved with an unlinked assistant`;
+}
 
 export function debtPlanFragment(accountId: string): string {
   return `debt-plan-${accountId}`;
