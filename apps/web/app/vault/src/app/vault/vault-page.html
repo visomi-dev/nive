@@ -1,6 +1,8 @@
 @let showingRecovery = !!recoveryWords();
 
-<h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
+@if (!showingRecovery) {
+  <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
+}
 
 <section
   class="mx-auto max-w-xl space-y-4 sm:space-y-8 sm:py-6"
@@ -44,7 +46,7 @@
 
           <ul class="grid gap-3">
             @for (item of workspaces.items; track item.scopeId) {
-              <li class="min-w-0">
+              <li class="min-w-0" [attr.data-vault-workspace]="item.scopeId">
                 <article appUI padding="sm">
                   <div class="grid gap-1">
                     @if (item.kind === 'family') {
@@ -82,10 +84,6 @@
                     </summary>
 
                     <div class="grid gap-3">
-                      <p appUI tone="muted" class="wrap-anywhere" i18n="@@exampleWorkspaceReference">
-                        ID {{ item.scopeId }}
-                      </p>
-
                       @if (item.owner && workspace.deleting()?.scopeId === item.scopeId) {
                         <p appUI i18n="@@vaultDeleteWarning">
                           Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies
@@ -227,9 +225,25 @@
       <app-pin-retirement />
 
       <section class="grid gap-3" aria-labelledby="vault-access-heading">
-        <h2 appUI uiSize="sm" id="vault-access-heading" tabindex="-1" #accessHeading i18n="@@vaultAccessHeading">
+        <h2
+          appUI
+          appNavigationHeading
+          appHeadingFragment="vault-access-heading"
+          uiSize="sm"
+          id="vault-access-heading"
+          #accessHeading
+          i18n="@@vaultAccessHeading"
+        >
           Vault access
         </h2>
+
+        @if (workspace.canPair()) {
+          <div appUI="card" padding="sm" class="items-start">
+            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
+
+            <ng-container [ngTemplateOutlet]="linkDevice" />
+          </div>
+        }
 
         @let access = workspace.privateResource.membership();
         @if (access) {
@@ -239,7 +253,7 @@
                 <article appUI padding="sm">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="min-w-0 flex-1 basis-full sm:basis-48">
-                      <p appUI>
+                      <p appUI [id]="'vault-member-' + member.id">
                         @if (member.current) {
                           <span i18n="@@vaultThisMember">This device (this browser)</span>
                         } @else if (member.kind === 'recovery') {
@@ -247,10 +261,6 @@
                         } @else {
                           <span i18n="@@vaultOtherMember">Another device</span>
                         }
-                      </p>
-
-                      <p appUI tone="muted" [id]="'vault-member-' + member.id">
-                        <span class="block truncate" [attr.title]="member.id">{{ member.id }}</span>
                       </p>
 
                       @if (member.approvedAt) {
@@ -281,23 +291,24 @@
                     }
                   </div>
 
-                  @if (member.canReplace) {
+                  @if (member.canReplace && canEnrollRecovery()) {
                     @if (member.id === recoveredBackup) {
                       <p appUI tone="muted" i18n="@@vaultRecoveredBackup">You recovered your vault with this backup.</p>
                     }
 
-                    <button
-                      appUI
-                      variant="secondary"
-                      type="button"
-                      class="w-full sm:w-fit"
-                      [disabled]="workspace.busy()"
-                      (click)="replacingRecovery.set(member.id)"
-                      [attr.aria-describedby]="'vault-member-' + member.id"
-                      i18n="@@vaultReplaceBackup"
-                    >
-                      Replace this backup
-                    </button>
+                    @if (workspace.syncAvailable() && !workspace.busy()) {
+                      <button
+                        appUI
+                        variant="secondary"
+                        type="button"
+                        class="w-full sm:w-fit"
+                        (click)="replacingRecovery.set(member.id)"
+                        [attr.aria-describedby]="'vault-member-' + member.id"
+                        i18n="@@vaultReplaceBackup"
+                      >
+                        Replace this backup
+                      </button>
+                    }
                   }
                 </article>
               </li>
@@ -433,14 +444,6 @@
             </div>
           }
         </dialog>
-
-        @if (workspace.canPair()) {
-          <div appUI="card" padding="sm" class="items-start">
-            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Unlock your vault on another device.</p>
-
-            <ng-container [ngTemplateOutlet]="linkDevice" />
-          </div>
-        }
       </section>
     }
   }

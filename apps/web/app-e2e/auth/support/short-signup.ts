@@ -4,15 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import {
-  address,
-  completeAuthRequest,
-  expect,
-  password,
-  saveRecoveryWords,
-  surfacePath,
-  virtualPasskey,
-} from './fixtures';
+import { address, completeAuthRequest, expect, password, surfacePath, virtualPasskey } from './fixtures';
 import { button, heading, pin } from './welcome';
 
 const labels = {
@@ -33,15 +25,20 @@ const labels = {
     pin: 'Your PIN',
     repeatPin: 'Repeat your PIN',
     submitPin: 'Create PIN',
+    submitExistingPin: 'Confirm PIN',
     home: 'Home',
+    unavailable: 'We couldn’t load your data.',
     add: 'Add expense',
     amount: 'Amount',
     save: 'Save expense',
+    words: 'Save your 12 words',
+    savedWords: 'I saved all 12 words',
+    confirmBackup: 'Confirm vault backup',
     viewWords: 'View my words',
     confirmPin: 'Your PIN',
     saved: 'Expense saved.',
     blocked: 'Save your 12 words before making another change.',
-    cancel: 'Back to Home',
+    cancel: 'Cancel',
   },
   es: {
     email: 'Correo electrónico',
@@ -60,15 +57,20 @@ const labels = {
     pin: 'Tu PIN',
     repeatPin: 'Repite tu PIN',
     submitPin: 'Crear PIN',
+    submitExistingPin: 'Confirmar PIN',
     home: 'Inicio',
+    unavailable: 'No pudimos cargar tus datos.',
     add: 'Agregar gasto',
     amount: 'Monto',
     save: 'Guardar gasto',
+    words: 'Guarda tus 12 palabras',
+    savedWords: 'Ya guardé las 12 palabras',
+    confirmBackup: 'Confirma el respaldo',
     viewWords: 'Ver mis palabras',
     confirmPin: 'Tu PIN',
     saved: 'Gasto guardado.',
     blocked: 'Guarda tus 12 palabras antes de hacer otro cambio.',
-    cancel: 'Volver a Inicio',
+    cancel: 'Cancelar',
   },
 } as const;
 
@@ -108,7 +110,13 @@ async function takeVerificationEmail(page: Page, output: string, email: string, 
   }
 }
 
-export async function shortSignup(page: Page, method: 'pin' | 'passkey', locale: keyof typeof labels, capture = true) {
+export async function shortSignup(
+  page: Page,
+  method: 'pin' | 'passkey',
+  locale: keyof typeof labels,
+  capture = true,
+  setupPin = completeShortPin,
+) {
   const email = address();
   const copy = labels[locale];
   const dir =
@@ -127,7 +135,11 @@ export async function shortSignup(page: Page, method: 'pin' | 'passkey', locale:
 
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
 
-      await page.screenshot({ path: join(folder, `${step}.png`), animations: 'disabled' });
+      await page.screenshot({
+        path: join(folder, `${step}.png`),
+        animations: 'disabled',
+        mask: [page.locator('[data-vault-recovery-words]')],
+      });
     }
   };
 
@@ -206,7 +218,7 @@ export async function shortSignup(page: Page, method: 'pin' | 'passkey', locale:
 
     await take('04-pin');
 
-    await completeShortPin(page, locale);
+    await setupPin(page, locale, take);
   }
 
   await expect(heading(page, copy.plan)).toBeFocused();
@@ -217,32 +229,98 @@ export async function shortSignup(page: Page, method: 'pin' | 'passkey', locale:
 
   await take('05-plan');
 
-  return { copy, email, keys, take };
+  return { copy, email, keys, take, locale };
 }
 
-async function completeShortBootstrap(page: Page, activate: () => Promise<void>) {
-  const [bootstrap] = await Promise.all([
-    page.waitForResponse(
-      (response) => response.request().method() === 'POST' && response.url().endsWith('/recovery-deferral'),
-    ),
-    activate(),
-  ]);
+export const bootstrapPath = '**/devices/bootstrap';
 
-  expect(bootstrap.ok()).toBe(true);
+export async function useDeferredRecoveryFixture(page: Page, deferred = true) {
+  // Model an existing account by committing only the primary membership.
+  await page.route(
+    bootstrapPath,
+    async (route) => {
+      const { primary } = route.request().postDataJSON();
+      const url = route.request().url();
+      const response = await route.fetch({
+        url: deferred ? url.replace('/devices/bootstrap', '/recovery-deferral') : url,
+        postData: { primary },
+      });
+
+      // The legacy request never staged the recovery approval that this fixture discards.
+      const scopePath = new URL(url).pathname.slice('/api/vault'.length, -'/devices/bootstrap'.length);
+
+      await page.evaluate((path) => {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith('vault-recovery-enrollment:') && key.endsWith(path)) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      }, scopePath);
+
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
 }
 
-export async function completeShortPin(page: Page, locale: keyof typeof labels) {
+export async function confirmShortBackup(
+  page: Page,
+  locale: keyof typeof labels,
+  take?: (step: string) => Promise<void>,
+) {
+  const copy = labels[locale];
+  const words = page.locator('[data-vault-recovery-words]');
+
+  await expect(page.getByRole('heading', { name: copy.words, level: 1 })).toBeFocused({ timeout: 20_000 });
+
+  await expect(words.locator('li')).toHaveCount(12);
+
+  await expect(words).toHaveAttribute('translate', 'no');
+
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+
+  await expect(page.getByLabel(copy.pin, { exact: true })).toHaveCount(0);
+
+  const confirm = button(page, copy.confirmBackup);
+
+  await expect(confirm).toBeDisabled();
+
+  await take?.('vault-words');
+
+  await page.getByRole('checkbox', { name: copy.savedWords, exact: true }).check();
+
+  await confirm.click();
+}
+
+export async function enterShortPin(page: Page, locale: keyof typeof labels) {
   const copy = labels[locale];
 
   await page.getByLabel(copy.pin, { exact: true }).fill(pin);
 
-  await page.getByLabel(copy.repeatPin, { exact: true }).fill(pin);
+  const repeat = page.getByLabel(copy.repeatPin, { exact: true });
+  const needsConfirmation = await repeat.isVisible();
 
-  await completeShortBootstrap(page, () => button(page, copy.submitPin).click());
+  if (needsConfirmation) {
+    await repeat.fill(pin);
+  }
+
+  await button(page, needsConfirmation ? copy.submitPin : copy.submitExistingPin).click();
+}
+
+export async function completeShortPin(
+  page: Page,
+  locale: keyof typeof labels,
+  take?: (step: string) => Promise<void>,
+) {
+  await enterShortPin(page, locale);
+
+  await confirmShortBackup(page, locale, take);
+
+  await expect(heading(page, labels[locale].plan)).toBeFocused();
 }
 
 export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<typeof shortSignup>>) {
-  const { copy, keys, take } = journey;
+  const { copy, keys, take, locale } = journey;
 
   await button(page, copy.submitPlan).click();
 
@@ -251,7 +329,9 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
 
     await take('06-vault-assertion');
 
-    await completeShortBootstrap(page, () => button(page, copy.vault).click());
+    await button(page, copy.vault).click();
+
+    await confirmShortBackup(page, locale, take);
 
     const credentials = await keys.credentialIds('vault.nive.localhost');
 
@@ -264,9 +344,7 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
 
   await expect(button(page, copy.add)).toBeVisible();
 
-  await expect(
-    page.getByText(/Your data is unavailable right now|Tus datos no están disponibles en este momento/),
-  ).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: copy.unavailable })).toHaveCount(0);
 
   await take('07-home');
 }
@@ -276,7 +354,9 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await button(page, copy.add).click();
 
-  await expect(heading(page, copy.add)).toBeFocused();
+  await expect(heading(page, copy.add)).toBeVisible();
+
+  await expect(page.getByLabel(copy.amount, { exact: true })).toBeFocused();
 
   await take('08-expense');
 
@@ -290,49 +370,9 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await expect(button(page, copy.add)).toBeFocused();
 
-  await expect(page.getByRole('heading', { name: /5,915(?![.\d])/ })).toBeVisible();
-
-  await expect(button(page, copy.viewWords)).toBeVisible();
-
-  await take('09-expense-saved');
-
-  await button(page, copy.viewWords).click();
-
-  if (!journey.keys) {
-    const recoveryPin = page.getByLabel(copy.confirmPin, { exact: true });
-
-    await expect(recoveryPin).toBeFocused();
-
-    await take('10-confirm-recovery-pin');
-
-    await recoveryPin.fill(pin);
-
-    await button(page, copy.viewWords).click();
-  }
-
-  const words = page.locator('[data-vault-recovery-words] li');
-
-  await expect(words).toHaveCount(12, { timeout: 20_000 });
-
-  await take('10-words');
-
-  if (copy === labels.en) {
-    await saveRecoveryWords(page);
-  } else {
-    await page.getByRole('checkbox', { name: 'Ya guardé las 12 palabras', exact: true }).check();
-
-    await button(page, 'Confirma el respaldo').click();
-  }
-
-  const confirmed = copy === labels.en ? 'Your vault backup is ready to use.' : 'Tu respaldo está listo para usarse.';
-
-  await expect(page.getByRole('status').filter({ hasText: confirmed })).toBeVisible();
+  await expect(page.getByText(/5,915(?![.\d])/)).toBeVisible();
 
   await expect(button(page, copy.viewWords)).toHaveCount(0);
 
-  await expect(
-    page.getByText(/Your data is unavailable right now|Tus datos no están disponibles en este momento/),
-  ).toHaveCount(0);
-
-  await take('11-words-saved');
+  await take('09-expense-saved');
 }

@@ -46,11 +46,38 @@ export const appRoutes: Routes = [
         path: 'personal',
         data: { personalVault: true, offlinePersonal: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
+        loadChildren: () => import('./finance/personal/personal-routes').then((m) => m.personalRoutes),
       },
       {
         path: 'household',
         data: { householdVault: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./household/household').then((m) => m.Household),
+      },
+      {
+        path: 'menu',
+        children: [
+          { path: '', pathMatch: 'full', loadComponent: () => import('./menu/menu').then((m) => m.Menu) },
+          {
+            path: 'security',
+            data: { personalVault: true, backedSample: true },
+            loadComponent: () => import('./menu/security').then((m) => m.MenuSecurity),
+          },
+          {
+            path: 'account',
+            data: { menuSection: 'account' },
+            loadComponent: () => import('./menu/menu').then((m) => m.Menu),
+          },
+          {
+            path: 'preferences',
+            data: { menuSection: 'preferences' },
+            loadComponent: () => import('./menu/menu').then((m) => m.Menu),
+          },
+          {
+            path: 'help',
+            data: { menuSection: 'help' },
+            loadComponent: () => import('./menu/menu').then((m) => m.Menu),
+          },
+        ],
       },
       // Both welcome routes can create a vault through guided setup.
       {

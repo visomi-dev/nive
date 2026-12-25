@@ -9,6 +9,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
@@ -73,7 +74,6 @@ export class MovementEditor {
   protected readonly ledger = this.store.ledger;
 
   readonly original = input<Movement | null>(null);
-
   private readonly originalCurrency = computed(
     () => this.ledger()?.accounts.find(({ id }) => id === this.original()?.movement.accountId)?.currency,
   );
@@ -83,7 +83,7 @@ export class MovementEditor {
     return Boolean(amount || category || note || goalId);
   });
 
-  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('editorHeading');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('editorHeading');
   private readonly kindInput = viewChild<ElementRef<HTMLSelectElement>>('kindInput');
 
   protected readonly amountError = signal('');
@@ -152,6 +152,11 @@ export class MovementEditor {
 
   protected readonly movementName = movementName;
 
+  readonly routed = input(false);
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly goalId = input('', { alias: 'goal-id' });
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly initialKind = input<MovementInput['kind']>('expense', { alias: 'initial-kind' });
   readonly saved = output<string>();
   readonly cancelled = output();
   readonly reviewing = input(false);
@@ -273,8 +278,8 @@ export class MovementEditor {
     const code = this.originalCurrency();
 
     if (!original || !code) {
-      return {
-        kind: 'expense',
+      const draft: MovementDraft = {
+        kind: this.initialKind(),
         accountId: '',
         destinationId: '',
         goalId: '',
@@ -283,6 +288,26 @@ export class MovementEditor {
         category: '',
         note: '',
       };
+
+      if (!this.routed()) {
+        return draft;
+      }
+
+      const goalId = this.goalId();
+
+      return untracked(() => {
+        const goal = draft.kind === 'transfer' ? this.ledger()?.goals?.find(({ id }) => id === goalId) : undefined;
+
+        if (goal) {
+          const source = this.activeAccounts().find(
+            ({ id, currency }) => id !== goal.accountId && currency === goal.currency,
+          );
+
+          return { ...draft, accountId: source?.id ?? '', destinationId: goal.accountId, goalId };
+        }
+
+        return this.nextDraft(draft);
+      });
     }
 
     const { movement, category } = original;
@@ -373,14 +398,14 @@ export class MovementEditor {
 
       const control = this.kindInput() ?? this.heading();
 
-      control.nativeElement.focus();
+      control?.nativeElement.focus();
       this.focusNewEntry.set(false);
     },
   });
 
   private readonly focusHeading = afterNextRender(() => {
     if (this.original()) {
-      this.heading().nativeElement.focus();
+      this.heading()?.nativeElement.focus();
     }
   });
 }

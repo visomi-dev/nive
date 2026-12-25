@@ -8,10 +8,12 @@ import { ActivatedRoute } from '@angular/router';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
@@ -41,6 +43,7 @@ import { watchBackedVault } from './vault-transport';
 @Service({ autoProvided: false })
 export class VaultWorkspace {
   private readonly document = inject(DOCUMENT);
+  private readonly auth = inject(AuthHttp, { optional: true });
   private readonly workspaceDirectory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
   private readonly route = inject(ActivatedRoute);
@@ -56,6 +59,7 @@ export class VaultWorkspace {
   private readonly noticeState = signal<{ message: string; withRecovery?: boolean; wrongPin?: boolean } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
+  private readonly recoveryWords = signal<boolean | undefined>(undefined);
   private readonly methodLoaded = signal(false);
   private readonly backedScope = signal<'unknown' | 'empty' | 'enrolled'>('unknown');
   private readonly targetState = signal<VaultTarget | null>(null);
@@ -91,23 +95,12 @@ export class VaultWorkspace {
   });
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
   private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
-
-  readonly household =
-    inject(householdVaultScope, { optional: true }) ?? this.route.snapshot.data['householdVault'] === true;
-
-  readonly available = computed(
-    () =>
-      !this.navigation.active() &&
-      this.sameSession() &&
-      this.session.full() &&
-      Boolean(this.policy.current()) &&
-      (!this.household || this.networkAuthorized()),
-  );
-
-  private readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
   private readonly householdVerified = computed(
     () => this.networkAuthorized() && Boolean(this.privateResource.membership()),
   );
+
+  readonly household =
+    inject(householdVaultScope, { optional: true }) ?? this.route.snapshot.data['householdVault'] === true;
 
   readonly vaultReady = computed(
     () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
@@ -115,7 +108,6 @@ export class VaultWorkspace {
   readonly busy = computed(() => this.busyState() !== null);
 
   readonly vault = this.privateResource.vault;
-
   readonly awaitingHouseholdVerification = computed(() => {
     const binding = this.binding();
 
@@ -138,8 +130,22 @@ export class VaultWorkspace {
 
     return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
   });
+  private readonly authorized = computed(
+    () =>
+      this.sameSession() &&
+      this.session.full() &&
+      Boolean(this.policy.current()) &&
+      (!this.household || this.networkAuthorized()),
+  );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
+  private readonly keepingPersonalView = computed(
+    () => this.offlinePersonal && this.vaultView.preservesTarget(this.navigation.context().id),
+  );
+  private readonly watchingAvailable = computed(
+    () => this.authorized() && this.networkAuthorized() && (!this.navigation.active() || this.keepingPersonalView()),
+  );
+
   private readonly personal =
     !this.household &&
     (this.route.snapshot.data['personalVault'] === true || inject(householdVaultScope, { optional: true }) === false);
@@ -151,11 +157,13 @@ export class VaultWorkspace {
   private controller = new AbortController();
   private reconciling: Promise<void> | undefined;
 
-  readonly deferRecoverySetup = signal(false);
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
+  readonly missingPasskey = signal(false);
 
+  readonly available = computed(() => !this.navigation.active() && this.authorized());
+  readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
@@ -167,6 +175,7 @@ export class VaultWorkspace {
       this.alternate()?.method === 'passkey-prf' ||
       (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
+  readonly canUnlockPasskey = computed(() => this.showPrf() && (this.available() || this.canUnlockLocally(false)));
   readonly canUnlockPin = computed(() => this.available() || this.canUnlockLocally(this.retainedPin()));
   readonly canInitialize = computed(
     () => this.methodLoaded() && this.objectBackups() && this.backedScope() === 'empty',
@@ -197,8 +206,16 @@ export class VaultWorkspace {
       ? `${notice.message} ${recovery}`
       : notice.message;
   });
+  readonly returnUnlockNotice = computed(() => {
+    if (this.offlinePersonal && this.privateResource.draftAuthorizationLost()) {
+      return vaultMessage('draft-authorization-lost');
+    }
+
+    return this.noticeState()?.message ?? '';
+  });
   readonly pinUnlockError = computed(() => (this.noticeState()?.wrongPin ? (this.noticeState()?.message ?? '') : ''));
 
+  readonly recoveryWordsAvailable = this.recoveryWords.asReadonly();
   readonly backedSample = true;
   readonly hasAlternate = this.alternate.asReadonly();
   readonly deleting = this.workspaceDirectory.deleting;
@@ -208,6 +225,10 @@ export class VaultWorkspace {
   readonly discoveryFailure = this.workspaceDirectory.loadFailure.asReadonly();
   readonly target = this.targetState.asReadonly();
   readonly pendingPersonalSetup = this.pendingPersonalSetupState.asReadonly();
+
+  canResumePersonal(): boolean {
+    return this.workspaceDirectory.canResumePersonal();
+  }
 
   async detectPersonal(verifyDirectory = false): Promise<void> {
     await this.run(
@@ -277,9 +298,7 @@ export class VaultWorkspace {
   async openPersonal(pin?: Uint8Array): Promise<void> {
     await this.run(
       async (abortSignal) => {
-        const supported = pin
-          ? this.showPin() && this.canUnlockPin()
-          : this.showPrf() && (this.available() || this.canUnlockLocally(false));
+        const supported = pin ? this.showPin() && this.canUnlockPin() : this.canUnlockPasskey();
 
         if (!this.enrolled() || !this.hasBinding() || !supported) {
           throw new VaultError('unavailable');
@@ -412,15 +431,48 @@ export class VaultWorkspace {
     );
   }
 
-  async unlock(initialize = false, quiet = false): Promise<void> {
+  async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal): Promise<void> {
     await this.run(async (abortSignal) => {
       if (!(initialize ? this.canInitialize() : this.enrolled() && this.showPrf())) {
         throw new VaultError('unavailable');
       }
 
-      const opening = this.openSelectedVault(abortSignal, initialize);
+      const opening = this.openSelectedVault(abortSignal, initialize, undefined, returnRequest);
 
-      await (quiet ? opening.catch(() => undefined) : opening);
+      try {
+        await opening;
+      } catch (error) {
+        if (returnRequest) {
+          const code = vaultErrorCode(error);
+
+          if (returnRequest.aborted || code === 'cancelled') {
+            return;
+          }
+
+          const cancellation = AbortSignal.any([abortSignal, returnRequest]);
+          let missing = code === 'recovery-required';
+
+          if (code === 'passkey-not-registered') {
+            const removed = await this.boundPasskeyRemoved(cancellation);
+
+            missing = removed;
+          }
+
+          if (cancellation.aborted) {
+            return;
+          }
+
+          if (missing) {
+            this.missingPasskey.set(true);
+
+            return;
+          }
+        }
+
+        if (!quiet || returnRequest) {
+          throw error;
+        }
+      }
     });
   }
 
@@ -430,17 +482,25 @@ export class VaultWorkspace {
     }
   }
 
-  async unlockWithPin(initialize = false): Promise<void> {
+  async unlockWithPin(initialize = false, returning = false): Promise<void> {
     const value = this.pinDraft();
     const confirmation = this.pinConfirmation();
 
     this.clearPinInputs();
 
-    await this.run((cancel) =>
-      openWithVaultPin(this, { value, confirmation, initialize }, (pin) =>
-        this.openSelectedVault(cancel, initialize, pin),
-      ),
-    );
+    await this.run(async (cancel) => {
+      try {
+        await openWithVaultPin(this, { value, confirmation, initialize }, (pin) =>
+          this.openSelectedVault(cancel, initialize, pin),
+        );
+      } catch (error) {
+        if (!returning) {
+          throw error;
+        }
+
+        this.reportOperationFailure(error, cancel, true);
+      }
+    });
   }
 
   finishPinRetirement(consent: RetirementDraftConsent): Promise<void> {
@@ -457,13 +517,27 @@ export class VaultWorkspace {
     if (this.household) {
       this.privateResource.lockScope();
     } else {
-      this.vault.lock();
+      this.vault.lockExplicitly();
       this.privateResource.close();
     }
   }
 
   releaseView(): void {
     this.reset();
+  }
+
+  private async boundPasskeyRemoved(cancellation: AbortSignal): Promise<boolean> {
+    const primary = this.binding();
+    const passkey = primary?.method === 'passkey-prf' ? primary : this.alternate();
+
+    if (!this.auth || passkey?.method !== 'passkey-prf') {
+      return false;
+    }
+
+    // A failed assertion can also be a network, rate-limit or verification error.
+    const directory = await listVaultPasskeyIds(this.auth, cancellation).catch(() => undefined);
+
+    return directory !== undefined && !directory.credentialIds.includes(passkey.methodId);
   }
 
   private readonly rpId = () => (this.offlinePersonal ? this.policy.rpId() : (this.policy.current()?.rpId ?? ''));
@@ -501,6 +575,8 @@ export class VaultWorkspace {
           authorize();
         };
 
+        this.syncStatus.setWriting(this.syncAvailable());
+
         try {
           await this.enqueueWrites(target, objects, current);
 
@@ -517,6 +593,10 @@ export class VaultWorkspace {
             ('ledger' in objects && this.privateResource.object()?.revision === objects.expectedRevision)
           ) {
             throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+          }
+        } finally {
+          if (this.activeOperation(abortSignal)) {
+            this.syncStatus.setWriting(false);
           }
         }
       },
@@ -569,7 +649,12 @@ export class VaultWorkspace {
     this.pinConfirmation.set('');
   }
 
-  private async openSelectedVault(abortSignal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
+  private async openSelectedVault(
+    abortSignal: AbortSignal,
+    initialize: boolean,
+    pin?: Uint8Array,
+    returnRequest?: AbortSignal,
+  ) {
     const deferServer =
       !initialize && !this.syncAvailable() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
     const target = this.requiredTarget(deferServer);
@@ -581,11 +666,14 @@ export class VaultWorkspace {
         rpId: this.rpId(),
         initialize,
         backed: true,
-        deferred: initialize && this.personal && this.deferRecoverySetup(),
         deferServer,
         pin,
+        returnRequest,
         refresh: () => this.loadBinding(target, abortSignal, deferServer),
-        current: () => this.current(abortSignal),
+        current: () => {
+          returnRequest?.throwIfAborted();
+          this.current(abortSignal);
+        },
         unsupportedPrf: () => this.capabilities.unavailable(),
       });
 
@@ -625,7 +713,20 @@ export class VaultWorkspace {
 
   private trackSync(work: () => Promise<void>, abortSignal: AbortSignal): Promise<void> {
     return this.syncStatus.track(work, {
-      current: () => this.current(abortSignal),
+      current: () => {
+        // An authorized Personal view still owns its sync result while the router resolves a possible departure.
+        if (
+          this.personal &&
+          this.activeOperation(abortSignal) &&
+          this.authorized() &&
+          this.networkAuthorized() &&
+          this.vaultReady()
+        ) {
+          return;
+        }
+
+        this.current(abortSignal);
+      },
       ready: this.privateResource.ready,
       synchronized: this.privateResource.synchronized,
       conflict: this.privateResource.conflict,
@@ -660,6 +761,7 @@ export class VaultWorkspace {
 
     this.alternate.set(alternate);
     this.binding.set(state?.binding ?? null);
+    this.recoveryWords.set(state?.phase === 'enrolled' ? state.recoveryWordsAvailable : undefined);
     this.backedScope.set(state?.phase ?? 'unknown');
     this.methodLoaded.set(Boolean(state));
   }
@@ -684,12 +786,17 @@ export class VaultWorkspace {
   private current(abortSignal: AbortSignal): void {
     const changingView =
       this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation;
+    // Personal owns its opening operation above the topic outlet, even before it can reuse a verified view.
+    const interrupted =
+      this.navigation.active() &&
+      !this.keepingPersonalView() &&
+      !(this.offlinePersonal && this.vaultView.continuesPersonal());
 
     if (
       abortSignal.aborted ||
       abortSignal !== this.controller.signal ||
       (!this.personal && changingView) ||
-      this.navigation.active() ||
+      interrupted ||
       !this.sameSession()
     ) {
       throw new VaultError('stale-operation');
@@ -709,7 +816,9 @@ export class VaultWorkspace {
     this.privateResource.close();
     this.vault.release();
     this.binding.set(null);
+    this.recoveryWords.set(undefined);
     this.alternate.set(undefined);
+    this.missingPasskey.set(false);
     this.methodLoaded.set(false);
     this.backedScope.set('unknown');
     this.workspaceDirectory.reset();
@@ -776,8 +885,8 @@ export class VaultWorkspace {
     this.privateResource.recovery.status?.notice.set('');
   }
 
-  private reportOperationFailure(error: unknown, abortSignal: AbortSignal): void {
-    if (this.personal && error instanceof VaultError && error.code === 'pin-retry') {
+  private reportOperationFailure(error: unknown, abortSignal: AbortSignal, returning = false): void {
+    if (this.personal && !returning && error instanceof VaultError && error.code === 'pin-retry') {
       return;
     }
 
@@ -934,10 +1043,26 @@ export class VaultWorkspace {
     untracked(() => this.policy.resumeBackup(offline, authorized, this.checkBackup));
   });
 
+  private readonly keepPersonalView = effect((onCleanup) => {
+    if (!this.offlinePersonal) {
+      return;
+    }
+
+    const { cancellation } = this.navigation.context();
+    const accept = () => {
+      const writerReady = this.privateResource.verifiedCursor() !== null && Boolean(this.privateResource.membership());
+
+      this.vaultView.acceptView(this.target(), this.vaultReady() && this.sameSession(), writerReady);
+    };
+
+    cancellation.addEventListener('abort', accept, { once: true });
+    onCleanup(() => cancellation.removeEventListener('abort', accept));
+  });
+
   private readonly watchBackedVault = effect((onCleanup) => {
     const target = this.target();
 
-    if (!target || !this.syncAvailable() || this.watchEpoch() === null || !this.vaultReady()) {
+    if (!target || !this.watchingAvailable() || this.watchEpoch() === null || !this.vaultReady()) {
       return;
     }
 
@@ -1014,7 +1139,11 @@ export class VaultWorkspace {
 
         let target = readVaultTarget(params);
 
-        if (!target && ['personal', 'combined'].includes(params.get('open') ?? '')) {
+        if (
+          !target &&
+          (this.route.firstChild?.snapshot.data['vaultUnlock'] === true ||
+            ['personal', 'combined'].includes(params.get('open') ?? ''))
+        ) {
           const personal = await this.workspaceDirectory.personalTarget(abortSignal);
 
           target = personal;

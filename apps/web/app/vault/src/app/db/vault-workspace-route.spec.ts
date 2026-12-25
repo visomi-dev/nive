@@ -80,8 +80,10 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       localLatestBinding: vi.fn(async (): Promise<WrappingContext | undefined> => enrollment),
       localAlternate: vi.fn(async () => undefined),
       ready: computed(() => state() === 'ready'),
+      canResume: () => state() === 'ready',
       plaintext,
       lock,
+      lockExplicitly: lock,
     },
     object: signal<{ text: string | null; revision: number; draft?: string }>({ text: null, revision: 0 }),
     pending: signal(false),
@@ -94,7 +96,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     recoveryReminder: () => null,
     checkRecoveryReminder: async () => undefined,
     close: vi.fn(),
-    resume: vi.fn(async () => undefined),
+    resume: vi.fn<VaultResource['resume']>(async () => undefined),
     unlock: vi.fn(async (_target: VaultTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {
       privateResource.synchronized.set(false);
       state.set('ready');
@@ -126,6 +128,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     },
   };
   const stopWatching = vi.fn();
+  const personalTarget = vi.fn(async () => a);
   const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
     queueMicrotask(() => notify(0));
 
@@ -144,6 +147,16 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
           component: TestLayout,
           children: [
             { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
+            {
+              path: 'personal',
+              data: { personalVault: true, offlinePersonal: true },
+              component: VaultPage,
+              children: [
+                { path: '', component: TestLayout },
+                { path: 'accounts/detail', component: TestLayout },
+              ],
+            },
+            { path: 'home', data: { personalVault: true }, component: VaultPage },
           ],
         },
       ]),
@@ -171,6 +184,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
         {
           provide: VaultWorkspaces,
           useValue: {
+            personalTarget,
             deleting: signal(null),
             loadFailure: signal(null),
             page: signal(null),
@@ -187,7 +201,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     },
   });
 
-  return { privateResource, requests, capabilities, watchVault, stopWatching };
+  return { privateResource, requests, capabilities, watchVault, stopWatching, personalTarget };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -465,6 +479,53 @@ it('saves a Personal ledger change between two background pulls', async () => {
   expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
 });
 
+it('announces syncing while an online write is queued and its upload has yet to start', async () => {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const sync = TestBed.inject(VaultSyncStatus);
+  const queued = deferred<void>();
+  const release = deferred<void>();
+
+  await page.unlock();
+
+  f.privateResource.synchronized.set(true);
+  f.privateResource.savePersonalLedger.mockImplementationOnce(async () => {
+    f.privateResource.pending.set(true);
+    queued.resolve();
+
+    await release.promise;
+  });
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    f.privateResource.pending.set(false);
+
+    return undefined;
+  });
+
+  const save = page.savePersonalLedger(emptyLedger(), 0, () => undefined);
+
+  await queued.promise;
+
+  TestBed.tick();
+
+  try {
+    expect(f.privateResource.synchronize).not.toHaveBeenCalled();
+    expect(sync.displayPhase()).toBe('syncing');
+  } finally {
+    release.resolve();
+
+    await save;
+  }
+
+  await harness.fixture.whenStable();
+
+  expect(sync.displayPhase()).toBe('synced');
+});
+
 it('releases a locked vault from background reconciliation before the network settles', async () => {
   const f = fixture();
   const harness = await RouterTestingHarness.create();
@@ -625,6 +686,104 @@ it('invalidates the selected view synchronously before a pending guard resolves 
   expect(navigation.active()).toBe(false);
   expect(page.target()).toEqual(a);
   expect(page.vault.ready()).toBe(false);
+});
+
+it('finishes opening Personal when the person returns to its index during discovery', async () => {
+  const transition = deferred<boolean>();
+  const discovery = deferred<VaultTarget>();
+  let guarded = false;
+  const f = fixture(() => (guarded ? transition.promise : true));
+  const harness = await RouterTestingHarness.create('/personal/accounts/detail');
+  const page = workspace(harness);
+  const router = TestBed.inject(Router);
+  const started = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationStart)));
+
+  f.personalTarget.mockReturnValueOnce(discovery.promise);
+  f.privateResource.resume.mockImplementationOnce(async () => f.privateResource.vault.state.set('ready'));
+  const opening = page.detectPersonal();
+
+  guarded = true;
+  const navigating = router.navigateByUrl('/personal');
+
+  await started;
+
+  discovery.resolve(a);
+
+  try {
+    await opening;
+  } finally {
+    transition.resolve(true);
+
+    await navigating;
+  }
+
+  expect(page.vaultReady()).toBe(true);
+  expect(f.personalTarget).toHaveBeenCalledOnce();
+});
+
+it('keeps Home usable when sync completes during a cancelled departure', async () => {
+  const guard = deferred<boolean>();
+  const syncing = deferred<void>();
+  const finish = deferred<void>();
+  let leaving = false;
+  const f = fixture(() => (leaving ? guard.promise : true));
+  const harness = await RouterTestingHarness.create('/home');
+  const page = workspace(harness);
+  const router = TestBed.inject(Router);
+  const sync = harness.routeDebugElement!.query(By.directive(VaultPage)).injector.get(VaultSyncStatus);
+
+  await page.detectPersonal();
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    syncing.resolve();
+
+    await finish.promise;
+
+    f.privateResource.synchronized.set(true);
+  });
+
+  f.watchVault.mock.calls.at(-1)![1](0);
+
+  await syncing.promise;
+
+  leaving = true;
+  const started = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationStart)));
+  const departing = router.navigateByUrl('/personal');
+
+  try {
+    await started;
+
+    finish.resolve();
+
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+    const returned = await router.navigateByUrl('/home');
+
+    expect(returned).toBe(false);
+  } finally {
+    guard.resolve(false);
+
+    await departing;
+  }
+
+  expect(workspace(harness)).toBe(page);
+  expect(page.vaultReady()).toBe(true);
+  expect(page.canWriteObject()).toBe(true);
+  expect(page.notice()).toBe('');
+  expect(sync.displayPhase()).toBe('synced');
+  expect(f.privateResource.close).not.toHaveBeenCalled();
+
+  leaving = false;
+
+  await harness.navigateByUrl('/personal');
+
+  expect(workspace(harness)).not.toBe(page);
+  expect(f.privateResource.close).toHaveBeenCalledOnce();
+  expect(page.vaultReady()).toBe(false);
 });
 
 it.each(['tenantId', 'scopeId', 'objectId'] as const)(

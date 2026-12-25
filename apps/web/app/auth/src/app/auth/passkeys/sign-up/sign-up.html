@@ -1,14 +1,14 @@
 @let googlePending = action.pending() === 'provider';
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
-<section data-signup-step class="flex min-w-0 flex-col gap-6">
-  <header class="grid grid-cols-[1fr_7rem] items-center gap-2">
+<section data-signup-step class="flex min-w-0 flex-col gap-4">
+  <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create your account</h1>
 
     <app-welcome-art kind="account" prefix="signup" />
   </header>
 
-  <div class="relative flex min-w-0 flex-col">
+  <div class="relative flex min-w-0 flex-col gap-2">
     <app-google-progress [active]="googlePending" />
 
     @if (showContinue) {
@@ -51,7 +51,7 @@
       appUI
       routerLink="/auth/sign-up/password"
       [queryParams]="navigation.returnQuery()"
-      class="inline-flex min-h-11 items-center justify-center text-center"
+      class="inline-flex min-h-11 items-center self-start"
       [class.invisible]="googlePending"
       [attr.inert]="googlePending ? '' : null"
       i18n="@@shortSignupPassword"
@@ -60,23 +60,15 @@
     </a>
   }
 
-  <footer
-    class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-5 text-center text-sm dark:border-zinc-800"
-    [class.invisible]="googlePending"
-    [attr.inert]="googlePending ? '' : null"
-  >
-    <p class="flex flex-wrap items-center justify-center gap-x-1">
-      <span i18n="@@authAlreadyAccount">Already have an account?</span>
-
-      <a
-        appUI
-        routerLink="/auth/sign-in"
-        [queryParams]="navigation.returnQuery()"
-        class="inline-flex min-h-11 items-center justify-center text-center"
-        i18n="@@authSignIn"
-      >
-        Sign in
-      </a>
-    </p>
+  <footer class="flex flex-col items-start" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+    <a
+      appUI
+      routerLink="/auth/sign-in"
+      [queryParams]="navigation.returnQuery()"
+      class="inline-flex min-h-11 items-center self-start"
+      i18n="@@authSignIn"
+    >
+      Sign in
+    </a>
   </footer>
 </section>

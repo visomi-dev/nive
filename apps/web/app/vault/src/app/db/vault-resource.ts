@@ -60,6 +60,7 @@ import {
   planPersonalLedgerBatches,
   preparePersonalBatch,
   preparePersonalLedgerBatches,
+  type VerifiedPersonalBlocks,
 } from './personal-ledger-replica';
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
@@ -69,6 +70,7 @@ import { DeferredRecovery, DeferredRecoveryRequired } from './deferred-recovery'
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
 import {
   installScopeHistory,
+  personalMembership,
   readVaultMembership,
   refreshWhileOnline,
   updateVaultMembership,
@@ -90,11 +92,16 @@ export class PendingUploadError extends Error {
 
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
+  returnRequest?: AbortSignal;
 };
-type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method']; deferred?: boolean };
+type UnlockOptions = {
+  mode?: OpenMode;
+  method?: WrappingContext['method'];
+  deferred?: boolean;
+  returnRequest?: AbortSignal;
+};
 
 const personalMembershipFreshFor = 10_000;
-const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
 
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
@@ -141,6 +148,7 @@ export class VaultResource {
   private binding: WrappingContext | undefined;
   private controller = new AbortController();
   private target: VaultTarget | undefined;
+  private personalRead: { signal: AbortSignal; binding: WrappingContext; blocks?: VerifiedPersonalBlocks } | undefined;
   private version = 0;
   private openingRegistry: VaultRoster | undefined;
 
@@ -547,6 +555,7 @@ export class VaultResource {
 
       current();
       this.localDraftId = undefined;
+      this.clearPersonalBlocks();
       this.objectState.set(object);
       this.conflictState.set(null);
       this.pendingState.set(Boolean(remaining));
@@ -580,6 +589,7 @@ export class VaultResource {
 
     this.localDraftId = undefined;
     this.conflictState.set(null);
+    this.clearPersonalBlocks();
     this.objectState.set(object);
     this.pendingState.set(Boolean(remaining));
     this.synchronizedState.set(!remaining);
@@ -643,6 +653,7 @@ export class VaultResource {
     this.pinRetirementState.set(null);
     this.controller.abort();
     this.controller = new AbortController();
+    this.personalRead = undefined;
     this.replica?.stop();
     this.replica = undefined;
     this.storage?.close();
@@ -1009,6 +1020,7 @@ export class VaultResource {
   }
 
   private showDraft(draft: { id: string; text: string; baseRevision: number }): void {
+    this.clearPersonalBlocks();
     this.localDraftId = draft.id;
     const next = { text: draft.text, revision: draft.baseRevision + 1, draft: draft.id };
 
@@ -1154,7 +1166,7 @@ export class VaultResource {
     rpId: string,
     initialize: boolean,
     pin: Uint8Array | undefined,
-    { mode = 'sync', method, deferred, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
+    { mode = 'sync', method, deferred, abortSignal, returnRequest }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
     this.target = { ...target };
     this.version = this.session.operationVersion();
@@ -1174,6 +1186,7 @@ export class VaultResource {
           pin,
           ownerId,
           abortSignal,
+          returnRequest,
           allowPasskey: mode === 'verify' || !pin,
           method,
         });
@@ -1356,6 +1369,7 @@ export class VaultResource {
       const passkeyCancelled = allowPasskey && code === 'cancelled';
 
       if (unlockRequired || passkeyCancelled) {
+        this.clearPersonalBlocks();
         this.replica?.stop();
         this.generationUpdateState.set(true);
 
@@ -1388,7 +1402,7 @@ export class VaultResource {
       throw new VaultError('recovery-required');
     }
 
-    this.binding = access.binding;
+    this.updateReplicaBinding(access.binding, registry);
 
     if (access.grants && this.vault.openedWithPrimary(access.binding)) {
       await installScopeHistory(this.vault, access.binding, custody, access.grants);
@@ -1425,7 +1439,7 @@ export class VaultResource {
   private async restoreLocal(
     target: VaultTarget,
     rpId: string,
-    { abortSignal, ...options }: RestoreOptions,
+    { abortSignal, returnRequest, ...options }: RestoreOptions,
   ): Promise<void> {
     const {
       binding: local,
@@ -1439,8 +1453,11 @@ export class VaultResource {
       rpId,
       view: this.document.defaultView,
       ...options,
-      signal: abortSignal,
-      current: () => this.current(abortSignal),
+      signal: returnRequest ? AbortSignal.any([abortSignal, returnRequest]) : abortSignal,
+      current: () => {
+        returnRequest?.throwIfAborted();
+        this.current(abortSignal);
+      },
     });
 
     const id = replicaId(local.ownerId, local.key, local.key.scope);
@@ -1474,6 +1491,23 @@ export class VaultResource {
   ) {
     const abortSignal = this.controller.signal;
 
+    this.clearPersonalBlocks();
+
+    if (this.target?.objectId === personalLedgerObjectId) {
+      const cancellation = AbortSignal.any([abortSignal, this.session.cancellation(), this.vault.cancellation()]);
+      const read: NonNullable<VaultResource['personalRead']> = { signal: cancellation, binding };
+
+      cancellation.addEventListener(
+        'abort',
+        () => {
+          read.blocks = undefined;
+        },
+        { once: true },
+      );
+
+      this.personalRead = read;
+    }
+
     this.binding = binding;
     this.custody = custody;
     this.storage = storage;
@@ -1501,6 +1535,20 @@ export class VaultResource {
     return this.backupPage || target.objectId === personalLedgerObjectId;
   }
 
+  private clearPersonalBlocks(): void {
+    if (this.personalRead) {
+      this.personalRead.blocks = undefined;
+    }
+  }
+
+  private updateReplicaBinding(binding: WrappingContext, registry: VaultRoster): void {
+    if (this.binding !== binding || registry.phase === 'rotating') {
+      this.clearPersonalBlocks();
+    }
+
+    this.binding = binding;
+  }
+
   private async show(
     envelope: DataEnvelope | undefined,
     target: VaultTarget,
@@ -1508,15 +1556,46 @@ export class VaultResource {
     draft?: string,
   ): Promise<VaultObject> {
     const access = this.active(target);
-    const { signal: abortSignal } = access;
-
-    try {
-      const next = await this.readReplicaObject(access, target.objectId, envelope, draft);
-
+    const { binding, signal: abortSignal } = access;
+    const { objectId } = target;
+    const read = objectId === personalLedgerObjectId ? this.personalRead : undefined;
+    const current = () => {
       this.current(abortSignal);
 
-      if (publish() && !sameReplicaObject(this.objectState(), next)) {
-        this.objectState.set(next);
+      if (
+        read &&
+        (read.signal.aborted ||
+          read !== this.personalRead ||
+          read.binding !== binding ||
+          !this.vault.isSelected(binding))
+      ) {
+        throw new VaultError('stale-operation');
+      }
+    };
+
+    try {
+      const { object: next, verified } = await (read
+        ? this.readPersonalObject(access, envelope, draft, read.blocks, current)
+        : openReplicaObject(binding, this.vault, objectId, envelope, draft).then((object) => ({
+            object,
+            verified: undefined,
+          })));
+
+      current();
+
+      if (publish()) {
+        if (read && !this.generationUpdateState() && this.membershipState()?.registry.phase !== 'rotating') {
+          read.blocks = verified;
+        }
+
+        const before = this.objectState();
+
+        if (
+          !sameReplicaObject(before, next) ||
+          next.layout?.blocks.some((block, index) => block !== before?.layout?.blocks[index])
+        ) {
+          this.objectState.set(next);
+        }
       }
 
       return next;
@@ -1527,33 +1606,32 @@ export class VaultResource {
     }
   }
 
-  private async readReplicaObject(
+  private async readPersonalObject(
     access: ReturnType<VaultResource['active']>,
-    objectId: string,
-    envelope?: DataEnvelope,
-    draft?: string,
-  ): Promise<VaultObject> {
-    const { storage, id, binding, signal: abortSignal } = access;
+    envelope: DataEnvelope | undefined,
+    draft: string | undefined,
+    previous: VerifiedPersonalBlocks | undefined,
+    current: () => void,
+  ) {
+    const { storage, id, binding } = access;
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const object = await openReplicaObject(binding, this.vault, objectId, envelope, draft);
+      current();
 
-      if (objectId !== personalLedgerObjectId) {
-        return object;
-      }
+      const object = await openReplicaObject(binding, this.vault, personalLedgerObjectId, envelope, draft);
 
       try {
-        const next = await openPersonalLedgerBlocks(object, access, this.vault, envelope);
+        const opened = await openPersonalLedgerBlocks(object, { ...access, current }, this.vault, envelope, previous);
 
-        return next;
+        return opened;
       } catch (error) {
         if (!(error instanceof LedgerBlockRevisionConflict)) {
           throw error;
         }
 
-        this.current(abortSignal);
+        current();
 
-        const latest = await storage.unit(id, objectId);
+        const latest = await storage.unit(id, personalLedgerObjectId);
 
         envelope = latest;
         draft = undefined;

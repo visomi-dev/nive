@@ -10,18 +10,8 @@
     scrollbar-gutter: stable;
   }
 
-  /* Shells scroll their own content, so the document does not need a scrollbar gutter. */
-  html:has(app-shell, #mobile-navigation:modal) {
+  html:has(app-shell) {
     scrollbar-gutter: auto;
-  }
-
-  /* The shell owns scrolling; a larger document viewport must not move its navigation. */
-  html:has(app-shell),
-  body:has(app-shell) {
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-    overscroll-behavior-y: none;
   }
 
   body {
@@ -32,4 +22,49 @@
   h1[data-navigation-focus]:focus {
     outline: none;
   }
+}
+
+.account-shell {
+  min-height: 100dvh;
+  height: auto;
+  overflow: visible;
+  background: var(--nive-canvas);
+  color: var(--nive-ink);
+}
+
+.account-shell [data-slot='shell-panel'],
+.account-shell [data-slot='page-scroll'] {
+  height: auto;
+  overflow: visible;
+}
+
+.account-header,
+.account-shell [data-slot='page-content'] {
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.account-shell [data-slot='page-content']:has(app-observability-dashboard) {
+  max-width: 64rem;
+}
+
+.account-header {
+  padding-block-start: max(0.75rem, env(safe-area-inset-top));
+}
+
+.account-shell [data-slot='page-content'] {
+  padding-block: 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.account-shell h1 {
+  color: var(--nive-ink);
+  font-size: 2rem;
+  line-height: 1.15;
+  text-wrap: wrap;
+}
+
+.account-shell app-auth-feedback:empty {
+  display: none;
 }

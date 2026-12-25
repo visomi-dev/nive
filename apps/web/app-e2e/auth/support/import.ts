@@ -3,21 +3,39 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { formatMoney, type ImportRow } from '@nive/finance';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { expect } from './fixtures';
-import { completeVaultPull, vaultSync } from './ledger';
+import { completeVaultPull, personalTopic, vaultSync } from './ledger';
 import type { runtime } from './runtime';
 
-export async function openLocalImporter(importer: Locator): Promise<void> {
-  const details = importer.locator('details');
-  const open = await details.getAttribute('open');
+export async function openLocalImporter(page: Page): Promise<void> {
+  const importer = page.locator('app-local-import');
+  const details = importer.locator(':scope > details');
 
-  if (open === null) {
-    await details.locator(':scope > summary').click();
+  const disclosureCount = await details.count();
+
+  if (disclosureCount) {
+    const open = await details.getAttribute('open');
+
+    if (open === null) {
+      await details.locator(':scope > summary').click();
+    }
+
+    await expect(details).toHaveJSProperty('open', true);
+
+    return;
   }
 
-  await expect(details).toHaveJSProperty('open', true);
+  if (!page.url().includes('/personal/movements/add/import')) {
+    await personalTopic(page, 'movements');
+
+    await page.getByRole('link', { name: 'Add movement', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Import a statement', exact: true }).click();
+  }
+
+  await expect(importer.getByLabel('Local file', { exact: true })).toBeVisible();
 }
 
 export async function writeRuntimeCsv(path: string, accountId: string, rows: ImportRow[]) {
@@ -60,7 +78,7 @@ export async function expectPairedImportReplay(
     await importer.getByRole('button', { name: 'Review assigned rows' }).click();
   };
 
-  await openLocalImporter(importer);
+  await openLocalImporter(page);
 
   await upload(statement);
 
@@ -112,6 +130,8 @@ export async function expectPairedImportReplay(
   } finally {
     replay.child.kill();
   }
+
+  await personalTopic(page, 'movements');
 
   const movements = page.getByRole('list', { name: 'Movement list' });
 

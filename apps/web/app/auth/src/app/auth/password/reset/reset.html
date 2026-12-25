@@ -1,4 +1,4 @@
-<section class="flex min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <h1 appUI appNavigationHeading i18n="@@authResetTitle">Choose a new password</h1>
 
   @if (done()) {
@@ -8,7 +8,7 @@
       Sign in
     </a>
   } @else if (journey.challenge()?.purpose === 'reset') {
-    <form novalidate class="space-y-5" [attr.data-submitted]="attempted() ? '' : null" (submit)="save($event)">
+    <form novalidate class="space-y-4" [attr.data-submitted]="attempted() ? '' : null" (submit)="save($event)">
       <app-field
         control-id="reset-code"
         [label]="codeLabel"
@@ -27,10 +27,10 @@
         [description]="policy"
         [error]="fields.password().errors()[0]?.message ?? ''"
       >
-        <div class="relative">
+        <div class="flex flex-wrap items-center gap-x-2">
           <input
             appUI
-            class="pr-24"
+            class="min-w-0 flex-[1_1_8rem]"
             id="reset-password"
             [formField]="fields.password"
             [type]="visible() ? 'text' : 'password'"
@@ -45,7 +45,7 @@
             variant="ghost"
             size="sm"
             type="button"
-            class="absolute inset-y-0 right-0 min-w-16"
+            class="px-0 underline underline-offset-4"
             [attr.aria-pressed]="visible()"
             aria-controls="reset-password"
             aria-label="Show or hide password"
@@ -124,9 +124,11 @@
 
   <a
     appUI="button"
-    [variant]="journey.challenge()?.purpose === 'reset' ? 'secondary' : 'primary'"
+    [variant]="journey.challenge()?.purpose === 'reset' ? 'ghost' : 'primary'"
     routerLink="/auth/forgot-password"
-    class="inline-flex min-h-11 items-center justify-center text-center text-sm"
+    class="inline-flex min-h-11 items-center self-start"
+    [class.self-start]="journey.challenge()?.purpose === 'reset'"
+    [class.ui-quiet-action]="journey.challenge()?.purpose === 'reset'"
     i18n="@@authStartAgain"
   >
     Start again

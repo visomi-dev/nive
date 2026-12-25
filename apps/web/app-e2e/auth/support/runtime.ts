@@ -351,6 +351,7 @@ export async function joinRuntimeVault(
   local: Awaited<ReturnType<typeof runtime>>,
   runtimePin: string,
   browserPin: string,
+  { fromOpenVault = false } = {},
 ) {
   const command = local.command(['join']);
 
@@ -368,9 +369,17 @@ export async function joinRuntimeVault(
 
     const code = /^Vault pairing code: (\d{8})$/m.exec(command.output())![1];
 
-    await page.goBack();
+    if (!fromOpenVault) {
+      const approvalUrl = /^Approve at: (.+)$/m.exec(command.output())![1];
 
-    await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+      await page.goto(approvalUrl);
+
+      await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+
+      await page.getByLabel('Your PIN', { exact: true }).fill(browserPin);
+
+      await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+    }
 
     await page.getByRole('link', { name: 'Review request', exact: true }).click();
 

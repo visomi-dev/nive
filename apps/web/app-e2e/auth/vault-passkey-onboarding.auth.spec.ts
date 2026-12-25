@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectActionAligned } from './support/action-layout';
 import {
+  openVaultSecurity,
   address,
   completeAuthRequest,
   continueAfterSignup,
@@ -96,6 +98,12 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
   await expect(page.getByRole('button', { name: skipName, exact: true })).toBeVisible();
 
   const third = await signupLayout(page, 'Your data is encrypted on your device.');
+
+  await expectActionAligned(
+    page.getByRole('heading', { level: 1 }),
+    page.getByRole('button', { name: skipName, exact: true }),
+  );
+
   const { body } = third;
   const primary = third.buttons.find(({ name }) => name === createName);
   const secondary = third.buttons.find(({ name }) => name === skipName);
@@ -111,7 +119,8 @@ test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, asyn
   expect(primary!.y - (body.y + body.height)).toBeGreaterThan(0);
   expect(secondary!.y - (primary!.y + primary!.height)).toBeGreaterThan(0);
   expect(primary!.width).toBeCloseTo(third.contentWidth, 0);
-  expect(secondary!.width).toBeCloseTo(third.contentWidth, 0);
+  expect(secondary!.width).toBeLessThan(third.contentWidth);
+  expect(secondary!.height).toBeGreaterThanOrEqual(44);
   expect(primary!.x).toBeCloseTo(secondary!.x, 0);
 });
 
@@ -250,9 +259,13 @@ test(
 
     await openPersonal(page).click();
 
-    await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeVisible();
+    await expect(page.locator('app-personal-index').getByRole('listitem')).toHaveCount(6);
 
-    await page.goBack();
+    const menu = await openVaultSecurity(page);
+
+    await expect(menu.getByRole('button', { name: 'Lock now', exact: true })).toBeVisible();
+
+    await page.evaluate(() => history.go(-3));
 
     await expect(page).toHaveURL(workspace);
 

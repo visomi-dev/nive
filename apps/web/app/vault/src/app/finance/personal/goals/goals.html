@@ -1,0 +1,155 @@
+<section class="min-w-0 space-y-4 wrap-anywhere" aria-labelledby="personal-goals">
+  @if (id()) {
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      routerLink="/personal/goals"
+      queryParamsHandling="preserve"
+      [fragment]="detail()?.id"
+      aria-label="Back to Goals"
+      i18n-aria-label="@@personalBackGoals"
+    >
+      <ng-container i18n="@@personalTopicGoals">Goals</ng-container>
+    </a>
+  } @else {
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      routerLink="/personal"
+      queryParamsHandling="preserve"
+      aria-label="Back to Personal"
+      i18n-aria-label="@@personalBackIndex"
+    >
+      <ng-container i18n="@@personalPageTitle">Personal</ng-container>
+    </a>
+  }
+
+  @for (screen of [id()]; track screen) {
+    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" id="personal-goals">
+      @if (detail(); as goal) {
+        {{ goal.name }}
+      } @else if (id() === 'add') {
+        <ng-container i18n="@@personalGoalAdd">Add goal</ng-container>
+      } @else {
+        <ng-container i18n="@@personalTopicGoals">Goals</ng-container>
+      }
+    </h1>
+  }
+
+  @if (detail(); as goal) {
+    <p appUI tone="muted">{{ goalAccount()?.name }}</p>
+
+    <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+      <p appUI i18n="@@personalIndexSetAside">Set aside</p>
+
+      <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+        {{ goal.progressMinor | ledgerMoney: goal.currency : 'own' : true }}
+      </p>
+
+      <p appUI tone="muted" uiSize="sm" i18n="@@personalGoalTarget">
+        Target {{ goal.targetMinor | ledgerMoney: goal.currency : 'own' : true }} by {{ goal.targetDate | ledgerDate }}
+      </p>
+    </div>
+
+    @if (!goal.archived) {
+      <a
+        appUI="button"
+        routerLink="/personal/movements/add/transfer"
+        queryParamsHandling="preserve"
+        [fragment]="goal.id"
+        i18n="@@personalAddGoalMoney"
+      >
+        Set money aside
+      </a>
+    }
+
+    <a
+      appUI
+      appPersonalActionRow
+      underline="none"
+      routerLink="/personal/accounts/detail"
+      [fragment]="goal.accountId"
+      queryParamsHandling="preserve"
+    >
+      @if (goalAccount()?.profile?.kind === 'investment') {
+        <ng-container i18n="@@personalViewInvestmentAccount">View investment account</ng-container>
+      } @else {
+        <ng-container i18n="@@personalViewSavingsAccount">View savings account</ng-container>
+      }
+
+      <span class="ms-auto" aria-hidden="true">›</span>
+    </a>
+  } @else if (id() === 'add') {
+    @if (accounts().length > 1) {
+      <app-field control-id="goal-account" label="Savings account" i18n-label="@@personalGoalAccount">
+        <select #account appUI id="goal-account" [value]="selected()" (change)="selected.set(account.value)">
+          <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+          @for (entry of accounts(); track entry.id) {
+            <option [value]="entry.id">{{ entry.name }} ({{ entry.currency }})</option>
+          }
+        </select>
+      </app-field>
+    }
+
+    @if (target(); as account) {
+      @for (entry of [account]; track entry.id) {
+        <app-account-savings [account]="entry" [show-valuation]="false" [editable]="canWrite()" />
+      }
+    } @else if (!accounts().length) {
+      <p appUI i18n="@@personalGoalNeedsAccount">Add a savings or investment account first.</p>
+
+      <a appUI="button" routerLink="/personal/accounts/add" queryParamsHandling="preserve" i18n="@@personalAccountAdd">
+        Add account
+      </a>
+    }
+  } @else if (id()) {
+    <p appUI i18n="@@personalItemUnavailable">This item isn’t available.</p>
+  } @else {
+    @if (totals().length) {
+      <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+        <p appUI i18n="@@personalIndexSetAside">Set aside</p>
+
+        @for (total of totals(); track total.currency) {
+          <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+            {{ total.minor | ledgerMoney: total.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+          </p>
+        }
+      </div>
+    }
+
+    <a appUI="button" routerLink="/personal/goals/add" queryParamsHandling="preserve" i18n="@@personalGoalAdd">
+      Add goal
+    </a>
+
+    <ul class="list-none">
+      @for (goal of goals(); track goal.id) {
+        <li>
+          <a
+            routerLink="/personal/goals/detail"
+            [fragment]="goal.id"
+            queryParamsHandling="preserve"
+            [id]="goal.id"
+            class="workspace-row flex-wrap justify-between ui-focus-ring"
+          >
+            <span class="min-w-0 flex-1 basis-32">
+              <strong class="block">{{ goal.name }}</strong>
+
+              <time class="block text-sm text-zinc-600 dark:text-zinc-300" [attr.datetime]="goal.targetDate">
+                {{ goal.targetDate | ledgerDate }}
+              </time>
+            </span>
+
+            <span class="ms-auto font-semibold tabular-nums">
+              {{ goal.progressMinor | ledgerMoney: goal.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+            </span>
+          </a>
+        </li>
+      } @empty {
+        <li><p appUI i18n="@@personalNothingHere">Nothing here yet.</p></li>
+      }
+    </ul>
+  }
+</section>

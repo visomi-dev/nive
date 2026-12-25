@@ -1,36 +1,51 @@
 @let details = origin();
-<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-  <dt i18n="@@vaultPairingSourceDevice">Device</dt>
+@let name = device();
+@let browser = details?.browser === 'unknown' ? null : details?.browser;
+@let os = details?.os === 'unknown' ? null : details?.os;
+@let location = country();
 
-  <dd>{{ device() }}</dd>
+<dl class="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm wrap-anywhere">
+  @if (name || (!browser && !os && !location)) {
+    <dt i18n="@@vaultPairingSourceDevice">Device</dt>
 
-  <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
+    <dd>
+      @if (name) {
+        {{ name }}
+      } @else {
+        <ng-container i18n="@@vaultPairingUnknown">Unknown</ng-container>
+      }
+    </dd>
+  }
 
-  <dd>{{ details?.browser === 'unknown' ? unknown : (details?.browser ?? unknown) }}</dd>
+  @if (browser) {
+    <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
 
-  <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
+    <dd>{{ browser }}</dd>
+  }
 
-  <dd>{{ details?.os === 'unknown' ? unknown : (details?.os ?? unknown) }}</dd>
+  @if (os) {
+    <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
 
-  <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
+    <dd>{{ os }}</dd>
+  }
 
-  <dd>
-    @if (details) {
+  @if (details) {
+    <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
+
+    <dd>
       <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
-    } @else {
-      {{ unknown }}
-    }
-  </dd>
+    </dd>
+  }
 
-  @if (country(); as location) {
+  @if (location) {
     <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
 
     <dd>{{ location }}</dd>
   }
 </dl>
 
-<div appUI="alert" tone="warning">
-  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code</strong>
+<div appUI="alert" tone="warning" class="mt-3">
+  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code.</strong>
 
-  <p i18n="@@vaultPairingDenyUnknown">Deny the request if you didn’t start it.</p>
+  <p i18n="@@vaultReviewOnlyYours">Approve only if you just started this request.</p>
 </div>

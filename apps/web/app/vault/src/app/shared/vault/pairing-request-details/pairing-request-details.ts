@@ -11,8 +11,6 @@ import { Alert } from '@nive/web-angular/ui';
 export class PairingRequestDetails {
   private readonly locale = inject(LOCALE_ID);
 
-  protected readonly unknown = $localize`:@@vaultPairingUnknown:Unknown`;
-
   readonly origin = input.required<PairingOrigin | null>();
   protected readonly device = computed(() => {
     switch (this.origin()?.device) {
@@ -23,7 +21,7 @@ export class PairingRequestDetails {
       case 'tablet':
         return $localize`:@@vaultPairingTablet:Tablet`;
       default:
-        return this.unknown;
+        return null;
     }
   });
   protected readonly country = computed(() => {

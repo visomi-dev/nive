@@ -135,10 +135,14 @@ function minorUnits(value: string, currency: Currency): string | null {
   templateUrl: './account-profile-fields.html',
 })
 export class AccountProfileFields {
+  readonly subtype = input<DebtSubtype>();
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly debtOnly = input(false, { alias: 'debt-only' });
+  private readonly startingSubtype = computed(() => this.subtype() ?? (this.debtOnly() ? 'credit_card' : undefined));
+
   readonly currency = input.required<Currency>();
   readonly profile = input<AccountProfile>();
-  readonly subtype = input<DebtSubtype>();
-  private readonly draft = linkedSignal(() => profileDraft(this.profile(), this.currency, this.subtype()));
+  private readonly draft = linkedSignal(() => profileDraft(this.profile(), this.currency, this.startingSubtype()));
   private readonly focus = signal<string | null>(null);
 
   private readonly typeSelect = viewChild<ElementRef<HTMLSelectElement>>('typeSelect');
@@ -181,9 +185,11 @@ export class AccountProfileFields {
       },
     ] as const;
   });
+  protected readonly accountTypes = computed(() =>
+    this.debtOnly() ? accountTypes.filter((type) => type === 'credit_card' || type === 'fixed_loan') : accountTypes,
+  );
 
   protected readonly errors = signal<Record<string, string>>({});
-  protected readonly accountTypes = accountTypes;
   protected readonly accountTypeLabel = accountTypeLabel;
   protected readonly installmentFields = [
     { key: 'totalMinor', label: $localize`:@@personalInstallmentTotal:Purchase total`, mode: 'decimal' },
@@ -201,7 +207,7 @@ export class AccountProfileFields {
   }
 
   reset(): void {
-    this.fields().reset(profileDraft(undefined, this.currency, this.subtype()));
+    this.fields().reset(profileDraft(undefined, this.currency, this.startingSubtype()));
     this.errors.set({});
   }
 
