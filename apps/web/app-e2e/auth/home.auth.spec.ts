@@ -267,9 +267,36 @@ for (const locale of ['en', 'es'] as const) {
 
       await expect(heading(page, labels.locked)).toBeVisible();
 
-      await page.getByLabel(copy.pin, { exact: true }).fill(pin);
+      let releasePull!: () => void;
+      const pendingPull = new Promise<void>((resolve) => {
+        releasePull = resolve;
+      });
 
-      await expect(amount).toBeFocused();
+      await page.route(
+        '**/sync/pull',
+        async (route) => {
+          await pendingPull;
+
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      const pull = page.waitForRequest('**/sync/pull');
+
+      try {
+        await page.getByLabel(copy.pin, { exact: true }).fill(pin);
+
+        await pull;
+
+        await expect(amount).toBeFocused();
+
+        await expect(save).toBeDisabled();
+      } finally {
+        releasePull();
+      }
+
+      await expect(save).toBeEnabled();
 
       const resumedId = await page.evaluate((key) => sessionStorage.getItem(key), sessionKey);
 

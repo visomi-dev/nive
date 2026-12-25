@@ -1,4 +1,5 @@
 import type { BackupObjects } from '@visomi-stack/backend-db';
+import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 import {
   type VisitAnalytics,
   HttpError,
@@ -57,7 +58,7 @@ export function createGatewayApp(options: GatewayOptions) {
   }
 
   if (options.observability) {
-    app.use(httpObservability(options.observability), markHttpOperation('site.unmatched'));
+    app.use(httpObservability(options.observability, isSyncActivityRequest), markHttpOperation('site.unmatched'));
   }
 
   const { origins } = options;

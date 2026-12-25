@@ -83,6 +83,7 @@ export const httpOperations = {
   vault_device_rotate: 'vault.devices.rotate',
   vault_device_replace_recovery: 'vault.devices.replace_recovery',
   vault_sync_pull: 'vault.sync.pull',
+  vault_sync_activity: 'vault.sync.activity',
   vault_sync_checkpoint: 'vault.sync.checkpoint',
   vault_sync_push: 'vault.sync.push',
   vault_workspaces: 'vault.workspaces.list',

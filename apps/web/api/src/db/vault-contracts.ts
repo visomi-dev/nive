@@ -19,6 +19,8 @@ import {
   syncHeadSchema,
   syncRecoverySchema,
   syncStateProofSchema,
+  syncActivityRequestSchema,
+  syncActivityPageSchema,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -268,6 +270,15 @@ export const vaultContracts = {
     summary: 'Publish a signed checkpoint for the current ciphertext state',
     request: z.object({ params, body: syncStateProofSchema }),
     responses: response(syncHeadSchema),
+  }),
+  activity: defineRoute({
+    ...base,
+    method: 'post',
+    path: `${path}/sync/activity`,
+    operationId: 'vault_sync_activity',
+    summary: 'Read retained Personal vault publishes through a verified checkpoint',
+    request: z.object({ params, body: syncActivityRequestSchema }),
+    responses: response(syncActivityPageSchema),
   }),
   push: defineRoute({
     ...base,

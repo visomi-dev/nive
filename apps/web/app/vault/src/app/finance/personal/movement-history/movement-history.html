@@ -1,11 +1,33 @@
+@if (activity; as activity) {
+  @if (activity.loading() && !activity.history()) {
+    <p appUI tone="muted" role="status" i18n="@@personalActivityLoading">Loading activity…</p>
+  } @else if (activity.failed()) {
+    <button appUI type="button" size="sm" variant="secondary" (click)="activity.retry()" i18n="@@personalActivityRetry">
+      Retry activity
+    </button>
+  }
+}
+
 <ol reversed class="grid gap-3 pl-3">
   <li>
-    <p appUI class="font-medium" i18n="@@personalCurrentRevision">Current revision {{ entry().revision }}</p>
+    @if (entry().revision; as revision) {
+      <p appUI class="font-medium" i18n="@@personalCurrentRevision">Current revision {{ revision }}</p>
+    } @else {
+      <p appUI class="font-medium" i18n="@@personalOriginalMovement">Original movement</p>
+    }
+
+    @if (authors()?.get(activityKey(entry().id, entry())); as device) {
+      <p appUI tone="muted">{{ deviceLabel(device) }}</p>
+    }
   </li>
 
   @for (record of revisions(); track record.revision) {
     <li>
       <p appUI class="font-medium" i18n="@@personalRevisionNumber">Revision {{ record.revision }}</p>
+
+      @if (authors()?.get(activityKey(entry().id, record)); as device) {
+        <p appUI tone="muted">{{ deviceLabel(device) }}</p>
+      }
 
       <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         @for (field of movementFacts(ledger(), record, locale); track field.label) {

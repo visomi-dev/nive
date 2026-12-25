@@ -1,6 +1,6 @@
 import type { Server, ServerResponse } from 'node:http';
 
-import type { RequestHandler, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 
 import { failedAfterHeaders } from '../../http/http-error-handler';
 import type { HttpOperation } from '../lib/http-operations';
@@ -46,8 +46,14 @@ export function markHttpOperation(operation: HttpOperation): RequestHandler {
   };
 }
 
-export function httpObservability(observability: Observability): RequestHandler {
-  return (_incoming, response: InstrumentedResponse, next) => {
+export function httpObservability(observability: Observability, skip?: (request: Request) => boolean): RequestHandler {
+  return (incoming, response: InstrumentedResponse, next) => {
+    if (skip?.(incoming)) {
+      next();
+
+      return;
+    }
+
     const existing = response[ownershipKey];
 
     if (existing) {
