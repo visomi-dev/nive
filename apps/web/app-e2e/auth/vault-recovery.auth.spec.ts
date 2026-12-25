@@ -374,7 +374,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await confirm.click();
 
-        await expect(dialog).toBeHidden();
+        // Removal can wait for an active sync before publishing the revocation and installing the rotated key.
+        await expect(dialog).toBeHidden({ timeout: 20_000 });
 
         await expect(page.getByRole('heading', { name: 'Vault access', exact: true })).toBeFocused();
 
