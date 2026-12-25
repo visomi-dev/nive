@@ -64,6 +64,24 @@
         "{workspaceRoot}/dist/.playwright/apps/web/app-e2e/playwright-report"
       ]
     },
+    "try": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": ["web-app", "web-auth"],
+          "target": "standalone-build"
+        },
+        {
+          "projects": ["web-gateway"],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "command": "playwright test --config=apps/web/app-e2e/playwright.local.config.mts",
+        "tty": true
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
