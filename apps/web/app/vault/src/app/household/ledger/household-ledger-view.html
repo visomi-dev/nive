@@ -1,4 +1,4 @@
-@let canWrite = store.canWrite();
+@let canSave = store.canSave();
 @let monthly = totals();
 @let page = screen();
 
@@ -108,11 +108,11 @@
 
     <ng-container [ngTemplateOutlet]="monthControl" />
 
-    <!-- Keep the rows below the action in place during background reconciliation. -->
+    <!-- Keep the rows below the action in place while the vault cannot accept writes. -->
     <a
       appUI="button"
       class="min-h-11 w-full sm:w-fit"
-      [class.invisible]="!canWrite"
+      [class.invisible]="!canSave"
       routerLink="/household/expenses/add"
       queryParamsHandling="preserve"
       i18n="@@householdAddExpense"
@@ -219,7 +219,7 @@
       }
 
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-        @if (canWrite) {
+        @if (canSave) {
           <a
             appUI="button"
             class="min-h-11"
@@ -304,7 +304,7 @@
             uiBusyDelay="300"
             type="button"
             variant="danger"
-            [disabled]="!voidEntry.pending() && !canWrite"
+            [disabled]="!voidEntry.pending() && !canSave"
             (click)="voidEntry.track(confirmVoid(pending))"
             i18n="@@householdConfirmVoid"
           >
@@ -315,7 +315,7 @@
         </div>
       } @else if (row.entry.voided) {
         <p appUI tone="muted" i18n="@@householdVoided">Voided</p>
-      } @else if (canWrite) {
+      } @else if (canSave) {
         <div class="flex flex-wrap gap-2">
           <a
             appUI="button"
@@ -349,7 +349,7 @@
           uiBusyDelay="300"
           class="w-full sm:w-fit"
           type="submit"
-          [disabled]="!saveName.pending() && !canWrite"
+          [disabled]="!saveName.pending() && !canSave"
           i18n="@@householdSaveName"
         >
           Save name
@@ -536,7 +536,7 @@
         #saveEntry="appButton"
         uiBusyDelay="300"
         type="submit"
-        [disabled]="!saveEntry.pending() && !canWrite"
+        [disabled]="!saveEntry.pending() && !canSave"
         i18n="@@householdSaveEntry"
       >
         Save transaction
@@ -560,7 +560,7 @@
       appUI
       type="button"
       class="w-full sm:w-fit"
-      [disabled]="!canWrite || editing() || (ledger().recurring?.length ?? 0) >= 50"
+      [disabled]="!canSave || editing() || (ledger().recurring?.length ?? 0) >= 50"
       (click)="startRecurring()"
       i18n="@@householdAddRecurring"
     >
@@ -647,7 +647,7 @@
             #saveSchedule="appButton"
             uiBusyDelay="300"
             type="submit"
-            [disabled]="!saveSchedule.pending() && !canWrite"
+            [disabled]="!saveSchedule.pending() && !canSave"
             i18n="@@householdSaveRecurring"
           >
             Save recurring expense
@@ -682,7 +682,7 @@
               appUI
               type="button"
               variant="secondary"
-              [disabled]="!canWrite || editing()"
+              [disabled]="!canSave || editing()"
               [attr.aria-describedby]="'household-recurring-item-' + item.id"
               (click)="startRecurring(item)"
               i18n="@@householdEdit"
@@ -696,7 +696,7 @@
               uiBusyDelay="300"
               type="button"
               variant="ghost"
-              [disabled]="!toggleSchedule.pending() && (!canWrite || editing())"
+              [disabled]="!toggleSchedule.pending() && (!canSave || editing())"
               [attr.aria-describedby]="'household-recurring-item-' + item.id"
               (click)="toggleSchedule.track(toggleRecurring(item))"
             >
@@ -727,7 +727,7 @@
               appUI
               type="button"
               variant="secondary"
-              [disabled]="!canWrite || editing()"
+              [disabled]="!canSave || editing()"
               [attr.aria-describedby]="'household-recurring-due-' + item.id"
               (click)="reviewRecurring(item)"
               i18n="@@householdReviewRecurring"
@@ -781,7 +781,7 @@
               #recordEntry="appButton"
               uiBusyDelay="300"
               type="submit"
-              [disabled]="!recordEntry.pending() && !canWrite"
+              [disabled]="!recordEntry.pending() && !canSave"
               i18n="@@householdRecordRecurring"
             >
               Record expense

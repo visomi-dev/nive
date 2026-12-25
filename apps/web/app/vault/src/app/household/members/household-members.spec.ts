@@ -35,6 +35,7 @@ function render(role: HouseholdDirectory['role'], section = 'people') {
   const api = vi.fn();
   const refresh = vi.fn();
   const changeMembership = vi.fn();
+  const workspaceBusy = signal(false);
   const head = { members: new Map(), rotating: false };
 
   TestBed.configureTestingModule({
@@ -56,7 +57,7 @@ function render(role: HouseholdDirectory['role'], section = 'people') {
         useValue: {
           vaultReady: () => true,
           target: () => ({ tenantId: ownerId, scopeId: memberId }),
-          busy: () => false,
+          busy: workspaceBusy,
           interactiveBusy: () => false,
           unlockMethod: () => 'passkey-prf',
           privateResource: { membership: () => ({ registry: { phase: 'ready', devices: [] }, verified: { head } }) },
@@ -81,7 +82,7 @@ function render(role: HouseholdDirectory['role'], section = 'people') {
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === name);
 
-  return { fixture, api, refresh, changeMembership, host, button };
+  return { fixture, api, refresh, changeMembership, workspaceBusy, host, button };
 }
 
 it('shows only display labels and omits member administration for ordinary members', () => {
@@ -100,9 +101,11 @@ it('shows only display labels and omits member administration for ordinary membe
 });
 
 it('discloses retained copies before removal and passes the scoped server decision to rotation', async () => {
-  const { fixture, api, changeMembership, host, button } = render('owner');
+  const { fixture, api, changeMembership, workspaceBusy, host, button } = render('owner');
 
   api.mockResolvedValue({ ids: [memberId], checkpoint: 'synthetic-checkpoint' });
+  workspaceBusy.set(true);
+  fixture.detectChanges();
   button('Remove member')?.click();
   fixture.detectChanges();
 
@@ -110,6 +113,12 @@ it('discloses retained copies before removal and passes the scoped server decisi
 
   expect(host.textContent).toContain('They may still have copies of data or keys they already received.');
   expect(host.querySelector('#household-remove-heading')).toBe(fixture.nativeElement.ownerDocument.activeElement);
+  expect(button('Remove member and rotate key')?.disabled).toBe(true);
+  expect(api).not.toHaveBeenCalled();
+  expect(changeMembership).not.toHaveBeenCalled();
+
+  workspaceBusy.set(false);
+  fixture.detectChanges();
 
   button('Remove member and rotate key')?.click();
 

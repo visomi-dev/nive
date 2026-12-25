@@ -31,6 +31,7 @@ it('clears its view on lock or scope change and rejects writes to any other obje
   });
   const target = signal<VaultTarget | null>({ ...scope, objectId: householdLedgerObjectId });
   const ready = signal(true);
+  const busy = signal<'interactive' | 'background' | null>(null);
   const saveObject = vi.fn(async (_value: string, _version: number, authorize: () => void) => authorize());
 
   TestBed.configureTestingModule({
@@ -42,7 +43,8 @@ it('clears its view on lock or scope change and rejects writes to any other obje
           target,
           vaultReady: ready,
           canWriteObject: () => true,
-          busy: () => false,
+          busy: () => busy() !== null,
+          interactiveBusy: () => busy() === 'interactive',
           saveObject,
           privateResource: {
             object: signal({ text: JSON.stringify(ledger), revision: 1 }),
@@ -57,10 +59,20 @@ it('clears its view on lock or scope change and rejects writes to any other obje
 
   expect(store.ledger()).toEqual(ledger);
 
+  busy.set('background');
+  expect(store.canWrite()).toBe(false);
+  expect(store.canSave()).toBe(true);
+
+  busy.set('interactive');
+  expect(store.canSave()).toBe(false);
+
+  busy.set(null);
+
   await expect(store.save(() => ledger)).resolves.toBeUndefined();
 
   ready.set(false);
   expect(store.ledger()).toBeNull();
+  expect(store.canSave()).toBe(false);
 
   ready.set(true);
   target.set({ ...scope, objectId: personalLedgerObjectId });
@@ -132,6 +144,7 @@ it('identifies the caller when the directory contains two members with the same 
           vaultReady: allowed,
           canWriteObject: allowed,
           busy: () => false,
+          interactiveBusy: () => false,
           privateResource: { object: () => ({ text: JSON.stringify(ledger), revision: 1 }) },
         },
       },

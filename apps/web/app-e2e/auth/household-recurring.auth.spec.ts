@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { householdSync } from './support/household';
@@ -61,6 +61,42 @@ async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promi
     release();
 
     await page.unroute(roster);
+  }
+}
+
+async function saveRecurringDuringSync(page: Page, template: Locator) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route(
+    '**/sync/pull',
+    async (route) => {
+      await gate;
+
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  try {
+    await Promise.all([
+      page.waitForRequest('**/sync/pull', householdSync),
+      page.evaluate(() => window.dispatchEvent(new Event('pageshow'))),
+    ]);
+
+    const save = template.getByRole('button', { name: 'Save recurring expense' });
+
+    await expect(vaultSync(page)).toHaveText('Syncing your data…', householdSync);
+
+    await expect(save).toBeEnabled();
+
+    await save.press('Enter');
+
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+  } finally {
+    release();
   }
 }
 
@@ -130,7 +166,7 @@ test(
 
     await template.getByLabel('Day of month (1–28)').fill('8');
 
-    await template.getByRole('button', { name: 'Save recurring expense' }).press('Enter');
+    await saveRecurringDuringSync(page, template);
 
     const due = recurringExpenses.getByRole('region', { name: 'Due this month' });
 
