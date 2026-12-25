@@ -5,6 +5,7 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
 import {
+  clickDuring,
   expect,
   expireSession,
   passkeySignup,
@@ -14,7 +15,13 @@ import {
   waitForRequestWindow,
 } from './support/fixtures';
 import { openLocalImporter } from './support/import';
-import { completeVaultPull, lockPersonalVault, personalTopic, setupPersonalVault } from './support/ledger';
+import {
+  completeVaultPull,
+  holdVaultPull,
+  lockPersonalVault,
+  personalTopic,
+  setupPersonalVault,
+} from './support/ledger';
 
 const pin = '048261';
 const importUnlockMethod = (browser: string) => (browser === 'chromium' ? 'passkey' : 'pin');
@@ -308,9 +315,38 @@ test(
 
     await waitForRequestWindow();
 
-    await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+    const viewport = page.viewportSize()!;
+    const pane = page.locator('main[data-slot="page-scroll"]');
+    const pull = await holdVaultPull(page);
 
-    await personalTopic(page, 'movements');
+    try {
+      await page.setViewportSize({ ...viewport, height: 680 });
+
+      await review.getByRole('button', { name: 'Approve and save import' }).click();
+
+      await pull.requested;
+
+      // The completed review fits the pane and clamps this scroll position to zero.
+      await pane.evaluate((main) => (main.scrollTop = 32));
+
+      await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBeGreaterThan(24);
+
+      await clickDuring(page.getByRole('link', { name: 'Back to Movements', exact: true }), async () => {
+        pull.release();
+
+        await expect(page.getByText('Saved to your data.', { exact: true }).first()).toBeVisible();
+
+        await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBe(0);
+      });
+
+      await expect(page).toHaveURL('/en/personal/movements');
+
+      await expect(page.getByRole('link', { name: 'Back to Personal', exact: true })).toBeVisible();
+    } finally {
+      pull.release();
+
+      await page.setViewportSize(viewport);
+    }
 
     await expect(movements).toHaveCount(5);
 

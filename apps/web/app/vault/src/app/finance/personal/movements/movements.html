@@ -5,6 +5,7 @@
         appUI
         app-workspace-back-link
         underline="none"
+        [class]="action() === 'import' ? 'sticky top-(--workspace-page-top) z-10 bg-(--nive-canvas)' : ''"
         routerLink="/personal/movements"
         queryParamsHandling="preserve"
         [fragment]="detail()?.id"
