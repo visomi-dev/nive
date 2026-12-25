@@ -79,6 +79,20 @@ function rememberAccount(email: string): void {
   emailsByTest.set(info, emails);
 }
 
+export async function clickDuring(control: Locator, finish: () => Promise<void>): Promise<void> {
+  const { mouse } = control.page();
+
+  await control.hover();
+
+  await mouse.down();
+
+  try {
+    await finish();
+  } finally {
+    await mouse.up();
+  }
+}
+
 export async function expectOneTimeCode(input: Locator, inputMode: 'numeric' | 'text' = 'numeric'): Promise<void> {
   await expect(input).toHaveJSProperty('type', 'text');
 

@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import { aggregateTraces, fetchWindow, formatReport } from './telemetry-report.mjs';
 
 const traceID = '1'.repeat(32);
+const successTraceId = '2'.repeat(32);
 
 function span(id, name, fields = {}, duration = 100_000, startTime = 10) {
   return {
-    traceId: traceID,
+    traceId: fields.outcome === 'success' ? successTraceId : traceID,
     spanId: id.toString(16).padStart(16, '0'),
     name,
     startTimeUnixNano: String(startTime * 1000),
@@ -66,7 +67,15 @@ test('aggregates windowed, unique approved spans and formats only approved field
     ],
   );
   assert.doesNotMatch(formatted, /synthetic-private|recovery/);
-  assert.ok(!formatted.includes(traceID));
+  assert.deepEqual(
+    formatted.split('\n').filter((line) => line.includes(traceID)),
+    [
+      `operation auth.session.read | error | 1 | 1970-01-01T00:00:00.000Z | ${traceID}`,
+      `operation auth.session.read | rejected | 1 | 1970-01-01T00:00:00.000Z | ${traceID}`,
+      `signal auth.session.lost | error | 1 | 1970-01-01T00:00:00.000Z | ${traceID}`,
+    ],
+  );
+  assert.ok(!formatted.includes(successTraceId));
 });
 
 test('formats an empty window', () => {
@@ -99,13 +108,25 @@ test('reports Household timings and failures using only reviewed names and outco
   const output = formatReport(result);
 
   assert.deepEqual(result.failures, [
-    { key: `operation ${operation}`, feature: 'household', name: operation, category: 'rejected', count: 1, at: 10 },
+    {
+      key: `operation ${operation}`,
+      feature: 'household',
+      name: operation,
+      category: 'rejected',
+      count: 1,
+      at: 10,
+      traceId: traceID,
+    },
   ]);
   assert.match(output, /operation household\.member\.remove \| 2 \| 0 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
   assert.match(output, /operation household\.member\.remove \| rejected \| 1 \|/);
   assert.ok(!output.includes(marker));
   assert.ok(!output.includes('co-admin'));
-  assert.ok(!output.includes(traceID));
+  assert.deepEqual(
+    output.split('\n').filter((line) => line.includes(traceID)),
+    [`operation ${operation} | rejected | 1 | 1970-01-01T00:00:00.000Z | ${traceID}`],
+  );
+  assert.ok(!output.includes(successTraceId));
 });
 
 test('reports Agent timings and failures with fixed names and durations', () => {
@@ -126,7 +147,11 @@ test('reports Agent timings and failures with fixed names and durations', () => 
   assert.match(output, /agent nive_summary \| 1 \| 0 \| 0\.0% \| 1 \| 8\.0 \| 8\.0/);
   assert.match(output, /^agent accounts list \| rejected \| 1 \|/m);
   assert.ok(!output.includes(marker));
-  assert.ok(!output.includes(traceID));
+  assert.deepEqual(
+    output.split('\n').filter((line) => line.includes(traceID)),
+    [`agent accounts list | rejected | 1 | 1970-01-01T00:00:00.000Z | ${traceID}`],
+  );
+  assert.ok(!output.includes(successTraceId));
 });
 
 test('subdivides full searches using matching in-window spans from the selected service', async (context) => {
@@ -168,5 +193,11 @@ test('subdivides full searches using matching in-window spans from the selected 
     [0, 1_000],
     [1_000, 2_000],
   ]);
-  assert.match(output, /^operation realtime\.session\.check \| unavailable \| 100 \| 1970-01-01T00:00:01\.500Z$/m);
+  assert.ok(
+    output
+      .split('\n')
+      .includes(
+        `operation realtime.session.check | unavailable | 100 | 1970-01-01T00:00:01.500Z | ${records[50].traceId}`,
+      ),
+  );
 });

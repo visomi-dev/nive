@@ -8,13 +8,16 @@ import {
   personalTopic,
   completeVaultPull,
   expectLedgerAccount,
+  holdVaultPull,
   ledgerAccount,
   openPersonal,
   publishLedgerAccount,
+  vaultSync,
 } from './support/ledger';
 import {
   completeAuthRequest,
   chooseRecoveryPin,
+  clickDuring,
   authClientHeaders,
   expect,
   expectLockedHome,
@@ -50,9 +53,26 @@ async function selectRecover(peer: Page, phrase: string, peerPin: string) {
 async function saveDeviceBackup(page: Page, url: string): Promise<string> {
   await page.goto(url);
 
-  await localPin(page).fill('208146');
+  const pull = await holdVaultPull(page);
 
-  await page.getByText('Manage vault backup', { exact: true }).click();
+  try {
+    await localPin(page).fill('208146');
+
+    await pull.requested;
+
+    // The backup controls must keep their position as the unlock pull finishes.
+    await expect(vaultSync(page)).toHaveText('Syncing your data…');
+
+    await clickDuring(page.getByText('Manage vault backup', { exact: true }), async () => {
+      pull.release();
+
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
+    });
+  } finally {
+    pull.release();
+  }
+
+  await expect(page.locator('#vault-backup')).toHaveJSProperty('open', true);
 
   await page.getByLabel('Your PIN', { exact: true }).fill('208146');
 

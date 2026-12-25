@@ -234,6 +234,36 @@ export async function completeVaultPull<T>(page: Page, perform: () => Promise<T>
   return result;
 }
 
+export async function holdVaultPull(page: Page) {
+  let requestArrived!: () => void;
+  let release!: () => void;
+
+  const requested = new Promise<void>((resolve) => {
+    requestArrived = resolve;
+  });
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route(
+    '**/sync/pull',
+    async (route) => {
+      requestArrived();
+
+      const response = await route.fetch();
+
+      await held;
+
+      await route.fulfill({ response });
+
+      expect(response.ok(), `Vault pull returned HTTP ${response.status()}`).toBe(true);
+    },
+    { times: 1 },
+  );
+
+  return { requested, release };
+}
+
 function vaultLocation(page: Page) {
   const location = new URL(page.url());
 

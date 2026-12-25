@@ -5,6 +5,7 @@ import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 import {
   authClientHeaders,
   chooseRecoveryPin,
+  clickDuring,
   expect,
   password,
   signup,
@@ -85,6 +86,33 @@ async function holdRotationKeyWrite(page: Page) {
   });
 }
 
+async function leaveMembersDuringRotation(owner: Page, completeDuringClick: boolean) {
+  const back = owner.getByRole('link', { name: 'Household settings', exact: true });
+  const complete = owner.getByText('Household access updated. Check whether you need new recovery words.');
+  const finishRotation = () =>
+    owner.evaluate(() => window.dispatchEvent(new Event('test-complete-rotation-key-write')));
+
+  if (completeDuringClick) {
+    await clickDuring(back, async () => {
+      await finishRotation();
+
+      await expect(complete).toBeVisible();
+    });
+  } else {
+    await back.click();
+  }
+
+  await expect(owner).toHaveURL(/\/household\/settings$/);
+
+  await expect(owner.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
+
+  if (!completeDuringClick) {
+    await finishRotation();
+  }
+
+  await expect(complete).toBeVisible();
+}
+
 async function enterRecoveryWords(page: Page, words: string) {
   await page.getByLabel('Your 12 words', { exact: true }).fill(words);
 
@@ -130,10 +158,11 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
   await expect(ledgerAccount(page, 'Synthetic survivor personal cash')).toBeVisible();
 }
 
-test(
-  'keeps the owner’s Household open when they go back while a member removal finishes',
-  { tag: ['@household', '@sync'] },
-  async ({ page: owner, browser, baseURL }) => {
+for (const [title, completeDuringClick] of [
+  ['keeps the owner’s Household open when they go back while a member removal finishes', false],
+  ['follows the Household settings link when a member removal completes during the click', true],
+] as const) {
+  test(title, { tag: ['@household', '@sync'] }, async ({ page: owner, browser, baseURL }) => {
     test.setTimeout(180_000);
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const committed = deferred<{ status: number; roster: string }>();
@@ -196,17 +225,7 @@ test(
 
       await expect(owner.locator('html')).toHaveAttribute('data-rotation-key-stored', 'true');
 
-      await owner.getByRole('link', { name: 'Household settings', exact: true }).click();
-
-      await expect(owner).toHaveURL(/\/household\/settings$/);
-
-      await expect(owner.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
-
-      await owner.evaluate(() => window.dispatchEvent(new Event('test-complete-rotation-key-write')));
-
-      await expect(
-        owner.getByText('Household access updated. Check whether you need new recovery words.'),
-      ).toBeVisible();
+      await leaveMembersDuringRotation(owner, completeDuringClick);
 
       await owner.getByRole('link', { name: 'Household backup', exact: true }).click();
 
@@ -222,8 +241,8 @@ test(
 
       await memberContext.close();
     }
-  },
-);
+  });
+}
 
 test(
   'shares Household with two accounts and rotates away a removed member',
