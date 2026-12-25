@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node tools/development/live-reload.mjs",
     "dev:compose": "node tools/development/compose.mjs",
+    "try": "nx run web-app-e2e:try --output-style=stream",
     "ports": "node tools/development/ports.mjs",
     "telemetry:report": "node --import tsx tools/deployment/telemetry-report.mjs",
     "test:prune": "tsx tools/development/prune-test-fixtures.mjs",

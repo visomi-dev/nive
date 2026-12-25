@@ -1852,10 +1852,6 @@
           <context context-type="linenumber">145,146</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">448,449</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal-index/personal-index.ts</context>
           <context context-type="linenumber">71</context>
         </context-group>
@@ -2088,6 +2084,21 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
           <context context-type="linenumber">439,440</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalNothingHere" datatype="html">
+        <source>Nothing here yet.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">448,449</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">208,212</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
+          <context context-type="linenumber">151,155</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountEmpty" datatype="html">
@@ -2566,17 +2577,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
           <context context-type="linenumber">180,182</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalNothingHere" datatype="html">
-        <source>Nothing here yet.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">208,212</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
-          <context context-type="linenumber">151,155</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalBudgetFrequency" datatype="html">

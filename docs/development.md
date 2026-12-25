@@ -203,6 +203,32 @@ overrides aligned with the actual listener and database.
 Pass the checkout's application origin to the host runtime with
 `export NIVE_WEB_ORIGIN="http://vault.nive.localhost:$(pnpm --silent ports dev)"`.
 
+## Try Nive locally
+
+`pnpm try` starts the compiled site, sign-in and vault with a disposable database and
+prepares a synthetic account with a plan, expenses and a shared household. It takes about
+three minutes, plus the builds on the first run. It uses no outside service.
+
+On viserver, use rootless Podman and a free port block:
+
+```sh
+TEST_COMPOSE_CLI=podman DEV_PORT_BASE=47300 pnpm try
+```
+
+The terminal prints the address, email, password and 12 words, and then each emailed
+code as it arrives. To enter the prepared account:
+
+1. Open the app address and choose **Entrar con contraseña**. Copy the code from the terminal.
+2. Choose **Usa tus 12 palabras** and **Usar un PIN**, then pick any new PIN.
+
+You can also create a new account with any `@example.test` address. From another computer,
+run the printed `ssh -L` command first and open the same address there. Use the browser's
+phone view for mobile sizes: a real phone cannot resolve `*.nive.localhost`, and the vault
+needs HTTPS on any other address.
+
+Ctrl+C stops everything and deletes the data. Changes to the source need a new run. Use
+[integrated live reload](#integrated-live-reload) while editing.
+
 ## Integrated live reload
 
 The `pnpm dev` launcher serves the same website, Angular SSR application and
