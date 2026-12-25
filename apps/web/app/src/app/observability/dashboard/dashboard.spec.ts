@@ -44,6 +44,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
         category: 'error',
         count: 2,
         at: 1_000,
+        traceId: 'a'.repeat(32),
       })),
     },
   };

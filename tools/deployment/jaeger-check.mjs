@@ -280,7 +280,7 @@ try {
   });
 
   assert.match(report, /operation auth\.session\.read \| 1 \| 0 \| 100\.0%/);
-  assert.match(report, /^operation auth\.session\.read \| unavailable \| 1 \| /m);
+  assert.match(report, /^operation auth\.session\.read \| unavailable \| 1 \| [^|]+ \| [a-f0-9]{32}$/m);
   assert.ok(!report.includes(marker));
   execFileSync(
     process.execPath,
@@ -295,7 +295,9 @@ try {
       const snapshot = await createObservabilityQuery(process.env)();
       assert.equal(snapshot.state, 'ready');
       assert.ok(snapshot.backend.groups.some(group => group.key === 'operation auth.session.read'));
-      assert.ok([...snapshot.backend.failures, ...snapshot.usage.failures].every(failure => !Object.hasOwn(failure, 'traceId')));
+      const failure = snapshot.backend.failures.find(row => row.key === 'operation auth.session.read');
+      assert.match(failure?.traceId ?? '', /^(?!0+$)[a-f0-9]{32}$/);
+      assert.ok([...snapshot.backend.groups, ...snapshot.usage.groups].every(group => !Object.hasOwn(group, 'traceId')));
       `,
     ],
     {

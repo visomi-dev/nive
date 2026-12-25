@@ -51,7 +51,7 @@ export const telemetryFailureCategories = [
   'rejected',
   'error',
 ] as const;
-const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
+export const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const spanIdPattern = /^(?!0+$)[a-f0-9]{16}$/;
 const timestampPattern = /^\d{1,20}$/;
 
@@ -64,6 +64,7 @@ export type TelemetryFailure = {
   category: (typeof telemetryFailureCategories)[number];
   count: number;
   at: number;
+  traceId: string;
 };
 type TelemetryMetrics = {
   count: number;
@@ -251,7 +252,7 @@ function collectSection() {
   const failures = new Map<string, TelemetryFailure>();
 
   return {
-    add(event: Event, at: number): void {
+    add(event: Event, { at, traceId }: Pick<TelemetryFailure, 'at' | 'traceId'>): void {
       const { feature, kind, name } = event;
       const key = `${kind} ${name}`;
       const group = groups.get(key) ?? { feature, kind, name, counts: emptyCounts() };
@@ -267,6 +268,7 @@ function collectSection() {
 
       const failureKey = `${key} ${category}`;
       const previous = failures.get(failureKey);
+      const latest = !previous || at > previous.at || (at === previous.at && traceId < previous.traceId);
 
       failures.set(failureKey, {
         key,
@@ -274,7 +276,8 @@ function collectSection() {
         name,
         category,
         count: (previous?.count ?? 0) + 1,
-        at: Math.max(previous?.at ?? at, at),
+        at: latest ? at : previous.at,
+        traceId: latest ? traceId : previous.traceId,
       });
     },
     summary(): TelemetrySection {
@@ -330,9 +333,9 @@ export function aggregateTraces(
     const covered = coveredStart < end && identity.at >= coveredStart;
 
     if (event.kind === 'operation') {
-      backend.add(event, identity.at, covered);
+      backend.add(event, identity, covered);
     } else if (covered) {
-      usage.add(event, identity.at);
+      usage.add(event, identity);
     }
   }
 
@@ -346,7 +349,7 @@ function collectBackend(start: number, end: number, coveredStart: number, operat
   const width = Math.max(1, Math.ceil((end - start) / bucketCount));
 
   return {
-    add(event: Event, at: number, covered: boolean): void {
+    add(event: Event, identity: Pick<TelemetryFailure, 'at' | 'traceId'>, covered: boolean): void {
       operations.add(event.name);
 
       if (operation && operation !== event.name) {
@@ -362,8 +365,8 @@ function collectBackend(start: number, end: number, coveredStart: number, operat
         return;
       }
 
-      section.add(event, at);
-      const index = Math.min(bucketCount - 1, Math.floor((at - start) / width));
+      section.add(event, identity);
+      const index = Math.min(bucketCount - 1, Math.floor((identity.at - start) / width));
 
       tally(buckets[index], event);
     },

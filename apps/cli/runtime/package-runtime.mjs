@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,8 +34,7 @@ const temporary = mkdtempSync(join(tmpdir(), 'nive-release-'));
 try {
   const staging = join(temporary, 'extension');
   const bundle = join(staging, 'bundle');
-  const metadata = kind === 'npm' ? 'package.json' : 'manifest.json';
-  const documents = [metadata, 'README.md', 'LICENSE'];
+  const documents = ['README.md', 'LICENSE'];
   const scripts = readdirSync(build).filter((file) => file.endsWith('.mjs'));
   const files = [...scripts, notices];
 
@@ -49,19 +57,24 @@ try {
   mkdirSync(release, { recursive: true });
 
   if (kind === 'npm') {
-    const packed = verifyNpmPackage(staging, documents, files);
+    copyFileSync(sources['package.json'], join(staging, 'package.json'));
+
+    const packed = verifyNpmPackage(staging, ['package.json', ...documents], files);
 
     copyFileSync(join(temporary, packed), join(release, packed));
   } else {
     const manifest = JSON.parse(readFileSync(sources['manifest.json'], 'utf8'));
     const pkg = JSON.parse(readFileSync(sources['package.json'], 'utf8'));
 
-    assert.equal(manifest.version, pkg.version);
+    assert(typeof pkg.version === 'string' && pkg.version.length > 0, 'Missing package version');
     assert.equal(manifest.compatibility.runtimes.node, pkg.engines.node);
     assert(scripts.includes(manifest.server.entry_point.replace(/^bundle\//, '')));
 
+    manifest.version = pkg.version;
+    writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
     const archive = join(temporary, 'nive.zip');
-    const entries = [...documents, ...files.map((file) => `bundle/${file}`)];
+    const entries = ['manifest.json', ...documents, ...files.map((file) => `bundle/${file}`)];
 
     if (process.platform === 'win32') {
       execFileSync('tar.exe', ['-a', '-cf', archive, ...entries], { cwd: staging, windowsHide: true });
