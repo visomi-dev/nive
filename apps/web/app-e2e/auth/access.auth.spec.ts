@@ -12,10 +12,12 @@ import {
   openAccount,
   passwordStart,
   password,
+  completeAuthRequest,
   continueAfterSignup,
   verifyPasswordSignup,
   surfacePath,
 } from './support/fixtures';
+import { completeShortPin } from './support/short-signup';
 
 test(
   'registers with a password, protects unverified access and restores SSR sessions',
@@ -151,6 +153,49 @@ test(
     await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
   },
 );
+
+for (const [label, query, surface, path, name] of [
+  ['opens Home after a password sign-in from the site', '', 'vault', '/en/home', 'Welcome back'],
+  [
+    'returns to the requested page after a password sign-in',
+    '?returnTo=%2Fsecurity',
+    'app',
+    '/en/security',
+    'Security',
+  ],
+] as const) {
+  test(label, { tag: ['@pwd-auth', '@session'] }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const email = await signup(page);
+
+    await completeShortPin(page, 'en');
+
+    await expect(page.getByRole('heading', { name: 'Your plan', exact: true })).toBeFocused();
+
+    await logout(page);
+
+    await page.goto(surfacePath('auth', `/en/auth/sign-in${query}`));
+
+    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+
+    await page.getByLabel('Email address', { exact: true }).fill(email);
+
+    await page.getByLabel('Password', { exact: true }).fill(password);
+
+    await completeAuthRequest(page, 'password/sign-in', () =>
+      page.getByRole('button', { name: 'Sign in', exact: true }).click(),
+    );
+
+    const code = await readMailCode(email);
+
+    await page.getByLabel('Verification code', { exact: true }).fill(code);
+
+    await expect(page).toHaveURL(surfacePath(surface, path));
+
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  });
+}
 
 test(
   'isolates concurrent SSR identities and hydrates each browser with its own session',

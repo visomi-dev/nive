@@ -130,7 +130,7 @@ describe.each([
   ['sign-up', SignUp],
 ] as const)('%s Google completion', (_name, page) => {
   it.each([
-    ['account', session],
+    ['home', session],
     ['auth/google/verify-email', emailChallenge],
   ] as const)('keeps progress visible while navigating to %s', async (path, result) => {
     const router = TestBed.inject(Router);
@@ -208,7 +208,7 @@ describe.each([
     const router = TestBed.inject(Router);
     const canActivate = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
 
-    router.resetConfig([{ path: 'account', canActivate: [canActivate], component: Destination }]);
+    router.resetConfig([{ path: 'home', canActivate: [canActivate], component: Destination }]);
 
     const { root, complete, status } = await startSignIn(page);
 
@@ -228,7 +228,7 @@ describe.each([
 
     button?.click();
 
-    await vi.waitFor(() => expect(router.url).toBe('/account'));
+    await vi.waitFor(() => expect(router.url).toBe('/home'));
   });
 });
 

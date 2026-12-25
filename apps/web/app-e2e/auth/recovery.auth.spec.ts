@@ -109,7 +109,7 @@ test(
 
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
   },
 );
 

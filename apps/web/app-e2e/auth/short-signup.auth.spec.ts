@@ -421,6 +421,9 @@ test(
 
       await page.getByRole('checkbox', { name: 'I saved all 12 words', exact: true }).check();
 
+      // Scripted clicks skip Playwright's own wait for an enabled button.
+      await expect(button(page, 'Confirm vault backup')).toBeEnabled();
+
       const response = page.waitForResponse((reply) => reply.url().endsWith('/devices/bootstrap'));
 
       await button(page, 'Confirm vault backup').evaluate((element: HTMLButtonElement) => {

@@ -306,7 +306,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
         const requested = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
         const localized = vaultDocumentReturn(requested.startsWith(`/${lang}/`) ? requested : `/${lang}${requested}`);
         const path = localized.split(/[?#]/, 1)[0];
-        const returnTo = accountDocument(path) || vaultDocument(path) ? localized : `/${lang}/account`;
+        const returnTo = accountDocument(path) || vaultDocument(path) ? localized : `/${lang}/home`;
 
         return response
           .set('cache-control', 'no-store')

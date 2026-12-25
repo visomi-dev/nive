@@ -116,7 +116,7 @@ export class AuthNavigation {
       return '/vault?open=personal';
     }
 
-    return returnTo ?? '/account';
+    return returnTo ?? '/home';
   }
 
   private redirectToAuth(target: string): boolean {

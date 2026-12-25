@@ -298,7 +298,12 @@ test(
       route.fulfill({ status: 403, json: { error: 'reauthentication_required' } }),
     );
 
-    await page.goto(surfacePath('app', '/en/account?code=synthetic-proof'));
+    await page.goto(surfacePath('app', '/en/account?code=synthetic-proof'), { waitUntil: 'commit' });
+
+    // The unsafe target is dropped. Home then sends an account without a vault to Welcome.
+    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+
+    await page.goto(surfacePath('app', '/en/account'));
 
     await page.getByLabel('Email address', { exact: true }).fill(address());
 
