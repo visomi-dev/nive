@@ -137,7 +137,7 @@ test(
 
         await joinVault.respond('Confirm new vault PIN: ', '208146');
 
-        await expect.poll(() => /^Approve at: .+$/m.test(joinVault.output())).toBe(true);
+        await joinVault.approvalUrl();
 
         const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
 

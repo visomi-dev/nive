@@ -96,6 +96,23 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
 
       child.stdin.write(`${answer}\n`);
     },
+    // Joining a vault derives the PIN key before it prints this link, so a busy machine needs more than 5 seconds.
+    approvalUrl: async () => {
+      const link = /^Approve at: (.+)$/m;
+
+      await expect
+        .poll(() => link.test(stdout.replaceAll('\r', '')) || exited, {
+          message: 'Expected runtime approval URL',
+          timeout: 20_000,
+        })
+        .toBe(true);
+
+      const url = link.exec(stdout.replaceAll('\r', ''))?.[1];
+
+      expect(url, `Runtime exited before its approval URL (${exitReason()})`).toBeDefined();
+
+      return url!;
+    },
     success: async () => {
       await expect.poll(() => exited, { timeout: 30_000 }).toBe(true);
 
@@ -386,18 +403,10 @@ export async function joinRuntimeVault(
 
     await command.respond('Confirm new vault PIN: ', runtimePin);
 
-    await expect
-      .poll(() => /^Approve at: .+$/m.test(command.output()), {
-        message: 'Expected runtime approval URL',
-        timeout: 20_000,
-      })
-      .toBe(true);
-
+    const approvalUrl = await command.approvalUrl();
     const code = /^Vault pairing code: (\d{8})$/m.exec(command.output())![1];
 
     if (!fromOpenVault) {
-      const approvalUrl = /^Approve at: (.+)$/m.exec(command.output())![1];
-
       await page.goto(approvalUrl);
 
       await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
