@@ -5,6 +5,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
 export const VAULT_DATABASE_NAMESPACE = new InjectionToken<string>('VaultDatabaseNamespace');
+const databaseOpenTimeoutMs = 15_000;
 
 /** Lazy browser database facade. Consumers own their connections; no plaintext or raw keys enter this service. */
 @Service()
@@ -48,20 +49,37 @@ export class ClientDatabase {
       throw new VaultError('unavailable');
     }
 
-    const sdk = await import('@visomi-stack/web-frontend-db/storage');
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A native open queued behind another request can remain pending without a blocked event.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new VaultError(current() ? 'unavailable' : 'stale-operation'));
+      }, databaseOpenTimeoutMs);
+    });
+    const opening = import('@visomi-stack/web-frontend-db/storage').then(async (sdk) => {
+      if (timedOut || !current()) {
+        throw new VaultError('stale-operation');
+      }
 
-    if (!current()) {
-      throw new VaultError('stale-operation');
+      const storage = await create(sdk, factory);
+
+      if (timedOut || !current()) {
+        storage.close();
+
+        throw new VaultError('stale-operation');
+      }
+
+      return storage;
+    });
+
+    try {
+      const storage = await Promise.race([opening, timeout]);
+
+      return storage;
+    } finally {
+      clearTimeout(timer);
     }
-
-    const storage = await create(sdk, factory);
-
-    if (!current()) {
-      storage.close();
-
-      throw new VaultError('stale-operation');
-    }
-
-    return storage;
   }
 }

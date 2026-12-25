@@ -25,10 +25,10 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/home');
+    await page.goto('/en/menu/help');
 
-    const policy = page.locator('app-sidebar').getByRole('link', {
-      name: browserPrivacyCopy.en.privacyPolicy,
+    const policy = page.getByRole('main').getByRole('link', {
+      name: browserPrivacyCopy.en.privacy,
       exact: true,
     });
 

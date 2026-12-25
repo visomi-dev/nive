@@ -57,6 +57,18 @@ export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: st
   return surfaceURL(test.info().project.use.baseURL!, surface, path);
 }
 
+export async function expectNoVaultFrame(page: Page): Promise<void> {
+  await expect(page.locator('app-sidebar, nav[appUI="navbar"], app-vault-sync-indicator')).toHaveCount(0);
+}
+
+export async function expectLockedHome(page: Page): Promise<void> {
+  await expect(page).toHaveURL(surfacePath('vault', '/en/home'));
+
+  await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+
+  await expectNoVaultFrame(page);
+}
+
 export function address(): string {
   return `${randomUUID()}@example.test`;
 }
@@ -460,43 +472,51 @@ export async function continueAfterSignup(page: Page, navigation?: { timeout: nu
   await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 }
 
+export async function openMenu(page: Page): Promise<Locator> {
+  const menu = page
+    .getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ })
+    .getByRole('link', { name: /^(Menu|Menú)$/ });
+
+  await menu.click();
+
+  const main = page.getByRole('main');
+
+  await expect(main.getByRole('heading', { name: /^(Menu|Menú)$/, level: 1 })).toBeVisible();
+
+  return main;
+}
+
+export async function openVaultSecurity(page: Page): Promise<Locator> {
+  const menu = await openMenu(page);
+
+  await menu.getByRole('link', { name: /^(Security|Seguridad)$/ }).click();
+
+  return page.getByRole('main');
+}
+
 export async function openAccount(page: Page): Promise<Locator> {
   if (new URL(page.url()).hostname === 'app.nive.localhost') {
     return page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
   }
 
-  const desktop = await page.locator('app-sidebar').isVisible();
+  const menu = await openMenu(page);
 
-  if (desktop) {
-    await page.getByRole('button', { name: /^(Account menu|Menú de cuenta)$/ }).click();
+  await menu.getByRole('link', { name: /^(Your account|Tu cuenta)$/ }).click();
 
-    return page.locator('#workspace-account-popover');
-  }
-
-  const drawer = page.locator('#mobile-navigation');
-  const drawerOpen = await drawer.isVisible();
-
-  if (!drawerOpen) {
-    await page
-      .locator('nav[appUI="navbar"]')
-      .getByRole('button', { name: /^(Menu|Menú)$/ })
-      .click();
-  }
-
-  const details = drawer.locator('footer > details');
-  const open = await details.getAttribute('open');
-
-  if (open === null) {
-    await details.locator(':scope > summary').click();
-  }
-
-  return details;
+  return page.getByRole('main');
 }
 
 export async function logout(page: Page): Promise<void> {
-  const account = await openAccount(page);
+  const existing = page.getByRole('button', { name: 'Sign out', exact: true });
+  const onAccountSurface = new URL(page.url()).hostname === 'app.nive.localhost';
 
-  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
+  const directlyReachable = await existing.isVisible();
+
+  if (!onAccountSurface && !directlyReachable) {
+    await openMenu(page);
+  }
+
+  await existing.click();
 
   await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
 }

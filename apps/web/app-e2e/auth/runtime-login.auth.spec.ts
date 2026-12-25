@@ -45,25 +45,28 @@ test(
       await page.goto(review!);
 
       await expect(
-        page.getByText(
-          'Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes.',
-          { exact: true },
-        ),
+        page.getByText('This lets your AI assistant sign in to your Nive account.', { exact: true }),
       ).toBeVisible();
+
+      await expect(page.getByText('Approve only if you just started this request.', { exact: true })).toBeVisible();
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code!);
 
       await page.getByRole('button', { name: 'Approve request', exact: true }).click();
 
-      await expect(page.getByText('Request approved.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Your account request is already approved.', { exact: true })).toBeVisible();
 
       await expect(finished).resolves.toEqual([0, null]);
 
       await page.reload();
 
-      await expect(page.getByText('Request approved.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Your account request is already approved.', { exact: true })).toBeVisible();
 
       await expect(page.getByRole('button', { name: 'Approve request', exact: true })).toHaveCount(0);
+
+      await expect(page.getByRole('link', { name: 'Back to your AI assistant', exact: true })).toBeVisible();
+
+      await expect(page.getByText('To try again, get a new code on your computer.', { exact: true })).toHaveCount(0);
 
       const signedIn = await status();
 

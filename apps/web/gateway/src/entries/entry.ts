@@ -2,6 +2,8 @@ import './csp-validation';
 
 import { z } from 'zod';
 
+import { personalDocumentReturn, vaultDocument } from '../document-paths';
+
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
 const surface = document.querySelector<HTMLMetaElement>('meta[name="handoff-target"]')?.content;
@@ -48,12 +50,10 @@ function safePath(requested: string | null): string {
     return `/${locale}/`;
   }
 
-  const url = new URL(requested, location.origin);
+  const url = new URL(personalDocumentReturn(requested), location.origin);
 
   const account =
     /^\/(en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/;
-  const vault =
-    /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
 
   if (authDestination) {
     const allowed = /^\/(en|es)\/auth\/(?:device-approval|passkeys\/enroll|sign-in)\/?$/;
@@ -63,11 +63,9 @@ function safePath(requested: string | null): string {
       : `/${locale}/auth/sign-in`;
   }
 
-  const allowed = surface === 'vault' ? vault : account;
+  const allowed = surface === 'vault' ? vaultDocument(url.pathname) : account.test(url.pathname);
 
-  return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
-    ? url.pathname + url.search
-    : `/${locale}/`;
+  return url.origin === location.origin && allowed && !url.hash ? url.pathname + url.search : `/${locale}/`;
 }
 
 function navigate(route: string, hash?: string, returnTo?: string) {

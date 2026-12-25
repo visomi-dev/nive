@@ -42,6 +42,7 @@ export class RecoveryReminder {
 
   private readonly reevaluate = signal(0);
   private readonly rendered = signal(false);
+  private readonly enrollmentStarted = signal(false);
 
   private readonly view = this.document.defaultView;
 
@@ -72,16 +73,33 @@ export class RecoveryReminder {
     return status && (status.due || status.hasExpense || !this.afterExpense()) ? status : null;
   });
 
-  protected finishHouseholdUnlock?: (pin: string | null) => void;
-
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly hasOtherPrimary = input(false, { alias: 'has-other-primary' });
+  readonly compact = input(false);
 
-  readonly backupPrimary = computed(() => {
-    const active = this.confirmingPin() || this.householdUnlock() !== null;
+  readonly backupPrimary = computed(
+    () => this.online() && (this.reminder()?.due === true || this.confirmingPin() || this.householdUnlock() !== null),
+  );
 
-    return this.online() && (this.reminder()?.due === true || active);
+  protected readonly backupVariant = computed(() => {
+    if (this.backupPrimary() || !this.hasOtherPrimary()) {
+      return 'primary';
+    }
+
+    return this.compact() ? 'ghost' : 'secondary';
   });
+
+  protected finishHouseholdUnlock?: (pin: string | null) => void;
+
+  readonly handlingRecovery = computed(
+    () =>
+      this.confirmingPin() ||
+      this.householdUnlock() !== null ||
+      Boolean(this.workspace.privateResource.recovery.passphrase()) ||
+      this.uncoveredHouseholds() !== null ||
+      (this.enrollmentStarted() && Boolean(this.workspace.notice())),
+  );
+  readonly hasAttention = computed(() => this.handlingRecovery() || Boolean(this.reminder()));
 
   protected async enroll(event?: Event): Promise<void> {
     event?.preventDefault();
@@ -95,6 +113,8 @@ export class RecoveryReminder {
 
       return;
     }
+
+    this.enrollmentStarted.set(true);
 
     try {
       await this.workspace.enrollPersonalAndHouseholds(

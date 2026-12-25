@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,12 +10,14 @@ import {
   linkedSignal,
   resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import {
   budgetKindFor,
   budgetLinePeriod,
+  budgetChainKey,
   budgetPeriodContaining,
   budgetPeriodKind,
   budgetViewForPeriod,
@@ -32,15 +35,21 @@ import {
   type FinanceOperation,
   type Ledger,
 } from '@nive/finance';
-import { Button, Card, Field, Heading, Input, Select, Text } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerDay } from '../ledger-day';
+import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
+import { topicRoute } from '../personal-route';
+import { PersonalState } from '../personal-state';
+import { currentBudgetKind, totalsByCurrency } from '../personal-summary';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
+import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, formatLedgerRange } from '../ledger-view';
 
 type BudgetRow = ReturnType<typeof budgetViewForPeriod>['budgets'][number];
 const emptyDraft = { accountId: '', category: '', amount: '' };
@@ -49,9 +58,13 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   selector: 'app-personal-budgets',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    WorkspaceBackLink,
+    NgTemplateOutlet,
     NavigationHeading,
     Button,
-    Card,
+    Link,
+    LinkButton,
+    RouterLink,
     Field,
     Heading,
     Input,
@@ -68,15 +81,29 @@ export class Budgets {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
+  private readonly activatedRoute = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly state = inject(PersonalState, { optional: true });
   private readonly today = inject(LedgerDay).today;
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
+  private readonly query = toSignal(this.activatedRoute.queryParamMap, {
+    initialValue: this.activatedRoute.snapshot.queryParamMap,
+  });
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
+  protected readonly savedPeriod = computed(() => this.importedPeriod() ?? this.state?.importedPeriod());
+  private readonly anchor = linkedSignal(
+    () =>
+      this.readAnchor(this.query().get('day')) ??
+      this.savedPeriod()?.start ??
+      untracked(() => this.state?.viewedBudgetPeriod()?.day) ??
+      '',
+  );
 
-  private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
+  private readonly storedKind = computed(() => budgetPeriodKind.safeParse(this.query().get('schedule')));
 
   private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
@@ -89,9 +116,22 @@ export class Budgets {
     },
     loader: ({ params }) => proposeCarryovers(params.ledger, params.date),
   });
-  private readonly initialKind = this.savedPeriodKind();
 
-  protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
+  protected readonly ledger = this.store.ledger;
+
+  protected readonly kind = linkedSignal(() => {
+    const stored = this.storedKind();
+
+    if (stored.success) {
+      return stored.data;
+    }
+
+    return (
+      this.savedPeriod()?.kind ??
+      untracked(() => this.state?.viewedBudgetPeriod()?.schedule) ??
+      currentBudgetKind(this.ledger(), this.today())
+    );
+  });
   protected readonly formTarget = signal<{ period: BudgetPeriod; editing: boolean } | null>(null);
   protected readonly draft = signal(emptyDraft);
   protected readonly feedback = signal('');
@@ -99,14 +139,57 @@ export class Budgets {
   protected readonly amountError = signal('');
   protected readonly categoryError = signal('');
 
-  protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
+  protected readonly compactPeriod = computed(() => {
+    const { start, end } = this.period();
+
+    return formatLedgerRange(
+      start,
+      end,
+      this.locale,
+      [start, end].some((date) => date.slice(0, 4) !== this.today().slice(0, 4)),
+    );
+  });
   protected readonly budgetView = computed(() => {
     const ledger = this.store.ledger();
 
     return ledger ? budgetViewForPeriod(ledger, this.period(), this.today()) : null;
   });
+  protected readonly budgets = computed(() => this.budgetView()?.budgets ?? []);
+  protected readonly multipleBudgetAccounts = computed(
+    () => new Set(this.budgets().map(({ accountId }) => accountId)).size > 1,
+  );
+
+  protected readonly route = topicRoute();
+  protected readonly id = this.route.id;
+  protected readonly detail = computed(() => this.budgets().find((row) => this.id() === this.categoryFragment(row)));
+  protected readonly detailsInView = computed(() => {
+    if (!this.route.routed) {
+      return this.budgets();
+    }
+
+    const selected = this.detail();
+
+    return selected ? [selected] : [];
+  });
+  protected readonly totals = computed(() =>
+    totalsByCurrency(
+      this.budgets().filter(({ archived }) => !archived),
+      ({ availableMinor }) => availableMinor,
+    ),
+  );
+  protected readonly multipleCurrencies = computed(
+    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
+  );
+  protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
+  protected readonly showForm = computed(() => {
+    if (!this.accounts().length) {
+      return false;
+    }
+
+    return !this.route.routed || this.id() === 'add' || (this.editing() && Boolean(this.detail()));
+  });
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
   protected readonly pending = computed(
     () =>
@@ -119,15 +202,23 @@ export class Budgets {
       this.dismissed().has(digest),
     ),
   );
+  protected readonly periodParams = computed(() => ({
+    day: this.anchor() ? this.period().start : null,
+    schedule: this.kind(),
+  }));
 
   protected readonly busy = this.changes.busy;
   protected readonly proposalError = this.proposals.error;
-  protected readonly ledger = this.store.ledger;
   protected readonly evidence = categoryMovements;
   protected readonly spending = categorySpending;
 
+  protected categoryFragment(row: BudgetRow): string {
+    return budgetChainKey(row.accountId, row.category);
+  }
+
   protected chooseKind(value: string): void {
     this.kind.set(budgetPeriodKind.parse(value));
+    this.updatePeriodUrl();
     this.resetForm();
   }
 
@@ -135,6 +226,7 @@ export class Budgets {
     const step = direction === 'previous' ? previousBudgetPeriod : nextBudgetPeriod;
 
     this.anchor.set(step(this.period()).start);
+    this.updatePeriodUrl();
     this.resetForm();
   }
 
@@ -329,20 +421,28 @@ export class Budgets {
     };
   }
 
-  private savedPeriodKind(): BudgetPeriod['kind'] {
-    const ledger = this.store.ledger();
-    const today = this.today();
-    const periods = ledger?.budgets.map(budgetLinePeriod) ?? [];
-
-    for (const { destination } of ledger?.carryovers ?? []) {
-      periods.push(destination);
+  private readAnchor(date: string | null): string | undefined {
+    if (!date || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) {
+      return undefined;
     }
 
-    const currentKinds = new Set(
-      periods.filter(({ start, end }) => start <= today && today <= end).map(({ kind }) => kind),
-    );
+    const parsed = new Date(`${date}T00:00:00Z`);
 
-    return (['monthly', 'biweekly', 'weekly'] as const).find((kind) => currentKinds.has(kind)) ?? 'monthly';
+    return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date ? date : undefined;
+  }
+
+  private updatePeriodUrl(): void {
+    if (!this.route.routed) {
+      return;
+    }
+
+    this.state?.viewedBudgetPeriod.set(this.periodParams());
+
+    void this.router.navigate(['/personal/budget'], {
+      queryParams: this.periodParams(),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private clearMessages(): void {

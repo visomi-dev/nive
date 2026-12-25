@@ -1,6 +1,6 @@
 @if (forgotPin()) {
   @for (target of pairingTargets(); track target.tenantId + target.scopeId + target.objectId + resetReturnPath()) {
-    <app-vault-pin-reset [target]="target" [destination]="resetReturnPath()" />
+    <app-vault-pin-reset [target]="target" [destination]="resetReturnPath()" [personalReturn]="personalReturn()" />
   } @empty {
     <h1 appUI appNavigationHeading i18n="@@vaultPinResetTitle">Create a new PIN</h1>
 
@@ -11,14 +11,12 @@
 } @else {
   <section class="flex max-w-4xl min-w-0 flex-col gap-3 sm:gap-6">
     <header class="space-y-1 sm:space-y-2">
-      <a
-        appUI
-        class="inline-flex min-h-11 items-center"
-        [routerLink]="householdPairing() ? '/household' : '/vault'"
-        [queryParams]="pairingTargets()[0]"
-        i18n="@@vaultPairingBack"
-      >
-        Back to your vault
+      <a appUI class="inline-flex min-h-11 items-center" [routerLink]="returnLink()">
+        @if (connectingElsewhere()) {
+          <ng-container i18n="@@vaultReturnHelpBack">Back to unlock</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultPairingBack">Back to your vault</ng-container>
+        }
       </a>
 
       <h1 appUI appNavigationHeading>
@@ -30,18 +28,36 @@
       </h1>
     </header>
 
-    @if (pairingRelyingParty(); as rpId) {
+    @if (connectingElsewhere()) {
+      <p i18n="@@vaultReturnPairNewBrowser">
+        Sign in to Nive in another browser and choose “Connect with another device.”
+      </p>
+
+      <p i18n="@@vaultReturnPairApprove">Approve the request on a device that can open your vault.</p>
+    } @else if (pairingRelyingParty(); as rpId) {
       @for (
         target of pairingTargets();
         track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
       ) {
         <app-example-vault-devices
+          class="[&>section:has([data-browser-pairing-actions])]:border-0! [&>section:has([data-browser-pairing-actions])]:bg-transparent! [&>section:has([data-browser-pairing-actions])]:p-0!"
           [target]="target"
           [household]="householdPairing()"
           [rpId]="rpId"
           [backed]="pairingBackedSample()"
           [review]="pairingRequestId()"
-        />
+          [recover]="recoverWords()"
+        >
+          <a
+            appUI
+            data-local-methods-link
+            routerLink="/vault/passkeys"
+            class="inline-flex min-h-11 items-center self-start"
+            i18n="@@vaultUnlockPasskeys"
+          >
+            Vault passkeys
+          </a>
+        </app-example-vault-devices>
       }
     }
   </section>

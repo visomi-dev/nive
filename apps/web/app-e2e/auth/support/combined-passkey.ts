@@ -53,3 +53,29 @@ export async function sessionHeaders(page: Page, origin: string) {
 
   return { origin, 'x-csrf-token': csrfToken };
 }
+
+export async function finishPrfSignup(page: Page): Promise<void> {
+  // CDP exposes PRF during get(). Its create() behavior depends on the bundled Chromium.
+  const welcome = page.waitForURL('**/en/welcome');
+  const fallback = button(page, 'Use the same passkey');
+
+  await Promise.race([welcome, fallback.waitFor()]);
+
+  const needsFallback = await fallback.isVisible();
+
+  if (needsFallback) {
+    await fallback.click();
+  }
+
+  await welcome;
+}
+
+export async function signIn(page: Page, path = '') {
+  await page.goto(surfacePath('auth', `/en/auth/sign-in${path}`));
+
+  await link(page, 'Use your sign-in and vault passkey').click();
+
+  await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/en\/passkey\/sign-in/);
+
+  await button(page, 'Sign in with a passkey').click();
+}
