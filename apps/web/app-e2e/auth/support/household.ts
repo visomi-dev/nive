@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
@@ -18,6 +20,55 @@ export const householdPin = '048261';
 export const localPin = '063894';
 // A connected vault checks every 30 seconds if it misses a realtime hint.
 export const householdSync = { timeout: 45_000 };
+
+export async function openHouseholdPollingWindow(page: Page) {
+  const pauseAt = await page.evaluate(() => Date.now() + 1000);
+
+  await page.clock.pauseAt(pauseAt);
+
+  const refreshed = Promise.all([
+    page.waitForResponse(
+      (response) => response.ok() && new URL(response.url()).pathname === '/api/vault/pairing-requests',
+      householdSync,
+    ),
+    page.waitForResponse((response) => response.ok() && response.url().endsWith('/sync/pull'), householdSync),
+  ]);
+
+  // Run both periodic checks while opening. Even a disconnected watcher gets 10 seconds before its next check.
+  await page.clock.fastForward(30_000);
+
+  let remaining = 8000;
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    let finished = false;
+    const result = action().finally(() => {
+      finished = true;
+    });
+    const render = async () => {
+      // Let the router render without letting wall time run the next periodic check during navigation.
+      while (!finished && remaining > 0) {
+        remaining -= 8;
+
+        await delay(16);
+
+        await page.clock.runFor(8);
+      }
+
+      if (!finished) {
+        throw new Error('Household navigation did not finish before the next vault check');
+      }
+    };
+
+    await Promise.all([result, render()]);
+  };
+
+  await run(async () => {
+    await refreshed;
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+  });
+
+  return run;
+}
 
 export async function householdSettings(page: Page, section: 'Household members' | 'Invitations' | 'Household backup') {
   await page.getByRole('link', { name: 'Household settings', exact: true }).click();

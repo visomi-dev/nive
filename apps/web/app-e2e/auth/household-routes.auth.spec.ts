@@ -19,6 +19,7 @@ import {
   householdSettings,
   householdSync,
   joinHousehold,
+  openHouseholdPollingWindow,
 } from './support/household';
 import {
   captureHousehold,
@@ -86,6 +87,8 @@ function recordVaultRequests(requests: Map<string, number>, peakPerMinute: numbe
     process.stdout.write(`HOUSEHOLD_REQUESTS ${JSON.stringify({ ...Object.fromEntries(requests), peakPerMinute })}\n`);
   }
 }
+
+const runImmediately = (action: () => Promise<void>) => action();
 
 test(
   'opens Household topics, keeps private IDs in fragments, and limits settings by role',
@@ -434,6 +437,8 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   await signup(page);
 
+  await page.clock.install();
+
   await page.goto('/en/personal');
 
   await setupPersonalVault(page, 'pin', '072461');
@@ -457,6 +462,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
   let step = 'open';
   let uploads = 0;
   let peakPerMinute = 0;
+  let runStep = runImmediately;
 
   page.on('request', (request) => {
     const pathname = new URL(request.url()).pathname;
@@ -481,7 +487,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
     step = label;
     requests.set(label, 0);
 
-    await action();
+    await runStep(action);
   };
 
   const home = page.getByRole('heading', { name: 'Casa del Fresno', exact: true });
@@ -495,6 +501,10 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
     await expect(home).toBeVisible(householdSync);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    const runDuringPause = await openHouseholdPollingWindow(page);
+
+    runStep = runDuringPause;
   });
 
   await measure('view all', async () => {
