@@ -41,8 +41,8 @@ const metrics = (rows) =>
   });
 const recentFailures = (rows) =>
   rows.map(
-    ({ key, category, count, at }) =>
-      `${key} | ${category} | ${count} | ${new Date(Math.floor(at / 1_000)).toISOString()}`,
+    ({ key, category, count, at, traceId }) =>
+      `${key} | ${category} | ${count} | ${new Date(Math.floor(at / 1_000)).toISOString()} | ${traceId}`,
   );
 
 const isAgent = ({ key }) => key.startsWith('agent ');
@@ -68,7 +68,7 @@ export function formatReport({ groups, failures }) {
       sections.push(
         [
           agent ? 'Agent failures (newest first, UTC)' : 'Failures (newest first, UTC)',
-          'Activity | Category | Count | Latest occurrence (UTC)',
+          'Activity | Category | Count | Latest occurrence (UTC) | Trace ID',
           ...recentFailures(recent),
         ].join('\n'),
       );
