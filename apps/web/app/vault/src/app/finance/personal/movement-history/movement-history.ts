@@ -16,12 +16,12 @@ import { movementFacts } from '../movements/movement-facts';
 })
 export class MovementHistory {
   protected readonly locale = inject(LOCALE_ID);
-  protected readonly activity = inject(PersonalActivityState);
+  protected readonly activity = inject(PersonalActivityState, { optional: true });
 
   readonly entry = input.required<Ledger['movements'][number]>();
   protected readonly revisions = computed(() => this.entry().revisions?.slice().reverse() ?? []);
   protected readonly earlierUnavailable = computed(() => (this.entry().revision ?? 0) > this.revisions().length);
-  protected readonly authors = computed(() => this.activity.history()?.authors);
+  protected readonly authors = computed(() => this.activity?.history()?.authors);
 
   protected readonly movementFacts = movementFacts;
   protected readonly activityKey = activityMovementKey;

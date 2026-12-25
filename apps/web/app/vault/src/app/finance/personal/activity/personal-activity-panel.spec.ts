@@ -34,7 +34,7 @@ it('loads on disclosure and shows ten saves with details only where useful', asy
       { provide: LOCALE_ID, useValue: 'es' },
       {
         provide: PersonalActivityState,
-        useValue: { visible: () => true, history, loading, failed: () => false, watch },
+        useValue: { visible: () => true, history, loading, failed: () => false, watch, discover: () => stop },
       },
     ],
   });

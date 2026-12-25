@@ -1,6 +1,7 @@
 import { chooseWelcomeBranch, defaultCheckpoint } from './welcome-checkpoint';
 import {
   adjacentWelcomeStep,
+  previousWelcomeStep,
   resumeWelcomeStep,
   welcomeFlow,
   welcomeProgressSteps,
@@ -121,3 +122,13 @@ it.each([false, true])(
     ]);
   },
 );
+
+it('counts saving the words after choosing a vault method without adding a saved checkpoint', () => {
+  const draft = { step: 'import', method: 'import', goal: 'spend', vaultCreated: true } as const;
+  const flow = welcomeFlow(draft);
+  const progress = welcomeProgressSteps(flow, 'create');
+
+  expect(progress.slice(3, 6)).toEqual(['create', 'words', 'import']);
+  expect(previousWelcomeStep(draft, false)).toBe('method');
+  expect(welcomeProgressSteps(welcomeFlow({ ...draft, short: true }), 'create')).toEqual([]);
+});

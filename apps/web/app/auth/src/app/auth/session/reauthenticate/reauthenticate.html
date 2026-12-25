@@ -1,6 +1,6 @@
 @let googlePending = action.pending() === 'provider';
 
-<section class="flex min-w-0 flex-col gap-6">
+<section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-3">
     <h1 appUI appNavigationHeading [appHeadingFocus]="embedded() || googlePending">{{ heading() }}</h1>
 
@@ -10,7 +10,7 @@
   <div class="relative">
     <app-google-progress [active]="googlePending" intent="reauth" />
 
-    <div class="flex min-w-0 flex-col gap-6" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+    <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
       @if (action.loading()) {
         <app-loading-skeleton shape="form" />
       } @else if (pending()) {
@@ -32,11 +32,11 @@
         } @else {
           <button
             appUI
-            variant="secondary"
+            variant="ghost"
             [disabled]="action.busy()"
             (click)="switchVerificationMethod()"
             i18n="@@authSwitchFactor"
-            class="w-full"
+            class="ui-quiet-action self-start"
           >
             Change verification method
           </button>
@@ -57,7 +57,10 @@
         @if (hasLegacyPasskey()) {
           <button
             appUI
-            class="w-full"
+            [variant]="hasCombinedPasskey() ? 'ghost' : 'primary'"
+            [class.w-full]="!hasCombinedPasskey()"
+            [class.self-start]="hasCombinedPasskey()"
+            [class.ui-quiet-action]="hasCombinedPasskey()"
             [disabled]="action.busy() && !(action.pending() === 'passkey')"
             (click)="passkey()"
             i18n="@@authConfirmPasskey"
@@ -93,10 +96,10 @@
                 [label]="passwordLabel"
                 [error]="fields.password().errors()[0]?.message ?? ''"
               >
-                <div class="relative">
+                <div class="flex flex-wrap items-center gap-x-2">
                   <input
                     appUI
-                    class="pr-24"
+                    class="min-w-0 flex-[1_1_8rem]"
                     id="reauth-password"
                     [type]="visible() ? 'text' : 'password'"
                     autocomplete="current-password"
@@ -110,7 +113,7 @@
                     variant="ghost"
                     size="sm"
                     type="button"
-                    class="absolute inset-y-0 right-0 min-w-16"
+                    class="px-0 underline underline-offset-4"
                     [attr.aria-pressed]="visible()"
                     aria-controls="reauth-password"
                     aria-label="Show or hide password"

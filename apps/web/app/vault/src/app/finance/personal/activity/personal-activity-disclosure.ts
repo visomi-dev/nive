@@ -7,7 +7,7 @@ import { PersonalActivityState } from './personal-activity-state';
   host: { '(toggle)': 'toggle($event)' },
 })
 export class PersonalActivityDisclosure {
-  private readonly activity = inject(PersonalActivityState);
+  private readonly activity = inject(PersonalActivityState, { optional: true });
 
   private readonly open = signal(false);
 
@@ -16,8 +16,10 @@ export class PersonalActivityDisclosure {
   }
 
   private readonly watchOpen = effect((onCleanup) => {
-    if (this.open()) {
-      onCleanup(untracked(() => this.activity.watch()));
+    const activity = this.activity;
+
+    if (activity && this.open()) {
+      onCleanup(untracked(() => activity.watch()));
     }
   });
 }

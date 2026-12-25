@@ -1,19 +1,8 @@
-import {
-  Component,
-  afterNextRender,
-  afterRenderEffect,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-  viewChild,
-} from '@angular/core';
-import type { ElementRef } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { budgetLinePeriod, ledgerMovementCapacity, type BudgetPeriod, type Ledger } from '@nive/finance';
-import { Alert, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, Text } from '@nive/web-angular/ui';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { budgetLinePeriod, type Ledger } from '@nive/finance';
+import { Button, Card, Heading, LinkButton, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
@@ -21,20 +10,19 @@ import { RecoveryReminder } from '../../vault/ceremony/recovery-reminder';
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
-import { vaultErrorCode, vaultMessage, vaultOpenFailed } from '../../shared/vault/vault-messages';
+import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
 import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retirement';
 import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
+import { needsVaultReturn } from '../../vault/unlock/vault-return-screen';
 
-import { Accounts } from './accounts/accounts';
-import { PersonalActivityPanel } from './activity/personal-activity-panel';
 import { PersonalActivityState } from './activity/personal-activity-state';
-import { Budgets } from './budgets/budgets';
+import { Accounts } from './accounts/accounts';
 import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
-import { Shopping } from './shopping/shopping';
-import { TodaySummary } from './today/today-summary';
+import { legacyDestinationFragment, legacyTopic } from './personal-route';
+import { PersonalState } from './personal-state';
 
 @Component({
   selector: 'app-personal-finance',
@@ -42,27 +30,20 @@ import { TodaySummary } from './today/today-summary';
     PinRetirement,
     PinRecoveryReview,
     RecoveryReminder,
-    Alert,
-    LoadingSkeleton,
-    TodaySummary,
-    PersonalActivityPanel,
     Accounts,
-    Budgets,
-    Shopping,
     Movements,
     LocalImport,
     BringMovements,
     NavigationHeading,
     Button,
     Card,
-    Field,
     Heading,
     LinkButton,
-    PinInput,
     RouterLink,
+    RouterOutlet,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalActivityState],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {
@@ -70,39 +51,42 @@ export class PersonalFinance {
   private readonly router = inject(Router);
   private readonly navigation = inject(Navigation);
 
-  private readonly pinControl = viewChild<PinInput>('localPin');
-
-  private readonly vaultFocus = signal(false);
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly rendered = signal(false);
 
-  private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
-
   private initialDetectionStarted = false;
+  private previouslyReady = false;
 
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(LedgerStore);
+  protected readonly state = inject(PersonalState, { optional: true });
 
   protected readonly importResult = signal<{ accounts: boolean; movements: boolean; budgets: boolean } | null>(null);
-  protected readonly importedPeriod = signal<BudgetPeriod | null>(null);
   protected readonly busy = signal(false);
   protected readonly checkedVault = signal(false);
   protected readonly vaultNotice = signal('');
-  protected readonly pinDraft = signal('');
-  protected readonly pinError = signal('');
-  protected readonly month = signal('');
+  protected readonly returnHeadingFocus = signal(false);
+  protected readonly showGuidedImport = linkedSignal({
+    source: () => ({ ready: this.store.ready(), requested: this.requested(), eligible: this.setup() === 'local' }),
+    computation: ({ ready, requested, eligible }, previous) =>
+      ready && requested === 'local' && (eligible || previous?.value === true),
+  });
 
-  protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
-  protected readonly movementCapacity = computed(() =>
-    ledgerMovementCapacity(this.store.ledger()?.movements.length ?? 0),
+  protected readonly displayedVaultNotice = computed(() => {
+    const notice = this.vaultNotice() || this.workspace.notice();
+
+    return notice === vaultMessage('locked') ? '' : notice;
+  });
+  protected readonly indexRoute = computed(
+    () => this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments.length === 1,
   );
-  protected readonly usePin = computed(() => this.store.unlockMethod() === 'pin-argon2id');
+  protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');
 
-    return value === 'choose' || value === 'local' ? value : null;
+    return this.indexRoute() && (value === 'choose' || value === 'local') ? value : null;
   });
-  protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
+  protected readonly webSetup = computed(() => this.indexRoute() && this.params().get('setup') === 'web');
   protected readonly webStep = computed(() => {
     if (!this.webSetup()) {
       return null;
@@ -147,55 +131,24 @@ export class PersonalFinance {
 
     return requested;
   });
+  protected readonly managedVaultLocked = computed(() => needsVaultReturn(this.workspace));
 
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
 
-  protected open(event?: Event): Promise<void> {
-    event?.preventDefault();
+  readonly returnVault = computed(() => this.workspace);
+  readonly returnPending = computed(() => !this.checkedVault());
+  readonly hideAppNavigation = computed(
+    () => this.webSetup() || Boolean(this.workspace.privateResource.recovery.passphrase()),
+  );
 
-    return this.handle(async () => {
-      const usePin = this.usePin();
-      const value = this.pinDraft();
-      const pin = usePin ? new TextEncoder().encode(value) : undefined;
-
-      this.updatePin('');
-      this.vaultNotice.set('');
-
-      try {
-        await this.store.open(pin);
-
-        this.vaultFocus.set(!this.fragment());
-      } catch (error) {
-        const code = vaultErrorCode(error);
-
-        if (usePin && code === 'pin-retry') {
-          this.pinError.set(vaultMessage(code));
-        } else {
-          this.vaultNotice.set(vaultMessage(code, vaultOpenFailed));
-        }
-
-        this.vaultFocus.set(this.usePin());
-      } finally {
-        pin?.fill(0);
-      }
-    });
-  }
-
-  protected updatePin(value: string): void {
-    this.pinDraft.set(value);
-    this.pinError.set('');
+  focusAfterVaultReturn(): void {
+    this.returnHeadingFocus.set(!this.fragment());
   }
 
   protected detectVault(): Promise<void> {
-    return this.handle(() => this.store.detect()).finally(() => this.checkedVault.set(true));
-  }
+    this.checkedVault.set(false);
 
-  protected lock(): void {
-    this.store.lock();
-    this.importResult.set(null);
-    this.importedPeriod.set(null);
-    this.vaultNotice.set('');
-    this.vaultFocus.set(true);
+    return this.handle(() => this.store.detect()).finally(() => this.checkedVault.set(true));
   }
 
   protected showImportResult({ before, after }: { before: Ledger; after: Ledger }): void {
@@ -203,7 +156,7 @@ export class PersonalFinance {
     const imported = after.budgets.find((line) => !previous.has(JSON.stringify(line)));
 
     if (imported) {
-      this.importedPeriod.set(budgetLinePeriod(imported));
+      this.state?.importedPeriod.set(budgetLinePeriod(imported));
     }
 
     this.importResult.set({
@@ -243,29 +196,50 @@ export class PersonalFinance {
     untracked(() => void this.detectVault());
   });
 
+  private readonly redirectOldLinks = effect(() => {
+    const fragment = this.fragment();
+    const ledger = this.store.ledger();
+
+    if (!fragment || this.webSetup() || this.requested() || this.router.currentNavigation()) {
+      return;
+    }
+
+    const url = this.router.parseUrl(this.router.url);
+    const segments = url.root.children['primary']?.segments;
+
+    if (segments?.length !== 1 || segments[0].path !== 'personal') {
+      return;
+    }
+
+    const topic = legacyTopic(fragment, ledger);
+
+    if (topic) {
+      untracked(
+        () =>
+          void this.router.navigate(['/personal', ...topic], {
+            replaceUrl: true,
+            queryParamsHandling: 'preserve',
+            fragment: legacyDestinationFragment(topic, fragment),
+          }),
+      );
+    }
+  });
+
   private readonly finishWebSetup = effect(() => {
     if (this.webStep() === 'done' && !this.workspace.busy()) {
       untracked(() => void this.router.navigate(['/personal'], { replaceUrl: true }));
     }
   });
 
-  private readonly focusVaultControl = afterRenderEffect({
-    write: () => {
-      if (!this.vaultFocus() || this.busy()) {
-        return;
-      }
+  private readonly focusOnLock = effect(() => {
+    const ready = this.store.ready();
 
-      const pin = this.pinControl();
-      const lockButton = this.vaultButton()?.nativeElement;
+    if (this.previouslyReady && !ready) {
+      this.state?.clear();
+      this.importResult.set(null);
+      this.returnHeadingFocus.set(false);
+    }
 
-      this.vaultFocus.set(false);
-
-      // The ledger can render before unlock settles, so the user may already be editing it.
-      if (pin) {
-        pin.focus();
-      } else if (lockButton && lockButton.ownerDocument.activeElement === lockButton.ownerDocument.body) {
-        lockButton.focus();
-      }
-    },
+    this.previouslyReady = ready;
   });
 }

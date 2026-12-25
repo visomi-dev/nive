@@ -17,6 +17,7 @@ export class PersonalActivityState {
   private readonly destroy = inject(DestroyRef).onDestroy(() => this.clear());
 
   private readonly readers = signal(0);
+  private readonly discoveries = signal(0);
   private readonly retryVersion = signal(0);
   private readonly pending = signal<Load | null>(null);
   private readonly result = signal<{ scope: Scope; checkpoint: ActivityCheckpoint } | null>(null);
@@ -35,6 +36,9 @@ export class PersonalActivityState {
   private readonly runtimes = computed(() =>
     this.resource.membership()?.registry.devices.filter((device) => device.localAgent),
   );
+  private readonly linked = computed(
+    () => this.runtimes()?.some(({ revokedAt, removalRequested }) => !revokedAt && !removalRequested) ?? false,
+  );
 
   private attempt: Attempt | null = null;
 
@@ -43,6 +47,7 @@ export class PersonalActivityState {
 
     return result?.scope === this.scope() ? result.checkpoint.activity : null;
   });
+  readonly canRead = computed(() => Boolean(this.scope() && this.runtimes()?.length));
   readonly visible = computed(() => {
     if (!this.scope()) {
       return false;
@@ -52,7 +57,7 @@ export class PersonalActivityState {
       return true;
     }
 
-    return this.runtimes()?.some(({ revokedAt, removalRequested }) => !revokedAt && !removalRequested) ?? false;
+    return this.linked();
   });
   readonly loading = computed(() => {
     const load = this.pending();
@@ -66,12 +71,24 @@ export class PersonalActivityState {
   });
 
   watch(): () => void {
-    this.readers.update((count) => count + 1);
+    return this.observe(this.readers);
+  }
+
+  discover(): () => void {
+    return this.observe(this.discoveries);
+  }
+
+  retry(): void {
+    this.retryVersion.update((version) => version + 1);
+  }
+
+  private observe(counter: typeof this.readers): () => void {
+    counter.update((count) => count + 1);
 
     return () => {
-      this.readers.update((count) => count - 1);
+      counter.update((count) => count - 1);
 
-      if (this.readers()) {
+      if (this.readers() || this.discovering()) {
         return;
       }
 
@@ -80,8 +97,8 @@ export class PersonalActivityState {
     };
   }
 
-  retry(): void {
-    this.retryVersion.update((version) => version + 1);
+  private discovering(): boolean {
+    return this.discoveries() > 0 && !this.linked();
   }
 
   private clear(scope?: Scope): void {
@@ -103,7 +120,14 @@ export class PersonalActivityState {
   }
 
   private cancel(): void {
-    this.pending()?.controller.abort();
+    const load = this.pending();
+
+    if (!load) {
+      return;
+    }
+
+    this.attempt = null;
+    load.controller.abort();
     this.pending.set(null);
   }
 
@@ -120,12 +144,12 @@ export class PersonalActivityState {
     void scope
       .load(lifetime, current?.scope === scope ? current.checkpoint : undefined)
       .then((checkpoint) => {
-        if (!lifetime.aborted && this.scope() === scope) {
+        if (this.pending() === load && !lifetime.aborted && this.scope() === scope) {
           this.result.set({ scope, checkpoint });
         }
       })
       .catch(() => {
-        if (!lifetime.aborted && this.scope() === scope) {
+        if (this.pending() === load && !lifetime.aborted && this.scope() === scope) {
           this.failure.set(scope);
         }
       })
@@ -156,12 +180,20 @@ export class PersonalActivityState {
   private readonly refreshOpenHistory = effect(() => {
     const scope = this.scope();
     const cursor = this.resource.verifiedCursor();
-    const open = this.readers() > 0;
-    const hasRuntime = Boolean(this.runtimes()?.length);
+    const open = this.readers() > 0 || this.discovering();
+    const canRead = this.canRead();
     const retry = this.retryVersion();
     const pending = this.pending();
 
-    if (!open || !scope || !hasRuntime || cursor === null || pending) {
+    if (!open || !scope || !canRead || cursor === null) {
+      if (pending) {
+        untracked(() => this.cancel());
+      }
+
+      return;
+    }
+
+    if (pending) {
       return;
     }
 

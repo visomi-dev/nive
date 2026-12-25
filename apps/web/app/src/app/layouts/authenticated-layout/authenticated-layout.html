@@ -1,73 +1,102 @@
 @if (owner(); as currentOwner) {
-  <app-shell layout="stacked" content-id="workspace-main" skip-label="Skip to content" i18n-skip-label="@@skip">
-    <header data-shell-header class="border-b border-zinc-200 dark:border-zinc-800">
-      <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 px-4 py-3">
-        <div class="flex w-full items-center gap-3 sm:w-auto">
-          <a
-            [href]="links.href('vault', '/home')"
-            class="inline-flex min-h-11 shrink-0 items-center rounded-lg ui-focus-ring"
-          >
-            <app-brand-mark />
-          </a>
+  <app-shell
+    layout="stacked"
+    class="account-shell"
+    content-id="workspace-main"
+    skip-label="Skip to content"
+    i18n-skip-label="@@skip"
+  >
+    <header data-shell-header class="account-header flex flex-wrap items-center justify-between gap-x-4">
+      <app-brand-mark />
 
-          <app-language-switcher class="ms-auto" />
-
-          <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
-        </div>
-
-        <nav
-          class="flex flex-wrap items-center gap-x-3 max-sm:text-sm [&>a]:inline-flex [&>a]:min-h-11 [&>a]:min-w-11 [&>a]:items-center"
-          aria-label="Primary navigation"
-          i18n-aria-label="@@shellPrimary"
+      <a appUI [href]="links.href('vault', '/menu')" class="inline-flex min-h-11 items-center gap-1">
+        <svg
+          class="size-4 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
         >
-          <a
-            appUI
-            routerLink="/account"
-            routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
-            ariaCurrentWhenActive="page"
-            i18n="@@authAccount"
-          >
-            Account
-          </a>
+          <path d="m15 6-6 6 6 6" />
+        </svg>
 
-          <a
-            appUI
-            routerLink="/security"
-            routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
-            ariaCurrentWhenActive="page"
-            i18n="@@authSecurity"
-          >
-            Security
-          </a>
-
-          @if (isAdmin()) {
-            <a appUI routerLink="/admin/observability" i18n="@@observabilityTitle">Observability</a>
-          }
-
-          <a appUI [href]="links.href('vault', '/home')" i18n="@@authOpenVault">Open Nive</a>
-
-          <button
-            appUI
-            type="button"
-            size="sm"
-            variant="ghost"
-            class="max-sm:px-0"
-            (click)="signOut()"
-            i18n="@@authSignOut"
-          >
-            Sign out
-          </button>
-        </nav>
-      </div>
+        <span i18n="@@menuBack">Back to menu</span>
+      </a>
     </header>
 
-    <div class="mx-auto max-w-5xl">
-      <app-auth-feedback [action]="action" />
+    <div class="flex min-w-0 flex-col gap-4 wrap-anywhere">
+      <app-auth-feedback [action]="action" class="empty:hidden" />
 
       @for (owner of [currentOwner]; track owner) {
         <router-outlet />
       }
     </div>
+
+    <footer class="mt-8 grid min-w-0 gap-2 border-t border-muted/30 pt-3 text-sm">
+      <nav
+        class="flex flex-wrap items-center gap-x-3 [&>a]:min-w-11"
+        aria-label="Primary navigation"
+        i18n-aria-label="@@shellPrimary"
+      >
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center"
+          routerLink="/account"
+          routerLinkActive="font-semibold"
+          ariaCurrentWhenActive="page"
+          i18n="@@authAccount"
+        >
+          Account
+        </a>
+
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center"
+          routerLink="/security"
+          routerLinkActive="font-semibold"
+          ariaCurrentWhenActive="page"
+          i18n="@@authSecurity"
+        >
+          Security
+        </a>
+
+        @if (isAdmin()) {
+          <a
+            appUI
+            class="inline-flex min-h-11 items-center"
+            routerLink="/admin/observability"
+            i18n="@@observabilityTitle"
+          >
+            Observability
+          </a>
+        }
+
+        <a appUI class="inline-flex min-h-11 items-center" [href]="links.href('vault', '/home')" i18n="@@authOpenVault">
+          Open Nive
+        </a>
+
+        <div class="w-full">
+          <button
+            appUI
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="ui-quiet-action"
+            (click)="signOut()"
+            i18n="@@authSignOut"
+          >
+            Sign out
+          </button>
+        </div>
+      </nav>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <app-language-switcher />
+
+        <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
+      </div>
+    </footer>
   </app-shell>
 } @else {
   <app-auth-shell>

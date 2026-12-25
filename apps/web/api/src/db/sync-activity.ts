@@ -3,6 +3,7 @@ import {
   syncActivityBody,
   syncActivityRequestSchema,
   type DeviceAction,
+  type SyncHead,
   type SyncPublishProof,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
@@ -11,8 +12,7 @@ import { and, asc, eq, gt, lte } from 'drizzle-orm';
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 
 import type { BackupPayloads } from './backup-payload';
-import { authorizeSyncDevice } from './sync-device';
-import { syncStreamPosition } from './sync-state';
+import { authorizeSyncDevice, recognizeRuntimeDevice } from './sync-device';
 import type { VaultAccess } from './vault-access';
 
 const { opaqueEvents: events, opaqueStreams: streams, syncPublishProofs: proofs } = vaultSchema;
@@ -34,22 +34,28 @@ export async function storeSyncPublishProof(
     localAgent,
   }: SyncPublishProof & Pick<DeviceAction, 'key'>,
 ) {
-  if (
+  if (!(
     stream.domain === 'private-resources' &&
     key.scope.kind === 'resource' &&
     context.tenant.vaultKind === 'personal'
-  ) {
-    await context.tx.insert(proofs).values({
-      ...stream,
-      cursor,
-      deviceId,
-      epoch,
-      operationId,
-      signature,
-      protocol,
-      count,
-      localAgent,
-    });
+  )) {
+    return;
+  }
+
+  await context.tx.insert(proofs).values({
+    ...stream,
+    cursor,
+    deviceId,
+    epoch,
+    operationId,
+    signature,
+    protocol,
+    count,
+    localAgent,
+  });
+
+  if (localAgent) {
+    await recognizeRuntimeDevice(context, key, deviceId);
   }
 }
 
@@ -81,19 +87,31 @@ export async function readSyncActivity(
     await authorize(context);
 
     const [stream] = await context.tx
-      .select(syncStreamPosition)
+      .select({
+        cursor: streams.cursor,
+        checkpoint: streams.checkpoint,
+        floorCursor: streams.floorCursor,
+        floorCheckpoint: streams.floorCheckpoint,
+      })
       .from(streams)
       .where(inStream(streams, context, domain));
     const floor = { cursor: stream?.floorCursor ?? 0, checkpoint: stream?.floorCheckpoint ?? null };
+    const head = stream ?? floor;
     const after = request.after ?? floor.cursor;
     const through = request.through.cursor;
 
-    if (after < floor.cursor || through < after || through > (stream?.cursor ?? 0)) {
+    if (after < floor.cursor || through < after || through > head.cursor) {
       throw new HttpError(409, 'sync_checkpoint_conflict');
     }
 
-    if (request.after === null && after === through) {
-      return { scope: context.scope, floor, selected: null };
+    const checkpoint = await activityCheckpoint(context, domain, through, floor, head);
+
+    if (checkpoint !== request.through.checkpoint) {
+      throw new HttpError(409, 'sync_checkpoint_conflict');
+    }
+
+    if (after === through) {
+      return { scope: context.scope, floor, selected: request.after === null ? null : [] };
     }
 
     const candidates = await context.tx
@@ -130,8 +148,8 @@ export async function readSyncActivity(
   });
   const { scope, floor, selected } = selection;
 
-  if (!selected) {
-    return { floor, events: null };
+  if (!selected?.length) {
+    return { floor, events: selected };
   }
 
   const page = await Promise.all(
@@ -148,6 +166,29 @@ export async function readSyncActivity(
   }
 
   return { floor, events: page };
+}
+
+async function activityCheckpoint(
+  context: ScopeAccess,
+  domain: string,
+  through: number,
+  floor: SyncHead,
+  head: SyncHead,
+): Promise<SyncHead['checkpoint'] | undefined> {
+  if (through === floor.cursor) {
+    return floor.checkpoint;
+  }
+
+  if (through === head.cursor) {
+    return head.checkpoint;
+  }
+
+  const position = await context.tx
+    .select({ checkpoint: events.checkpoint })
+    .from(events)
+    .where(and(inStream(events, context, domain), eq(events.cursor, through)));
+
+  return position.map(({ checkpoint }) => checkpoint).at(0);
 }
 
 function inStream(table: typeof streams | typeof events | typeof proofs, context: ScopeAccess, domain: string) {

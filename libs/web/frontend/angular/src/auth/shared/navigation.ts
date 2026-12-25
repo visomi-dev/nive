@@ -47,7 +47,7 @@ export class AuthNavigation {
 
   returnLink(): string {
     const target = this.returnPath() ?? '/security';
-    const vault = /^\/(?:home|personal|household|welcome|vault)(?:[/?]|$)/.test(target);
+    const vault = /^\/(?:home|personal|household|menu|welcome|vault)(?:[/?]|$)/.test(target);
 
     return this.links.href(vault ? 'vault' : 'app', target);
   }

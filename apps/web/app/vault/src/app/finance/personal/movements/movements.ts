@@ -1,39 +1,51 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   LOCALE_ID,
   afterRenderEffect,
+  input,
   computed,
   inject,
+  linkedSignal,
+  untracked,
   model,
   signal,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
+  budgetLinePeriod,
   ledgerMovement,
+  ledgerMovementCapacity,
   listMovements,
   markHouseholdWithdrawal,
-  movementBalances,
   movementKind,
   type FinanceOperation,
   type Ledger,
+  type MovementInput,
 } from '@nive/finance';
-import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
+import { Alert, Button, Heading, Link, LinkButton, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Navigation } from '@nive/web-angular/shared/navigation';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import { activityMovementKey } from '../../../db/personal-activity';
-import { shareMovement } from '../../../household/ledger/household-copy';
 import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
+import { PersonalActivityPanel } from '../activity/personal-activity-panel';
 import { PersonalActivityState } from '../activity/personal-activity-state';
+import { shareMovement } from '../../../household/ledger/household-copy';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
-import { activityDeviceLabel, LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
+import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
+import { LocalImport } from '../local-import/local-import';
+import { PersonalActionRow } from '../personal-action-row';
+import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
+import { topicRoute } from '../personal-route';
+import { PersonalState } from '../personal-state';
 
 import { MovementEditor } from './movement-editor';
 import { movementFacts } from './movement-facts';
@@ -46,9 +58,16 @@ type Movement = Ledger['movements'][number];
   host: { class: 'block min-w-0' },
   selector: 'app-personal-movements',
   imports: [
+    PersonalActionRow,
+    WorkspaceBackLink,
     NavigationHeading,
     Button,
-    Card,
+    Alert,
+    Link,
+    LinkButton,
+    LocalImport,
+    NgTemplateOutlet,
+    RouterLink,
     LedgerDate,
     Heading,
     LedgerConfirmation,
@@ -57,6 +76,7 @@ type Movement = Ledger['movements'][number];
     MovementFilters,
     MovementHistory,
     PersonalActivityDisclosure,
+    PersonalActivityPanel,
     Text,
   ],
   templateUrl: './movements.html',
@@ -67,27 +87,64 @@ export class Movements {
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly router = inject(Router);
-  private readonly activity = inject(PersonalActivityState);
+  private readonly navigation = inject(Navigation);
+  private readonly state = inject(PersonalState, { optional: true });
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
-  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
 
-  protected readonly selection = signal<MovementSelection>({});
+  protected readonly activity = inject(PersonalActivityState, { optional: true });
+
+  protected readonly imported = signal<{ accounts: boolean; budgets: boolean } | null>(null);
   protected readonly editing = signal<Movement | null>(null);
   protected readonly focus = signal<string | null>(null);
   protected readonly error = signal('');
   protected readonly saved = signal<FinanceOperation['kind'] | null>(null);
+  protected readonly filtersOpen = signal(false);
 
-  protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
-  protected readonly filtered = computed(() => Object.values(this.selection()).some(Boolean));
-
+  protected readonly route = topicRoute();
+  protected readonly id = this.route.id;
   protected readonly ledger = this.store.ledger;
-  protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
-  protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
+  protected readonly detail = computed(() => this.ledger()?.movements.find(({ id }) => id === this.id()));
+
+  protected readonly action = this.route.action;
+
+  protected readonly editSnapshot = linkedSignal(() => {
+    const id = this.id();
+
+    if (this.action() !== 'edit' || !id) {
+      return null;
+    }
+
+    const entry = untracked(() => this.detail());
+
+    return entry?.voided ? null : (entry ?? null);
+  });
+
+  protected readonly goalId = computed(() => this.navigation.fragmentFocus().fragment ?? '');
+  protected readonly viewKey = computed(() => [this.id(), this.action()].join('/'));
+  protected readonly addKind = computed<MovementInput['kind'] | null>(() => {
+    const action = this.action();
+
+    return action === 'income' || action === 'expense' || action === 'transfer' ? action : null;
+  });
+  protected readonly capacity = computed(() => ledgerMovementCapacity(this.ledger()?.movements.length ?? 0));
+  protected readonly multipleCurrencies = computed(
+    () => new Set(this.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
+  );
 
   readonly month = model('');
+
+  protected readonly currentMonth = computed(() => this.state?.month() ?? this.month());
+  protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
+
+  protected readonly selection = this.state?.selection ?? signal<MovementSelection>({});
+
+  protected readonly filtered = computed(() => Object.values(this.selection()).some(Boolean));
+  protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
+  protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
   protected readonly rowsInView = computed(() => {
     const ledger = this.ledger();
 
@@ -95,23 +152,23 @@ export class Movements {
       return [];
     }
 
-    const month = this.month() || undefined;
+    const month = this.currentMonth() || undefined;
     const entries = listMovements(ledger, { ...this.selection(), month });
 
     return entries.reverse().sort((a, b) => b.movement.date.localeCompare(a.movement.date));
   });
-  protected readonly totals = computed(() => {
-    const ledger = this.ledger();
 
-    return ledger ? movementBalances(ledger, { ...this.selection(), month: this.month() || undefined }) : [];
-  });
-  protected readonly authors = computed(() => this.activity.history()?.authors);
-
-  protected readonly activityKey = activityMovementKey;
-  protected readonly deviceLabel = activityDeviceLabel;
+  protected readonly saving = this.changes.busy;
+  protected readonly kinds = ['expense', 'income', 'transfer'] as const;
   protected readonly movementName = movementName;
   protected readonly sourceText = sourceText;
   protected readonly movementKind = movementKind;
+
+  readonly embedded = input(false);
+
+  protected amountForList(entry: Movement): string {
+    return movementKind(entry) === 'expense' ? `-${entry.movement.amountMinor}` : entry.movement.amountMinor;
+  }
 
   protected shareWithHousehold({ id, movement, voided, householdLink }: Movement): void {
     if (movement.kind === 'expense' && !voided && !householdLink) {
@@ -149,17 +206,52 @@ export class Movements {
 
   protected clearFilters(): void {
     this.selection.set({});
-    this.month.set('');
-    this.heading().nativeElement.focus();
+    this.setMonth('');
+    this.heading()?.nativeElement.focus();
+  }
+
+  protected setMonth(month: string): void {
+    this.month.set(month);
+    this.state?.month.set(month);
+  }
+
+  protected showImportResult({ before, after }: { before: Ledger; after: Ledger }): void {
+    const previous = new Set(before.budgets.map((line) => JSON.stringify(line)));
+    const added = after.budgets.find((line) => !previous.has(JSON.stringify(line)));
+
+    if (added) {
+      this.state?.importedPeriod.set(budgetLinePeriod(added));
+    }
+
+    this.imported.set({
+      accounts: JSON.stringify(before.accounts) !== JSON.stringify(after.accounts),
+      budgets: Boolean(added),
+    });
+  }
+
+  protected openDetail(id: string): void {
+    void this.router.navigate(['/personal/movements/detail'], { fragment: id, queryParamsHandling: 'preserve' });
   }
 
   protected edit(entry: Movement): void {
+    if (this.route.routed) {
+      void this.router.navigate(['/personal/movements/edit'], { fragment: entry.id, queryParamsHandling: 'preserve' });
+
+      return;
+    }
+
     this.error.set('');
     this.saved.set(null);
     this.editing.set(entry);
   }
 
   protected finishEditing(id: string): void {
+    if (this.route.routed) {
+      this.openDetail(id);
+
+      return;
+    }
+
     this.editing.set(null);
     this.focus.set(id);
   }
@@ -237,7 +329,7 @@ export class Movements {
 
   private readonly focusRow = afterRenderEffect({
     write: () => {
-      const id = this.focus();
+      const id = this.focus() ?? this.navigation.fragmentFocus().fragment;
 
       if (!id) {
         return;
@@ -245,7 +337,7 @@ export class Movements {
 
       const row = this.rows().find(({ nativeElement }) => nativeElement.id === id);
 
-      (row ?? this.heading()).nativeElement.focus();
+      (row ?? (this.focus() ? this.heading() : undefined))?.nativeElement.focus();
       this.focus.set(null);
     },
   });

@@ -44,6 +44,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/gateway/e2e/authentication.e2e.spec.ts': ['@gateway', '@session', '@passkeys', '@api', '@pwd-auth', '@otp'],
   // Access coverage spans registration, second factors, resets, and session isolation.
   'apps/web/app-e2e/auth/access.auth.spec.ts': ['@sign-up', '@pwd-auth', '@session', '@otp', '@sign-in', '@pwd-reset'],
+  'apps/web/app-e2e/auth/review-ui.auth.spec.ts': ['@devices', '@shell'],
   // The same form-progress checks cover independent signup, verification, and recovery forms.
   'apps/web/app-e2e/auth/busy-forms.auth.spec.ts': [
     '@sign-up',
@@ -67,6 +68,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
   'apps/web/app-e2e/auth/combined-passkey.auth.spec.ts': [
+    '@onboarding-agent',
     '@sign-in',
     '@sign-up',
     '@passkeys',
@@ -82,7 +84,9 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@unlock-methods',
   ],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
+  'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock', '@shell', '@onboarding-agent'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
+  'apps/web/app-e2e/auth/personal-statement-payment.auth.spec.ts': ['@personal-import', '@runtime'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [
     '@personal',
@@ -238,6 +242,7 @@ export const sourceTags = {
 
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
   'apps/web/app/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
+  'apps/web/app/vault/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods', '@personal', '@session'],
   'apps/web/app/vault/src/app/vault/pin-reset/**': ['@unlock-methods', '@recovery', '@sync', '@personal', '@household'],
   'apps/web/app/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],
   'apps/web/api/src/auth/passkeys/combined-ceremony.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
@@ -257,14 +262,21 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/finance/personal/activity/**': ['@runtime', '@personal'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
+  'apps/web/app/vault/src/app/finance/personal/{personal-*,personal-index/**}': [...personalTags, '@welcome', '@sync'],
+  'apps/web/app/vault/src/app/finance/personal/{goals,accounts,budgets,shopping}/**': ['@personal'],
+  'apps/web/app/vault/src/app/finance/personal/movements/**': [...personalTags, '@household'],
   'apps/web/app/vault/src/app/finance/personal/positive-amount*.ts': ['@welcome', '@personal'],
   'apps/web/app/vault/src/app/finance/**': ['@personal', '@personal-import'],
   'apps/web/app/vault/src/app/db/deferred-recovery*.ts': ['@welcome', '@recovery', '@personal', '@personal-import'],
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
   'apps/web/app/vault/src/app/db/**': vaultTags,
   'apps/web/app/vault/src/app/shared/**': vaultTags,
+  'apps/web/app/vault/src/app/shared/workspace-{back-link.ts,canvas.css}': ['@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/layouts/**': ['@shell', '@i18n', '@pairing'],
+  'apps/web/app/vault/src/app/menu/**': ['@shell', '@i18n', '@unlock-methods', '@recovery', '@pairing'],
+  'apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/**': ['@shell', '@sync', '@pairing'],
+  'apps/web/app/vault/src/app/shared/vault/vault-sign-out.ts': ['@shell', '@session'],
   'apps/web/app/vault/src/app/home/**': ['@shell', '@personal', '@welcome'],
   'apps/web/app/vault/src/{server,standalone}.ts': ['@gateway'],
   'libs/web/frontend/angular/src/server/**': ['@gateway'],
@@ -325,7 +337,14 @@ export const sourceTags = {
   'apps/web/api/tests/integration/household-recovery.integration.spec.ts': ['@household', '@recovery', '@runtime'],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
-  'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock', '@session'],
+  'apps/web/gateway/src/{document-paths,web-origins}.ts': [
+    '@gateway',
+    '@shell',
+    '@google',
+    '@vault-unlock',
+    '@session',
+    '@personal',
+  ],
   'apps/web/gateway/src/entries/entry.ts': ['@google', '@session'],
   'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],
   'apps/web/app/src/bootstrap.ts': ['@shell', '@telemetry'],
@@ -401,7 +420,7 @@ const testEntrypoints = [
 export const globalEntrypoints = [
   'apps/web/{app,app/auth}/src/app/app.*',
   'apps/web/app/src/app/shared/{navigation*,web-surface}.ts',
-  'apps/web/gateway/src/{web-origins,entries/**}.ts',
+  'apps/web/gateway/src/{document-paths,web-origins,entries/**}.ts',
   'apps/web/api/src/auth/sessions/handoff.ts',
   'apps/web/{app,app/auth}/src/{index.html,bootstrap.ts,main*.ts,standalone.ts,server.ts}',
   'libs/web/frontend/angular/src/{shared/{application,browser}-config,server/{angular,render-config,standalone}}.ts',

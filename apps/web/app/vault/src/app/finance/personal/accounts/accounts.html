@@ -1,223 +1,478 @@
-<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-4" aria-labelledby="personal-accounts">
-  <h2
-    appUI
-    uiSize="md"
-    appNavigationHeading
-    appHeadingFragment="personal-accounts"
-    id="personal-accounts"
-    class="ui-focus-ring"
-    i18n="@@personalAccounts"
-  >
-    Accounts and balances
-  </h2>
+<section
+  class="min-w-0 space-y-4 wrap-anywhere"
+  [attr.aria-labelledby]="!route.routed || !id() ? 'personal-accounts' : 'selected-account'"
+>
+  @if (route.routed) {
+    @if (id()) {
+      <a
+        appUI
+        app-workspace-back-link
+        underline="none"
+        [routerLink]="topic"
+        queryParamsHandling="preserve"
+        [fragment]="id() === 'add' ? undefined : (id() ?? undefined)"
+        [attr.aria-label]="backToTopic"
+      >
+        @if (debts) {
+          <ng-container i18n="@@personalTopicDebts">Debts</ng-container>
+        } @else {
+          <ng-container i18n="@@personalTopicAccounts">Accounts</ng-container>
+        }
+      </a>
+    } @else {
+      <a
+        appUI
+        app-workspace-back-link
+        underline="none"
+        routerLink="/personal"
+        queryParamsHandling="preserve"
+        aria-label="Back to Personal"
+        i18n-aria-label="@@personalBackIndex"
+      >
+        <ng-container i18n="@@personalPageTitle">Personal</ng-container>
+      </a>
+    }
 
-  @if (month(); as date) {
+    @if (!id()) {
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" id="personal-accounts">
+        @if (debts) {
+          <ng-container i18n="@@personalTopicDebts">Debts</ng-container>
+        } @else {
+          <ng-container i18n="@@personalTopicAccounts">Accounts</ng-container>
+        }
+      </h1>
+
+      @if (totals().length) {
+        <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+          @if (debts) {
+            <p appUI i18n="@@personalIndexOwed">Still to pay</p>
+          } @else {
+            <p appUI i18n="@@personalIndexYouHave">You have</p>
+          }
+
+          @for (total of totals(); track total.currency) {
+            <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+              {{ total.minor | ledgerMoney: total.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+            </p>
+          }
+
+          @if (!debts && subtractsDebt()) {
+            <p appUI tone="muted" uiSize="sm" i18n="@@personalBalanceAfterDebt">Active accounts, minus what you owe.</p>
+          } @else {
+            <p appUI tone="muted" uiSize="sm" i18n="@@personalActiveOnly">Active accounts only</p>
+          }
+        </div>
+      }
+
+      @if (!debts && breakdown().length) {
+        <details>
+          <summary class="min-h-11 cursor-pointer py-3 font-medium ui-focus-ring" i18n="@@personalPeriodTotals">
+            Balance breakdown
+          </summary>
+
+          <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+            @for (total of breakdown(); track total.id) {
+              <li class="min-w-0 wrap-anywhere">
+                <h3 appUI uiSize="sm">{{ total.name }}</h3>
+
+                <dl class="grid gap-1">
+                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                    <dt i18n="@@personalPeriodOpening">Starting balance</dt>
+
+                    <dd class="ms-auto max-w-full text-end tabular-nums">
+                      {{ total.opening | ledgerMoney: total.currency }}
+                    </dd>
+                  </div>
+
+                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                    <dt i18n="@@personalPeriodChange">Net change</dt>
+
+                    <dd class="ms-auto max-w-full text-end tabular-nums">
+                      {{ total.change | ledgerMoney: total.currency }}
+                    </dd>
+                  </div>
+
+                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                    <dt i18n="@@personalPeriodClosing">Ending balance</dt>
+
+                    <dd class="ms-auto max-w-full text-end tabular-nums">
+                      {{ total.balanceMinor | ledgerMoney: total.currency }}
+                    </dd>
+                  </div>
+
+                  @if (total.matched !== undefined) {
+                    <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                      <dt i18n="@@personalFilteredChange">From matching movements</dt>
+
+                      <dd class="ms-auto max-w-full text-end tabular-nums">
+                        {{ total.matched | ledgerMoney: total.currency }}
+                      </dd>
+                    </div>
+                  }
+                </dl>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+
+      @if (debts) {
+        <a appUI="button" routerLink="/personal/debts/add" queryParamsHandling="preserve" i18n="@@personalAddDebt">
+          Add debt
+        </a>
+      } @else {
+        <a
+          appUI="button"
+          routerLink="/personal/accounts/add"
+          queryParamsHandling="preserve"
+          i18n="@@personalAccountAdd"
+        >
+          Add account
+        </a>
+      }
+    } @else {
+      @for (screen of [id()!]; track screen) {
+        <h1
+          class="workspace-title"
+          id="selected-account"
+          appUI
+          appNavigationHeading
+          [appHeadingFocus]="!detail() || fragmentInView() !== debtPlanFragment(screen)"
+        >
+          @if (detail(); as account) {
+            {{ account.name }}
+          } @else if (debts && screen === 'add') {
+            <ng-container i18n="@@personalAddDebt">Add debt</ng-container>
+          } @else if (screen === 'add') {
+            <ng-container i18n="@@personalAccountAdd">Add account</ng-container>
+          } @else {
+            <ng-container i18n="@@personalItemUnavailable">This item isn’t available.</ng-container>
+          }
+        </h1>
+      }
+    }
+  } @else if (!embedded()) {
+    <h2
+      appUI
+      uiSize="md"
+      appNavigationHeading
+      appHeadingFragment="personal-accounts"
+      id="personal-accounts"
+      class="ui-focus-ring"
+      i18n="@@personalAccounts"
+    >
+      Accounts and balances
+    </h2>
+  }
+
+  @if (monthInView(); as date) {
     <p appUI tone="muted" i18n="@@personalClosingBalances">Closing balances for {{ date | ledgerDate: true }}</p>
-  } @else {
+  } @else if (!route.routed && !embedded()) {
     <p appUI tone="muted" i18n="@@personalAllBalances">Balances across all dates</p>
   }
 
-  <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
-    @for (account of balances(); track account.id) {
-      <li #row [id]="account.id" tabindex="-1" class="grid gap-2 py-3 wrap-anywhere ui-focus-ring">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div>
-            <span class="font-medium">{{ account.name }}</span>
-            &ngsp;
-
-            @if (recordedOwed(account); as owed) {
-              <span i18n="@@personalRecordedOwed">· Amount owed {{ owed | ledgerMoney: account.currency }}</span>
-            } @else {
-              <span>· {{ account.balanceMinor | ledgerMoney: account.currency }}</span>
-            }
-
-            @if (account.profile) {
-              <span appUI tone="muted" class="ml-2">{{ profileLabel(account) }}</span>
-            }
-
-            @if (account.archived) {
-              <span appUI tone="muted" class="ml-2" i18n="@@personalAccountArchived">Archived</span>
-            }
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <button
-              appUI
-              type="button"
-              variant="secondary"
-              size="sm"
-              [attr.aria-label]="renameLabel(account.name)"
-              [disabled]="!canWrite() || editing()"
-              (click)="startRename(account)"
-              i18n="@@personalRename"
+  @if (!embedded() && id() !== 'add') {
+    <ul class="list-none">
+      @for (account of records(); track account.id) {
+        @if (route.routed && !id()) {
+          <li>
+            <a
+              #row
+              [id]="account.id"
+              [routerLink]="[topic, 'detail']"
+              [fragment]="account.id"
+              queryParamsHandling="preserve"
+              class="workspace-row flex-wrap justify-between ui-focus-ring"
             >
-              Rename
-            </button>
+              <span class="min-w-0 flex-1 basis-32">
+                <strong class="block">{{ account.name }}</strong>
+
+                <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+                  {{ profileLabel(account) }}
+                  @if (account.archived) {
+                    ·
+                    <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+                  }
+                </span>
+              </span>
+
+              @let display = multipleCurrencies() ? 'code' : 'own';
+              @if (recordedOwed(account); as owed) {
+                <span class="ms-auto font-semibold tabular-nums" i18n="@@personalRowOwed">
+                  You owe {{ owed | ledgerMoney: account.currency : display : true }}
+                </span>
+              } @else {
+                <span class="ms-auto font-semibold tabular-nums">
+                  {{ account.balanceMinor | ledgerMoney: account.currency : display : true }}
+                </span>
+              }
+            </a>
+          </li>
+        } @else if (!route.routed || id() === account.id) {
+          <li
+            #row
+            [id]="account.id"
+            tabindex="-1"
+            class="grid gap-3 wrap-anywhere ui-focus-ring"
+            [class.py-3]="!route.routed"
+          >
+            @if (route.routed) {
+              @let type = profileLabel(account);
+              @if (type !== account.name || account.archived) {
+                <p appUI tone="muted">
+                  @if (type !== account.name) {
+                    {{ type }}
+                  }
+
+                  @if (account.archived) {
+                    @if (type !== account.name) {
+                      ·
+                    }
+
+                    <span i18n="@@personalAccountArchived">Archived</span>
+                  }
+                </p>
+              }
+
+              <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+                @if (recordedOwed(account); as owed) {
+                  <p appUI i18n="@@personalAccountAmountOwed">Amount owed</p>
+
+                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+                    {{ owed | ledgerMoney: account.currency : 'own' : true }}
+                  </p>
+                } @else {
+                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+                    {{ account.balanceMinor | ledgerMoney: account.currency : 'own' : true }}
+                  </p>
+                }
+              </div>
+            } @else {
+              <p appUI>
+                <span class="font-medium">{{ account.name }}</span>
+                &ngsp;
+                @if (recordedOwed(account); as owed) {
+                  <span i18n="@@personalRecordedOwed">· Amount owed {{ owed | ledgerMoney: account.currency }}</span>
+                } @else {
+                  <span>· {{ account.balanceMinor | ledgerMoney: account.currency }}</span>
+                }
+
+                @if (account.profile) {
+                  <span appUI tone="muted" class="ms-2">{{ profileLabel(account) }}</span>
+                }
+
+                @if (account.archived) {
+                  <span appUI tone="muted" class="ms-2" i18n="@@personalAccountArchived">Archived</span>
+                }
+              </p>
+            }
+
+            @if (account.profile?.kind === 'debt' && !account.archived) {
+              @if (fragmentInView() === debtPlanFragment(account.id)) {
+                <app-account-debt-plan [account]="account" [editable]="canWrite() && !editing()" />
+              } @else {
+                <a
+                  appUI="button"
+                  [variant]="route.routed && !editing() ? 'primary' : 'secondary'"
+                  class="justify-self-start"
+                  routerLink="/personal"
+                  [fragment]="debtPlanFragment(account.id)"
+                  i18n="@@personalBuildDebtPlan"
+                >
+                  Build your payment plan
+                </a>
+              }
+            }
+
+            <div [class]="route.routed ? 'grid' : 'flex flex-wrap gap-2'">
+              <button
+                appUI
+                type="button"
+                [appPersonalActionRow]="route.routed"
+                [variant]="route.routed ? 'ghost' : 'secondary'"
+                [attr.aria-label]="renameLabel(account.name)"
+                [disabled]="!canWrite() || editing()"
+                (click)="startRename(account)"
+                i18n="@@personalRename"
+              >
+                Rename
+              </button>
+
+              @if (!account.archived) {
+                <button
+                  appUI
+                  type="button"
+                  [appPersonalActionRow]="route.routed"
+                  [variant]="route.routed ? 'ghost' : 'secondary'"
+                  [attr.aria-label]="profileEditLabel(account.name)"
+                  [disabled]="!canWrite() || editing()"
+                  (click)="startProfileEdit(account)"
+                  i18n="@@personalEditAccountType"
+                >
+                  Edit account type
+                </button>
+              }
+            </div>
+
+            @if (isSavingsDestination(account.profile)) {
+              <section class="space-y-2" [attr.aria-labelledby]="route.routed ? 'personal-value-history' : null">
+                @if (route.routed) {
+                  <h2 appUI uiSize="sm" id="personal-value-history" i18n="@@personalValueHistory">Value history</h2>
+                }
+
+                <app-account-savings
+                  [account]="account"
+                  [show-goals]="!route.routed"
+                  [through]="savingsDate()"
+                  [editable]="canWrite() && !editing()"
+                />
+              </section>
+            }
+
+            @if (renaming(); as edit) {
+              @if (edit.id === account.id) {
+                <form #renameForm (submit)="saveName.track(rename($event, renameForm, account.id))" class="grid gap-3">
+                  <app-field
+                    control-id="personal-rename-name"
+                    label="Account name"
+                    i18n-label="@@personalAccountName"
+                    data-show-error
+                    [manual-error]="renameError()"
+                    #renameField="appField"
+                  >
+                    <input
+                      #renameInput
+                      appUI
+                      id="personal-rename-name"
+                      name="name"
+                      [readOnly]="saving()"
+                      [value]="edit.name"
+                      required
+                      maxlength="80"
+                      [attr.aria-describedby]="renameField.describedBy()"
+                      [attr.aria-invalid]="renameError() ? 'true' : null"
+                      (input)="renameError.set('')"
+                    />
+                  </app-field>
+
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      appUI
+                      #saveName="appButton"
+                      uiBusyDelay="300"
+                      type="submit"
+                      [disabled]="!saveName.pending() && !canWrite()"
+                      i18n="@@personalSaveName"
+                    >
+                      Save name
+                    </button>
+
+                    <button
+                      appUI
+                      type="button"
+                      variant="secondary"
+                      [disabled]="!canWrite()"
+                      (click)="cancelRename(account.id)"
+                      i18n="@@personalCancel"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              }
+            }
+
+            @if (editingProfile(); as edit) {
+              @if (edit.id === account.id) {
+                <form novalidate class="grid gap-3" (submit)="saveProfile.track(updateProfile($event, edit))">
+                  <fieldset [disabled]="saving()" class="grid min-w-0 gap-3">
+                    <app-account-profile-fields
+                      #editProfile
+                      [prefix]="'personal-edit-profile-' + account.id"
+                      [currency]="account.currency"
+                      [profile]="edit.profile"
+                    />
+                  </fieldset>
+
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      appUI
+                      #saveProfile="appButton"
+                      [uiBusyPaused]="!!ledgerReview.pending()"
+                      uiBusyDelay="300"
+                      type="submit"
+                      [disabled]="!saveProfile.pending() && !canWrite()"
+                    >
+                      <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
+                    </button>
+
+                    <button
+                      appUI
+                      type="button"
+                      variant="secondary"
+                      [disabled]="saving()"
+                      (click)="cancelProfileEdit(account.id)"
+                      i18n="@@personalCancel"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              }
+            }
 
             @if (!account.archived) {
-              <button
-                appUI
-                type="button"
-                variant="secondary"
-                size="sm"
-                [attr.aria-label]="profileEditLabel(account.name)"
-                [disabled]="!canWrite() || editing()"
-                (click)="startProfileEdit(account)"
-                i18n="@@personalEditAccountType"
-              >
-                Edit account type
-              </button>
-
-              <button
-                appUI
-                #archiveAccount="appButton"
-                [uiBusyPaused]="!!ledgerReview.pending()"
-                uiBusyDelay="300"
-                type="button"
-                variant="secondary"
-                size="sm"
-                [attr.aria-label]="archiveLabel(account.name)"
-                [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
-                (click)="archiveAccount.track(archive(account))"
-                i18n="@@personalArchive"
-              >
-                Archive account
-              </button>
-            }
-          </div>
-        </div>
-
-        @if (isSavingsDestination(account.profile)) {
-          <app-account-savings [account]="account" [through]="savingsDate()" [editable]="canWrite() && !editing()" />
-        }
-
-        @if (account.profile?.kind === 'debt' && !account.archived) {
-          @if (fragment() === debtPlanFragment(account.id)) {
-            <app-account-debt-plan [account]="account" [editable]="canWrite() && !editing()" />
-          } @else {
-            <a
-              appUI="button"
-              variant="secondary"
-              size="sm"
-              class="justify-self-start"
-              routerLink="/personal"
-              [fragment]="debtPlanFragment(account.id)"
-              i18n="@@guidedDebtPlanAction"
-            >
-              Build your payment plan
-            </a>
-          }
-        }
-
-        @if (renaming(); as edit) {
-          @if (edit.id === account.id) {
-            <form #renameForm (submit)="saveName.track(rename($event, renameForm, account.id))" class="grid gap-3">
-              <app-field
-                control-id="personal-rename-name"
-                label="Account name"
-                i18n-label="@@personalAccountName"
-                data-show-error
-                [manual-error]="renameError()"
-                #renameField="appField"
-              >
-                <input
-                  #renameInput
-                  appUI
-                  id="personal-rename-name"
-                  name="name"
-                  [readOnly]="saving()"
-                  [value]="edit.name"
-                  required
-                  maxlength="80"
-                  [attr.aria-describedby]="renameField.describedBy()"
-                  [attr.aria-invalid]="renameError() ? 'true' : null"
-                  (input)="renameError.set('')"
-                />
-              </app-field>
-
-              <div class="flex flex-wrap gap-2">
+              <div>
                 <button
                   appUI
-                  #saveName="appButton"
-                  uiBusyDelay="300"
-                  type="submit"
-                  [disabled]="!saveName.pending() && !canWrite()"
-                  i18n="@@personalSaveName"
-                >
-                  Save name
-                </button>
-
-                <button
-                  appUI
-                  type="button"
-                  variant="secondary"
-                  [disabled]="!canWrite()"
-                  (click)="cancelRename(account.id)"
-                  i18n="@@personalCancel"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          }
-        }
-
-        @if (editingProfile(); as edit) {
-          @if (edit.id === account.id) {
-            <form novalidate class="grid gap-3" (submit)="saveProfile.track(updateProfile($event, edit))">
-              <fieldset [disabled]="saving()" class="grid min-w-0 gap-3">
-                <app-account-profile-fields
-                  #editProfile
-                  [prefix]="'personal-edit-profile-' + account.id"
-                  [currency]="account.currency"
-                  [profile]="edit.profile"
-                />
-              </fieldset>
-
-              <div class="flex flex-wrap gap-2">
-                <button
-                  appUI
-                  #saveProfile="appButton"
+                  #archiveAccount="appButton"
                   [uiBusyPaused]="!!ledgerReview.pending()"
                   uiBusyDelay="300"
-                  type="submit"
-                  [disabled]="!saveProfile.pending() && !canWrite()"
-                >
-                  <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
-                </button>
-
-                <button
-                  appUI
                   type="button"
-                  variant="secondary"
-                  [disabled]="saving()"
-                  (click)="cancelProfileEdit(account.id)"
-                  i18n="@@personalCancel"
+                  [appPersonalActionRow]="route.routed"
+                  [variant]="route.routed ? 'ghost' : 'secondary'"
+                  [attr.aria-label]="archiveLabel(account.name)"
+                  [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
+                  (click)="archiveAccount.track(archive(account))"
+                  i18n="@@personalArchive"
                 >
-                  Cancel
+                  Archive account
                 </button>
               </div>
-            </form>
-          }
+            }
+          </li>
         }
-      </li>
-    } @empty {
-      <li i18n="@@personalAccountEmpty">Add an account to get started.</li>
-    }
-  </ul>
+      } @empty {
+        <li>
+          @if (debts) {
+            <ng-container i18n="@@personalAddDebt">Add debt</ng-container>
+          } @else {
+            <ng-container i18n="@@personalAccountEmpty">Add an account to get started.</ng-container>
+          }
+        </li>
+      }
+    </ul>
+  }
 
-  <form novalidate aria-labelledby="personal-account-form" (submit)="saveAccount.track(createAccount($event))">
-    <h3
-      appUI
-      uiSize="sm"
-      appNavigationHeading
-      appHeadingFragment="personal-account-form"
-      id="personal-account-form"
-      class="mb-3 ui-focus-ring"
-      i18n="@@personalAddAnAccount"
-    >
-      Add an account
-    </h3>
+  <form
+    [hidden]="route.routed && id() !== 'add'"
+    novalidate
+    [attr.aria-labelledby]="route.routed ? 'selected-account' : 'personal-account-form'"
+    (submit)="saveAccount.track(createAccount($event))"
+  >
+    @if (!route.routed) {
+      <h3
+        appUI
+        uiSize="sm"
+        appNavigationHeading
+        appHeadingFragment="personal-account-form"
+        id="personal-account-form"
+        class="mb-3 ui-focus-ring"
+        i18n="@@personalAddAnAccount"
+      >
+        Add an account
+      </h3>
+    }
 
     <fieldset [disabled]="saving()" class="grid min-w-0 gap-3 sm:grid-cols-3">
       <app-field
@@ -280,6 +535,7 @@
         class="sm:col-span-3"
         prefix="personal-create-profile"
         [currency]="fields.currency().value()"
+        [debt-only]="debts"
       />
 
       <button

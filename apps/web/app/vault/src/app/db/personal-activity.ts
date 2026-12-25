@@ -75,6 +75,8 @@ export async function readSyncActivityPage(
   signal: AbortSignal,
 ) {
   return retryVaultRequest(async () => {
+    signal.throwIfAborted();
+
     const registry = options.registry();
 
     if (!registry) {
@@ -94,7 +96,23 @@ export async function readPersonalActivity(
   { read, open, crypto, signal }: ActivityReader,
   previous?: ActivityCheckpoint,
 ): Promise<ActivityCheckpoint> {
+  signal.throwIfAborted();
+
   const verifier = membershipCrypto(crypto);
+  const digest: typeof verifier.digest = (message) => {
+    signal.throwIfAborted();
+
+    return verifier.digest(message);
+  };
+  const decrypt: typeof open = async (envelope) => {
+    signal.throwIfAborted();
+
+    const text = await open(envelope);
+
+    signal.throwIfAborted();
+
+    return text;
+  };
   const { key, epoch } = registry;
   const { response: first, resume } = await startActivityRead(read, epoch, key.generation, previous);
   const floor = first.floor;
@@ -108,7 +126,9 @@ export async function readPersonalActivity(
   // Build privately until the complete page chain matches the known replica head.
   const projection = new ActivityProjection(resume?.projection);
   const author = async (proof: SyncPublishProof, batch: SyncActivityEvent[]): Promise<ActivityDevice | null> => {
-    const valid = await verifySyncPublish(proof, batch, verified, verifier);
+    signal.throwIfAborted();
+
+    const valid = await verifySyncPublish(proof, batch, verified, { ...verifier, digest });
 
     if (!valid) {
       return null;
@@ -127,12 +147,12 @@ export async function readPersonalActivity(
     }
 
     const events = response.events ?? [];
-    const next = await verifyActivityPage(events, through, pin, registry, verifier.digest);
+    const next = await verifyActivityPage(events, through, pin, registry, digest);
 
     for (const event of events) {
       signal.throwIfAborted();
 
-      await projection.apply(event, open, author);
+      await projection.apply(event, decrypt, author);
     }
 
     if (next.cursor === through.cursor) {
@@ -140,6 +160,8 @@ export async function readPersonalActivity(
 
       return { activity: projection.result(floor.cursor > 0), floor, pin: next, projection };
     }
+
+    signal.throwIfAborted();
 
     const page = await read(next.cursor);
 

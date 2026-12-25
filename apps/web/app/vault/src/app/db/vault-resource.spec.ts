@@ -41,6 +41,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 
+import { forgetPersonalMembership } from './example-membership';
 import { deviceDraftDigest, PersonalVaultDraft, personalVaultDraftKey } from './personal-vault-draft';
 import { PendingUploadError, VaultResource } from './vault-resource';
 
@@ -245,8 +246,15 @@ async function fixture(
     close: vi.fn(),
   };
   const ready = signal(true);
+  let unlocked = new AbortController();
+  const invalidate = () => {
+    unlocked.abort();
+    unlocked = new AbortController();
+  };
   const vault = {
     isOpen: ready,
+    isSelected: vi.fn(() => true),
+    cancellation: () => unlocked.signal,
     localBinding: vi.fn(async () => binding),
     localLatestBinding: vi.fn(async () => binding),
     canResume: vi.fn(() => true),
@@ -256,6 +264,7 @@ async function fixture(
     requirePrimary: vi.fn(),
     resume: vi.fn(() => true),
     connect: vi.fn(async () => undefined),
+    advanceGeneration: vi.fn<VaultSession['advanceGeneration']>(async () => undefined),
     device: vi.fn(async () => ({
       publicKeys: async () => keys,
       sign: vi.fn(async (action: Omit<DeviceAction, 'signature'>) => ({
@@ -264,6 +273,7 @@ async function fixture(
       })),
       ready: true,
       lock: vi.fn(),
+      openMembership: vi.fn(async () => new Uint8Array(32)),
     })),
     ready,
     prepare: vi.fn<VaultSession['prepare']>(async (context) => ({ ...envelope, context })),
@@ -271,9 +281,9 @@ async function fixture(
     readEnvelope: vi.fn(async () => undefined),
     readTextEnvelope: vi.fn<VaultSession['readTextEnvelope']>(async () => 'Synthetic object'),
     clearDisplay: vi.fn(),
-    lock: vi.fn(),
-    lockContext: vi.fn(),
-    release: vi.fn(),
+    lock: vi.fn(invalidate),
+    lockContext: vi.fn(invalidate),
+    release: vi.fn(invalidate),
   };
   const api = {
     vault: vi.fn(async (path: string, _body?: { head: { cursor: number } }) => {
@@ -353,6 +363,226 @@ async function fixture(
   };
 }
 
+async function personalBlocksFixture(generation = 2) {
+  const f = await fixture(generation, 1, true, false, { protocol: 2, personalLedger: true, budgetRotation: true });
+  const accountId = crypto.randomUUID();
+  const account = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+  const expense = { accountId, kind: 'expense', date: '2026-01-01', amountMinor: '100', note: 'Synthetic' } as const;
+  const ledger = postMovement(postMovement(account, crypto.randomUUID(), expense), crypto.randomUUID(), {
+    ...expense,
+    date: '2026-02-01',
+  });
+  const layout = splitPersonalLedger(ledger, () => crypto.randomUUID());
+  const units = new Map([[personalLedgerObjectId, f.envelope]]);
+  const texts = new Map([[f.envelope.nonce, JSON.stringify(layout.index)]]);
+
+  const seal = (context: DataEnvelope['context'], text: string) => {
+    const nonce = encodeBytes(crypto.getRandomValues(new Uint8Array(12)));
+
+    texts.set(nonce, text);
+
+    return { ...f.envelope, context, nonce };
+  };
+
+  for (const { reference, text } of layout.blocks) {
+    const { objectId, revision } = reference;
+
+    units.set(objectId, seal({ ...f.envelope.context, objectId, revision }, text));
+  }
+
+  f.storage.unit.mockImplementation(async (_id, objectId) => structuredClone(units.get(objectId)));
+  f.storage.revision.mockImplementation(async (_id, objectId) => units.get(objectId)?.context.revision ?? 0);
+  f.vault.prepare.mockImplementation(async (context, text) => seal(context, text));
+  f.vault.readTextEnvelope.mockImplementation(async (envelope) => texts.get(envelope.nonce)!);
+
+  const enqueue = (value: PendingWrite | undefined) => {
+    f.storage.pending.mockResolvedValue(value);
+    f.storage.pendingEntry.mockResolvedValue(value && { version: 2, value, seen: false });
+  };
+
+  f.storage.enqueue.mockImplementation(async (_id, value) => enqueue(value));
+
+  return { ...f, ledger, expense, layout, units, enqueue };
+}
+
+it('reuses verified blocks on unchanged reads and protects them from caller mutation', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const before = f.resource.object()!;
+  const [block] = before.layout!.blocks;
+
+  expect(Reflect.set(block.reference, 'revision', 0)).toBe(false);
+  expect(Reflect.set(before.layout!.blocks, '0', null)).toBe(false);
+
+  if ('entries' in block) {
+    expect(Reflect.set(block.entries[0][1].movement, 'amountMinor', '999')).toBe(false);
+  }
+
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.readObject(f.target);
+
+  await f.resource.readObject(f.target);
+
+  expect(f.vault.readTextEnvelope.mock.calls).toEqual([[f.envelope], [f.envelope]]);
+  expect(f.resource.object()).toBe(before);
+  expect(before.text).toBe(JSON.stringify(f.ledger));
+});
+
+it('decrypts only the index and changed block on the post-save read', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const after = postMovement(f.ledger, crypto.randomUUID(), f.expense);
+  const [changed, unchanged] = f.layout.blocks.map(({ reference }) => reference.objectId);
+
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+
+  expect(f.vault.readTextEnvelope.mock.calls.map(([envelope]) => envelope.context.objectId)).toEqual([
+    personalLedgerObjectId,
+    changed,
+  ]);
+
+  expect(f.resource.object()).toMatchObject({ text: JSON.stringify(after), revision: 2 });
+  expect(f.vault.prepare.mock.calls.map(([context]) => context.objectId)).toEqual([changed, personalLedgerObjectId]);
+  expect(f.resource.object()?.layout?.blocks.map(({ reference }) => reference.objectId)).toEqual([changed, unchanged]);
+});
+
+it('authenticates a different ciphertext with the same reference and nonce', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const objectId = f.layout.blocks[0].reference.objectId;
+  const changed = { ...f.units.get(objectId)!, ciphertext: encodeBytes(new Uint8Array(17).fill(1)) };
+  const read = f.vault.readTextEnvelope.getMockImplementation()!;
+
+  f.units.set(objectId, changed);
+  f.vault.readTextEnvelope.mockImplementation(async (envelope) => {
+    if (envelope.ciphertext === changed.ciphertext) {
+      throw new VaultError('corrupt');
+    }
+
+    return read(envelope);
+  });
+
+  await expect(f.resource.readObject(f.target)).rejects.toMatchObject({ code: 'corrupt' });
+
+  expect(f.vault.readTextEnvelope).toHaveBeenLastCalledWith(changed);
+  expect(f.resource.object()?.text).toBe(JSON.stringify(f.ledger));
+});
+
+it('validates the full index join even when every referenced envelope has been verified', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const [reference] = f.layout.index.blocks;
+  const index = { ...f.layout.index, blocks: [reference, reference] };
+  const envelope = await f.vault.prepare({ ...f.envelope.context, revision: 2 }, JSON.stringify(index));
+
+  f.units.set(personalLedgerObjectId, envelope);
+  f.vault.readTextEnvelope.mockClear();
+
+  await expect(f.resource.readObject(f.target)).rejects.toMatchObject({ code: 'corrupt' });
+
+  expect(f.vault.readTextEnvelope).toHaveBeenCalledExactlyOnceWith(envelope);
+  expect(f.resource.object()?.text).toBe(JSON.stringify(f.ledger));
+});
+
+it('opens the committed block when it differs from a conflicting outbox block at the same revision', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const after = postMovement(f.ledger, crypto.randomUUID(), f.expense);
+
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+
+  const pending = await f.storage.pending('synthetic');
+  const [block, index] = syncWriteMembers(pending!);
+  const serve = f.api.vault.getMockImplementation()!;
+
+  f.api.vault.mockImplementation(async (path, body) => {
+    if (path.endsWith('/sync/push')) {
+      return Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'sync_conflict' } }));
+    }
+
+    return serve(path, body);
+  });
+
+  // A peer publishes a different version of the same block revision.
+  const peerLedger = postMovement(f.ledger, crypto.randomUUID(), { ...f.expense, amountMinor: '200' });
+  const peer = splitPersonalLedger(peerLedger, () => crypto.randomUUID(), f.layout);
+  const peerBlock = await f.vault.prepare(block.envelope.context, peer.blocks[0].text);
+  const peerIndex = await f.vault.prepare(index.envelope.context, JSON.stringify(peer.index));
+
+  f.units.set(block.envelope.context.objectId, peerBlock);
+  f.units.set(personalLedgerObjectId, peerIndex);
+  f.storage.resolve.mockImplementation(async () => {
+    f.enqueue(undefined);
+
+    return undefined;
+  });
+
+  await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ status: 409 });
+
+  expect(f.resource.conflict()).toBe(true);
+
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.useSynchronized(f.target);
+
+  expect(f.vault.readTextEnvelope.mock.calls).toEqual([[peerIndex], [peerBlock]]);
+  expect(f.resource.object()).toMatchObject({ text: JSON.stringify(peerLedger), revision: 2 });
+  expect(f.resource.conflict()).toBe(false);
+});
+
+it('decrypts every block again after locking and reopening the same vault', async () => {
+  const f = await personalBlocksFixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  f.resource.lockScope();
+
+  expect(f.resource.object()).toBeNull();
+
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'local' });
+
+  expect(f.vault.readTextEnvelope.mock.calls).toEqual([...f.units.values()].map((envelope) => [envelope]));
+  expect(f.resource.object()?.text).toBe(JSON.stringify(f.ledger));
+});
+
+it('reauthenticates unchanged historical blocks after installing a new key generation', async () => {
+  const f = await personalBlocksFixture(1);
+  const historical = { ...f.binding, key: { ...f.binding.key, generation: 1 } };
+
+  f.vault.localLatestBinding.mockResolvedValue(historical);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'local' });
+
+  f.vault.readTextEnvelope.mockClear();
+
+  await f.resource.synchronize(f.target, false, true);
+
+  expect(f.vault.advanceGeneration).toHaveBeenCalledExactlyOnceWith(
+    historical,
+    f.binding,
+    expect.any(Uint8Array),
+    true,
+  );
+
+  expect(f.vault.readTextEnvelope.mock.calls).toEqual([...f.units.values()].map((envelope) => [envelope]));
+  expect(f.resource.object()?.text).toBe(JSON.stringify(f.ledger));
+});
+
 it('reopens the fresh index when another tab commits a block revision during a read', async () => {
   const f = await fixture(2, 1, true, false, { protocol: 2, personalLedger: true });
   const accountId = crypto.randomUUID();
@@ -384,7 +614,7 @@ it('reopens the fresh index when another tab commits a block revision during a r
   });
 
   f.vault.readTextEnvelope.mockImplementation(async (envelope) => {
-    if (envelope === blockEnvelope) {
+    if (envelope.context.objectId === blockEnvelope.context.objectId) {
       return block.text;
     }
 
@@ -683,11 +913,13 @@ it('rejects a late binding lookup before it can reconnect an obsolete vault', as
 
   await vi.waitFor(() => expect(f.vault.localLatestBinding).toHaveBeenCalledTimes(1));
 
+  f.resource.recovery.pin.set('048');
   f.resource.close();
   resolve(f.binding);
 
   await rejected;
 
+  expect(f.resource.recovery.pin()).toBe('');
   expect(f.vault.connect).not.toHaveBeenCalled();
   expect(f.commit).not.toHaveBeenCalled();
 });
@@ -1201,6 +1433,27 @@ it('reuses a freshly verified Personal membership on warm resume and refreshes i
   expect(f.resource.membership()?.registry.epoch).toBe(4);
 
   time.mockReturnValue(checkedAt + 10_000);
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(2);
+});
+
+it('refreshes a warm Personal membership after device approval in that vault', async () => {
+  const f = await fixture(1, 1, true, false, { offlinePersonal: true });
+  const session = TestBed.inject(Session).cancellation();
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  forgetPersonalMembership(session, { ...f.binding, key: { ...f.binding.key, domain: 'other' } });
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(1);
+
+  forgetPersonalMembership(session, f.binding);
 
   await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 

@@ -379,14 +379,17 @@ it('shares a first read on demand, reads only new events while open, and restart
   const unlocked = signal<AbortController | null>(new AbortController());
   const epoch = signal(1);
   const lifetime = new AbortController().signal;
+  const session = new AbortController();
+  const full = signal(true);
+  const unlinked = signal(false);
   const load = vi.fn((abort: AbortSignal, previous?: ActivityCheckpoint) =>
-    readPersonalActivity(f.position(), f.membership(), { ...reader, signal: abort }, previous),
+    readPersonalActivity(f.position(), f.membership(unlinked()), { ...reader, signal: abort }, previous),
   );
 
   TestBed.configureTestingModule({
     providers: [
       PersonalActivityState,
-      { provide: Session, useValue: { full: signal(true) } },
+      { provide: Session, useValue: { full } },
       {
         provide: VaultWorkspace,
         useValue: {
@@ -395,7 +398,7 @@ it('shares a first read on demand, reads only new events while open, and restart
             membership: () => {
               epoch();
 
-              return f.membership();
+              return f.membership(unlinked());
             },
             verifiedCursor: cursor,
             personalActivityAccess: () => {
@@ -405,7 +408,7 @@ it('shares a first read on demand, reads only new events while open, and restart
                 active && {
                   signal: lifetime,
                   unlocked: active.signal,
-                  session: lifetime,
+                  session: session.signal,
                   epoch: epoch(),
                   generation: 1,
                   load,
@@ -463,6 +466,8 @@ it('shares a first read on demand, reads only new events while open, and restart
   expect(reader.read.mock.calls).toEqual([[null]]);
   expect(reader.open).toHaveBeenCalledTimes(3);
 
+  const checkpoint = await load.mock.results.at(-1)!.value;
+
   reader.read.mockClear();
   reader.open.mockClear();
   unlocked()!.abort();
@@ -475,6 +480,47 @@ it('shares a first read on demand, reads only new events while open, and restart
   expect(reader.open).not.toHaveBeenCalled();
   closeActivity();
   closeRevision();
+
+  unlinked.set(true);
+  unlocked.set(new AbortController());
+  cursor.set(f.position().cursor);
+
+  let complete: (value: ActivityCheckpoint) => void;
+  const late = new Promise<ActivityCheckpoint>((resolve) => {
+    complete = resolve;
+  });
+
+  load.mockReturnValueOnce(late);
+
+  const leave = activity.discover();
+
+  TestBed.tick();
+  expect(activity.visible()).toBe(false);
+  expect(activity.loading()).toBe(true);
+
+  leave();
+  expect(load.mock.calls.at(-1)?.[0].aborted).toBe(true);
+
+  complete!(checkpoint);
+
+  await late;
+
+  expect(activity.history()).toBeNull();
+
+  const leaveAgain = activity.discover();
+
+  TestBed.tick();
+
+  await vi.waitFor(() => expect(activity.visible()).toBe(true));
+
+  expect(activity.history()?.saves[0].device).toBe('unlinked');
+
+  session.abort();
+  full.set(false);
+
+  expect(activity.history()).toBeNull();
+  expect(activity.visible()).toBe(false);
+  leaveAgain();
 });
 
 it('resumes after failure or cancellation, and rebuilds when the retained floor moves', async () => {

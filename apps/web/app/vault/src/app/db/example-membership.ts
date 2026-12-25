@@ -28,7 +28,7 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
-import { retryVaultRequest } from '../shared/db/vault-retry';
+import { retryAfter, retryVaultRequest, waitForVaultRetry } from '../shared/db/vault-retry';
 
 import { rosterSchema } from './vault-contracts';
 import { membershipRemoval } from './vault-membership-removal';
@@ -36,6 +36,19 @@ import { membershipRemoval } from './vault-membership-removal';
 export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
 export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
 export type VaultAccessView = CheckedMembership & { deviceId: string };
+
+export const personalMembership = new WeakMap<
+  AbortSignal,
+  { binding: string; access: VaultAccessView; checkedAt: number }
+>();
+
+export function forgetPersonalMembership(session: AbortSignal, { ownerId, key }: WrappingContext): void {
+  const cachedKey = personalMembership.get(session)?.access.registry.key;
+
+  if (cachedKey && keyDomainId(ownerId, cachedKey) === keyDomainId(ownerId, key)) {
+    personalMembership.delete(session);
+  }
+}
 
 /** A signed rotation with no intervening revocation is admitted only for an exhausted budget. */
 export function wasBudgetRotated({ records }: VerifiedMembership, generation: number): boolean {
@@ -444,8 +457,20 @@ export async function updateVaultMembership(
 ): Promise<VaultRoster> {
   const { binding, custody, signal, retirement } = context;
   const budgetGeneration = 'budgetGeneration' in decision ? decision.budgetGeneration : undefined;
-  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) =>
-    commitMembership(api, path, { ...context, endpoint }, current, record).then(refresh, async (error: unknown) => {
+  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) => {
+    const write = () => commitMembership(api, path, { ...context, endpoint }, current, record);
+    const response = write().catch(async (error: unknown) => {
+      if (retirement || !('ids' in decision) || !(error instanceof HttpErrorResponse) || error.status !== 429) {
+        throw error;
+      }
+
+      // The limiter rejected the write before it reached the vault. Recheck the same signed checkpoint on retry.
+      await waitForVaultRetry(retryAfter(error), signal);
+
+      return write();
+    });
+
+    return response.then(refresh, async (error: unknown) => {
       if (retirement || !shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
         throw error;
       }
@@ -468,6 +493,7 @@ export async function updateVaultMembership(
 
       throw error;
     });
+  };
   const initial = await refresh();
   const { registry, verified } = initial;
 

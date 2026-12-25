@@ -96,7 +96,7 @@ async function setupActivity(objectBackup = true) {
       .where(eq(syncPublishProofs.scopeId, target.scopeId))
       .orderBy(syncPublishProofs.cursor);
 
-  return { owner, target, path, browser, runtime, primary, member, runtimePush, activity, proofs };
+  return { owner, outsider, target, path, browser, runtime, primary, member, runtimePush, activity, proofs };
 }
 
 type ActivityFixture = Awaited<ReturnType<typeof setupActivity>>;
@@ -225,6 +225,71 @@ it('preserves the strict 0.3.0 sync contract and verifies a historical runtime p
   await expect(verifySyncPublish(forgedProof, publish, membership, membershipCrypto)).resolves.toBe(false);
 });
 
+it.each([1, 2] as const)('replays an identical protocol %i push without another event or proof', async (version) => {
+  const f = await setupActivity();
+  const write = version === 1 ? push(f.runtime, f.member, { epoch: 2 }) : batch(f, empty);
+  const body = { ...write, protocols: [version] };
+  const response = await f.runtimePush(body);
+
+  expect(response.status).toBe(200);
+
+  const { cursor, checkpoint } = syncPushReceiptSchema.parse(response.body);
+  const proofRows = await f.proofs();
+
+  expect(cursor).toBe(version);
+  expect(proofRows).toMatchObject([{ cursor, count: version }]);
+
+  await expect(f.runtimePush(body)).resolves.toMatchObject({ status: 200, body: response.body });
+
+  await expect(f.proofs()).resolves.toEqual(proofRows);
+
+  const events = await resource.db.select().from(opaqueEvents).where(eq(opaqueEvents.scopeId, f.target.scopeId));
+
+  expect(events).toHaveLength(version);
+
+  const since = await f.activity({ cursor, checkpoint }, f.browser, 2, cursor);
+
+  expect(syncActivityPageSchema.parse(since.body).events).toEqual([]);
+});
+
+it('checks the signed activity request, account and replica head before serving history', async () => {
+  const f = await setupActivity(false);
+  const result = await f.runtimePush(batch(f, empty));
+
+  expect(result.status).toBe(200);
+
+  const { cursor, checkpoint } = syncPushReceiptSchema.parse(result.body);
+  const through = { cursor, checkpoint };
+  const query = { through, after: null };
+  const path = `${f.path}/sync/activity`;
+  const signed = (csrf: string) =>
+    authorize(f.browser, f.primary.key, 2, 'sync', { body: syncActivityBody(query, csrf) });
+
+  await expect(
+    f.outsider.call(path, 'POST', { ...query, authorization: signed(f.outsider.browserAuth.csrf) }),
+  ).resolves.toMatchObject({ status: 403 });
+
+  await expect(
+    f.owner.call(path, 'POST', { ...query, after: 1, authorization: signed(f.owner.browserAuth.csrf) }),
+  ).resolves.toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
+
+  await expect(f.activity({ cursor, checkpoint: Buffer.alloc(32).toString('base64url') })).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'sync_checkpoint_conflict' },
+  });
+
+  await expect(f.activity({ cursor: cursor + 1, checkpoint })).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'sync_checkpoint_conflict' },
+  });
+
+  const first = await f.activity(through);
+  const event = syncActivityPageSchema.parse(first.body).events![0];
+  const historical = await f.activity({ cursor: event.cursor, checkpoint: event.checkpoint });
+
+  expect(syncActivityPageSchema.parse(historical.body).events).toHaveLength(1);
+});
+
 it('pages inline ciphertext and restricts the activity read to Personal', async () => {
   const f = await setupActivity(false);
 
@@ -302,6 +367,11 @@ it('cannot prove a partial batch and deletes the proof when compaction reaches t
   await expect(compact()).resolves.toMatchObject({ status: 200, body: { events: 1 } });
 
   await expect(f.proofs()).resolves.toHaveLength(1);
+
+  await expect(f.activity(through, f.browser, 2, 0)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'sync_checkpoint_conflict' },
+  });
 
   const retained = await f.activity(through);
   const { events, floor } = syncActivityPageSchema.parse(retained.body);

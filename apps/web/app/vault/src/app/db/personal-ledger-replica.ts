@@ -1,14 +1,15 @@
 import {
   diffPersonalLedger,
   joinPersonalLedger,
-  loadPersonalLedgerBlocks,
   parsePersonalLedgerIndex,
+  readPersonalLedgerBlock,
   personalLedgerObjectId,
   personalLedgerWriteCapacity,
   reuseStagedPersonalLedgerBlocks,
   LedgerStorageLimit,
   LedgerBlockRevisionConflict,
   type Ledger,
+  type PersonalLedgerBlock,
   type PersonalLedgerLayout,
   type PersonalLedgerWrite,
 } from '@nive/finance';
@@ -30,41 +31,116 @@ type Access = {
   view: Window;
 };
 
+type VerifiedPersonalBlock = { envelope: DataEnvelope; block: PersonalLedgerBlock };
+export type VerifiedPersonalBlocks = ReadonlyMap<string, VerifiedPersonalBlock>;
+type ReadAccess = Access & { current: () => void };
+
+function sameEnvelope(left: DataEnvelope, right: DataEnvelope | undefined): boolean {
+  return (
+    left.format === right?.format &&
+    left.version === right.version &&
+    left.algorithm === right.algorithm &&
+    left.nonce === right.nonce &&
+    left.ciphertext === right.ciphertext &&
+    JSON.stringify(left.context) === JSON.stringify(right.context)
+  );
+}
+
+function freezeLedgerValue<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+
+    for (const child of Object.values(value)) {
+      freezeLedgerValue(child);
+    }
+  }
+
+  return value;
+}
+
+async function authenticatePersonalBlock(
+  { binding, current }: ReadAccess,
+  vault: VaultSession,
+  envelope: DataEnvelope,
+  reference: PersonalLedgerBlock['reference'],
+): Promise<VerifiedPersonalBlock> {
+  // Snapshot the envelope before the asynchronous authentication.
+  const authenticated = structuredClone(envelope);
+  const { text } = await openReplicaObject(binding, vault, reference.objectId, authenticated);
+
+  current();
+
+  if (text === null) {
+    throw new LedgerBlockRevisionConflict();
+  }
+
+  return { envelope: authenticated, block: freezeLedgerValue(readPersonalLedgerBlock(reference, text)) };
+}
+
+async function stagedPersonalBlocks({ storage, id }: Access, indexEnvelope: DataEnvelope | undefined) {
+  const pending = await storage.pending(id);
+  const members = pending ? syncWriteMembers(pending) : [];
+  const matches = members.some(
+    ({ envelope }) => envelope.context.objectId === personalLedgerObjectId && sameEnvelope(envelope, indexEnvelope),
+  );
+
+  return new Map(matches ? members.map(({ envelope }) => [envelope.context.objectId, envelope]) : []);
+}
+
 export async function openPersonalLedgerBlocks(
   object: VaultObject,
-  access: Access,
+  access: ReadAccess,
   vault: VaultSession,
   indexEnvelope: DataEnvelope | undefined,
-): Promise<VaultObject> {
+  previous: VerifiedPersonalBlocks | undefined,
+): Promise<{ object: VaultObject; verified?: VerifiedPersonalBlocks }> {
   if (object.text === null) {
-    return object;
+    return { object };
   }
 
   try {
     const index = parsePersonalLedgerIndex(object.text);
 
     if (!index) {
-      return object;
+      return { object };
     }
 
-    const pending = await access.storage.pending(access.id);
-    const members = pending ? syncWriteMembers(pending) : [];
-    const matches = members.some(
-      (member) =>
-        member.envelope.context.objectId === personalLedgerObjectId && member.envelope.nonce === indexEnvelope?.nonce,
-    );
-    const staged = new Map(matches ? members.map(({ envelope }) => [envelope.context.objectId, envelope]) : []);
-    const layout = await loadPersonalLedgerBlocks(index, async (id, revision) => {
-      const envelope = await (staged.get(id) ?? access.storage.unit(access.id, id));
+    const staged = await stagedPersonalBlocks(access, indexEnvelope);
+    const verified = new Map<string, VerifiedPersonalBlock>();
+    const blocks: PersonalLedgerBlock[] = [];
+
+    for (const reference of index.blocks) {
+      const { objectId, revision } = reference;
+      const envelope = await (staged.get(objectId) ?? access.storage.unit(access.id, objectId));
+
+      access.current();
 
       if (envelope?.context.revision !== revision) {
         throw new LedgerBlockRevisionConflict();
       }
 
-      return openReplicaObject(access.binding, vault, id, envelope);
-    });
+      const cached = previous?.get(objectId);
 
-    return { ...object, draft: undefined, text: JSON.stringify(joinPersonalLedger(index, layout.blocks)), layout };
+      if (
+        cached &&
+        sameEnvelope(envelope, cached.envelope) &&
+        JSON.stringify(reference) === JSON.stringify(cached.block.reference)
+      ) {
+        blocks.push(cached.block);
+        verified.set(objectId, cached);
+        continue;
+      }
+
+      const authenticated = await authenticatePersonalBlock(access, vault, envelope, reference);
+
+      blocks.push(authenticated.block);
+      verified.set(objectId, authenticated);
+    }
+
+    const text = JSON.stringify(joinPersonalLedger(index, blocks));
+    const layout = { index, blocks };
+
+    return { object: freezeLedgerValue({ ...object, draft: undefined, text, layout }), verified };
   } catch (error) {
     if (error instanceof VaultError || error instanceof LedgerBlockRevisionConflict) {
       throw error;

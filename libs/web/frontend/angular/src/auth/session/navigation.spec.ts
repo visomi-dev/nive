@@ -64,6 +64,15 @@ it('preserves only the allowed device review handle', () => {
   expect(safeReturnTo(`${target}&requestId=synthetic-proof`, '/es/')).toBeNull();
 });
 
+it.each(['/welcome', '/welcome/agent'])('resumes a guide step at %s with only its safe query', (path) => {
+  for (const query of ['signIn=1', 'signIn=2', 'join=1', 'requestId=11111111-1111-4111-8111-111111111111']) {
+    expect(safeReturnTo(`/es${path}?${query}`, '/es/')).toBe(`${path}?${query}`);
+  }
+
+  expect(safeReturnTo(`${path}?join=1&scopeId=synthetic`, '/es/')).toBeNull();
+  expect(safeReturnTo(`${path}?requestId=invalid`, '/es/')).toBeNull();
+});
+
 it('preserves an exact Vault review link across sign-in', () => {
   const target =
     '/security?sample=vault-backup&tenantId=11111111-1111-4111-8111-111111111111' +

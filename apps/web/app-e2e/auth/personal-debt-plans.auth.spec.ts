@@ -5,7 +5,15 @@ import { budgetPeriodContaining, changePlanSchema, localCalendarDate, nextBudget
 import { z } from 'zod';
 
 import { expect, signup, test } from './support/fixtures';
-import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  beginMovement,
+  completeVaultPull,
+  personalTopic,
+  publishLedgerAccount,
+  setLedgerDay,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime, runtimeProcess } from './support/runtime';
 
 const browserPin = '048261';
@@ -29,7 +37,7 @@ test(
 
       const email = await signup(page);
 
-      await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await page.goto('/en/personal');
 
       await setupPersonalVault(page, 'pin', browserPin);
 
@@ -188,19 +196,22 @@ test(
       // Reopen the browser vault so its signed pull uses the membership installed by pairing.
       await page.goto(personalUrl);
 
-      const vault = page.getByRole('region', { name: 'Vault', exact: true });
+      const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
-      await vault.getByLabel('Your PIN', { exact: true }).fill(browserPin);
-
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+      await completeVaultPull(page, () => pinField.fill(browserPin));
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-      const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+      const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
 
-      await expect(accounts.getByText(`${checking} · MXN 0.00`, { exact: true })).toBeVisible();
+      await expect(
+        accounts.getByRole('link', { name: new RegExp(checking) }).getByText('$0', { exact: true }),
+      ).toBeVisible();
 
-      const budgets = page.getByRole('region', { name: 'Budget plan' });
+      await personalTopic(page, 'budget');
+
+      const budgets = page.locator('app-personal-budgets');
+      const showPayments = () => budgets.getByRole('link', { name: 'Payments and savings' }).click();
       const rows = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem');
       const cardRow = rows.filter({
         has: page.getByRole('heading', { name: `Debt payment for ${card}`, exact: true }),
@@ -209,17 +220,21 @@ test(
         has: page.getByRole('heading', { name: `Debt payment for ${loan}`, exact: true }),
       });
 
-      await expect(rows).toHaveCount(0);
+      await expect(rows).toHaveText(['Nothing here yet.']);
 
-      await budgets.getByRole('button', { name: 'Next period', exact: true }).click();
+      await expect(budgets.getByRole('link', { name: 'Payments and savings' })).toHaveCount(0);
+
+      await budgets.getByRole('button', { name: 'Later', exact: true }).click();
+
+      await showPayments();
 
       await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 0.00', 'MXN 40.00']);
 
       await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
 
-      const movements = page.getByRole('region', { name: 'Movements', exact: true });
+      const movements = page.locator('app-personal-movements');
 
-      await movements.getByLabel('Movement type', { exact: true }).first().selectOption('transfer');
+      await beginMovement(page, 'Transfer');
 
       await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${checking} (MXN)` });
 
@@ -233,7 +248,11 @@ test(
 
       await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
 
-      await expect(movements.getByRole('status')).toHaveText('Movement saved.');
+      await expect(movements.getByRole('status')).toHaveText('Movement saved.', { timeout: 70_000 });
+
+      await personalTopic(page, 'budget');
+
+      await showPayments();
 
       await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 0.00', 'MXN 40.00']);
 

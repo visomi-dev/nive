@@ -6,7 +6,14 @@ import { syncPageSchema } from '@visomi-stack/shared-db';
 
 import { authClientHeaders, expect, requestPairingWithPin, signup, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
-import { completeVaultPull, openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  completeVaultPull,
+  openPersonal,
+  openPersonalVaultDetails,
+  personalTopic,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 
 const account = 'Synthetic paired checking';
 const movement = 'Synthetic notebooks';
@@ -14,7 +21,7 @@ const movement = 'Synthetic notebooks';
 async function importMovement(page: Page) {
   const importer = page.locator('app-local-import');
 
-  await openLocalImporter(importer);
+  await openLocalImporter(page);
 
   const file = join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv');
 
@@ -50,21 +57,34 @@ async function importMovement(page: Page) {
 
   await review.getByRole('button', { name: 'Review exact values' }).click();
 
-  await review.getByRole('button', { name: 'Approve and save import' }).click();
+  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+
+  await expect(
+    page.locator('app-personal-movements').getByRole('link', { name: 'Accounts', exact: true }),
+  ).toBeVisible();
 }
 
 async function expectImportedLedger(page: Page) {
-  const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-  const movements = page.getByRole('region', { name: 'Movements', exact: true });
+  const accounts = page.locator('app-personal-accounts');
+  const movements = page.locator('app-personal-movements');
 
-  await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+  await personalTopic(page, 'accounts');
+
+  await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+  await personalTopic(page, 'movements');
 
   await expect(movements.getByRole('listitem').filter({ hasText: movement })).toContainText('24.50');
 }
 
 async function renameAccount(page: Page, name: string, currentName = account) {
-  const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
-  const row = accounts.getByRole('listitem').filter({ hasText: currentName });
+  const accounts = page.locator('app-personal-accounts');
+
+  await personalTopic(page, 'accounts');
+
+  await accounts.getByRole('link', { name: new RegExp(currentName) }).click();
+
+  const row = accounts.locator('li[tabindex="-1"]');
 
   await row.getByRole('button', { name: `Rename ${currentName}`, exact: true }).click();
 
@@ -72,7 +92,9 @@ async function renameAccount(page: Page, name: string, currentName = account) {
 
   await row.getByRole('button', { name: 'Save name', exact: true }).click();
 
-  await expect(accounts.getByText(`${name} · MXN 75.50`, { exact: true })).toBeVisible();
+  await expect(accounts.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible();
+
+  await expect(row).toContainText('$75.50');
 }
 
 test(
@@ -85,7 +107,7 @@ test(
 
     await signup(page);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -95,9 +117,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.goBack();
-
-    await expect(openPersonal(page)).toBeVisible();
+    await openPersonalVaultDetails(page);
 
     const workspace = page.url();
 
@@ -192,22 +212,26 @@ test(
         hasText: 'Your change couldn’t sync. Load the synced version before editing again.',
       });
       const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
-      const local = page.getByText(`${localName} · MXN 75.50`, { exact: true });
+      const local = page.getByRole('region', { name: localName, exact: true });
       const latestName = 'Synthetic latest rename';
-      const remote = page.getByText(`${latestName} · MXN 75.50`, { exact: true });
+      const remote = page.getByRole('region', { name: latestName, exact: true });
 
       await expect(conflict).toBeVisible();
 
-      await expect(local).toBeVisible();
+      await expect(local).toContainText('$75.50');
 
-      await expect(page.getByText(`${remoteName} · MXN 75.50`, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: remoteName, exact: true })).toHaveCount(0);
 
-      await expect(peer.getByText(`${remoteName} · MXN 75.50`, { exact: true })).toBeVisible();
+      await expect(peer.getByRole('region', { name: remoteName, exact: true })).toContainText('$75.50');
 
       // Leave a newer revision for the discard action to authenticate.
       await renameAccount(peer, latestName, remoteName);
 
       await expect(vaultSync(peer)).toHaveText('Your data is synced');
+
+      await page.bringToFront();
+
+      let sentCorruptBackup = false;
 
       // The replica must verify the replacement before honoring the explicit discard.
       await page.route(
@@ -221,17 +245,21 @@ test(
           envelope.ciphertext = (envelope.ciphertext[0] === 'A' ? 'B' : 'A') + envelope.ciphertext.slice(1);
 
           await route.fulfill({ response, json: backup });
+
+          sentCorruptBackup = true;
         },
         { times: 1 },
       );
 
       await discard.click();
 
+      await expect.poll(() => sentCorruptBackup).toBe(true);
+
       await expect(page.getByRole('alert').filter({ hasText: 'We couldn’t verify the encrypted data' })).toBeVisible();
 
       await expect(conflict).toBeVisible();
 
-      await expect(local).toBeVisible();
+      await expect(local).toContainText('$75.50');
 
       await expect(remote).toHaveCount(0);
 
@@ -241,7 +269,9 @@ test(
 
       await expect(local).toHaveCount(0);
 
-      await expect(remote).toBeVisible();
+      await expect(remote).toContainText('$75.50');
+
+      await personalTopic(page, 'movements');
 
       await expect(
         page.getByRole('list', { name: 'Movement list' }).getByText(movement, { exact: true }),

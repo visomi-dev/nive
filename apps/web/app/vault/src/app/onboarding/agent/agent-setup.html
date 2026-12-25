@@ -1,40 +1,47 @@
-<section
-  class="mx-auto w-full max-w-2xl min-w-0 space-y-5 py-4 sm:py-8"
-  aria-labelledby="agent-step"
-  [hidden]="inline() && step() === 'done'"
->
-  @if (inline()) {
-    <ng-content select="[agent-progress]" />
+<section class="mx-auto w-full max-w-lg min-w-0 space-y-4 py-4 sm:py-8" aria-labelledby="agent-step">
+  @if (number(); as current) {
+    <div class="flex items-center gap-3">
+      <progress
+        class="h-1.5 min-w-0 flex-1 accent-emerald-700"
+        [value]="current"
+        max="6"
+        aria-labelledby="agent-progress"
+      ></progress>
 
-    @if (step() !== 'install') {
-      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your AI assistant</p>
-    }
-  } @else {
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      @if (step() !== 'install') {
-        <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your AI assistant</p>
-      }
-
-      @if (number(); as current) {
-        <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
-      }
+      <p id="agent-progress" class="text-sm tabular-nums" i18n="@@agentGuideProgress">Step {{ current }} of 6</p>
     </div>
-
-    @if (number(); as current) {
-      <ol class="grid grid-cols-5 gap-2" aria-hidden="true">
-        @for (position of [1, 2, 3, 4, 5]; track position) {
-          <li
-            class="h-1.5 rounded-full"
-            [class]="position <= current ? 'bg-zinc-800 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-700'"
-          ></li>
-        }
-      </ol>
-    }
   }
 
   <p class="sr-only" role="status">{{ announcement() }}</p>
 
-  <div appUI="card" layout="plain" class="min-w-0 space-y-5">
+  <div appUI="card" layout="plain" class="min-w-0 space-y-4">
+    @if (step() !== 'checking') {
+      <p appUI class="flex items-center gap-2 font-medium" tone="muted">
+        <svg
+          class="size-5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
+          @if (onComputer()) {
+            <path d="M3 4h18v13H3zM8 21h8m-4-4v4" />
+          } @else {
+            <path d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4 17h2" />
+          }
+        </svg>
+
+        @if (onComputer()) {
+          <span i18n="@@agentOnComputer">On your computer</span>
+        } @else {
+          <span class="sm:hidden" i18n="@@agentOnPhone">On this phone</span>
+
+          <span class="hidden sm:inline" i18n="@@agentOnDevice">On this device</span>
+        }
+      </p>
+    }
+
     @for (active of [step()]; track active) {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="agent-step">{{ title() }}</h1>
     }
@@ -44,64 +51,41 @@
         <app-loading-skeleton shape="form" />
       }
       @case ('install') {
-        <app-agent-client-setup />
+        <p appUI tone="muted" i18n="@@agentInstallIntro">Your assistant runs on your computer. Approve access here.</p>
 
-        <p appUI tone="muted" i18n="@@agentAfterClientSetup">
-          Once your assistant is set up, get a code to approve this device in Nive.
-        </p>
+        <app-agent-client-setup />
 
         <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">Get a pairing code</a>
       }
       @case ('sign-in') {
-        <p appUI tone="muted" i18n="@@agentLoginHelp">
-          Run the command in your terminal. Paste the approval link here and enter the 6-digit code from your terminal.
-        </p>
+        <p appUI tone="muted" i18n="@@agentLoginRun">Run this command in your terminal and leave it open.</p>
 
         <app-copy-code [label]="loginLabel" [code]="login()" [wrap]="true" />
 
-        <form class="grid min-w-0 gap-3" (submit)="reviewRequest.track(review($event, link))">
-          <app-field
-            control-id="agent-review-link"
-            label="Approval link"
-            i18n-label="@@agentReviewLink"
-            [manual-error]="invalidLink() ? invalidMessage : ''"
-            #field="appField"
-          >
-            <input
-              #link
-              appUI
-              id="agent-review-link"
-              type="url"
-              required
-              [attr.aria-describedby]="field.describedBy()"
-              [attr.aria-invalid]="invalidLink() ? 'true' : null"
-              (input)="invalidLink.set(false)"
-            />
-          </app-field>
+        <p appUI tone="muted" i18n="@@agentLoginOutput">
+          The terminal shows “Pairing code:” with six digits and “Approve at:” with a link.
+        </p>
 
-          <button
-            appUI
-            #reviewRequest="appButton"
-            uiBusyDelay="300"
-            type="submit"
-            class="justify-self-start"
-            i18n="@@agentReviewAction"
-          >
-            Review request
-          </button>
-        </form>
+        <a appUI="button" routerLink="." [queryParams]="{ signIn: 2 }" i18n="@@agentHaveAccountCode">
+          I have the account code
+        </a>
+      }
+      @case ('account-link') {
+        <p appUI tone="muted" i18n="@@agentSendAccountLink">
+          If you’re using your phone, send yourself the link to paste it here.
+        </p>
 
-        @if (requestId()) {
-          <a
-            appUI
-            [href]="links.href('app', '/security/devices/review?requestId=' + requestId())"
-            target="_blank"
-            rel="noopener"
-            i18n="@@vaultPairingReview"
-          >
-            Review request
-          </a>
-        }
+        <ng-container *ngTemplateOutlet="approvalLink; context: { vault: false }" />
+
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center"
+          routerLink="."
+          [queryParams]="{ signIn: 1 }"
+          i18n="@@agentBackLogin"
+        >
+          Back to the sign-in command
+        </a>
       }
       @case ('init') {
         <p appUI tone="muted" i18n="@@agentInitHelp">
@@ -111,29 +95,92 @@
         <app-copy-code [label]="initLabel" [code]="initCommand" [wrap]="true" />
       }
       @case ('join') {
-        <p appUI tone="muted" i18n="@@agentJoinHelp">
-          Run the command and choose a PIN. In a browser that can open your vault, choose “Link a device,” then “Review
-          request.” Enter the 8-digit code from the terminal.
-        </p>
+        <ng-container *ngTemplateOutlet="linkCommand" />
 
-        <app-copy-code [label]="joinLabel" [code]="joinCommand" [wrap]="true" />
-
-        <p appUI tone="muted" i18n="@@agentPreviouslyLinked">
-          If you already connected your assistant, unlock the vault on that computer to confirm the connection.
-        </p>
-
-        @if (!workspace.hasBinding()) {
-          <a appUI routerLink="/vault" i18n="@@agentOpenVault">Unlock your vault</a>
-        } @else if (inline() && workspace.canPair()) {
-          <a
-            appUI="button"
-            routerLink="/vault/pairing"
-            [queryParams]="workspace.pairingParams()"
-            i18n="@@vaultLinkDevice"
-          >
-            Link a device
+        @if (workspace.hasBinding()) {
+          <a appUI="button" routerLink="." [queryParams]="{ join: 1 }" i18n="@@agentHaveVaultCode">
+            I have the vault code
           </a>
+        } @else {
+          <p appUI tone="muted" i18n="@@agentJoinOnPhone">
+            Open Menu → Your AI assistant on the device that can unlock your vault.
+          </p>
         }
+      }
+      @case ('vault-link') {
+        @if (pendingVaultRequests().length) {
+          <p appUI tone="muted" i18n="@@agentChooseVaultRequest">
+            Review the request you just started on your computer.
+          </p>
+
+          <ul
+            class="grid gap-3"
+            role="list"
+            aria-label="Pending vault requests"
+            i18n-aria-label="@@agentPendingVaultRequests"
+          >
+            @for (request of pendingVaultRequests(); track request.requestId) {
+              <li class="grid gap-2 rounded-lg border border-current/15 p-3 sm:flex sm:items-center sm:justify-between">
+                <p appUI tone="muted" uiSize="sm" [id]="'agent-vault-request-' + $index">
+                  @if (requestTimes().get(request.requestId); as requestedAt) {
+                    <time [attr.datetime]="requestedAt">{{ requestedAt | date: 'medium' }}</time>
+                  } @else if (requestTimes().has(request.requestId)) {
+                    <ng-container i18n="@@agentVaultRequestTimeUnavailable">Time unavailable</ng-container>
+                  } @else {
+                    <ng-container i18n="@@agentVaultRequestTimeLoading">Checking the request time…</ng-container>
+                  }
+                </p>
+
+                <a
+                  appUI="button"
+                  routerLink="."
+                  [queryParams]="{ requestId: request.requestId }"
+                  [attr.aria-describedby]="'agent-vault-request-' + $index"
+                  i18n="@@vaultPairingReview"
+                >
+                  Review request
+                </a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p appUI tone="muted" role="status" i18n="@@agentWaitingForVaultRequest">
+            Waiting for the request from your computer…
+          </p>
+        }
+
+        <details appUI>
+          <summary i18n="@@agentPasteVaultFallback">Don’t see it? Paste the link</summary>
+
+          <div class="grid gap-3">
+            <ng-container *ngTemplateOutlet="approvalLink; context: { vault: true }" />
+          </div>
+        </details>
+
+        <details appUI>
+          <summary i18n="@@agentShowLinkCommand">Show the link command</summary>
+
+          <div class="grid gap-3">
+            <ng-container *ngTemplateOutlet="linkCommand" />
+          </div>
+        </details>
+      }
+      @case ('vault-review') {
+        @if (target(); as vault) {
+          @if (rpId(); as rp) {
+            <app-example-vault-devices
+              [target]="vault"
+              [rpId]="rp"
+              [backed]="true"
+              [review]="requestId() ?? undefined"
+              [assistant-review]="true"
+            />
+          }
+        }
+
+        <a appUI class="inline-flex min-h-11 items-center" routerLink="." i18n="@@agentBackVaultSetup">
+          Back to vault setup
+        </a>
       }
       @case ('pair') {
         <p appUI tone="muted" i18n="@@agentPairHelp">
@@ -161,26 +208,21 @@
         <p appUI tone="muted" i18n="@@agentUnlockHelp">
           Unlock your vault in this browser to pick up where you left off.
         </p>
-
-        <a appUI="button" routerLink="/vault" [queryParams]="{ personalSetup: 'connect-agent' }" i18n="@@agentUnlock">
-          Unlock your vault
-        </a>
       }
       @case ('done') {
-        <p appUI tone="muted" i18n="@@agentFirstPrompt">
-          Try asking your assistant to build a budget from your bank statements.
-        </p>
+        <p appUI i18n="@@agentReadyPrompt">On your computer, ask your assistant, “How much did I spend this month?”</p>
 
-        <p appUI tone="muted" i18n="@@agentApprovalRule">
-          You approve plans and major changes, such as updates to your accounts or your first budget. Your assistant can
-          record everyday expenses without asking.
-        </p>
+        <p appUI tone="muted" i18n="@@agentTerminalApproval">Some changes need your approval in the terminal.</p>
 
-        <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
+        @if (inline()) {
+          <ng-content select="[agent-complete]" />
+        } @else {
+          <a appUI="button" routerLink="/home" i18n="@@agentGoHome">Go to Home</a>
+        }
       }
     }
 
-    @if (setupError()) {
+    @if (setupError() && step() !== 'vault-review') {
       <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
 
       <button
@@ -198,8 +240,58 @@
   </div>
 
   @if (inline()) {
-    <ng-content />
+    @if (step() !== 'done') {
+      <ng-content />
+    }
   } @else {
-    <a appUI routerLink="/home" i18n="@@agentBackHome">Back to Home</a>
+    <a appUI class="inline-flex min-h-11 items-center" routerLink="/menu" i18n="@@agentBackMenu">Back to Menu</a>
   }
 </section>
+
+<ng-template #linkCommand>
+  <p appUI tone="muted" i18n="@@agentJoinRun">
+    Run this command in your terminal. At “New vault PIN,” choose a six-digit PIN for your computer.
+  </p>
+
+  <app-copy-code [label]="joinLabel" [code]="joinCommand" [wrap]="true" />
+
+  <p appUI tone="muted" i18n="@@agentJoinConfirmPin">Enter the same PIN at “Confirm new vault PIN.”</p>
+
+  <p appUI tone="muted" i18n="@@agentVaultCodeOutput">
+    Keep the eight digits after “Vault pairing code:” handy and leave your terminal open.
+  </p>
+</ng-template>
+
+<ng-template #approvalLink let-vault="vault">
+  <form
+    class="grid min-w-0 gap-3"
+    (submit)="vault ? reviewRequest.track(reviewVault($event, link)) : reviewAccount($event, link)"
+  >
+    <app-field
+      control-id="agent-review-link"
+      label="Approval link"
+      i18n-label="@@agentReviewLink"
+      description="Paste the link after “Approve at:” in your terminal. Keep the code handy."
+      i18n-description="@@agentLinkFromTerminal"
+      [manual-error]="invalidLink() ? invalidMessage : ''"
+      #field="appField"
+    >
+      <input
+        #link
+        appUI
+        id="agent-review-link"
+        type="url"
+        autocomplete="off"
+        spellcheck="false"
+        required
+        [attr.aria-describedby]="field.describedBy()"
+        [attr.aria-invalid]="invalidLink() ? 'true' : null"
+        (input)="invalidLink.set(false)"
+      />
+    </app-field>
+
+    <button appUI #reviewRequest="appButton" uiBusyDelay="300" type="submit" i18n="@@agentReviewAction">
+      Review request
+    </button>
+  </form>
+</ng-template>

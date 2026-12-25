@@ -21,6 +21,7 @@ import {
   waitForRequestWindow,
 } from './support/fixtures';
 import {
+  personalTopic,
   compactBrowserLedger,
   completeVaultPull,
   openPersonal,
@@ -53,50 +54,85 @@ const pin = '208146';
 const pinOnlyWarning =
   'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
 
-async function capturePersonalActivity(page: Page) {
+async function capturePersonalActivity(page: Page, movement: string) {
   const directory = process.env['ACTIVITY_SCREENSHOT_DIR'];
 
   if (!directory || page.context().browser()?.browserType().name() !== 'chromium') {
     return;
   }
 
-  await page.goto('/es/personal');
+  const labels = {
+    en: {
+      title: 'AI assistant activity',
+      pin: 'Your PIN',
+      revisions: 'Revision history',
+      mark: 'Saved with your AI assistant',
+    },
+    es: {
+      title: 'Actividad de tu asistente de IA',
+      pin: 'Tu PIN',
+      revisions: 'Historial de cambios',
+      mark: 'Guardado con tu asistente de IA',
+    },
+  };
 
-  const unlock = page.getByRole('region', { name: 'Bóveda', exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
 
-  await unlock.getByLabel('Tu PIN', { exact: true }).fill('048261');
+  for (const locale of ['en', 'es'] as const) {
+    const copy = labels[locale];
 
-  await unlock.getByRole('button', { name: 'Desbloquear con PIN', exact: true }).click();
+    await page.goto(`/${locale}/personal/movements`);
 
-  const activity = page.locator('app-personal-activity-panel');
-  const disclosure = activity.getByText('Actividad reciente de tu asistente de IA', { exact: true });
+    await page.getByLabel(copy.pin, { exact: true }).fill('048261');
 
-  await disclosure.click();
+    const panel = page.locator('app-personal-activity-panel');
+    const disclosure = panel.getByText(copy.title, { exact: true });
+    const movementLink = page.getByRole('link', { name: new RegExp(movement) });
 
-  await expect(activity.getByRole('listitem')).toHaveCount(4);
+    const capture = async (state: string) => {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
 
-  for (const [width, height] of [
-    [360, 800],
-    [1440, 960],
-  ] as const) {
-    await page.setViewportSize({ width, height });
+        const dark = () => page.locator('app-root').evaluate((node) => node.classList.contains('dark'));
 
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await expect.poll(dark).toBe(colorScheme === 'dark');
 
-      const dark = () => page.locator('app-root').evaluate((node) => node.classList.contains('dark'));
+        await page.evaluate(() => document.fonts.ready);
 
-      await expect.poll(dark).toBe(colorScheme === 'dark');
+        await page.screenshot({
+          path: join(directory, `${state}-${locale}-390x844-${colorScheme}.png`),
+          animations: 'disabled',
+        });
+      }
+    };
 
-      await page.evaluate(() => document.fonts.ready);
+    await expect(disclosure).toBeVisible();
 
-      await activity.locator('details').evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await expect(panel.locator('details')).not.toHaveAttribute('open', '');
 
-      await page.screenshot({
-        path: join(directory, `actividad-es-${width}-${colorScheme}.png`),
-        animations: 'disabled',
-      });
-    }
+    await panel.scrollIntoViewIfNeeded();
+
+    await capture('activity-collapsed');
+
+    await disclosure.click();
+
+    await expect(panel.getByRole('listitem')).toHaveCount(4);
+
+    await panel.scrollIntoViewIfNeeded();
+
+    await capture('activity-open');
+
+    await movementLink.click();
+
+    const revisions = page.locator('details').filter({ has: page.getByText(copy.revisions, { exact: true }) });
+
+    await revisions.locator('summary').click();
+
+    await expect(revisions.getByText(copy.mark, { exact: true })).toHaveCount(2);
+
+    await revisions.scrollIntoViewIfNeeded();
+
+    await capture('movement-marked');
   }
 }
 
@@ -235,10 +271,14 @@ test(
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
-      const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+      await personalTopic(page, 'accounts');
+
+      const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
       const movements = page.getByRole('region', { name: 'Movements', exact: true });
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+      await personalTopic(page, 'movements');
 
       await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
 
@@ -279,20 +319,35 @@ test(
         stdout: added.stdout,
       });
 
-      await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
+
+      await personalTopic(page, 'movements');
 
       const posted = movements.getByRole('listitem').filter({ hasText: note });
 
       await expect(posted).toHaveCount(1);
 
       const activity = page.locator('app-personal-activity-panel');
-      const disclosure = activity.getByText('Recent activity from your AI assistant', { exact: true });
+      const disclosure = activity.getByText('AI assistant activity', { exact: true });
 
       await expect(activity.locator('details')).not.toHaveAttribute('open', '');
 
       expect(activityReads).toHaveLength(0);
 
-      await expect(posted.getByText('Saved from Unnamed device', { exact: true })).toHaveCount(0);
+      await posted.getByRole('link').click();
+
+      const mark = page.getByText('Saved with your AI assistant', { exact: true });
+      const revisions = page.locator('details').filter({ hasText: 'Revision history' });
+
+      await expect(mark).toHaveCount(0);
+
+      await expect(page).toHaveURL(/\/personal\/movements\/detail#[^?]+$/);
+
+      expect(activityReads).toHaveLength(0);
+
+      await personalTopic(page, 'movements');
 
       await disclosure.click();
 
@@ -304,7 +359,11 @@ test(
 
       expect(activityReads).toMatchObject([{ after: null }]);
 
-      await expect(posted.getByText('Saved from Unnamed device', { exact: true })).toBeVisible();
+      await posted.getByRole('link').click();
+
+      await revisions.getByText('Revision history', { exact: true }).click();
+
+      await expect(mark).toBeVisible();
 
       const movementId = receipt.data.results[0].movementId;
 
@@ -315,7 +374,9 @@ test(
         }),
       ).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"terminal_required"') });
 
-      await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
 
       const voided = local.command(['tx', 'void', '--id', movementId]);
 
@@ -331,21 +392,31 @@ test(
         voided.child.kill();
       }
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
 
-      await expect(posted.getByText('Void', { exact: true })).toBeVisible();
+      await personalTopic(page, 'movements');
 
-      await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+      await expect(posted).toContainText(/\bVoid\b/);
 
-      expect(activityReads).toMatchObject([{ after: null }, { after: activityReads[0].through.cursor }]);
+      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
 
       await disclosure.click();
 
-      const revisions = posted.locator('details').filter({ hasText: 'Revision history' });
+      await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+
+      expect(activityReads).toMatchObject([
+        { after: null },
+        { after: activityReads[0].through.cursor },
+        { after: activityReads[0].through.cursor },
+      ]);
+      expect(activityReads[1].through).toEqual(activityReads[0].through);
+      expect(activityReads[2].through.cursor).toBeGreaterThan(activityReads[1].through.cursor);
+
+      await posted.getByRole('link').click();
 
       await revisions.getByText('Revision history', { exact: true }).click();
 
-      await expect(revisions.getByText('Saved from Unnamed device', { exact: true })).toBeVisible();
+      await expect(revisions.getByText('Saved with your AI assistant', { exact: true })).toHaveCount(2);
 
       const batch = join(local.directory, 'import-batch.json');
       const exportPath = join(local.directory, 'import-review.json');
@@ -414,7 +485,11 @@ test(
         apply.child.kill();
       }
 
-      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+      await personalTopic(page, 'accounts');
+
+      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+      await personalTopic(page, 'movements');
 
       await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
 
@@ -426,11 +501,13 @@ test(
 
       await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
 
+      await personalTopic(page, 'movements');
+
       await disclosure.click();
 
       await expect(activity.getByRole('listitem')).toHaveCount(4);
 
-      await capturePersonalActivity(page);
+      await capturePersonalActivity(page, note);
     } finally {
       await local.stop();
     }
@@ -450,11 +527,15 @@ test(
 
       const email = await signup(page);
 
-      await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await page.goto('/en/personal');
 
       await setupPersonalVault(page, 'pin');
 
       await publishLedgerAccount(page, 'Synthetic browser checking');
+
+      await personalTopic(page, 'movements');
+
+      await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeVisible();
 
       await expect(page.locator('app-personal-activity-panel details')).toHaveCount(0);
 
@@ -563,10 +644,7 @@ test(
       const email = await signup(member);
       const guestEmail = await signup(guest);
 
-      await owner
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Personal finances', exact: true })
-        .click();
+      await owner.goto('/en/personal');
 
       await setupPersonalVault(owner, 'pin');
 

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, LOCALE_ID, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, effect, inject, signal, untracked } from '@angular/core';
 import { Button, Card, Text } from '@nive/web-angular/ui';
 
 import type { ActivityAction } from '../../../db/personal-activity';
@@ -48,4 +48,6 @@ export class PersonalActivityPanel {
         return $localize`:@@personalActivityVoidedMovement:Voided ${name}:name:, ${amount}:amount:`;
     }
   }
+
+  private readonly discover = effect((onCleanup) => onCleanup(untracked(() => this.activity.discover())));
 }

@@ -280,7 +280,8 @@ export function sendSyncRequest(
   timeoutMs?: number,
 ) {
   const endpoint = `${path}/sync/${action}`;
-  const fence = custody.withCurrentBinding?.bind(custody);
+  // Each activity page is signed with current custody. Its read-only fetch does not need to hold the storage lock.
+  const fence = action === 'activity' ? undefined : custody.withCurrentBinding?.bind(custody);
 
   if (fence) {
     return api.vault(endpoint, request, signal, 'POST', { timeoutMs, fence });

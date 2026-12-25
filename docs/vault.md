@@ -90,7 +90,9 @@ Personal finances selects the oldest accessible owned vault workspace, using sco
 
 Vault uses an authenticated socket hint to refresh pending requests, pairing messages and approval status. Visible tabs recheck over HTTP when they resume and when a socket is disconnected. The review link identifies a scoped, five-minute request. The server verifies the recipient’s signed proof before listing the request and relays three public OPAQUE messages. The code stays on the approving browser and the requesting browser or runtime terminal for one attempt. The approver verifies the recipient’s signed enrollment before wrapping the data key. The recipient verifies the approval and delivery against the signing key authenticated during the exchange.
 
-Review shows the request time and coarse device, browser and operating system families. These families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
+Review shows the request time and available device, browser, system and location details. If the origin is entirely unknown, the device is shown as **Unknown**. Nive will never ask you for this code. Approve only if you just started this request.
+
+Device, browser and operating system families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
 
 Initial setup offers to enroll a vault passkey or use a local PIN. Setup
 obtains the active vault credential IDs for the verified account from
@@ -137,9 +139,11 @@ New data envelopes use `visomi.data` version 2. They encrypt a four-byte plainte
 
 ### Recent assistant activity
 
-Personal finances shows recent saves below **Today**. Opening the activity
+**Personal → Movements** shows recent saves below the movement list. Opening the activity
 list or a movement's revision history triggers a separate read authorized by
-the current session and an enrolled device. Open views share one load. The
+the current session and an enrolled device. When all assistants are unlinked,
+Movements checks for retained saves in the background before showing the
+section. Closing the last view cancels its read. The
 browser keeps verified progress in memory while the vault is unlocked and
 reads new events from that position. A change to the retention floor, key
 generation or membership epoch requires a fresh read. Locking, ending the
@@ -182,8 +186,13 @@ Each backup has its own ECDSA P-256 and RSA-OAEP-3072 recovery identity. The cli
 
 Save the words in order and confirm the backup. Nive stores version 1 of the encrypted recovery copy in the same transaction as the signed approval of the recovery identity. Nive never receives the words, the derived key or the plaintext private identity. The client confirms that the backup is ready when the signed membership roster includes the recovery identity and the server reports its encrypted copy is present. If several attempts are unresolved or had different outcomes, keep all the words saved so far and set up a new backup.
 
-New Personal accounts in guided sign-up can save the plan and a first expense
-before setting up recovery. If you lose your last linked device before saving
+New Personal vaults created in the browser include the 12-word backup step.
+The same unlock method sets up the device and prepares the backup. Confirming
+the words commits both on the server. If setup is interrupted, continue the
+same reservation with its original unlock method.
+
+Personal accounts that already deferred recovery can save the plan and a first
+expense before setting up recovery. If you lose your last linked device before saving
 the words, you can lose your plan and transactions. The browser prompts you to
 save the words after the first expense. After seven days or ten distinct saved
 expenses, save the words before making another change in the browser. You can

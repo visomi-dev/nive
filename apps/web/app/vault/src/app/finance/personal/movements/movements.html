@@ -1,266 +1,517 @@
-<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-movements-title">
-  <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
+<section class="min-w-0 space-y-4 wrap-anywhere" aria-labelledby="personal-movements-title">
+  @if (route.routed) {
+    @if (id()) {
+      <a
+        appUI
+        app-workspace-back-link
+        underline="none"
+        routerLink="/personal/movements"
+        queryParamsHandling="preserve"
+        [fragment]="detail()?.id"
+        aria-label="Back to Movements"
+        i18n-aria-label="@@personalBackMovements"
+      >
+        <ng-container i18n="@@personalMovements">Movements</ng-container>
+      </a>
+    } @else {
+      <a
+        appUI
+        app-workspace-back-link
+        underline="none"
+        routerLink="/personal"
+        queryParamsHandling="preserve"
+        aria-label="Back to Personal"
+        i18n-aria-label="@@personalBackIndex"
+      >
+        <ng-container i18n="@@personalPageTitle">Personal</ng-container>
+      </a>
+    }
+
+    @for (screen of [viewKey()]; track screen) {
+      <h1
+        class="workspace-title"
+        #heading
+        appUI
+        appNavigationHeading
+        [appHeadingFragment]="!id() && goalId() ? 'personal-movements' : ''"
+        id="personal-movements-title"
+        [appHeadingFocus]="true"
+      >
+        @if (id() === 'add') {
+          <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+        } @else if (action() === 'edit') {
+          <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
+        } @else if (detail(); as entry) {
+          {{ entry.movement.note || movementName(movementKind(entry)) }}
+        } @else {
+          <ng-container i18n="@@personalMovements">Movements</ng-container>
+        }
+      </h1>
+    }
+  } @else {
+    <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
+  }
 
   @if (ledger(); as ledger) {
-    <div [hidden]="editing()">
-      <app-movement-editor [reviewing]="!!ledgerReview.pending()" [save]="save" (submit)="error.set('')" />
-    </div>
+    @if (!route.routed) {
+      <div [hidden]="editing()">
+        <app-movement-editor [reviewing]="!!ledgerReview.pending()" [save]="save" (submit)="error.set('')" />
+      </div>
 
-    @if (editing(); as entry) {
-      <app-movement-editor
-        [reviewing]="!!ledgerReview.pending()"
-        [original]="entry"
-        [save]="save"
-        (submit)="error.set('')"
-        (saved)="finishEditing($event)"
-        (cancelled)="finishEditing(entry.id)"
-      />
+      @if (editing(); as entry) {
+        <app-movement-editor
+          [reviewing]="!!ledgerReview.pending()"
+          [original]="entry"
+          [save]="save"
+          (submit)="error.set('')"
+          (saved)="finishEditing($event)"
+          (cancelled)="finishEditing(entry.id)"
+        />
+      }
+    } @else {
+      @if (id() === 'add') {
+        @if (action() === 'import') {
+          <app-local-import [standalone]="true" (applied)="showImportResult($event)" />
+
+          @if (imported(); as result) {
+            <div class="flex flex-wrap gap-3">
+              <a
+                appUI
+                class="inline-flex min-h-11 items-center"
+                routerLink="/personal/movements"
+                queryParamsHandling="preserve"
+                i18n="@@shoppingViewMovements"
+              >
+                View movements
+              </a>
+
+              @if (result.accounts) {
+                <a
+                  appUI
+                  class="inline-flex min-h-11 items-center"
+                  routerLink="/personal/accounts"
+                  queryParamsHandling="preserve"
+                  i18n="@@personalTopicAccounts"
+                >
+                  Accounts
+                </a>
+              }
+
+              @if (result.budgets) {
+                <a
+                  appUI
+                  class="inline-flex min-h-11 items-center"
+                  routerLink="/personal/budget"
+                  queryParamsHandling="preserve"
+                  i18n="@@personalTopicBudget"
+                >
+                  Budget
+                </a>
+              }
+            </div>
+          }
+        } @else if (!addKind()) {
+          <ul class="list-none">
+            @for (kind of kinds; track kind) {
+              <li>
+                <a
+                  appUI
+                  class="flex min-h-11 items-center"
+                  [routerLink]="['/personal/movements/add', kind]"
+                  queryParamsHandling="preserve"
+                >
+                  {{ movementName(kind) }}
+                </a>
+              </li>
+            }
+
+            <li>
+              <a
+                appUI
+                class="flex min-h-11 items-center"
+                routerLink="/personal/movements/add/import"
+                queryParamsHandling="preserve"
+                i18n="@@personalImportStatement"
+              >
+                Import a statement
+              </a>
+            </li>
+          </ul>
+        }
+      } @else if (detail(); as entry) {
+        @if (editSnapshot(); as original) {
+          @for (editingEntry of [entry.id]; track editingEntry) {
+            <app-movement-editor
+              [routed]="true"
+              [reviewing]="!!ledgerReview.pending()"
+              [original]="original"
+              [save]="save"
+              (submit)="error.set('')"
+              (saved)="finishEditing($event)"
+              (cancelled)="finishEditing(entry.id)"
+            />
+          }
+        } @else {
+          @for (movement of [entry]; track movement.id) {
+            <ng-container [ngTemplateOutlet]="movementDetail" [ngTemplateOutletContext]="{ $implicit: movement }" />
+          }
+        }
+      } @else if (id()) {
+        <p appUI i18n="@@personalItemUnavailable">This item isn’t available.</p>
+      }
+
+      @if (addKind(); as kind) {
+        <app-movement-editor
+          [routed]="true"
+          [initial-kind]="kind"
+          [goal-id]="goalId()"
+          [reviewing]="!!ledgerReview.pending()"
+          [save]="save"
+          (submit)="error.set('')"
+        />
+      }
     }
 
     @if (error(); as message) {
       <p appUI role="alert">{{ message }}</p>
     }
 
-    <p appUI role="status" [class.sr-only]="!saved()">
-      @if (saved() === 'add_transaction') {
+    <p appUI role="status" [class.sr-only]="!saved() && !saving()">
+      @if (saving()) {
+        <ng-container i18n="@@vaultSyncInProgress">Syncing your data…</ng-container>
+      } @else if (saved() === 'add_transaction') {
         <ng-container i18n="@@personalMovementSaved">Movement saved.</ng-container>
       } @else if (saved()) {
         <ng-container i18n="@@personalSaved">Saved to your data.</ng-container>
       }
     </p>
 
-    <h3
-      #heading
-      appUI
-      uiSize="sm"
-      appNavigationHeading
-      appHeadingFragment="personal-movements"
-      id="personal-movements"
-      class="ui-focus-ring"
-      i18n="@@personalMovementHistory"
-    >
-      Movement history
-    </h3>
+    @if (!embedded() && (!route.routed || !id())) {
+      @if (route.routed) {
+        <div class="flex flex-wrap gap-2">
+          <a
+            appUI="button"
+            routerLink="/personal/movements/add"
+            queryParamsHandling="preserve"
+            class="max-w-full"
+            i18n="@@personalAddMovement"
+          >
+            Add movement
+          </a>
 
-    @if (ledger.movements.length) {
-      <app-movement-filters [ledger]="ledger" [(month)]="month" [(selection)]="selection" />
-    }
-
-    @if (totals().length) {
-      <details>
-        <summary class="cursor-pointer font-medium" i18n="@@personalPeriodTotals">Balance breakdown</summary>
-
-        <ul class="mt-3 grid gap-3 sm:grid-cols-2">
-          @for (total of totals(); track total.id) {
-            <li class="min-w-0 wrap-anywhere">
-              <h3 appUI uiSize="sm">{{ total.name }}</h3>
-
-              <dl class="grid gap-1">
-                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                  <dt i18n="@@personalPeriodOpening">Starting balance</dt>
-
-                  <dd class="ms-auto max-w-full text-end tabular-nums">
-                    {{ total.opening | ledgerMoney: total.currency }}
-                  </dd>
-                </div>
-
-                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                  <dt i18n="@@personalPeriodChange">Net change</dt>
-
-                  <dd class="ms-auto max-w-full text-end tabular-nums">
-                    {{ total.change | ledgerMoney: total.currency }}
-                  </dd>
-                </div>
-
-                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                  <dt i18n="@@personalPeriodClosing">Ending balance</dt>
-
-                  <dd class="ms-auto max-w-full text-end tabular-nums">
-                    {{ total.balanceMinor | ledgerMoney: total.currency }}
-                  </dd>
-                </div>
-
-                @if (total.matched !== undefined) {
-                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                    <dt i18n="@@personalFilteredChange">From matching movements</dt>
-
-                    <dd class="ms-auto max-w-full text-end tabular-nums">
-                      {{ total.matched | ledgerMoney: total.currency }}
-                    </dd>
-                  </div>
-                }
-              </dl>
-            </li>
-          }
-        </ul>
-      </details>
-    }
-
-    <ul
-      class="divide-y divide-zinc-200 wrap-anywhere dark:divide-zinc-700"
-      aria-label="Movement list"
-      i18n-aria-label="@@personalMovementList"
-    >
-      @for (entry of rowsInView(); track entry.id) {
-        <li #row [id]="entry.id" tabindex="-1" class="grid gap-2 py-3 ui-focus-ring">
-          @let movement = entry.movement;
-          @let source = accounts().get(movement.accountId);
-          <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <div>
-              <span class="font-medium">{{ movementName(movementKind(entry)) }}</span>
-              ·
-              <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-            </div>
-
-            @if (source) {
-              <span class="font-medium tabular-nums">
-                {{ movement.amountMinor | ledgerMoney: source.currency }}
-              </span>
-            }
-          </div>
-
-          <p appUI>
-            {{ source?.name }}
-            @if (movement.kind === 'transfer') {
-              <ng-container i18n="@@personalTransferTo">
-                → {{ accounts().get(movement.destinationId)?.name }}
-              </ng-container>
-            }
-            ·
-            @if (entry.category) {
-              {{ entry.category }}
-            } @else {
-              <span tone="muted" i18n="@@personalUncategorized">Uncategorized</span>
-            }
-          </p>
-
-          @if (movement.kind === 'transfer' && movement.goalId) {
-            @if (goals().get(movement.goalId); as goal) {
-              <p appUI tone="muted" i18n="@@personalMovementGoalName">Savings goal · {{ goal }}</p>
-            }
-          }
-
-          @if (movement.note) {
-            <p appUI tone="muted">{{ movement.note }}</p>
-          }
-
-          @if (authors()?.get(activityKey(entry.id, entry)); as device) {
-            <p appUI tone="muted" i18n="@@personalActivitySavedFrom">Saved from {{ deviceLabel(device) }}</p>
-          }
-
-          @if (entry.sources?.length) {
-            <div class="flex flex-wrap gap-2">
-              @for (source of entry.sources; track $index) {
-                <small>{{ sourceText(source) }}</small>
-              }
-            </div>
-          }
-
-          @if (entry.voided || entry.revision) {
-            <p appUI class="flex flex-wrap gap-2" tone="muted">
-              @if (entry.voided) {
-                <span i18n="@@personalMovementVoided">Void</span>
-              }
-
-              @if ((entry.revision ?? 0) > +!!entry.voided) {
-                <span i18n="@@personalEdited">Edited</span>
-              }
-            </p>
-          }
-
-          @if (entry.householdLink?.kind === 'withdrawal') {
-            <p appUI tone="muted" i18n="@@personalFromHousehold">From your household</p>
-          } @else if (entry.householdLink) {
-            <p appUI tone="muted" i18n="@@householdCopyAlreadyLinked">Already in your household</p>
-          }
-
-          @if (!entry.voided) {
-            <div class="flex flex-wrap gap-2">
-              <button
-                appUI
-                type="button"
-                size="sm"
-                variant="secondary"
-                [disabled]="!canWrite() || !!editing()"
-                (click)="edit(entry)"
-                i18n="@@personalEdit"
-              >
-                Edit
-              </button>
-
-              <button
-                appUI
-                #voidButton="appButton"
-                [uiBusyPaused]="!!ledgerReview.pending()"
-                uiBusyDelay="300"
-                type="button"
-                size="sm"
-                variant="secondary"
-                [disabled]="!voidButton.pending() && (!canWrite() || !!editing())"
-                (click)="voidButton.track(voidMovement(entry.id))"
-                i18n="@@personalVoid"
-              >
-                Void transaction
-              </button>
-
-              @if (movement.kind === 'expense' && source && !entry.householdLink) {
-                <button
-                  appUI
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  [disabled]="!canWrite() || !!editing()"
-                  (click)="shareWithHousehold(entry)"
-                  i18n="@@personalShareWithHousehold"
-                >
-                  Share with household
-                </button>
-              } @else if (movement.kind === 'income' && !entry.householdLink) {
-                <button
-                  appUI
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  [disabled]="!canWrite() || !!editing()"
-                  (click)="markWithdrawal(entry)"
-                  i18n="@@personalHouseholdWithdrawalAction"
-                >
-                  Mark household withdrawal
-                </button>
-              }
-            </div>
-          }
-
-          @if (entry.revision) {
-            <details appPersonalActivity>
-              <summary class="cursor-pointer font-medium" i18n="@@personalRevisionHistory">Revision history</summary>
-
-              <app-movement-history class="block pt-2" [entry]="entry" [ledger]="ledger" />
-            </details>
-          }
-        </li>
-      } @empty {
-        <li>
           @if (ledger.movements.length) {
-            <p appUI i18n="@@personalNoMatchingMovements">No movements match these filters.</p>
-
             <button
               appUI
               type="button"
               variant="secondary"
-              class="mt-3"
-              (click)="clearFilters()"
-              i18n="@@personalClearFilters"
+              class="min-h-11"
+              [attr.aria-expanded]="filtersOpen()"
+              aria-controls="personal-movement-filters"
+              (click)="filtersOpen.update((open) => !open)"
+              i18n="@@personalFilter"
             >
-              Clear filters
+              Filter
             </button>
-          } @else {
-            <ng-container i18n="@@personalMovementsEmpty">No movements yet.</ng-container>
           }
-        </li>
+        </div>
+      } @else {
+        <h3
+          #heading
+          appUI
+          uiSize="sm"
+          appNavigationHeading
+          appHeadingFragment="personal-movements"
+          id="personal-movements"
+          class="ui-focus-ring"
+          i18n="@@personalMovementHistory"
+        >
+          Movement history
+        </h3>
       }
-    </ul>
+
+      @if (capacity(); as available) {
+        <div appUI="alert" role="status" [tone]="available.nearLimit ? 'warning' : 'accent'">
+          @if (available.remaining === 0) {
+            <ng-container i18n="@@personalMovementCapacityFull">
+              You’ve reached your transaction limit. You can still edit existing transactions.
+            </ng-container>
+          } @else if (available.nearLimit) {
+            <ng-container i18n="@@personalMovementCapacityWarning">
+              You can add only
+              {{
+                available.remaining // i18n(ph="remaining")
+              }}
+              more before you reach your transaction limit.
+            </ng-container>
+          } @else {
+            <ng-container i18n="@@personalMovementCapacityNotice">
+              You’re nearing your transaction limit. You can add
+              {{
+                available.remaining // i18n(ph="remaining")
+              }}
+              more.
+            </ng-container>
+          }
+        </div>
+      }
+
+      @if (route.routed && ledger.movements.length) {
+        <div id="personal-movement-filters" [hidden]="!filtersOpen()">
+          <ng-container [ngTemplateOutlet]="filters" />
+        </div>
+      } @else if (ledger.movements.length) {
+        <ng-container [ngTemplateOutlet]="filters" />
+      }
+
+      <ul
+        class="divide-y divide-zinc-200 wrap-anywhere dark:divide-zinc-700"
+        aria-label="Movement list"
+        i18n-aria-label="@@personalMovementList"
+      >
+        @for (entry of rowsInView(); track entry.id) {
+          @if (route.routed) {
+            @let movement = entry.movement;
+            @let source = accounts().get(movement.accountId);
+            <li>
+              <a
+                #row
+                [id]="entry.id"
+                routerLink="/personal/movements/detail"
+                [fragment]="entry.id"
+                queryParamsHandling="preserve"
+                class="workspace-row flex-wrap justify-between ui-focus-ring"
+              >
+                <span class="min-w-0 flex-1 basis-32">
+                  <strong class="block">
+                    {{ movement.note || entry.category || movementName(movementKind(entry)) }}
+                  </strong>
+
+                  <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+                    <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+                    · {{ source?.name }}
+                    @if (entry.voided) {
+                      ·
+                      <ng-container i18n="@@personalMovementVoided">Void</ng-container>
+                    }
+                  </span>
+                </span>
+
+                @if (source) {
+                  <span class="ms-auto font-semibold tabular-nums">
+                    {{
+                      amountForList(entry)
+                        | ledgerMoney: source.currency : (multipleCurrencies() ? 'code' : 'own') : true
+                    }}
+                  </span>
+                }
+              </a>
+            </li>
+          } @else {
+            <li #row [id]="entry.id" tabindex="-1" class="grid gap-2 py-3 ui-focus-ring">
+              <ng-container [ngTemplateOutlet]="movementDetail" [ngTemplateOutletContext]="{ $implicit: entry }" />
+            </li>
+          }
+        } @empty {
+          <li>
+            @if (ledger.movements.length) {
+              <p appUI i18n="@@personalNoMatchingMovements">No movements match these filters.</p>
+
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                class="mt-3"
+                (click)="clearFilters()"
+                i18n="@@personalClearFilters"
+              >
+                Clear filters
+              </button>
+            } @else {
+              <ng-container i18n="@@personalMovementsEmpty">No movements yet.</ng-container>
+            }
+          </li>
+        }
+      </ul>
+
+      @if (route.routed) {
+        <app-personal-activity-panel />
+      }
+    }
   }
 </section>
 
 <app-ledger-confirmation #ledgerReview />
+
+<ng-template #filters>
+  @if (ledger(); as ledger) {
+    <app-movement-filters
+      [ledger]="ledger"
+      [month]="currentMonth()"
+      (monthChange)="setMonth($event)"
+      [(selection)]="selection"
+    />
+  }
+</ng-template>
+
+<ng-template #movementDetail let-entry>
+  @if (ledger(); as ledger) {
+    <div class="grid gap-3 wrap-anywhere">
+      @let movement = entry.movement;
+      @let source = accounts().get(movement.accountId);
+      <p appUI tone="muted">
+        {{ movementName(movementKind(entry)) }} ·
+        <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+      </p>
+
+      @if (source) {
+        @if (route.routed) {
+          <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+            <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+              {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
+            </p>
+          </div>
+        } @else {
+          <span class="font-medium tabular-nums">
+            {{ movement.amountMinor | ledgerMoney: source.currency }}
+          </span>
+        }
+      }
+
+      <p appUI>
+        @if (source) {
+          {{ source.name }}
+          @if (movement.kind === 'transfer') {
+            <ng-container i18n="@@personalTransferTo">
+              → {{ accounts().get(movement.destinationId)?.name }}
+            </ng-container>
+          }
+          ·
+        }
+
+        @if (entry.category) {
+          {{ entry.category }}
+        } @else {
+          <span tone="muted" i18n="@@personalUncategorized">Uncategorized</span>
+        }
+      </p>
+
+      @if (movement.kind === 'transfer' && movement.goalId) {
+        @if (goals().get(movement.goalId); as goal) {
+          <p appUI tone="muted" i18n="@@personalMovementGoalName">Savings goal · {{ goal }}</p>
+        }
+      }
+
+      @if (movement.note && !route.routed) {
+        <p appUI tone="muted">{{ movement.note }}</p>
+      }
+
+      @if (entry.voided || entry.revision) {
+        <p appUI class="flex flex-wrap gap-2" tone="muted">
+          @if (entry.voided) {
+            <span i18n="@@personalMovementVoided">Void</span>
+          }
+
+          @if ((entry.revision ?? 0) > +!!entry.voided) {
+            <span i18n="@@personalEdited">Edited</span>
+          }
+        </p>
+      }
+
+      @if (entry.householdLink?.kind === 'withdrawal') {
+        <p appUI tone="muted" i18n="@@personalFromHousehold">From your household</p>
+      } @else if (entry.householdLink) {
+        <p appUI tone="muted" i18n="@@householdCopyAlreadyLinked">Already in your household</p>
+      }
+
+      @if (!entry.voided) {
+        <div class="flex flex-wrap gap-2">
+          <button
+            appUI
+            type="button"
+            [variant]="route.routed ? 'primary' : 'secondary'"
+            [disabled]="!canWrite() || !!editing()"
+            (click)="edit(entry)"
+            i18n="@@personalEdit"
+          >
+            Edit
+          </button>
+
+          @if (movement.kind === 'expense' && source && !entry.householdLink) {
+            <button
+              appUI
+              type="button"
+              [appPersonalActionRow]="route.routed"
+              [variant]="route.routed ? 'ghost' : 'secondary'"
+              [disabled]="!canWrite() || !!editing()"
+              (click)="shareWithHousehold(entry)"
+              i18n="@@personalShareWithHousehold"
+            >
+              Share with household
+            </button>
+          } @else if (movement.kind === 'income' && !entry.householdLink) {
+            <button
+              appUI
+              type="button"
+              [appPersonalActionRow]="route.routed"
+              [variant]="route.routed ? 'ghost' : 'secondary'"
+              [disabled]="!canWrite() || !!editing()"
+              (click)="markWithdrawal(entry)"
+              i18n="@@personalHouseholdWithdrawalAction"
+            >
+              Mark household withdrawal
+            </button>
+          }
+        </div>
+      }
+
+      @if (entry.revision || (route.routed && activity?.canRead())) {
+        <details appPersonalActivity>
+          <summary
+            class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
+            i18n="@@personalRevisionHistory"
+          >
+            Revision history
+          </summary>
+
+          <app-movement-history class="block pt-2" [entry]="entry" [ledger]="ledger" />
+        </details>
+      }
+
+      @if (entry.sources?.length) {
+        <details>
+          <summary
+            class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
+            i18n="@@personalImportedFromFile"
+          >
+            Imported from a file
+          </summary>
+
+          <ul>
+            @for (source of entry.sources; track $index) {
+              <li>{{ sourceText(source) }}</li>
+            }
+          </ul>
+        </details>
+      }
+
+      @if (!entry.voided) {
+        <div>
+          <button
+            appUI
+            #voidButton="appButton"
+            [uiBusyPaused]="!!ledgerReview.pending()"
+            uiBusyDelay="300"
+            type="button"
+            [appPersonalActionRow]="route.routed"
+            [variant]="route.routed ? 'ghost' : 'secondary'"
+            [disabled]="!voidButton.pending() && (!canWrite() || !!editing())"
+            (click)="voidButton.track(voidMovement(entry.id))"
+            i18n="@@personalVoid"
+          >
+            Void transaction
+          </button>
+        </div>
+      }
+    </div>
+  }
+</ng-template>

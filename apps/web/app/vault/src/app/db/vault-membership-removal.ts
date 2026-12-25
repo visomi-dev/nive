@@ -6,14 +6,18 @@ export function membershipRemoval(
   { verified }: CheckedMembership,
   decision: AccessDecision,
 ): { ids: string[]; householdMemberId?: string } | undefined {
-  if (!('ids' in decision) || !decision.ids.length) {
+  if (!('ids' in decision)) {
     return;
   }
 
   const { head } = verified;
 
-  if (decision.checkpoint !== head.pin.checkpoint) {
+  if ((decision.ids.length || decision.checkpoint) && decision.checkpoint !== head.pin.checkpoint) {
     throw new VaultError('revision-conflict');
+  }
+
+  if (!decision.ids.length) {
+    return;
   }
 
   // Older servers can include other accounts' recovery identities in the decision.

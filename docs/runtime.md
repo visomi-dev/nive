@@ -185,26 +185,40 @@ aggregates under **Agent**.
 The agent harness consists of the browser onboarding and Security review, the
 local vault-agent process, and the CLI or stdio client that calls it.
 
-After registering, choose **Connect my agent**. Build the runtime, configure your stdio MCP
-client if you use one, and run `nive login --email you@example.com`. Paste the printed approval
-link into Nive, then enter the six-digit code from the terminal. Nive may ask you to confirm
-your identity again. When the agent signs in, setup advances.
+Open **Menu → Your AI assistant** (**Menú → Tu asistente de IA**). You can start there,
+from the assistant card on **Home**, or from **Your plan → With my AI assistant**.
+Return through the menu any time. If the vault is locked, unlock it to resume.
+If you start from **Your plan** without a vault, save your 12 words and confirm
+the backup during vault setup before the guide opens.
 
-With the gateway's private bucket configured, [initialize the vault and save your recovery words](#initialize-or-join-a-vault).
-If you already have a browser-created vault, run `nive join` and approve the runtime
-from an unlocked browser through **Link a device → Review request**.
-If the runtime is already linked, unlock it and run `nive accounts list` to confirm the connection.
+1. In **Connect your assistant**, choose the assistant you use and follow its setup steps
+   on your computer. Choose **Get a pairing code**.
+2. In **Sign in with your AI assistant**, run the displayed
+   `npx -y @gonive/mcp login --email 'you@example.com'` command. The terminal prints
+   `Pairing code:` with six digits and `Approve at:` with a link. Choose
+   **I have the account code**. If you're using your phone, send yourself the link so you
+   can paste it into **Approval link**. Choose **Review request**, enter the six digits,
+   and choose **Approve request** on a browser signed in to your account. This gives
+   your assistant its own account session.
+3. For a vault you already created, run the displayed `npx -y @gonive/mcp join` command.
+   Set a six-digit PIN for the computer at `New vault PIN:` and repeat it at
+   `Confirm new vault PIN:`. Keep this terminal open. In the guide on the device that can
+   unlock the vault, the guide shows pending requests under **Open the vault request**.
+   Check the time and choose **Review request** on the one you just started. If it hasn't
+   appeared, choose **I have the vault code**, then **Don’t see it? Paste the link** to
+   enter the new `Approve at:` link. Enter the eight digits from `Vault pairing code:`
+   and choose **Approve this device**. Nive will never ask you for this code.
+   Approve only if you just started this request. The terminal prints `Vault joined and unlocked.`
+   once it finishes.
 
-To link this browser, request pairing in setup, run `nive pair --request <requestId>` in the
-unlocked runtime, and enter the eight-digit browser code. Keep the page open while it links
-and pulls the encrypted ledger. Once setup is complete, open **Personal finances**. Try asking
-your agent “Set up my budget with my accounts.” The agent presents sensitive changes such as
-initial accounts, transactions and budgets for approval in the terminal or MCP client. Daily
-operations need no approval.
+You can open either approval link directly on the device that can approve it. If a request
+was denied, cancelled, or expired, run its command again to get a new code.
 
-Choose **Set up on the web** to create the vault in your browser and add the first account
-and movement there. **Home** links back to agent setup when the account has no ledger data.
-When the vault is locked, unlock it so Nive can check your progress.
+To create a vault on the computer and link a browser to it, follow
+[Initialize or join a vault](#initialize-or-join-a-vault). When the guide says **Your assistant
+is ready**, ask your assistant “How much did I spend this month?” on your computer. Some
+changes need your approval in the terminal. **Go to Home** opens Home on the device
+showing the guide. Choose **Continue by hand** in **Your plan** to set up the plan yourself.
 
 ## Sign in the runtime
 
@@ -222,7 +236,7 @@ It occasionally checks status for missed notifications and uses bounded backoff 
 socket is unavailable or disconnects. The request ends when the code expires. Press
 Ctrl+C to cancel.
 
-The runtime has its own session, shown as **Nive local agent** in **Security → Sessions**.
+The runtime has its own session, shown as **Nive local runtime** in **Menu → Account → Security settings → Sessions**.
 It calls the Vault API under its usual access rules. Finance logic and ledger
 decryption run in the local agent. Account-security
 changes require a full browser session. Signing in is separate from pairing the runtime

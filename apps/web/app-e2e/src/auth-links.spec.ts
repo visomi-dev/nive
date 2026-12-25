@@ -108,11 +108,13 @@ async function checkFooter(page: Page, locale: string, destinations: readonly st
 
   await expect(links).toHaveCount(destinations.length);
 
-  const bounds = await footer.boundingBox();
+  const titleX = await page.getByRole('heading', { level: 1 }).evaluate((element) => {
+    const range = document.createRange();
 
-  if (!bounds) {
-    throw new Error('Authentication footer is missing');
-  }
+    range.selectNodeContents(element);
+
+    return range.getBoundingClientRect().left;
+  });
 
   const boxes: { y: number; height: number }[] = [];
 
@@ -130,13 +132,15 @@ async function checkFooter(page: Page, locale: string, destinations: readonly st
     }
 
     expect(box.height).toBeGreaterThanOrEqual(44);
-    const group = await link.evaluate((element) => {
-      const rect = (element.parentElement?.tagName === 'P' ? element.parentElement : element).getBoundingClientRect();
+    const textX = await link.evaluate((element) => {
+      const range = document.createRange();
 
-      return { x: rect.x, width: rect.width };
+      range.selectNodeContents(element);
+
+      return range.getBoundingClientRect().left;
     });
 
-    expect(Math.abs(group.x + group.width / 2 - (bounds.x + bounds.width / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(textX - titleX)).toBeLessThanOrEqual(1);
 
     boxes.push(box);
   }

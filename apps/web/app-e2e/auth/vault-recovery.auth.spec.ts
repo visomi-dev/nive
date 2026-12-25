@@ -1,10 +1,11 @@
 /* eslint-disable max-lines -- Keep the existing-vault recovery scenarios together in the same auth shard. */
 import { randomUUID } from 'node:crypto';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
+  personalTopic,
   completeVaultPull,
   expectLedgerAccount,
   ledgerAccount,
@@ -16,12 +17,14 @@ import {
   chooseRecoveryPin,
   authClientHeaders,
   expect,
+  expectLockedHome,
   passwordStart,
   requestPairingWithPin,
   startVaultRecovery,
   saveRecoveryWords,
   signup,
   test,
+  waitForRequestWindow,
   virtualPasskey,
   vaultUnlockUrl,
   addSignInPasskey,
@@ -58,8 +61,71 @@ async function saveDeviceBackup(page: Page, url: string): Promise<string> {
   return saveRecoveryWords(page);
 }
 
+function holdRequest() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return { pending, release };
+}
+
+async function confirmDuringReconciliation(page: Page, dialog: Locator, confirm: Locator, releasePull: () => void) {
+  const retry = holdRequest();
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+  const status = dialog.getByRole('status');
+  let reads = 0;
+
+  await page.route(
+    '**/devices',
+    async (route) => {
+      if (++reads > 1) {
+        await retry.pending;
+      }
+
+      await route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { error: 'rate_limited' } });
+    },
+    { times: 3 },
+  );
+
+  try {
+    await confirm.click();
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeEnabled();
+
+    expect(reads).toBe(0);
+
+    const throttled = page.waitForResponse(
+      (response) => response.url().endsWith('/devices') && response.status() === 429,
+    );
+
+    releasePull();
+
+    await throttled;
+
+    await expect(status).toHaveText('Updating vault access…');
+
+    await expect(cancel).toBeDisabled();
+  } finally {
+    retry.release();
+  }
+
+  await expect(dialog.getByRole('alert')).toContainText('Vault access could not be updated.');
+
+  await expect(status).toHaveCount(0);
+
+  await expect(cancel).toBeEnabled();
+
+  expect(reads).toBe(3);
+
+  await cancel.click();
+}
+
 async function checkBackupRemoval(access: ReturnType<Page['getByRole']>, reason: string) {
-  await expect(access.getByRole('button', { name: 'Replace this backup' })).toHaveCount(
+  // Reconciliation can block backup actions after the roster already reflects the revocation.
+  await expect(access.getByText('Recovery backup', { exact: true })).toHaveCount(
     reason === 'It was lost or stolen' ? 1 : 2,
   );
 }
@@ -107,13 +173,13 @@ async function makeVault(page: Page, label: string, account?: string) {
 
   const passphrase = await saveRecoveryWords(page);
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
   if (account) {
     await publishLedgerAccount(page, account);
   }
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
   return { url: page.url(), passphrase };
 }
@@ -156,9 +222,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         expect(handoff.status()).toBe(200);
 
-        await peer.waitForURL('/en/home');
-
-        await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+        await expectLockedHome(peer);
 
         return peer;
       };
@@ -220,6 +284,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await expectLedgerAccount(page, oldNote, { timeout: 20_000 });
       };
 
+      const pull = holdRequest();
+      const pullStarted = holdRequest();
+
       try {
         const revoked = await spawnProfile();
 
@@ -237,14 +304,24 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
           await expect(member.getByText(label, { exact: true })).toBeVisible();
 
-          await expect(id).toHaveCSS('white-space', 'nowrap');
-
-          await expect(id).toHaveCSS('text-overflow', 'ellipsis');
+          await expect(id).toHaveCount(0);
         }
 
         await expect(members.last().getByRole('button', { name: 'Replace this backup' })).toBeVisible();
 
         const deviceBackup = await saveDeviceBackup(revoked, owner.url);
+
+        await page.route(
+          '**/sync/pull',
+          async (route) => {
+            pullStarted.release();
+
+            await pull.pending;
+
+            await route.continue();
+          },
+          { times: 1 },
+        );
 
         await page.goto(owner.url);
 
@@ -254,8 +331,9 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         const oldRecoveryId = await members
           .last()
-          .getByTitle(/^[\da-f-]{36}$/i)
-          .getAttribute('title');
+          .locator('[id^="vault-member-"]')
+          .getAttribute('id')
+          .then((id) => id?.replace('vault-member-', ''));
 
         const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
         const dialog = page.getByRole('dialog', { name: 'Why remove this device?', exact: true });
@@ -280,7 +358,21 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
           dialog.getByText('If it was lost or stolen, backups set up from it will stop working.'),
         ).toBeVisible();
 
-        await dialog.getByRole('button', { name: reason, exact: true }).click();
+        const confirm = dialog.getByRole('button', { name: reason, exact: true });
+
+        await test.step('Keep the tap during a vault pull and show progress through a rate-limited roster read', async () => {
+          await pullStarted.pending;
+
+          await confirmDuringReconciliation(page, dialog, confirm, pull.release);
+
+          await waitForRequestWindow();
+
+          await expect(revoke).toBeFocused();
+
+          await revoke.press('Enter');
+        });
+
+        await confirm.click();
 
         await expect(dialog).toBeHidden();
 
@@ -342,6 +434,8 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expectLedgerAccount(newcomer, newNote, { timeout: 20_000 });
       } finally {
+        pull.release();
+
         await Promise.all(contexts.map((context) => context.close()));
       }
     },
@@ -395,7 +489,7 @@ test(
         peer.getByLabel('Verification code', { exact: true }).fill(code),
       );
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await peer.goto(first.url);
 
@@ -519,15 +613,15 @@ test(
 
       await peer.goto(directory);
 
-      const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
+      const otherRow = peer.locator(`[data-vault-workspace="${otherId}"]`);
 
       await expect(otherRow.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
 
-      await expect(otherRow.getByText(otherId, { exact: false })).toBeHidden();
+      await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
 
       await otherRow.getByText('Manage vault', { exact: true }).press('Enter');
 
-      await expect(otherRow.getByText(otherId, { exact: false })).toBeVisible();
+      await expect(otherRow.getByText(otherId, { exact: false })).toHaveCount(0);
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
@@ -549,8 +643,7 @@ test(
       await expect(otherRow).toHaveCount(0);
 
       await peer
-        .getByRole('listitem')
-        .filter({ hasText: firstId })
+        .locator(`[data-vault-workspace="${firstId}"]`)
         .getByRole('button', { name: /Unlock your vault/ })
         .click();
 
@@ -643,9 +736,11 @@ test('finishes recovery approval when the user opens personal finances', { tag: 
   expect(pull.ok(), `Vault pull returned HTTP ${pull.status()}`).toBe(true);
   expect(pull.request().postDataJSON().authorization.epoch).toBe(approved.request().postDataJSON().payload.epoch);
 
+  await personalTopic(page, 'accounts');
+
   await expect(ledgerAccount(page, legacyAccount)).toBeVisible();
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+  await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 });
 
 test(
@@ -666,7 +761,7 @@ test(
 
     await publishLedgerAccount(page, updated);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
     await page.context().close();
 
@@ -685,7 +780,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expectLockedHome(peer);
 
       await addSignInPasskey(peer);
 
@@ -742,7 +837,9 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expect(peer).toHaveURL('/en/welcome');
+
+      await expect(peer.getByRole('heading', { name: 'We’re setting up your vault', exact: true })).toBeVisible();
 
       await beginVault(peer, 'Continue vault setup');
 
@@ -750,13 +847,13 @@ test(
 
       const phrase = await completeVaultPull(page, () => saveRecoveryWords(page));
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const note = 'Synthetic winning setup';
 
       await publishLedgerAccount(page, note);
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
+      await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
 
       const [loser] = await Promise.all([
         peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),

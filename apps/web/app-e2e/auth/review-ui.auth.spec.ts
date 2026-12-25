@@ -1,10 +1,10 @@
 import type { Page, TestInfo } from '@playwright/test';
 
-import { expect, openAccount, signup, test, surfacePath } from './support/fixtures';
+import { expect, signup, test, surfacePath } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
-import { resumeLegacyWelcome } from './support/welcome';
+import { pin, resumeLegacyWelcome } from './support/welcome';
 
-import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
 async function capture(page: Page, info: TestInfo, filename: string) {
   if (!(info.project.name === 'auth-chromium')) {
@@ -17,56 +17,51 @@ async function capture(page: Page, info: TestInfo, filename: string) {
 }
 
 test(
-  'keeps the continuous shell, compact navigation and nested account destinations keyboard accessible',
-  { tag: '@devices' },
+  'keeps the desktop frame and grouped settings keyboard accessible',
+  { tag: ['@devices', '@shell'] },
   async ({ page, baseURL }, info) => {
     await page.setViewportSize({ width: 1680, height: 900 });
-
-    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
-
-    await page.addInitScript((key) => localStorage.setItem(key, 'reject'), browserConsentKey);
 
     const email = await signup(page);
 
     await resumeLegacyWelcome(page);
 
+    await page.getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+
+    await expect(page.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
+
+    await page.goto('/en/menu');
+
     const sidebar = page.locator('app-sidebar');
     const navigation = sidebar.getByRole('navigation', { name: 'Primary navigation' });
-    const brand = page.getByRole('link', { name: 'Nive', exact: true });
-    const panel = page.locator('[data-slot="shell-panel"]');
+    const menuLink = navigation.getByRole('link', { name: 'Menu', exact: true });
     const main = page.getByRole('main');
-    const header = page.locator('header[app-topbar]');
-    const accountTrigger = page.getByRole('button', { name: 'Account menu' });
-    const account = page.locator('#workspace-account-popover');
-    const policy = browserPrivacyCopy.en.privacyPolicy;
-    const privacy = sidebar.getByRole('link', { name: policy, exact: true });
-    const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
-    const expand = page.getByRole('button', { name: 'Expand sidebar' });
-    const vault = navigation.getByRole('link', { name: 'Vault' });
+    const panel = page.locator('[data-slot="shell-panel"]');
+    const brand = page.getByRole('link', { name: 'Nive', exact: true });
 
     await expect(brand).toHaveCount(1);
 
     await expect(brand).toHaveAttribute('href', '/en/home');
 
-    await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
+    await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal', 'Household', 'Menu']);
 
-    await main.getByRole('button', { name: 'Continue', exact: true }).click();
-
-    await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
-
-    await brand.click();
+    await brand.press('Enter');
 
     await expect(page).toHaveURL('/en/welcome');
 
     await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
-    await vault.click();
+    await page.goto('/en/menu/security');
+
+    await main.getByRole('link', { name: 'Vaults and backups', exact: true }).press('Enter');
 
     await expect(page).toHaveURL('/en/vault');
 
     await expect(main.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
 
-    await expect(vault).toHaveAttribute('aria-current', 'page');
+    await expect(menuLink).toHaveAttribute('aria-current', 'page');
+
+    await menuLink.press('Enter');
 
     await expect(panel).toHaveCSS('border-radius', '0px');
 
@@ -74,23 +69,14 @@ test(
 
     await expect(panel).toHaveCSS('box-shadow', 'none');
 
-    await expect(main.getByRole('link', { name: policy, exact: true })).toHaveCount(0);
-
-    await expect(page.getByRole('link', { name: policy, exact: true })).toHaveCount(1);
-
-    const policyUrl = new URL('/en/privacy/', baseURL);
-
-    policyUrl.hostname = 'www.nive.localhost';
-
-    await expect(privacy).toHaveAttribute('href', policyUrl.href);
+    const before = await sidebar.boundingBox();
 
     await main.evaluate((element) => {
       const fixture = document.createElement('div');
 
-      fixture.setAttribute('data-scroll-fixture', '');
-      fixture.setAttribute('aria-hidden', 'true');
       fixture.style.minHeight = '2000px';
       element.append(fixture);
+      element.scrollTop = 350;
     });
 
     await expect
@@ -104,165 +90,126 @@ test(
             meetsRail: Math.abs(bounds.left - rail.right) < 1,
             meetsViewport: Math.abs(bounds.right - innerWidth) < 1,
             centeredContent: content.left > bounds.left && content.right < bounds.right,
-            scrollable: element.scrollHeight > element.clientHeight,
           };
         }),
       )
-      .toEqual({ meetsRail: true, meetsViewport: true, centeredContent: true, scrollable: true });
-
-    const beforeScroll = await header.boundingBox();
-
-    await main.evaluate((element) => element.scrollTo({ top: 350, behavior: 'instant' }));
+      .toEqual({ meetsRail: true, meetsViewport: true, centeredContent: true });
 
     await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
-    const afterScroll = await header.boundingBox();
+    const after = await sidebar.boundingBox();
+
+    expect(after).toEqual(before);
+
     const documentScroll = await page.evaluate(() => document.scrollingElement!.scrollTop);
 
-    expect(afterScroll).toEqual(beforeScroll);
     expect(documentScroll).toBe(0);
-
-    await main.evaluate((element) => {
-      element.scrollTo({ top: 0, behavior: 'instant' });
-      element.querySelector('[data-scroll-fixture]')?.remove();
-    });
 
     await capture(page, info, 'shell-desktop-expanded-en.png');
 
-    await accountTrigger.press('Enter');
+    await sidebar.getByRole('button', { name: 'Collapse sidebar' }).press('Enter');
 
-    await expect(account).toBeVisible();
-
-    await expect(accountTrigger).toHaveAccessibleDescription(email);
-
-    await capture(page, info, 'shell-desktop-expanded-account-light-en.png');
-
-    await page.keyboard.press('Escape');
-
-    await expect(account).toBeHidden();
-
-    const workspace = navigation.locator('summary');
-
-    await workspace.press('Enter');
-
-    await expect(vault).toBeHidden();
-
-    await workspace.press('Enter');
-
-    await expect(vault).toBeVisible();
-
-    await collapse.press('Enter');
-
-    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    const expand = sidebar.getByRole('button', { name: 'Expand sidebar' });
 
     await expect(expand).toBeFocused();
 
-    await expect(brand).toHaveCount(1);
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
 
     await expect(sidebar).toHaveCSS('width', '72px');
 
-    await expect(vault).toHaveAttribute('title', 'Vault');
+    await expect(brand).toHaveCount(1);
 
-    await expect(vault.getByText('Vault')).toHaveCSS('position', 'absolute');
+    await expect(menuLink).toHaveAttribute('title', 'Menu');
 
-    await expect(vault.locator('svg')).toBeVisible();
+    await expect(menuLink.locator('[data-slot="label"]')).toHaveCSS('position', 'absolute');
+
+    await expect(menuLink.locator('svg')).toBeVisible();
 
     await capture(page, info, 'shell-desktop-compact-en.png');
-
-    await accountTrigger.press('Enter');
-
-    await expect(account).toBeVisible();
-
-    await expect(account).toHaveCSS('border-top-width', '1px');
-
-    await expect(account).not.toHaveCSS('box-shadow', 'none');
-
-    await expect(accountTrigger).toHaveAttribute('aria-expanded', 'true');
-
-    await expect(account.getByText(email, { exact: true })).toHaveCount(0);
-
-    await expect(account.locator('[appUI="avatar"]')).toHaveCount(0);
-
-    await expect(accountTrigger).toHaveAccessibleDescription(email);
-
-    const actions = account.locator('nav > a, nav > details > summary, :scope > div > button');
-
-    await expect(actions).toHaveText(['Account', 'Security', 'Security settings', 'Settings', 'Sign out']);
-
-    await expect(actions.locator('[data-slot="icon"]')).toHaveCount(5);
-
-    await expect(actions.filter({ hasText: 'Security settings' })).toHaveCSS('list-style-type', 'none');
-
-    await expect(account.getByRole('button').last()).toHaveText('Sign out');
-
-    await page.emulateMedia({ colorScheme: 'dark' });
-
-    await capture(page, info, 'shell-desktop-compact-account-dark-en.png');
-
-    await page.emulateMedia({ colorScheme: 'light' });
-
-    await page.keyboard.press('Tab');
-
-    await expect(account.getByRole('link', { name: 'Account', exact: true })).toBeFocused();
-
-    await account
-      .locator('summary')
-      .filter({ hasText: /^Settings$/ })
-      .press('Enter');
-
-    await page.keyboard.press('Tab');
-
-    const settingsPrivacy = account.getByRole('link', { name: browserPrivacyCopy.en.privacy, exact: true });
-
-    await expect(settingsPrivacy).toBeFocused();
-
-    await expect(settingsPrivacy).toHaveAttribute('href', policyUrl.href);
-
-    await page.keyboard.press('Escape');
-
-    await expect(account).toBeHidden();
-
-    await expect(accountTrigger).toBeFocused();
-
-    await page.keyboard.press('Tab');
-
-    await expect(privacy).toBeFocused();
-
-    await expect(privacy).toHaveAttribute('title', policy);
-
-    await expect(privacy.getByText(policy)).toHaveCSS('position', 'absolute');
 
     await expand.press('Enter');
 
     await expect(sidebar).toHaveCSS('width', '272px');
 
-    await openAccount(page);
+    await main.getByRole('link', { name: 'Help and privacy' }).press('Enter');
 
-    await account.locator('summary').filter({ hasText: 'Security settings' }).press('Enter');
+    await expect(main.getByRole('heading', { name: 'Help and privacy' })).toBeFocused();
 
-    const desktopSessions = account.getByRole('link', { name: 'Sessions', exact: true });
+    const policyUrl = new URL('/en/privacy/', baseURL);
 
-    await expect(desktopSessions).toHaveAttribute('href', surfacePath('app', '/en/security/sessions'));
+    policyUrl.hostname = 'www.nive.localhost';
 
-    await desktopSessions.press('Enter');
+    const privacy = page.getByRole('link', { name: browserPrivacyCopy.en.privacy, exact: true });
+
+    await expect(privacy).toHaveCount(1);
+
+    await expect(privacy).toHaveAttribute('href', policyUrl.href);
+
+    await main.getByRole('link', { name: 'Help', exact: true }).focus();
+
+    await page.keyboard.press('Tab');
+
+    await expect(privacy).toBeFocused();
+
+    const back = main.getByRole('link', { name: 'Back to menu', exact: true });
+
+    await expect(back).toHaveText('Menu');
+
+    await expect(back.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+
+    await back.press('Enter');
+
+    await main.getByRole('link', { name: 'Your account' }).press('Enter');
+
+    await expect(main.getByRole('heading', { name: 'Your account' })).toBeFocused();
+
+    await expect(main.getByText(email, { exact: true })).toBeVisible();
+
+    await expect(menuLink).toHaveAttribute('aria-current', 'page');
+
+    for (const [name, path] of [
+      ['Email', '/account'],
+      ['Password', '/security/password'],
+      ['Passkeys', '/security/passkeys'],
+      ['Google', '/security/google'],
+      ['Two-step verification', '/security/totp'],
+    ]) {
+      await expect(main.getByRole('link', { name, exact: true })).toHaveAttribute(
+        'href',
+        surfacePath('app', `/en${path}`),
+      );
+    }
+
+    const sessions = main.getByRole('link', { name: 'Sessions', exact: true });
+
+    await expect(sessions).toHaveAttribute('href', surfacePath('app', '/en/security/sessions'));
+
+    await sessions.press('Enter');
 
     await expect(page).toHaveURL(surfacePath('app', '/en/security/sessions'));
 
-    await expect(account).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveAttribute('aria-current', 'page');
 
-    const security = page.getByRole('link', { name: 'Security', exact: true });
-
-    await expect(security).toHaveAttribute('aria-current', 'page');
-
-    await expect(security).toHaveClass(/bg-zinc-200/);
+    await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveClass(/font-semibold/);
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const mobileHeader = page.getByRole('banner');
+
+    await expect(mobileHeader.getByRole('link', { name: 'Back to menu', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('vault', '/en/menu'),
+    );
+
+    await expect(mobileHeader.getByRole('link')).toHaveCount(1);
+
+    await expect(mobileHeader.locator('[data-theme-switcher]')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
     await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
+
+    await expect(page.getByRole('link', { name: 'Seguridad', exact: true })).toHaveAttribute('aria-current', 'page');
 
     await page.setViewportSize({ width: 1680, height: 900 });
 
@@ -270,143 +217,42 @@ test(
 
     await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
 
+    await expect(page.getByRole('navigation', { name: 'Navegación principal', exact: true })).toHaveCount(0);
+
     await expect(main.getByRole('heading', { name: '¿Cada cuándo recibes tu dinero?', exact: true })).toBeFocused();
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await expect(brand).toHaveCount(1);
+    await page.goto('/es/menu/help');
 
-    await expect(brand).toHaveAttribute('href', '/es/home');
+    const mobileBack = main.getByRole('link', { name: 'Volver al menú', exact: true });
+
+    await expect(mobileBack).toHaveText('Menú');
 
     await expect(page.getByRole('button', { name: 'Contraer menú lateral' })).toHaveCount(0);
 
-    const drawer = page.locator('#mobile-navigation');
-    const menu = page.getByRole('button', { name: 'Menú', exact: true });
+    await expect(page.getByRole('link', { name: 'Nive', exact: true })).toHaveCount(0);
 
-    await menu.press('Enter');
-
-    await expect(drawer).toBeVisible();
-
-    await expect(drawer.getByRole('link', { name: 'Nive' })).toBeVisible();
-
-    await expect(page.locator('header[app-topbar] .mobile-brand')).toBeHidden();
-
-    await expect(brand).toHaveCount(1);
-
-    await expect(drawer).toHaveCSS('width', '390px');
-
-    const mobilePolicy = browserPrivacyCopy.es.privacyPolicy;
-
-    await expect(page.getByRole('link', { name: mobilePolicy, exact: true })).toHaveCount(1);
-
-    const disclosure = drawer.locator('footer > details');
-    const summary = disclosure.locator(':scope > summary');
-    const accountLink = disclosure.getByRole('link', { name: 'Cuenta', exact: true });
-    const mobilePrivacy = drawer.getByRole('link', { name: mobilePolicy, exact: true });
-    const backgrounds = new Set<string>();
-
-    await expect(summary).toHaveCSS('list-style-type', 'none');
-
-    for (const { colorScheme, theme } of [
-      { colorScheme: 'light', theme: 'app-root:not(.dark)' },
-      { colorScheme: 'dark', theme: 'app-root.dark' },
-    ] as const) {
-      await page.emulateMedia({ colorScheme });
-
-      // Media emulation can finish before the app applies the new theme.
-      await expect(page.locator(theme)).toHaveCount(1);
-
-      await expect(accountLink).toBeHidden();
-
-      await expect(disclosure).toHaveCSS('border-top-width', '0px');
-
-      await expect(disclosure).toHaveCSS('box-shadow', 'none');
-
-      await expect
-        .poll(() =>
-          drawer
-            .or(disclosure)
-            .evaluateAll((elements) =>
-              elements
-                .flatMap((element) => element.getAnimations())
-                .some(
-                  (animation) =>
-                    animation instanceof CSSTransition && animation.transitionProperty === 'background-color',
-                ),
-            ),
-        )
-        .toBe(false);
-
-      const background = await drawer.evaluate((element) => getComputedStyle(element).backgroundColor);
-      const disclosureBackground = await disclosure.evaluate((element) => getComputedStyle(element).backgroundColor);
-
-      expect(disclosureBackground).not.toBe(background);
-
-      backgrounds.add(disclosureBackground);
-
-      await drawer.getByRole('link', { name: 'Bóveda' }).focus();
-
-      await page.keyboard.press('Tab');
-
-      await expect(summary).toBeFocused();
-
-      await expect(summary).toHaveCSS('outline-width', '2px');
-
-      await capture(page, info, `shell-mobile-account-${colorScheme}-closed-es.png`);
-
-      await page.keyboard.press('Enter');
-
-      await expect(accountLink).toBeVisible();
-
-      await expect(disclosure).toHaveCSS('border-top-width', '0px');
-
-      await expect(disclosure).toHaveCSS('box-shadow', 'none');
-
-      await capture(page, info, `shell-mobile-account-${colorScheme}-open-es.png`);
-
-      const securitySettings = drawer.getByText('Configuración de seguridad', { exact: true });
-
-      await securitySettings.click();
-
-      await expect(drawer.getByRole('link', { name: 'Sesiones', exact: true })).toHaveAttribute(
-        'href',
-        surfacePath('app', '/es/security/sessions'),
-      );
-
-      await capture(page, info, `shell-mobile-account-${colorScheme}-nested-es.png`);
-
-      await securitySettings.click();
-
-      await summary.focus();
-
-      await page.keyboard.press('Enter');
-
-      await expect(accountLink).toBeHidden();
-    }
-
-    expect(backgrounds.size).toBe(2);
+    const mobilePrivacy = main.getByRole('link', { name: browserPrivacyCopy.es.privacy, exact: true });
 
     await expect(mobilePrivacy).toHaveAttribute('href', new URL('/es/privacy/', policyUrl).href);
 
-    await summary.focus();
+    await main.getByRole('link', { name: 'Ayuda', exact: true }).focus();
 
     await page.keyboard.press('Tab');
 
     await expect(mobilePrivacy).toBeFocused();
 
-    await page.keyboard.press('Escape');
+    await mobileBack.press('Enter');
 
-    await expect(drawer).toBeHidden();
+    await main.getByRole('link', { name: 'Tu cuenta', exact: true }).press('Enter');
 
-    await expect(menu).toBeFocused();
+    await expect(main.getByRole('link', { name: 'Verificación en dos pasos', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('app', '/es/security/totp'),
+    );
 
-    await menu.press('Enter');
-
-    await summary.press('Enter');
-
-    await disclosure.getByText('Configuración de seguridad', { exact: true }).click();
-
-    await drawer.getByRole('link', { name: 'Sesiones', exact: true }).press('Enter');
+    await main.getByRole('link', { name: 'Sesiones', exact: true }).press('Enter');
 
     await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
 
@@ -430,7 +276,7 @@ test(
 
     await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -440,7 +286,7 @@ test(
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
-    await expect(main.getByText('Here’s where your money stands today.')).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Set up spending' })).toHaveCount(0);
 
     await capture(page, info, 'home-desktop-en.png');
 
@@ -448,13 +294,28 @@ test(
 
     await page.emulateMedia({ colorScheme: 'dark' });
 
+    await page.goto('/en/menu/preferences');
+
     await page.getByRole('link', { name: 'Español', exact: true }).click();
+
+    await expect(page).toHaveURL('/es/menu/preferences');
+
+    await page
+      .getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('link', { name: 'Inicio', exact: true })
+      .click();
 
     await expect(page).toHaveURL(/\/es\/home$/);
 
+    const locked = main.getByRole('region', { name: 'Hola de nuevo', exact: true });
+
+    await locked.getByLabel('Tu PIN', { exact: true }).fill(pin);
+
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
-    const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
+    const personal = page
+      .getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('link', { name: 'Personal', exact: true });
 
     await expect(personal).toHaveAttribute('href', '/es/personal');
 
@@ -468,17 +329,17 @@ test(
 
     await expect(page).toHaveURL(/\/es\/personal$/);
 
-    await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
+    await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toBeFocused();
   },
 );
 
 test(
-  'focuses Personal finances after the Home link is activated before hydration',
+  'focuses Personal finances after its navigation link is activated before hydration',
   { tag: '@devices' },
   async ({ page }) => {
     await signup(page);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -498,24 +359,30 @@ test(
 
       await page.emulateMedia({ colorScheme: 'dark' });
 
-      await page.goto('/es/home', { waitUntil: 'commit' });
+      await page.goto('/es/vault', { waitUntil: 'commit' });
 
-      const theme = page.locator('header [data-theme-switcher]');
       const main = page.getByRole('main');
 
-      await expect(theme).toBeDisabled();
+      await expect(page.locator('header [data-theme-switcher]')).toHaveCount(0);
 
-      await main.getByRole('link', { name: 'Finanzas personales', exact: true }).press('Enter');
+      await page
+        .getByRole('navigation', { name: 'Navegación principal', exact: true })
+        .getByRole('link', { name: 'Personal', exact: true })
+        .press('Enter');
 
       await expect(page).toHaveURL('/es/personal');
 
-      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeVisible();
+      await expect(main.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+
+      await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toHaveCount(0);
 
       release();
 
-      await expect(main.getByRole('button', { name: 'Desbloquear con PIN', exact: true })).toBeVisible();
+      await expect(main.getByRole('heading', { level: 1, name: 'Hola de nuevo', exact: true })).toBeFocused();
 
-      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
+      await main.getByLabel('Tu PIN', { exact: true }).fill(pin);
+
+      await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toBeFocused();
     } finally {
       release();
     }
