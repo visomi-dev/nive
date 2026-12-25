@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { VaultWorkspace } from '../../db/vault-workspace';
 
 import type { Accounts } from './accounts/accounts';
+import { PersonalActivityState } from './activity/personal-activity-state';
 import { LedgerChanges } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
 import type { Movements } from './movements/movements';
@@ -17,6 +18,7 @@ export const savingsId = '445d4b18-6a6b-49fb-af5f-cf6159c3ce25';
 
 const ready = () => true;
 const guardReady = () => ready;
+const stopWatching = () => undefined;
 
 export function setup(component: typeof Accounts | typeof Movements, date: string) {
   const initial = addAccount(emptyLedger(), accountId, {
@@ -59,6 +61,10 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
     providers: [
       provideRouter([]),
       LedgerChanges,
+      {
+        provide: PersonalActivityState,
+        useValue: { history: () => null, loading: () => false, failed: () => false, watch: () => stopWatching },
+      },
       { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
       { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
     ],

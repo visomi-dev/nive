@@ -434,7 +434,7 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
   return { cdp, authenticatorId, credentialIds };
 }
 
-/** Give the next journey phase room in the real window, including other clients of its account. */
+/** Reserve ordinary vault traffic for the next phase across the account's clients. */
 export async function waitForRequestWindow(vaultRequests?: number): Promise<void> {
   const requests = vaultRequests ?? 37;
   const info = test.info();

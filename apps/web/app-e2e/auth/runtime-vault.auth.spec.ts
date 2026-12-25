@@ -9,6 +9,7 @@ import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
 import { z } from 'zod';
+import type { Page } from '@playwright/test';
 
 import {
   authClientHeaders,
@@ -47,11 +48,124 @@ test.use({ actionTimeout: 15_000 });
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const publishedHouseholdBundle = process.env['VIS332_PUBLISHED_MCP_BUNDLE'];
+const publishedActivityBundle = process.env['ACTIVITY_RUNTIME_BUNDLE'];
+const activityCli = publishedActivityBundle ? join(publishedActivityBundle, 'gonive-mcp.mjs') : cli;
 const householdRuntimeCli = publishedHouseholdBundle ? join(publishedHouseholdBundle, 'gonive-mcp.mjs') : cli;
 const execute = promisify(execFile);
 const pin = '208146';
 const pinOnlyWarning =
   'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
+
+async function capturePersonalActivity(page: Page, movement: string) {
+  const directory = process.env['ACTIVITY_SCREENSHOT_DIR'];
+
+  if (!directory || page.context().browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
+
+  const labels = {
+    en: {
+      title: 'AI assistant activity',
+      pin: 'Your PIN',
+      revisions: 'Revision history',
+      mark: 'Saved with your AI assistant',
+    },
+    es: {
+      title: 'Actividad de tu asistente de IA',
+      pin: 'Tu PIN',
+      revisions: 'Historial de cambios',
+      mark: 'Guardado con tu asistente de IA',
+    },
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const locale of ['en', 'es'] as const) {
+    const copy = labels[locale];
+
+    await page.goto(`/${locale}/personal/movements`);
+
+    await page.getByLabel(copy.pin, { exact: true }).fill('048261');
+
+    const panel = page.locator('app-personal-activity-panel');
+    const disclosure = panel.getByText(copy.title, { exact: true });
+    const movementLink = page.getByRole('link', { name: new RegExp(movement) });
+
+    const capture = async (state: string) => {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+        const dark = () => page.locator('app-root').evaluate((node) => node.classList.contains('dark'));
+
+        await expect.poll(dark).toBe(colorScheme === 'dark');
+
+        await page.evaluate(() => document.fonts.ready);
+
+        await page.screenshot({
+          path: join(directory, `${state}-${locale}-390x844-${colorScheme}.png`),
+          animations: 'disabled',
+        });
+      }
+    };
+
+    await expect(disclosure).toBeVisible();
+
+    await expect(panel.locator('details')).not.toHaveAttribute('open', '');
+
+    await panel.scrollIntoViewIfNeeded();
+
+    await capture('activity-collapsed');
+
+    await disclosure.click();
+
+    await expect(panel.getByRole('listitem')).toHaveCount(4);
+
+    await panel.scrollIntoViewIfNeeded();
+
+    await capture('activity-open');
+
+    await movementLink.click();
+
+    const revisions = page.locator('details').filter({ has: page.getByText(copy.revisions, { exact: true }) });
+
+    await revisions.locator('summary').click();
+
+    await expect(revisions.getByText(copy.mark, { exact: true })).toHaveCount(2);
+
+    await revisions.scrollIntoViewIfNeeded();
+
+    await capture('movement-marked');
+  }
+}
+
+async function initializePersonalRuntime(local: Awaited<ReturnType<typeof runtime>>, legacyRecovery: boolean) {
+  const recoveryFile = join(local.directory, 'recovery.txt');
+  const init = local.command(legacyRecovery ? ['init', '--recovery', recoveryFile] : ['init']);
+
+  try {
+    await init.respond('New vault PIN: ', pin);
+
+    await init.respond('Confirm new vault PIN: ', pin);
+
+    const prompt = legacyRecovery
+      ? 'Type saved once the recovery key is safe: '
+      : 'Type saved once you’ve saved all 12 words: ';
+
+    await init.respond(prompt, 'saved');
+
+    await init.success();
+
+    const output = init.output();
+
+    expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
+
+    if (!legacyRecovery) {
+      await expectEncryptedRuntimeRecovery(local, output);
+    }
+  } finally {
+    init.child.kill();
+  }
+}
 
 async function protectionNotice(snapshot: string) {
   const contents = await readFile(snapshot, 'utf8');
@@ -70,7 +184,19 @@ test(
   async ({ page, baseURL }) => {
     test.slow();
 
-    const local = await runtime(baseURL!);
+    const activityReads: { after: number | null; through: { cursor: number } }[] = [];
+
+    page.on('request', (request) => {
+      if (!new URL(request.url()).pathname.endsWith('/sync/activity')) {
+        return;
+      }
+
+      const { after, through } = request.postDataJSON() as (typeof activityReads)[number];
+
+      activityReads.push({ after, through: { cursor: through.cursor } });
+    });
+
+    const local = await runtime(baseURL!, { publishedBundle: publishedActivityBundle });
     const account = 'Synthetic runtime checking';
     const movement = 'Synthetic runtime books';
 
@@ -81,25 +207,7 @@ test(
 
       await approveRuntimeAccount(page, local.env, email);
 
-      const init = local.command(['init']);
-
-      try {
-        await init.respond('New vault PIN: ', pin);
-
-        await init.respond('Confirm new vault PIN: ', pin);
-
-        await init.respond('Type saved once you’ve saved all 12 words: ', 'saved');
-
-        await init.success();
-
-        const output = init.output();
-
-        expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
-
-        await expectEncryptedRuntimeRecovery(local, output);
-      } finally {
-        init.child.kill();
-      }
+      await initializePersonalRuntime(local, Boolean(publishedActivityBundle));
 
       const plan = join(local.directory, 'plan.json');
 
@@ -184,12 +292,12 @@ test(
 
       await waitForRequestWindow(32);
 
-      const listed = await execute(process.execPath, [cli, 'accounts', 'list', '--json'], { env: local.env });
+      const listed = await execute(process.execPath, [activityCli, 'accounts', 'list', '--json'], { env: local.env });
       const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
       const transactionRequestId = crypto.randomUUID();
       const note = 'Synthetic daily transaction';
       const args = [
-        cli,
+        activityCli,
         'tx',
         'add',
         '--json',
@@ -228,10 +336,46 @@ test(
 
       await expect(posted).toHaveCount(1);
 
+      const activity = page.locator('app-personal-activity-panel');
+      const disclosure = activity.getByText('AI assistant activity', { exact: true });
+
+      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
+
+      expect(activityReads).toHaveLength(0);
+
+      await posted.getByRole('link').click();
+
+      const mark = page.getByText('Saved with your AI assistant', { exact: true });
+      const revisions = page.locator('details').filter({ hasText: 'Revision history' });
+
+      await expect(mark).toHaveCount(0);
+
+      await expect(page).toHaveURL(/\/personal\/movements\/detail#[^?]+$/);
+
+      expect(activityReads).toHaveLength(0);
+
+      await personalTopic(page, 'movements');
+
+      await disclosure.click();
+
+      await expect(activity.getByRole('listitem')).toHaveCount(2);
+
+      await expect(activity.getByRole('listitem').first()).toContainText(`Added ${note}, MX$5`);
+
+      await expect(activity.getByText('Unnamed device')).toHaveCount(0);
+
+      expect(activityReads).toMatchObject([{ after: null }]);
+
+      await posted.getByRole('link').click();
+
+      await revisions.getByText('Revision history', { exact: true }).click();
+
+      await expect(mark).toBeVisible();
+
       const movementId = receipt.data.results[0].movementId;
 
       await expect(
-        execute(process.execPath, [cli, 'tx', 'void', '--id', movementId, '--json'], {
+        execute(process.execPath, [activityCli, 'tx', 'void', '--id', movementId, '--json'], {
           env: local.env,
           timeout: 15_000,
         }),
@@ -262,6 +406,26 @@ test(
       await personalTopic(page, 'movements');
 
       await expect(posted).toContainText(/\bVoid\b/);
+
+      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
+
+      await disclosure.click();
+
+      await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+
+      expect(activityReads).toMatchObject([
+        { after: null },
+        { after: activityReads[0].through.cursor },
+        { after: activityReads[0].through.cursor },
+      ]);
+      expect(activityReads[1].through).toEqual(activityReads[0].through);
+      expect(activityReads[2].through.cursor).toBeGreaterThan(activityReads[1].through.cursor);
+
+      await posted.getByRole('link').click();
+
+      await revisions.getByText('Revision history', { exact: true }).click();
+
+      await expect(revisions.getByText('Saved with your AI assistant', { exact: true })).toHaveCount(2);
 
       const batch = join(local.directory, 'import-batch.json');
       const exportPath = join(local.directory, 'import-review.json');
@@ -304,7 +468,7 @@ test(
         decline.child.kill();
       }
 
-      const prepare = [cli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
+      const prepare = [activityCli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
 
       await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
         stdout: expect.stringContaining('"status":"exported"'),
@@ -347,6 +511,14 @@ test(
       });
 
       await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
+
+      await personalTopic(page, 'movements');
+
+      await disclosure.click();
+
+      await expect(activity.getByRole('listitem')).toHaveCount(4);
+
+      await capturePersonalActivity(page, note);
     } finally {
       await local.stop();
     }
@@ -371,6 +543,12 @@ test(
       await setupPersonalVault(page, 'pin');
 
       await publishLedgerAccount(page, 'Synthetic browser checking');
+
+      await personalTopic(page, 'movements');
+
+      await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeVisible();
+
+      await expect(page.locator('app-personal-activity-panel details')).toHaveCount(0);
 
       // A new runtime must import the browser's signed checkpoint before reading the ledger.
       await compactBrowserLedger(page);

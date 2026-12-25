@@ -1,4 +1,4 @@
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, syntheticHybridPolicy } from '@visomi-stack/shared-db';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
@@ -49,13 +49,17 @@ export function persistenceGuards(
 ) {
   const vault = Router();
   const byAddress = rateLimit(auth.requestLimits, auth.config, 'vault-address');
+  const byAccount = rateLimit(auth.requestLimits, auth.config, 'vault-account');
+  const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
 
   vault.use(auth.requireVerifiedSession, csrf(auth.config), requireSameOriginBrowser);
   vault.use(((error, request, response, next) => {
     // An unverified session or a rejected browser request cannot spend an account's budget.
     byAddress(request, response, (limitError) => next(limitError ?? error));
   }) satisfies ErrorRequestHandler);
-  vault.use(rateLimit(auth.requestLimits, auth.config, 'vault-account'));
+  vault.use((request, response, next) =>
+    (isSyncActivityRequest(request) ? activity : byAccount)(request, response, next),
+  );
 
   return [
     (_request: Request, response: Response, next: NextFunction) => {

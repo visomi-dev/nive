@@ -4520,7 +4520,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalCurrentRevision" datatype="html">
-        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ entry().revision }}"/></source>
+        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ revision }}"/></source>
         <target>Revisión actual <x id="INTERPOLATION" equiv-text="{{ entry().revision }}" />
         </target>
         <context-group purpose="location">
@@ -12292,6 +12292,126 @@
       <trans-unit id="householdCopyBack" datatype="html">
         <source>Back to your movement</source>
         <target>Volver a tu movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalOriginalMovement" datatype="html">
+        <source>Original movement</source>
+        <target>Movimiento original</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">16,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityTitle" datatype="html">
+        <source> AI assistant activity </source>
+        <target>Actividad de tu asistente de IA</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">5,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityLoading" datatype="html">
+        <source>Loading activity…</source>
+        <target>Cargando actividad…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">10,11</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">3,4</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityRetry" datatype="html">
+        <source> Retry activity </source>
+        <target>Volver a cargar la actividad</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">6,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityUnlinkedDevice" datatype="html">
+        <source>Unlinked device</source>
+        <target>Equipo desvinculado</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityMore" datatype="html">
+        <source> Show more </source>
+        <target>Ver más</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">52,53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityEmpty" datatype="html">
+        <source>No activity to show.</source>
+        <target>No hay actividad para mostrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityEarlier" datatype="html">
+        <source>Some earlier activity may be unavailable.</source>
+        <target>Puede faltar actividad anterior.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
+          <context context-type="linenumber">60,63</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivitySaved" datatype="html">
+        <source>Saved changes</source>
+        <target>Guardó cambios</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityAddedMovement" datatype="html">
+        <source>Added <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></source>
+        <target>Agregó <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityEditedMovement" datatype="html">
+        <source>Edited <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></source>
+        <target>Editó <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.ts</context>
+          <context context-type="linenumber">46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityVoidedMovement" datatype="html">
+        <source>Voided <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></source>
+        <target>Anuló <x id="name" equiv-text="name"/>, <x id="amount" equiv-text="amount"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.ts</context>
+          <context context-type="linenumber">48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityAssistantMark" datatype="html">
+        <source>Saved with your AI assistant</source>
+        <target>Guardado con tu asistente de IA</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-view.ts</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalActivityUnlinkedMark" datatype="html">
+        <source>Saved with an unlinked assistant</source>
+        <target>Guardado con un asistente desvinculado</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-view.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

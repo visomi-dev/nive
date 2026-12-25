@@ -8,7 +8,7 @@ import type { Observability } from '../lib/observability';
 
 import { httpConnectionDrainer, httpObservability, markHttpOperation, operationalErrorHandler } from './http';
 
-function fixture(statusCode = 200, writableFinished = true) {
+function fixture(statusCode = 200, writableFinished = true, skip?: (request: Request) => boolean) {
   const finish = vi.fn();
   const run = vi.fn(<T>(work: () => T) => work());
   const beginHttp = vi.fn(() => ({ run, finish }));
@@ -25,12 +25,24 @@ function fixture(statusCode = 200, writableFinished = true) {
   });
   const next = vi.fn();
   const invoke = (incoming?: unknown) =>
-    httpObservability(observability)((incoming ?? {}) as Request, response as unknown as Response, next);
+    httpObservability(observability, skip)((incoming ?? {}) as Request, response as unknown as Response, next);
 
   return { response, next, beginHttp, correlation, run, finish, invoke };
 }
 
 describe('HTTP observability adapter', () => {
+  it('leaves excluded requests outside HTTP instrumentation', () => {
+    const f = fixture(200, true, (request) => request.path === '/synthetic-private-read');
+
+    f.invoke({ path: '/synthetic-private-read' });
+    expect(f.next).toHaveBeenCalledOnce();
+    expect(f.beginHttp).not.toHaveBeenCalled();
+    expect(f.response.setHeader).not.toHaveBeenCalled();
+
+    f.invoke({ path: '/synthetic-public-read' });
+    expect(f.beginHttp).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [200, true, 'success'],
     [404, true, 'client_error'],

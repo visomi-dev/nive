@@ -214,8 +214,21 @@ const principal = (id: string, level: Principal['level'] = 'full'): Principal =>
   emailVerified: true,
   secondFactor: 'totp',
 });
-const accountKey = (id: string) =>
-  `vault-account:${createHmac('sha256', config.secret).update('vault-account:').update(id).digest('hex')}`;
+const accountKey = (id: string, scope = 'vault-account') =>
+  `${scope}:${createHmac('sha256', config.secret).update(`${scope}:`).update(id).digest('hex')}`;
+const activityPath = '/tenants/synthetic/scopes/synthetic/domains/private-resources/sync/activity';
+const activityHeaders: Record<string, string> = {
+  host: 'localhost',
+  origin: config.origin,
+  'x-csrf-token': 'synthetic',
+};
+const activity: Partial<Request> = {
+  method: 'POST',
+  url: activityPath,
+  path: activityPath,
+  session: { csrf: 'synthetic' } as Request['session'],
+  get: ((name: string) => activityHeaders[name]) as Request['get'],
+};
 
 function vaultLimits() {
   const counters = new Map<string, number>();
@@ -259,30 +272,44 @@ function vaultLimits() {
   return { counters, send };
 }
 
-it('shares the vault budget across an account’s sessions and addresses and isolates accounts on one address', async () => {
-  const { send, counters } = vaultLimits();
-  const user = principal('synthetic-account-a');
+it.each([
+  ['vault-account', {}, 'vault-activity', activity],
+  ['vault-activity', activity, 'vault-account', {}],
+] as const)(
+  'shares %s across sessions and addresses and isolates accounts and request types',
+  async (scope, request, other, otherRequest) => {
+    const { send, counters } = vaultLimits();
+    const user = principal('synthetic-account-a');
+    const otherUser = principal('synthetic-account-b');
 
-  for (let hits = 0; hits < 60; hits++) {
-    await expect(send({ user, sessionID: 'session-a' })).resolves.toBeUndefined();
-  }
+    for (let hits = 0; hits < 60; hits++) {
+      await expect(send({ ...request, user, sessionID: 'session-a' })).resolves.toBeUndefined();
+    }
 
-  await expect(send({ user, sessionID: 'session-b' })).resolves.toMatchObject({ status: 429 });
+    await expect(send({ ...request, user, sessionID: 'session-b' })).resolves.toMatchObject({ status: 429 });
 
-  await expect(send({ user, ip: '198.18.1.2' })).resolves.toMatchObject({ status: 429 });
+    await expect(send({ ...request, user, ip: '198.18.1.2' })).resolves.toMatchObject({ status: 429 });
 
-  await expect(send({ user: principal('synthetic-account-b') })).resolves.toBeUndefined();
+    await expect(send({ ...request, user: otherUser })).resolves.toBeUndefined();
 
-  expect(counters.get(accountKey(user.id))).toBe(62);
-  expect(counters.has(user.id)).toBe(false);
-});
+    await expect(send({ ...otherRequest, user })).resolves.toBeUndefined();
+
+    expect(counters.get(accountKey(user.id, scope))).toBe(62);
+    expect(counters.get(accountKey(otherUser.id, scope))).toBe(1);
+    expect(counters.get(accountKey(user.id, other))).toBe(1);
+    expect(counters.get('global')).toBe(62);
+    expect(counters.has(user.id)).toBe(false);
+  },
+);
 
 it('counts missing and partial vault sessions by address and keeps their authorization responses', async () => {
   const { send, counters } = vaultLimits();
 
-  for (let hits = 0; hits < 57; hits++) {
+  for (let hits = 0; hits < 56; hits++) {
     await expect(send()).resolves.toMatchObject({ status: 401, code: 'authentication_required' });
   }
+
+  await expect(send(activity)).resolves.toMatchObject({ status: 401, code: 'authentication_required' });
 
   for (const level of ['unverified', 'recovery', 'enrollment'] as const) {
     await expect(send({ user: principal('synthetic-account', level) })).resolves.toMatchObject({
@@ -291,21 +318,29 @@ it('counts missing and partial vault sessions by address and keeps their authori
     });
   }
 
-  await expect(send()).resolves.toMatchObject({ status: 429 });
+  await expect(send(activity)).resolves.toMatchObject({ status: 429 });
 
   await expect(send({ ip: '198.18.1.2' })).resolves.toMatchObject({ status: 401 });
 
-  await expect(send({ user: principal('synthetic-account') })).resolves.toBeUndefined();
+  const user = principal('synthetic-account');
 
-  expect(counters.get(accountKey('synthetic-account'))).toBe(1);
-  expect(counters.get('global')).toBe(62);
+  expect(counters.has(accountKey(user.id))).toBe(false);
+  expect(counters.has(accountKey(user.id, 'vault-activity'))).toBe(false);
+
+  await expect(send({ user })).resolves.toBeUndefined();
+
+  await expect(send({ ...activity, user })).resolves.toBeUndefined();
+
+  expect(counters.get(accountKey(user.id))).toBe(1);
+  expect(counters.get(accountKey(user.id, 'vault-activity'))).toBe(1);
+  expect(counters.get('global')).toBe(63);
 });
 
 it('charges a connection when CSRF or cross-origin browser checks fail and keeps the shared global cap', async () => {
   const { send, counters } = vaultLimits();
   const user = principal('synthetic-account');
 
-  await expect(send({ user, method: 'POST' })).resolves.toMatchObject({ status: 403, code: 'csrf_invalid' });
+  await expect(send({ ...activity, user, get: vi.fn() })).resolves.toMatchObject({ status: 403, code: 'csrf_invalid' });
 
   await expect(
     send({
@@ -314,12 +349,20 @@ it('charges a connection when CSRF or cross-origin browser checks fail and keeps
     }),
   ).resolves.toMatchObject({ status: 403, code: 'csrf_invalid' });
 
-  expect(counters.has(accountKey(user.id))).toBe(false);
+  const addressKey = createHmac('sha256', config.secret).update('vault:198.18.1.1').digest('hex');
+
+  expect([...counters]).toEqual([
+    [addressKey, 2],
+    ['global', 2],
+  ]);
 
   counters.set('global', 1000);
 
   await expect(send({ user })).resolves.toMatchObject({ status: 429 });
 
+  await expect(send({ ...activity, user })).resolves.toMatchObject({ status: 429 });
+
   expect(counters.get(accountKey(user.id))).toBe(1);
-  expect(counters.get('global')).toBe(1001);
+  expect(counters.get(accountKey(user.id, 'vault-activity'))).toBe(1);
+  expect(counters.get('global')).toBe(1002);
 });

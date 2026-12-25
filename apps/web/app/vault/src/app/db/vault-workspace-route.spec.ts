@@ -19,6 +19,7 @@ import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { householdMatcher } from '../household/household-route';
 import { HouseholdStore } from '../household/household-store';
+import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -953,6 +954,84 @@ it('saves a Personal ledger change between two background pulls', async () => {
   await expect(saved).resolves.toBeUndefined();
 
   expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
+});
+
+it('saves a quick expense once when a background pull republishes the same ledger', async () => {
+  const f = fixture();
+  const resource = f.privateResource;
+  const pull = deferred<void>();
+  const accountId = '99999999-9999-4999-8999-999999999999';
+  const requestId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const date = '2026-12-08';
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic account',
+    currency: 'MXN',
+    openingMinor: '0',
+  });
+  const before = { text: JSON.stringify(ledger), revision: 1 };
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  const harness = await RouterTestingHarness.create('/home');
+  const page = workspace(harness);
+  const store = harness.routeDebugElement!.query(By.directive(VaultPage)).injector.get(LedgerStore);
+
+  await page.detectPersonal();
+
+  await page.openPersonal();
+
+  await harness.fixture.whenStable();
+
+  resource.synchronized.set(true);
+  resource.object.set(before);
+  resource.synchronize.mockImplementationOnce(async () => {
+    await pull.promise;
+
+    resource.object.set({ ...before });
+  });
+
+  resource.savePersonalLedger.mockImplementation(async (_target, updated, revision, authorize) => {
+    authorize();
+    resource.object.set({ text: JSON.stringify(updated), revision: revision + 1 });
+  });
+
+  f.watchVault.mock.lastCall![1](0);
+  TestBed.tick();
+
+  const save = () =>
+    saveWelcomePlan(
+      store,
+      requestId,
+      date,
+      () => [
+        {
+          kind: 'add_transaction',
+          movementId: requestId,
+          movement: { kind: 'expense', accountId, amountMinor: '1280', date, note: '' },
+        },
+      ],
+      { authorize: () => true, compareReceipt: true },
+    );
+
+  expect(page.busy()).toBe(true);
+  expect(page.canWriteObject()).toBe(true);
+
+  const saving = save();
+
+  try {
+    await vi.waitFor(() => expect(page.interactiveBusy()).toBe(true));
+
+    expect(resource.savePersonalLedger).not.toHaveBeenCalled();
+  } finally {
+    pull.resolve();
+  }
+
+  await expect(saving).resolves.toBeUndefined();
+
+  await expect(save()).resolves.toBeUndefined();
+
+  expect(resource.savePersonalLedger).toHaveBeenCalledOnce();
+  expect(store.ledger()?.movements.map(({ id }) => id)).toEqual([requestId]);
 });
 
 it('announces syncing while an online write is queued and its upload has yet to start', async () => {

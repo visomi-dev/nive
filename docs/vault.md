@@ -137,6 +137,49 @@ the pending physical iPhone checks.
 
 New data envelopes use `visomi.data` version 2. They encrypt a four-byte plaintext length, the payload, and zero padding together. Power-of-two buckets from 4 KiB through 1 MiB hide size changes within each bucket and cap overhead below one additional bucket. A v2 payload can contain up to 1,048,572 bytes plus the length prefix. The largest ciphertext remains 1 MiB plus the 16-byte GCM tag. The authenticated envelope version selects the decoder. Version 1 envelopes remain readable. Each write still uses one nonce and one revision.
 
+### Recent assistant activity
+
+**Personal → Movements** shows recent saves below the movement list. Opening the activity
+list or a movement's revision history triggers a separate read authorized by
+the current session and an enrolled device. When all assistants are unlinked,
+Movements checks for retained saves in the background before showing the
+section. Closing the last view cancels its read. The
+browser keeps verified progress in memory while the vault is unlocked and
+reads new events from that position. A change to the retention floor, key
+generation or membership epoch requires a fresh read. Locking, ending the
+session, changing vaults or starting key rotation discards the in-memory
+history. The runtime 0.3.0 push and pull formats and
+the encrypted ledger format are unchanged. Household is outside this feature.
+
+Starting at rollout, each accepted Personal push retains the submitting
+device, signed epoch, operation ID, signature, protocol, member count and
+server-observed local-agent session flag. This metadata uses the same
+PostgreSQL storage convention as the device roster. The proof commits with
+the push's last event and reuses the existing ciphertext and stream position.
+An identical retry returns the original receipt.
+
+The browser checks the signature using the enrolled key at the signed epoch
+and matches all batch members to its verified stream head. The signature
+binds the device key to the exact write body. The runtime classification
+and recorded commit time come from the server. The proof cannot establish
+that an AI initiated the write or that a person approved it.
+
+After unlock, the browser compares consecutive published ledgers in memory.
+An individual added, edited or voided movement can show its name and amount.
+Staged import blocks, cleanup and receipt-only retries do not create saves. If the previous ledger
+cannot be reconstructed, the browser can show the verified save without
+movement details. Missing proofs or missing batch members leave the author
+unknown. Financial details from activity are never written to disk or sent
+to telemetry. The activity read runs outside HTTP instrumentation and has its
+own budget of 60 requests per account per minute.
+
+The feed covers retained events beginning at rollout. Compaction and vault
+deletion remove associated proofs, as does the full data reset. Deleting the
+account or its vault membership deletes its proof rows through the device
+roster. The encrypted stream keeps its existing lifecycle. Revoked devices
+retain their roster rows, so complete retained writes can still be attributed
+to them. A signed snapshot describes state and cannot restore authorship.
+
 ### Recovery, revocation, and deletion
 
 Each backup has its own ECDSA P-256 and RSA-OAEP-3072 recovery identity. The client draws 12 words independently and uniformly from the EFF large wordlist. Personal and Household can use the same words. Each scope has its own key, recovery identity, encrypted copy, salt, nonce and associated data. The browser keeps the words in memory during the operation. No stored or transmitted field states that the words match. The authenticated API can infer reuse from the order of copy downloads and successful enrollments, including when a Personal copy check precedes Household setup. Argon2id uses 64 MiB, three iterations, one lane and a fresh random 16-byte salt. AES-256-GCM encrypts the recovery identity. Its associated data binds the origin, owner, scope, key domain and generation, recipient challenge, approver, and signed membership epoch and checkpoint.

@@ -20,6 +20,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
+import { PersonalActivityState } from './activity/personal-activity-state';
 import { LedgerChanges, ledgerChangeError } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
@@ -59,6 +60,10 @@ async function personal(
     set: {
       providers: [
         LedgerChanges,
+        {
+          provide: PersonalActivityState,
+          useValue: { visible: () => false, canRead: () => false, discover: vi.fn(() => vi.fn()) },
+        },
         { provide: VaultWorkspace, useValue: workspace },
         {
           provide: LedgerStore,

@@ -142,6 +142,68 @@ it('keeps a retirement rate limit out of normal sync and defers another retireme
   control.verify();
 });
 
+it.each([
+  ['activity', 'pull'],
+  ['pull', 'activity'],
+] as const)('retries %s without pausing %s', async (limited, available) => {
+  vi.useFakeTimers();
+
+  try {
+    const { api, control, session } = transport();
+    const sync = TestBed.inject(VaultSyncStatus);
+    const pause = vaultRateLimit(session.signal);
+    const operation = new AbortController();
+    const path = '/tenants/synthetic/scopes/synthetic/domains/private-resources/sync';
+    const endpoint = `${path}/${limited}`;
+    const load = retryVaultRequest(
+      () => api.vault(endpoint, {}, operation.signal),
+      operation.signal,
+      limited === 'pull' ? api.waitForLimit : undefined,
+    );
+
+    sync.show('syncing');
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    control.expectOne(`/api/vault${endpoint}`).flush(null, {
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: { 'Retry-After': '2' },
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.displayPhase()).toBe(limited === 'pull' ? 'resuming' : 'syncing');
+    expect(pause.aborted).toBe(limited === 'pull');
+
+    const waiting = new AbortController();
+    const queued = expect(api.vault(endpoint, {}, waiting.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    const other = api.vault(`${path}/${available}`, {});
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    control.expectNone(`/api/vault${endpoint}`);
+    control.expectOne(`/api/vault${path}/${available}`).flush({ ok: true });
+
+    await expect(other).resolves.toEqual({ ok: true });
+
+    waiting.abort();
+
+    await queued;
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    control.expectOne(`/api/vault${endpoint}`).flush({ ok: true });
+
+    await expect(load).resolves.toEqual({ ok: true });
+
+    expect(sync.displayPhase()).toBe('syncing');
+    control.verify();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('reports a normal sync timeout as a network failure and unsubscribes', async () => {
   vi.useFakeTimers();
 

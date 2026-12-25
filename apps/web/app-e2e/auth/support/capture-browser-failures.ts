@@ -1,6 +1,7 @@
 import { unlink, writeFile } from 'node:fs/promises';
 
 import type { Browser, BrowserContext, ConsoleMessage, Page, Response, TestInfo } from '@playwright/test';
+import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
 const vaultRetryAt = new WeakMap<TestInfo, number>();
 
@@ -20,7 +21,9 @@ export async function captureBrowserFailures(browser: Browser, run: () => Promis
 
     limitedResponses++;
 
-    if (!new URL(response.url()).pathname.startsWith('/api/vault/')) {
+    const path = new URL(response.url()).pathname;
+
+    if (!path.startsWith('/api/vault/') || isSyncActivityRequest({ method: response.request().method(), path })) {
       return;
     }
 

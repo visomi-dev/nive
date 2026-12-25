@@ -17,9 +17,26 @@ import {
   opaqueEvents,
   opaqueStreams,
   opaqueUnits,
+  syncPublishProofs,
 } from './schema-vault';
 
 describe('persistence database security boundaries', () => {
+  it('attaches each push proof to its committed event and enrolled device', () => {
+    const config = getTableConfig(syncPublishProofs);
+    const [event, device] = config.foreignKeys;
+
+    expect(config.primaryKeys[0].columns.map(({ name }) => name)).toEqual([
+      'tenant_id',
+      'scope_id',
+      'domain',
+      'cursor',
+    ]);
+    expect(event.reference().foreignTable).toBe(opaqueEvents);
+    expect(event.onDelete).toBe('cascade');
+    expect(device.reference().foreignTable).toBe(keyDevices);
+    expect(device.onDelete).toBe('cascade');
+  });
+
   it('cascades recovery copies with their scoped device identities', () => {
     const config = getTableConfig(recoveryCopies);
     const identity = config.foreignKeys[0];

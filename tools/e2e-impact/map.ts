@@ -259,6 +259,8 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/db/{example-vault-recovery,example-vault-pairing,example-pairing-draft,example-recovery-setup,vault-workspaces,vault-resource,vault-pin-recovery}.ts':
     ['@household', '@recovery', '@welcome', '@passkeys'],
   'apps/web/app/vault/src/app/db/vault-pin-retirement.ts': ['@household', '@recovery', '@sync', '@backup', '@personal'],
+  'apps/web/app/vault/src/app/db/personal-activity*.ts': ['@runtime', '@personal'],
+  'apps/web/app/vault/src/app/finance/personal/activity/**': ['@runtime', '@personal'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
   'apps/web/app/vault/src/app/finance/personal/{personal-*,personal-index/**}': [...personalTags, '@welcome', '@sync'],
@@ -326,6 +328,8 @@ export const sourceTags = {
   ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
+  'apps/web/api/src/db/sync-activity.ts': ['@runtime', '@personal', '@sync'],
+  'apps/web/api/tests/integration/vault-activity.integration.spec.ts': ['@runtime', '@personal', '@sync'],
   'apps/web/api/{src/db/recovery-deferral,tests/integration/recovery-deferral.integration.spec}.ts': [
     '@welcome',
     '@recovery',
@@ -394,6 +398,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
+  'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
   'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,
   'libs/shared/db/src/{index.ts,lib/{example,operations*,policy*}.ts}': [...vaultTags],

@@ -43,7 +43,7 @@ import type { VaultResource } from './vault-resource';
 import type { VaultRoster, VerifiedMembership } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
-type TransportOptions = {
+export type TransportOptions = {
   api: Pick<DatabaseHttp, 'vault'> & Partial<Pick<DatabaseHttp, 'waitForLimit'>>;
   session: Pick<Session, 'token'>;
   path: string;
@@ -271,15 +271,16 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
   };
 }
 
-function sendSyncRequest(
+export function sendSyncRequest(
   { api, path, custody }: TransportOptions,
-  action: 'pull' | 'push' | 'checkpoint',
+  action: 'pull' | 'push' | 'checkpoint' | 'activity',
   request: unknown,
   signal: AbortSignal,
   timeoutMs?: number,
 ) {
   const endpoint = `${path}/sync/${action}`;
-  const fence = custody.withCurrentBinding?.bind(custody);
+  // Each activity page is signed with current custody. Its read-only fetch does not need to hold the storage lock.
+  const fence = action === 'activity' ? undefined : custody.withCurrentBinding?.bind(custody);
 
   if (fence) {
     return api.vault(endpoint, request, signal, 'POST', { timeoutMs, fence });
@@ -328,7 +329,7 @@ function requireSyncProtocol(response: unknown, offered: readonly number[]): voi
 
 type SyncSigner = Pick<TransportOptions, 'session' | 'crypto' | 'custody' | 'binding'>;
 
-async function signedSyncAction(
+export async function signedSyncAction(
   { session, crypto, custody, binding }: SyncSigner,
   registry: { key: WrappingContext['key']; epoch: number },
   body: (csrf: string) => unknown,

@@ -41,7 +41,7 @@ export function csrf(config: AuthConfig): RequestHandler {
 export function rateLimit(
   store: RequestLimitStore,
   config: AuthConfig,
-  scope: 'auth' | 'vault-address' | 'vault-account' = 'auth',
+  scope: 'auth' | 'vault-address' | 'vault-account' | 'vault-activity' = 'auth',
 ): Router {
   const router = Router();
   const options = {
@@ -67,9 +67,11 @@ export function rateLimit(
       keyGenerator: (request: Request) => {
         const hmac = createHmac('sha256', config.secret);
 
-        if (scope === 'vault-account') {
-          // The vault router only invokes this limiter after its session and CSRF guards.
-          return `vault-account:${hmac.update('vault-account:').update(requireFull(request.user).id).digest('hex')}`;
+        if (scope === 'vault-account' || scope === 'vault-activity') {
+          // Both account budgets run after the vault session and browser guards.
+          const prefix = `${scope}:`;
+
+          return prefix + hmac.update(prefix).update(requireFull(request.user).id).digest('hex');
         }
 
         return hmac

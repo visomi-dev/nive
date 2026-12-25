@@ -22,6 +22,7 @@ import type {
   RecoveryCopy,
   SyncStateProof,
   SyncStateUnit,
+  SyncPublishProof,
 } from '@visomi-stack/shared-db';
 
 import { memberships, scopes } from './schema-persistence';
@@ -255,6 +256,35 @@ export const opaqueEvents = pgTable(
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.cursor] }),
     foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }).onDelete('cascade'),
     index('vault_event_retention').on(t.tenantId, t.scopeId, t.domain, t.createdAt),
+  ],
+);
+
+export const syncPublishProofs = pgTable(
+  'vault_sync_publish_proofs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    domain: text('domain').notNull(),
+    cursor: integer('cursor').notNull(),
+    deviceId: uuid('device_id').notNull(),
+    epoch: integer('epoch').notNull(),
+    operationId: uuid('operation_id').notNull(),
+    signature: text('signature').notNull(),
+    count: integer('member_count').notNull(),
+    protocol: integer('protocol').$type<SyncPublishProof['protocol']>().notNull(),
+    localAgent: boolean('local_agent').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.cursor] }),
+    foreignKey({
+      columns: [t.tenantId, t.scopeId, t.domain, t.cursor],
+      foreignColumns: [opaqueEvents.tenantId, opaqueEvents.scopeId, opaqueEvents.domain, opaqueEvents.cursor],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.tenantId, t.scopeId, t.domain, t.deviceId],
+      foreignColumns: [keyDevices.tenantId, keyDevices.scopeId, keyDevices.domain, keyDevices.id],
+    }).onDelete('cascade'),
+    index('vault_sync_publish_device').on(t.tenantId, t.scopeId, t.domain, t.deviceId),
   ],
 );
 

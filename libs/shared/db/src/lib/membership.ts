@@ -78,6 +78,27 @@ export type MembershipCrypto = {
   digest: (message: string) => Promise<string>;
   verify: (signing: string, signature: string, message: string) => Promise<boolean>;
 };
+
+/** Look up an identity at an epoch in a previously verified log. */
+export function membershipEnrollmentAt(records: readonly MembershipRecord[], deviceId: string, epoch: number) {
+  if (!records[epoch - 1]) {
+    return;
+  }
+
+  for (let index = epoch - 1; index >= 0; index--) {
+    const { change } = records[index].payload;
+
+    if (change.kind === 'revoke' && change.deviceIds.includes(deviceId)) {
+      return;
+    }
+
+    if ((change.kind === 'bootstrap' || change.kind === 'approve') && change.proof.deviceId === deviceId) {
+      return change;
+    }
+  }
+
+  return undefined;
+}
 const byId = ([left]: readonly [string, unknown], [right]: readonly [string, unknown]) => {
   if (left < right) {
     return -1;

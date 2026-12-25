@@ -8,7 +8,7 @@ import {
 } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError } from 'rxjs';
-import { VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultSyncStatus } from '../vault/vault-sync-status';
@@ -18,6 +18,7 @@ import { VaultUnlockPaused, rejectedByVaultLimiter, retryAfter, waitForVaultRetr
 // Route providers are recreated during navigation. The server budget is shared across those routes.
 type VaultCooldown = { until: number; pause: AbortController };
 const cooldown = new WeakMap<AbortSignal, VaultCooldown>();
+const activityCooldown = new WeakMap<AbortSignal, number>();
 const retirementCooldown = new WeakMap<AbortSignal, number>();
 const recoveryApprovals = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
 
@@ -192,16 +193,19 @@ export class DatabaseHttp {
       waitIfLimited,
     }: RequestOptions & { session: AbortSignal; signal: AbortSignal },
   ) {
-    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, true)) > 0) {
+    const activity = isSyncActivityRequest({ method, path });
+    const budget = activity ? activityCooldown : undefined;
+
+    if (retirement && Math.max(remainingCooldown(session), remainingCooldown(session, retirementCooldown)) > 0) {
       return Promise.reject(new HttpErrorResponse({ status: 429 }));
     }
 
-    for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
+    for (let delay = remainingCooldown(session, budget); delay > 0; delay = remainingCooldown(session, budget)) {
       if (pauseUnlock) {
         throw new VaultUnlockPaused(Date.now() + delay);
       }
 
-      await this.waitForLimit(delay, signal, waitIfLimited);
+      await (activity ? waitForVaultRetry(delay, signal) : this.waitForLimit(delay, signal, waitIfLimited));
     }
 
     signal.throwIfAborted();
@@ -216,7 +220,11 @@ export class DatabaseHttp {
       return result;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
-        const retryAt = recordCooldown(session, Date.now() + retryAfter(error), retirement);
+        const retryAt = recordCooldown(
+          session,
+          Date.now() + retryAfter(error),
+          retirement ? retirementCooldown : budget,
+        );
 
         if (pauseUnlock) {
           throw new VaultUnlockPaused(retryAt);
@@ -251,12 +259,12 @@ function vaultCooldown(session: AbortSignal): VaultCooldown {
   return next;
 }
 
-function recordCooldown(session: AbortSignal, until: number, retirement?: boolean): number {
-  // Background device removal has its own retry window. Leave the ordinary sync queue available.
-  if (retirement) {
-    const retryAt = Math.max(retirementCooldown.get(session) ?? 0, until);
+function recordCooldown(session: AbortSignal, until: number, isolated?: WeakMap<AbortSignal, number>): number {
+  // Activity and background device removal leave the ordinary sync queue available.
+  if (isolated) {
+    const retryAt = Math.max(isolated.get(session) ?? 0, until);
 
-    retirementCooldown.set(session, retryAt);
+    isolated.set(session, retryAt);
 
     return retryAt;
   }
@@ -272,8 +280,8 @@ function recordCooldown(session: AbortSignal, until: number, retirement?: boolea
   return limit.until;
 }
 
-function remainingCooldown(session: AbortSignal, retirement = false): number {
-  const until = retirement ? retirementCooldown.get(session) : cooldown.get(session)?.until;
+function remainingCooldown(session: AbortSignal, isolated?: WeakMap<AbortSignal, number>): number {
+  const until = isolated ? isolated.get(session) : cooldown.get(session)?.until;
 
   return (until ?? 0) - Date.now();
 }

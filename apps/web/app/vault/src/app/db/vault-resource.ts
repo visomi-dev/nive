@@ -62,6 +62,7 @@ import {
   preparePersonalLedgerBatches,
   type VerifiedPersonalBlocks,
 } from './personal-ledger-replica';
+import { readPersonalActivity, readSyncActivityPage, type ActivityCheckpoint } from './personal-activity';
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
@@ -317,6 +318,71 @@ export class VaultResource {
     const registry = this.membershipState()?.registry;
 
     return registry && watchBackup(this.session, this.active(target), registry);
+  }
+
+  personalActivityAccess(target: VaultTarget) {
+    const membership = this.membershipState();
+
+    if (
+      !membership ||
+      membership.registry.household ||
+      membership.registry.phase !== 'ready' ||
+      target.objectId !== personalLedgerObjectId ||
+      target.tenantId !== this.target?.tenantId ||
+      target.scopeId !== this.target.scopeId ||
+      this.version !== this.session.operationVersion() ||
+      !this.ready()
+    ) {
+      return null;
+    }
+
+    const { binding, custody, view, storage, id, signal: scopeSignal } = this.active(target);
+    const unlocked = this.vault.cancellation();
+    const session = this.session.cancellation();
+    const options = {
+      api: this.api,
+      session: this.session,
+      binding,
+      crypto: view.crypto,
+      custody,
+      path: vaultPrivatePath(target),
+      registry: () => membership.registry,
+    };
+
+    return {
+      signal: scopeSignal,
+      unlocked,
+      session,
+      epoch: membership.registry.epoch,
+      generation: membership.registry.key.generation,
+      load: async (cancellation: AbortSignal, previous?: ActivityCheckpoint) => {
+        const activitySignal = AbortSignal.any([scopeSignal, unlocked, session, cancellation]);
+
+        activitySignal.throwIfAborted();
+
+        const { cursor, checkpoint } = await storage.pin(id);
+
+        activitySignal.throwIfAborted();
+
+        const through = { cursor, checkpoint };
+
+        return readPersonalActivity(
+          through,
+          membership,
+          {
+            read: (after) => readSyncActivityPage(options, { through, after }, activitySignal),
+            open: (envelope) => {
+              activitySignal.throwIfAborted();
+
+              return this.vault.readTextEnvelope(envelope);
+            },
+            crypto: view.crypto,
+            signal: activitySignal,
+          },
+          previous,
+        );
+      },
+    };
   }
 
   unlock(target: VaultTarget, rpId: string, initialize: boolean, pin?: Uint8Array, options?: UnlockOptions) {

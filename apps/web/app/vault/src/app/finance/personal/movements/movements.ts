@@ -32,6 +32,9 @@ import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
+import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
+import { PersonalActivityPanel } from '../activity/personal-activity-panel';
+import { PersonalActivityState } from '../activity/personal-activity-state';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
@@ -71,6 +74,8 @@ type Movement = Ledger['movements'][number];
     MovementEditor,
     MovementFilters,
     MovementHistory,
+    PersonalActivityDisclosure,
+    PersonalActivityPanel,
     Text,
   ],
   templateUrl: './movements.html',
@@ -88,6 +93,8 @@ export class Movements {
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
+
+  protected readonly activity = inject(PersonalActivityState, { optional: true });
 
   protected readonly imported = signal<{ accounts: boolean; budgets: boolean } | null>(null);
   protected readonly editing = signal<Movement | null>(null);

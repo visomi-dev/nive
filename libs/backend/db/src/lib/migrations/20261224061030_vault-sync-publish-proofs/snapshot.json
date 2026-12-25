@@ -1,0 +1,365 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0303bf2b-c9f2-4619-8273-b819db5bd91d",
+  "prevIds": ["848fcfed-4517-4cfb-9ecd-a8e9c5b0858e"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "vault_sync_publish_proofs"],
+      "writes": [
+        "s|tbl|public.vault_sync_publish_proofs",
+        "n|tbl|public.vault_sync_publish_proofs",
+        "e|tbl|public.vault_sync_publish_proofs",
+        "n|rel|public.vault_sync_publish_proofs",
+        "n|type|public.vault_sync_publish_proofs",
+        "n|rel|public.vault_sync_publish_proofs_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "vault_sync_publish_proofs", "vault_sync_publish_device"],
+      "writes": [
+        "s|idx|public.vault_sync_publish_device",
+        "n|idx|public.vault_sync_publish_device",
+        "e|idx|public.vault_sync_publish_device",
+        "n|rel|public.vault_sync_publish_device"
+      ],
+      "reads": [
+        "n|tbl|public.vault_sync_publish_proofs",
+        "n|sch|public",
+        "n|col|public.vault_sync_publish_proofs.tenant_id",
+        "n|col|public.vault_sync_publish_proofs.scope_id",
+        "n|col|public.vault_sync_publish_proofs.domain",
+        "n|col|public.vault_sync_publish_proofs.device_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_sync_publish_proofs"],
+      "writes": [
+        "s|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_mW4jHkoi0ucd_fkey",
+        "n|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_mW4jHkoi0ucd_fkey",
+        "e|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_mW4jHkoi0ucd_fkey",
+        "n|con|public.vault_sync_publish_proofs.vault_sync_publish_proofs_mW4jHkoi0ucd_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.vault_sync_publish_proofs",
+        "n|sch|public",
+        "n|tbl|public.vault_opaque_events",
+        "n|sch|public",
+        "n|col|public.vault_sync_publish_proofs.tenant_id",
+        "n|col|public.vault_sync_publish_proofs.scope_id",
+        "n|col|public.vault_sync_publish_proofs.domain",
+        "n|col|public.vault_sync_publish_proofs.cursor",
+        "n|col|public.vault_opaque_events.tenant_id",
+        "n|col|public.vault_opaque_events.scope_id",
+        "n|col|public.vault_opaque_events.domain",
+        "n|col|public.vault_opaque_events.cursor",
+        "e|uniqueness|public.vault_opaque_events.cursor.domain.scope_id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_sync_publish_proofs"],
+      "writes": [
+        "s|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_8LzTIHj5OA9w_fkey",
+        "n|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_8LzTIHj5OA9w_fkey",
+        "e|fk|public.vault_sync_publish_proofs.vault_sync_publish_proofs_8LzTIHj5OA9w_fkey",
+        "n|con|public.vault_sync_publish_proofs.vault_sync_publish_proofs_8LzTIHj5OA9w_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.vault_sync_publish_proofs",
+        "n|sch|public",
+        "n|tbl|public.vault_key_devices",
+        "n|sch|public",
+        "n|col|public.vault_sync_publish_proofs.tenant_id",
+        "n|col|public.vault_sync_publish_proofs.scope_id",
+        "n|col|public.vault_sync_publish_proofs.domain",
+        "n|col|public.vault_sync_publish_proofs.device_id",
+        "n|col|public.vault_key_devices.tenant_id",
+        "n|col|public.vault_key_devices.scope_id",
+        "n|col|public.vault_key_devices.domain",
+        "n|col|public.vault_key_devices.id",
+        "e|uniqueness|public.vault_key_devices.domain.id.scope_id.tenant_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "vault_sync_publish_proofs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "scope_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "domain",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "cursor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "device_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "epoch",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "operation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "signature",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "member_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "protocol",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "local_agent",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "vault_sync_publish_device",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "scope_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "domain",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "device_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "vault_sync_publish_proofs_mW4jHkoi0ucd_fkey",
+        "nameExplicit": false,
+        "columns": ["tenant_id", "scope_id", "domain", "cursor"],
+        "schemaTo": "public",
+        "tableTo": "vault_opaque_events",
+        "columnsTo": ["tenant_id", "scope_id", "domain", "cursor"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "vault_sync_publish_proofs_8LzTIHj5OA9w_fkey",
+        "nameExplicit": false,
+        "columns": ["tenant_id", "scope_id", "domain", "device_id"],
+        "schemaTo": "public",
+        "tableTo": "vault_key_devices",
+        "columnsTo": ["tenant_id", "scope_id", "domain", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_sync_publish_proofs",
+        "name": "vault_sync_publish_proofs_pkey",
+        "columns": ["tenant_id", "scope_id", "domain", "cursor"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

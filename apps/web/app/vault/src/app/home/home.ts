@@ -104,6 +104,7 @@ export class Home {
   });
 
   protected readonly state = this.entry.state;
+
   protected readonly dataUnavailable = computed(() => this.state() === 'unavailable' && !this.store.ledger());
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
   protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
@@ -128,6 +129,7 @@ export class Home {
   protected readonly canSetUpSpending = computed(() => this.eligibleForSetup() || this.state() === 'existing');
 
   protected readonly workspaceNotice = this.workspace.notice;
+
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
@@ -149,6 +151,7 @@ export class Home {
     () => this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] === true,
   );
 
+  protected readonly canSaveExpense = this.workspace.canWriteObject;
   protected readonly expenseName = movementName('expense');
   protected readonly focusTitle = this.focusHomeHeading.asReadonly();
 
@@ -240,7 +243,7 @@ export class Home {
     const requestId = this.expenseId();
     const owner = this.session.user()?.id;
 
-    if (!budget || !requestId || !owner || this.savingExpense()) {
+    if (!budget || !requestId || !owner || this.savingExpense() || !this.canSaveExpense()) {
       return;
     }
 

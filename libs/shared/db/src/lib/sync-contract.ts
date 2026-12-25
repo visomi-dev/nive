@@ -12,7 +12,12 @@ import {
   type KeyDomain,
 } from './crypto-contract';
 import { deviceActionMessage, deviceActionSchema } from './device-contract';
-import type { MembershipCrypto, MembershipHead, MembershipRecord } from './membership';
+import {
+  membershipEnrollmentAt,
+  type MembershipCrypto,
+  type MembershipHead,
+  type MembershipRecord,
+} from './membership';
 import { operationIdSchema } from './operations';
 import { keyDomainId } from './vault-contract';
 
@@ -300,22 +305,6 @@ export function syncStateDigest(
   return digest(JSON.stringify(entries));
 }
 
-function stateSignerAt(records: readonly MembershipRecord[], deviceId: string, epoch: number) {
-  for (let index = epoch - 1; index >= 0; index--) {
-    const change = records[index]?.payload.change;
-
-    if (change?.kind === 'revoke' && change.deviceIds.includes(deviceId)) {
-      return;
-    }
-
-    if ((change?.kind === 'bootstrap' || change?.kind === 'approve') && change.proof.deviceId === deviceId) {
-      return change;
-    }
-  }
-
-  return undefined;
-}
-
 function recoveryEnrolled({ head, records }: SyncStateMembership, deviceId: string | undefined): boolean {
   if (!deviceId || head.members.get(deviceId)?.memberKind !== 'device') {
     return false;
@@ -325,7 +314,7 @@ function recoveryEnrolled({ head, records }: SyncStateMembership, deviceId: stri
     ({ payload }) =>
       payload.change.kind === 'approve' &&
       payload.change.proof.deviceId === deviceId &&
-      stateSignerAt(records, payload.signer, payload.epoch - 1)?.memberKind === 'recovery',
+      membershipEnrollmentAt(records, payload.signer, payload.epoch - 1)?.memberKind === 'recovery',
   );
 }
 
@@ -350,7 +339,7 @@ export async function verifySyncStateProof(
   const { epoch, deviceId, key: signerKey } = authorization;
   const { head, records } = membership;
   const anchor = records[epoch - 1];
-  const signer = stateSignerAt(records, deviceId, epoch);
+  const signer = membershipEnrollmentAt(records, deviceId, epoch);
   const current = signerKey.generation === key.generation;
   const eligible = current
     ? head.members.get(deviceId)?.memberKind === 'device'
