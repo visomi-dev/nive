@@ -10,6 +10,7 @@ import {
   signup,
   startVaultRecovery,
   test,
+  waitForRequestWindow,
 } from './support/fixtures';
 import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
 import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
@@ -236,10 +237,13 @@ async function openHomeRecoveryPin(page: Page, simulateIdle: boolean) {
 test.describe('Home recovery reminder', () => {
   test.use({ hasTouch: true });
 
-  test('keeps the recovery action in place when a sync notice arrives', { tag: '@recovery' }, async ({ page }) => {
+  test('keeps recovery focused when a sync notice clears', { tag: '@recovery' }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
     const copy = await saveHomeExpense(page);
     const reminder = page.locator('app-recovery-reminder');
     const viewWords = reminder.getByRole('button', { name: copy.viewWords, exact: true });
+    const recoveryPin = reminder.getByLabel(copy.confirmPin, { exact: true });
     const buttonCenter = () =>
       viewWords.evaluate((button) => {
         const rect = button.getBoundingClientRect();
@@ -253,11 +257,15 @@ test.describe('Home recovery reminder', () => {
 
     const pullRoute = '**/sync/pull';
     const notice = page.getByRole('status').filter({ hasText: 'The time to retry this change expired.' });
+    const wakeSync = () =>
+      page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+
+    await waitForRequestWindow(10);
 
     await page.route(pullRoute, (route) => route.fulfill({ status: 409, json: { error: 'operation_expired' } }));
 
     try {
-      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await wakeSync();
 
       await expect(notice).toBeVisible();
 
@@ -271,12 +279,25 @@ test.describe('Home recovery reminder', () => {
 
       await page.touchscreen.tap(target.x, target.y);
 
-      await expect(reminder.getByLabel(copy.confirmPin, { exact: true })).toBeFocused();
+      await expect(recoveryPin).toBeFocused();
 
       await expect(notice).toBeVisible();
     } finally {
       await page.unroute(pullRoute);
     }
+
+    const [pull] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/pull')),
+      wakeSync(),
+    ]);
+
+    expect(pull.status()).toBe(200);
+
+    await expect(notice).toHaveCount(0);
+
+    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
+
+    await expect(recoveryPin).toBeFocused();
   });
 });
 

@@ -63,12 +63,14 @@ export class VaultSyncStatus {
       synchronized,
       conflict,
       retry,
+      onSynchronized,
     }: {
       current: () => void;
       ready: () => boolean;
       synchronized: () => boolean;
       conflict: () => boolean;
       retry: () => void;
+      onSynchronized?: () => void;
     },
   ): Promise<void> {
     this.show('syncing');
@@ -79,7 +81,13 @@ export class VaultSyncStatus {
       current();
 
       if (ready()) {
-        this.show(synchronized() ? 'synced' : 'idle');
+        const synced = synchronized();
+
+        this.show(synced ? 'synced' : 'idle');
+
+        if (synced) {
+          onSynchronized?.();
+        }
       }
     } catch (error) {
       current();
