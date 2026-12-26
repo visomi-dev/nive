@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -9,13 +9,15 @@ import { VaultReturnScreen } from './vault-return-screen';
 
 afterEach(() => vi.restoreAllMocks());
 
-async function screen({ visible = true, passkey = true, pin = false, binding = true } = {}) {
+async function screen({ visible = true, passkey = true, pin = false, binding = true, household = false } = {}) {
   let visibility: DocumentVisibilityState = visible ? 'visible' : 'hidden';
 
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
 
   const lockVersion = signal(0);
   const workspace = {
+    household,
+    awaitingHouseholdVerification: signal(false),
     enrolled: signal(true),
     bindingLoaded: signal(false),
     hasBinding: signal(binding),
@@ -43,12 +45,12 @@ async function screen({ visible = true, passkey = true, pin = false, binding = t
     }),
     clearPinUnlockError: vi.fn(),
     unlockWithPin: vi.fn(async () => undefined),
-    unlock: vi.fn(async (_initialize: boolean, _quiet: boolean, _signal: AbortSignal) => undefined),
+    unlock: vi.fn(async (_initialize: boolean, _quiet: boolean, _signal: AbortSignal): Promise<void> => undefined),
   };
 
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: 'other', component: VaultReturnScreen }]),
       { provide: VaultSession, useValue: { explicitLockVersion: lockVersion } },
       { provide: Action, useValue: { busy: () => false, pending: () => null, error: () => '', notice: () => '' } },
     ],
@@ -235,6 +237,69 @@ it('aborts an automatic passkey request when the screen is destroyed', async () 
 
   expect(request.aborted).toBe(true);
 });
+
+it('keeps the unlock alive during Household verification and offers a manual retry after failure', async () => {
+  const { workspace, root, render } = await screen({ household: true });
+  let finishVerification!: () => void;
+  const verification = new Promise<void>((resolve) => {
+    finishVerification = resolve;
+  });
+
+  workspace.unlock.mockReturnValueOnce(verification);
+  workspace.bindingLoaded.set(true);
+
+  await render();
+
+  const request = workspace.unlock.mock.calls[0][2];
+
+  workspace.awaitingHouseholdVerification.set(true);
+
+  await render();
+
+  expect(root.querySelector('main')).toBeNull();
+  expect(request.aborted).toBe(false);
+
+  workspace.returnUnlockNotice.set('Synthetic membership verification failure');
+  workspace.awaitingHouseholdVerification.set(false);
+  finishVerification();
+
+  await render();
+
+  expect(workspace.unlock).toHaveBeenCalledOnce();
+  expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('Synthetic membership verification failure');
+  expect(button(root, 'Unlock')?.disabled).toBe(false);
+});
+
+it.each(['pagehide', 'navigation'] as const)(
+  'aborts the Household passkey request during verification on %s',
+  async (exit) => {
+    const { workspace, render } = await screen({ household: true });
+
+    workspace.unlock.mockImplementationOnce(async (_initialize, _quiet, request) => {
+      await new Promise<void>((resolve) => request.addEventListener('abort', () => resolve(), { once: true }));
+    });
+
+    workspace.bindingLoaded.set(true);
+
+    await render();
+
+    const request = workspace.unlock.mock.calls[0][2];
+
+    workspace.awaitingHouseholdVerification.set(true);
+
+    await render();
+
+    expect(request.aborted).toBe(false);
+
+    if (exit === 'pagehide') {
+      window.dispatchEvent(new Event('pagehide'));
+    } else {
+      await TestBed.inject(Router).navigateByUrl('/other');
+    }
+
+    expect(request.aborted).toBe(true);
+  },
+);
 
 it.each(['', 'Your passkey could not open the vault.'])(
   'offers recovery after a completed manual request (notice: %j)',

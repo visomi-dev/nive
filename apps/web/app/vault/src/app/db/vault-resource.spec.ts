@@ -255,6 +255,7 @@ async function fixture(
     isOpen: ready,
     isSelected: vi.fn(() => true),
     cancellation: () => unlocked.signal,
+    knownBindings: () => [binding],
     localBinding: vi.fn(async () => binding),
     localLatestBinding: vi.fn(async () => binding),
     canResume: vi.fn(() => true),
@@ -286,7 +287,7 @@ async function fixture(
     release: vi.fn(invalidate),
   };
   const api = {
-    vault: vi.fn(async (path: string, _body?: { head: { cursor: number } }) => {
+    vault: vi.fn(async (path: string, _body?: { head: { cursor: number } }, _signal?: AbortSignal) => {
       if (path.endsWith('/recovery-deferral')) {
         return { approvedAt: null, eligible: false, serverTime: new Date().toISOString() };
       }
@@ -319,6 +320,7 @@ async function fixture(
   };
 
   const session = new AbortController();
+  const operationVersion = signal(0);
 
   TestBed.configureTestingModule({
     providers: [
@@ -328,7 +330,7 @@ async function fixture(
         useValue: {
           user: signal({ id: binding.ownerId }),
           full: signal(true),
-          operationVersion: signal(0),
+          operationVersion,
           cancellation: () => session.signal,
           token: async () => 'synthetic-csrf',
         },
@@ -360,8 +362,76 @@ async function fixture(
     commit,
     initial,
     checkpoint,
+    session,
+    operationVersion,
   };
 }
+
+it.each(['return exit', 'sign-out', 'account change', 'explicit lock', 'vault change'] as const)(
+  'discards a Household membership reply after %s',
+  async (exit) => {
+    const f = await fixture(1, 1, true, false, { householdVault: true });
+    const request = new AbortController();
+    let verificationStarted!: (signal: AbortSignal) => void;
+    let finishVerification!: () => void;
+    const verifying = new Promise<AbortSignal>((resolve) => {
+      verificationStarted = resolve;
+    });
+    const finish = new Promise<void>((resolve) => {
+      finishVerification = resolve;
+    });
+    const read = f.api.vault.getMockImplementation()!;
+
+    f.api.vault.mockImplementationOnce(async (path, body, requestSignal) => {
+      const response = await read(path, body, requestSignal);
+
+      verificationStarted(requestSignal!);
+
+      await finish;
+
+      return response;
+    });
+
+    const open = f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, {
+      mode: 'verify',
+      method: 'passkey-prf',
+      returnRequest: request.signal,
+    });
+    const settled = expect(open).rejects.toBeDefined();
+    const verificationSignal = await verifying;
+
+    expect(f.resource.membership()).toBeNull();
+    expect(f.resource.ready()).toBe(false);
+
+    switch (exit) {
+      case 'return exit':
+        request.abort();
+        break;
+      case 'sign-out':
+        f.session.abort();
+        break;
+      case 'account change':
+        f.operationVersion.update((version) => version + 1);
+        f.session.abort();
+        break;
+      case 'explicit lock':
+        f.vault.lock();
+        break;
+      case 'vault change':
+        f.resource.close();
+        break;
+    }
+
+    expect(verificationSignal.aborted).toBe(true);
+    finishVerification();
+
+    await settled;
+
+    expect(f.resource.membership()).toBeNull();
+    expect(f.resource.object()).toBeNull();
+    expect(f.storage.advanceControl).not.toHaveBeenCalled();
+  },
+);
 
 async function personalBlocksFixture(generation = 2) {
   const f = await fixture(generation, 1, true, false, { protocol: 2, personalLedger: true, budgetRotation: true });
