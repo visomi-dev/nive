@@ -1,5 +1,8 @@
 import { maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
+import { HouseholdCapacityError } from '@nive/household';
 import { type z } from 'zod';
+
+import { householdCapacityErrorMessage } from './household-capacity-copy';
 
 export const financeErrors = new Map([
   ['file_path_invalid', 'Use an absolute path to a local file.'],
@@ -148,7 +151,11 @@ const householdErrors = new Map([
   ['revoked', 'This runtime no longer has access to the Household vault.'],
 ]);
 
-export function householdFailure(error: unknown) {
+export function householdFailure(error: unknown, locale?: string) {
+  if (error instanceof HouseholdCapacityError) {
+    return { error: error.code, capacity: error.capacity, message: householdCapacityErrorMessage(error, locale) };
+  }
+
   const code = error instanceof Error ? error.message : '';
   const message = householdErrors.get(code);
 

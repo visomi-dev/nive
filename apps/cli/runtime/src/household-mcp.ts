@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { McpRequest } from './bootstrap-mcp';
 import { financeInput, householdFailure } from './finance-errors';
+import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
   householdOperations,
@@ -170,6 +171,15 @@ export async function runHouseholdTool(
       return answer.action === 'accept' ? approvalDigest : undefined;
     };
     const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
+
+    if ('data' in result && 'capacity' in result.data && result.data.capacity) {
+      const capacity = result.data.capacity.map((entry) => ({
+        ...entry,
+        message: householdCapacityMessage(entry),
+      }));
+
+      return { ...result, data: { ...result.data, capacity } };
+    }
 
     return result;
   } catch (error) {

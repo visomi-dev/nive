@@ -1,8 +1,26 @@
 import { ledgerAccount, type Currency, type HouseholdCopy, type Ledger } from '@nive/finance';
-import { changeHouseholdLedger, type HouseholdLedger } from '@nive/household';
+import {
+  changeHouseholdLedger,
+  householdCapacity,
+  HouseholdCapacityError,
+  type HouseholdLedger,
+} from '@nive/household';
 
 type Scope = Pick<HouseholdCopy, 'tenantId' | 'scopeId'>;
 export type HouseholdCopyKind = HouseholdCopy['kind'];
+
+export type HouseholdCopyDestination = ReturnType<typeof householdCopyDestination>;
+
+export function householdCopyDestination(ledger: HouseholdLedger) {
+  return {
+    currency: ledger.currency,
+    capacity: householdCapacity(ledger),
+    entryIds: {
+      expense: new Set(ledger.expenses.map(({ id }) => id)),
+      contribution: new Set(ledger.contributions.map(({ id }) => id)),
+    },
+  };
+}
 
 export function sameHousehold(left: Scope, right: Scope): boolean {
   return left.tenantId === right.tenantId && left.scopeId === right.scopeId;
@@ -61,6 +79,39 @@ export function householdCopyEntries(ledger: Ledger, selected: ReadonlyMap<strin
   return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) =>
     selected.has(id) && pendingHouseholdCopy ? [{ id, movement, copy: pendingHouseholdCopy }] : [],
   );
+}
+
+export function checkHouseholdCopyCapacity(
+  destination: HouseholdCopyDestination,
+  entries: ReturnType<typeof householdCopyEntries>,
+): void {
+  const exceeded = destination.capacity.filter(({ kind, remaining }) => {
+    const added = new Set(
+      entries
+        .filter(({ copy }) => copy.kind === kind && !destination.entryIds[kind].has(copy.entryId))
+        .map(({ copy }) => copy.entryId),
+    );
+
+    return added.size > remaining;
+  });
+
+  if (exceeded.length) {
+    throw new HouseholdCapacityError('household_capacity_full', exceeded);
+  }
+}
+
+export function releaseHouseholdCopyReservations(ledger: Ledger, reserved: ReadonlyMap<string, string>): Ledger {
+  const movements = ledger.movements.map((entry) => {
+    if (!entry.pendingHouseholdCopy || reserved.get(entry.id) !== entry.pendingHouseholdCopy.entryId) {
+      return entry;
+    }
+
+    const { pendingHouseholdCopy: _pending, ...movement } = entry;
+
+    return movement;
+  });
+
+  return replaceMovements(ledger, movements);
 }
 
 export function copyHouseholdEntries(

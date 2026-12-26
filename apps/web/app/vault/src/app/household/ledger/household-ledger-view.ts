@@ -25,27 +25,33 @@ import {
 } from '@nive/finance';
 import {
   changeHouseholdLedger,
+  householdCapacity,
+  householdCapacityActionNoticeAt,
+  householdCapacityNoticeAt,
+  HouseholdCapacityError,
   dueRecurring,
   householdMonth,
   householdMonthSchema,
   recurringExpenseDate,
   type HouseholdChange,
+  type HouseholdEntryKind,
   type HouseholdContribution,
   type HouseholdExpense,
   type HouseholdLedger,
   type HouseholdRecurringExpense,
 } from '@nive/household';
-import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
+import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 
-type EntryKind = 'expense' | 'contribution';
+import { householdCapacityFull } from './household-capacity-message';
+
 type Entry = HouseholdExpense | HouseholdContribution;
-type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: string };
+type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
 type Edit = {
-  kind: EntryKind;
+  kind: HouseholdEntryKind;
   date: string;
   entry?: Entry;
 };
@@ -56,6 +62,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
 @Component({
   selector: 'app-household-ledger-view',
   imports: [
+    Alert,
     Button,
     Field,
     Heading,
@@ -82,6 +89,9 @@ export class HouseholdLedgerView {
   readonly screen = input('');
   private readonly viewKey = computed(() => `${this.screen()}:${this.fragment() ?? ''}`);
   private readonly confirmingVoid = linkedSignal({ source: this.viewKey, computation: (): ListedEntry | null => null });
+
+  readonly ledger = input.required<HouseholdLedger>();
+  private readonly capacity = computed(() => householdCapacity(this.ledger()));
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('ledgerHeading');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
@@ -135,7 +145,6 @@ export class HouseholdLedgerView {
     return { min: start, max: end };
   });
 
-  readonly ledger = input.required<HouseholdLedger>();
   readonly month = model(localCalendarDate().slice(0, 7));
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
@@ -183,6 +192,8 @@ export class HouseholdLedgerView {
   );
   protected readonly editing = computed(() => Boolean(this.recurringEdit() ?? this.confirmingPost()));
 
+  protected readonly actionNoticeAt = householdCapacityActionNoticeAt;
+  protected readonly overviewNoticeAt = householdCapacityNoticeAt;
   protected readonly payerLabel = $localize`:@@householdPayer:Paid by`;
   protected readonly contributorLabel = $localize`:@@householdContributor:Contributed by`;
   protected readonly descriptionLabel = $localize`:@@householdDescription:Description`;
@@ -195,6 +206,23 @@ export class HouseholdLedgerView {
 
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
+  }
+
+  protected capacityNotice(kind: HouseholdEntryKind, threshold: number): string {
+    const [expense, contribution] = this.capacity();
+    const { used, limit, remaining } = kind === 'expense' ? expense : contribution;
+
+    if (used < threshold) {
+      return '';
+    }
+
+    if (!remaining) {
+      return householdCapacityFull({ kind, limit });
+    }
+
+    return kind === 'expense'
+      ? $localize`:@@householdExpenseCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: expense slots. Voided expenses still count.`
+      : $localize`:@@householdContributionCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: contribution slots. Voided contributions still count.`;
   }
 
   protected entryFragment({ kind, entry }: ListedEntry): string {
@@ -404,6 +432,12 @@ export class HouseholdLedgerView {
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
+      if (error instanceof HouseholdCapacityError) {
+        this.error.set(error.capacity.map(householdCapacityFull).join(' '));
+
+        return;
+      }
+
       if (error instanceof Error && error.message === 'household_recurring_posted') {
         this.error.set(
           $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`,
