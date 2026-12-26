@@ -32,6 +32,16 @@ import {
   type VaultWorkspacePage,
 } from './vault-contracts';
 
+// Directory providers are recreated on navigation, but the account session is shared.
+const sessionWorkspaceKinds = new WeakMap<
+  AbortSignal,
+  { ownerId: string; version: number; kinds: Map<string, VaultWorkspaceKind> }
+>();
+
+function workspaceKey({ tenantId, scopeId }: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
+  return `${tenantId}/${scopeId}`;
+}
+
 function preferWorkspace(
   item: VaultWorkspacePage['items'][number],
   current: VaultWorkspacePage['items'][number] | undefined,
@@ -126,6 +136,8 @@ export class VaultWorkspaces {
   }
 
   async deleteWorkspace(item: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
+    const kinds = this.workspaceKinds();
+
     await this.api.vault(
       `/workspaces/${item.tenantId}/${item.scopeId}`,
       { confirmScopeId: item.scopeId },
@@ -133,6 +145,7 @@ export class VaultWorkspaces {
       'DELETE',
     );
 
+    kinds?.delete(workspaceKey(item));
     abortSignal.throwIfAborted();
 
     // Reflect the committed deletion while local cleanup and the directory refresh finish.
@@ -157,15 +170,8 @@ export class VaultWorkspaces {
   }
 
   async load(abortSignal: AbortSignal, after?: string): Promise<void> {
-    const query = new URLSearchParams({ includeDeleting: 'true' });
-
-    if (after) {
-      query.set('after', after);
-    }
-
     try {
-      const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
-      const page = exampleVaultWorkspacePageSchema.parse(raw);
+      const page = await this.readWorkspacePage(abortSignal, after);
 
       abortSignal.throwIfAborted();
       this.loadFailure.set(null);
@@ -440,24 +446,23 @@ export class VaultWorkspaces {
   }
 
   async passkeyUse(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
-    for await (const { items } of this.workspacePages(abortSignal)) {
-      const workspace = items.find(
-        ({ tenantId, scopeId }) => tenantId === target.tenantId && scopeId === target.scopeId,
-      );
+    abortSignal.throwIfAborted();
 
-      if (workspace && !workspace.deletingBackup) {
-        switch (workspace.kind) {
-          case 'family':
-            return 'household';
-          case 'personal':
-            return 'personal';
-          case undefined:
-            return undefined;
+    const key = workspaceKey(target);
+    let kind = this.workspaceKinds()?.get(key);
+
+    if (!kind) {
+      for await (const { items } of this.workspacePages(abortSignal)) {
+        const workspace = items.find((item) => workspaceKey(item) === key);
+
+        if (workspace && !workspace.deletingBackup) {
+          kind = workspace.kind;
+          break;
         }
       }
     }
 
-    return undefined;
+    return kind === 'family' ? 'household' : kind;
   }
 
   async recoveryTargets(abortSignal: AbortSignal): Promise<{ target: VaultTarget; use: VaultPasskeyUse }[]> {
@@ -534,22 +539,69 @@ export class VaultWorkspaces {
     let after: string | null = null;
 
     do {
-      const query = new URLSearchParams({ includeDeleting: 'true' });
-
-      if (after) {
-        query.set('after', after);
-      }
-
-      const raw = await retryVaultRequest(
-        () => this.api.vault(`/workspaces?${query}`, undefined, abortSignal),
+      const page: Awaited<ReturnType<VaultWorkspaces['readWorkspacePage']>> = await retryVaultRequest(
+        () => this.readWorkspacePage(abortSignal, after),
         abortSignal,
         this.api.waitForLimit,
       );
-      const page = exampleVaultWorkspacePageSchema.parse(raw);
 
       yield page;
       after = page.next;
     } while (after);
+  }
+
+  private async readWorkspacePage(abortSignal: AbortSignal, after?: string | null) {
+    const kinds = this.workspaceKinds();
+    const query = new URLSearchParams({ includeDeleting: 'true' });
+
+    if (after) {
+      query.set('after', after);
+    }
+
+    const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+    const page = exampleVaultWorkspacePageSchema.parse(raw);
+
+    abortSignal.throwIfAborted();
+
+    if (kinds && kinds === this.workspaceKinds()) {
+      for (const item of page.items) {
+        if (item.deletingBackup) {
+          kinds.delete(workspaceKey(item));
+        } else if (item.kind) {
+          kinds.set(workspaceKey(item), item.kind);
+        }
+      }
+    }
+
+    return page;
+  }
+
+  private workspaceKinds() {
+    const cancellation = this.session.cancellation();
+    const ownerId = localVaultOwner(this.session, false);
+
+    if (cancellation.aborted || !ownerId) {
+      sessionWorkspaceKinds.delete(cancellation);
+
+      return;
+    }
+
+    const version = this.session.operationVersion();
+    const current = sessionWorkspaceKinds.get(cancellation);
+
+    if (current?.ownerId === ownerId && current.version === version) {
+      return current.kinds;
+    }
+
+    const kinds = new Map<string, VaultWorkspaceKind>();
+
+    if (!current) {
+      cancellation.addEventListener('abort', () => sessionWorkspaceKinds.delete(cancellation), { once: true });
+    }
+
+    sessionWorkspaceKinds.set(cancellation, { ownerId, version, kinds });
+
+    return kinds;
   }
 
   private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {

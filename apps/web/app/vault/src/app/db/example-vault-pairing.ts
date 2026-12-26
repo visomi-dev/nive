@@ -39,7 +39,8 @@ import {
   RecoveryWordsRejected,
   UnsupportedRecoveryFile,
 } from './example-vault-recovery';
-import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
+import { vaultLocalKey, vaultPrivatePath, type VaultTarget } from './vault-contracts';
+import { requirePasskeyBindingUse } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 
 type PendingPairing = {
@@ -182,7 +183,12 @@ export class ExampleVaultPairing {
     this.allowPasskeyCreation.set(false);
 
     await this.run(async (abortSignal, ownerId) => {
-      const use = await this.workspaces.passkeyUse(target, abortSignal);
+      const reads = new AbortController();
+      const readSignal = AbortSignal.any([abortSignal, reads.signal]);
+      const [use, { binding, local, registry }] = await Promise.all([
+        this.workspaces.passkeyUse(target, readSignal),
+        this.readInitialRoster(target, backed, ownerId, readSignal),
+      ]).finally(() => reads.abort());
 
       abortSignal.throwIfAborted();
 
@@ -190,9 +196,9 @@ export class ExampleVaultPairing {
         throw new VaultError('recovery-required');
       }
 
-      this.use.set(use);
-      this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api, use });
-      this.enrollment = new ExamplePairingEnrollment({
+      requirePasskeyBindingUse(binding, use);
+
+      const enrollment = new ExamplePairingEnrollment({
         api: this.api,
         database: this.database,
         vault: this.vault,
@@ -204,13 +210,19 @@ export class ExampleVaultPairing {
         use,
       });
 
-      if (backed) {
-        this.enrollment.preload(ownerId, abortSignal);
+      if (registry) {
+        enrollment.checkRoster(registry, ownerId);
       }
 
-      const local = await this.enrollment.openApprover(ownerId);
-      const registry = await (local ? undefined : this.enrollment.roster(ownerId, abortSignal));
-      const existing = await (registry ? this.enrollment.registeredBinding(registry) : local);
+      this.use.set(use);
+      this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api, use });
+      this.enrollment = enrollment;
+
+      if (backed) {
+        enrollment.preload(ownerId, abortSignal);
+      }
+
+      const existing = await (registry ? enrollment.registeredBinding(registry) : local);
 
       abortSignal.throwIfAborted();
       this.existing.set(existing ?? null);
@@ -622,6 +634,19 @@ export class ExampleVaultPairing {
 
       this.endReview('denied');
     });
+  }
+
+  private async readInitialRoster(target: VaultTarget, backed: boolean, ownerId: string, abortSignal: AbortSignal) {
+    const binding = await (backed ? this.vault.localLatestBinding(vaultLocalKey(target)) : undefined);
+    const local = binding?.ownerId === ownerId && this.vault.canResume(binding) ? binding : undefined;
+
+    abortSignal.throwIfAborted();
+
+    const registry = await (local
+      ? undefined
+      : ExamplePairingEnrollment.readRoster(this.api, vaultPrivatePath(target), abortSignal));
+
+    return { binding, local, registry };
   }
 
   private async restoreRequest(ownerId: string, registry: VaultRoster, abortSignal: AbortSignal): Promise<void> {
