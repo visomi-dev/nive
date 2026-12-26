@@ -438,8 +438,8 @@ it.each(['return exit', 'sign-out', 'account change', 'explicit lock', 'vault ch
   },
 );
 
-async function householdFixture(format: 'legacy' | 'blocks' | 'empty') {
-  const f = await fixture(2, 1, true, false, { householdVault: true, householdLedger: true });
+async function householdFixture(format: 'legacy' | 'blocks' | 'empty', generation = 2) {
+  const f = await fixture(generation, 1, true, false, { householdVault: true, householdLedger: true });
   const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
   const ledger = {
     ...createHouseholdLedger('MXN', owner),
@@ -547,7 +547,7 @@ async function householdFixture(format: 'legacy' | 'blocks' | 'empty') {
     };
   });
 
-  return { ...f, ledger, layout, units, root, install, append, pending, indexText };
+  return { ...f, ledger, layout, units, root, block, install, append, pending, indexText };
 }
 
 it.each(['root', 'block'] as const)(
@@ -678,6 +678,92 @@ it.each([false, true])('handles a legacy outbox against Household v3 (already pu
   }
 
   await expect(f.storage.pending(replica)).resolves.toBeUndefined();
+});
+
+it.each(['pull', 'push'])('keeps a pending legacy Household visible when %s fails', async (action) => {
+  const f = await householdFixture('legacy');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic pending Household' }), 1);
+
+  const pending = f.resource.object()?.household;
+  const request = f.api.vault.getMockImplementation()!;
+  const offline = new TypeError('Synthetic network failure');
+  const shownDuringRequest: (typeof pending)[] = [];
+
+  f.api.vault.mockImplementation((path, body, abortSignal) => {
+    if (path.endsWith(`/sync/${action}`)) {
+      shownDuringRequest.push(f.resource.object()?.household);
+
+      return Promise.reject(offline);
+    }
+
+    return request(path, body, abortSignal);
+  });
+
+  await expect(f.resource.synchronize(f.target)).rejects.toBe(offline);
+
+  expect(shownDuringRequest).toEqual([pending]);
+  expect(f.resource.object()?.household).toBe(pending);
+  expect(f.resource.pending()).toBe(true);
+});
+
+it('publishes a Household edit after rotation with only a push and its confirmation pull', async () => {
+  const f = await householdFixture('legacy', 1);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic post-rotation edit' }), 1);
+
+  f.api.vault.mockClear();
+
+  await f.resource.synchronize(f.target);
+
+  const syncCalls = f.api.vault.mock.calls.filter(([path]) => path.includes('/sync/'));
+
+  expect(syncCalls.map(([path]) => path.split('/').at(-1))).toEqual(['push', 'pull']);
+  expect(syncCalls.map(([, body]) => body)).toEqual([
+    expect.objectContaining({ authorization: expect.objectContaining({ key: f.binding.key }) }),
+    expect.objectContaining({ writerState: true, authorization: expect.objectContaining({ key: f.binding.key }) }),
+  ]);
+
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it('holds a legacy edit when the server has advanced to a Household v3 root', async () => {
+  const f = await householdFixture('legacy');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic pending Household' }), 1);
+
+  for (const block of f.layout.units) {
+    await f.append(f.block(block));
+  }
+
+  await f.append(f.root(f.indexText, 2));
+
+  const request = f.api.vault.getMockImplementation()!;
+
+  f.api.vault
+    .mockClear()
+    .mockImplementation((path, body, abortSignal) =>
+      path.endsWith('/sync/push')
+        ? Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'sync_conflict' } }))
+        : request(path, body, abortSignal),
+    );
+
+  await f.resource.synchronize(f.target);
+
+  expect(
+    f.api.vault.mock.calls.filter(([path]) => path.includes('/sync/')).map(([path]) => path.split('/').at(-1)),
+  ).toEqual(['push', 'pull']);
+
+  expect(f.resource.object()?.household?.version).toBe(3);
+  expect(f.resource.pending()).toBe(true);
+  expect(f.resource.conflict()).toBe(true);
+  expect(f.storage.acknowledged).not.toHaveBeenCalled();
 });
 
 it.each(['blocks', 'legacy'] as const)('guards a Household save before sealing (%s)', async (format) => {

@@ -1013,9 +1013,20 @@ export class VaultResource {
       objectId: target.objectId,
       flush,
       backed: this.completePull(target),
+      refreshWriteConflict: target.objectId === householdLedgerObjectId,
       current: () => this.current(access.signal),
       onPending: (envelope) => this.observePending(access.binding, flush, envelope),
       onConflict: (conflict) => this.conflictState.set(conflict),
+    }).catch(async (error) => {
+      if (isSyncConflict(error)) {
+        const heldAfterRefresh = await this.holdLegacyHouseholdWrite(target, access, flush);
+
+        if (heldAfterRefresh) {
+          return { synced: false as const, envelope: undefined, draft: undefined };
+        }
+      }
+
+      throw error;
     });
 
     if (!result.synced) {
@@ -1170,7 +1181,7 @@ export class VaultResource {
 
   private async holdLegacyHouseholdWrite(
     target: VaultTarget,
-    { storage, id, replica, signal: abortSignal }: ReturnType<VaultResource['active']>,
+    { storage, id, binding, signal: abortSignal }: ReturnType<VaultResource['active']>,
     flush: boolean,
   ): Promise<boolean> {
     if (!flush || target.objectId !== householdLedgerObjectId) {
@@ -1185,10 +1196,11 @@ export class VaultResource {
 
     const current = () => this.current(abortSignal);
 
-    await pullVaultPages(replica, true, current);
+    const unit = (objectId: string) => storage.unit(id, objectId);
+    const envelope = await unit(target.objectId);
+    const committed = await openHouseholdObject(binding, this.vault, unit, envelope);
 
-    const envelope = await storage.unit(id, target.objectId);
-    const committed = await this.show(envelope, target);
+    current();
 
     if (committed.household?.version !== 3) {
       return false;
@@ -1196,13 +1208,15 @@ export class VaultResource {
 
     const seen = await storage.pendingSeen(id, pending.operationId);
 
-    if (seen) {
-      await storage.acknowledged(id, pending.operationId);
+    current();
 
+    if (seen) {
       return false;
     }
 
     // Leave an unpublished legacy operation available for explicit discard.
+    this.householdReadFailure.set(null);
+    this.objectState.set(committed);
     this.pendingState.set(true);
     this.conflictState.set({ operationId: pending.operationId });
 
