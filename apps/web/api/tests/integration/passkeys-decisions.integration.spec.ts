@@ -11,6 +11,7 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 
 import { authService, sessionStore } from '../support/injection';
 import { authConfig } from '../../src/auth/shared/config';
+import { registrationOptionsDto } from '../../src/auth/passkeys/contract';
 import { Passkeys } from '../../src/auth/passkeys/service';
 
 vi.mock('@simplewebauthn/server', async (original) => {
@@ -105,9 +106,11 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
 
     const registration = await vault.registrationOptions(f.sid, user, undefined, 'vault-unlock');
 
-    expect(registration.options.rp.id).toBe('vault.example.test');
-    expect(registration.options.extensions).not.toHaveProperty('prf');
-    expect(registration.options.excludeCredentials).toEqual([]);
+    const { options: browserOptions } = registrationOptionsDto.parse(registration);
+
+    expect(browserOptions.rp.id).toBe('vault.example.test');
+    expect(browserOptions).not.toHaveProperty('extensions');
+    expect(browserOptions.excludeCredentials).toEqual([]);
 
     const response = device.register(registration.options.challenge, vaultOrigin, 'vault.example.test');
 
@@ -275,7 +278,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
     const listed = await passkeys.list(f.user);
     const [stored] = await resource.db.select().from(credentials).where(eq(credentials.id, f.user.credentialId));
 
-    expect(listed).toEqual([
+    expect(listed).toStrictEqual([
       {
         id: f.user.credentialId,
         label: 'Synthetic renamed passkey',

@@ -255,6 +255,8 @@ export const sourceTags = {
     '@vault-unlock',
   ],
   'apps/web/api/src/auth/passkeys/combined-ceremony.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
+  'apps/web/api/src/auth/passkeys/challenges.ts': ['@sign-in', '@sign-up', '@passkeys', '@vault-unlock'],
+  'apps/web/api/src/auth/passkeys/first-proof.ts': ['@passkeys', '@sign-in'],
   'apps/web/app/vault/src/app/shared/passkey/**': [
     '@sign-in',
     '@sign-up',

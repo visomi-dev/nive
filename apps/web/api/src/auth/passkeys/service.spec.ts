@@ -56,6 +56,22 @@ function optionsFixture(options = config) {
 }
 
 describe('passkey capability authorization', () => {
+  it.each(['password', 'google'] as const)(
+    'requires Vault enrollment for a %s session in combined mode',
+    async (method) => {
+      const fixture = optionsFixture({ ...config, singlePasskeySignup: 'on' });
+      const user = { id: randomUUID(), method, authenticatedAt: Date.now() };
+
+      await expect(fixture.passkeys.registrationOptions('synthetic-session', user)).rejects.toMatchObject({
+        status: 409,
+        code: 'combined_signup_required',
+      });
+
+      expect(webAuthn.registration).not.toHaveBeenCalled();
+      expect(fixture.database.transaction).not.toHaveBeenCalled();
+    },
+  );
+
   it('requires fresh passkey authentication before offering enrollment or changing credentials', async () => {
     const database = { transaction: vi.fn(), select: vi.fn(), update: vi.fn() } as unknown as Database;
     const passkeys = authService(Passkeys, database, config);

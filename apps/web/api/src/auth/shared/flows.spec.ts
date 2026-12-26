@@ -34,6 +34,7 @@ it('refuses code resend when the flow has no deliverable email, is exhausted, or
     { attempts: 5 },
     { purpose: 'password_login', data: { requiredFactor: 'totp' } },
     { purpose: 'enrollment' },
+    { purpose: 'first_passkey' },
   ]) {
     const state = { ...flow, purpose: 'email_verify', codeHash: 'synthetic', ...changed };
     const f = storage([[{ attempts: 1 }], [session], [state]]);
