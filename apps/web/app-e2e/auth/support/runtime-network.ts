@@ -1,6 +1,8 @@
 import { appendFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+import type * as RevokeDiagnostics from './runtime-revoke-diagnostics';
+
 // The CLI starts this preload with Node's native TypeScript loader.
 await import(new URL('../../../../../libs/development/testing/src/loopback-origins.cjs', import.meta.url).href);
 
@@ -27,6 +29,20 @@ if (diagnosticsMarker && (agent || entry === 'main.mjs')) {
   process.stderr.write(`${diagnosticsMarker} ${entry}\n`);
 }
 
+let observeRevoke: ReturnType<typeof RevokeDiagnostics.captureRevokeDiagnostics> | undefined;
+
+if (process.env['E2E_RUNTIME_REVOKE_DIAGNOSTICS'] === 'true' && (agent || entry === 'main.mjs')) {
+  try {
+    const { captureRevokeDiagnostics }: typeof RevokeDiagnostics = await import(
+      new URL('./runtime-revoke-diagnostics.ts', import.meta.url).href
+    );
+
+    observeRevoke = captureRevokeDiagnostics(directory, agent);
+  } catch {
+    // The runtime must still start if diagnostic setup fails.
+  }
+}
+
 // Keep the CLI and daemon in the same synthetic client's real rate-limit buckets.
 const fetch = globalThis.fetch;
 
@@ -43,6 +59,8 @@ globalThis.fetch = (input, init) => {
 
   const response = fetch(input, { ...init, headers });
   const sync = agent && diagnosticsMarker && /\/sync\/(push|pull)$/.exec(url.pathname);
+
+  observeRevoke?.(url.pathname, response);
 
   return response.then((result) => {
     if (result.status === 429 && url.pathname.startsWith('/api/vault/')) {

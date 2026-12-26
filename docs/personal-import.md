@@ -145,6 +145,58 @@ this version, select the existing account. A recorded request
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
 source rows can add a request receipt. Skipped CFDI rows can be reviewed again.
 
+## Prepare an import with Codex
+
+Put the file in a folder you can open with Codex. Giving Codex access to a file shares its
+contents with your AI provider. In this flow, Nive receives the proposed rows and source
+details. Nive does not receive or forward the original file. Use a PDF with selectable text.
+Scanned PDFs and OCR are outside this workflow.
+
+1. [Build, link and unlock the Nive runtime](runtime.md#build-and-connect). Take note of the
+   workspace path, vault origin and runtime directory. The CLI and Codex use the same runtime directory.
+2. Open a terminal in the folder with the file. Run Codex with Nive as a stdio MCP server and
+   disable `nive_import_file` and `nive_preview_file` to use the structured import flow. In this
+   example, `nive_root` is the absolute path to the built workspace, and `NIVE_WEB_ORIGIN` and
+   `NIVE_RUNTIME_DIR` are set for your linked runtime.
+
+   ```sh
+   codex exec --ignore-user-config --ephemeral --sandbox read-only --skip-git-repo-check \
+     -c 'mcp_servers.nive.command="node"' \
+     -c "mcp_servers.nive.args=[\"$nive_root/dist/apps/cli/runtime/main.mjs\"]" \
+     -c "mcp_servers.nive.env.NIVE_WEB_ORIGIN=\"$NIVE_WEB_ORIGIN\"" \
+     -c "mcp_servers.nive.env.NIVE_RUNTIME_DIR=\"$NIVE_RUNTIME_DIR\"" \
+     -c 'mcp_servers.nive.disabled_tools=["nive_import_file","nive_preview_file"]' \
+     'Prepara la importación de este archivo en Nive y exporta el plan para que yo lo revise en la terminal. Marca solo las filas con datos faltantes o ambiguos. No inventes datos.'
+   ```
+
+   Name the destination account if Codex cannot tell which account to use. Ask for a terminal
+   export explicitly. In the tested `codex exec` version, an import could return `cancel`
+   when Codex requested an approval form with no terminal export.
+
+3. Open the exported plan with the `nive apply --plan` command Nive returns. Check the
+   destination account and compare amounts, dates, currency and references with the file.
+   Resolve any rows that need review. At the final prompt, enter `y` to save or `n` to decline.
+   Keep the exported plan private because it contains readable financial details.
+
+### Results with synthetic files
+
+Each format ran in a separate `codex exec` session. Nive saved no transactions during
+preparation or after declining. Approving in the terminal saved the reviewed transactions.
+Preparing and applying the same source again added no duplicate transactions. All five approved
+transactions appeared in the web vault at a 390 px viewport. With the runtime vault locked,
+Codex received `locked` and the vault revision stayed the same.
+
+| Fixture                                                        | Date       | Codex CLI | Sandbox   | Result | Limits                                                                                                            |
+| -------------------------------------------------------------- | ---------- | --------- | --------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| [Bank statement (CSV)](fixtures/personal-import/statement.csv) | 2026-12-26 | 0.178.0   | Read-only | Pass   | Three transactions. The first prompt made every row skip-only.                                                    |
+| [CFDI 4.0 invoice (XML)](fixtures/personal-import/invoice.xml) | 2026-12-26 | 0.178.0   | Read-only | Pass   | One PPD invoice saved as pending. Without an owner RFC, Codex left its direction blank and flagged it for review. |
+| [Register (XLSX)](fixtures/personal-import/register.xlsx)      | 2026-12-26 | 0.178.0   | Read-only | Pass   | One worksheet and one transaction.                                                                                |
+| [Receipt (PDF)](fixtures/personal-import/receipt.pdf)          | 2026-12-26 | 0.178.0   | Read-only | Pass   | One page and one transaction. Codex used `pdftotext`.                                                             |
+
+If the invoice could be one you sent or received, tell Codex your RFC so it can identify your role.
+A PPD invoice stays pending until you import the payment complement. It adds no cash transaction.
+The interactive Codex approval form was outside this validation.
+
 ## Import a file in the browser
 
 Open **Personal finances**, unlock the vault, and choose **Import a file on this device**.
