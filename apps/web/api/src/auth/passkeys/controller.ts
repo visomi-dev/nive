@@ -12,6 +12,7 @@ import { SecurityNotifications } from '../shared/notifications';
 import {
   registrationOptionsDto,
   replacementStartDto,
+  replacementAssertionDto,
   replacementInventoryDto,
   type ReplacementBody,
   authenticationOptionsDto,
@@ -273,7 +274,7 @@ export class PasskeysController {
       body.response,
     );
 
-    response.json(authenticationOptionsDto.parse(result));
+    response.json(replacementAssertionDto.parse(result));
   }
 
   async commitReplacement(request: Request, response: Response, { body }: ReplacementBody<'commit'>) {

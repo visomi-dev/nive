@@ -3,12 +3,14 @@ import { inject } from '@visomi-stack/backend-shared';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { requireFull } from '../shared/identity';
-import { Factors } from '../totp/service';
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
+import { Factors, establishedReplacementFactor } from '../totp/service';
 
 const { users, federatedIdentities, credentials } = authSchema;
 
 export class Methods {
   private readonly database = inject<Database>(DATABASE);
+  private readonly config = inject<AuthConfig>(AUTH_CONFIG);
 
   readonly factors = inject(Factors);
 
@@ -22,7 +24,7 @@ export class Methods {
     return Boolean(key);
   }
 
-  async overview(current: Express.User) {
+  async overview(current: Express.User, sid: string, sessionFactor?: string) {
     requireFull(current);
     const [user] = await this.database.select().from(users).where(eq(users.id, current.id));
     const providers = await this.database
@@ -41,6 +43,7 @@ export class Methods {
         ),
       );
     const totp = await this.factors.active(this.database, current.id);
+    const established = establishedReplacementFactor(totp, sid, sessionFactor);
 
     return {
       password: Boolean(user.passwordHash),
@@ -51,6 +54,10 @@ export class Methods {
         ...(purpose === 'combined' && { combined: true }),
       })),
       totp: Boolean(totp),
+      replacementProofs: {
+        totp: established && Boolean(this.config.totpKey),
+        email: Boolean(user.passwordHash) && !established,
+      },
     };
   }
 }

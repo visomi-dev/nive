@@ -1,20 +1,21 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 import type { Page } from '@playwright/test';
 
-import { button, inspectCredential, link, signIn } from './support/combined-passkey';
+import { button, inspectCredential, link } from './support/combined-passkey';
 import {
   authClientHeaders,
   createAccountPasskey,
   expect,
   saveRecoveryWords,
   signup,
+  surfacePath,
   test,
   virtualPasskey,
 } from './support/fixtures';
 import { createHousehold, householdHome } from './support/household';
 
 const directory = process.env['REPLACEMENT_SCREENSHOTS'];
-const path = '/en/vault/passkeys';
+const path = '/es/vault/passkeys';
 const endpoint = '**/auth/passkeys/change/replace';
 const pin = '048261';
 
@@ -67,62 +68,102 @@ test(
 
     await page.goto(path);
 
-    await expect(button(page, 'Replace passkey')).toBeEnabled();
+    await expect(button(page, 'Cambiar llave de acceso')).toBeEnabled();
 
     await shot(page, '01-passkeys');
 
-    await button(page, 'Replace passkey').click();
+    await button(page, 'Cambiar llave de acceso').click();
 
-    await expect(button(page, 'Send a code by email')).toBeVisible();
+    await expect(button(page, 'Enviar un código por correo')).toBeVisible();
+
+    await expect(button(page, 'Usar mi app de autenticación')).toHaveCount(0);
+
+    await expect(button(page, 'Cambia el nombre')).toHaveCount(0);
+
+    await expect(link(page, 'Administra tus llaves para iniciar sesión')).toHaveCount(0);
+
+    await expect(link(page, 'Abre la configuración de tu bóveda')).toHaveCount(0);
 
     await shot(page, '02-proof-options');
 
-    await button(page, 'Send a code by email').click();
+    await button(page, 'Enviar un código por correo').click();
 
-    await expect(page.getByLabel('Verification code', { exact: true })).toBeVisible();
+    const codeInput = page.getByLabel('Código de verificación', { exact: true });
+
+    await expect(codeInput).toBeVisible();
 
     await shot(page, '03-email-code');
 
     const code = await readMailCode(email);
 
-    await page.getByLabel('Verification code', { exact: true }).fill(code);
+    await codeInput.fill(code === '000000' ? '111111' : '000000');
 
-    await button(page, 'Verify').click();
+    await button(page, 'Verificar').click();
 
-    await expect(page.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
+    await expect(page.getByText('No pudimos verificar los datos.', { exact: false })).toBeVisible();
 
-    await button(page, 'Cancel').click();
+    await expect(codeInput).toHaveValue('');
 
-    await button(page, 'Replace passkey').click();
+    await expect(codeInput).toBeEnabled();
 
-    await button(page, 'Use your current passkey').click();
+    await codeInput.fill(code);
 
-    await expect(page.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
+    await button(page, 'Verificar').click();
+
+    await expect(page.getByRole('heading', { name: 'Bóveda personal', exact: true })).toBeVisible();
+
+    await button(page, 'Cancelar').click();
+
+    await button(page, 'Cambiar llave de acceso').click();
+
+    await button(page, 'Usar mi llave de acceso actual').click();
+
+    await expect(page.getByRole('heading', { name: 'Bóveda personal', exact: true })).toBeVisible();
 
     await shot(page, '04-check-vaults');
 
-    const personal = page.getByRole('region', { name: 'Personal vault', exact: true });
-    const household = page.getByRole('region', { name: 'Household vault', exact: true });
+    const personal = page.getByRole('region', { name: 'Bóveda personal', exact: true });
+    const household = page.getByRole('region', { name: 'Bóveda del hogar', exact: true });
 
-    await personal.getByLabel('Your PIN', { exact: true }).fill(pin);
+    await personal.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
-    await expect(personal.getByText('PIN confirmed.', { exact: true })).toBeVisible();
+    await expect(personal.getByText('Confirmaste tu PIN.', { exact: true })).toBeVisible();
 
-    await button(page, 'Check vaults').click();
+    await button(page, 'Revisar mis bóvedas').click();
 
-    await expect(page.getByText('Set up a PIN or 12 words for Household vault.', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Configura un PIN o tus 12 palabras en Bóveda del hogar.', { exact: true }),
+    ).toBeVisible();
 
     await shot(page, '05-backup-required');
 
-    await household.getByLabel('Your PIN', { exact: true }).fill(pin);
+    await household.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
-    await expect(household.getByText('PIN confirmed.', { exact: true })).toBeVisible();
+    await expect(household.getByText('Confirmaste tu PIN.', { exact: true })).toBeVisible();
 
-    await button(page, 'Check vaults').click();
+    await button(page, 'Revisar mis bóvedas').click();
 
-    await expect(button(page, 'Create new passkey')).toBeVisible();
+    await expect(button(page, 'Crear mi nueva llave de acceso')).toBeVisible();
 
     await shot(page, '06-create-passkey');
+
+    await page.evaluate(() => {
+      const create = navigator.credentials.create;
+
+      navigator.credentials.create = async () => {
+        navigator.credentials.create = create;
+
+        throw new DOMException('', 'InvalidStateError');
+      };
+    });
+
+    await button(page, 'Crear mi nueva llave de acceso').click();
+
+    await expect(page.getByText('Elige otro dispositivo u otro proveedor de llaves de acceso.')).toBeVisible();
+
+    await expect(button(page, 'Crear mi nueva llave de acceso')).toBeEnabled();
+
+    await shot(page, '11-choose-another-provider');
 
     const [oldId] = await credentialIds();
 
@@ -137,18 +178,25 @@ test(
     const staged = page.waitForResponse(`${endpoint}/registration/verify`);
     const committed = page.waitForResponse(`${endpoint}/commit`);
 
-    await button(page, 'Create new passkey').click();
+    await button(page, 'Crear mi nueva llave de acceso').click();
 
     const registration = await staged;
 
-    await expect(button(page, 'Confirm new passkey')).toBeEnabled();
+    await expect(button(page, 'Confirmar mi nueva llave de acceso')).toBeEnabled();
 
     await shot(page, '07-confirm-new-passkey');
 
     await page.evaluate(() => {
       const get = navigator.credentials.get.bind(navigator.credentials);
+      let dismissed = false;
 
       navigator.credentials.get = async (options) => {
+        if (!dismissed) {
+          dismissed = true;
+
+          throw new DOMException('', 'NotAllowedError');
+        }
+
         const credential = await get(options);
 
         if (credential instanceof PublicKeyCredential) {
@@ -164,7 +212,15 @@ test(
       };
     });
 
-    await button(page, 'Confirm new passkey').click();
+    await button(page, 'Confirmar mi nueva llave de acceso').click();
+
+    await expect(page.getByText('Se cerró la solicitud de llave de acceso. Inténtalo de nuevo.')).toBeVisible();
+
+    await expect(button(page, 'Confirmar mi nueva llave de acceso')).toBeEnabled();
+
+    await shot(page, '12-confirmation-dismissed');
+
+    await button(page, 'Confirmar mi nueva llave de acceso').click();
 
     const swap = await committed;
 
@@ -180,9 +236,9 @@ test(
 
     expect(newCookie?.value).not.toBe(previousCookie?.value);
 
-    await expect(page.getByText('You replaced your passkey.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cambiaste tu llave de acceso.', { exact: true })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Finish updating this device' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Termina de actualizar este dispositivo' })).toBeVisible();
 
     await expect(personal).toHaveCount(0);
 
@@ -194,15 +250,15 @@ test(
 
     await page.reload();
 
-    await expect(button(page, 'Replace passkey')).toBeEnabled();
+    await expect(button(page, 'Cambiar llave de acceso')).toBeEnabled();
 
-    await expect(page.getByRole('heading', { name: 'Finish updating this device' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Termina de actualizar este dispositivo' })).toBeVisible();
 
     await shot(page, '09-resume-after-reload');
 
-    await household.getByLabel('Your PIN', { exact: true }).fill(pin);
+    await household.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
-    await expect(page.getByRole('heading', { name: 'Finish updating this device' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Termina de actualizar este dispositivo' })).toHaveCount(0);
 
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     const secondBrowser = await browser.newContext({
@@ -221,11 +277,13 @@ test(
         credential: credentials[0],
       });
 
-      await signIn(peer);
+      await peer.goto(surfacePath('vault', '/es/passkey/sign-in'));
 
-      await expect(peer).toHaveURL('/en/vault?open=combined');
+      await button(peer, 'Entrar con llave de acceso').click();
 
-      await expect(link(peer, 'Link a device')).toBeVisible();
+      await expect(peer).toHaveURL('/es/vault?open=combined');
+
+      await expect(link(peer, 'Vincular un dispositivo')).toBeVisible();
 
       await shot(peer, '10-new-browser');
     } finally {

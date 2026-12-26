@@ -18,19 +18,23 @@
       </p>
     }
 
-    <a
-      appUI
-      [href]="links.href('app', '/security/passkeys')"
-      class="inline-flex min-h-11 w-fit items-center"
-      i18n="@@vaultSignInPasskeys"
-    >
-      Manage sign-in passkeys
-    </a>
+    @if (!replacing()) {
+      <a
+        appUI
+        [href]="links.href('app', '/security/passkeys')"
+        class="inline-flex min-h-11 w-fit items-center"
+        i18n="@@vaultSignInPasskeys"
+      >
+        Manage sign-in passkeys
+      </a>
+    }
   </header>
 
-  <a appUI routerLink="/vault" class="inline-flex min-h-11 w-fit items-center" i18n="@@vaultOpenPasskeySetup">
-    Open vault setup
-  </a>
+  @if (!replacing()) {
+    <a appUI routerLink="/vault" class="inline-flex min-h-11 w-fit items-center" i18n="@@vaultOpenPasskeySetup">
+      Open vault setup
+    </a>
+  }
 
   @if (!passkeys().length && !action.loading() && !action.error()) {
     <a appUI="button" routerLink="/vault/passkeys/create" i18n="@@vaultPasskeyStepCreate">Create my passkey</a>
@@ -42,77 +46,79 @@
     <app-passkey-replacement [credential]="id" (changed)="refresh()" />
   }
 
-  @for (passkey of passkeys(); track passkey.id) {
-    <section class="grid min-w-0 gap-3 border-t border-current/20 pt-4">
-      <h2 appUI uiSize="sm">{{ passkey.labelIsCustom ? passkey.label : name }}</h2>
+  @if (!replacing()) {
+    @for (passkey of passkeys(); track passkey.id) {
+      <section class="grid min-w-0 gap-3 border-t border-current/20 pt-4">
+        <h2 appUI uiSize="sm">{{ passkey.labelIsCustom ? passkey.label : name }}</h2>
 
-      <label i18n="@@authPasskeyLabel" [for]="passkey.id">Name</label>
+        <label i18n="@@authPasskeyLabel" [for]="passkey.id">Name</label>
 
-      <input appUI #label [id]="passkey.id" [value]="passkey.labelIsCustom ? passkey.label : ''" maxlength="64" />
+        <input appUI #label [id]="passkey.id" [value]="passkey.labelIsCustom ? passkey.label : ''" maxlength="64" />
 
-      <button
-        class="min-h-11 w-fit"
-        appUI
-        type="button"
-        [disabled]="action.busy()"
-        (click)="rename(passkey.id, label.value)"
-        i18n="@@authRenamePasskey"
-      >
-        Rename passkey
-      </button>
-
-      @if (confirm() === passkey.id) {
-        @if (backupTarget()) {
-          <p appUI role="status" i18n="@@vaultRemovePasskeyBackupFirst">
-            Save your 12 words before removing this passkey.
-          </p>
-
-          <a appUI="button" routerLink="/vault/words" [fragment]="backupFragment()" i18n="@@vaultSaveRecoveryTitle">
-            Save your 12 words
-          </a>
-        } @else {
-          @if (passkey.combined) {
-            <p appUI i18n="@@combinedRemoveHelp">Keep another way to sign in and unlock your vault.</p>
-          } @else {
-            <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
-              Keep another way to unlock your vault or save your 12 words.
-            </p>
-          }
-
-          <button
-            class="min-h-11 w-fit"
-            appUI
-            type="button"
-            [disabled]="action.busy()"
-            (click)="revoke(passkey.id)"
-            i18n="@@authRemovePasskey"
-          >
-            Remove passkey
-          </button>
-        }
-
-        <button
-          appUI
-          type="button"
-          class="min-h-11 w-fit"
-          variant="ghost"
-          (click)="confirm.set(null)"
-          i18n="@@authCancel"
-        >
-          Cancel
-        </button>
-      } @else {
         <button
           class="min-h-11 w-fit"
           appUI
           type="button"
           [disabled]="action.busy()"
-          (click)="reviewRemoval(passkey.id)"
-          i18n="@@authRemovePasskey"
+          (click)="rename(passkey.id, label.value)"
+          i18n="@@authRenamePasskey"
         >
-          Remove passkey
+          Rename passkey
         </button>
-      }
-    </section>
+
+        @if (confirm() === passkey.id) {
+          @if (backupTarget()) {
+            <p appUI role="status" i18n="@@vaultRemovePasskeyBackupFirst">
+              Save your 12 words before removing this passkey.
+            </p>
+
+            <a appUI="button" routerLink="/vault/words" [fragment]="backupFragment()" i18n="@@vaultSaveRecoveryTitle">
+              Save your 12 words
+            </a>
+          } @else {
+            @if (passkey.combined) {
+              <p appUI i18n="@@combinedRemoveHelp">Keep another way to sign in and unlock your vault.</p>
+            } @else {
+              <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
+                Keep another way to unlock your vault or save your 12 words.
+              </p>
+            }
+
+            <button
+              class="min-h-11 w-fit"
+              appUI
+              type="button"
+              [disabled]="action.busy()"
+              (click)="revoke(passkey.id)"
+              i18n="@@authRemovePasskey"
+            >
+              Remove passkey
+            </button>
+          }
+
+          <button
+            appUI
+            type="button"
+            class="min-h-11 w-fit"
+            variant="ghost"
+            (click)="confirm.set(null)"
+            i18n="@@authCancel"
+          >
+            Cancel
+          </button>
+        } @else {
+          <button
+            class="min-h-11 w-fit"
+            appUI
+            type="button"
+            [disabled]="action.busy()"
+            (click)="reviewRemoval(passkey.id)"
+            i18n="@@authRemovePasskey"
+          >
+            Remove passkey
+          </button>
+        }
+      </section>
+    }
   }
 </section>

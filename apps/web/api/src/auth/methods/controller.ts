@@ -29,7 +29,11 @@ export class MethodsController {
   }
 
   async getMethods(request: Request, response: Response) {
-    const methods = await this.methods.overview(requirePrincipal(request));
+    const methods = await this.methods.overview(
+      requirePrincipal(request),
+      request.sessionID,
+      request.session.totpEnrolled,
+    );
 
     response.json(methods);
   }

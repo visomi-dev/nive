@@ -12469,6 +12469,22 @@
         <source>That PIN didn’t open your vault. Try again.</source>
         <target>No pudimos desbloquear tu bóveda con ese PIN. Intenta de nuevo.</target>
       </trans-unit>
+      <trans-unit id="replaceOtherProvider" datatype="html">
+        <source>Choose another device or passkey provider.</source>
+        <target>Elige otro dispositivo u otro proveedor de llaves de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replacePromptDismissed" datatype="html">
+        <source>Passkey prompt closed. Try again.</source>
+        <target>Se cerró la solicitud de llave de acceso. Inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="replaceExpired" datatype="html">
+        <source>This request expired. Start again.</source>
+        <target>Esta solicitud venció. Vuelve a empezar.</target>
+      </trans-unit>
+      <trans-unit id="replaceRestartCode" datatype="html">
+        <source>Start the passkey replacement again.</source>
+        <target>Vuelve a empezar el cambio de tu llave de acceso.</target>
+      </trans-unit>
       <trans-unit id="replacePinStillWorks" datatype="html">
         <source>Use your PIN or 12 words to unlock this vault.</source>
         <target>Usa tu PIN o tus 12 palabras para desbloquear esta bóveda.</target>

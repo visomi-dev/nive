@@ -10882,6 +10882,34 @@
           <context context-type="linenumber">492</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="replaceOtherProvider" datatype="html">
+        <source>Choose another device or passkey provider.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">530</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePromptDismissed" datatype="html">
+        <source>Passkey prompt closed. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">535</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceExpired" datatype="html">
+        <source>This request expired. Start again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">589</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceRestartCode" datatype="html">
+        <source>Start the passkey replacement again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-code.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="replacePinStillWorks" datatype="html">
         <source>Use your PIN or 12 words to unlock this vault.</source>
         <context-group purpose="location">

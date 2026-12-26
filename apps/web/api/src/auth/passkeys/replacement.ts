@@ -18,7 +18,7 @@ import {
   requireFullBrowser,
   type Transaction,
 } from '../shared/identity';
-import { Factors } from '../totp/service';
+import { Factors, establishedReplacementFactor } from '../totp/service';
 
 import { PasskeyChallenges, passkeyHash } from './challenges';
 import {
@@ -35,7 +35,6 @@ const { credentials, sessions, challenges, flows } = authSchema;
 const purpose = 'replace_passkey';
 const ceremony = 'combined-replacement';
 const freshFor = 5 * 60_000;
-const factorAge = 24 * 60 * 60_000;
 
 type State = NonNullable<Flow['data']['replacement']>;
 type Assertion = z.output<typeof authenticationResponseSchema>;
@@ -66,11 +65,7 @@ export class PasskeyReplacement {
         factor = enrollment;
       }
 
-      const eligibleTotp =
-        factor?.activatedAt &&
-        Date.now() - factor.activatedAt.getTime() >= factorAge &&
-        factor.sessionId !== sid &&
-        factor.id !== sessionFactor;
+      const eligibleTotp = establishedReplacementFactor(factor, sid, sessionFactor);
 
       if (proof === 'totp' && !eligibleTotp) {
         throw new HttpError(409, 'replacement_totp_unavailable');
@@ -158,13 +153,13 @@ export class PasskeyReplacement {
 
       const vaults = await replacementVaults(this.database, tx, user.id);
 
-      return { vaults };
+      return { vaults, expiresAt: expiresAt.toISOString() };
     });
   }
 
   async registrationOptions(sid: string, current: Express.User, id: string, pinScopes: ReplacementPinScope[]) {
     return this.database.transaction(async (tx) => {
-      const { flow, state, user, old } = await this.operation(tx, sid, current, id, 'proven');
+      const { flow, state, user, old } = await this.operation(tx, sid, current, id, 'proven', 'registering');
 
       await requireReplacementBackup(this.database, tx, user.id, pinScopes);
 
@@ -177,7 +172,7 @@ export class PasskeyReplacement {
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         excludeCredentials: [{ id: old.credentialId, transports: old.transports }],
       });
-      const challengeId = await this.writeChallenge(tx, sid, flow, 'register', options.challenge);
+      const challengeId = await this.writeChallenge(tx, sid, flow, { step: 'register', value: options.challenge });
 
       await this.save(tx, flow, { ...state, state: 'registering', pinScopes });
 
@@ -248,8 +243,6 @@ export class PasskeyReplacement {
           counter: info.newCounter,
           backupState: info.credentialBackedUp,
           lastUsedAt: now,
-          label: old.label,
-          labelIsCustom: old.labelIsCustom,
         })
         .onConflictDoNothing({ target: credentials.credentialId })
         .returning({ id: credentials.id });
@@ -283,7 +276,13 @@ export class PasskeyReplacement {
     });
   }
 
-  private async operation(tx: Transaction, sid: string, current: Express.User, id: string, expected?: State['state']) {
+  private async operation(
+    tx: Transaction,
+    sid: string,
+    current: Express.User,
+    id: string,
+    ...expected: State['state'][]
+  ) {
     requireFullBrowser(current);
     const user = await this.identity(tx, sid, current);
     const flow = await this.flows.locked(tx, sid, id, purpose);
@@ -294,7 +293,7 @@ export class PasskeyReplacement {
       flow.userId !== user.id ||
       flow.authVersion !== user.authVersion ||
       flow.email !== user.email ||
-      (expected && state.state !== expected)
+      (expected.length > 0 && !expected.includes(state.state))
     ) {
       throw unavailable();
     }
@@ -349,15 +348,22 @@ export class PasskeyReplacement {
 
   private async options(tx: Transaction, sid: string, flow: Flow, key: AssertionKey, step: 'proof' | 'commit') {
     const { options } = await vaultAssertionOptions(this.config.vaultRpId, [{ ...key, purpose: 'combined' }]);
-    const challengeId = await this.writeChallenge(tx, sid, flow, step, options.challenge);
+    const expiresAt = new Date(Math.min(flow.expiresAt.getTime(), Date.now() + this.config.challengeMaxAge));
+    const challengeId = await this.writeChallenge(tx, sid, flow, { step, value: options.challenge, expiresAt });
 
-    return { challengeId, options };
+    return { challengeId, options, expiresAt: expiresAt.toISOString() };
   }
 
-  private writeChallenge(tx: Transaction, sid: string, flow: Flow, step: string, value: string) {
+  private writeChallenge(
+    tx: Transaction,
+    sid: string,
+    flow: Flow,
+    { step, value, expiresAt }: { step: string; value: string; expiresAt?: Date },
+  ) {
     return this.challenges.write(tx, sid, ceremony, value, {
       subjectId: flow.userId!,
       binding: `${flow.id}:${step}`,
+      expiresAt,
     });
   }
 

@@ -24,6 +24,19 @@ const { totpEnrollments, recoveryCodes } = authSchema;
 
 export type Factor = { kind: 'email' | 'totp' | 'recovery_code'; code: string };
 
+export function establishedReplacementFactor(
+  factor: Pick<typeof totpEnrollments.$inferSelect, 'activatedAt' | 'id' | 'sessionId'> | undefined,
+  sid: string,
+  sessionFactor?: string,
+) {
+  return Boolean(
+    factor?.activatedAt &&
+    Date.now() - factor.activatedAt.getTime() >= 24 * 60 * 60_000 &&
+    factor.sessionId !== sid &&
+    factor.id !== sessionFactor,
+  );
+}
+
 export class Factors {
   private readonly database = inject<Database>(DATABASE);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);

@@ -12,7 +12,7 @@ const { challenges } = authSchema;
 
 type Challenge = typeof challenges.$inferSelect;
 export type ChallengePurpose = Challenge['purpose'];
-type ChallengeContext = { subjectId?: string; email?: string; binding?: string };
+type ChallengeContext = { subjectId?: string; email?: string; binding?: string; expiresAt?: Date };
 
 export const passkeyHash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -64,7 +64,13 @@ export class PasskeyChallenges {
   }
 
   // The caller holds the session lock while replacing its pending challenge.
-  async write(tx: Transaction, sid: string, purpose: ChallengePurpose, value: string, context: ChallengeContext) {
+  async write(
+    tx: Transaction,
+    sid: string,
+    purpose: ChallengePurpose,
+    value: string,
+    { expiresAt = new Date(Date.now() + this.config.challengeMaxAge), ...context }: ChallengeContext,
+  ) {
     const id = randomUUID();
 
     await tx.delete(challenges).where(eq(challenges.sessionId, sid));
@@ -76,7 +82,7 @@ export class PasskeyChallenges {
       ...context,
       challengeHash: passkeyHash(value),
       ...(isCombinedCeremony(purpose) && { rpId: this.config.vaultRpId, origin: this.config.origin }),
-      expiresAt: new Date(Date.now() + this.config.challengeMaxAge),
+      expiresAt,
     });
 
     return id;

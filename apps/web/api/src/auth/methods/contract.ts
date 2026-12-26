@@ -8,6 +8,7 @@ const methodOverviewSchema = z.object({
   google: z.array(z.object({ id: identifierSchema })),
   passkeys: z.array(z.object({ id: identifierSchema, label: z.string(), combined: z.literal(true).optional() })),
   totp: z.boolean(),
+  replacementProofs: z.object({ totp: z.boolean(), email: z.boolean() }),
 });
 
 export const methodsContracts = {

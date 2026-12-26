@@ -463,7 +463,10 @@ function isVaultApi(method: string, path: string): boolean {
     );
   }
 
-  return method === 'GET' && ['/auth/session', '/auth/providers', '/auth/passkeys/vault-credentials'].includes(path);
+  return (
+    method === 'GET' &&
+    ['/auth/session', '/auth/providers', '/auth/methods', '/auth/passkeys/vault-credentials'].includes(path)
+  );
 }
 
 function registerTelemetry(app: Router, options: GatewayOptions): void {

@@ -103,15 +103,16 @@ export function routerFixture(
     revoke: vi.fn().mockResolvedValue(undefined),
   };
   const firstProof = { start: vi.fn() };
+  const expiresAt = new Date(0).toISOString();
   const replacement = {
     start: vi.fn().mockResolvedValue({
       operationId: challengeId,
-      expiresAt: new Date(0).toISOString(),
-      assertion: { challengeId, options: assertion },
+      expiresAt,
+      assertion: { challengeId, options: assertion, expiresAt },
     }),
-    prove: vi.fn().mockResolvedValue({ vaults: [] }),
+    prove: vi.fn().mockResolvedValue({ vaults: [], expiresAt }),
     registrationOptions: passkeys.registrationOptions,
-    register: passkeys.authenticationOptions,
+    register: vi.fn().mockResolvedValue({ challengeId, options: assertion, expiresAt }),
     commit: vi.fn().mockResolvedValue(user),
     cancel: vi.fn().mockResolvedValue(undefined),
   };

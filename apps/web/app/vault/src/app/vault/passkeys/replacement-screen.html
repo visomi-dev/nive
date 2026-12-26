@@ -7,7 +7,7 @@
       type="button"
       class="min-h-11 w-fit"
       [disabled]="action.busy()"
-      (click)="step.set('choose')"
+      (click)="open()"
       i18n="@@replacePasskey"
     >
       Replace passkey
@@ -32,29 +32,33 @@
           Use your current passkey
         </button>
 
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          class="min-h-11"
-          [disabled]="action.busy()"
-          (click)="start('totp')"
-          i18n="@@firstPasskeyUseTotp"
-        >
-          Use your authenticator app
-        </button>
+        @if (proofs().totp) {
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="min-h-11"
+            [disabled]="action.busy()"
+            (click)="start('totp')"
+            i18n="@@firstPasskeyUseTotp"
+          >
+            Use your authenticator app
+          </button>
+        }
 
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          class="min-h-11"
-          [disabled]="action.busy()"
-          (click)="start('email')"
-          i18n="@@replaceEmailCode"
-        >
-          Send a code by email
-        </button>
+        @if (proofs().email) {
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="min-h-11"
+            [disabled]="action.busy()"
+            (click)="start('email')"
+            i18n="@@replaceEmailCode"
+          >
+            Send a code by email
+          </button>
+        }
       }
       @case ('code') {
         @if (codeKind() === 'email') {

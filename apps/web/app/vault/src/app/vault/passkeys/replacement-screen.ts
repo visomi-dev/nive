@@ -35,10 +35,12 @@ import { CombinedPasskey } from '../../shared/passkey/combined-passkey';
 import { evaluateVaultPasskey } from '../../shared/vault/unlock-passkeys';
 import { vaultSelectionFragment } from '../vault-selection';
 
+import { replacementErrorCode, restartReplacementCode, retryReplacementCode } from './replacement-code';
 import { ReplacementLocal, type ReplacementVault, type Scope } from './replacement-local';
 
 type Options<T> = { challengeId: string; options: T };
-type Assertion = Options<PublicKeyCredentialRequestOptionsJSON>;
+type Assertion = Options<PublicKeyCredentialRequestOptionsJSON> & { expiresAt: string };
+type Operation = { id: string; expiresAt: string; version: number; codeAttempts: number; assertion?: Assertion };
 type Proof = 'passkey' | 'email' | 'totp';
 type Entry = Scope & { words?: boolean; generation?: number; binding?: WrappingContext; pin: boolean };
 
@@ -66,7 +68,7 @@ export class ReplacementScreen {
   private readonly rewrapAfterRender = signal<(() => void) | null>(null);
   private readonly pins = new Map<string, Uint8Array>();
 
-  private operationId: string | undefined;
+  private operation: Operation | undefined;
   private candidate: Assertion | undefined;
   private pinTimer: number | undefined;
 
@@ -74,6 +76,7 @@ export class ReplacementScreen {
 
   protected readonly step = signal<'idle' | 'choose' | 'code' | 'check' | 'confirm' | 'assert' | 'done'>('idle');
   protected readonly codeKind = signal<'email' | 'totp'>('email');
+  protected readonly proofs = signal({ email: false, totp: false });
   protected readonly entries = signal<Entry[]>([]);
   protected readonly pending = signal<Entry[]>([]);
   protected readonly checked = signal<string[]>([]);
@@ -84,6 +87,8 @@ export class ReplacementScreen {
 
   readonly credential = input.required<string>();
   readonly changed = output<void>();
+
+  readonly replacing = computed(() => this.step() !== 'idle' && this.step() !== 'done');
 
   protected pinDraft(scopeId: string, value: string): void {
     this.pinDrafts.update((drafts) => ({ ...drafts, [scopeId]: value }));
@@ -103,86 +108,132 @@ export class ReplacementScreen {
     return vaultSelectionFragment({ ...scope, objectId: scope.objectId ?? scope.scopeId });
   }
 
+  protected open(): void {
+    void this.run(async () => {
+      this.proofs.set({ email: false, totp: false });
+      this.step.set('choose');
+
+      const proofs = await this.passkeys.replacementProofs(this.lifetime.signal);
+
+      this.proofs.set(proofs);
+    });
+  }
+
   protected start(proof: Proof): void {
     void this.run(async () => {
       this.blocked.set(null);
-      const view = this.view!;
-      const { operationId, assertion } = await this.post<{ operationId: string; assertion?: Assertion }>('start', {
-        proof,
-      });
 
-      this.operationId = operationId;
+      try {
+        if (proof !== 'passkey' || !this.operation?.assertion) {
+          const version = this.session.operationVersion();
+          const { operationId, expiresAt, assertion } = await this.post<{
+            operationId: string;
+            expiresAt: string;
+            assertion?: Assertion;
+          }>('start', { proof });
 
-      if (proof !== 'passkey') {
-        this.codeKind.set(proof);
-        this.step.set('code');
+          this.operation = { id: operationId, expiresAt, version, assertion, codeAttempts: 0 };
+        }
 
-        return;
+        if (proof !== 'passkey') {
+          this.codeKind.set(proof);
+          this.step.set('code');
+
+          return;
+        }
+
+        const { assertion } = this.requireOperation();
+
+        if (!assertion) {
+          throw new Error('passkey_unavailable');
+        }
+
+        const credential = await this.prompt(assertion.expiresAt, (abortSignal) =>
+          getCombinedCredential(this.view!, assertion.options, abortSignal),
+        );
+
+        if (credential) {
+          credential.evaluation.discard();
+
+          await this.prove({ kind: proof, challengeId: assertion.challengeId, response: credential.response });
+        }
+      } catch (error) {
+        await this.failed(error);
       }
-
-      if (!assertion) {
-        throw new Error('passkey_unavailable');
-      }
-
-      const { response, evaluation } = await getCombinedCredential(view, assertion.options, this.lifetime.signal);
-
-      evaluation.discard();
-
-      await this.prove({ kind: proof, challengeId: assertion.challengeId, response });
     });
   }
 
   protected verifyCode(code: string): void {
-    void this.run(() => this.prove({ kind: this.codeKind(), code }), 'verify');
+    void this.run(async () => {
+      this.requireOperation().codeAttempts++;
+
+      await this.prove({ kind: this.codeKind(), code });
+    }, 'verify');
   }
 
   protected verifyPin(entry: Entry): void {
     void this.run(async () => {
-      const bytes = await this.withPin(entry, (pin) => this.local.usePin(entry.binding!, pin, this.lifetime.signal));
+      this.requireOperation();
+
+      const abort = AbortSignal.any([this.lifetime.signal, this.session.cancellation(), this.vault.cancellation()]);
+      const bytes = await this.withPin(entry, async (pin) => {
+        await this.local.usePin(entry.binding!, pin, abort);
+
+        abort.throwIfAborted();
+      });
 
       this.pins.get(entry.scopeId)?.fill(0);
       this.pins.set(entry.scopeId, bytes);
       this.checked.set([...this.pins.keys()]);
-      this.view?.clearTimeout(this.pinTimer);
-      this.pinTimer = this.view?.setTimeout(() => this.clearPins(), 5 * 60_000);
+      this.pinTimer ??= this.view?.setTimeout(() => this.clearPins(), 5 * 60_000);
     });
   }
 
-  protected async prepare(): Promise<void> {
-    await this.run(async () => {
+  protected prepare(): void {
+    void this.run(async () => {
+      this.requireOperation();
+
       const missing = this.entries().find(({ words, scopeId }) => !words && !this.pins.has(scopeId));
 
-      if (missing) {
-        this.blocked.set(missing);
-
-        return;
-      }
-
-      this.blocked.set(null);
-      this.step.set('confirm');
+      this.blocked.set(missing ?? null);
+      this.step.set(missing ? 'check' : 'confirm');
     });
   }
 
   protected create(): void {
     void this.run(async () => {
-      const abortSignal = this.lifetime.signal;
-      const operationId = this.operationId;
-      const pinScopes = this.entries().flatMap(({ tenantId, scopeId, generation }) =>
-        generation && this.pins.has(scopeId) ? [{ tenantId, scopeId, generation }] : [],
-      );
-
       try {
-        const create = await this.post<Options<PublicKeyCredentialCreationOptionsJSON>>('registration/options', {
+        const { id: operationId, expiresAt } = this.requireOperation();
+        const missing = this.entries().find(({ words, scopeId }) => !words && !this.pins.has(scopeId));
+
+        if (missing) {
+          this.step.set('check');
+
+          return;
+        }
+
+        const pinScopes = this.entries().flatMap(({ tenantId, scopeId, generation }) =>
+          generation && this.pins.has(scopeId) ? [{ tenantId, scopeId, generation }] : [],
+        );
+        const creation = await this.post<Options<PublicKeyCredentialCreationOptionsJSON>>('registration/options', {
           operationId,
           pinScopes,
         });
-        const registration = await createCombinedCredential(this.view!, create.options, abortSignal);
+        const registration = await this.prompt(
+          expiresAt,
+          (abortSignal) => createCombinedCredential(this.view!, creation.options, abortSignal),
+          true,
+        );
+
+        if (!registration) {
+          return;
+        }
 
         registration.evaluation.discard();
 
         const candidate = await this.post<Assertion>('registration/verify', {
           operationId,
-          challengeId: create.challengeId,
+          challengeId: creation.challengeId,
           response: registration.response,
         });
 
@@ -203,21 +254,25 @@ export class ReplacementScreen {
       }
 
       try {
+        const { id: operationId } = this.requireOperation(assertion.expiresAt);
         const affected = this.entries().filter(({ binding }) => binding);
         const uses = this.pinUses(affected);
-        const { response, evaluation } = await getCombinedCredential(
-          this.view!,
-          assertion.options,
-          this.lifetime.signal,
-          uses,
+        const credential = await this.prompt(assertion.expiresAt, (abortSignal) =>
+          getCombinedCredential(this.view!, assertion.options, abortSignal, uses),
         );
+
+        if (!credential) {
+          return;
+        }
+
+        const { response, evaluation } = credential;
 
         try {
           this.rememberPending(response.id, affected);
 
-          await this.post('commit', { operationId: this.operationId, challengeId: assertion.challengeId, response });
+          await this.post('commit', { operationId, challengeId: assertion.challengeId, response });
 
-          this.operationId = undefined;
+          this.operation = undefined;
           this.candidate = undefined;
           this.step.set('done');
           this.pending.set(affected);
@@ -226,11 +281,10 @@ export class ReplacementScreen {
           await this.finishVerified(affected, response.id, evaluation);
         } finally {
           evaluation.discard();
+          this.clearPins();
         }
       } catch (error) {
         await this.failed(error);
-      } finally {
-        this.clearPins();
       }
     });
   }
@@ -311,12 +365,16 @@ export class ReplacementScreen {
     return uses.has('household') ? ['household'] : undefined;
   }
 
-  private async failed(error: unknown) {
+  private async resetOperation() {
     this.clearPins();
 
     await this.cancelOperation().catch(() => undefined);
 
     this.step.set('choose');
+  }
+
+  private async failed(error: unknown) {
+    await this.resetOperation();
 
     if (error instanceof HttpErrorResponse && error.error?.error === 'vault_backup_required') {
       this.blocked.set(error.error.body as Scope);
@@ -328,16 +386,20 @@ export class ReplacementScreen {
   }
 
   private async prove(proof: object) {
-    const { vaults } = await this.post<{ vaults: ReplacementVault[] }>('proof', {
-      operationId: this.operationId,
+    const operation = this.requireOperation();
+    const { vaults, expiresAt } = await this.post<{ vaults: ReplacementVault[]; expiresAt: string }>('proof', {
+      operationId: operation.id,
       proof,
     });
+
+    this.operation = { id: operation.id, version: operation.version, expiresAt, codeAttempts: 0 };
 
     const local = await this.local.localScopes(this.lifetime.signal, this.credential());
     const scopes = [...vaults, ...local.filter(({ scopeId }) => vaults.every((scope) => !(scope.scopeId === scopeId)))];
 
     const entries = await Promise.all(scopes.map((scope) => this.inspect(scope)));
 
+    this.requireOperation();
     this.entries.set(entries);
     this.step.set('check');
   }
@@ -372,14 +434,7 @@ export class ReplacementScreen {
 
   private async inspect(scope: Scope): Promise<Entry & { alternate?: WrappingContext }> {
     const binding = await this.local.binding(scope);
-    let alternate: WrappingContext | undefined;
-
-    if (binding) {
-      const stored = await this.local.alternate(binding);
-
-      alternate = stored;
-    }
-
+    const alternate = await (binding && this.local.alternate(binding));
     const pin = binding?.method === 'pin-argon2id' || alternate?.method === 'pin-argon2id';
 
     return { ...scope, binding, alternate, pin };
@@ -439,14 +494,61 @@ export class ReplacementScreen {
   }
 
   private async cancelOperation() {
-    const operationId = this.operationId;
+    const operation = this.operation;
 
-    this.operationId = undefined;
+    this.operation = undefined;
     this.candidate = undefined;
 
-    if (operationId) {
-      await this.post('cancel', { operationId });
+    if (operation?.version === this.session.operationVersion()) {
+      await this.post('cancel', { operationId: operation.id });
     }
+  }
+
+  private requireOperation(expiresAt = this.operation?.expiresAt): Operation {
+    if (!this.operationIsCurrent(expiresAt)) {
+      throw new Error('replacement_expired');
+    }
+
+    return this.operation!;
+  }
+
+  private operationIsCurrent(expiresAt: string | undefined): boolean {
+    return Date.parse(expiresAt ?? '') > Date.now() && this.operation?.version === this.session.operationVersion();
+  }
+
+  private async prompt<T extends { evaluation: CombinedEvaluation }>(
+    expiresAt: string,
+    work: (signal: AbortSignal) => Promise<T>,
+    creating = false,
+  ): Promise<T | undefined> {
+    this.requireOperation(expiresAt);
+
+    const abortSignal = AbortSignal.any([this.lifetime.signal, this.session.cancellation()]);
+    const result = await work(abortSignal).catch((error: unknown) => {
+      abortSignal.throwIfAborted();
+      this.requireOperation(expiresAt);
+
+      if (error instanceof DOMException && creating && error.name === 'InvalidStateError') {
+        this.action.setError($localize`:@@replaceOtherProvider:Choose another device or passkey provider.`);
+      } else if (
+        error instanceof DOMException &&
+        ['NotAllowedError', 'AbortError', 'TimeoutError'].includes(error.name)
+      ) {
+        this.action.setError($localize`:@@replacePromptDismissed:Passkey prompt closed. Try again.`);
+      } else {
+        throw error;
+      }
+
+      return undefined;
+    });
+
+    if (abortSignal.aborted || !this.operationIsCurrent(expiresAt)) {
+      result?.evaluation.discard();
+      abortSignal.throwIfAborted();
+      this.requireOperation(expiresAt);
+    }
+
+    return result;
   }
 
   private post<T>(step: string, body: object): Promise<T> {
@@ -455,6 +557,7 @@ export class ReplacementScreen {
 
   private clearPins() {
     this.view?.clearTimeout(this.pinTimer);
+    this.pinTimer = undefined;
     for (const bytes of this.pins.values()) {
       bytes.fill(0);
     }
@@ -472,15 +575,20 @@ export class ReplacementScreen {
         try {
           await work();
         } catch (error) {
-          let code: unknown;
+          const code = replacementErrorCode(error);
+          const expiry = error instanceof Error && error.message === 'replacement_expired';
+          const operation = this.operation;
+          const attempts = operation && this.operationIsCurrent(operation.expiresAt) ? operation.codeAttempts : 0;
 
-          if (error instanceof HttpErrorResponse) {
-            code = error.error?.error;
-          } else if (error instanceof VaultError) {
-            code = error.code;
-          }
+          if (expiry || (name === 'verify' && !retryReplacementCode(error, attempts))) {
+            if (this.operation) {
+              await this.resetOperation();
+            }
 
-          if (code === 'replacement_totp_unavailable') {
+            this.action.setError(
+              expiry ? $localize`:@@replaceExpired:This request expired. Start again.` : restartReplacementCode,
+            );
+          } else if (code === 'replacement_totp_unavailable') {
             this.action.setError($localize`:@@replaceRecentFactor:Use your current passkey or a code by email.`);
           } else if (code === 'replacement_totp_required') {
             this.action.setError($localize`:@@replaceUseTotp:Use your authenticator app or current passkey.`);

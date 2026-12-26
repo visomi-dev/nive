@@ -9,6 +9,7 @@ import { generate } from 'otplib';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { principal } from '../../src/auth/shared/identity';
+import { Methods } from '../../src/auth/methods/service';
 import { PasskeyReplacement } from '../../src/auth/passkeys/replacement';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { authConfig } from '../../src/auth/shared/config';
@@ -91,9 +92,9 @@ async function proveReplacement(
   const { challengeId, options } = assertion!;
   const response = device.authenticate(options.challenge, origin, config.vaultRpId, { userId: user.id });
 
-  await service.prove(sid, user, operationId, { kind: 'passkey', challengeId, response });
+  const { expiresAt } = await service.prove(sid, user, operationId, { kind: 'passkey', challengeId, response });
 
-  return { operationId, proof: { kind: 'passkey' as const, challengeId, response } };
+  return { operationId, expiresAt, proof: { kind: 'passkey' as const, challengeId, response } };
 }
 
 async function stageReplacement(
@@ -126,6 +127,11 @@ it('keeps the old passkey until the candidate assertion, then only one concurren
   const account = await replacementAccount();
   const { user, device } = account;
   const peer = await session();
+
+  await resource.db
+    .update(credentials)
+    .set({ label: 'Old device', labelIsCustom: true })
+    .where(eq(credentials.credentialId, device.id));
 
   await resource.db
     .update(authSchema.sessions)
@@ -168,6 +174,7 @@ it('keeps the old passkey until the candidate assertion, then only one concurren
 
   await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([active.credentialId]);
 
+  expect(active).toMatchObject({ label: 'Passkey', labelIsCustom: null });
   expect([first.candidate.id, second.candidate.id]).toContain(active.credentialId);
   const winner = active.credentialId === first.candidate.id ? first : second;
   const winnerSid = winner === first ? account.sid : peer;
@@ -178,6 +185,34 @@ it('keeps the old passkey until the candidate assertion, then only one concurren
   expect(loser.sess).toEqual({});
 
   await expect(commit(winnerSid, winner)).rejects.toMatchObject({ code: 'challenge_invalid' });
+});
+
+it('replaces a registration challenge without extending the proof window', async () => {
+  const service = authService(PasskeyReplacement, resource.db, config);
+  const account = await replacementAccount();
+  const { sid, user, device } = account;
+  const { operationId, expiresAt } = await proveReplacement(service, account);
+  const previous = await service.registrationOptions(sid, user, operationId, []);
+  const abandoned = authenticator().register(previous.options.challenge, origin, config.vaultRpId);
+  const current = await service.registrationOptions(sid, user, operationId, []);
+  const [flow] = await resource.db.select().from(flows).where(eq(flows.id, operationId));
+
+  expect(flow.expiresAt.toISOString()).toBe(expiresAt);
+  expect(current.challengeId).not.toBe(previous.challengeId);
+  expect(current.options.challenge).not.toBe(previous.options.challenge);
+
+  await expect(service.register(sid, user, operationId, previous.challengeId, abandoned)).rejects.toMatchObject({
+    code: 'challenge_invalid',
+  });
+
+  const candidate = authenticator();
+  const registration = candidate.register(current.options.challenge, origin, config.vaultRpId);
+  const assertion = await service.register(sid, user, operationId, current.challengeId, registration);
+
+  expect(assertion.options.allowCredentials).toEqual([expect.objectContaining({ id: candidate.id })]);
+  expect(Date.parse(assertion.expiresAt)).toBeLessThanOrEqual(Date.parse(expiresAt));
+
+  await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([device.id]);
 });
 
 it('keeps the old passkey after a foreign assertion, cancellation and expiry', async () => {
@@ -218,8 +253,15 @@ it('uses email only with a password and accepts only an established authenticato
   const service = authService(PasskeyReplacement, resource.db, { ...config, totpKey }, [
     { provide: AuthMail, useValue: { code: delivered } },
   ]);
+  const methods = authService(Methods, resource.db, { ...config, totpKey });
   const passkeyOnly = await replacementAccount();
   const [passkeyPerson] = await resource.db.select().from(users).where(eq(users.id, passkeyOnly.user.id));
+  const passkeyMethods = await methods.overview(passkeyOnly.user, passkeyOnly.sid);
+
+  expect(passkeyMethods.replacementProofs).toEqual({
+    totp: false,
+    email: false,
+  });
 
   await expect(service.start(passkeyOnly.sid, passkeyOnly.user, 'email', 'en')).rejects.toMatchObject({
     code: 'replacement_email_unavailable',
@@ -258,7 +300,7 @@ it('uses email only with a password and accepts only an established authenticato
 
   await expect(
     service.prove(sid, password, emailed.operationId, { kind: 'email', code: delivered.mock.calls[0][2] }),
-  ).resolves.toEqual({ vaults: [] });
+  ).resolves.toMatchObject({ vaults: [] });
 
   await service.cancel(sid, password, emailed.operationId);
 
@@ -280,6 +322,10 @@ it('uses email only with a password and accepts only an established authenticato
 
   await expect(service.start(sid, user, 'totp', 'en')).rejects.toMatchObject({ code: 'replacement_totp_unavailable' });
 
+  const recent = await methods.overview(user, sid);
+
+  expect(recent.replacementProofs).toEqual({ totp: false, email: true });
+
   await resource.db
     .update(authSchema.totpEnrollments)
     .set({ activatedAt: new Date(Date.now() - 25 * 60 * 60_000) })
@@ -289,13 +335,26 @@ it('uses email only with a password and accepts only an established authenticato
     code: 'replacement_totp_unavailable',
   });
 
+  const withoutTotp = authService(Methods, resource.db, config);
+  const enrolledHere = await methods.overview(user, sid, factor);
+  const originalSession = await methods.overview(user, foreignSid);
+  const established = await methods.overview(user, sid);
+  const disabled = await withoutTotp.overview(user, sid);
+
+  expect(enrolledHere.replacementProofs).toEqual({ totp: false, email: true });
+  expect(originalSession.replacementProofs).toEqual({ totp: false, email: true });
+  expect(established.replacementProofs).toEqual({ totp: true, email: false });
+  expect(disabled.replacementProofs).toEqual({ totp: false, email: false });
+
   await expect(service.start(sid, user, 'email', 'en')).rejects.toMatchObject({ code: 'replacement_totp_required' });
 
   const totp = await service.start(sid, user, 'totp', 'en');
 
   const code = await generate({ secret });
 
-  await expect(service.prove(sid, user, totp.operationId, { kind: 'totp', code })).resolves.toEqual({ vaults: [] });
+  await expect(service.prove(sid, user, totp.operationId, { kind: 'totp', code })).resolves.toMatchObject({
+    vaults: [],
+  });
 
   await resource.db
     .update(authSchema.totpEnrollments)

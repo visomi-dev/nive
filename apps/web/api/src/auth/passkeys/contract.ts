@@ -409,6 +409,7 @@ const pinScope = z.strictObject({
 });
 
 export const replacementInventoryDto = z.object({
+  expiresAt: expirySchema,
   vaults: z.array(
     pinScope.extend({
       kind: z.enum(['personal', 'family']).nullable(),
@@ -417,10 +418,11 @@ export const replacementInventoryDto = z.object({
     }),
   ),
 });
+export const replacementAssertionDto = authenticationOptionsDto.extend({ expiresAt: expirySchema });
 export const replacementStartDto = z.object({
   ...operation,
   expiresAt: expirySchema,
-  assertion: authenticationOptionsDto.optional(),
+  assertion: replacementAssertionDto.optional(),
 });
 
 function replacementRoute<const S extends z.ZodRawShape>(path: string, summary: string, body: S, output?: z.ZodType) {
@@ -479,7 +481,7 @@ export const replacementContracts = {
       challengeId: identifierSchema,
       response: registrationResponseSchema,
     },
-    authenticationOptionsDto,
+    replacementAssertionDto,
   ),
   commit: replacementRoute(
     'commit',
