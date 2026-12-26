@@ -1,6 +1,8 @@
 import { padLedgerBlock } from '@nive/finance';
 import { expect, it } from 'vitest';
 
+import { householdLedgerObjectId } from './household-access';
+import { diffHouseholdLedger } from './household-ledger-writes';
 import { joinHouseholdLedger, readHouseholdLedger, splitHouseholdLedger } from './household-ledger-codec';
 import { createHouseholdLedger, type HouseholdLedger } from './household-ledger';
 
@@ -15,14 +17,14 @@ const recurring = {
   dayOfMonth: 28,
   active: true,
 };
-const month = (index: number) => ['2026-12', '2026-01', '2025-09'][index % 3];
+const fixtureMonth = (index: number) => ['2026-12', '2026-01', '2025-09'][index % 3];
 const base = createHouseholdLedger('MXN', owner);
 
 function ledger(count: number, version: HouseholdLedger['version'] = 3): HouseholdLedger {
   const countExpenses = Math.ceil(count / 2);
   const entry = (index: number) => ({
     id: id(),
-    date: `${month(index)}-28`,
+    date: `${fixtureMonth(index)}-28`,
     amountMinor: recurring.amountMinor,
     voided: index % 2 === 0,
   });
@@ -129,4 +131,56 @@ it('refuses invalid positions, dates, duplicate IDs across blocks and unknown re
 
     expect(() => joinHouseholdLedger(index, [{ ...first, text }, second, ...rest])).toThrow();
   }
+});
+
+it('only rewrites the affected month blocks and preserves entry order when a month disappears', () => {
+  const source = ledger(3);
+  const [moved] = source.expenses;
+  const targetDate = source.expenses[1].date;
+  const after: HouseholdLedger = {
+    ...source,
+    expenses: [{ ...moved, date: targetDate, recurringId: undefined }, source.expenses[1]],
+  };
+
+  // Give the contribution a month untouched by the expense move.
+  source.contributions[0].date = '2026-08-01';
+  const previous = splitHouseholdLedger(source, id);
+  const { stage, publish, index } = diffHouseholdLedger(previous, after, 1, id);
+  const movedFrom = previous.index.blocks.find(({ month }) => month === moved.date.slice(0, 7))!;
+  const movedTo = previous.index.blocks.find(({ month }) => month === targetDate.slice(0, 7))!;
+  const untouched = previous.index.blocks.find(({ month }) => month === '2026-08')!;
+
+  expect(stage).toEqual([]);
+  expect(publish.map(({ objectId, expectedRevision, kind }) => ({ objectId, expectedRevision, kind }))).toEqual([
+    { objectId: movedTo.objectId, expectedRevision: movedTo.revision, kind: undefined },
+    { objectId: movedFrom.objectId, expectedRevision: movedFrom.revision, kind: 'tombstone' },
+    { objectId: householdLedgerObjectId, expectedRevision: 1, kind: undefined },
+  ]);
+  expect(index.blocks).toContainEqual(untouched);
+
+  const live = previous.units.filter(({ objectId }) => objectId === untouched.objectId);
+  const [rewrite] = publish;
+
+  expect(joinHouseholdLedger(index, [...live, { ...rewrite, revision: 2 }])).toEqual(after);
+});
+
+it('preserves unrelated parts even when a block near its size limit gains a row', () => {
+  const original = ledger(1600);
+  const previous = splitHouseholdLedger(original, id);
+  const first = original.expenses[0];
+  const after = { ...original, expenses: [...original.expenses, { ...first, id: id() }] };
+  const next = splitHouseholdLedger(after, id, previous);
+
+  expect(previous.index.blocks.length).toBeGreaterThan(3);
+
+  for (const reference of previous.index.blocks) {
+    const lastPart = previous.index.blocks.filter(({ month }) => month === reference.month).at(-1);
+
+    if (reference.month !== first.date.slice(0, 7) || reference !== lastPart) {
+      expect(next.index.blocks).toContainEqual(reference);
+      expect(next.units).toContain(previous.units.find(({ objectId }) => objectId === reference.objectId));
+    }
+  }
+
+  expect(joinHouseholdLedger(next.index, next.units)).toEqual(after);
 });

@@ -7008,6 +7008,14 @@
           <context context-type="linenumber">111</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdCombinedCapacityNotice" datatype="html">
+        <source>You’ve used <x id="used" equiv-text="used"/> of <x id="limit" equiv-text="limit"/> entries. Voided ones count.</source>
+        <target state="translated">Has registrado <x id="used" equiv-text="used"/> de <x id="limit" equiv-text="limit"/> gastos y aportaciones. Los anulados también cuentan.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">231</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdExpenseCapacityNotice" datatype="html">
         <source>You’ve used <x id="used" equiv-text="used"/> of <x id="limit" equiv-text="limit"/> expense slots. Voided expenses still count.</source>
         <target>Has registrado <x id="used" equiv-text="used"/> de <x id="limit" equiv-text="limit"/> gastos. Los gastos anulados también cuentan.</target>
@@ -7022,6 +7030,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
           <context context-type="linenumber">224</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCombinedCapacityFull" datatype="html">
+        <source>You’ve reached the limit of <x id="limit" equiv-text="limit"/> entries.</source>
+        <target state="translated">Llegaste al límite de <x id="limit" equiv-text="limit"/> gastos y aportaciones.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-capacity-message.ts</context>
+          <context context-type="linenumber">5</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdExpenseCapacityFull" datatype="html">
@@ -7062,6 +7078,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
           <context context-type="linenumber">325</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdStorageLimit" datatype="html">
+        <source>This change would exceed your Household storage limit.</source>
+        <target state="translated">Este cambio superaría el límite de almacenamiento de tu Hogar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">456</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringAlreadyPosted" datatype="html">
@@ -12472,6 +12496,18 @@
       <trans-unit id="householdAccessFailed" datatype="html">
         <source>We couldn’t check your household access.</source>
       <target>No pudimos confirmar tu acceso al hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdUploadPending" datatype="html">
+        <source>A Household upload is waiting to sync.</source>
+        <target state="translated">Hay datos del Hogar pendientes de sincronizar.</target>
+      </trans-unit>
+      <trans-unit id="householdUploadInterrupted" datatype="html">
+        <source>Your details are still in this form. Try saving again when you’re connected and the upload has finished.</source>
+        <target state="translated">Tus datos siguen en este formulario. Vuelve a guardar cuando tengas conexión y termine la sincronización.</target>
+      </trans-unit>
+      <trans-unit id="householdSaveConflict" datatype="html">
+        <source>Your Household changed. Review the synced entries before saving again.</source>
+        <target state="translated">El Hogar cambió. Revisa los movimientos sincronizados antes de volver a guardar.</target>
       </trans-unit>
     </body>
   </file>

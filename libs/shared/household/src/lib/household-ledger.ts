@@ -2,7 +2,7 @@ import { currency, period, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
 import { householdLabelSchema, type HouseholdParticipants } from './household-access';
-import { checkHouseholdCapacity, householdEntryLimit } from './household-capacity';
+import { checkHouseholdCapacity, householdBlockEntryLimit, householdEntryLimit } from './household-capacity';
 
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
@@ -104,7 +104,6 @@ export const householdLedgerSchema = householdReferences(
     .refine(({ version, inviteLabels, retiredLabels }) => version === 2 || (!inviteLabels && !retiredLabels)),
 );
 
-export const householdBlockEntryLimit = 5000;
 export const indexedHouseholdLedgerVersion = 3;
 
 export const assembledHouseholdLedgerSchema = householdReferences(
@@ -199,10 +198,26 @@ export class HouseholdReadOnly extends Error {
   }
 }
 
-export function requireWritableHousehold(ledger: unknown): void {
-  if (ledger && typeof ledger === 'object' && 'version' in ledger && ledger.version === indexedHouseholdLedgerVersion) {
+export function requireWritableHousehold(ledger: unknown, blocks = false): void {
+  if (
+    !blocks &&
+    ledger &&
+    typeof ledger === 'object' &&
+    'version' in ledger &&
+    ledger.version === indexedHouseholdLedgerVersion
+  ) {
     throw new HouseholdReadOnly();
   }
+}
+
+export function checkHouseholdEntryLimit(ledger: HouseholdLedger): void {
+  checkHouseholdCapacity(ledger, ledger, false);
+}
+
+export function parseHouseholdLedger(ledger: HouseholdLedger): HouseholdLedger {
+  checkHouseholdEntryLimit(ledger);
+
+  return ledger.version === 3 ? assembledHouseholdLedgerSchema.parse(ledger) : householdLedgerSchema.parse(ledger);
 }
 
 export function changeHouseholdLedger(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {
@@ -215,7 +230,6 @@ export function planHouseholdLedger(
   batch: boolean,
   plan: (apply: (change: HouseholdChange) => HouseholdLedger) => void,
 ): HouseholdLedger {
-  requireWritableHousehold(ledger);
   let next = ledger;
 
   plan((change) => {
@@ -225,7 +239,7 @@ export function planHouseholdLedger(
   });
   checkHouseholdCapacity(ledger, next, batch);
 
-  return next === ledger ? ledger : householdLedgerSchema.parse(next);
+  return next === ledger ? ledger : parseHouseholdLedger(next);
 }
 
 function applyChange(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {

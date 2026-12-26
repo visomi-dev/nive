@@ -1,4 +1,4 @@
-import { householdLedgerObjectId, readHouseholdLedger } from '@nive/household';
+import { householdLedgerObjectId, readHouseholdLayout } from '@nive/household';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 
 import type { VaultSession } from '../shared/vault/vault-session';
@@ -31,13 +31,13 @@ export async function openHouseholdObject(
 
   try {
     const object = await open(householdLedgerObjectId, root);
-    const household = await readHouseholdLedger(object.text, async (objectId) => {
+    const { ledger, layout } = await readHouseholdLayout(object.text, async (objectId) => {
       const envelope = await unit(objectId);
 
       return envelope && open(objectId, envelope);
     });
 
-    return { ...object, draft, household };
+    return { ...object, draft, household: ledger, ...(layout && { householdLayout: layout }) };
   } catch (error) {
     if (error instanceof VaultError) {
       throw error;

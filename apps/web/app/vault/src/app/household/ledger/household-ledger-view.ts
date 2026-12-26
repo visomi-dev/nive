@@ -26,6 +26,9 @@ import {
 import {
   changeHouseholdLedger,
   householdCapacity,
+  householdBlockNoticeAt,
+  householdBlockActionNoticeAt,
+  HouseholdStorageLimit,
   householdCapacityActionNoticeAt,
   householdCapacityNoticeAt,
   HouseholdCapacityError,
@@ -42,11 +45,13 @@ import {
 } from '@nive/household';
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
+import { HouseholdSaveDeferred } from '../../db/vault-contracts';
+import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 
-import { householdCapacityFull } from './household-capacity-message';
+import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
 
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
@@ -55,9 +60,9 @@ type Edit = {
   date: string;
   entry?: Entry;
 };
-type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense };
+type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense; id?: string };
 type EntrySnapshot = Pick<Edit, 'kind' | 'entry'> | RecurringEdit;
-type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string };
+type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string; expenseId: string };
 
 @Component({
   selector: 'app-household-ledger-view',
@@ -88,6 +93,7 @@ export class HouseholdLedgerView {
   readonly fragment = input<string | null>(null);
   readonly screen = input('');
   private readonly viewKey = computed(() => `${this.screen()}:${this.fragment() ?? ''}`);
+  private readonly draftEntryId = linkedSignal({ source: this.viewKey, computation: (): string | null => null });
   private readonly confirmingVoid = linkedSignal({ source: this.viewKey, computation: (): ListedEntry | null => null });
 
   readonly ledger = input.required<HouseholdLedger>();
@@ -209,12 +215,26 @@ export class HouseholdLedgerView {
   }
 
   protected capacityNotice(kind: HouseholdEntryKind, threshold: number): string {
-    if (this.ledger().version === 3) {
+    const entry = this.capacity().find((item) => item.kind === kind || item.kind === 'combined');
+
+    if (!entry) {
       return '';
     }
 
-    const [expense, contribution] = this.capacity();
-    const { used, limit, remaining } = kind === 'expense' ? expense : contribution;
+    const { used, limit, remaining } = entry;
+
+    if (entry.kind === 'combined') {
+      const thresholdForBlocks =
+        threshold === this.overviewNoticeAt ? householdBlockNoticeAt : householdBlockActionNoticeAt;
+
+      if (used < thresholdForBlocks || (threshold === this.overviewNoticeAt && kind === 'contribution')) {
+        return '';
+      }
+
+      return remaining
+        ? $localize`:@@householdCombinedCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: entries. Voided ones count.`
+        : householdCapacityFull(entry);
+    }
 
     if (used < threshold) {
       return '';
@@ -281,7 +301,7 @@ export class HouseholdLedgerView {
 
   protected startRecurring(entry?: HouseholdRecurringExpense): void {
     this.clearEditor();
-    this.recurringEdit.set({ kind: 'recurring', entry });
+    this.recurringEdit.set({ kind: 'recurring', entry, id: entry?.id ?? crypto.randomUUID() });
     this.focus.set('recurring');
   }
 
@@ -294,8 +314,8 @@ export class HouseholdLedgerView {
       return {
         kind: edit.entry ? 'edit-recurring' : 'add-recurring',
         value: {
-          id: edit.entry?.id ?? crypto.randomUUID(),
-          description: String(fields.get('description') ?? ''),
+          id: edit.id ?? edit.entry?.id ?? crypto.randomUUID(),
+          description: String(fields.get('description') ?? '').trim(),
           payerId: String(fields.get('member') ?? ''),
           amountMinor: this.readAmount(fields),
           dayOfMonth: Number(fields.get('day')),
@@ -315,15 +335,21 @@ export class HouseholdLedgerView {
     this.clearEditor();
     const month = this.month();
 
-    this.confirmingPost.set({ entry, month, date: recurringExpenseDate(month, entry.dayOfMonth) });
+    this.confirmingPost.set({
+      entry,
+      month,
+      date: recurringExpenseDate(month, entry.dayOfMonth),
+      expenseId: crypto.randomUUID(),
+    });
+
     this.focus.set('post');
   }
 
-  protected confirmRecurring({ entry, month }: RecurringReview): Promise<void> {
-    return this.apply(
-      () => ({ kind: 'post-recurring', recurringId: entry.id, month, expenseId: crypto.randomUUID() }),
-      { kind: 'recurring', entry },
-    );
+  protected confirmRecurring({ entry, month, expenseId }: RecurringReview): Promise<void> {
+    return this.apply(() => ({ kind: 'post-recurring', recurringId: entry.id, month, expenseId }), {
+      kind: 'recurring',
+      entry,
+    });
   }
 
   protected reviewVoid(row: ListedEntry): void {
@@ -350,8 +376,12 @@ export class HouseholdLedgerView {
       const fields = new FormData(form);
       const memberId = String(fields.get('member') ?? '');
       const text = String(fields.get('description') ?? '');
+      const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
+
+      this.draftEntryId.set(id);
+
       const common = {
-        id: edit.entry?.id ?? crypto.randomUUID(),
+        id,
         date: String(fields.get('date') ?? ''),
         amountMinor: this.readAmount(fields),
       };
@@ -359,13 +389,13 @@ export class HouseholdLedgerView {
       if (edit.kind === 'expense') {
         return {
           kind: edit.entry ? 'edit-expense' : 'add-expense',
-          value: { ...common, payerId: memberId, description: text },
+          value: { ...common, payerId: memberId, description: text.trim() },
         };
       }
 
       return {
         kind: edit.entry ? 'edit-contribution' : 'add-contribution',
-        value: { ...common, memberId, note: text || undefined },
+        value: { ...common, memberId, note: text ? text.trim() : undefined },
       };
     }, edit);
   }
@@ -417,7 +447,7 @@ export class HouseholdLedgerView {
           throw new Error('household_ledger_changed');
         }
 
-        return changeHouseholdLedger(ledger, operation);
+        return this.applyChange(ledger, operation);
       });
 
       if ('value' in operation && 'date' in operation.value) {
@@ -436,6 +466,12 @@ export class HouseholdLedgerView {
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
+      if (error instanceof HouseholdStorageLimit) {
+        this.error.set(householdStorageLimitMessage());
+
+        return;
+      }
+
       if (error instanceof HouseholdCapacityError) {
         this.error.set(error.capacity.map(householdCapacityFull).join(' '));
 
@@ -458,7 +494,60 @@ export class HouseholdLedgerView {
         return;
       }
 
-      this.error.set($localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`);
+      this.showSaveFailure(error);
+    }
+  }
+
+  private showSaveFailure(error: unknown): void {
+    if (error instanceof HouseholdSaveDeferred) {
+      if (error.phase === 'stage') {
+        this.message.set(
+          $localize`:@@householdUploadInterrupted:Your details are still in this form. Try saving again when you’re connected and the upload has finished.`,
+        );
+      }
+
+      return;
+    }
+
+    if (isSyncConflict(error)) {
+      this.error.set(
+        $localize`:@@householdSaveConflict:Your Household changed. Review the synced entries before saving again.`,
+      );
+
+      return;
+    }
+
+    this.error.set($localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`);
+  }
+
+  private applyChange(ledger: HouseholdLedger, operation: HouseholdChange): HouseholdLedger {
+    if (operation.kind === 'post-recurring' && ledger.expenses.some(({ id }) => id === operation.expenseId)) {
+      return ledger;
+    }
+
+    const existing = this.existingAddition(ledger, operation);
+
+    if (existing && 'value' in operation) {
+      if (Object.entries(operation.value).every(([key, value]) => Reflect.get(existing, key) === value)) {
+        return ledger;
+      }
+
+      throw new Error('household_ledger_changed');
+    }
+
+    return changeHouseholdLedger(ledger, operation);
+  }
+
+  private existingAddition(ledger: HouseholdLedger, operation: HouseholdChange) {
+    switch (operation.kind) {
+      case 'add-expense':
+        return ledger.expenses.find(({ id }) => id === operation.value.id);
+      case 'add-contribution':
+        return ledger.contributions.find(({ id }) => id === operation.value.id);
+      case 'add-recurring':
+        return ledger.recurring?.find(({ id }) => id === operation.value.id);
+      default:
+        return undefined;
     }
   }
 

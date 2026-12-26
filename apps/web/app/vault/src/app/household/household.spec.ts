@@ -33,10 +33,12 @@ it.each(['first open', 'later pull'])('shows the Household view after a corrupt 
     enrolled: yes,
     hasBinding: yes,
     vaultReady: yes,
+    pendingHouseholdUpload: no,
     notice,
     lock,
     privateResource: {
       object,
+      householdBlocksEnabled: () => false,
       householdUnreadable: unreadable,
       pending: no,
       conflict: no,

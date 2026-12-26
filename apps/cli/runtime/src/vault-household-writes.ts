@@ -1,0 +1,138 @@
+import { ledgerWriteCapacity } from '@nive/finance';
+import {
+  diffHouseholdLedger,
+  HouseholdStorageLimit,
+  householdLedgerObjectId,
+  requireWritableHousehold,
+  requireLegacyHouseholdText,
+  reuseStagedHouseholdBlocks,
+  type HouseholdLedger,
+  type HouseholdLedgerLayout,
+} from '@nive/household';
+import { VaultError, type DataEnvelope } from '@visomi-stack/shared-db';
+import type { SyncObjectWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
+
+import { VaultHttpError } from './vault-http';
+import { requireNoPendingBatch } from './vault-outbox';
+import type { FileVaultStorage } from './vault-storage';
+
+type WriteHousehold = {
+  storage: FileVaultStorage;
+  replica: SyncReplica;
+  id: string;
+  saved?: { value: HouseholdLedger; layout?: HouseholdLedgerLayout; revision: number };
+  ledger: unknown;
+  expectedRevision?: number;
+  enabled: boolean;
+  open: (envelope: DataEnvelope) => Promise<string>;
+  publish: (
+    writes: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
+    cursor?: number,
+    blocks?: boolean,
+  ) => Promise<void>;
+};
+
+export async function writeHousehold(options: WriteHousehold): Promise<void> {
+  const { storage, id, saved, ledger, expectedRevision, enabled, publish } = options;
+
+  requireWritableHousehold(saved?.value, enabled);
+
+  if (!enabled || (saved && !saved.layout)) {
+    return publish([{ objectId: householdLedgerObjectId, text: JSON.stringify(ledger), expectedRevision }]);
+  }
+
+  const revision = saved?.revision ?? 0;
+
+  if (expectedRevision !== undefined && expectedRevision !== revision) {
+    throw new Error('sync_conflict');
+  }
+
+  await requireNoPendingBatch(storage, id);
+
+  try {
+    await publishHouseholdBlocks(options, revision);
+  } catch (error) {
+    if (error instanceof VaultHttpError && error.status === 413) {
+      throw new HouseholdStorageLimit();
+    }
+
+    if (error instanceof VaultError && error.code === 'revision-conflict') {
+      throw new Error('sync_conflict', { cause: error });
+    }
+
+    throw error;
+  }
+}
+
+async function publishHouseholdBlocks(
+  { storage, replica, id, saved, ledger, open, publish }: WriteHousehold,
+  revision: number,
+) {
+  const after = { ...(ledger as HouseholdLedger), version: 3 as const };
+  let plan = diffHouseholdLedger(saved?.layout, after, revision, () => crypto.randomUUID());
+  let cursor: number | undefined;
+
+  if (plan.stage.length) {
+    const pin = await replica.requireWriter();
+    const units = await storage.snapshot(id, pin);
+
+    const reused = await reuseStagedHouseholdBlocks(plan, units, saved?.layout, open);
+
+    plan = reused;
+
+    await replica.requireWriter(pin);
+
+    const capacity = ledgerWriteCapacity(plan);
+
+    const checked = await replica.checkWriteCapacity(capacity);
+
+    cursor = checked;
+  }
+
+  for (const batch of plan.stage) {
+    const latest = await storage.revision(id, householdLedgerObjectId);
+
+    if (latest !== revision) {
+      throw new Error('sync_conflict');
+    }
+
+    await publish(batch, cursor, true);
+
+    if (cursor !== undefined) {
+      cursor += batch.length;
+    }
+  }
+
+  await publish(plan.publish, cursor, true);
+
+  for (const batch of plan.retire) {
+    const pin = await replica.requireWriter();
+    const latest = await storage.revision(id, householdLedgerObjectId);
+
+    if (latest !== revision + 1) {
+      break;
+    }
+
+    await publish(batch, pin.cursor, true);
+  }
+}
+
+export function legacyHouseholdWriteRevision(
+  revision: number | undefined,
+  ledger: HouseholdLedger | undefined,
+  { objectId, kind, text }: Pick<SyncObjectWrite, 'objectId' | 'kind' | 'text'>,
+): number | undefined {
+  requireWritableHousehold(ledger);
+
+  if (objectId !== householdLedgerObjectId) {
+    return undefined;
+  }
+
+  if (kind) {
+    throw new Error('invalid');
+  }
+
+  requireLegacyHouseholdText(text);
+
+  return revision ?? 0;
+}

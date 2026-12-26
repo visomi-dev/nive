@@ -59,7 +59,13 @@ function setup(fullOnOpen: boolean, batch: boolean, readOnly = false) {
         { provide: HouseholdDirectoryState, useValue: { directory: () => ({}) } },
         {
           provide: HouseholdStore,
-          useValue: { ledger: () => full, currentMemberId: () => owner.id, canSave: () => true, save },
+          useValue: {
+            blocksEnabled: () => false,
+            ledger: () => full,
+            currentMemberId: () => owner.id,
+            canSave: () => true,
+            save,
+          },
         },
       ],
     },

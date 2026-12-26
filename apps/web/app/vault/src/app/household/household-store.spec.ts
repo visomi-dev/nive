@@ -48,6 +48,7 @@ it('clears its view on lock or scope change and rejects writes to any other obje
           interactiveBusy: () => busy() === 'interactive',
           saveObject,
           privateResource: {
+            householdBlocksEnabled: () => false,
             householdUnreadable: () => false,
             object,
             guard: () => allowed,
@@ -127,6 +128,7 @@ it('keeps a former member referenced by a recurring expense in the ledger', () =
           target: () => ({ objectId: householdLedgerObjectId }),
           vaultReady: allowed,
           privateResource: {
+            householdBlocksEnabled: () => false,
             householdUnreadable: () => false,
             object: () => ({ text: JSON.stringify(ledger), household: ledger, revision: 1 }),
           },
@@ -163,6 +165,7 @@ it('identifies the caller when the directory contains two members with the same 
           busy: () => false,
           interactiveBusy: () => false,
           privateResource: {
+            householdBlocksEnabled: () => false,
             householdUnreadable: () => false,
             object: () => ({ text: JSON.stringify(ledger), household: ledger, revision: 1 }),
           },
@@ -229,7 +232,13 @@ it('clears legacy labels only after the encrypted ledger write has synchronized'
           vaultReady: allowed,
           canWriteObject: () => !pending(),
           busy: () => false,
-          privateResource: { householdUnreadable: () => false, object, pending, guard: () => allowed },
+          privateResource: {
+            householdBlocksEnabled: () => false,
+            householdUnreadable: () => false,
+            object,
+            pending,
+            guard: () => allowed,
+          },
           saveObject,
         },
       },

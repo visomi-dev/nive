@@ -6,17 +6,19 @@ import { provideLocationMocks } from '@angular/common/testing';
 import { Component, computed, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
-import { NavigationStart, provideRouter, Router, RouterOutlet } from '@angular/router';
+import { NavigationStart, provideRouter, Router, RouterOutlet, type Route } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { emptyLedger, addAccount } from '@nive/finance';
-import { createHouseholdLedger, householdLedgerObjectId } from '@nive/household';
+import { createHouseholdLedger, householdLedgerObjectId, type HouseholdLedger } from '@nive/household';
 import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
+import { Household } from '../household/household';
+import { HouseholdDirectoryState } from '../household/household-directory';
 import { householdMatcher } from '../household/household-route';
 import { HouseholdStore } from '../household/household-store';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
@@ -29,12 +31,11 @@ import { VaultPage } from '../vault/vault-page';
 import { vaultRoutes } from '../vault/vault-routes';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
+import { HouseholdSaveDeferred, vaultLocalKey, type VaultObject } from './vault-contracts';
 import { VaultWorkspace } from './vault-workspace';
 import { RecoveryEnrollmentStatus, keepAllRecoveryWords, recoveryBackupReady } from './recovery-enrollment-status';
 import { VaultProfile } from './vault-profile';
-import { vaultLocalKey } from './vault-contracts';
 import { VaultWorkspaces } from './vault-workspaces';
-import type { VaultObject } from './vault-contracts';
 import { PendingUploadError, VaultResource, type VaultTarget } from './vault-resource';
 
 @Component({ selector: 'app-test-persistence-layout', imports: [RouterOutlet], template: '<router-outlet />' })
@@ -111,6 +112,7 @@ function fixture(
       lock,
       lockExplicitly: lock,
     },
+    householdBlocksEnabled: signal(false),
     householdUnreadable: signal(false),
     object: signal<VaultObject>({ text: null, revision: 0 }),
     pending: signal(false),
@@ -118,6 +120,10 @@ function fixture(
     synchronized: signal(false),
     ready,
     conflict: signal(false),
+    batchOutcomeUnknown: () => false,
+    syncQuotaRejected: () => false,
+    pinRetirement: () => null,
+    pinRecoveryConflict: () => null,
     verifiedCursor: signal<number | null>(null),
     membership: signal(access ?? null),
     recoveryReminder: () => null,
@@ -165,6 +171,8 @@ function fixture(
     return stopWatching;
   });
 
+  const householdRoute: Route = { matcher: householdMatcher, data: { householdVault: true }, component: VaultPage };
+
   TestBed.configureTestingModule({
     providers: [
       { provide: UnlockCapabilities, useValue: capabilities },
@@ -179,7 +187,7 @@ function fixture(
             { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
             { path: 'vault/devices', data: { vaultSection: 'devices' }, component: VaultPage },
             { path: 'vault/words', data: { vaultSection: 'words' }, component: VaultPage },
-            { matcher: householdMatcher, data: { householdVault: true }, component: VaultPage },
+            householdRoute,
             {
               path: 'personal',
               data: { personalVault: true, offlinePersonal: true },
@@ -206,35 +214,33 @@ function fixture(
     ],
   });
 
-  TestBed.overrideComponent(VaultPage, {
-    set: {
-      providers: [
-        VaultWorkspace,
-        HouseholdStore,
-        LedgerChanges,
-        LedgerStore,
-        VaultProfile,
-        VaultNavigation,
-        {
-          provide: VaultWorkspaces,
-          useValue: {
-            personalTarget,
-            householdTarget,
-            deleting: signal(null),
-            loadFailure: signal(null),
-            page: signal(null),
-            reset: vi.fn(),
-            verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },
-            enrollment: vi.fn(async (_target: VaultTarget, binding?: WrappingContext) => {
-              return binding ? { phase: 'enrolled', binding } : { phase: 'empty' };
-            }),
-          },
-        },
-        { provide: DatabaseHttp, useValue: api },
-        { provide: VaultResource, useValue: privateResource },
-      ],
+  const providers = [
+    VaultWorkspace,
+    HouseholdStore,
+    LedgerChanges,
+    LedgerStore,
+    VaultProfile,
+    VaultNavigation,
+    {
+      provide: VaultWorkspaces,
+      useValue: {
+        personalTarget,
+        householdTarget,
+        deleting: signal(null),
+        loadFailure: signal(null),
+        page: signal(null),
+        reset: vi.fn(),
+        verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },
+        enrollment: vi.fn(async (_target: VaultTarget, binding?: WrappingContext) => {
+          return binding ? { phase: 'enrolled', binding } : { phase: 'empty' };
+        }),
+      },
     },
-  });
+    { provide: DatabaseHttp, useValue: api },
+    { provide: VaultResource, useValue: privateResource },
+  ];
+
+  TestBed.overrideComponent(VaultPage, { set: { providers } });
 
   return {
     privateResource,
@@ -245,6 +251,20 @@ function fixture(
     personalTarget,
     householdTarget,
     sessionVersion,
+    renderHousehold() {
+      householdRoute.component = Household;
+      TestBed.overrideComponent(Household, {
+        set: {
+          providers: [
+            ...providers,
+            {
+              provide: HouseholdDirectoryState,
+              useValue: { directory: () => null, canManage: () => false, failure: () => false, refresh: vi.fn() },
+            },
+          ],
+        },
+      });
+    },
   };
 }
 
@@ -394,6 +414,213 @@ it.each(['current', 'stale'] as const)(
     );
   },
 );
+
+async function openHouseholdAddForm() {
+  const f = fixture();
+
+  f.renderHousehold();
+  f.watchVault.mockReturnValue(f.stopWatching);
+
+  const resource = f.privateResource;
+  const target = { ...a, objectId: householdLedgerObjectId };
+  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+  const member = { id: crypto.randomUUID(), name: 'Synthetic member' };
+  const ledger: HouseholdLedger = { ...createHouseholdLedger('MXN', owner), version: 3, members: [owner, member] };
+
+  const show = (value: HouseholdLedger, revision: number) =>
+    resource.object.set({ text: JSON.stringify(value), household: value, revision });
+
+  f.householdTarget.mockResolvedValue({ target, hasPersonal: true, isDefault: true });
+  resource.householdBlocksEnabled.set(true);
+  resource.verifiedCursor.set(1);
+  show(ledger, 1);
+
+  const harness = await RouterTestingHarness.create('/household');
+  const household = () => harness.fixture.debugElement.query(By.directive(Household));
+  const page = household().injector.get(VaultWorkspace);
+
+  await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+  await page.unlock();
+
+  resource.synchronized.set(true);
+  harness.detectChanges();
+
+  await harness.navigateByUrl('/household/expenses/add');
+
+  const component = () => harness.routeNativeElement!.querySelector('app-household-ledger-view')!;
+  const form = () => component().querySelector('form')!;
+  const input = (name: string) => form().querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const store = () => household().injector.get(HouseholdStore);
+  const submit = async () => {
+    await vi.waitFor(() => expect(store().canSave()).toBe(true));
+
+    form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    harness.detectChanges();
+
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+    await harness.fixture.whenStable();
+
+    harness.detectChanges();
+  };
+
+  input('amount').value = '30.75';
+  input('description').value = 'Synthetic local expense';
+
+  return { harness, page, resource, ledger, show, input, store, submit, member };
+}
+
+it('keeps the form and its entry ID after an unanswered Household publish', async () => {
+  const { harness, input, resource, show, store, submit } = await openHouseholdAddForm();
+
+  input('description').value = '  Synthetic local expense  ';
+
+  resource.save.mockImplementationOnce(async (_target, _text, _revision, authorize) => {
+    authorize?.();
+    resource.pending.set(true);
+
+    throw new HouseholdSaveDeferred('publish', new HttpErrorResponse({ status: 0 }));
+  });
+
+  await submit();
+
+  expect(harness.routeNativeElement?.textContent).toContain('A Household upload is waiting to sync.');
+  expect(harness.routeNativeElement?.textContent).not.toMatch(/was saved|couldn’t save/i);
+  expect(store().ledger()?.expenses).toEqual([]);
+
+  const queued = JSON.parse(resource.save.mock.calls[0][1]) as HouseholdLedger;
+
+  expect(queued.expenses[0].description).toBe('Synthetic local expense');
+  show(queued, 2);
+  resource.pending.set(false);
+  harness.detectChanges();
+
+  await submit();
+
+  expect(resource.save).toHaveBeenCalledOnce();
+  expect(store().ledger()?.expenses).toEqual(queued.expenses);
+  expect(harness.routeNativeElement?.textContent).toContain('Synthetic local expense');
+  expect(harness.routeNativeElement?.querySelector('input[name="description"]')).toBeNull();
+});
+
+it('shows the pending publish when returning to the Household form and the entry after sync', async () => {
+  const { harness, resource, show, store, submit } = await openHouseholdAddForm();
+
+  resource.save.mockImplementationOnce(async () => {
+    resource.pending.set(true);
+    resource.synchronized.set(false);
+
+    throw new HouseholdSaveDeferred('publish', new HttpErrorResponse({ status: 0 }));
+  });
+
+  await submit();
+
+  await harness.navigateByUrl('/household');
+
+  await harness.navigateByUrl('/household/expenses/add');
+
+  expect(harness.routeNativeElement?.textContent).toContain('A Household upload is waiting to sync.');
+  expect(harness.routeNativeElement?.textContent).not.toMatch(/was saved|couldn’t save/i);
+  expect(store().canSave()).toBe(false);
+
+  const queued = JSON.parse(resource.save.mock.calls[0][1]) as HouseholdLedger;
+
+  resource.synchronize.mockImplementationOnce(async (_target, flush) => {
+    expect(flush).toBe(true);
+    show(queued, 2);
+    resource.pending.set(false);
+    resource.synchronized.set(true);
+  });
+
+  TestBed.inject(VaultSyncStatus).retry();
+
+  await vi.waitFor(() => expect(store().ledger()?.expenses).toEqual(queued.expenses));
+
+  await harness.navigateByUrl('/household/expenses');
+
+  expect(harness.routeNativeElement?.textContent).not.toContain('A Household upload is waiting to sync.');
+  expect(harness.routeNativeElement?.textContent).toContain('Synthetic local expense');
+});
+
+it('keeps the Household entry in the form after an interrupted stage and saves it on retry', async () => {
+  const { harness, resource, input, show, store, submit } = await openHouseholdAddForm();
+
+  resource.save.mockImplementationOnce(async () => {
+    resource.pending.set(true);
+
+    throw new HouseholdSaveDeferred('stage', new HttpErrorResponse({ status: 0 }));
+  });
+
+  await submit();
+
+  expect(harness.routeNativeElement?.textContent).toContain('Your details are still in this form.');
+  expect(harness.routeNativeElement?.textContent).not.toContain('Your household change was saved.');
+  expect(input('description').value).toBe('Synthetic local expense');
+  expect(store().ledger()?.expenses).toEqual([]);
+
+  resource.pending.set(false);
+  resource.save.mockImplementationOnce(async (_target, text) => {
+    show(JSON.parse(text) as HouseholdLedger, 2);
+
+    return 'synchronized';
+  });
+
+  await submit();
+
+  const [first, second] = resource.save.mock.calls.map(([, text]) => JSON.parse(text) as HouseholdLedger);
+
+  expect(second.expenses).toEqual(first.expenses);
+  expect(store().ledger()?.expenses).toEqual(first.expenses);
+});
+
+it('keeps typed values through a Household conflict and saves both members’ entries after reload', async () => {
+  const { harness, page, resource, ledger, show, input, store, submit, member } = await openHouseholdAddForm();
+  const remote = {
+    id: crypto.randomUUID(),
+    date: input('date').value,
+    payerId: member.id,
+    amountMinor: '1100',
+    description: 'Synthetic other member expense',
+  };
+  const synced = { ...ledger, expenses: [remote] };
+
+  resource.save.mockImplementationOnce(async () => {
+    show(synced, 2);
+    resource.conflict.set(true);
+    resource.pending.set(true);
+
+    return Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'sync_conflict' } }));
+  });
+
+  await submit();
+
+  expect(harness.routeNativeElement?.textContent).toContain('Load the synced version before editing again.');
+  expect(store().ledger()?.expenses).toEqual([remote]);
+  expect(input('amount').value).toBe('30.75');
+  expect(input('description').value).toBe('Synthetic local expense');
+  expect(store().canSave()).toBe(false);
+
+  resource.useSynchronized.mockImplementationOnce(async () => {
+    resource.pending.set(false);
+    resource.conflict.set(false);
+  });
+
+  await page.discardConflict();
+
+  resource.save.mockImplementationOnce(async (_target, text, revision) => {
+    expect(revision).toBe(2);
+    show(JSON.parse(text) as HouseholdLedger, 3);
+
+    return 'synchronized';
+  });
+
+  await submit();
+
+  const attempted = JSON.parse(resource.save.mock.calls[0][1]) as HouseholdLedger;
+
+  expect(store().ledger()?.expenses).toEqual([remote, ...attempted.expenses]);
+});
 
 it.each(['unlock', 'resume'] as const)('reconciles after %s without a realtime notification', async (action) => {
   const f = fixture();

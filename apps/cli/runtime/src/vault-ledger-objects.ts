@@ -5,9 +5,14 @@ import {
   parseLedger,
   parsePersonalLedgerIndex,
 } from '@nive/finance';
-import { householdLedgerObjectId, readHouseholdLedger } from '@nive/household';
-import type { DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
-import { validateVaultEnvelope } from '@visomi-stack/web-frontend-db';
+import { householdLedgerObjectId, readHouseholdLayout } from '@nive/household';
+import type { DataContext, DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
+import {
+  prepareSyncWrites,
+  validateVaultEnvelope,
+  type SyncObjectWrite,
+  type ReplicaPin,
+} from '@visomi-stack/web-frontend-db';
 
 import type { RuntimeCustody } from './vault-custody';
 import type { FileVaultStorage } from './vault-storage';
@@ -100,12 +105,30 @@ export async function readHouseholdObject(
   }
 
   try {
-    const value = await readHouseholdLedger(root.text, open);
+    const { ledger: value, layout } = await readHouseholdLayout(root.text, open);
 
-    return { revision: root.revision, value };
+    return { revision: root.revision, value, layout };
   } catch (error) {
     signal.throwIfAborted();
 
     throw new Error('household_ledger_unreadable', { cause: error });
   }
+}
+
+export async function prepareLedgerWrite(
+  { binding, device, vault }: Pick<RuntimeCustody, 'binding' | 'device' | 'vault'>,
+  pin: ReplicaPin,
+  current: () => void,
+  writes: readonly SyncObjectWrite[],
+  householdBatch: boolean,
+) {
+  const seal = (context: DataContext, text: string) => {
+    const plaintext = new TextEncoder().encode(text);
+
+    return vault.encrypt(context, plaintext).finally(() => {
+      plaintext.fill(0);
+    });
+  };
+
+  return prepareSyncWrites({ crypto, binding, custody: device, pin, current }, writes, seal, householdBatch);
 }

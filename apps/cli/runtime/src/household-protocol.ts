@@ -2,6 +2,7 @@ import { currency } from '@nive/finance';
 import {
   householdContributionSchema,
   householdEntryLimit,
+  householdBlockEntryLimit,
   type HouseholdCapacity,
   householdExpenseSchema,
   householdMonthSchema,
@@ -58,12 +59,20 @@ export const writeHouseholdCommand = z.strictObject({
   requireApproval: z.literal(true).optional(),
   operations: z.array(householdOperation).min(1).max(20),
 });
-const householdCapacity = z.strictObject({
-  kind: z.enum(['expense', 'contribution']),
-  used: z.int().min(0).max(householdEntryLimit),
-  limit: z.literal(householdEntryLimit),
-  remaining: z.int().min(0).max(householdEntryLimit),
-}) satisfies z.ZodType<HouseholdCapacity>;
+const householdCapacity = z.union([
+  z.strictObject({
+    kind: z.enum(['expense', 'contribution']),
+    used: z.int().min(0).max(householdEntryLimit),
+    limit: z.literal(householdEntryLimit),
+    remaining: z.int().min(0).max(householdEntryLimit),
+  }),
+  z.strictObject({
+    kind: z.literal('combined'),
+    used: z.int().min(0).max(householdBlockEntryLimit),
+    limit: z.literal(householdBlockEntryLimit),
+    remaining: z.int().min(0).max(householdBlockEntryLimit),
+  }),
+]) satisfies z.ZodType<HouseholdCapacity>;
 const capacity = z.array(householdCapacity).min(1).max(2);
 
 export const householdCapacityFailure = z.strictObject({

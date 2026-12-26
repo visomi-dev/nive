@@ -150,6 +150,7 @@ export const householdOperationErrors = new Map([
 
 const householdErrors = new Map([
   ...householdOperationErrors,
+  ['household_storage_limit', 'This change would exceed your Household storage limit.'],
   ['household_ledger_unreadable', 'The Household ledger could not be verified.'],
   ['household_scope_required', 'Several Household vaults match. Specify a Household scope ID.'],
   ['device_approval_required', 'This device needs Household approval. Check its membership in the web app.'],
@@ -164,6 +165,10 @@ export function householdFailure(error: unknown, locale = Intl.DateTimeFormat().
   }
 
   const code = error instanceof Error ? error.message : '';
+
+  if (code === 'household_storage_limit' && /^es(?:-|$)/i.test(locale)) {
+    return { error: code, message: 'Este cambio superaría el límite de almacenamiento de tu Hogar.' };
+  }
 
   if (code === 'household_read_only' && /^es(?:-|$)/i.test(locale)) {
     return { error: code, message: 'Actualiza Nive para guardar cambios en el Hogar.' };
