@@ -13,8 +13,11 @@ import {
 } from './finance-protocol';
 import {
   householdCapacityFailure,
+  householdImportFailure,
+  HouseholdImportRowsError,
   householdReply,
   householdReview,
+  importHouseholdCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
   type HouseholdReview,
@@ -42,6 +45,7 @@ export const vaultReply = z.union([
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
   householdCapacityFailure,
+  householdImportFailure,
   householdReply,
   vaultStatusReply,
 ]);
@@ -73,6 +77,7 @@ export const householdActions = [
   acknowledgeBatchCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
+  importHouseholdCommand,
 ] as const;
 
 export const vaultCommand = z.discriminatedUnion('kind', [
@@ -92,10 +97,14 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   applyFinanceCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
+  importHouseholdCommand,
 ]);
 
 export type VaultCommand = z.input<typeof vaultCommand>;
-export type HouseholdLedgerCommand = Extract<VaultCommand, { kind: 'household-read' | 'household-write' }>;
+export type HouseholdLedgerCommand = Extract<
+  VaultCommand,
+  { kind: 'household-read' | 'household-write' | 'household-import' }
+>;
 
 export function reportsPersonalRevocation(kind: string) {
   return kind === 'vault-status' || kind === 'bootstrap' || isFinanceCommand(kind);
@@ -114,7 +123,7 @@ export function revokedVaultReply(kind: string, cause?: unknown) {
 }
 
 export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
-  return value.kind === 'household-read' || value.kind === 'household-write';
+  return value.kind === 'household-read' || value.kind === 'household-write' || value.kind === 'household-import';
 }
 
 export type Notice =
@@ -157,6 +166,10 @@ export function decodeVaultReply(frame: unknown) {
   const result = vaultReply.parse(frame);
 
   if ('error' in result) {
+    if ('issues' in result) {
+      throw new HouseholdImportRowsError(result.issues);
+    }
+
     if ('capacity' in result) {
       throw new HouseholdCapacityError(result.error, result.capacity);
     }

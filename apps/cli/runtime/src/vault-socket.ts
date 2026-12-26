@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
-import type { Duplex } from 'node:stream';
 
 import { HouseholdCapacityError } from '@nive/household';
 import { VaultError } from '@visomi-stack/shared-db';
@@ -9,7 +8,7 @@ import { z } from 'zod';
 
 import { financeErrors, financeInput, householdOperationErrors, InvalidFinanceInput } from './finance-errors';
 import { isFinanceCommand, type financeReply } from './finance-protocol';
-import { householdScopeSelection, type householdReply } from './household-protocol';
+import { HouseholdImportRowsError, householdScopeSelection, type householdReply } from './household-protocol';
 import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
@@ -30,6 +29,7 @@ import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
 import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
+import { readAfterNotice, waitForApproval, type OnNotice } from './vault-review';
 import { VaultHttp, VaultHttpError } from './vault-http';
 import { acknowledgeBatchNotices } from './vault-notice-acknowledgment';
 import type { BatchNotice } from './vault-outbox';
@@ -58,7 +58,7 @@ const batchNoticeRequest = z.strictObject({
 const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
 
 const confirmation = z.strictObject({ saved: z.literal(true) });
-const approval = z.strictObject({ digest: z.hash('sha256') });
+const defaultConnectionIdleMs = 6 * 60_000;
 const publicCodes = new Set([
   'account_mismatch',
   'busy',
@@ -124,7 +124,6 @@ const vaultHttpCodes = new Map([
   ['device_state_conflict', 'sync_conflict'],
 ]);
 
-type OnNotice = (value: Notice) => Promise<boolean | string | void>;
 export type ReportBatch = (
   notices: readonly BatchNotice[],
   acknowledge: (ids: readonly string[], signal?: AbortSignal) => Promise<void>,
@@ -175,28 +174,6 @@ function householdLockState(storage?: FileVaultStorage) {
   }
 
   return storage?.enrollment ? 'locked' : 'not_enrolled';
-}
-
-async function answerNotice(socket: Duplex, notice: Notice, onNotice?: OnNotice) {
-  const confirmed = await onNotice?.(notice);
-
-  if ('approvalDigest' in notice) {
-    if (typeof confirmed !== 'string') {
-      return false;
-    }
-
-    send(socket, { digest: confirmed });
-  }
-
-  if ('recoverySaved' in notice) {
-    if (!confirmed) {
-      throw new Error('cancelled');
-    }
-
-    send(socket, { saved: true });
-  }
-
-  return true;
 }
 
 export function callVault(
@@ -263,10 +240,9 @@ async function requestVault(
   }
 
   let reportedNotices: readonly BatchNotice[] = [];
+  const iterator = frames(socket);
 
   try {
-    const iterator = frames(socket);
-
     await sendMessage(socket, request);
 
     let canRetry = request !== command;
@@ -275,17 +251,19 @@ async function requestVault(
       clearCommandPin(command);
     }
 
-    for await (const frame of iterator) {
+    let frame = await iterator.next();
+
+    while (!frame.done) {
       signal.throwIfAborted();
 
-      if (canRetry && legacyRequestRejection.safeParse(frame).success) {
+      if (canRetry && legacyRequestRejection.safeParse(frame.value).success) {
         return undefined;
       }
 
       canRetry = false;
       clearCommandPin(command);
 
-      const result = decodeVaultReply(frame);
+      const result = decodeVaultReply(frame.value);
 
       if ('batchNotices' in result) {
         await reportBatch?.(result.batchNotices, (ids, lifetime = signal) =>
@@ -293,6 +271,9 @@ async function requestVault(
         );
 
         reportedNotices = reportBatch ? result.batchNotices : [];
+        const next = await iterator.next();
+
+        frame = next;
 
         continue;
       }
@@ -301,11 +282,13 @@ async function requestVault(
         return result;
       }
 
-      const proceed = await answerNotice(socket, result.notice, onNotice);
+      const next = await readAfterNotice(socket, iterator, result.notice, signal, onNotice);
 
-      if (!proceed) {
+      if (!next) {
         return { status: 'declined' };
       }
+
+      frame = next;
     }
 
     throw new Error('unavailable');
@@ -317,12 +300,15 @@ async function requestVault(
     throw error;
   } finally {
     socket.destroy();
+
+    await iterator.return(undefined);
   }
 }
 
-async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
+async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionIdleMs: number) {
   const controller = new AbortController();
   const iterator = frames(socket);
+  const abort = () => socket.destroy();
   let notices: readonly BatchNotice[] = [];
   let response: object | undefined;
   let acceptHouseholdCapacity = false;
@@ -345,8 +331,6 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       request.success ? request.data.command : first.value,
       (value) => send(socket, { notice: value }),
       async (signal, passphrase?: string) => {
-        const abort = () => socket.destroy();
-
         send(socket, { notice: { recoverySaved: true, passphrase } });
         signal.addEventListener('abort', abort, { once: true });
 
@@ -370,23 +354,17 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
               notices = value;
             }
           : undefined,
-        approve: async (digest, signal, review) => {
-          const abort = () => socket.destroy();
-
-          send(socket, { notice: { approvalDigest: digest, householdReview: review } });
-          signal.addEventListener('abort', abort, { once: true });
-
-          try {
-            signal.throwIfAborted();
-            const frame = await iterator.next();
-
-            signal.throwIfAborted();
-
-            return approval.safeParse(frame.value).data?.digest;
-          } finally {
-            signal.removeEventListener('abort', abort);
-          }
-        },
+        approve: (digest, signal, review) =>
+          waitForApproval(
+            socket,
+            iterator,
+            { approvalDigest: digest, householdReview: review },
+            {
+              signal,
+              connectionSignal: controller.signal,
+              connectionIdleMs,
+            },
+          ),
       },
     );
 
@@ -394,6 +372,8 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   } catch (error) {
     if (error instanceof HouseholdCapacityError) {
       response = householdCapacityFailureReply(error, acceptHouseholdCapacity);
+    } else if (error instanceof HouseholdImportRowsError) {
+      response = { error: error.message, issues: error.issues };
     } else if (error instanceof InvalidFinanceInput) {
       response = { error: 'invalid_input', field: error.field };
     } else {
@@ -414,7 +394,12 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   }
 }
 
-export async function startVaultSocket(directory: string, origin: string, keychain?: RuntimeKeychain) {
+export async function startVaultSocket(
+  directory: string,
+  origin: string,
+  keychain?: RuntimeKeychain,
+  connectionIdleMs = defaultConnectionIdleMs,
+) {
   const credentials = await AccountCredentials.open(directory);
   const canonicalDirectory = await realpath(directory);
   const unixPath = socketPath(canonicalDirectory);
@@ -543,21 +528,25 @@ export async function startVaultSocket(directory: string, origin: string, keycha
       return;
     }
 
-    socket.setTimeout(6 * 60_000, () => socket.destroy());
+    socket.setTimeout(connectionIdleMs, () => socket.destroy());
 
     const handling = authenticateServer(socket, identity!.secret)
       .then(async () => {
-        await handle(socket, (input, notify, confirm, signal, options) => {
-          if (retiring) {
-            return Promise.reject(new Error('busy'));
-          }
+        await handle(
+          socket,
+          (input, notify, confirm, signal, options) => {
+            if (retiring) {
+              return Promise.reject(new Error('busy'));
+            }
 
-          if (rotateIpc.safeParse(input).success) {
-            return retire(socket);
-          }
+            if (rotateIpc.safeParse(input).success) {
+              return retire(socket);
+            }
 
-          return invoke(input, notify, confirm, signal, options);
-        });
+            return invoke(input, notify, confirm, signal, options);
+          },
+          connectionIdleMs,
+        );
       })
       .catch(() => {
         socket.destroy();

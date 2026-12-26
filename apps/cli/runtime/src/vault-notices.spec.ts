@@ -588,15 +588,14 @@ async function verifyDiscardDelivery(
     expect(beforeAcknowledgment.batchNotices).toEqual(notices);
     expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 1 : 0);
 
-    const next = client.callTool(tool);
-
-    await vi.waitFor(() => expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1));
-
+    // Release the fixture before starting the real IPC acknowledgment deadline.
     allowAcknowledgment.resolve();
 
-    const result = await next;
+    const result = await client.callTool(tool);
     const saved = await FileVaultStorage.open(directory, scopeId);
 
+    expect(acknowledgments).toHaveBeenCalledTimes(failFirstAcknowledgment ? 2 : 1);
+    expect(acknowledgments).toHaveBeenLastCalledWith(notices.map(({ id }) => id));
     expect(result.structuredContent).toEqual({ status: 'not_enrolled' });
     expect(saved.batchNotices).toEqual([]);
   } finally {

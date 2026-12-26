@@ -1,3 +1,5 @@
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
 import { formatMoney, localCalendarDate, safeTerminalText } from '@nive/finance';
@@ -8,12 +10,18 @@ import { financeInput, householdFailure, InvalidFinanceInput } from './finance-e
 import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
+  householdImportByteLimit,
+  householdImportFile,
+  householdImportIssueLimit,
+  householdImportRow,
+  HouseholdImportRowsError,
   householdScopeSelection,
   readHouseholdCommand,
   writeHouseholdCommand,
   type householdReply,
+  type HouseholdImportIssue,
 } from './household-protocol';
-import { requireTerminal, reviewLinesInTerminal, terminalQuestion } from './terminal';
+import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reportCliBatchNotice } from './vault-cli';
 import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-socket';
 
@@ -33,12 +41,86 @@ const fields = new Map([
   ['recurring due', ['month']],
   ['recurring record', ['id', 'month', 'expense-id']],
   ['apply', ['changes']],
+  ['import', ['file']],
 ]);
 
 export const householdUsage =
-  'Use nive household month [--month YYYY-MM], expense|contribution add|edit|void, recurring list|due|record, or apply --changes <file.json>.';
+  'Use nive household month [--month YYYY-MM], expense|contribution add|edit|void, recurring list|due|record, apply --changes <file.json>, or import --file <file.json>.';
 
-export const householdLedgerGroups = new Set(['month', 'expense', 'contribution', 'recurring', 'apply']);
+export const householdLedgerGroups = new Set(['month', 'expense', 'contribution', 'recurring', 'apply', 'import']);
+
+async function readImportJson(path: string): Promise<unknown> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
+    throw new Error('household_import_file');
+  });
+
+  try {
+    const info = await file.stat();
+
+    if (!info.isFile() || info.size > householdImportByteLimit) {
+      throw new Error('household_import_file');
+    }
+
+    const bytes = Buffer.alloc(info.size + 1);
+    let length = 0;
+
+    while (length < bytes.length) {
+      const { bytesRead } = await file.read(bytes, length, bytes.length - length, length);
+
+      if (bytesRead === 0) {
+        break;
+      }
+
+      length += bytesRead;
+    }
+
+    if (length !== info.size) {
+      throw new Error('household_import_file');
+    }
+
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))) as unknown;
+  } catch {
+    throw new Error('household_import_file');
+  } finally {
+    await file.close();
+  }
+}
+
+async function readHouseholdImport(path: string, requestedScope?: string) {
+  const contents = await readImportJson(path);
+  const file = householdImportFile.safeParse(contents);
+
+  if (!file.success) {
+    throw new Error('household_import_format');
+  }
+
+  const { scopeId, rows } = file.data;
+
+  if (requestedScope !== undefined && requestedScope !== scopeId) {
+    throw new Error('household_import_scope');
+  }
+
+  const issues: HouseholdImportIssue[] = [];
+  const parsed = rows.flatMap((row, index) => {
+    const result = householdImportRow.safeParse(row);
+
+    if (result.success) {
+      return [result.data];
+    }
+
+    if (issues.length < householdImportIssueLimit) {
+      issues.push({ row: index + 1, reason: 'invalid_row' });
+    }
+
+    return [];
+  });
+
+  if (issues.length) {
+    throw new HouseholdImportRowsError(issues);
+  }
+
+  return { scopeId, rows: parsed };
+}
 
 export async function parseHouseholdArgs(args: string[], newId = () => crypto.randomUUID()) {
   const [group, action] = args;
@@ -72,9 +154,12 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
   const { scopeId } = financeInput(householdScopeSelection, { scopeId: option('scope') });
   const month = option('month');
   const json = values['json'] === true;
-  const wrap = (command: HouseholdCommand['command']): { command: HouseholdCommand; json: boolean } => ({
+  const wrap = (
+    command: HouseholdCommand['command'],
+    scope = scopeId,
+  ): { command: HouseholdCommand; json: boolean } => ({
     json,
-    command: { kind: 'household', scopeId, command },
+    command: { kind: 'household', scopeId: scope, command },
   });
   const read = (query: string) =>
     wrap(
@@ -112,6 +197,17 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
       const batch = await readPlan(file);
 
       return write(financeInput(householdBatch, batch));
+    }
+    case 'import': {
+      const path = option('file');
+
+      if (!path) {
+        throw new InvalidFinanceInput('file');
+      }
+
+      const file = await readHouseholdImport(path, scopeId);
+
+      return wrap({ kind: 'household-import', ...file }, file.scopeId);
     }
     default:
       return write([entryOperation(group, action, option, newId)]);
@@ -158,6 +254,10 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
   }
 
   const { data } = result;
+
+  if ('added' in data) {
+    return `Added ${data.added} · Skipped ${data.skipped}`;
+  }
 
   if ('entryIds' in data) {
     return ['Applied.', ...data.entryIds].join('\n');
@@ -226,27 +326,30 @@ export async function runHouseholdLedgerCommand(
   const jsonOutput = args.includes('--json');
 
   try {
+    const output = jsonOutput ? process.stderr : process.stdout;
+
+    if (args[0] === 'import') {
+      requireTerminal();
+      requireTerminal(output);
+    }
+
     const { json, command } = await parseHouseholdArgs(args);
-    const output = json ? process.stderr : process.stdout;
     const result = await callVault(
       directory,
       command,
       signal,
-      async (notice) => {
+      async (notice, reviewSignal) => {
         if (!('approvalDigest' in notice) || !notice.householdReview) {
           throw new Error('plan_changed');
         }
 
-        requireTerminal();
+        requireTerminal(output);
 
-        const { scopeId, revision, lines } = notice.householdReview;
-
-        return reviewLinesInTerminal(`Household ${scopeId} · Revision ${revision}`, notice.approvalDigest, lines, {
-          isTTY: output.isTTY,
-          rows: output.rows,
-          write: (line) => output.write(line),
-          question: (prompt) => terminalQuestion(prompt, signal, false, output),
-        });
+        return reviewHouseholdInTerminal(
+          notice.householdReview,
+          notice.approvalDigest,
+          reviewTerminal(reviewSignal, output),
+        );
       },
       reportCliBatchNotice(json),
     );
@@ -272,7 +375,10 @@ export async function runHouseholdLedgerCommand(
         process.stderr.write(`${result.message}\n`);
       }
     } else {
-      process.stderr.write(`${result.message} (${result.error})\n`);
+      const message =
+        result.error === 'household_import_locked' ? result.message : `${result.message} (${result.error})`;
+
+      process.stderr.write(`${message}\n`);
 
       if (error instanceof InvalidFinanceInput && error.field === 'command') {
         process.stderr.write(`${householdUsage}\n`);

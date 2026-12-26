@@ -25,6 +25,7 @@ import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { ZodError } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
+import { runHouseholdImport } from './household-import';
 import { householdReply, type HouseholdOperation, type HouseholdQuery } from './household-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, type VaultHttp } from './vault-http';
@@ -32,7 +33,7 @@ import type { VaultLedger } from './vault-ledger';
 import type { Approve, HouseholdLedgerCommand } from './vault-protocol';
 
 type Entry = HouseholdExpense | HouseholdContribution;
-type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
+export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
 
 export async function loadHousehold(
   replica: Pick<VaultLedger, 'readHousehold' | 'writeObject'>,
@@ -281,6 +282,10 @@ export async function runHouseholdLedger(
     const current = await load();
 
     return queryHousehold(current, value.read);
+  }
+
+  if (value.kind === 'household-import') {
+    return runHouseholdImport(value, load, signal, approve);
   }
 
   return writeHousehold(load, value.operations, signal, approve, { requireApproval: value.requireApproval });
