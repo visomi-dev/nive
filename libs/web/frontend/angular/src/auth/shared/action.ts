@@ -60,9 +60,15 @@ export class Action {
     this.pendingState.set(active ? 'google-button' : null);
   }
 
-  setError(message: string): void {
-    if (!this.destroyRef.destroyed) {
-      this.errorState.set(message);
+  setError(message: string, focus = false): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
+
+    this.errorState.set(message);
+
+    if (focus) {
+      this.errorFocusState.update((value) => value + 1);
     }
   }
 

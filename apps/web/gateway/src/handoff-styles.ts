@@ -53,12 +53,15 @@ export const handoffStyles = `
     justify-items: start;
     gap: 1rem;
     box-sizing: border-box;
-    max-width: 28rem;
+    width: 100%;
+    max-width: 30rem;
     margin-inline: auto;
-    padding: 4rem 1rem 1rem;
+    padding: calc(max(0.75rem, env(safe-area-inset-top)) + 2.75rem + 1.5rem)
+      max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
     font-family: Manrope, ui-sans-serif, system-ui, sans-serif;
   }
-  h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
+  .restart h1 { margin: 0; font-size: 1.875rem; font-weight: 600; line-height: 1.25; }
+  .restart h1[tabindex="-1"]:focus { outline: none; }
   a {
     display: grid;
     min-height: 2.75rem;

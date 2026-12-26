@@ -83,6 +83,7 @@
     appUI="button"
     [variant]="journey.challenge()?.purpose === 'recovery' ? 'ghost' : 'primary'"
     routerLink="/auth/recovery"
+    [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
     [class.self-start]="journey.challenge()?.purpose === 'recovery'"
     [class.ui-quiet-action]="journey.challenge()?.purpose === 'recovery'"
     i18n="@@authStartAgain"

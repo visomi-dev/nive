@@ -22,6 +22,7 @@ export class AuthNavigation {
 
   private readonly failedNotification = signal(false);
 
+  readonly passkeyEntry = this.links.passkeyEntry();
   readonly notificationFailed = this.failedNotification.asReadonly();
 
   clearNotification(): void {
@@ -52,6 +53,12 @@ export class AuthNavigation {
     return value ? { returnTo: value } : {};
   }
 
+  authEntryLink(path: string): string {
+    const query = new URLSearchParams(this.returnQuery());
+
+    return this.links.href('auth', `${path}${query.size ? `?${query}` : ''}`);
+  }
+
   combinedPasskeyLink(action: 'sign-up' | 'sign-in', fallback?: string): string {
     const returnTo = this.returnPath() ?? fallback;
     const query = new URLSearchParams(returnTo ? { returnTo } : {});
@@ -74,9 +81,7 @@ export class AuthNavigation {
 
     const welcome = full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount;
 
-    const target = full
-      ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn)
-      : destination(this.session.snapshot());
+    const target = full ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn) : this.pendingDestination();
 
     if (this.redirectToAuth(target)) {
       return true;
@@ -107,6 +112,18 @@ export class AuthNavigation {
     if (!navigated) {
       throw new Error('navigation_cancelled');
     }
+  }
+
+  private pendingDestination(): string {
+    const target = destination(this.session.snapshot());
+
+    if (!this.passkeyEntry || !target.startsWith('/auth/')) {
+      return target;
+    }
+
+    const query = new URLSearchParams(this.returnQuery());
+
+    return query.size ? `${target}?${query}` : target;
   }
 
   private fullDestination(returnTo: string | null, welcome: boolean, passkeySignIn: boolean): string {

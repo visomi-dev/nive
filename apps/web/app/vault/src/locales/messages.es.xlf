@@ -12581,6 +12581,38 @@
         <source>Opening Nive…</source>
         <target>Abriendo Nive…</target>
       </trans-unit>
+      <trans-unit id="passkeyEntryTitle" datatype="html">
+        <source>Sign in to Nive</source>
+        <target>Entra a Nive</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryDescription" datatype="html">
+        <source>Use your fingerprint, face or phone PIN.</source>
+        <target>Usa tu huella, tu rostro o el PIN de tu teléfono.</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryAction" datatype="html">
+        <source>Sign in</source>
+        <target>Entrar</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryOtherMethods" datatype="html">
+        <source>Google or password</source>
+        <target>Google o contraseña</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryRecovery" datatype="html">
+        <source>I can’t get into my account</source>
+        <target>No puedo entrar a mi cuenta</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryFirstVisit" datatype="html">
+        <source>New to Nive?</source>
+        <target>¿Primera vez en Nive?</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryCreate" datatype="html">
+        <source>Create an account</source>
+        <target>Crear una cuenta</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryFailed" datatype="html">
+        <source>We couldn’t sign you in. Try again or choose Google or password.</source>
+        <target>No pudimos iniciar tu sesión. Intenta de nuevo o entra con Google o contraseña.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -94,6 +94,7 @@ beforeEach(() => {
   vi.stubEnv('AUTH_ORIGIN', undefined);
   vi.stubEnv('SITE_ORIGIN', undefined);
   vi.stubEnv('VAULT_ORIGIN', undefined);
+  vi.stubEnv('SINGLE_PASSKEY_SIGNUP', undefined);
   boundary.browserAssets.mockResolvedValue(new Map());
   boundary.browserTelemetry.mockReturnValue({
     context: 'synthetic-context',
@@ -462,6 +463,7 @@ describe('gateway executable ownership', () => {
       accountApplication: boundary.application,
       authApplication: boundary.application,
       vaultApplication: boundary.application,
+      passkeyEntry: false,
       auth: undefined,
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,

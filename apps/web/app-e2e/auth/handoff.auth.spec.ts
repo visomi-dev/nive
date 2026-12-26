@@ -11,6 +11,8 @@ import {
   expect,
   expectLockedHome,
   logout,
+  passkeyEntry,
+  signInDestination,
   signup,
   surfacePath,
   test,
@@ -365,7 +367,7 @@ for (const [scheme, canvas] of [
       // Serve the compiled CSR shell with its original response headers and delay module startup.
       await page.route(/\/(?:main|polyfills)(?:-[A-Z0-9]+)?\.js$/i, (route) => route.abort());
 
-      const auth = surfacePath('auth', '/en/auth/sign-in');
+      const auth = surfacePath('auth', passkeyEntry ? '/en/auth/sign-in/other' : '/en/auth/sign-in');
 
       await page.route(auth, async (route) => {
         const response = await route.fetch();
@@ -475,7 +477,9 @@ test(
 
       await expect(tab.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
         'href',
-        surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo: target })}`),
+        reason === 'You signed out'
+          ? signInDestination('en', target, true)
+          : surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo: target })}`),
       );
     }
 

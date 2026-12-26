@@ -31,6 +31,7 @@ type GatewayOptions = {
   api: ApiModule;
   origins?: WebOrigins;
   entryDirectory?: string;
+  passkeyEntry?: boolean;
   visits?: VisitAnalytics;
   backupObjects?: BackupObjects;
   site?: SiteModule;
@@ -214,7 +215,11 @@ export function createGatewayApp(options: GatewayOptions) {
     const { handler } = options.site;
 
     site.use(markHttpOperation('site.page'), (request, response, next) =>
-      handler(request, response, next, { authOrigin: origins?.auth, siteOrigin: origins?.site }),
+      handler(request, response, next, {
+        authOrigin: origins?.auth,
+        siteOrigin: origins?.site,
+        ...(options.passkeyEntry && { passkeySignInOrigin: origins?.vault }),
+      }),
     );
   }
 
@@ -273,6 +278,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
       helmetMode: 'inherited',
       ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
       ...(options.origins ? { origins: options.origins, surface } : {}),
+      passkeyEntry: options.passkeyEntry,
       requiresSession: (path) => {
         if (surface === 'auth') {
           return false;
@@ -297,7 +303,11 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
     }
 
     if (surface === 'auth') {
-      documents.get(/^\/(en|es)\/auth\/sign-in(?:\/password)?$/, (request, response, next) => {
+      const signInPaths = options.passkeyEntry
+        ? /^\/(en|es)\/auth\/sign-in(?:\/(?:password|other))?\/?$/
+        : /^\/(en|es)\/auth\/sign-in(?:\/password)?$/;
+
+      documents.get(signInPaths, (request, response, next) => {
         if (options.auth?.snapshot?.(request)?.access !== 'full') {
           return next();
         }

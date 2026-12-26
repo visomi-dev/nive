@@ -4,7 +4,13 @@
   @if (done()) {
     <p appUI i18n="@@authResetDone">Password reset. Sign in with your new password.</p>
 
-    <a appUI routerLink="/auth/sign-in/password" i18n="@@authSignIn" class="inline-flex min-h-11 items-center">
+    <a
+      appUI
+      routerLink="/auth/sign-in/password"
+      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
+      i18n="@@authSignIn"
+      class="inline-flex min-h-11 items-center"
+    >
       Sign in
     </a>
   } @else if (journey.challenge()?.purpose === 'reset') {
@@ -44,6 +50,8 @@
             appUI
             variant="ghost"
             size="sm"
+            [class.min-h-11]="navigation.passkeyEntry"
+            [class.min-w-11]="navigation.passkeyEntry"
             type="button"
             class="px-0 underline underline-offset-4"
             [attr.aria-pressed]="visible()"
@@ -126,6 +134,7 @@
     appUI="button"
     [variant]="journey.challenge()?.purpose === 'reset' ? 'ghost' : 'primary'"
     routerLink="/auth/forgot-password"
+    [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
     class="inline-flex min-h-11 items-center self-start"
     [class.self-start]="journey.challenge()?.purpose === 'reset'"
     [class.ui-quiet-action]="journey.challenge()?.purpose === 'reset'"

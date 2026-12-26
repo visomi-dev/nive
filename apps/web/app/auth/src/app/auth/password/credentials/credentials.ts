@@ -48,6 +48,7 @@ export class PasswordCredentials {
     disabled(path, { when: () => this.action.busy() });
   });
 
+  readonly usernameAutocomplete = this.navigation.passkeyEntry ? 'username' : 'username webauthn';
   readonly title = this.signup
     ? $localize`:@@authPasswordSignUpTitle:Create your account`
     : $localize`:@@authPasswordSignInTitle:Sign in with a password`;

@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,6 +23,7 @@ import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 import { clearCombinedPrf, preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
 import type { CombinedEvaluation } from './combined-webauthn';
+import { knowsPasskey, rememberPasskey, shouldAskForPasskey, type PasskeyAttempt } from './passkey-entry-policy';
 
 const registrationKey = 'nive:combined-registration:v1';
 const emailKey = 'nive:combined-email:v1';
@@ -31,6 +32,7 @@ const emailKey = 'nive:combined-email:v1';
   selector: 'app-combined-ceremony',
   imports: [
     AuthShell,
+    NgTemplateOutlet,
     WelcomeArt,
     NavigationHeading,
     Heading,
@@ -46,17 +48,17 @@ const emailKey = 'nive:combined-email:v1';
   templateUrl: './combined-ceremony.html',
 })
 export class CombinedCeremony {
-  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(Session);
   private readonly keys = inject(CombinedPasskey);
   private readonly email = inject(Email);
   private readonly journey = inject(Journey);
   private readonly documentNavigation = inject(DocumentNavigation);
-  private readonly navigation = inject(AuthNavigation);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  private readonly view = this.document.defaultView;
   private readonly lifetime = new AbortController();
 
   private request?: AbortController;
@@ -64,7 +66,10 @@ export class CombinedCeremony {
   private evaluationSession?: AbortSignal;
   private signInCredential?: string;
   private stepUpIntent?: string;
+  private attempt: PasskeyAttempt = 'none';
+  private signedOut = false;
 
+  protected readonly navigation = inject(AuthNavigation);
   protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
 
@@ -77,6 +82,8 @@ export class CombinedCeremony {
   protected readonly access = computed(() => this.session.snapshot().access);
 
   protected readonly signup = this.route.snapshot.data['signup'] === true;
+  protected readonly entry = computed(() => this.navigation.passkeyEntry && !this.signup && !this.confirming());
+
   protected readonly createLabel = $localize`:@@combinedCreatePasskey:Create my passkey`;
   protected readonly pending = this.journey.challenge;
 
@@ -194,10 +201,49 @@ export class CombinedCeremony {
     this.run('pin', (view) => this.finishSignup(view));
   }
 
-  protected signIn(): void {
+  protected signIn(automatic = false): void {
+    if (this.action.busy() || !this.ready()) {
+      return;
+    }
+
+    this.attempt = 'asked';
     this.run('sign-in', async (view, abortSignal) => {
       const destination = this.destination();
-      const id = await this.authenticate(view, abortSignal, undefined, Boolean(this.stepUpIntent ?? destination));
+      let id: string;
+
+      try {
+        const credential = await this.authenticate(
+          view,
+          abortSignal,
+          undefined,
+          Boolean(this.stepUpIntent ?? destination),
+        );
+
+        id = credential;
+      } catch (error) {
+        if (!this.entry()) {
+          throw error;
+        }
+
+        this.discardFailedRequest(view, error, abortSignal);
+
+        if (abortSignal.aborted) {
+          return;
+        }
+
+        if (automatic) {
+          this.attempt = 'dismissed';
+
+          return;
+        }
+
+        this.action.setError(
+          $localize`:@@passkeyEntryFailed:We couldn’t sign you in. Try again or choose Google or password.`,
+          true,
+        );
+
+        return;
+      }
 
       this.signInCredential = id;
 
@@ -209,6 +255,10 @@ export class CombinedCeremony {
 
       await this.completeSignIn(view, id);
     });
+  }
+
+  protected cancelEntryPrompt(): void {
+    this.request?.abort();
   }
 
   private async completeSignIn(view: Window, id: string | undefined): Promise<void> {
@@ -230,7 +280,8 @@ export class CombinedCeremony {
       this.transferSecret(view, id);
     }
 
-    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : '/vault?open=combined';
+    const fallback = this.entry() && !returnTo ? '/home' : '/vault?open=combined';
+    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : fallback;
 
     await this.router.navigateByUrl(target, { replaceUrl: true });
   }
@@ -249,15 +300,7 @@ export class CombinedCeremony {
           try {
             await work(view, abortSignal);
           } catch (error) {
-            this.clearSecret();
-
-            if (
-              !abortSignal.aborted &&
-              error instanceof DOMException &&
-              ['AbortError', 'NotAllowedError'].includes(error.name)
-            ) {
-              clearCombinedPrf(view);
-            }
+            this.discardFailedRequest(view, error, abortSignal);
 
             throw error;
           } finally {
@@ -266,6 +309,18 @@ export class CombinedCeremony {
         },
         { name },
       );
+    }
+  }
+
+  private discardFailedRequest(view: Window, error: unknown, abortSignal: AbortSignal): void {
+    this.clearSecret();
+
+    if (
+      !abortSignal.aborted &&
+      error instanceof DOMException &&
+      ['AbortError', 'NotAllowedError'].includes(error.name)
+    ) {
+      clearCombinedPrf(view);
     }
   }
 
@@ -278,6 +333,10 @@ export class CombinedCeremony {
     const result = await this.keys.register(registration, abortSignal, resume);
 
     abortSignal.throwIfAborted();
+
+    if (this.navigation.passkeyEntry) {
+      rememberPasskey(view);
+    }
 
     if (result.flowId && result.expiresAt) {
       this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
@@ -293,6 +352,10 @@ export class CombinedCeremony {
     const { id, evaluation } = await this.keys.authenticate(view, abortSignal, only, accountOnly, this.stepUpIntent);
 
     this.holdSecret(evaluation);
+
+    if (this.navigation.passkeyEntry) {
+      rememberPasskey(view);
+    }
 
     if (only && this.access() === 'unverified') {
       await this.requestVerificationIfNeeded(view);
@@ -405,6 +468,41 @@ export class CombinedCeremony {
     session.addEventListener('abort', this.clearSecret, { once: true });
   }
 
+  private tryAutomaticSignIn(view: Window): void {
+    if (
+      this.entry() &&
+      shouldAskForPasskey({
+        knownBrowser: knowsPasskey(view),
+        anonymous: this.session.status() === 'ready' && this.access() === 'anonymous',
+        visible: this.document.visibilityState === 'visible',
+        online: view.navigator.onLine,
+        signedOut: this.signedOut,
+        stepUp: Boolean(this.stepUpIntent),
+        attempt: this.attempt,
+      })
+    ) {
+      this.signIn(true);
+    }
+  }
+
+  private bindAutomaticSignIn(view: Window): void {
+    const current = new URL(view.location.href);
+
+    this.signedOut = current.searchParams.get('signedOut') === '1';
+
+    if (this.signedOut) {
+      current.searchParams.delete('signedOut');
+      view.history.replaceState(view.history.state, '', current);
+    }
+
+    const tryAgain = () => this.tryAutomaticSignIn(view);
+    const options = { signal: this.lifetime.signal };
+
+    this.document.addEventListener('visibilitychange', tryAgain, options);
+    view.addEventListener('online', tryAgain, options);
+    this.tryAutomaticSignIn(view);
+  }
+
   private readonly clearSecret = () => {
     this.evaluation?.discard();
     this.evaluation = undefined;
@@ -455,6 +553,10 @@ export class CombinedCeremony {
       }
 
       this.ready.set(true);
+
+      if (this.entry()) {
+        this.bindAutomaticSignIn(view);
+      }
     });
   });
 }

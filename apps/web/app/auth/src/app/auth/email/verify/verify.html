@@ -2,10 +2,15 @@
   [attr.data-signup-step]="session.snapshot().method === 'passkey' ? '' : null"
   class="flex min-w-0 flex-col gap-4"
 >
-  <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
+  <header
+    class="grid items-center gap-3"
+    [class]="navigation.passkeyEntry ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
+  >
     <h1 appUI appNavigationHeading i18n="@@shortVerifyTitle">Check your email</h1>
 
-    <app-welcome-art kind="mail" />
+    @if (!navigation.passkeyEntry) {
+      <app-welcome-art kind="mail" />
+    }
   </header>
 
   <p appUI tone="muted" uiSize="sm" i18n="@@shortVerifyCode">Enter the 6-digit code.</p>

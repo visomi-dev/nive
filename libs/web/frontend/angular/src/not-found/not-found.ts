@@ -16,9 +16,7 @@ export class NotFound implements OnInit {
   private readonly session = inject(Session);
   private readonly links = inject(SurfaceLinks);
 
-  readonly target = computed(() =>
-    this.session.full() ? this.links.href('app', '/account') : this.links.href('auth', '/auth/sign-in'),
-  );
+  readonly target = computed(() => (this.session.full() ? this.links.href('app', '/account') : this.links.signIn()));
 
   ngOnInit(): void {
     if (this.response) {

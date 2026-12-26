@@ -1,4 +1,5 @@
 import { expect, signup, test, surfacePath } from './support/fixtures';
+import { openSignInMethods } from './support/sign-in-providers';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -59,6 +60,8 @@ test(
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
+
+    await openSignInMethods(page, 'es');
 
     await page.locator('a[href$="/auth/sign-in/password"]').click();
 

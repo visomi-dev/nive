@@ -2,10 +2,17 @@
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
 <section data-signup-step class="flex min-w-0 flex-col gap-4">
-  <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
+  <header
+    class="grid items-center gap-3"
+    [class]="navigation.passkeyEntry ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
+  >
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create your account</h1>
 
-    <app-welcome-art kind="account" prefix="signup" />
+    @if (navigation.passkeyEntry) {
+      <p appUI tone="muted" i18n="@@authCreateEntryHint">Use your email address to create your account.</p>
+    } @else {
+      <app-welcome-art kind="account" prefix="signup" />
+    }
   </header>
 
   <div class="relative flex min-w-0 flex-col gap-2">
@@ -29,9 +36,11 @@
         [attr.inert]="googlePending ? '' : null"
       />
 
-      <p appUI tone="muted" uiSize="sm" [class.invisible]="googlePending" i18n="@@passkeySystemPrompt">
-        Your device will ask for your fingerprint, face or PIN.
-      </p>
+      @if (!navigation.passkeyEntry) {
+        <p appUI tone="muted" uiSize="sm" [class.invisible]="googlePending" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
+      }
     }
   </div>
 

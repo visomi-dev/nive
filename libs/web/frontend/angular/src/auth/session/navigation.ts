@@ -299,6 +299,25 @@ export const anonymousGuard: CanActivateFn = async (route, state) => {
     : redirect(state, destination(session.snapshot()));
 };
 
+export const passkeyEntryGuard: CanActivateFn = (route) => {
+  const request = inject(REQUEST, { optional: true });
+  const links = inject(SurfaceLinks);
+  const session = inject(Session);
+  const location = inject(Location);
+  const navigation = inject(DocumentNavigation);
+
+  if (request || !links.passkeyEntry() || session.status() !== 'ready' || session.snapshot().access !== 'anonymous') {
+    return true;
+  }
+
+  const returnTo = safeReturnTo(route.queryParamMap.get('returnTo'), location.prepareExternalUrl('/'));
+  const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+  navigation.start(links.href('vault', `/passkey/sign-in${query.size ? `?${query}` : ''}`), { replace: true });
+
+  return false;
+};
+
 function sessionRedirect() {
   const links = inject(SurfaceLinks);
   const location = inject(Location);

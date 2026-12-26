@@ -39,9 +39,8 @@ export class SignInRequired {
     const returnTo = url.startsWith('/auth/')
       ? safeReturnTo(typeof requested === 'string' ? requested : null, base)
       : (safeReturnTo(url, base) ?? safeReturnTo(url.split(/[?#]/, 1)[0], base));
-    const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
-    return this.links.href('auth', `/auth/sign-in${query.size ? `?${query}` : ''}`);
+    return this.links.signIn(returnTo, this.signedOut());
   });
 
   protected async retry(): Promise<void> {

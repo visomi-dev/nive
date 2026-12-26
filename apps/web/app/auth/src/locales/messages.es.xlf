@@ -1314,6 +1314,22 @@
         <source>Opening Nive…</source>
         <target>Abriendo Nive…</target>
       </trans-unit>
+      <trans-unit id="authOtherSignInHeading" datatype="html">
+        <source>Other ways to sign in</source>
+        <target>Otras formas de entrar</target>
+      </trans-unit>
+      <trans-unit id="authPhoneSignIn" datatype="html">
+        <source>Use your phone to sign in</source>
+        <target>Entrar con tu teléfono</target>
+      </trans-unit>
+      <trans-unit id="authPasswordEntryHint" datatype="html">
+        <source>Use your email address and password.</source>
+        <target>Usa tu correo y tu contraseña.</target>
+      </trans-unit>
+      <trans-unit id="authCreateEntryHint" datatype="html">
+        <source>Use your email address to create your account.</source>
+        <target>Usa tu correo para crear tu cuenta.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -12,7 +12,8 @@
   <footer class="flex flex-col items-start">
     <a
       appUI
-      routerLink="/auth/sign-in/password"
+      [routerLink]="navigation.passkeyEntry ? '/auth/sign-in' : '/auth/sign-in/password'"
+      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
       class="inline-flex min-h-11 items-center self-start"
       i18n="@@authBackSignIn"
     >

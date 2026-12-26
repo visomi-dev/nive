@@ -432,7 +432,7 @@ export class BrowserSession implements Session {
       }
 
       if (this.links.origin('auth')) {
-        this.document.defaultView?.location.replace(this.links.href('auth', '/auth/sign-in?returnTo=%2Fpersonal'));
+        this.document.defaultView?.location.replace(this.links.signIn('/personal'));
 
         return;
       }

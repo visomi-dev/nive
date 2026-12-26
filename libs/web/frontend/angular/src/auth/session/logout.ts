@@ -50,8 +50,10 @@ export class Logout {
 
         const view = this.document.defaultView;
 
-        if (view && webSurface(this.document) !== 'auth' && this.links.origin('auth')) {
-          this.documentNavigation.start(this.links.href('auth', '/auth/sign-in'), { replace: true });
+        const externalSignIn = this.links.passkeyEntry() || webSurface(this.document) !== 'auth';
+
+        if (view && externalSignIn && this.links.origin('auth')) {
+          this.documentNavigation.start(this.links.signIn(null, true), { replace: true });
 
           return;
         }

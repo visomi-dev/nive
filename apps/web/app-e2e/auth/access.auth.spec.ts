@@ -14,10 +14,13 @@ import {
   password,
   completeAuthRequest,
   continueAfterSignup,
+  passkeyEntry,
+  signInDestination,
   verifyPasswordSignup,
   surfacePath,
 } from './support/fixtures';
 import { completeShortPin } from './support/short-signup';
+import { openSignInMethods } from './support/sign-in-providers';
 
 test(
   'registers with a password, protects unverified access and restores SSR sessions',
@@ -116,7 +119,7 @@ test(
 
     const blocked = await context.request.get(surfacePath('app', '/en/security'));
 
-    expect(blocked.url()).toContain('/auth/sign-in');
+    expect(blocked.url()).toBe(signInDestination('en', '/security'));
   },
 );
 
@@ -176,6 +179,8 @@ for (const [label, query, surface, path, name] of [
     await logout(page);
 
     await page.goto(surfacePath('auth', `/en/auth/sign-in${query}`));
+
+    await openSignInMethods(page);
 
     await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 
@@ -344,6 +349,9 @@ const publicAuthResumeCases = [
   },
 ];
 
+const resumeEntry = passkeyEntry ? 'sign-in/other' : 'sign-in';
+const resumeTitle = passkeyEntry ? 'Other ways to sign in' : 'Sign-in options';
+
 for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
   test(
     `${label} can resume public auth without a passkey ceremony`,
@@ -359,9 +367,9 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
 
       await prepare?.(page);
 
-      await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fwelcome'));
+      await page.goto(surfacePath('auth', `/en/auth/${resumeEntry}?returnTo=%2Fwelcome`));
 
-      await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: resumeTitle, exact: true })).toBeVisible();
 
       const account = await context.newPage();
 

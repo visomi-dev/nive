@@ -37,7 +37,8 @@ import { Recovery } from '../recovery';
 })
 export class RecoveryVerify {
   private readonly api = inject(Recovery);
-  private readonly navigation = inject(AuthNavigation);
+
+  protected readonly navigation = inject(AuthNavigation);
 
   readonly journey = inject(Journey);
   readonly action = inject(Action);

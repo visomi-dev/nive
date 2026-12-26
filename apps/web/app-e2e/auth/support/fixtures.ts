@@ -16,6 +16,7 @@ import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-share
 export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
+export const passkeyEntry = ['preview', 'on'].includes(process.env['SINGLE_PASSKEY_SIGNUP'] ?? 'off');
 const clientsByTest = new WeakMap<TestInfo, string[]>();
 const emailsByTest = new WeakMap<TestInfo, Set<string>>();
 let clientSequence = 0;
@@ -50,6 +51,18 @@ export function surfaceURL(baseURL: string, surface: 'auth' | 'app' | 'vault' | 
 
 export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: string): string {
   return surfaceURL(test.info().project.use.baseURL!, surface, path);
+}
+
+export function signInDestination(locale = 'en', returnTo?: string, signedOut = false): string {
+  const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+  if (signedOut && passkeyEntry) {
+    query.set('signedOut', '1');
+  }
+
+  const location = passkeyEntry ? `/${locale}/passkey/sign-in` : `/${locale}/auth/sign-in`;
+
+  return surfacePath(passkeyEntry ? 'vault' : 'auth', `${location}${query.size ? `?${query}` : ''}`);
 }
 
 export async function expectNoVaultFrame(page: Page): Promise<void> {
@@ -577,7 +590,9 @@ export async function logout(page: Page): Promise<void> {
 
   await existing.click();
 
-  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: passkeyEntry ? 'Sign in to Nive' : 'Sign-in options', exact: true }),
+  ).toBeVisible();
 }
 
 export async function requestRecoveryCode(

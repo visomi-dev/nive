@@ -87,7 +87,7 @@ test(
 
       await page.goto(`/en/passkey/sign-in${query}`);
 
-      await button(page, 'Sign in with a passkey').click();
+      await button(page, 'Sign in').click();
 
       const replied = await exchange;
 
@@ -242,7 +242,7 @@ test(
 
     await page.goto('/en/passkey/sign-in?to=app');
 
-    await button(page, 'Sign in with a passkey').click();
+    await button(page, 'Sign in').click();
 
     await expect(page).toHaveURL(surfacePath('app', '/en/account'));
 

@@ -5,6 +5,7 @@ import {
   expect,
   openVaultSecurity,
   password,
+  passkeyEntry,
   surfacePath,
   test,
   waitForRequestWindow,
@@ -90,6 +91,16 @@ test(
   },
 );
 
+const host = passkeyEntry ? 'vault' : 'auth';
+const mainModule = new RegExp(`https?://${host}\\.nive\\.localhost:[0-9]+/en/main(?:-[A-Z0-9]+)?\\.js$`, 'i');
+const entry = passkeyEntry ? '/passkey/sign-in' : '/auth/sign-in';
+const steps = passkeyEntry
+  ? [
+      ['Google or password', '/auth/sign-in/other?returnTo=%2Fvault%23vault-backup'],
+      ['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%2Fwords'],
+    ]
+  : [['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%23vault-backup']];
+
 test(
   'returns to your words when the signed-out legacy backup link is followed before startup',
   { tag: '@vault-unlock' },
@@ -109,7 +120,6 @@ test(
       const bootstrap = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const mainModule = /auth\.nive\.localhost:[0-9]+\/en\/main(?:-[A-Z0-9]+)?\.js$/i;
 
       await other.route(mainModule, async (route) => {
         await bootstrap;
@@ -124,13 +134,15 @@ test(
 
         await requested;
 
-        await expect(other).toHaveURL(/\/auth\/sign-in\?returnTo=%2Fvault#vault-backup$/);
+        await expect(other).toHaveURL(surfacePath(host, `/en${entry}?returnTo=%2Fvault#vault-backup`));
 
         await expect(other.locator('app-root')).toHaveAttribute('ngh', /./);
 
-        await other.getByRole('link', { name: 'Sign in with a password', exact: true }).click({ noWaitAfter: true });
+        for (const [label, target] of steps) {
+          await other.getByRole('link', { name: label, exact: true }).click({ noWaitAfter: true });
 
-        await expect(other).toHaveURL(/\/auth\/sign-in\/password\?returnTo=%2Fvault%23vault-backup$/);
+          await expect(other).toHaveURL(surfacePath('auth', `/en${target}`));
+        }
       } finally {
         release();
       }
