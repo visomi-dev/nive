@@ -7,6 +7,7 @@ import {
   renameAccount,
   splitPersonalLedger,
 } from '@nive/finance';
+import { createHouseholdLedger, householdLedgerObjectId, splitHouseholdLedger } from '@nive/household';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
@@ -26,6 +27,7 @@ import {
   syncWriteMembers,
   type DataEnvelope,
   type SyncBatch,
+  type SyncEvent,
   type DeviceChallenge,
   type DeviceAction,
   type DeviceDelivery,
@@ -147,6 +149,7 @@ async function fixture(
     budgetRotation = false,
     protocol = 1,
     personalLedger = false,
+    householdLedger = false,
     ...routeData
   }: {
     householdVault?: boolean;
@@ -154,12 +157,14 @@ async function fixture(
     budgetRotation?: boolean;
     protocol?: 1 | 2;
     personalLedger?: boolean;
+    householdLedger?: boolean;
   } = {},
 ) {
+  const otherObject = householdLedger ? householdLedgerObjectId : '33333333-3333-4333-8333-333333333333';
   const target = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
-    objectId: personalLedger ? personalLedgerObjectId : '33333333-3333-4333-8333-333333333333',
+    objectId: personalLedger ? personalLedgerObjectId : otherObject,
   };
   const binding: WrappingContext = {
     key: {
@@ -432,6 +437,369 @@ it.each(['return exit', 'sign-out', 'account change', 'explicit lock', 'vault ch
     expect(f.storage.advanceControl).not.toHaveBeenCalled();
   },
 );
+
+async function householdFixture(format: 'legacy' | 'blocks' | 'empty', generation = 2) {
+  const f = await fixture(generation, 1, true, false, { householdVault: true, householdLedger: true });
+  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    expenses: [
+      {
+        id: crypto.randomUUID(),
+        date: '2026-01-01',
+        payerId: owner.id,
+        amountMinor: '400',
+        description: 'Synthetic bills',
+      },
+    ],
+  };
+  const layout = splitHouseholdLedger(ledger, () => crypto.randomUUID());
+  const units = new Map<string, DataEnvelope>();
+  const texts = new Map<string, string>();
+  const seal = (context: DataEnvelope['context'], text: string) => {
+    const nonce = encodeBytes(crypto.getRandomValues(new Uint8Array(12)));
+
+    texts.set(nonce, text);
+
+    return { ...f.envelope, context, nonce };
+  };
+  const root = (text: string, revision = 1) => seal({ ...f.envelope.context, revision }, text);
+  const block = ({ objectId, revision, text }: (typeof layout.units)[number]) =>
+    seal({ ...f.envelope.context, objectId, revision }, text);
+  const install = (envelope: DataEnvelope) => units.set(envelope.context.objectId, envelope);
+  const indexText = JSON.stringify(layout.index);
+
+  if (format === 'blocks') {
+    install(root(indexText));
+    layout.units.map(block).forEach(install);
+  } else if (format === 'legacy') {
+    install(root(JSON.stringify(ledger)));
+  }
+
+  const pullEvents: SyncEvent[] = [];
+  const append = async (envelope: DataEnvelope) => {
+    const last = pullEvents.at(-1);
+    const cursor = (last?.cursor ?? f.initial.cursor) + 1;
+    const previousCheckpoint = last?.checkpoint ?? f.initial.checkpoint;
+    const next = { ...envelope, context: { ...envelope.context, previousCheckpoint } };
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(syncCheckpointMessage(cursor, previousCheckpoint, next)),
+    );
+
+    pullEvents.push({ cursor, checkpoint: encodeBytes(new Uint8Array(digest)), previousCheckpoint, envelope: next });
+  };
+
+  const pending = (value?: PendingWrite) => {
+    f.storage.pending.mockResolvedValue(value);
+    f.storage.pendingEntry.mockResolvedValue(value && { version: 2, value, seen: false });
+  };
+
+  f.storage.unit.mockImplementation(async (_id, id) => units.get(id));
+  f.storage.revision.mockImplementation(async (_id, id) => units.get(id)?.context.revision ?? 0);
+  f.storage.pin.mockImplementation(async () => ({ ...f.initial }));
+  f.commit.mockImplementation(async (_id, _before, next, events) => {
+    for (const event of events) {
+      install(event.envelope);
+    }
+
+    Object.assign(f.initial, next);
+  });
+
+  f.storage.enqueue.mockImplementation(async (_id, value) => pending(value));
+  f.storage.acknowledged.mockImplementation(async () => pending());
+  f.storage.resolve.mockImplementation(async (_id, _operation, replacement) => pending(replacement ?? undefined));
+
+  f.vault.prepare.mockImplementation(async (context, text) => seal(context, text));
+  f.vault.readTextEnvelope.mockImplementation(async (envelope) => texts.get(envelope.nonce)!);
+
+  const request = f.api.vault.getMockImplementation()!;
+
+  f.api.vault.mockImplementation(async (path, body) => {
+    if (path.endsWith('/push')) {
+      const queued = await f.storage.pending('fixture');
+
+      expect(queued?.protocol).toBe(1);
+
+      for (const { envelope } of syncWriteMembers(queued!)) {
+        await append(envelope);
+      }
+
+      return request(path, body);
+    }
+
+    const reply = await request(path, body);
+
+    if (!path.endsWith('/pull') || !reply.events) {
+      return reply;
+    }
+
+    const events = pullEvents.filter(({ cursor }) => cursor > body!.head.cursor);
+    const last = events.at(-1);
+
+    return {
+      ...reply,
+      head: {
+        cursor: last?.cursor ?? f.initial.cursor,
+        checkpoint: last?.checkpoint ?? f.initial.checkpoint,
+      },
+      events,
+    };
+  });
+
+  return { ...f, ledger, layout, units, root, block, install, append, pending, indexText };
+}
+
+it.each(['root', 'block'] as const)(
+  'reports an unreadable Household %s on first open and prevents saving',
+  async (bad) => {
+    const f = await householdFixture('empty');
+
+    if (bad === 'root') {
+      f.install(f.root('Synthetic invalid JSON'));
+    } else {
+      await f.append(f.root(f.indexText));
+    }
+
+    await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+    if (bad === 'block') {
+      await expect(f.resource.synchronize(f.target, false)).rejects.toMatchObject({ code: 'corrupt' });
+    }
+
+    expect(f.resource.householdUnreadable()).toBe(true);
+    expect(f.resource.object()?.household).toBeUndefined();
+    expect(f.resource.ready()).toBe(true);
+    expect(f.resource.membership()).not.toBeNull();
+    expect(f.vault.release).toHaveBeenCalledOnce();
+
+    await expect(f.resource.save(f.target, JSON.stringify(f.ledger), 1)).rejects.toMatchObject({ code: 'corrupt' });
+
+    expect(f.storage.enqueue).not.toHaveBeenCalled();
+
+    f.resource.lockScope();
+
+    expect(f.resource.householdUnreadable()).toBe(false);
+    expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+  },
+);
+
+it.each([
+  { failure: 'missing block', duringUnlock: false },
+  { failure: 'corrupt envelope', duringUnlock: false },
+  { failure: 'bad index on reopen', duringUnlock: true },
+])('retains the last complete Household and pin after $failure', async ({ failure, duringUnlock }) => {
+  const f = await householdFixture('blocks');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const initial = { ...f.initial };
+  const stored = [...f.units];
+  const shown = f.resource.object();
+  const blocks = f.layout.index.blocks.map((ref) => ({ ...ref, revision: 2 }));
+
+  await f.append(f.root(JSON.stringify({ ...f.layout.index, blocks }), 2));
+
+  if (failure === 'corrupt envelope') {
+    f.vault.readEnvelope.mockRejectedValueOnce(new VaultError('corrupt'));
+  }
+
+  f.commit.mockClear();
+  f.vault.release.mockClear();
+
+  const result = duringUnlock
+    ? f.resource.unlock(f.target, 'synthetic.example.test', false)
+    : f.resource.synchronize(f.target, false);
+
+  await expect(result).rejects.toMatchObject({ code: 'corrupt' });
+
+  expect(f.commit).not.toHaveBeenCalled();
+  expect(f.initial).toEqual(initial);
+  expect([...f.units]).toEqual(stored);
+  expect(f.resource.object()).toEqual(shown);
+  expect(f.resource.ready()).toBe(true);
+  expect(f.vault.release).toHaveBeenCalledTimes(duringUnlock ? 1 : 0);
+  expect(f.resource.householdUnreadable()).toBe(false);
+  expect(f.resource.synchronized()).toBe(false);
+  expect(f.vault.readEnvelope).toHaveBeenLastCalledWith(expect.any(Object), false, 'candidate');
+});
+
+it.each([false, true])('handles a legacy outbox against Household v3 (already published: %s)', async (seen) => {
+  const f = await householdFixture('blocks');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const committed = f.units.get(householdLedgerObjectId);
+  const operationId = crypto.randomUUID();
+  const envelope = f.root(JSON.stringify(f.ledger), 2);
+  const pending: PendingWrite = {
+    protocol: 1,
+    operationId,
+    expectedRevision: 1,
+    head: { cursor: f.initial.cursor, checkpoint: f.initial.checkpoint },
+    envelope,
+    authorization: {
+      key: envelope.context.key,
+      deviceId: f.binding.deviceId,
+      epoch: f.initial.epoch,
+      operationId,
+      target: f.binding.key.scope,
+      action: 'sync',
+      bodyHash: encodeBytes(new Uint8Array(32)),
+      signature: encodeBytes(new Uint8Array(64)),
+    },
+  };
+
+  f.pending(pending);
+  f.storage.pendingSeen.mockResolvedValue(seen);
+
+  await f.resource.synchronize(f.target);
+
+  const replica = replicaId(f.binding.ownerId, f.binding.key, f.binding.key.scope);
+
+  expect(f.api.vault.mock.calls.some(([path]) => path.endsWith('/push'))).toBe(false);
+  expect(f.resource.object()?.household?.version).toBe(3);
+  expect(f.units.get(householdLedgerObjectId)).toBe(committed);
+  expect(f.resource.conflict()).toBe(!seen);
+  expect(f.resource.pending()).toBe(!seen);
+
+  if (seen) {
+    expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(replica, operationId);
+  } else {
+    expect(f.storage.acknowledged).not.toHaveBeenCalled();
+
+    await expect(f.storage.pending(replica)).resolves.toEqual(pending);
+
+    await f.resource.useSynchronized(f.target);
+
+    expect(f.storage.resolve).toHaveBeenCalledExactlyOnceWith(replica, operationId, null, false);
+    expect(f.units.get(householdLedgerObjectId)).toBe(committed);
+    expect(f.resource.conflict()).toBe(false);
+  }
+
+  await expect(f.storage.pending(replica)).resolves.toBeUndefined();
+});
+
+it.each(['pull', 'push'])('keeps a pending legacy Household visible when %s fails', async (action) => {
+  const f = await householdFixture('legacy');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic pending Household' }), 1);
+
+  const pending = f.resource.object()?.household;
+  const request = f.api.vault.getMockImplementation()!;
+  const offline = new TypeError('Synthetic network failure');
+  const shownDuringRequest: (typeof pending)[] = [];
+
+  f.api.vault.mockImplementation((path, body, abortSignal) => {
+    if (path.endsWith(`/sync/${action}`)) {
+      shownDuringRequest.push(f.resource.object()?.household);
+
+      return Promise.reject(offline);
+    }
+
+    return request(path, body, abortSignal);
+  });
+
+  await expect(f.resource.synchronize(f.target)).rejects.toBe(offline);
+
+  expect(shownDuringRequest).toEqual([pending]);
+  expect(f.resource.object()?.household).toBe(pending);
+  expect(f.resource.pending()).toBe(true);
+});
+
+it('publishes a Household edit after rotation with only a push and its confirmation pull', async () => {
+  const f = await householdFixture('legacy', 1);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic post-rotation edit' }), 1);
+
+  f.api.vault.mockClear();
+
+  await f.resource.synchronize(f.target);
+
+  const syncCalls = f.api.vault.mock.calls.filter(([path]) => path.includes('/sync/'));
+
+  expect(syncCalls.map(([path]) => path.split('/').at(-1))).toEqual(['push', 'pull']);
+  expect(syncCalls.map(([, body]) => body)).toEqual([
+    expect.objectContaining({ authorization: expect.objectContaining({ key: f.binding.key }) }),
+    expect.objectContaining({ writerState: true, authorization: expect.objectContaining({ key: f.binding.key }) }),
+  ]);
+
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it('holds a legacy edit when the server has advanced to a Household v3 root', async () => {
+  const f = await householdFixture('legacy');
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic pending Household' }), 1);
+
+  for (const block of f.layout.units) {
+    await f.append(f.block(block));
+  }
+
+  await f.append(f.root(f.indexText, 2));
+
+  const request = f.api.vault.getMockImplementation()!;
+
+  f.api.vault
+    .mockClear()
+    .mockImplementation((path, body, abortSignal) =>
+      path.endsWith('/sync/push')
+        ? Promise.reject(new HttpErrorResponse({ status: 409, error: { error: 'sync_conflict' } }))
+        : request(path, body, abortSignal),
+    );
+
+  await f.resource.synchronize(f.target);
+
+  expect(
+    f.api.vault.mock.calls.filter(([path]) => path.includes('/sync/')).map(([path]) => path.split('/').at(-1)),
+  ).toEqual(['push', 'pull']);
+
+  expect(f.resource.object()?.household?.version).toBe(3);
+  expect(f.resource.pending()).toBe(true);
+  expect(f.resource.conflict()).toBe(true);
+  expect(f.storage.acknowledged).not.toHaveBeenCalled();
+});
+
+it.each(['blocks', 'legacy'] as const)('guards a Household save before sealing (%s)', async (format) => {
+  const f = await householdFixture(format);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const text = JSON.stringify({ ...f.ledger, name: 'Synthetic updated Household' });
+
+  if (format === 'blocks') {
+    await expect(f.resource.save(f.target, text, 1)).rejects.toThrow('household_read_only');
+
+    expect(f.vault.prepare).not.toHaveBeenCalled();
+    expect(f.storage.enqueue).not.toHaveBeenCalled();
+
+    return;
+  }
+
+  await f.resource.save(f.target, text, 1);
+
+  await f.resource.synchronize(f.target);
+
+  expect(f.vault.prepare).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ objectId: householdLedgerObjectId, revision: 2 }),
+    text,
+  );
+
+  expect(f.storage.enqueue).toHaveBeenCalledOnce();
+
+  const [write] = f.storage.enqueue.mock.calls.map(([, pending]) => pending);
+  const pushes = f.api.vault.mock.calls.filter(([path]) => path.endsWith('/push'));
+
+  expect(write).toMatchObject({ protocol: 1, expectedRevision: 1 });
+  expect(pushes.map(([, payload]) => payload)).toEqual([{ ...write, protocols: [1] }]);
+  expect(f.resource.object()?.text).toBe(text);
+});
 
 async function personalBlocksFixture(generation = 2) {
   const f = await fixture(generation, 1, true, false, { protocol: 2, personalLedger: true, budgetRotation: true });

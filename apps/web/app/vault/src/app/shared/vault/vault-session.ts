@@ -335,20 +335,20 @@ export class VaultSession {
     return this.encryptText(context, value, false);
   }
 
-  async readEnvelope(envelope: DataEnvelope, display = true): Promise<void> {
+  async readEnvelope(envelope: DataEnvelope, display = true, mode?: 'candidate'): Promise<void> {
     const { vault, isCurrent } = this.active();
 
-    await consumeVaultBytes(vault.decrypt(envelope.context, envelope), isCurrent, (clear) => {
+    await consumeVaultBytes(vault.decrypt(envelope.context, envelope, mode), isCurrent, (clear) => {
       if (display) {
         this.cleartext.set(decodeVaultText(clear));
       }
     });
   }
 
-  async readTextEnvelope(envelope: DataEnvelope): Promise<string> {
+  async readTextEnvelope(envelope: DataEnvelope, mode?: 'candidate'): Promise<string> {
     const { vault, isCurrent } = this.active();
 
-    return consumeVaultBytes(vault.decrypt(envelope.context, envelope), isCurrent, decodeVaultText);
+    return consumeVaultBytes(vault.decrypt(envelope.context, envelope, mode), isCurrent, decodeVaultText);
   }
 
   localBinding(key: KeyDomain, localPasskey = false): Promise<WrappingContext | undefined> {

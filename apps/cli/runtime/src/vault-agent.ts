@@ -210,7 +210,7 @@ export class VaultAgent {
     }
 
     if (this.household) {
-      await ledger.sync();
+      await ledger.readHousehold();
 
       return { status: 'unlocked', ...this.pinWrapping() };
     }
@@ -389,7 +389,7 @@ export class VaultAgent {
 
       const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
 
-      await (this.household ? ledger.sync() : ledger.read());
+      await (this.household ? ledger.readHousehold() : ledger.read());
 
       this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
     } catch (error) {
@@ -428,7 +428,7 @@ export class VaultAgent {
 
       // A process can stop after membership reaches the server and before the empty ledger write.
       if (this.household) {
-        await new VaultLedger(this.storage, custody, { head, records }, api, signal).sync(true);
+        await new VaultLedger(this.storage, custody, { head, records }, api, signal).readHousehold(true);
       } else if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
         await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
       }

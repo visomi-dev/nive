@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { HouseholdCapacityError } from '@nive/household';
+import { HouseholdCapacityError, HouseholdReadOnly, requireWritableHousehold } from '@nive/household';
 import { Button, Heading, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
@@ -147,6 +147,7 @@ export class HouseholdCopyForm {
 
     try {
       if (this.phase() === 'personal') {
+        requireWritableHousehold(this.initialDestination());
         const selected = this.selected();
 
         // Reserve the entry IDs in the personal vault so a retry can find the same household rows.
@@ -203,16 +204,7 @@ export class HouseholdCopyForm {
         this.completed.emit();
       }
     } catch (error) {
-      if (error instanceof HouseholdCapacityError) {
-        this.capacityError.set(error.capacity.map(householdCapacityFull).join(' '));
-        this.requested.set(false);
-
-        if (this.phase() === 'household' && this.reserved.size) {
-          await this.releaseReservations();
-        }
-      } else {
-        this.error.set(true);
-      }
+      await this.handleSaveError(error);
     } finally {
       this.busy.set(false);
     }
@@ -236,6 +228,24 @@ export class HouseholdCopyForm {
       this.error.set(true);
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  private async handleSaveError(error: unknown): Promise<void> {
+    if (error instanceof HouseholdCapacityError) {
+      this.capacityError.set(error.capacity.map(householdCapacityFull).join(' '));
+    } else if (error instanceof HouseholdReadOnly) {
+      this.capacityError.set($localize`:@@householdReadOnly:Update Nive to save changes to your Household.`);
+    } else {
+      this.error.set(true);
+
+      return;
+    }
+
+    this.requested.set(false);
+
+    if (this.phase() === 'household' && this.reserved.size) {
+      await this.releaseReservations();
     }
   }
 

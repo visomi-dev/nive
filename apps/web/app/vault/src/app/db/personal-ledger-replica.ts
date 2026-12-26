@@ -20,7 +20,8 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { openReplicaObject, type VaultObject } from './vault-transport';
+import type { VaultObject } from './vault-contracts';
+import { openReplicaObject } from './vault-transport';
 
 type Access = {
   storage: IndexedDbReplicaStorage;

@@ -18,7 +18,7 @@ const accountId = crypto.randomUUID();
 const date = '2026-12-14';
 const movement = { kind: 'expense', accountId, amountMinor: '300', date, note: 'Synthetic groceries' } as const;
 
-function setup(fullOnOpen: boolean, batch: boolean) {
+function setup(fullOnOpen: boolean, batch: boolean, readOnly = false) {
   const firstId = crypto.randomUUID();
   const secondId = crypto.randomUUID();
   const accounts = addAccount(emptyLedger(), accountId, { currency: 'MXN', name: 'Synthetic cash', openingMinor: '0' });
@@ -34,7 +34,8 @@ function setup(fullOnOpen: boolean, batch: boolean) {
   }));
   const contributions = expenses.map(({ id, amountMinor }) => ({ id, memberId: owner.id, date, amountMinor }));
   const full = batch ? { ...empty, contributions } : { ...empty, expenses };
-  const initial = fullOnOpen ? full : empty;
+  const legacy = fullOnOpen ? full : empty;
+  const initial = readOnly ? { ...empty, version: 3 as const } : legacy;
   const update = vi.fn(async (transform: (ledger: Ledger) => Ledger) => personal.update(transform));
   const save = vi.fn();
   const resource = { synchronized: () => true, pending: () => false, object: () => ({ draft: false }) };
@@ -81,7 +82,7 @@ function setup(fullOnOpen: boolean, batch: boolean) {
 
   fixture.componentInstance.completed.subscribe(completed);
 
-  return { fixture, host, button, original, personal, save, household, completed };
+  return { fixture, host, button, original, personal, update, save, household, completed };
 }
 
 it.each([
@@ -131,4 +132,20 @@ it.each([
   button(skip)!.click();
 
   expect(completed).toHaveBeenCalledOnce();
+});
+
+it('refuses a v3 copy before reserving any entries in Personal', async () => {
+  const { fixture, host, button, original, personal, update, save, household } = setup(false, false, true);
+
+  await fixture.whenStable();
+
+  button('Share this expense')!.click();
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Update Nive to save changes to your Household.');
+  expect(update).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(household.detectHousehold).not.toHaveBeenCalled();
+  expect(personal()).toEqual(original);
 });

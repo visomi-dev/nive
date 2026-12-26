@@ -39,44 +39,90 @@ function uniqueIds(records: { id: string }[]): boolean {
   return new Set(records.map(({ id }) => id)).size === records.length;
 }
 
-export const householdLedgerSchema = z
-  .strictObject({
-    version: z.union([z.literal(1), z.literal(2)]),
-    currency,
-    name: householdLabelSchema.optional(),
-    // One distinct participant per entry or recurring expense plus the currently enrolled household.
-    members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
-    expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
-    contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
-    recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
-    inviteLabels: z
-      .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
-      .optional(),
-    retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
-  })
-  .refine(({ version, inviteLabels, retiredLabels }) => version === 2 || (!inviteLabels && !retiredLabels))
-  .refine(
-    ({ members, expenses, contributions, recurring = [] }) => {
-      const ids = new Set(members.map(({ id }) => id));
+export const householdLedgerFields = z.strictObject({
+  currency,
+  name: householdLabelSchema.optional(),
+  // One distinct participant per entry or recurring expense plus the currently enrolled household.
+  members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
+  recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
+  inviteLabels: z
+    .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
+    .optional(),
+  retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
+});
 
-      return (
-        expenses.every(({ payerId }) => ids.has(payerId)) &&
-        contributions.every(({ memberId }) => ids.has(memberId)) &&
-        recurring.every(({ payerId }) => ids.has(payerId))
-      );
-    },
-    { message: 'Household entries must refer to members of the ledger' },
-  )
-  .refine(
-    ({ expenses, recurring = [] }) => {
-      const ids = new Set(recurring.map(({ id }) => id));
+function householdReferences<
+  T extends Pick<HouseholdLedgerFields, 'members' | 'recurring'> & {
+    expenses: HouseholdExpense[];
+    contributions: HouseholdContribution[];
+  },
+>(schema: z.ZodType<T>) {
+  return schema
+    .refine(
+      ({ members, expenses, contributions, recurring = [] }) => {
+        const ids = new Set(members.map(({ id }) => id));
 
-      return expenses.every(({ recurringId }) => recurringId === undefined || ids.has(recurringId));
-    },
-    { message: 'Household expenses must refer to recurring expenses of the ledger' },
-  );
+        return (
+          expenses.every(({ payerId }) => ids.has(payerId)) &&
+          contributions.every(({ memberId }) => ids.has(memberId)) &&
+          recurring.every(({ payerId }) => ids.has(payerId))
+        );
+      },
+      { message: 'Household entries must refer to members of the ledger' },
+    )
+    .refine(
+      ({ expenses, recurring = [] }) => {
+        const ids = new Set(recurring.map(({ id }) => id));
 
-export type HouseholdLedger = z.infer<typeof householdLedgerSchema>;
+        return expenses.every(({ recurringId }) => recurringId === undefined || ids.has(recurringId));
+      },
+      { message: 'Household expenses must refer to recurring expenses of the ledger' },
+    );
+}
+
+type HouseholdLedgerFields = z.infer<typeof householdLedgerFields>;
+
+// Keep legacy field order, which is also used when serializing planned writes.
+const {
+  recurring: recurringField,
+  inviteLabels: inviteLabelsField,
+  retiredLabels: retiredLabelsField,
+  ...header
+} = householdLedgerFields.shape;
+
+export const householdLedgerSchema = householdReferences(
+  z
+    .strictObject({
+      version: z.union([z.literal(1), z.literal(2)]),
+      ...header,
+      expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
+      contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
+      recurring: recurringField,
+      inviteLabels: inviteLabelsField,
+      retiredLabels: retiredLabelsField,
+    })
+    .refine(({ version, inviteLabels, retiredLabels }) => version === 2 || (!inviteLabels && !retiredLabels)),
+);
+
+export const householdBlockEntryLimit = 5000;
+export const indexedHouseholdLedgerVersion = 3;
+
+export const assembledHouseholdLedgerSchema = householdReferences(
+  householdLedgerFields
+    .extend({
+      version: z.literal(indexedHouseholdLedgerVersion),
+      expenses: z.array(householdExpenseSchema).max(householdBlockEntryLimit),
+      contributions: z.array(householdContributionSchema).max(householdBlockEntryLimit),
+    })
+    .refine(
+      ({ expenses, contributions }) =>
+        expenses.length + contributions.length <= householdBlockEntryLimit &&
+        uniqueIds([...expenses, ...contributions]),
+    ),
+);
+
+export type HouseholdLedger = z.infer<typeof householdLedgerSchema> | z.infer<typeof assembledHouseholdLedgerSchema>;
+
 export type HouseholdExpense = z.infer<typeof householdExpenseSchema>;
 export type HouseholdContribution = z.infer<typeof householdContributionSchema>;
 export type HouseholdRecurringExpense = z.infer<typeof householdRecurringExpenseSchema>;
@@ -147,6 +193,18 @@ function updateEntry<Entry extends { id: string }>(
   return entries.map((item) => (item === current ? update(current) : item));
 }
 
+export class HouseholdReadOnly extends Error {
+  constructor() {
+    super('household_read_only');
+  }
+}
+
+export function requireWritableHousehold(ledger: unknown): void {
+  if (ledger && typeof ledger === 'object' && 'version' in ledger && ledger.version === indexedHouseholdLedgerVersion) {
+    throw new HouseholdReadOnly();
+  }
+}
+
 export function changeHouseholdLedger(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {
   return planHouseholdLedger(ledger, false, (apply) => apply(change));
 }
@@ -157,6 +215,7 @@ export function planHouseholdLedger(
   batch: boolean,
   plan: (apply: (change: HouseholdChange) => HouseholdLedger) => void,
 ): HouseholdLedger {
+  requireWritableHousehold(ledger);
   let next = ledger;
 
   plan((change) => {

@@ -23,7 +23,7 @@ import {
   type ChangePlan,
   type Ledger,
 } from '@nive/finance';
-import { householdLedgerObjectId } from '@nive/household/access';
+import { householdLedgerObjectId, requireLegacyHouseholdText, requireWritableHousehold } from '@nive/household';
 import {
   syncPageSchema,
   syncProtocol,
@@ -32,6 +32,7 @@ import {
   syncStateBody,
   type MembershipHead,
   type SyncStateMembership,
+  type WrappingContext,
 } from '@visomi-stack/shared-db';
 import {
   membershipCrypto,
@@ -54,7 +55,12 @@ import {
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { previewDebtPlan, requireDebtPlanCapacity } from './vault-debt-plan';
-import { openLedgerEnvelope, readLedgerUnit, readPersonalLedgerLayout } from './vault-ledger-objects';
+import {
+  openLedgerEnvelope,
+  readHouseholdObject,
+  readLedgerUnit,
+  readPersonalLedgerLayout,
+} from './vault-ledger-objects';
 import { queryPersonal } from './vault-ledger-queries';
 import { pushRuntimeWrite, RetryablePushError, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
@@ -71,6 +77,7 @@ export class VaultLedger {
   private readonly replica: SyncReplica;
   private readonly id: string;
   private readonly objectId: string;
+  private readonly binding: WrappingContext;
 
   constructor(
     private readonly storage: FileVaultStorage,
@@ -82,6 +89,8 @@ export class VaultLedger {
     const { head } = membership;
     const { key } = head;
     const binding = { ...custody.binding, key };
+
+    this.binding = binding;
     const path = vaultPath(key);
     const current = () => signal.throwIfAborted();
 
@@ -92,6 +101,11 @@ export class VaultLedger {
       store: storage,
       digest: webCryptoDigest(crypto),
       minimumEpoch: head.pin.epoch,
+      verifyState: storage.household
+        ? async (unit) => {
+            await readHouseholdObject(custody, binding, signal, unit);
+          }
+        : undefined,
       reconcileWriter: (accepted) => custody.vault.writer.reconcile(accepted, current),
       checkpoints: {
         crypto: membershipCrypto(crypto),
@@ -174,13 +188,23 @@ export class VaultLedger {
 
     const pending = await storage.pending(id);
 
-    if (pending) {
-      try {
-        await reconcilePendingWrite({ storage, replica, id, signal }, pending);
-      } catch (error) {
-        if (!allowQuotaRejection || !(error instanceof PendingWriteQuotaError)) {
-          throw error;
-        }
+    if (!pending) {
+      return;
+    }
+
+    const saved = await (storage.household && this.readCachedHousehold());
+
+    if (saved && saved.value.version === 3) {
+      await acknowledgePending(storage, id, pending.operationId);
+
+      return;
+    }
+
+    try {
+      await reconcilePendingWrite({ storage, replica, id, signal }, pending);
+    } catch (error) {
+      if (!allowQuotaRejection || !(error instanceof PendingWriteQuotaError)) {
+        throw error;
       }
     }
   }
@@ -225,6 +249,10 @@ export class VaultLedger {
   }
 
   async readObject(allowQuotaRejection = false): Promise<{ revision: number; value: unknown } | undefined> {
+    if (this.storage.household) {
+      return this.readHousehold(allowQuotaRejection);
+    }
+
     await this.sync(allowQuotaRejection);
 
     const saved = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
@@ -233,13 +261,15 @@ export class VaultLedger {
       return undefined;
     }
 
-    if (this.storage.household) {
-      return { revision: saved.revision, value: JSON.parse(saved.text) as unknown };
-    }
-
     const { ledger } = await readPersonalLedgerLayout(saved.text, this.storage, this.custody, this.signal, this.id);
 
     return { revision: saved.revision, value: ledger };
+  }
+
+  async readHousehold(allowQuotaRejection = false) {
+    await this.sync(allowQuotaRejection);
+
+    return this.readCachedHousehold();
   }
 
   async initialize(head: MembershipHead): Promise<void> {
@@ -494,7 +524,7 @@ export class VaultLedger {
     const writes: SyncObjectWrite[] = [];
 
     for (const object of objects) {
-      const revision = await storage.revision(id, object.objectId);
+      const revision = await this.writeRevision(object);
 
       if (
         object.expectedRevision !== undefined &&
@@ -544,6 +574,35 @@ export class VaultLedger {
 
       throw error;
     }
+  }
+
+  private async writeRevision({ objectId, kind, text }: Pick<SyncObjectWrite, 'objectId' | 'kind' | 'text'>) {
+    if (!this.storage.household) {
+      return this.storage.revision(this.id, objectId);
+    }
+
+    const saved = await this.readCachedHousehold();
+
+    requireWritableHousehold(saved?.value);
+
+    if (objectId !== householdLedgerObjectId) {
+      return this.storage.revision(this.id, objectId);
+    }
+
+    if (kind) {
+      throw new Error('invalid');
+    }
+
+    requireLegacyHouseholdText(text);
+
+    // Use the revision of the verified root, even when the caller supplied no expected revision.
+    return saved?.revision ?? 0;
+  }
+
+  private readCachedHousehold() {
+    return readHouseholdObject(this.custody, this.binding, this.signal, (objectId) =>
+      this.storage.unit(this.id, objectId),
+    );
   }
 
   private async readPersonalSnapshot(): Promise<ImportSnapshot> {

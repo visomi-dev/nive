@@ -9,6 +9,7 @@ import {
   splitPersonalLedger,
   type Ledger,
 } from '@nive/finance';
+import { householdLedgerObjectId, requireLegacyHouseholdText, requireWritableHousehold } from '@nive/household';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
@@ -32,12 +33,13 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 
 import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
+import { vaultErrorCode } from '../shared/vault/vault-messages';
 import { VaultSession } from '../shared/vault/vault-session';
 import { openLocalVault, openVaultDevice } from '../shared/vault/local-unlock';
 import { VaultUnlockPaused, isTransientVaultFailure } from '../shared/db/vault-retry';
 
 import { personalLedgerObjectId, rosterSchema, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
-import type { VaultTarget } from './vault-contracts';
+import type { VaultObject, VaultTarget } from './vault-contracts';
 import { rememberRevokedDevice } from './vault-workspaces';
 import {
   vaultReplica,
@@ -52,7 +54,6 @@ import {
   readLocalObject,
   finishLocalOpen,
   type OpenMode,
-  type VaultObject,
   type VaultWriteConflict,
 } from './vault-transport';
 import {
@@ -62,6 +63,7 @@ import {
   preparePersonalLedgerBatches,
   type VerifiedPersonalBlocks,
 } from './personal-ledger-replica';
+import { openHouseholdObject } from './household-ledger-replica';
 import { readPersonalActivity, readSyncActivityPage, type ActivityCheckpoint } from './personal-activity';
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
@@ -118,6 +120,7 @@ export class VaultResource {
     inject(householdVaultScope, { optional: true }) ?? this.route?.snapshot.data['householdVault'] === true;
 
   private readonly objectState = signal<VaultObject | null>(null);
+  private readonly householdReadFailure = signal<unknown>(null);
   private readonly pendingState = signal(false);
   private readonly synchronizedState = signal(false);
   private readonly draftAuthorizationLostState = signal(false);
@@ -163,6 +166,7 @@ export class VaultResource {
   });
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
+  readonly householdUnreadable = computed(() => Boolean(this.householdReadFailure()) && !this.objectState()?.household);
 
   readonly pinRetirement = this.pinRetirementState.asReadonly();
   readonly recovery = new ExampleRecoverySetup(
@@ -460,7 +464,7 @@ export class VaultResource {
       throw new VaultError('revision-conflict');
     }
 
-    const base = pending ? pending.expectedRevision : revision;
+    const base = await this.writeBaseRevision(target, access, value, pending ? pending.expectedRevision : revision);
     const object = { objectId: target.objectId, value, expectedRevision: base };
     const prepared = await prepareSyncWrite(access, this.vault, object, () => this.current(abortSignal));
 
@@ -657,6 +661,7 @@ export class VaultResource {
     this.conflictState.set(null);
     this.clearPersonalBlocks();
     this.objectState.set(object);
+    this.householdReadFailure.set(null);
     this.pendingState.set(Boolean(remaining));
     this.synchronizedState.set(!remaining);
   }
@@ -667,6 +672,7 @@ export class VaultResource {
     allowPasskey = false,
     retirementConsent?: RetirementDraftConsent,
   ): Promise<void> {
+    const abortSignal = this.controller.signal;
     const openingRegistry = this.openingRegistry;
 
     this.openingRegistry = undefined;
@@ -684,6 +690,10 @@ export class VaultResource {
         await this.syncReplica(target, flush);
       }
     } catch (error) {
+      if (!abortSignal.aborted) {
+        this.noteHouseholdReadFailure(target, error);
+      }
+
       if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
         throw this.lockRevokedPersonal();
       }
@@ -713,6 +723,7 @@ export class VaultResource {
   close(): void {
     this.recovery.pin.set('');
     this.objectState.set(null);
+    this.householdReadFailure.set(null);
     this.localDraftId = undefined;
     this.conflictState.set(null);
     this.pinRetirementState.set(null);
@@ -989,6 +1000,12 @@ export class VaultResource {
       }
     }
 
+    const held = await this.holdLegacyHouseholdWrite(target, access, flush);
+
+    if (held) {
+      return;
+    }
+
     await this.resumeBudgetWrite(target, access, flush);
 
     const result = await synchronizeVaultReplica({
@@ -996,9 +1013,20 @@ export class VaultResource {
       objectId: target.objectId,
       flush,
       backed: this.completePull(target),
+      refreshWriteConflict: target.objectId === householdLedgerObjectId,
       current: () => this.current(access.signal),
       onPending: (envelope) => this.observePending(access.binding, flush, envelope),
       onConflict: (conflict) => this.conflictState.set(conflict),
+    }).catch(async (error) => {
+      if (isSyncConflict(error)) {
+        const heldAfterRefresh = await this.holdLegacyHouseholdWrite(target, access, flush);
+
+        if (heldAfterRefresh) {
+          return { synced: false as const, envelope: undefined, draft: undefined };
+        }
+      }
+
+      throw error;
     });
 
     if (!result.synced) {
@@ -1151,16 +1179,107 @@ export class VaultResource {
     }
   }
 
+  private async holdLegacyHouseholdWrite(
+    target: VaultTarget,
+    { storage, id, binding, signal: abortSignal }: ReturnType<VaultResource['active']>,
+    flush: boolean,
+  ): Promise<boolean> {
+    if (!flush || target.objectId !== householdLedgerObjectId) {
+      return false;
+    }
+
+    const pending = await storage.pending(id);
+
+    if (!pending) {
+      return false;
+    }
+
+    const current = () => this.current(abortSignal);
+
+    const unit = (objectId: string) => storage.unit(id, objectId);
+    const envelope = await unit(target.objectId);
+    const committed = await openHouseholdObject(binding, this.vault, unit, envelope);
+
+    current();
+
+    if (committed.household?.version !== 3) {
+      return false;
+    }
+
+    const seen = await storage.pendingSeen(id, pending.operationId);
+
+    current();
+
+    if (seen) {
+      return false;
+    }
+
+    // Leave an unpublished legacy operation available for explicit discard.
+    this.householdReadFailure.set(null);
+    this.objectState.set(committed);
+    this.pendingState.set(true);
+    this.conflictState.set({ operationId: pending.operationId });
+
+    return true;
+  }
+
+  private async writeBaseRevision(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    text: string,
+    expected?: number,
+  ) {
+    if (target.objectId !== householdLedgerObjectId) {
+      return expected;
+    }
+
+    const revision = await this.requireHouseholdWrite(access, text);
+
+    return expected ?? revision;
+  }
+
+  private async requireHouseholdWrite(access: ReturnType<VaultResource['active']>, text: string) {
+    if (this.householdUnreadable()) {
+      throw new VaultError('corrupt');
+    }
+
+    const { storage, binding, id, signal: abortSignal } = access;
+    const envelope = await storage.unit(id, householdLedgerObjectId);
+    const root = await openReplicaObject(binding, this.vault, householdLedgerObjectId, envelope);
+
+    this.current(abortSignal);
+    requireWritableHousehold(this.objectState()?.household);
+
+    if (envelope && root.text === null) {
+      throw new VaultError('corrupt');
+    }
+
+    if (root.text !== null) {
+      requireLegacyHouseholdText(root.text);
+    }
+
+    requireLegacyHouseholdText(text);
+
+    return root.revision;
+  }
+
   private async prepareObjectWrites(
-    { storage, replica, id, signal: abortSignal, binding, custody, view }: ReturnType<VaultResource['active']>,
+    access: ReturnType<VaultResource['active']>,
     objects: readonly SyncObjectWrite[],
     cursor?: number,
   ) {
+    const { storage, replica, id, signal: abortSignal, binding, custody, view } = access;
     const current = () => this.current(abortSignal);
     const pin = await replica.requireWriterAt(cursor);
 
-    for (const { objectId, expectedRevision } of objects) {
-      const revision = await storage.revision(id, objectId);
+    for (const { objectId, expectedRevision, kind, text } of objects) {
+      if (this.target?.objectId === householdLedgerObjectId && (objectId !== householdLedgerObjectId || kind)) {
+        throw new VaultError('unavailable');
+      }
+
+      const revision = await (objectId === householdLedgerObjectId
+        ? this.requireHouseholdWrite(access, text)
+        : storage.revision(id, objectId));
 
       if (revision !== expectedRevision) {
         throw new VaultError('revision-conflict');
@@ -1251,7 +1370,7 @@ export class VaultResource {
       if (!abortSignal.aborted && this.controller.signal === abortSignal) {
         if (error instanceof VaultUnlockPaused) {
           this.lockScope();
-        } else if (this.onlineHousehold && !isTransientVaultFailure(error)) {
+        } else if (this.onlineHousehold && !isTransientVaultFailure(error) && !this.keepHouseholdOpen(error)) {
           this.close();
           this.vault.release();
         }
@@ -1574,7 +1693,13 @@ export class VaultResource {
     this.current(abortSignal);
     this.pendingState.set(pending);
 
-    await this.show(envelope, target, undefined, draft?.operationId);
+    try {
+      await this.show(envelope, target, undefined, draft?.operationId);
+    } catch (error) {
+      if (!this.keepHouseholdOpen(error)) {
+        throw error;
+      }
+    }
 
     this.current(abortSignal);
 
@@ -1584,7 +1709,25 @@ export class VaultResource {
       this.showDraft(localDraft);
     }
 
-    this.verifiedCursorState.set(this.backupPage && pinned.cursor > 0 ? pinned.cursor : null);
+    this.verifiedCursorState.set(
+      this.backupPage && pinned.cursor > 0 && !this.householdUnreadable() ? pinned.cursor : null,
+    );
+  }
+
+  private keepHouseholdOpen(error: unknown): boolean {
+    const failure = this.householdReadFailure();
+
+    return failure !== null && failure === error && this.vault.ready();
+  }
+
+  private noteHouseholdReadFailure(target: VaultTarget, error: unknown): void {
+    if (target.objectId !== householdLedgerObjectId || vaultErrorCode(error) !== 'corrupt') {
+      return;
+    }
+
+    this.synchronizedState.set(false);
+    this.verifiedCursorState.set(null);
+    this.householdReadFailure.set(error);
   }
 
   private selectReplica(
@@ -1595,6 +1738,7 @@ export class VaultResource {
     minimumEpoch: number,
   ) {
     const abortSignal = this.controller.signal;
+    const household = this.target?.objectId === householdLedgerObjectId;
 
     this.clearPersonalBlocks();
 
@@ -1628,16 +1772,30 @@ export class VaultResource {
       custody,
       binding,
       storage,
-      vault: this.vault,
+      vault: household
+        ? {
+            readEnvelope: (envelope) => this.vault.readEnvelope(envelope, false, 'candidate'),
+            writer: this.vault.writer,
+          }
+        : this.vault,
       registry: () => this.membershipState()?.registry,
       membership: () => this.membershipState()?.verified,
       minimumEpoch,
+      verifyState: household
+        ? async (unit) => {
+            const root = await unit(householdLedgerObjectId);
+
+            await openHouseholdObject(binding, this.vault, unit, root);
+
+            this.current(abortSignal);
+          }
+        : undefined,
       current: () => this.current(abortSignal),
     });
   }
 
   private completePull(target: VaultTarget): boolean {
-    return this.backupPage || target.objectId === personalLedgerObjectId;
+    return this.backupPage || target.objectId === personalLedgerObjectId || target.objectId === householdLedgerObjectId;
   }
 
   private clearPersonalBlocks(): void {
@@ -1681,14 +1839,13 @@ export class VaultResource {
     try {
       const { object: next, verified } = await (read
         ? this.readPersonalObject(access, envelope, draft, read.blocks, current)
-        : openReplicaObject(binding, this.vault, objectId, envelope, draft).then((object) => ({
-            object,
-            verified: undefined,
-          })));
+        : this.readOtherObject(access, objectId, envelope, draft));
 
       current();
 
       if (publish()) {
+        this.householdReadFailure.set(null);
+
         if (read && !this.generationUpdateState() && this.membershipState()?.registry.phase !== 'rotating') {
           read.blocks = verified;
         }
@@ -1705,10 +1862,39 @@ export class VaultResource {
 
       return next;
     } catch (error) {
+      if (!abortSignal.aborted && publish()) {
+        this.noteHouseholdReadFailure(target, error);
+      }
+
       this.rejectAlternate(error, abortSignal);
 
       throw error;
     }
+  }
+
+  private async readOtherObject(
+    { storage, id, binding }: ReturnType<VaultResource['active']>,
+    objectId: string,
+    envelope: DataEnvelope | undefined,
+    draft?: string,
+  ) {
+    if (objectId !== householdLedgerObjectId) {
+      const object = await openReplicaObject(binding, this.vault, objectId, envelope, draft);
+
+      return { object, verified: undefined };
+    }
+
+    const unit = (idToRead: string) => storage.unit(id, idToRead);
+    const committed = await unit(objectId);
+    const object = await openHouseholdObject(binding, this.vault, unit, committed);
+
+    if (object.household?.version === 3 || (committed?.ciphertext === envelope?.ciphertext && !draft)) {
+      return { object, verified: undefined };
+    }
+
+    const staged = await openHouseholdObject(binding, this.vault, unit, envelope, draft);
+
+    return { object: staged, verified: undefined };
   }
 
   private async readPersonalObject(

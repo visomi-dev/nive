@@ -209,6 +209,10 @@ export class HouseholdLedgerView {
   }
 
   protected capacityNotice(kind: HouseholdEntryKind, threshold: number): string {
+    if (this.ledger().version === 3) {
+      return '';
+    }
+
     const [expense, contribution] = this.capacity();
     const { used, limit, remaining } = kind === 'expense' ? expense : contribution;
 

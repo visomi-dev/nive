@@ -1,3 +1,5 @@
+import type { PersonalLedgerLayout } from '@nive/finance';
+import type { HouseholdLedger } from '@nive/household';
 import { z } from 'zod';
 import {
   type exampleWorkspacePageSchema,
@@ -11,6 +13,14 @@ import {
 
 export const vaultTargetSchema = exampleVaultTargetSchema;
 export type VaultTarget = z.infer<typeof vaultTargetSchema>;
+
+export type VaultObject = {
+  text: string | null;
+  revision: number;
+  draft?: string;
+  layout?: PersonalLedgerLayout;
+  household?: HouseholdLedger;
+};
 
 export const scopeSchema = exampleWorkspaceTargetSchema;
 export type VaultWorkspacePage = z.infer<typeof exampleWorkspacePageSchema>;

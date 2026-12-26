@@ -35,6 +35,7 @@ function setup(household = false) {
   const binding = { ownerId, origin, key, deviceId: crypto.randomUUID() };
   const storage = {
     enrollment: { binding } as Enrollment | undefined,
+    unit: vi.fn(async () => undefined),
     revoked: false,
     reset: vi.fn(async (revoked: boolean) => {
       storage.revoked = revoked;
