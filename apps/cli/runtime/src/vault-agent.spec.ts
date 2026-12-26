@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 
-import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import * as sharedDb from '@visomi-stack/shared-db';
+import type { MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
 import type { AccountCredentials } from './account-credential';
+import { financeFailure } from './finance-errors';
 import { maxUnlockDuration, vaultCommand } from './vault-protocol';
 import { parseDuration } from './vault-cli';
 import { VaultAgent } from './vault-agent';
@@ -13,6 +15,8 @@ import { VaultHttp, VaultHttpError } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
+
+const readAccounts = { kind: 'finance-read', read: { query: 'accounts' } };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -26,14 +30,15 @@ function deferred<T>() {
 function setup(household = false) {
   const origin = 'http://localhost:8080';
   const ownerId = crypto.randomUUID();
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+  const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+  const key = { ...sharedDb.vaultLocalKey(scope), generation: 1 };
   const binding = { ownerId, origin, key, deviceId: crypto.randomUUID() };
-  const enrollment = { binding } as Enrollment;
   const storage = {
-    enrollment,
+    enrollment: { binding } as Enrollment | undefined,
     revoked: false,
     reset: vi.fn(async (revoked: boolean) => {
       storage.revoked = revoked;
+      storage.enrollment = undefined;
     }),
   };
   const custody = {
@@ -56,6 +61,7 @@ function setup(household = false) {
   const roster = {
     key,
     epoch: 1,
+    objectBackup: true,
     phase: 'ready',
     household: household ? true : undefined,
     membership: { ownerId, records: [] },
@@ -102,8 +108,137 @@ function setup(household = false) {
     vi.restoreAllMocks();
   };
 
-  return { cleanup, unlock, invoke, socket, open, installGrants, head, storage };
+  return { agent, cleanup, custody, unlock, invoke, socket, open, installGrants, head, storage };
 }
+
+it('reports revocation when the membership refresh aborts a waiting personal read', async () => {
+  const realInstallGrants = membership.installGrants;
+  const { agent, cleanup, custody, unlock, invoke, socket, open, installGrants, head, storage } = setup();
+  const verificationStarted = deferred<void>();
+  const verified = deferred<MembershipHead>();
+  const saved = deferred<void>();
+  const finishReset = deferred<void>();
+  const reset = storage.reset.getMockImplementation()!;
+
+  storage.reset.mockImplementationOnce(async (revoked) => {
+    await reset(revoked);
+
+    saved.resolve();
+
+    await finishReset.promise;
+  });
+  vi.spyOn(sharedDb, 'verifyMembershipLog').mockImplementationOnce(() => {
+    verificationStarted.resolve();
+
+    return verified.promise;
+  });
+  const query = vi.spyOn(VaultLedger.prototype, 'query');
+  const change = vi.spyOn(VaultLedger.prototype, 'change');
+
+  try {
+    await unlock();
+
+    installGrants.mockImplementationOnce(realInstallGrants);
+    socket.emit('vault:changed');
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    await verificationStarted.promise;
+
+    const reconciliation = agent.waitForReconciliation();
+    const pending = invoke(readAccounts).catch((error: unknown) => error);
+
+    expect(reconciliation).toBeDefined();
+
+    await expect(invoke({ kind: 'vault-status' })).rejects.toThrow('busy');
+
+    expect(storage.revoked).toBe(false);
+    expect(open).toHaveBeenCalledTimes(2);
+
+    verified.resolve(head);
+
+    await saved.promise;
+
+    // The stored flag is already visible while the snapshot update finishes.
+    await expect(invoke({ kind: 'vault-status' })).resolves.toEqual({ status: 'revoked' });
+
+    await expect(
+      invoke({
+        kind: 'finance-write',
+        requestId: crypto.randomUUID(),
+        operation: { kind: 'add_account', account: { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' } },
+      }),
+    ).rejects.toThrow('revoked');
+
+    finishReset.resolve();
+
+    await reconciliation;
+
+    expect(storage.reset).toHaveBeenCalledWith(true);
+    expect(custody.close).toHaveBeenCalled();
+    expect(socket.disconnect).toHaveBeenCalledOnce();
+    const error = await pending;
+
+    expect(error).toMatchObject({ message: 'revoked', cause: { name: 'AbortError' } });
+    expect(financeFailure(error)).toEqual({
+      error: 'revoked',
+      message: 'This runtime device was revoked. Run nive join to enroll again.',
+    });
+
+    open.mockRejectedValue(new TypeError('fetch failed'));
+
+    await expect(invoke(readAccounts)).rejects.toThrow('revoked');
+
+    await expect(invoke(readAccounts)).rejects.toThrow('revoked');
+
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(query).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+  } finally {
+    verified.resolve(head);
+    finishReset.resolve();
+
+    await agent.waitForReconciliation();
+
+    cleanup();
+  }
+});
+
+it.each([
+  ['a user cancellation', new DOMException('Cancelled', 'AbortError'), 'unlocked'],
+  ['a lost connection', new TypeError('fetch failed'), 'unlocked'],
+  ['an expired sign-in', new Error('login_required'), 'locked'],
+])('preserves the failure and vault state after %s before revocation', async (_failure, error, status) => {
+  const { cleanup, unlock, invoke, open } = setup();
+
+  vi.spyOn(VaultLedger.prototype, 'counts').mockResolvedValue({ accounts: 0, transactions: 0, budgets: 0 });
+
+  try {
+    await unlock();
+
+    open.mockRejectedValueOnce(error);
+
+    await expect(invoke(readAccounts)).rejects.toBe(error);
+
+    await expect(invoke({ kind: 'vault-status' })).resolves.toMatchObject({ status });
+  } finally {
+    cleanup();
+  }
+});
+
+it('preserves a plain lock for personal reads', async () => {
+  const { cleanup, unlock, invoke } = setup();
+
+  try {
+    await unlock();
+
+    await expect(invoke({ kind: 'lock' })).resolves.toEqual({ status: 'locked' });
+
+    await expect(invoke(readAccounts)).rejects.toMatchObject({ code: 'locked' });
+  } finally {
+    cleanup();
+  }
+});
 
 it('bootstraps after a vault hint refreshes grants while keeping user commands exclusive', async () => {
   const { cleanup, unlock, invoke, socket, installGrants, head } = setup();

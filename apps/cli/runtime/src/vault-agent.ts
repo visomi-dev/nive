@@ -28,6 +28,8 @@ import {
   defaultUnlockIdle,
   maxUnlockDuration,
   isHouseholdLedgerCommand,
+  reportsVaultRevocation,
+  revokedVaultReply,
   vaultCommand,
   type Approve,
   type HouseholdLedgerCommand,
@@ -90,14 +92,18 @@ export class VaultAgent {
       return { status: 'locked' };
     }
 
+    if (!this.household && reportsVaultRevocation(value.kind, this.storage.revoked)) {
+      options.onBatchNotices?.(this.storage.batchNotices);
+
+      return revokedVaultReply(value.kind);
+    }
+
     if (this.operation) {
       throw new Error('busy');
     }
 
-    const active = new AbortController();
-
-    this.operation = active;
-    const lifetime = AbortSignal.any([signal, active.signal]);
+    this.operation = new AbortController();
+    const lifetime = AbortSignal.any([signal, this.operation.signal]);
 
     try {
       // Finish the in-flight refresh while reserving the next operation for this command.
@@ -116,22 +122,16 @@ export class VaultAgent {
       }
 
       const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
-      const execution =
-        'pin' in value
-          ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
-          : this.runCommand(value, api, lifetime, options.approve);
-      const result = await execution;
+      const result = await ('pin' in value
+        ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
+        : this.runCommand(value, api, lifetime, options.approve));
 
       return result;
     } catch (error) {
       await this.lockForFailure(error);
 
-      if (this.household && this.storage.revoked) {
-        if (value.kind === 'vault-status') {
-          return { status: 'revoked' };
-        }
-
-        throw new Error('revoked', { cause: error });
+      if (reportsVaultRevocation(value.kind, this.storage.revoked, this.household)) {
+        return revokedVaultReply(value.kind, error);
       }
 
       throw error;
