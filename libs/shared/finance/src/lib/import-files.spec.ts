@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { tsImport } from 'tsx/esm/api';
 
+import { maxStatementFileRows } from './import-limits';
 import { mapImportTable, readImportCsv, readImportWorkbook } from './import-file-table';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
 import { applyImportReconciliation } from './import-reconciliation-apply';
@@ -213,14 +214,63 @@ describe('Personal ledger compatibility with runtime 0.1.1', () => {
   });
 });
 
-it.each(['BM3', 'B102'])('rejects a sparse XLSX whose actual cell %s exceeds the preflight limits', async (cell) => {
+it.each(['BM3', 'B2002', 'B12002'])(
+  'rejects a sparse XLSX whose actual cell %s exceeds the preflight limits',
+  async (cell) => {
+    const files = await workbookFiles();
+
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+      `<worksheet><dimension ref="A1:B3"/><sheetData><row r="3"><c r="${cell}"><v>1</v></c></row></sheetData></worksheet>`,
+    );
+
+    const rowLimit = cell === 'B12002' ? maxStatementFileRows : undefined;
+
+    await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer, rowLimit)).rejects.toThrow(
+      'file_table_invalid',
+    );
+  },
+);
+
+it.each([102, 2001, 12001])('reads XLSX cell B%i within the applicable row limit', async (row) => {
   const files = await workbookFiles();
 
   files['xl/worksheets/sheet1.xml'] = strToU8(
-    `<worksheet><dimension ref="A1:B3"/><sheetData><row r="3"><c r="${cell}"><v>1</v></c></row></sheetData></worksheet>`,
+    `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c></row><row r="${row}"><c r="B${row}"><v>1</v></c></row></sheetData></worksheet>`,
   );
 
-  await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer)).rejects.toThrow('file_table_invalid');
+  const [table] = await readImportWorkbook(
+    Uint8Array.from(zipSync(files)).buffer,
+    row > 2001 ? maxStatementFileRows : undefined,
+  );
+
+  expect(table.rows).toMatchObject([{ row }]);
+});
+
+it('rejects XLSX cells and decompression beyond the workbook budgets', async () => {
+  const files = await workbookFiles();
+  const path = 'xl/worksheets/sheet1.xml';
+  const rows = `<row r="1">${'<c r="A1"><v>1</v></c>'.repeat(64)}</row>`;
+
+  files[path] = strToU8(`<worksheet><sheetData>${rows.repeat(4001)}</sheetData></worksheet>`);
+
+  await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer, maxStatementFileRows)).rejects.toThrow(
+    'file_table_invalid',
+  );
+
+  // The compressed archive is small even though this one XML entry exceeds the expanded limit.
+  files[path] = strToU8(`<worksheet>${' '.repeat(20 * 1024 * 1024)}</worksheet>`);
+
+  await expect(readImportWorkbook(Uint8Array.from(zipSync(files)).buffer, maxStatementFileRows)).rejects.toThrow(
+    'file_table_invalid',
+  );
+});
+
+it('accepts exactly 12,000 CSV rows for the runtime and rejects the next row', () => {
+  const line = '2026-02-05,-0.09\n';
+  const text = `date,amount\n${line.repeat(maxStatementFileRows)}`;
+
+  expect(readImportCsv(text, ',', maxStatementFileRows).rows).toHaveLength(maxStatementFileRows);
+  expect(() => readImportCsv(text + line, ',', maxStatementFileRows)).toThrow('file_rows_limit');
 });
 
 it.each([0, 6])('rejects false ZIP expansion sizes at compression level %s', async (level) => {

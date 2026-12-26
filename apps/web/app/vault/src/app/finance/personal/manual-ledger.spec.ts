@@ -1,7 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { accountBalances, archiveAccount, editMovement, emptyLedger, ledgerLabel, postMovement } from '@nive/finance';
+import {
+  accountBalances,
+  archiveAccount,
+  editMovement,
+  emptyLedger,
+  joinPersonalLedger,
+  ledgerLabel,
+  postMovement,
+  splitPersonalLedger,
+} from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { PendingUploadError } from '../../db/vault-resource';
@@ -13,6 +22,43 @@ import { accountId, movementId, savingsId, setup } from './manual-ledger.fixture
 import { Movements } from './movements/movements';
 
 const incomeId = '9135387c-1d45-42c2-89cf-7184beb9c607';
+
+it('shows movements from both parts of a large indexed history', async () => {
+  const { fixture, host, ledger, fill } = setup(Movements, '2026-06-01');
+  const movements = Array.from({ length: 3_001 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    movement: {
+      kind: 'expense' as const,
+      accountId,
+      amountMinor: '123',
+      date: '2026-04-01',
+      note: `Synthetic history ${index}`,
+    },
+    sources: [{ format: 'csv' as const, row: index + 2 }],
+  }));
+
+  movements[0].movement.date = '2026-05-01';
+  movements[3_000].movement.date = '2026-06-01';
+
+  const { index, blocks } = splitPersonalLedger({ ...ledger(), movements }, () => crypto.randomUUID());
+
+  fixture.componentRef.setInput('month', '2026-05');
+  ledger.set(joinPersonalLedger(index, blocks));
+
+  await fixture.whenStable();
+
+  const list = host.querySelector('[aria-label="Movement list"]');
+
+  expect(list?.querySelectorAll(':scope > li').length).toBe(1);
+  expect(list?.textContent).toContain('Synthetic history 0');
+
+  fill('personal-filter-month', '2026-06');
+
+  await fixture.whenStable();
+
+  expect(list?.querySelectorAll(':scope > li').length).toBe(1);
+  expect(list?.textContent).toContain('Synthetic history 3000');
+});
 
 it('uses only a fragment to identify the movement being shared', async () => {
   const date = localDate();

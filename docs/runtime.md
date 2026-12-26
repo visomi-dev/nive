@@ -822,7 +822,10 @@ The runtime reads dates, amounts, notes and source positions directly into the v
 Each regular local file may be up to 5 MiB. Before reading a file, the runtime resolves its
 absolute path through any symlinks and asks the owner to approve that path in an MCP form.
 File access requires this approval even if the vault is locked or the import plan will be exported.
-Split statements that exceed 2,000 rows and use a separate request ID for each batch.
+With an existing account, a call can include up to 12,000 CSV or XLSX statement rows. Review and
+approve each part of up to 2,000 rows. Retry the same request and original files to continue
+after an interruption. Imports that include XML and structured imports still accept up to
+2,000 rows. See [Personal finance imports](personal-import.md) for review and export details.
 
 For CSV, use UTF-8. Specify `delimiter` when detection is ambiguous. For a workbook with
 multiple sheets, supply `sheet` for each selected worksheet. A statement mapping needs

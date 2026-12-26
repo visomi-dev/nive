@@ -3,7 +3,8 @@ import { Inflate, zipSync } from 'fflate';
 import { Parser } from 'saxen';
 
 export const maxWorkbookColumns = 64;
-const maxWorkbookRows = 101;
+const maxWorkbookCells = 256_000;
+const maxWorkbookGridCells = 1_000_000;
 const maxWorkbookSheets = 16;
 const maxExpandedBytes = 20 * 1024 * 1024;
 
@@ -52,8 +53,8 @@ function extractEntry(data: Uint8Array, size: number, compression: number) {
   return written === size ? output : invalid();
 }
 
-function cellAddress(address: string) {
-  const match = /^([A-Z]{1,2})([1-9]\d{0,2})$/.exec(address);
+function cellAddress(address: string, maxRows: number) {
+  const match = /^([A-Z]{1,2})([1-9]\d{0,4})$/.exec(address);
 
   if (!match) {
     return invalid();
@@ -62,7 +63,7 @@ function cellAddress(address: string) {
   const column = [...match[1]].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0);
   const row = Number(match[2]);
 
-  if (column > maxWorkbookColumns || row > maxWorkbookRows) {
+  if (column > maxWorkbookColumns || row > maxRows) {
     return invalid();
   }
 
@@ -77,17 +78,17 @@ function reference(attributes: Record<string, string>, name: string) {
   return refs.length > 1 ? invalid() : refs[0]?.[1];
 }
 
-function checkDimension(ref: string | undefined, decode: (value: string) => string) {
+function checkDimension(ref: string | undefined, decode: (value: string) => string, maxRows: number) {
   const range = ref && decode(ref).split(':');
 
   if (!range || range.length > 2) {
     invalid();
   }
 
-  range.forEach(cellAddress);
+  range.forEach((address) => cellAddress(address, maxRows));
 }
 
-function checkWorkbookXml(text: string, workbook: boolean) {
+function checkWorkbookXml(text: string, workbook: boolean, maxRows: number) {
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) {
     return invalid();
   }
@@ -104,6 +105,10 @@ function checkWorkbookXml(text: string, workbook: boolean) {
     parse: (xml: string) => void;
   };
   let sheets = 0;
+  let cells = 0;
+  let rows = 0;
+  let lastRow = 0;
+  let lastColumn = 0;
   let seenSheet = false;
   let inSheet = false;
   let inRow = false;
@@ -114,7 +119,7 @@ function checkWorkbookXml(text: string, workbook: boolean) {
 
   function checkCell(address?: string) {
     if (address) {
-      const cell = cellAddress(address);
+      const cell = cellAddress(address, maxRows);
 
       row ||= cell.row;
       cellRow = cell.row;
@@ -124,10 +129,13 @@ function checkWorkbookXml(text: string, workbook: boolean) {
       column = cellRow === row ? column + 1 : 1;
       cellRow = row;
 
-      if (row > maxWorkbookRows || column > maxWorkbookColumns) {
+      if (row > maxRows || column > maxWorkbookColumns) {
         invalid();
       }
     }
+
+    lastRow = Math.max(lastRow, cellRow);
+    lastColumn = Math.max(lastColumn, column);
   }
 
   parser.on('error', invalid);
@@ -160,22 +168,22 @@ function checkWorkbookXml(text: string, workbook: boolean) {
 
     switch (tag) {
       case 'dimension':
-        checkDimension(reference(attributes(), 'ref'), decode);
+        checkDimension(reference(attributes(), 'ref'), decode, maxRows);
         break;
       case 'row': {
         // The reader continues processing row and cell tags after the first sheetData.
-        if (!inSheet || inRow) {
+        if (!inSheet || inRow || ++rows > maxRows) {
           invalid();
         }
 
         const address = reference(attributes(), 'r');
 
-        row = address ? cellAddress(`A${decode(address)}`).row : 0;
+        row = address ? cellAddress(`A${decode(address)}`, maxRows).row : 0;
         inRow = true;
         break;
       }
       case 'c': {
-        if (!inRow) {
+        if (!inRow || ++cells > maxWorkbookCells) {
           invalid();
         }
 
@@ -191,7 +199,7 @@ function checkWorkbookXml(text: string, workbook: boolean) {
       previousRow = row || previousRow + 1;
       inRow = false;
 
-      if (previousRow > maxWorkbookRows) {
+      if (previousRow > maxRows) {
         invalid();
       }
     }
@@ -201,6 +209,8 @@ function checkWorkbookXml(text: string, workbook: boolean) {
     }
   });
   parser.parse(text);
+
+  return { cells, gridCells: lastRow * lastColumn };
 }
 
 function readDirectory(view: DataView) {
@@ -220,7 +230,7 @@ function readDirectory(view: DataView) {
   return { end, entries, directory };
 }
 
-export function checkedWorkbookArchive(bytes: ArrayBuffer): Uint8Array {
+export function checkedWorkbookArchive(bytes: ArrayBuffer, maxRows: number): Uint8Array {
   const view = new DataView(bytes);
   const { end, entries, directory } = readDirectory(view);
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -266,8 +276,18 @@ export function checkedWorkbookArchive(bytes: ArrayBuffer): Uint8Array {
 
   const xmlFiles = [...files].filter(([name]) => name.endsWith('.xml') || name.endsWith('.xml.rels'));
 
+  let totalCells = 0;
+  let totalGridCells = 0;
+
   for (const [name, data] of xmlFiles) {
-    checkWorkbookXml(decoder.decode(data), name === 'xl/workbook.xml');
+    const { cells, gridCells } = checkWorkbookXml(decoder.decode(data), name === 'xl/workbook.xml', maxRows);
+
+    totalCells += cells;
+    totalGridCells += gridCells;
+
+    if (totalCells > maxWorkbookCells || totalGridCells > maxWorkbookGridCells) {
+      invalid();
+    }
   }
 
   // Pass the reader the same entries and bytes we checked, with known sizes.

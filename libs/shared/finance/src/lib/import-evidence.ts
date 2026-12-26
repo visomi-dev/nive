@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { distinctLedgerLabel, positiveMinor, type Currency } from './accounts';
 import { canonicalFinanceInput, sha256 } from './digest';
 import { maxPersonalImportRows } from './import-limits';
-import type { ImportReconciliationRowOptions } from './import-reconciliation';
+import type { ImportReconciliationRow, ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
-import type { Ledger } from './ledger';
+import type { Ledger, MovementInput } from './ledger';
 
 // Only structured locators and transaction references survive approval.
 export const importSource = z.strictObject({
@@ -104,6 +104,95 @@ export function referenceKey({ row, account }: { row: ImportRow; account: string
   }
 
   return row.kind ? JSON.stringify([account, row.kind, reference, row.transfer?.side]) : undefined;
+}
+
+function bankMatchKey(account: string | number, kind: ImportRow['kind'], date: string | null, amount: string | null) {
+  return JSON.stringify([account, kind, date, amount]);
+}
+
+export function bankMatches(ledger: Ledger) {
+  const byReference = new Map<string, Ledger['movements']>();
+  const withoutReference = new Map<string, Ledger['movements']>();
+
+  const add = (index: Map<string, Ledger['movements']>, key: string, entry: Ledger['movements'][number]) => {
+    const matches = index.get(key);
+
+    if (matches) {
+      matches.push(entry);
+    } else {
+      index.set(key, [entry]);
+    }
+  };
+
+  for (const entry of ledger.movements) {
+    const { accountId, kind, date, amountMinor } = entry.movement;
+
+    if (kind === 'transfer') {
+      continue;
+    }
+
+    const references = new Set(
+      entry.sources?.flatMap((source) =>
+        !source.transfer && source.format !== 'cfdi' && source.reference ? [source.reference.toLowerCase()] : [],
+      ),
+    );
+
+    for (const reference of references) {
+      add(byReference, JSON.stringify([accountId, kind, reference]), entry);
+    }
+
+    if (!entry.voided && !entry.sources?.some((source) => source.format !== 'cfdi' && source.reference)) {
+      add(withoutReference, bankMatchKey(accountId, kind, date, amountMinor), entry);
+    }
+  }
+
+  return { byReference, withoutReference };
+}
+
+export function matchingValues(row: ImportRow, movement: MovementInput, account: string | number) {
+  return movement.accountId === account && movement.kind === row.kind && movement.amountMinor === row.amountMinor;
+}
+
+export function classifyUnrecordedImportRow(
+  ledger: Ledger,
+  { row, account }: { row: ImportRow; account: string | number },
+  claimedIds: ReadonlySet<string>,
+  unreferenced: ReturnType<typeof bankMatches>['withoutReference'],
+): Pick<ImportReconciliationRow, 'reason' | 'allowedChoices' | 'decision'> & { candidateIds?: string[] } {
+  const invoice = row.source.format === 'cfdi';
+  const reference = row.source.reference;
+
+  const matches =
+    !invoice && reference
+      ? (unreferenced.get(bankMatchKey(account, row.kind, row.date, row.amountMinor)) ?? [])
+      : ledger.movements.filter(
+          ({ voided, movement }) =>
+            !voided && matchingValues(row, movement, account) && (invoice || movement.date === row.date),
+        );
+  const candidateIds = matches.flatMap(({ id, category }) =>
+    !claimedIds.has(id) && (!category || !row.category || category === row.category) ? [id] : [],
+  );
+
+  if (invoice || matches.length) {
+    return {
+      reason: invoice ? 'cfdi_evidence' : 'possible_match',
+      allowedChoices: candidateIds.length ? ['post', 'skip', 'link'] : ['post', 'skip'],
+      candidateIds,
+    };
+  }
+
+  if (
+    !reference &&
+    ledger.movements.some(
+      ({ voided, revisions }) =>
+        !voided &&
+        revisions?.some(({ movement }) => matchingValues(row, movement, account) && movement.date === row.date),
+    )
+  ) {
+    return { reason: 'historical_match', allowedChoices: ['post', 'skip'] };
+  }
+
+  return { reason: 'new', allowedChoices: ['post', 'skip'], decision: { action: 'post' } };
 }
 
 export function movementsWithReference(ledger: Ledger, account: string | number, row: ImportRow, reference: string) {

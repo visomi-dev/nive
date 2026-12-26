@@ -320,7 +320,55 @@ test(
 
       await personalTopic(page, 'movements');
 
-      await expect(page.getByRole('list', { name: 'Movement list' }).getByRole('listitem')).toHaveCount(1);
+      const movementList = page.getByRole('list', { name: 'Movement list' });
+
+      await expect(movementList.getByRole('listitem')).toHaveCount(1);
+
+      const historyPath = join(local.directory, 'history.csv');
+      const rows = Array.from({ length: 3_001 }, (_, index) => ({
+        ...debit,
+        amountMinor: '123',
+        source: { ...debit.source, row: index + 2, reference: `HISTORY-${index}` },
+        note: `Synthetic history ${index}`,
+      }));
+      const { requestId } = await writeRuntimeCsv(historyPath, fundingId, rows);
+      const historyImport = {
+        requestId,
+        account: { id: fundingId },
+        files: [
+          {
+            path: historyPath,
+            mapping: { date: 0, dateFormat: 'yyyy-mm-dd', kind: 1, amount: 2, currency: 3, note: 4, reference: 5 },
+          },
+        ],
+      };
+
+      await waitForRequestWindow(28);
+
+      await expect(connected.call('nive_import_file', historyImport)).resolves.toMatchObject({
+        structuredContent: { status: 'applied', completedParts: 2 },
+      });
+
+      await expect(
+        connected.call('nive_import_file', { ...historyImport, requestId: crypto.randomUUID() }),
+      ).resolves.toMatchObject({
+        structuredContent: { status: 'already_applied', alreadyImportedRows: rows.length },
+      });
+
+      // The fixed ledger day survives navigation. Signed vault requests need the current time.
+      await page.clock.setSystemTime(new Date());
+
+      await page.reload();
+
+      await completeVaultPull(page, () => pinField.fill(pin));
+
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+      await expect(movementList.getByRole('listitem')).toHaveCount(rows.length + 1);
+
+      await expect(movementList.getByText('Synthetic history 0', { exact: true })).toBeVisible();
+
+      await expect(movementList.getByText('Synthetic history 3000', { exact: true })).toBeVisible();
     } finally {
       await mcp?.close();
     }
