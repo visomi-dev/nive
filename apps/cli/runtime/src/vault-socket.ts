@@ -19,6 +19,8 @@ import {
   householdCapacityFailureReply,
   isHouseholdLedgerCommand,
   legacyVaultReply,
+  reportsPersonalRevocation,
+  revokedVaultReply,
   vaultRequestFrames,
   type Notice,
   type VaultCommand,
@@ -143,22 +145,24 @@ async function unavailableVault(directory: string, command: SocketCommand): Prom
     throw new Error(status);
   }
 
-  if (isFinanceCommand(command.kind)) {
+  if (reportsPersonalRevocation(command.kind)) {
     const storage = await FileVaultStorage.open(directory);
-    const credentials = await AccountCredentials.open(directory);
 
     if (storage.revoked) {
-      throw new Error('revoked');
+      return revokedVaultReply(command.kind);
     }
 
-    const signedIn = await credentials.read();
+    if (isFinanceCommand(command.kind)) {
+      const credentials = await AccountCredentials.open(directory);
+      const signedIn = await credentials.read();
 
-    if (!signedIn) {
-      throw new Error('login_required');
-    }
+      if (!signedIn) {
+        throw new Error('login_required');
+      }
 
-    if (!storage.enrollment) {
-      throw new Error('not_enrolled');
+      if (!storage.enrollment) {
+        throw new Error('not_enrolled');
+      }
     }
   }
 

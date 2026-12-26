@@ -243,6 +243,36 @@ it('owns a private socket and accepts lock from a separate client', async () => 
   }
 });
 
+it('reports saved personal revocation with or without the agent socket', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-revoked-'));
+  const signal = new AbortController().signal;
+  const checkRevocation = async () => {
+    await expect(callVault(directory, { kind: 'vault-status' }, signal)).resolves.toEqual({ status: 'revoked' });
+
+    await expect(callVault(directory, { kind: 'finance-read', read: { query: 'accounts' } }, signal)).rejects.toThrow(
+      'revoked',
+    );
+  };
+
+  try {
+    const storage = await FileVaultStorage.open(directory);
+
+    await storage.reset(true);
+
+    await checkRevocation();
+
+    const stop = await startVaultSocket(directory, origin);
+
+    try {
+      await checkRevocation();
+    } finally {
+      stop();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 it('fails closed on a wrong IPC secret or nonprivate identity file', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-vault-ipc-'));
   const stop = await startVaultSocket(directory, origin);
