@@ -5,6 +5,7 @@ import type { ErrorRequestHandler, NextFunction, Request, Response } from 'expre
 import { Router, json } from 'express';
 
 import { Access } from '../access/service';
+import { vaultPasskeyContracts } from '../auth/passkeys/contract';
 import { createVaultPasskeyRouter } from '../auth/passkeys/router';
 import type { AuthRuntime } from '../auth/runtime';
 import { requireFull } from '../auth/shared/identity';
@@ -87,6 +88,10 @@ export const vaultApiContracts = [
   vaultDeleteContract,
   ...Object.values(vaultContracts),
   ...Object.values(householdContracts),
+  ...Object.values(vaultPasskeyContracts).map((contract) => ({
+    ...contract,
+    path: `/unlock-passkeys${contract.path === '/' ? '' : contract.path}`,
+  })),
 ].map((contract) => ({ ...contract, path: `${vaultPath}${contract.path}` }));
 
 export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {

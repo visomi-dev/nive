@@ -75,7 +75,7 @@ export class Flows {
 
   async deliver(flow: Flow, code: string, locale: MailLocale) {
     try {
-      await this.mail.code(flow.email!, flow.purpose, code, locale);
+      await this.mail.code(flow.email!, flow.purpose === 'first_passkey' ? 'reauth' : flow.purpose, code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 
@@ -152,7 +152,7 @@ export class Flows {
     await this.limit('resend', sid);
 
     const code = pin();
-    const flow = await this.database.transaction(async (tx) => {
+    const { flow, purpose } = await this.database.transaction(async (tx) => {
       const current = await this.locked(tx, sid, id);
 
       if (
@@ -160,7 +160,8 @@ export class Flows {
         !current.codeHash ||
         (current.data.requiredFactor === 'totp' && ['password_login', 'reauth'].includes(current.purpose)) ||
         current.attempts >= 5 ||
-        current.purpose === 'enrollment'
+        current.purpose === 'enrollment' ||
+        current.purpose === 'first_passkey'
       ) {
         throw unavailable();
       }
@@ -175,17 +176,17 @@ export class Flows {
         .where(eq(flows.id, id))
         .returning();
 
-      return updated;
+      return { flow: updated, purpose: current.purpose };
     });
 
-    const publicRecovery = flow.purpose === 'recovery' || flow.purpose === 'password_reset';
+    const publicRecovery = purpose === 'recovery' || purpose === 'password_reset';
 
     if (publicRecovery && !flow.userId) {
       return { flowId: flow.id, expiresAt: flow.expiresAt };
     }
 
     try {
-      await this.mail.code(flow.email!, flow.purpose, code, locale);
+      await this.mail.code(flow.email!, purpose, code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 

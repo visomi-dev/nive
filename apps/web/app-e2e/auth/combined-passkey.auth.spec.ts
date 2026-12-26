@@ -23,21 +23,32 @@ import {
   watchSyntheticPrfLeaks,
 } from './support/combined-passkey';
 import { gatewayCaptureFiles } from './support/auth-fixture-config';
-import {
-  address,
-  authClientHeaders,
-  enrollVaultPasskey,
-  expect,
-  logout,
-  surfacePath,
-  test,
-  virtualPasskey,
-} from './support/fixtures';
+import { address, authClientHeaders, expect, logout, surfacePath, test, virtualPasskey } from './support/fixtures';
 import { openPersonal } from './support/ledger';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
 
 test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
   test.skip(mode !== 'off', 'Requires the default switch setting');
+
+  const providersResponse = page.waitForResponse(surfacePath('auth', '/auth/providers'));
+
+  await page.goto(surfacePath('auth', '/en/auth/sign-in'));
+
+  const providers = await providersResponse;
+
+  expect(providers.ok()).toBe(true);
+
+  const { combinedPasskeySignIn }: { combinedPasskeySignIn?: true } = await providers.json();
+  const ordinary = button(page, 'Sign in with a passkey');
+  const signInOnly = button(page, 'Use a sign-in-only passkey');
+  // eslint-disable-next-line playwright/no-conditional-in-test -- Check both real provider states.
+  const [visible, absent] = combinedPasskeySignIn ? [signInOnly, ordinary] : [ordinary, signInOnly];
+
+  await expect(visible).toBeVisible();
+
+  await expect(absent).toHaveCount(0);
+
+  await expect(link(page, 'Use your sign-in and vault passkey')).toHaveCount(combinedPasskeySignIn ? 1 : 0);
 
   await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
@@ -46,12 +57,6 @@ test('keeps the regular signup and blocks combined enrollment when off', { tag: 
   await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
 
   await expect(link(page, 'Create my passkey')).toHaveCount(0);
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-  await expect(button(page, 'Sign in with a passkey')).toBeVisible();
-
-  await expect(link(page, 'Use your sign-in and vault passkey')).toHaveCount(0);
 
   await page.goto('/en/passkey/sign-up?preview=1');
 
@@ -272,24 +277,18 @@ test(
 
       await expect(peer).toHaveURL('/en/vault?open=combined');
 
-      await enrollVaultPasskey(peer, '/en/vault/passkeys');
-
       const endpoint = surfacePath('vault', '/api/vault/unlock-passkeys');
       const listed = await fresh.request.get(endpoint);
 
       expect(listed.ok()).toBe(true);
 
       const { credentials: keys }: { credentials: { id: string; combined?: true }[] } = await listed.json();
-      const combined = keys.find((key) => key.combined);
-      const legacy = keys.find((key) => !key.combined);
+
+      expect(keys).toMatchObject([{ combined: true }]);
       const removalHeaders = await sessionHeaders(peer, new URL(endpoint).origin);
-      const [protectedRemoval, legacyRemoval] = await Promise.all([
-        fresh.request.delete(`${endpoint}/${combined!.id}`, { headers: removalHeaders }),
-        fresh.request.delete(`${endpoint}/${legacy!.id}`, { headers: removalHeaders }),
-      ]);
+      const protectedRemoval = await fresh.request.delete(`${endpoint}/${keys[0].id}`, { headers: removalHeaders });
 
       expect(protectedRemoval.status()).toBe(409);
-      expect(legacyRemoval.status()).toBe(204);
 
       const refusal = await protectedRemoval.json();
 

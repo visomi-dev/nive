@@ -11,6 +11,11 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
   },
   {
+    path: 'vault/passkeys/create',
+    canActivate: [fullGuard],
+    loadComponent: () => import('./shared/passkey/first-passkey/first-passkey').then((m) => m.FirstPasskey),
+  },
+  {
     path: 'passkey/sign-in',
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
   },

@@ -94,23 +94,37 @@ it('cancels conditional autofill before another authentication can complete', as
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it('returns the verified full session without sending credential manager updates', async () => {
-  const session = { access: 'full', user: { id: 'synthetic-owner', email: 'synthetic@example.test' } };
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce({ challengeId: 'synthetic-challenge', options: { rpId: 'localhost' } })
-    .mockResolvedValueOnce(session);
+it.each([undefined, '', 'AQ'])(
+  'returns the verified full session without sending credential manager updates (user handle %j)',
+  async (userHandle) => {
+    const session = { access: 'full', user: { id: 'synthetic-owner', email: 'synthetic@example.test' } };
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ challengeId: 'synthetic-challenge', options: { rpId: 'localhost' } })
+      .mockResolvedValueOnce(session);
 
-  vi.mocked(webauthn.startAuthentication).mockResolvedValue({} as never);
-  TestBed.configureTestingModule({
-    providers: [
-      Passkeys,
-      { provide: Session, useValue: { cancellation: () => new AbortController().signal } },
-      { provide: AuthHttp, useValue: { request } },
-    ],
-  });
+    const assertion = userHandle === undefined ? {} : { response: { userHandle } };
 
-  await expect(TestBed.inject(Passkeys).authenticate()).resolves.toBe(session);
+    vi.mocked(webauthn.startAuthentication).mockResolvedValue(assertion as never);
+    TestBed.configureTestingModule({
+      providers: [
+        Passkeys,
+        { provide: Session, useValue: { cancellation: () => new AbortController().signal } },
+        { provide: AuthHttp, useValue: { request } },
+      ],
+    });
 
-  expect(webauthn.sendSignal).not.toHaveBeenCalled();
-});
+    await expect(TestBed.inject(Passkeys).authenticate()).resolves.toBe(session);
+
+    const body = request.mock.calls[1][2];
+    const encoded = JSON.parse(JSON.stringify(body));
+
+    if (userHandle === 'AQ') {
+      expect(encoded.response.response.userHandle).toBe(userHandle);
+    } else {
+      expect(encoded.response.response).not.toHaveProperty('userHandle');
+    }
+
+    expect(webauthn.sendSignal).not.toHaveBeenCalled();
+  },
+);

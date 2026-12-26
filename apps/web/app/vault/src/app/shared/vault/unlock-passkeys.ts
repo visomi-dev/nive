@@ -72,7 +72,7 @@ export async function enrollVaultPasskey(view: Window, signal: AbortSignal): Pro
       '/registration/verify',
       {
         challengeId: options.challengeId,
-        response: { ...response, clientExtensionResults: {} },
+        response,
       },
       signal,
     );
@@ -123,7 +123,7 @@ export function verifyVaultPasskey(view: Window) {
           '/authentication/verify',
           {
             challengeId: options.challengeId,
-            response: { ...assertionFields(key), clientExtensionResults: {} },
+            response: assertionFields(key),
           },
           signal,
         );

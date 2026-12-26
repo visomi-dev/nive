@@ -15,6 +15,7 @@ import { EmailIdentity } from '../../src/auth/email/service';
 import { GoogleController } from '../../src/auth/google/controller';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { PasskeysController } from '../../src/auth/passkeys/controller';
+import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
 import { createVaultPasskeyRouter } from '../../src/auth/passkeys/router';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { PasswordController } from '../../src/auth/password/controller';
@@ -45,17 +46,25 @@ export const user = {
   emailVerified: true,
   authenticatedAt: 123456,
 };
+const credentialFields = { id: 'AQ', rawId: 'AQ', type: 'public-key' };
+
+export const registration = {
+  ...credentialFields,
+  response: { clientDataJSON: 'Ag', attestationObject: 'Aw' },
+};
 export const response = {
-  id: 'synthetic_public_key',
-  rawId: 'synthetic_public_key',
-  type: 'public-key',
-  clientExtensionResults: {},
-  response: {
-    clientDataJSON: 'synthetic',
-    attestationObject: 'synthetic',
-    authenticatorData: 'synthetic',
-    signature: 'synthetic',
-  },
+  ...credentialFields,
+  response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' },
+};
+export const listedCredential = {
+  id: credentialId,
+  label: 'Synthetic',
+  labelIsCustom: false,
+  providerName: null,
+  createdAt: new Date(0).toISOString(),
+  lastUsedAt: null,
+  backupEligible: false,
+  backupState: false,
 };
 
 export function routerFixture(
@@ -66,19 +75,33 @@ export function routerFixture(
   }),
   surface?: AppOptions['surface'],
 ) {
+  const authenticatorSelection = { residentKey: 'required', userVerification: 'required' };
+  const rpId = new URL(config.origin).hostname;
+  const assertion = { challenge: 'AQ', rpId, userVerification: 'required', extensions: { prf: {} } };
   const passkeys = {
-    hasCombinedRegistration: vi.fn().mockResolvedValue(false),
-    registrationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
-    authenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
-    vaultAuthenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
+    registrationOptions: vi.fn().mockResolvedValue({
+      challengeId,
+      options: {
+        challenge: 'AQ',
+        rp: { id: rpId, name: 'Nive', extra: true },
+        user: { id: 'AQ', name: 'Synthetic', displayName: 'Synthetic' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        attestation: 'none',
+        authenticatorSelection,
+        extensions: { prf: {} },
+      },
+    }),
+    authenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: assertion }),
+    vaultAuthenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: assertion }),
     verifyVaultAuthentication: vi.fn().mockResolvedValue(undefined),
     register: vi.fn().mockResolvedValue(user),
     authenticate: vi.fn().mockResolvedValue(user),
-    list: vi.fn().mockResolvedValue([{ id: credentialId, label: 'Synthetic' }]),
+    list: vi.fn().mockResolvedValue([listedCredential]),
     vaultCredentialIds: vi.fn().mockResolvedValue([response.id]),
     rename: vi.fn().mockResolvedValue(undefined),
     revoke: vi.fn().mockResolvedValue(undefined),
   };
+  const firstProof = { start: vi.fn() };
   const save = vi.fn((callback: (error?: Error) => void) => callback());
   const destroy = vi.fn((callback: (error?: Error) => void) => callback());
   const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
@@ -101,6 +124,7 @@ export function routerFixture(
   };
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
+    { provide: FirstPasskeyProof, useValue: firstProof },
     { provide: SessionHandoff, useValue: handoff },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
@@ -207,6 +231,7 @@ export function routerFixture(
   return {
     dispatch,
     passkeys,
+    firstProof,
     database,
     save,
     destroy,

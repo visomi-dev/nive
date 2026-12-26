@@ -71,7 +71,6 @@ export class Passkeys {
           id,
           rawId,
           type,
-          clientExtensionResults: {},
           response: {
             clientDataJSON: response?.clientDataJSON,
             attestationObject: response?.attestationObject,
@@ -132,6 +131,8 @@ export class Passkeys {
     const { extensions: _extensions, ...optionsJSON } = options.options;
     const { id, rawId, type, response } = await startAuthentication({ optionsJSON, useBrowserAutofill: conditional });
 
+    const userHandle = response?.userHandle;
+
     signal.throwIfAborted();
 
     const verify = () =>
@@ -144,12 +145,11 @@ export class Passkeys {
             id,
             rawId,
             type,
-            clientExtensionResults: {},
             response: {
               clientDataJSON: response?.clientDataJSON,
               authenticatorData: response?.authenticatorData,
               signature: response?.signature,
-              userHandle: response?.userHandle,
+              userHandle: userHandle?.length ? userHandle : undefined,
             },
           },
         },

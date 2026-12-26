@@ -74,7 +74,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   if (
-    !/^\/(?:home|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
+    !/^\/(?:home|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys(?:\/create)?|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,
     )
   ) {

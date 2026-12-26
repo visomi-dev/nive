@@ -118,11 +118,14 @@ export const challenges = pgTable(
         | 'vault-authentication'
         | 'combined-signup'
         | 'combined-authentication'
+        | 'combined-enrollment'
+        | 'combined-step-up'
       >()
       .notNull(),
     subjectId: uuid('subject_id'),
     email: text('email'),
     challengeHash: text('challenge_hash').notNull(),
+    binding: text('binding'),
     rpId: text('rp_id'),
     origin: text('origin'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -132,7 +135,7 @@ export const challenges = pgTable(
     index('auth_challenges_expiry_idx').on(t.expiresAt),
     check(
       'auth_challenges_purpose_check',
-      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication')`,
+      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up')`,
     ),
     check(
       'auth_challenges_subject_check',
@@ -192,6 +195,7 @@ export const flows = pgTable(
         | 'google_reauth'
         | 'enrollment'
         | 'reauth'
+        | 'first_passkey'
       >()
       .notNull(),
     email: text('email'),
@@ -210,7 +214,7 @@ export const flows = pgTable(
     check('auth_flows_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
     check(
       'auth_flows_purpose_check',
-      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth')`,
+      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey')`,
     ),
   ],
 );

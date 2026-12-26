@@ -5,7 +5,7 @@ import { Router } from 'express';
 import type { Authorization } from '../shared/authorization';
 import { requireFull } from '../shared/identity';
 
-import { combinedPasskeyContracts, passkeysContracts } from './contract';
+import { combinedPasskeyContracts, firstPasskeyContracts, passkeysContracts, vaultPasskeyContracts } from './contract';
 import type { PasskeysController } from './controller';
 
 export function createPasskeyRouter(
@@ -33,6 +33,8 @@ export function createPasskeyRouter(
       { contract: combinedPasskeyContracts.register, handler: controller.registerCombined },
       { contract: combinedPasskeyContracts.authenticationOptions, handler: controller.combinedAuthenticationOptions },
       { contract: combinedPasskeyContracts.authenticate, handler: controller.authenticateCombined },
+      { contract: combinedPasskeyContracts.stepUpOptions, handler: controller.combinedAuthenticationOptions },
+      { contract: combinedPasskeyContracts.stepUpVerify, handler: controller.authenticateCombined },
     ],
     controller,
   );
@@ -40,6 +42,9 @@ export function createPasskeyRouter(
   routes.register(
     router,
     [
+      { contract: firstPasskeyContracts.start, handler: controller.startFirstPasskey },
+      { contract: firstPasskeyContracts.options, handler: controller.firstPasskeyOptions },
+      { contract: firstPasskeyContracts.verify, handler: controller.verifyFirstPasskey },
       { contract: passkeysContracts.listPasskeys, handler: controller.listPasskeys },
       { contract: passkeysContracts.vaultCredentialIds, handler: controller.vaultCredentialIds },
       { contract: passkeysContracts.renamePasskey, handler: controller.renamePasskey },
@@ -69,25 +74,13 @@ export function createVaultPasskeyRouter(
   routes.register(
     router,
     [
-      {
-        contract: { ...passkeysContracts.registrationOptions, path: '/registration/options' },
-        handler: controller.vaultRegistrationOptions,
-      },
-      {
-        contract: { ...passkeysContracts.registerPasskey, path: '/registration/verify' },
-        handler: controller.registerVaultPasskey,
-      },
-      {
-        contract: { ...passkeysContracts.authenticationOptions, path: '/authentication/options' },
-        handler: controller.vaultAuthenticationOptions,
-      },
-      {
-        contract: { ...passkeysContracts.authenticatePasskey, path: '/authentication/verify' },
-        handler: controller.verifyVaultPasskey,
-      },
-      { contract: { ...passkeysContracts.listPasskeys, path: '/' }, handler: controller.listVaultPasskeys },
-      { contract: { ...passkeysContracts.renamePasskey, path: '/:id' }, handler: controller.renameVaultPasskey },
-      { contract: { ...passkeysContracts.revokePasskey, path: '/:id' }, handler: controller.revokeVaultPasskey },
+      { contract: vaultPasskeyContracts.registrationOptions, handler: controller.vaultRegistrationOptions },
+      { contract: vaultPasskeyContracts.register, handler: controller.registerVaultPasskey },
+      { contract: vaultPasskeyContracts.authenticationOptions, handler: controller.vaultAuthenticationOptions },
+      { contract: vaultPasskeyContracts.verify, handler: controller.verifyVaultPasskey },
+      { contract: vaultPasskeyContracts.list, handler: controller.listVaultPasskeys },
+      { contract: vaultPasskeyContracts.rename, handler: controller.renameVaultPasskey },
+      { contract: vaultPasskeyContracts.revoke, handler: controller.revokeVaultPasskey },
     ],
     controller,
   );

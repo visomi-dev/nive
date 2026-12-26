@@ -440,6 +440,9 @@ const vaultAuthWrites = new Set([
   '/auth/email/request',
   '/auth/email/verify',
   '/auth/challenges/resend',
+  '/auth/passkeys/change/start',
+  '/auth/passkeys/change/registration/options',
+  '/auth/passkeys/change/registration/verify',
 ]);
 
 function isVaultApi(method: string, path: string): boolean {
@@ -450,7 +453,7 @@ function isVaultApi(method: string, path: string): boolean {
   if (method === 'POST') {
     return (
       vaultAuthWrites.has(path) ||
-      /^\/auth\/passkeys\/combined\/(?:registration|authentication)\/(?:options|verify)$/.test(path)
+      /^\/auth\/passkeys\/combined\/(?:registration|authentication|step-up)\/(?:options|verify)$/.test(path)
     );
   }
 

@@ -18,6 +18,7 @@ import {
   virtualPasskey,
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const offer = 'One more step: your vault';
 const pin = '468012';
@@ -190,6 +191,8 @@ test(
 
     expect(retainedKeys).toEqual(vaultKeys);
 
+    await pinSignInOnlyProviders(page);
+
     await logout(page);
 
     const documents: string[] = [];
@@ -329,6 +332,8 @@ test(
     await passkeySignup(page);
 
     await setUpPin(page);
+
+    await pinSignInOnlyProviders(page);
 
     await logout(page);
 

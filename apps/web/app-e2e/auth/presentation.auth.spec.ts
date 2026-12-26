@@ -197,7 +197,7 @@ test(
 
     await expect(page.getByRole('link', { name: 'Add a passkey', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'),
+      surfacePath('vault', '/en/vault/passkeys/create'),
     );
 
     await page.route('**/api/auth/providers', (route) =>

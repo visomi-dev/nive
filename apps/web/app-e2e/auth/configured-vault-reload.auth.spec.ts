@@ -27,6 +27,7 @@ import {
   observeHydration,
   hydrationSession,
 } from './support/session-reload';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const note = 'Synthetic note already opened before reload';
 const vaultPath = '/en/vault';
@@ -242,6 +243,8 @@ test(
 
     const expired = firstDocument(page, url);
     const finishTrace = trackSignInVaultRequests(page);
+
+    await pinSignInOnlyProviders(page);
 
     await reload();
 
@@ -726,6 +729,8 @@ test(
         [page, () => page.goto(homeUrl)],
         [visitor, () => visitor.goto(homeUrl)],
       ] as const) {
+        await pinSignInOnlyProviders(tab);
+
         const document = firstDocument(tab, homeUrl);
         const [first] = await Promise.all([document, navigate()]);
         const session = await hydrationSession(tab);

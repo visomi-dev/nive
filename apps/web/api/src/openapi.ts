@@ -5,7 +5,7 @@ import { devicesContracts } from './auth/devices/contract';
 import { emailContracts } from './auth/email/contract';
 import { googleContracts } from './auth/google/contract';
 import { methodsContracts } from './auth/methods/contract';
-import { combinedPasskeyContracts, passkeysContracts } from './auth/passkeys/contract';
+import { combinedPasskeyContracts, firstPasskeyContracts, passkeysContracts } from './auth/passkeys/contract';
 import { passwordContracts } from './auth/password/contract';
 import { recoveryContracts } from './auth/recovery/contract';
 import { sessionsContracts } from './auth/sessions/contract';
@@ -63,6 +63,7 @@ export const authContracts = [
   ...Object.values(sessionsContracts),
   ...Object.values(passkeysContracts),
   ...Object.values(combinedPasskeyContracts),
+  ...Object.values(firstPasskeyContracts),
 ].map((contract) => ({ ...contract, path: `/auth${contract.path}` }));
 
 export function createOpenApiDocument(basePath = '/', vault: readonly RouteContract[] = []) {

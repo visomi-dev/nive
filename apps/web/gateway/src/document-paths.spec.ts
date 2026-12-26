@@ -49,6 +49,7 @@ it('carries only the existing scoped Household backup parameters through handoff
 
 it('keeps public vault settings in the handoff and strips private selection fragments', () => {
   for (const path of [
+    '/es/vault/passkeys/create',
     '/es/vault/devices',
     '/en/vault/words/unlock',
     '/es/vault/delete',
