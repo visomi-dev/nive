@@ -8,7 +8,7 @@ import {
   clickDuring,
   expect,
   expireSession,
-  passkeySignup,
+  createAccountPasskey,
   signup,
   test,
   virtualPasskey,
@@ -30,7 +30,11 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
   if (method === 'passkey') {
     await virtualPasskey(page);
 
-    return passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email, '/welcome');
+
+    return email;
   }
 
   return signup(page);

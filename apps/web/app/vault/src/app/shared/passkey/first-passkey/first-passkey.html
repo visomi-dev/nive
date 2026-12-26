@@ -43,11 +43,36 @@
     } @else if (!alreadyEnrolled()) {
       <p i18n="@@firstPasskeyProof">Use a code to confirm it’s you.</p>
 
-      <button appUI type="button" [disabled]="action.busy()" (click)="start()" i18n="@@authReauthTitle">
+      <button
+        appUI
+        type="button"
+        class="min-h-11"
+        [disabled]="action.busy()"
+        (click)="start()"
+        i18n="@@authReauthTitle"
+      >
         Confirm it’s you
       </button>
     }
 
-    <a appUI routerLink="/vault/passkeys" i18n="@@firstPasskeyBack">Back to passkeys</a>
+    @if (returnLink; as target) {
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center justify-self-start"
+        [routerLink]="target"
+        i18n="@@firstPasskeyBackToVault"
+      >
+        Back to your vault
+      </a>
+    } @else {
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center justify-self-start"
+        routerLink="/vault/passkeys"
+        i18n="@@firstPasskeyBack"
+      >
+        Back to passkeys
+      </a>
+    }
   </section>
 </app-auth-shell>

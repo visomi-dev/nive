@@ -42,6 +42,7 @@ async function welcome(
     pinSetupSelected: () => false,
     resumingPinSetup: () => false,
     startPersonalSetup,
+    hasAccountPasskey: async () => false,
     vaultReady: () => false,
     showPin: () => false,
     showPrf: () => false,
@@ -55,12 +56,20 @@ async function welcome(
       providers: [
         {
           provide: Session,
-          useValue: { full: () => true, snapshot: () => ({ method }), user: () => ({ id: account }) },
+          useValue: {
+            full: () => true,
+            snapshot: () => ({ method }),
+            user: () => ({ id: account }),
+            cancellation: () => new AbortController().signal,
+          },
         },
         { provide: VaultWorkspace, useValue: workspace },
         { provide: LedgerStore, useValue: { ledger, ready: () => false } },
         { provide: LedgerDay, useValue: { today: () => '2026-12-14' } },
-        { provide: WelcomeEntry, useValue: { state, detect: async () => undefined } },
+        {
+          provide: WelcomeEntry,
+          useValue: { state, detect: async () => undefined },
+        },
       ],
     },
   });

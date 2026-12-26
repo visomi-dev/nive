@@ -6,6 +6,7 @@ import type { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/route
 import {
   destination,
   safeReturnTo,
+  firstPasskeyReturnTo,
   anonymousGuard,
   fullGuard,
   unverifiedGuard,
@@ -238,4 +239,14 @@ it.each([
   ['/vault/words/unlock?returnTo=https://evil.example', null],
 ])('keeps the vault settings destination for %s', (path, expected) => {
   expect(safeReturnTo(path, '/en/')).toBe(expected);
+});
+
+it('returns from first passkey creation to allowlisted setup and pairing screens', () => {
+  expect(firstPasskeyReturnTo('/welcome?returnTo=%2Fpersonal%3Fsetup%3Dweb')).toBe(
+    '/welcome?returnTo=%2Fpersonal%3Fsetup%3Dweb',
+  );
+
+  expect(firstPasskeyReturnTo('/household/invite#private-invitation')).toBeNull();
+  expect(firstPasskeyReturnTo('/vault?returnTo=%2F%2Fexternal.example')).toBeNull();
+  expect(firstPasskeyReturnTo('/welcome?returnTo=%2Fhome&code=123456')).toBeNull();
 });

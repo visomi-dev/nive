@@ -24,6 +24,7 @@ export type VaultFailure =
   | 'stale-operation'
   | 'revision-conflict'
   | 'unsupported-version'
+  | 'passkey-required'
   | 'passkey-not-registered'
   | 'device-approval-required'
   | 'unlock-to-update'

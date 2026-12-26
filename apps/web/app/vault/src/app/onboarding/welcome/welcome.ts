@@ -34,6 +34,8 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { combinedPinSetup } from '../../shared/passkey/combined-prf';
+import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
+import { canTryPrf } from '../../shared/vault/unlock-capabilities';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
@@ -91,6 +93,7 @@ type WelcomeStep = WelcomeCheckpoint['step'];
     Alert,
     Button,
     CopyCode,
+    CreatePasskeyLink,
     Field,
     Heading,
     Household,
@@ -129,9 +132,13 @@ export class Welcome {
   private readonly importer = viewChild(LocalImport);
 
   private readonly rendered = signal(false);
+  private readonly hasAccountPasskey = signal(false);
+  private readonly loading = signal(false);
   private readonly savingsReview = signal<SavingsReview | null>(null);
   private readonly savingsTarget = signal<string | null>(null);
 
+  private readonly loadLifetime = new AbortController();
+  private readonly cancelLoad = this.destroyRef.onDestroy(() => this.loadLifetime.abort());
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
@@ -185,6 +192,9 @@ export class Welcome {
 
     return draft?.short === true && draft.step === 'create' && draft.security === 'pin' && !this.workspace.target();
   });
+  protected readonly offerFirstPasskey = computed(
+    () => this.awaitsInitialPin() && !this.hasAccountPasskey() && canTryPrf(this.workspace.capabilities.prf()),
+  );
   protected readonly vaultIssue = computed(() => {
     const state = this.state();
 
@@ -314,7 +324,7 @@ export class Welcome {
     }
 
     this.error.set('');
-    const security = this.session.snapshot().method === 'password' ? 'pin' : null;
+    const security = this.prefersPin() ? 'pin' : null;
     const step = method === 'agent' && this.workspace.vaultReady() ? 'agent' : 'create';
 
     this.update({ method, step, security });
@@ -689,8 +699,34 @@ export class Welcome {
       !this.hasCheckpoint() &&
       draft.step === 'plan' &&
       (state === 'new' || state === 'pending-setup') &&
-      (this.session.snapshot().method === 'password' || combinedPinSetup(this.view, this.ownerId))
+      this.prefersPin()
     );
+  }
+
+  private prefersPin(): boolean {
+    return (
+      (this.session.snapshot().method === 'password' && !this.hasAccountPasskey()) ||
+      combinedPinSetup(this.view, this.ownerId)
+    );
+  }
+
+  private async loadDraft(draft: WelcomeCheckpoint, hasCheckpoint: boolean): Promise<void> {
+    const cancellation = AbortSignal.any([this.session.cancellation(), this.loadLifetime.signal]);
+
+    if (draft.short && !draft.vaultCreated && this.session.snapshot().method === 'password') {
+      const hasPasskey = await this.workspace.hasAccountPasskey(cancellation);
+
+      this.hasAccountPasskey.set(hasPasskey);
+    }
+
+    if (cancellation.aborted) {
+      return;
+    }
+
+    this.hasCheckpoint.set(hasCheckpoint);
+    this.draft.set(draft);
+
+    await this.entry.detect();
   }
 
   private completeShortSetup(draft: WelcomeCheckpoint): void {
@@ -725,7 +761,14 @@ export class Welcome {
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 
   private readonly load = effect(() => {
-    if (!this.rendered() || this.draft() || this.router.currentNavigation() || !this.view || !this.ownerId) {
+    if (
+      !this.rendered() ||
+      this.draft() ||
+      this.loading() ||
+      this.router.currentNavigation() ||
+      !this.view ||
+      !this.ownerId
+    ) {
       return;
     }
 
@@ -735,9 +778,8 @@ export class Welcome {
       this.route.snapshot.queryParamMap.get('returnTo'),
     );
 
-    this.hasCheckpoint.set(hasCheckpoint);
-    this.draft.set(draft);
-    untracked(() => void this.entry.detect());
+    this.loading.set(true);
+    untracked(() => void this.loadDraft(draft, hasCheckpoint));
   });
 
   private readonly resumePinChoice = effect(() => {

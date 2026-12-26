@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { challengeId, routerFixture, user } from '../../../tests/support/auth-router';
 import { authConfig } from '../shared/config';
 
+import { vaultPasskeyContracts } from './contract';
+
 const routes = (singlePasskeySignup: 'off' | 'on') =>
   routerFixture(
     authConfig({
@@ -162,7 +164,6 @@ it.each([
   ['/passkeys/combined/authentication/verify', vaultOwner, assertion, {}],
   ['/passkeys/combined/step-up/verify', vaultOwner, assertion, { intent: 'synthetic' }],
   ['/passkeys/change/registration/verify', vaultOwner, registration, {}],
-  ['/vault/unlock-passkeys/registration/verify', vaultOwner, registration, {}],
   ['/vault/unlock-passkeys/authentication/verify', vaultOwner, assertion, {}],
 ] as const)('rejects extra fields at every level of %s', async (path, owner, key, extras) => {
   const fixture = routes('on');
@@ -200,7 +201,6 @@ it.each([
     vaultOwner,
     { flowId: challengeId, factor: { kind: 'email', code: '123456' } },
   ],
-  ['/vault/unlock-passkeys/registration/options', vaultOwner, {}],
   ['/vault/unlock-passkeys/authentication/options', vaultOwner, {}],
 ] as const)('rejects extra body and query fields on %s', async (path, owner, body) => {
   const fixture = routes('on');
@@ -214,6 +214,36 @@ it.each([
     status: 400,
     body: { error: 'request_invalid' },
   });
+});
+
+it('accepts the wire size of a signature from an offered authenticator algorithm', () => {
+  const request = vaultPasskeyContracts.verify.request;
+  const parse = (size: number) =>
+    request.safeParse({
+      params: {},
+      query: {},
+      body: {
+        challengeId,
+        response: {
+          ...assertion,
+          response: { ...assertion.response, signature: Buffer.alloc(size).toString('base64url') },
+        },
+      },
+    });
+
+  expect(parse(2420).success).toBe(true);
+  expect(parse(4097).success).toBe(false);
+});
+
+it.each(['options', 'verify'])('has no vault-only registration %s endpoint', async (step) => {
+  const fixture = routes('on');
+
+  await expect(
+    fixture.dispatch('POST', `/vault/unlock-passkeys/registration/${step}`, {}, vaultOwner),
+  ).rejects.toBeUndefined();
+
+  expect(fixture.passkeys.registrationOptions).not.toHaveBeenCalled();
+  expect(fixture.passkeys.register).not.toHaveBeenCalled();
 });
 
 it('projects only known registration options and nested fields', async () => {

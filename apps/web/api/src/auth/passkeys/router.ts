@@ -74,8 +74,6 @@ export function createVaultPasskeyRouter(
   routes.register(
     router,
     [
-      { contract: vaultPasskeyContracts.registrationOptions, handler: controller.vaultRegistrationOptions },
-      { contract: vaultPasskeyContracts.register, handler: controller.registerVaultPasskey },
       { contract: vaultPasskeyContracts.authenticationOptions, handler: controller.vaultAuthenticationOptions },
       { contract: vaultPasskeyContracts.verify, handler: controller.verifyVaultPasskey },
       { contract: vaultPasskeyContracts.list, handler: controller.listVaultPasskeys },

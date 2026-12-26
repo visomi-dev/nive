@@ -27,7 +27,7 @@ it('excludes legacy recovery controls while leaving their labels translatable', 
   }
 });
 
-async function fixture(enrolled: boolean, dedicated = true) {
+async function fixture(enrolled: boolean) {
   const account = new AbortController();
   const initialNavigation = new AbortController();
   const context = signal({ cancellation: initialNavigation.signal });
@@ -97,7 +97,6 @@ async function fixture(enrolled: boolean, dedicated = true) {
             capabilities: { prf: () => 'available' },
             pinSelected: () => false,
             busy: () => true,
-            hasDedicatedPasskey: () => dedicated,
             mayCreatePasskey: () => false,
             vaultUse,
           },
@@ -153,10 +152,10 @@ it('offers enrollment only for the matching unlocked vault and clears it on navi
 });
 
 it('omits the creation control when a vault credential is already registered', async () => {
-  const { element } = await fixture(false, false);
+  const { element } = await fixture(false);
 
-  expect(element.textContent).toContain('Other passkey options');
-  expect(element.textContent).not.toContain('Create a new passkey for this device');
+  expect(element.textContent).toContain('Recover with fingerprint or face');
+  expect(element.textContent).not.toContain('Create my passkey');
 });
 
 it('keeps the vault link hidden while recovery replaces a competing setup wrapper', async () => {
@@ -168,7 +167,7 @@ it('keeps the vault link hidden while recovery replaces a competing setup wrappe
 
   view.detectChanges();
 
-  expect(element.textContent).toContain('Use this device’s passkey');
+  expect(element.textContent).toContain('Recover with fingerprint or face');
   expect(vaultLinks()).toHaveLength(0);
   expect(element.querySelector('#vault-local-methods')).toBeNull();
 

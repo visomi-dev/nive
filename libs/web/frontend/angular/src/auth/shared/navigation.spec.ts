@@ -16,7 +16,7 @@ const verified: SessionSnapshot = {
 };
 
 it.each([
-  { label: 'verified account passkey signup', welcome: account.id, target: '/vault/onboarding' },
+  { label: 'verified account passkey signup', welcome: account.id, target: '/welcome' },
   { label: 'verified password signup', method: 'password', welcome: account.id, target: '/welcome' },
   { label: 'passkey sign-in', chained: true, target: '/vault?open=personal' },
   { label: 'passkey sign-in from the vault', chained: true, returnTo: '/vault', target: '/vault?open=personal' },

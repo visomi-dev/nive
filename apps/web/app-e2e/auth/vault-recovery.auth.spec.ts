@@ -28,8 +28,7 @@ import {
   waitForRequestWindow,
   virtualPasskey,
   vaultUnlockUrl,
-  addSignInPasskey,
-  enrollVaultPasskey,
+  createAccountPasskey,
 } from './support/fixtures';
 
 const directory = '/en/vault';
@@ -867,13 +866,13 @@ test(
 
       await expectLockedHome(peer);
 
-      await addSignInPasskey(peer);
+      await createAccountPasskey(peer, email);
 
-      await enrollVaultPasskey(peer, vault.url);
+      await peer.goto(vault.url);
 
       const enrolled = await credentialIds();
 
-      expect(enrolled).toHaveLength(2);
+      expect(enrolled).toHaveLength(1);
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -963,9 +962,25 @@ test(
 
       await startVaultRecovery(peer);
 
-      await peer.getByLabel('Your 12 words', { exact: true }).fill(phrase);
+      const recover = peer.getByRole('button', { name: 'Recover with fingerprint or face', exact: true });
+      const create = peer.getByRole('link', { name: 'Create my passkey', exact: true });
 
-      await peer.getByText('Other passkey options', { exact: true }).click();
+      await expect(create).toBeVisible();
+
+      await expect(peer.getByRole('button', { name: 'Use a PIN', exact: true })).toBeVisible();
+
+      const pairingPath = new URL(peer.url());
+      const returnTo = pairingPath.pathname.replace(/^\/en/, '') + pairingPath.search + pairingPath.hash;
+
+      await create.click();
+
+      await expect(peer).toHaveURL((url) => url.searchParams.get('returnTo') === returnTo);
+
+      await createAccountPasskey(peer, email, returnTo);
+
+      await startVaultRecovery(peer);
+
+      await peer.getByLabel('Your 12 words', { exact: true }).fill(phrase);
 
       await peer.evaluate(() => {
         const original = navigator.credentials.get.bind(navigator.credentials);
@@ -980,11 +995,7 @@ test(
         });
       });
 
-      const create = peer.getByRole('button', { name: 'Create a new passkey for this device', exact: true });
-
-      await create.click();
-
-      await peer.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+      await recover.click();
 
       await expect(
         peer.getByRole('status').filter({ hasText: 'You canceled the request. Your vault is still locked.' }),
@@ -1006,11 +1017,9 @@ test(
 
       await words.fill(phrase);
 
-      await peer.getByRole('button', { name: 'Use this device’s passkey', exact: true }).click();
+      await peer.getByRole('button', { name: 'Retry unfinished vaults', exact: true }).click();
 
       await waitForRequestWindow(36);
-
-      await peer.getByRole('button', { name: 'Link with a passkey', exact: true }).click();
 
       await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 

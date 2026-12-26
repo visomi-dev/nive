@@ -10,7 +10,7 @@ import { VaultError, type VaultPasskeyUse, type WrappingContext } from '@visomi-
 
 import type { ClientDatabase } from '../db/database';
 
-import { enrollVaultPasskey, vaultPasskeyDirectory } from './unlock-passkeys';
+import { vaultPasskeyDirectory } from './unlock-passkeys';
 import { browserPrfUnlock, devicePrfUnlock } from './local-unlock';
 import type { VaultSession } from './vault-session';
 
@@ -99,19 +99,22 @@ async function wrapLocalPair(
   if (primary.method === 'pin-argon2id') {
     const credentials = await vaultPasskeyDirectory(view, signal);
     const combined = credentials.find((credential) => credential.combined);
-    const ids = combined ? [combined.credentialId] : credentials.map(({ credentialId }) => credentialId);
 
-    if (!ids.length) {
-      const id = await enrollVaultPasskey(view, signal);
-
-      ids.push(id);
+    if (!combined) {
+      throw new VaultError('passkey-required');
     }
 
     const prf = browserPrfUnlock(view, rpId);
     const context = { ...primary, method: 'passkey-prf' as const, use };
-    const { binding, unlock } = await prf.forRegisteredDevice(context, ids, signal);
+    const { binding, unlock } = await prf.forRegisteredDevice(context, [combined.credentialId], signal);
 
     try {
+      const active = await vaultPasskeyDirectory(view, signal);
+
+      if (active.every((item) => !(item.combined && item.credentialId === binding.methodId))) {
+        throw new VaultError('passkey-not-registered');
+      }
+
       assertEnrollmentCurrent(current);
 
       await vault.addLocalAlternate(binding, unlock, signal);

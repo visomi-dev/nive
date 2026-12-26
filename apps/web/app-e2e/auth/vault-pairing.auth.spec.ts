@@ -17,8 +17,8 @@ import {
   virtualPasskey,
   saveRecoveryWords,
   observeBrowserActivities,
-  addSignInPasskey,
-  enrollVaultPasskey,
+  createAccountPasskey,
+  copyAccountPasskey,
   waitForRequestWindow,
 } from './support/fixtures';
 
@@ -29,12 +29,10 @@ const reviewNotice = (page: Page, url: URL) =>
 
 async function selectPairingPin(page: Page) {
   const localPin = page.getByLabel('Your PIN', { exact: true });
-  const requestWithPasskey = page.getByRole('button', { name: 'Request to link with a passkey', exact: true });
-
-  // The passkey button is disabled while the browser's capability check is pending.
-  await expect(localPin.or(requestWithPasskey)).toBeEnabled();
-
   const alternative = page.getByRole('button', { name: 'Use a PIN', exact: true });
+
+  await expect(localPin.or(alternative)).toBeEnabled();
+
   const visible = await alternative.isVisible();
 
   if (visible) {
@@ -238,7 +236,7 @@ test(
 
     const email = await signup(page);
 
-    await addSignInPasskey(page);
+    await createAccountPasskey(page, email);
 
     await page.goto('/en/vault');
 
@@ -420,10 +418,50 @@ test(
   },
 );
 
-async function countPasskeyAssertions(page: Page, extraOutput = false) {
+async function countPasskeyAssertions(page: Page, synced: { bytes?: number[] }, extraOutput = false) {
+  // CDP copies the credential and counter, but omits the virtual authenticator’s PRF state.
+  await page.exposeFunction('pairingFixturePrf', (original?: number[]) => {
+    synced.bytes ??= original;
+
+    return synced.bytes;
+  });
+
   await page.addInitScript(
     ({ injectExtraOutput }) => {
       const get = navigator.credentials.get.bind(navigator.credentials);
+      const readFixturePrf = (
+        window as unknown as {
+          pairingFixturePrf: (result?: number[]) => Promise<number[] | undefined>;
+        }
+      ).pairingFixturePrf;
+
+      async function restorePrf(credential: PublicKeyCredential, dataset: DOMStringMap): Promise<void> {
+        const extensions = credential.getClientExtensionResults();
+        const original = extensions.prf?.results?.first;
+        let bytes: number[] | undefined;
+
+        if (original) {
+          const view = ArrayBuffer.isView(original)
+            ? new Uint8Array(original.buffer, original.byteOffset, original.byteLength)
+            : new Uint8Array(original);
+
+          bytes = [...view];
+        }
+
+        const output = await readFixturePrf(bytes);
+
+        if (!output || (original && !injectExtraOutput)) {
+          return;
+        }
+
+        const first = original ?? Uint8Array.from(output);
+        const second = injectExtraOutput ? new Uint8Array(32).fill(12) : undefined;
+
+        Object.defineProperty(credential, 'getClientExtensionResults', {
+          value: () => ({ ...extensions, prf: { enabled: true, results: { first, second } } }),
+        });
+        dataset['passkeyExtraOutput'] = String(injectExtraOutput);
+      }
 
       Object.defineProperty(navigator.credentials, 'get', {
         value: async (options: CredentialRequestOptions) => {
@@ -440,18 +478,8 @@ async function countPasskeyAssertions(page: Page, extraOutput = false) {
 
           const credential = await get(options);
 
-          if (injectExtraOutput && input && credential instanceof PublicKeyCredential) {
-            const extensions = credential.getClientExtensionResults();
-            const results = extensions.prf?.results;
-
-            if (results) {
-              const second = new Uint8Array(32).fill(12).buffer;
-
-              Object.defineProperty(credential, 'getClientExtensionResults', {
-                value: () => ({ ...extensions, prf: { ...extensions.prf, results: { ...results, second } } }),
-              });
-              dataset['passkeyExtraOutput'] = 'true';
-            }
+          if (input && credential instanceof PublicKeyCredential) {
+            await restorePrf(credential, dataset);
           }
 
           return credential;
@@ -476,13 +504,15 @@ for (const extraOutput of [false, true]) {
 
       await context.setExtraHTTPHeaders(authClientHeaders());
 
-      await countPasskeyAssertions(page);
+      const synced: { bytes?: number[] } = {};
 
-      await virtualPasskey(page);
+      await countPasskeyAssertions(page, synced);
+
+      const source = await virtualPasskey(page);
 
       const email = await signup(page);
 
-      await addSignInPasskey(page);
+      await createAccountPasskey(page, email);
 
       await page.goto('/en/vault');
 
@@ -516,9 +546,13 @@ for (const extraOutput of [false, true]) {
 
         const activities = await observeBrowserActivities(peer);
 
-        await countPasskeyAssertions(peer, extraOutput);
+        await countPasskeyAssertions(peer, synced, extraOutput);
 
-        await virtualPasskey(peer);
+        const destination = await virtualPasskey(peer);
+
+        await copyAccountPasskey(source, destination);
+
+        const registered = await source.credentialIds();
 
         await passwordStart(peer, email);
 
@@ -528,15 +562,11 @@ for (const extraOutput of [false, true]) {
 
         await expectLockedHome(peer);
 
-        await addSignInPasskey(peer);
-
-        await enrollVaultPasskey(peer, workspace);
+        await peer.goto(workspace);
 
         await peer.getByRole('link', { name: 'Link a device' }).click();
 
-        await peer.getByText('Other passkey options', { exact: true }).click();
-
-        await expect(peer.getByRole('button', { name: 'Create a new passkey for this device' })).toHaveCount(0);
+        await expect(peer.getByRole('link', { name: 'Create my passkey', exact: true })).toHaveCount(0);
 
         await peer.getByRole('button', { name: 'Request to link with a passkey', exact: true }).click();
 
@@ -547,6 +577,8 @@ for (const extraOutput of [false, true]) {
         await expect(peer.locator('html')).toHaveAttribute('data-passkey-activation', 'true');
 
         await expect.poll(() => assertionCount(peer)).toBe(1);
+
+        await expect(destination.credentialIds()).resolves.toEqual(registered);
 
         await expect(peer.locator('html')).toHaveAttribute('data-passkey-prf-input', 'nive.vault.prf.personal.v1');
 
@@ -565,6 +597,8 @@ for (const extraOutput of [false, true]) {
         await expect.poll(() => assertionCount(page)).toBe(setupAssertions);
 
         await waitForRequestWindow(24);
+
+        await copyAccountPasskey(destination, source);
 
         const [answer] = await Promise.all([
           page.waitForRequest(
@@ -591,6 +625,8 @@ for (const extraOutput of [false, true]) {
         await expectLedgerAccount(peer, note);
 
         await expect.poll(() => assertionCount(peer)).toBe(1);
+
+        await expect(destination.credentialIds()).resolves.toEqual(registered);
 
         await expect.poll(() => assertionCount(page)).toBe(setupAssertions + 1);
 

@@ -13,7 +13,7 @@ import {
   saveRecoveryWords,
   expect,
   expireSession,
-  passkeySignup,
+  createAccountPasskey,
   signup,
   surfacePath,
   test,
@@ -127,7 +127,10 @@ test(
     test.setTimeout(120_000);
 
     const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
-    const email = await passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email);
+
     const signIn = await credentialIds();
     const assertions: string[] = [];
 
@@ -145,7 +148,7 @@ test(
       .map(({ credentialId }) => credentialId);
 
     expect(registered).toHaveLength(1);
-    expect(registered).not.toEqual(signIn);
+    expect(registered).toEqual(signIn);
 
     await publishLedgerAccount(page, note);
 
@@ -226,8 +229,7 @@ test(
     expect(assertions).toEqual([...beforeReload, ...registered]);
     const afterUnlock = await credentialIds();
 
-    expect(afterUnlock).toEqual(expect.arrayContaining([...signIn, ...registered]));
-    expect(afterUnlock).toHaveLength(2);
+    expect(afterUnlock).toEqual(registered);
 
     const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
@@ -243,8 +245,6 @@ test(
 
     const expired = firstDocument(page, url);
     const finishTrace = trackSignInVaultRequests(page);
-
-    await pinSignInOnlyProviders(page);
 
     await reload();
 
@@ -269,20 +269,24 @@ test(
 
     await waitForRequestWindow(14);
 
+    await page.getByRole('link', { name: 'Use your sign-in and vault passkey', exact: true }).click();
+
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([
-      page.waitForResponse((response) => new URL(response.url()).pathname === '/auth/passkeys/authentication/verify'),
+      page.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/auth/passkeys/combined/authentication/verify',
+      ),
       page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(),
     ]);
 
     expect(verified.status()).toBe(200);
     expect(assertions.slice(beforeSignIn)).toEqual(signIn);
 
-    await expect(page).toHaveURL(unlockUrl);
+    await expect(page).toHaveURL(url);
 
-    await expect(locked).toBeVisible();
+    await expectLedgerAccount(page, note);
 
-    await expect(personal).toHaveCount(0);
+    expect(assertions.slice(beforeSignIn)).toEqual(registered);
 
     const beforeHome = assertions.length;
 
@@ -306,7 +310,9 @@ test(
     test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
     const { cdp } = await virtualPasskey(page);
 
-    await passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email);
 
     await setupVault(page);
 
@@ -364,7 +370,9 @@ test(
 
     await virtualPasskey(page);
 
-    await passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email);
 
     await setupVault(page);
 
@@ -444,7 +452,9 @@ test(
     test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF and credential removal');
     const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
 
-    await passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email);
 
     await setupVault(page);
 

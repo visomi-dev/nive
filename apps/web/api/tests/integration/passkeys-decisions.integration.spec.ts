@@ -80,7 +80,7 @@ async function registered(service = passkeys, settings = config) {
 }
 
 describe('passkey persistence decisions with real PostgreSQL', () => {
-  it('persists vault passkeys separately and accepts only their vault-scoped assertions', async () => {
+  it('keeps legacy vault-only credentials out of the setup directory and verifies their existing wrappers', async () => {
     const vaultOrigin = 'https://vault.example.test';
     const splitConfig = authConfig({
       origin: vaultOrigin,
@@ -124,7 +124,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
 
     expect(stored).toMatchObject({ purpose: 'vault-unlock', rpId: 'vault.example.test' });
 
-    await expect(vault.vaultCredentialIds(user)).resolves.toEqual([response.id]);
+    await expect(vault.vaultCredentialIds(user)).resolves.toEqual([]);
 
     await expect(vault.list(user)).resolves.toEqual([expect.objectContaining({ id: user.methodId })]);
 
@@ -340,15 +340,26 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
       .set({ purpose: 'vault-unlock', rpId: config.vaultRpId })
       .where(eq(credentials.id, owner.user.credentialId));
 
+    await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([]);
+
+    await resource.db.update(credentials).set({ purpose: 'combined' }).where(eq(credentials.id, stored.id));
+
+    await resource.db
+      .update(credentials)
+      .set({ purpose: 'combined', rpId: config.vaultRpId })
+      .where(eq(credentials.id, foreign.id));
+
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([stored.credentialId]);
 
     await expect(passkeys.list(owner.user, 'vault-unlock')).resolves.toMatchObject([
       { id: stored.id, credentialId: stored.credentialId },
     ]);
 
-    await expect(passkeys.list(other.user, 'vault-unlock')).resolves.toEqual([]);
+    await expect(passkeys.list(other.user, 'vault-unlock')).resolves.toMatchObject([
+      { id: foreign.id, credentialId: foreign.credentialId, combined: true },
+    ]);
 
-    await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([]);
+    await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([foreign.credentialId]);
 
     await resource.db
       .update(credentials)
@@ -357,7 +368,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
 
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([]);
 
-    expect(foreign.purpose).toBe('sign-in');
+    await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([foreign.credentialId]);
   });
 
   it('rejects mutations authenticated with a credential that was revoked after the session loaded', async () => {

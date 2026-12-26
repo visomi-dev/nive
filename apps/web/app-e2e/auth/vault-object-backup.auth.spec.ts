@@ -39,8 +39,7 @@ import {
   passwordStart,
   vaultUnlockUrl,
   waitForRequestWindow,
-  addSignInPasskey,
-  enrollVaultPasskey,
+  createAccountPasskey,
 } from './support/fixtures';
 
 function persistenceRequestBody(request: Request): string {
@@ -371,20 +370,24 @@ test(
 
       await expectLockedHome(recipient);
 
-      await addSignInPasskey(recipient);
+      await createAccountPasskey(recipient, email);
 
-      await enrollVaultPasskey(recipient, workspace.href);
+      await recipient.goto(workspace.href);
 
       const ids = async () => {
         const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-        expect(result.credentials.map(({ rpId }) => rpId).sort()).toEqual(['nive.localhost', 'vault.nive.localhost']);
+        expect(result.credentials.map(({ rpId }) => rpId).sort()).toEqual(['vault.nive.localhost']);
 
         return result.credentials.map((c) => c.credentialId).sort();
       };
       const registered = await ids();
 
-      expect(registered).toHaveLength(2);
+      expect(registered).toHaveLength(1);
+
+      let recipientPrompts = 0;
+
+      cdp.on('WebAuthn.credentialAsserted', () => recipientPrompts++);
 
       await expect(
         recipient.getByText('Use a linked device or your 12 words to unlock your vault here.', { exact: true }),
@@ -518,9 +521,9 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      await recipient.getByRole('button', { name: 'Link with a passkey' }).click({ timeout: 25_000 });
-
       await expect(recipient.getByRole('link', { name: 'Unlock your vault' })).toBeVisible({ timeout: 25_000 });
+
+      expect(recipientPrompts).toBe(2);
 
       const replace = async (body: string) => {
         const result = await s3('PUT', block.key, body);

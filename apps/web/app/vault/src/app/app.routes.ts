@@ -30,11 +30,6 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./vault/offline/offline').then((feature) => feature.VaultOffline),
   },
   {
-    path: 'vault/onboarding',
-    canActivate: [fullGuard],
-    loadComponent: () => import('./vault/passkey-step/passkey-step').then((m) => m.VaultPasskeyStep),
-  },
-  {
     path: 'household/invite',
     loadComponent: () => import('./household/join/household-join').then((m) => m.HouseholdJoin),
   },

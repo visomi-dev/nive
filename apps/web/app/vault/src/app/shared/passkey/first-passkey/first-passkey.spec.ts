@@ -125,7 +125,7 @@ it('offers the passkey list when another browser has already enrolled a passkey'
   await screen.verify('123456');
 
   expect(screen.host.querySelector('[role="alert"]')?.textContent).toContain('You already have a passkey.');
-  expect(screen.host.querySelector('a[href="/vault/passkeys"]')?.textContent).toBe('Back to passkeys');
+  expect(screen.host.querySelector('a[href="/vault/passkeys"]')?.textContent?.trim()).toBe('Back to passkeys');
   expect(screen.button('Confirm it’s you')).toBeUndefined();
   expect(screen.navigate).not.toHaveBeenCalled();
 });

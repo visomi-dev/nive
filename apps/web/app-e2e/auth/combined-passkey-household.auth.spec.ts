@@ -31,7 +31,6 @@ import {
 } from './support/household';
 import { openPersonal, vaultSync } from './support/ledger';
 import { completeShortPin, confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
-import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const ledger = (page: Page) => page.locator('#household-view');
 const pin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
@@ -294,15 +293,9 @@ test(
 
     await createPasskeyHousehold(page);
 
-    await pinSignInOnlyProviders(page);
-
     await signOut(page);
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-    await button(page, 'Sign in with a passkey').click();
-
-    await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible(householdSync);
+    await signIn(page, '?returnTo=%2Fvault');
 
     await householdHome(page);
 

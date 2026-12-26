@@ -135,27 +135,41 @@ export function takeCombinedPrf(
     return undefined;
   }
 
-  const allowed = new Set([wrappingAad(binding), wrappingAad(deviceCustodyContext(binding))]);
-  const clear = () => {
+  entry.claimed.add(use);
+
+  return evaluatedVaultUnlock(binding, entry, signal, () => {
     delete entry.keys[use];
-    allowed.clear();
-    signal.removeEventListener('abort', clear);
 
     if (!entry.personalUnavailable && !entry.householdUnavailable && !Object.keys(entry.keys).length) {
       entry.clear();
     }
+  });
+}
+
+export function evaluatedVaultUnlock(
+  binding: WrappingContext,
+  evaluation: CombinedEvaluation,
+  signal: AbortSignal,
+  onConsumed: () => void = () => undefined,
+): BrowserVaultUnlock {
+  const use = binding.use;
+
+  if (!use || !evaluation.keys[use]) {
+    throw new VaultError('unsupported-prf');
+  }
+
+  const allowed = new Set([wrappingAad(binding), wrappingAad(deviceCustodyContext(binding))]);
+  const clear = () => {
+    allowed.clear();
+    signal.removeEventListener('abort', clear);
+    onConsumed();
   };
 
-  entry.claimed.add(use);
   signal.addEventListener('abort', clear, { once: true });
 
   return {
     secret: async (requested) => {
-      if (Date.now() >= entry.expiresAt) {
-        entry.clear();
-      }
-
-      const key = entry.keys[use];
+      const key = Date.now() < evaluation.expiresAt && evaluation.keys[use];
 
       if (!key || signal.aborted || !allowed.delete(wrappingAad(requested))) {
         throw new VaultError('stale-operation');

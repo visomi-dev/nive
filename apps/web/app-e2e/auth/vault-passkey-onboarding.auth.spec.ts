@@ -2,25 +2,23 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectActionAligned } from './support/action-layout';
+import { signIn } from './support/combined-passkey';
 import {
   openVaultSecurity,
   address,
   completeAuthRequest,
-  continueAfterSignup,
   expect,
   expectOneTimeCode,
   logout,
-  passkeySignup,
   saveRecoveryWords,
   surfacePath,
   test,
-  verifyPasskeySignup,
+  createAccountPasskey,
+  signup,
   virtualPasskey,
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
-import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
-const offer = 'One more step: your vault';
 const pin = '468012';
 
 async function signupLayout(page: Page, descriptionText: string) {
@@ -57,79 +55,65 @@ async function signupLayout(page: Page, descriptionText: string) {
   }, descriptionText);
 }
 
-test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, async ({ page, context }) => {
-  await page.setViewportSize({ width: 393, height: 852 });
+test(
+  'keeps email proof and the first-passkey screen aligned at 393px',
+  { tag: '@sign-up' },
+  async ({ page, context }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
 
-  await context.credentials.install();
+    await context.credentials.install();
 
-  const email = address();
+    const email = address();
 
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
+    await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
-  await expect(page.locator('app-welcome-art[kind=account]')).toBeVisible();
+    await expect(page.locator('app-welcome-art[kind=account]')).toBeVisible();
 
-  const first = await signupLayout(page, 'Your device will ask for your fingerprint, face or PIN.');
+    const first = await signupLayout(page, 'Your device will ask for your fingerprint, face or PIN.');
 
-  await page.getByLabel('Email address', { exact: true }).fill(email);
+    await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
+    await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
 
-  await expect(page.locator('app-welcome-art[kind=mail]')).toBeVisible();
+    await expect(page.locator('app-welcome-art[kind=mail]')).toBeVisible();
 
-  const second = await signupLayout(page, 'Enter the 6-digit code.');
-  const input = page.getByLabel('Verification code', { exact: true });
+    const second = await signupLayout(page, 'Enter the 6-digit code.');
+    const input = page.getByLabel('Verification code', { exact: true });
 
-  await expectOneTimeCode(input);
+    await expectOneTimeCode(input);
 
-  const code = await readMailCode(email);
+    const code = await readMailCode(email);
 
-  await completeAuthRequest(page, 'email/verify', () => input.fill(`${code.slice(0, 3)} - ${code.slice(3)}`));
+    await completeAuthRequest(page, 'email/verify', () => input.fill(`${code.slice(0, 3)} - ${code.slice(3)}`));
 
-  await expect(page).toHaveURL(surfacePath('vault', '/en/vault/onboarding'));
+    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
 
-  await expect(page.getByText('Step 3 of 3', { exact: true })).toHaveCount(0);
+    expect(first.gap).toBeGreaterThan(0);
+    expect(second.gap).toBeCloseTo(first.gap, 0);
+    expect(first.lineHeight).toBe(second.lineHeight);
+    expect(first.overflowing).toBe(false);
+    expect(second.overflowing).toBe(false);
 
-  await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
+    await page.goto('/en/vault/passkeys/create');
 
-  const createName = 'Create my passkey';
-  const skipName = 'Not now';
+    const confirm = page.getByRole('button', { name: 'Confirm it’s you', exact: true });
 
-  await expect(page.getByRole('button', { name: createName, exact: true })).toBeVisible();
+    await expectActionAligned(
+      page.getByRole('heading', { name: 'Create my passkey' }),
+      page.getByRole('link', { name: 'Back to passkeys' }),
+    );
 
-  await expect(page.getByRole('button', { name: skipName, exact: true })).toBeVisible();
+    await expect(confirm).toBeVisible();
 
-  const third = await signupLayout(page, 'Your data is encrypted on your device.');
+    const bounds = await confirm.boundingBox();
+    const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
-  await expectActionAligned(
-    page.getByRole('heading', { level: 1 }),
-    page.getByRole('button', { name: skipName, exact: true }),
-  );
-
-  const { body } = third;
-  const primary = third.buttons.find(({ name }) => name === createName);
-  const secondary = third.buttons.find(({ name }) => name === skipName);
-
-  expect(third.gap).toBeGreaterThan(0);
-  expect(third.gap).toBeCloseTo(first.gap, 0);
-  expect(third.gap).toBeCloseTo(second.gap, 0);
-  expect(third.lineHeight).toBe(first.lineHeight);
-  expect(third.lineHeight).toBe(second.lineHeight);
-  expect(first.overflowing).toBe(false);
-  expect(second.overflowing).toBe(false);
-  expect(third.overflowing).toBe(false);
-  expect(primary!.y - (body.y + body.height)).toBeGreaterThan(0);
-  expect(secondary!.y - (primary!.y + primary!.height)).toBeGreaterThan(0);
-  expect(primary!.width).toBeCloseTo(third.contentWidth, 0);
-  expect(secondary!.width).toBeLessThan(third.contentWidth);
-  expect(secondary!.height).toBeGreaterThanOrEqual(44);
-  expect(primary!.x).toBeCloseTo(secondary!.x, 0);
-});
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    expect(overflows).toBe(false);
+  },
+);
 
 async function setUpPin(page: Page) {
-  await page.goto('/en/vault');
-
-  await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
-
   await page.getByRole('button', { name: /^Use a PIN$/ }).click();
 
   const localPin = page.getByLabel('Your PIN', { exact: true });
@@ -151,30 +135,19 @@ async function setUpPin(page: Page) {
 }
 
 test(
-  'registers both passkeys, chains sign-in and opens an idle-locked vault without a second account sign-in',
+  'uses one passkey for sign-in and opens an idle-locked vault without a second account sign-in',
   { tag: ['@sign-up', '@sign-in', '@vault-setup', '@vault-unlock'] },
   async ({ page, browserName }) => {
     // eslint-disable-next-line playwright/no-skipped-test -- Only the Chromium authenticator exposes PRF.
     test.skip(browserName !== 'chromium', 'Requires a virtual authenticator with PRF');
     const { credentialIds } = await virtualPasskey(page);
 
-    await verifyPasskeySignup(page);
+    const email = await signup(page);
 
-    await expect(page.getByRole('heading', { name: offer })).toBeVisible();
+    await createAccountPasskey(page, email, '/vault');
 
-    await expect(page.getByText('Step 3 of 3', { exact: true })).toHaveCount(0);
+    const vaultKeys = await credentialIds();
 
-    await expect(page.locator('app-welcome-art[kind=passkey]')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Create my passkey', exact: true }).click();
-
-    await continueAfterSignup(page);
-
-    const vaultKeys = await credentialIds('vault.nive.localhost');
-
-    const accountKeys = await credentialIds('nive.localhost');
-
-    expect(accountKeys).toHaveLength(1);
     expect(vaultKeys).toHaveLength(1);
 
     await page.goto('/en/vault');
@@ -191,8 +164,6 @@ test(
 
     expect(retainedKeys).toEqual(vaultKeys);
 
-    await pinSignInOnlyProviders(page);
-
     await logout(page);
 
     const documents: string[] = [];
@@ -204,7 +175,7 @@ test(
 
       if (request.isNavigationRequest()) {
         documents.push(pathname);
-      } else if (pathname === '/auth/passkeys/authentication/verify') {
+      } else if (pathname === '/api/auth/passkeys/combined/authentication/verify') {
         accountAssertions++;
       } else if (pathname === '/api/vault/unlock-passkeys/authentication/verify') {
         vaultAssertions++;
@@ -212,32 +183,25 @@ test(
     });
 
     await page.addInitScript(() => {
-      if (location.hostname !== 'vault.nive.localhost') {
-        return;
-      }
-
       const get = navigator.credentials.get.bind(navigator.credentials);
 
-      navigator.credentials.get = async () => {
-        navigator.credentials.get = get;
-        document.documentElement.dataset['automaticUnlockDenied'] = 'true';
+      navigator.credentials.get = (options) => {
+        const publicKey = options?.publicKey;
 
-        throw new DOMException('Synthetic user activation requirement', 'NotAllowedError');
+        return publicKey ? get({ ...options, publicKey: { ...publicKey, extensions: {} } }) : get(options);
       };
     });
 
-    await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
-
-    await expect(page.locator('html')).toHaveAttribute('data-automatic-unlock-denied', 'true');
+    await signIn(page);
 
     const unlock = page.getByRole('button', { name: 'Use a passkey', exact: true });
 
     await expect(unlock).toBeEnabled();
 
-    expect(documents.filter((path) => !path.startsWith('/handoff/'))).toEqual(['/en/vault']);
+    expect(documents.filter((path) => path.startsWith('/en/passkey/'))).toEqual(['/en/passkey/sign-in']);
 
     await page.evaluate(() => {
-      const get = navigator.credentials.get.bind(navigator.credentials);
+      const get = CredentialsContainer.prototype.get.bind(navigator.credentials);
 
       navigator.credentials.get = async () => {
         navigator.credentials.get = get;
@@ -285,40 +249,51 @@ test(
     await expect(openPersonal(page)).toBeVisible();
 
     expect([accountAssertions, vaultAssertions]).toEqual([1, 2]);
+
+    await expect(credentialIds()).resolves.toEqual(vaultKeys);
   },
 );
 
-async function cancelVaultPasskeyCreation(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    navigator.credentials.create = () => Promise.reject(new DOMException('Synthetic cancellation', 'NotAllowedError'));
-  });
+async function trySetupWithPasskey(page: Page, email: string, fallback: string) {
+  if (fallback === 'skipped') {
+    await page.goto('/en/vault');
+
+    await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
+
+    return;
+  }
+
+  await createAccountPasskey(page, email, '/vault');
+
+  await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
+
+  if (fallback === 'cancelled') {
+    await page.evaluate(() => {
+      navigator.credentials.get = () => Promise.reject(new DOMException('Synthetic cancellation', 'NotAllowedError'));
+    });
+  }
+
+  await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
+
+  await expect(page.getByRole('button', { name: 'Use a PIN', exact: true })).toBeVisible();
+
+  await expect(page.locator('app-pin-input')).toHaveCount(0);
 }
 
-const signupFallbacks = [
-  { fallback: 'cancelled', button: 'Create my passkey', prepare: cancelVaultPasskeyCreation },
-  { fallback: 'unsupported', button: 'Create my passkey', prepare: undefined },
-  { fallback: 'skipped', button: 'Not now', prepare: undefined },
-] as const;
-
-for (const { fallback, button, prepare } of signupFallbacks) {
+for (const fallback of ['cancelled', 'unsupported', 'skipped'] as const) {
   test(
-    `continues sign-up with a PIN when vault passkey enrollment is ${fallback}`,
+    `continues setup with an explicit PIN when passkey use is ${fallback}`,
     { tag: ['@sign-up', '@vault-setup'] },
     async ({ page, context }) => {
-      // Playwright's virtual authenticator implements account WebAuthn on every engine and omits PRF.
       await context.credentials.install();
 
-      await verifyPasskeySignup(page);
+      const email = await signup(page);
 
-      await expect(page.getByRole('heading', { name: offer })).toBeVisible();
-
-      await prepare?.(page);
-
-      await page.getByRole('button', { name: button, exact: true }).click();
-
-      await continueAfterSignup(page);
+      await trySetupWithPasskey(page, email, fallback);
 
       await setUpPin(page);
+
+      await expect(openPersonal(page)).toBeVisible();
     },
   );
 }
@@ -329,17 +304,19 @@ test(
   async ({ page, context }) => {
     await context.credentials.install();
 
-    await passkeySignup(page);
+    const email = await signup(page);
+
+    await createAccountPasskey(page, email, '/vault');
+
+    await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
     await setUpPin(page);
 
-    await pinSignInOnlyProviders(page);
-
     await logout(page);
 
-    await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+    await signIn(page);
 
-    await expect(page).toHaveURL(/\/en\/vault\/unlock\?/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/en\/vault(?:\/unlock)?\?/, { timeout: 15_000 });
 
     await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
 
