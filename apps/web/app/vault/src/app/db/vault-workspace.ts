@@ -43,6 +43,15 @@ import {
 import { isSyncConflict } from './vault-sync-conflict';
 import { watchBackedVault } from './vault-transport';
 
+class VaultSyncFailure extends Error {
+  constructor(
+    readonly target: VaultTarget,
+    cause: unknown,
+  ) {
+    super('Vault sync failed', { cause });
+  }
+}
+
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
 export class VaultWorkspace {
@@ -62,7 +71,12 @@ export class VaultWorkspace {
   private readonly householdDiscovery = signal(true);
   private readonly unlockRetryAt = signal<number | 'ready' | null>(null);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
-  private readonly noticeState = signal<{ message: string; withRecovery?: boolean; wrongPin?: boolean } | null>(null);
+  private readonly noticeState = signal<{
+    message: string;
+    withRecovery?: boolean;
+    wrongPin?: boolean;
+    syncPath?: string;
+  } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly recoveryWords = signal<boolean | undefined>(undefined);
@@ -666,6 +680,8 @@ export class VaultWorkspace {
         };
 
         this.syncStatus.setWriting(this.syncAvailable());
+        const hadPending = this.privateResource.pending();
+        const keptWrite = () => !hadPending && this.privateResource.pending();
 
         try {
           await this.enqueueWrites(target, objects, current);
@@ -682,7 +698,13 @@ export class VaultWorkspace {
             error.status !== 0 ||
             ('ledger' in objects && this.privateResource.object()?.revision === objects.expectedRevision)
           ) {
-            throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+            const failure = isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+
+            if (keptWrite()) {
+              throw new VaultSyncFailure(target, failure);
+            }
+
+            throw failure;
           }
         } finally {
           if (this.activeOperation(abortSignal)) {
@@ -789,7 +811,7 @@ export class VaultWorkspace {
       (abortSignal) => {
         const target = this.requiredTarget();
 
-        return this.trackSync(() => operation(target), abortSignal);
+        return this.trackSync(() => operation(target), abortSignal, background ? target : undefined);
       },
       { background },
     );
@@ -801,7 +823,15 @@ export class VaultWorkspace {
     return request;
   }
 
-  private trackSync(work: () => Promise<void>, abortSignal: AbortSignal): Promise<void> {
+  private async synchronize(target: VaultTarget, flush: boolean): Promise<void> {
+    try {
+      await this.privateResource.synchronize(target, flush);
+    } catch (error) {
+      throw new VaultSyncFailure(target, error);
+    }
+  }
+
+  private trackSync(work: () => Promise<void>, abortSignal: AbortSignal, noticeTarget?: VaultTarget): Promise<void> {
     return this.syncStatus.track(work, {
       current: () => {
         // An authorized Personal view still owns its sync result while the router resolves a possible departure.
@@ -821,6 +851,17 @@ export class VaultWorkspace {
       synchronized: this.privateResource.synchronized,
       conflict: this.privateResource.conflict,
       retry: this.checkBackup,
+      onSynchronized: () => {
+        if (
+          noticeTarget &&
+          this.target() === noticeTarget &&
+          this.noticeState()?.syncPath === vaultPrivatePath(noticeTarget) &&
+          !this.privateResource.pending() &&
+          !this.privateResource.conflict()
+        ) {
+          this.noticeState.set(null);
+        }
+      },
     });
   }
 
@@ -972,7 +1013,7 @@ export class VaultWorkspace {
       this.reportOperationFailure(error, abortSignal);
 
       if (propagate) {
-        throw error;
+        throw error instanceof VaultSyncFailure ? error.cause : error;
       }
     } finally {
       this.finishOperation(abortSignal, kind);
@@ -1015,7 +1056,10 @@ export class VaultWorkspace {
     this.privateResource.recovery.status?.notice.set('');
   }
 
-  private reportOperationFailure(error: unknown, abortSignal: AbortSignal, returning = false): void {
+  private reportOperationFailure(failure: unknown, abortSignal: AbortSignal, returning = false): void {
+    const syncFailure = failure instanceof VaultSyncFailure ? failure : undefined;
+    const error = syncFailure ? syncFailure.cause : failure;
+
     if (this.personal && !returning && error instanceof VaultError && error.code === 'pin-retry') {
       return;
     }
@@ -1039,6 +1083,7 @@ export class VaultWorkspace {
       message: vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method),
       withRecovery: vaultErrorCode(error) !== 'recovery_replace_interrupted',
       wrongPin: vaultErrorCode(error) === 'pin-retry',
+      syncPath: syncFailure && vaultPrivatePath(syncFailure.target),
     });
   }
 
@@ -1154,7 +1199,7 @@ export class VaultWorkspace {
       // Membership verification alone does not reconcile a newly opened Household writer.
       this.current(abortSignal);
 
-      await this.privateResource.synchronize(target, false);
+      await this.synchronize(target, false);
     };
 
     const tracked = warm && (!deferServer || this.household || this.personal);
@@ -1311,7 +1356,7 @@ export class VaultWorkspace {
         this.watchCursor.set(null);
 
         if (backupCheck || cursor === null || hint > cursor) {
-          void this.runSync((target) => this.privateResource.synchronize(target, this.privateResource.pending()), true);
+          void this.runSync((target) => this.synchronize(target, this.privateResource.pending()), true);
         }
       });
     }

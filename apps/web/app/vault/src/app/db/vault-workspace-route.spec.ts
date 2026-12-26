@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- Vault route cases share the real router and workspace fixture. */
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
@@ -135,7 +135,7 @@ function fixture(
     guard: guardVault,
     readObject: vi.fn<() => Promise<void>>(async () => undefined),
     useSynchronized: vi.fn(async () => undefined),
-    synchronize: vi.fn(async (_target: VaultTarget, _flush?: boolean) => undefined),
+    synchronize: vi.fn(async (_target: VaultTarget, _flush?: boolean): Promise<void> => undefined),
   };
   const requests: { path: string; body: unknown; signal?: AbortSignal }[] = [];
   const api = {
@@ -560,6 +560,115 @@ it('coalesces Vault hints, preserves the outbox, and checks for missed updates a
   expect(f.watchVault).toHaveBeenCalledTimes(2);
   expect(f.privateResource.synchronize).toHaveBeenCalledTimes(2);
   expect(f.privateResource.synchronize).toHaveBeenLastCalledWith(a, false);
+});
+
+const expiredSync = () => new HttpErrorResponse({ status: 409, error: { error: 'operation_expired' } });
+const expiredSyncNotice = 'The time to retry this change expired.';
+
+it.each(['synced', 'pending', 'conflict', 'idle'] as const)(
+  'reconciles a failed pull notice after a retry ending in %s',
+  async (result) => {
+    const f = fixture();
+    const harness = await RouterTestingHarness.create();
+    const page = await navigateBacked(harness);
+    const sync = TestBed.inject(VaultSyncStatus);
+
+    f.privateResource.synchronize.mockRejectedValueOnce(expiredSync());
+
+    await page.unlock();
+
+    await harness.fixture.whenStable();
+
+    expect(sync.phase()).toBe('retry');
+    const failure = page.notice();
+
+    expect(failure).toContain(expiredSyncNotice);
+
+    f.privateResource.synchronize.mockImplementationOnce(async () => {
+      f.privateResource.pending.set(result === 'pending');
+      f.privateResource.conflict.set(result === 'conflict');
+      f.privateResource.synchronized.set(result !== 'idle');
+    });
+
+    sync.retry();
+
+    await harness.fixture.whenStable();
+
+    expect(f.privateResource.synchronize).toHaveBeenCalledTimes(2);
+    expect(sync.phase()).toBe(result === 'idle' ? 'idle' : 'synced');
+    expect(page.notice()).toBe(result === 'synced' ? '' : failure);
+  },
+);
+
+it.each(['failure', 'confirmation'] as const)('keeps a membership %s after a successful pull', async (outcome) => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const sync = TestBed.inject(VaultSyncStatus);
+  const confirmation = 'Device removed.';
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  if (outcome === 'failure') {
+    f.privateResource.changeAccess.mockRejectedValueOnce(expiredSync());
+  }
+
+  const checkpoint = f.privateResource.membership()!.verified.head.pin.checkpoint;
+
+  const committed = await page.changeMembership({ ids: [b.objectId], checkpoint }, confirmation);
+  const notice = page.notice();
+
+  expect(committed).toBe(outcome === 'confirmation');
+  expect(notice).toContain(outcome === 'confirmation' ? confirmation : expiredSyncNotice);
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => f.privateResource.synchronized.set(true));
+  f.watchVault.mock.lastCall![1](1);
+
+  await harness.fixture.whenStable();
+
+  expect(sync.phase()).toBe('synced');
+  expect(page.notice()).toBe(notice);
+});
+
+it('keeps the failed pull notice when a cancelled retry settles', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const sync = TestBed.inject(VaultSyncStatus);
+  const pull = deferred<void>();
+
+  f.privateResource.synchronize.mockRejectedValueOnce(expiredSync());
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  const failure = page.notice();
+
+  expect(failure).toContain(expiredSyncNotice);
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    await pull.promise;
+
+    f.privateResource.synchronized.set(true);
+  });
+
+  sync.retry();
+
+  await vi.waitFor(() => expect(sync.phase()).toBe('syncing'));
+
+  page.lock();
+  TestBed.tick();
+
+  expect(page.busy()).toBe(false);
+  pull.resolve();
+
+  await harness.fixture.whenStable();
+
+  expect(sync.phase()).toBe('idle');
+  expect(page.notice()).toBe(failure);
 });
 
 it('reserves recovery setup while a background Vault pull finishes', async () => {
@@ -1158,6 +1267,42 @@ it('releases a locked vault from background reconciliation before the network se
 
   await harness.fixture.whenStable();
 
+  expect(page.notice()).toBe('');
+});
+
+it('clears a failed save notice after the queued ledger uploads', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const sync = TestBed.inject(VaultSyncStatus);
+  const resource = f.privateResource;
+  const failure = new HttpErrorResponse({ status: 503, error: { error: 'vault_backup_unavailable' } });
+
+  await page.unlock();
+
+  resource.verifiedCursor.set(1);
+
+  await harness.fixture.whenStable();
+
+  resource.savePersonalLedger.mockImplementationOnce(async () => resource.pending.set(true));
+  resource.synchronize.mockRejectedValueOnce(failure);
+
+  await expect(page.savePersonalLedger(emptyLedger(), 0, () => undefined)).rejects.toBe(failure);
+
+  expect(resource.pending()).toBe(true);
+  expect(page.notice()).toContain('We couldn’t verify your backup.');
+
+  resource.synchronize.mockImplementationOnce(async () => {
+    resource.pending.set(false);
+    resource.synchronized.set(true);
+  });
+
+  sync.retry();
+
+  await harness.fixture.whenStable();
+
+  expect(resource.synchronize).toHaveBeenLastCalledWith(a, true);
+  expect(sync.phase()).toBe('synced');
   expect(page.notice()).toBe('');
 });
 
