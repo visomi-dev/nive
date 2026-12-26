@@ -3,9 +3,9 @@ import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { householdLedgerObjectId } from './household-access';
+import { householdBlockEntryLimit } from './household-capacity';
 import {
   assembledHouseholdLedgerSchema,
-  householdBlockEntryLimit,
   householdContributionSchema,
   householdExpenseSchema,
   householdLedgerFields,
@@ -54,6 +54,7 @@ export type HouseholdLedgerIndex = z.infer<typeof indexSchema>;
 type Reference = z.infer<typeof blockReference>;
 type Block = z.infer<typeof blockSchema>;
 type Unit = { objectId: string; revision: number; text: string };
+export type HouseholdLedgerLayout = { index: HouseholdLedgerIndex; units: Unit[] };
 type ReadUnit = (objectId: string) => Promise<{ text: string | null; revision: number } | undefined>;
 
 export function parseHouseholdRoot(text: string) {
@@ -122,11 +123,14 @@ export function joinHouseholdLedger(index: HouseholdLedgerIndex, units: readonly
   });
 }
 
-export async function readHouseholdLedger(text: string, read: ReadUnit): Promise<HouseholdLedger> {
+export async function readHouseholdLayout(
+  text: string,
+  read: ReadUnit,
+): Promise<{ ledger: HouseholdLedger; layout?: HouseholdLedgerLayout }> {
   const root = parseHouseholdRoot(text);
 
   if (!('blocks' in root)) {
-    return root;
+    return { ledger: root };
   }
 
   const units: Unit[] = [];
@@ -138,10 +142,40 @@ export async function readHouseholdLedger(text: string, read: ReadUnit): Promise
     units.push({ objectId, revision, text: content });
   }
 
-  return joinHouseholdLedger(root, units);
+  return { ledger: joinHouseholdLedger(root, units), layout: { index: root, units } };
 }
 
-export function splitHouseholdLedger(input: HouseholdLedger, newId: () => string) {
+export async function readHouseholdLedger(text: string, read: ReadUnit): Promise<HouseholdLedger> {
+  const { ledger } = await readHouseholdLayout(text, read);
+
+  return ledger;
+}
+
+export function householdIndexText(index: HouseholdLedgerIndex): string {
+  const text = JSON.stringify(indexSchema.parse(index));
+
+  if (bytes(text) > indexLimit) {
+    throw new HouseholdStorageLimit();
+  }
+
+  return text;
+}
+
+export class HouseholdStorageLimit extends Error {
+  constructor() {
+    super('household_storage_limit');
+  }
+}
+
+function emptyBlock(month: string, part: number): Block {
+  return { month, part, expenses: [], contributions: [] };
+}
+
+export function splitHouseholdLedger(
+  input: HouseholdLedger,
+  newId: () => string,
+  previous?: HouseholdLedgerLayout,
+): HouseholdLedgerLayout {
   if (input.version !== indexedHouseholdLedgerVersion) {
     householdLedgerSchema.parse(input);
   }
@@ -150,63 +184,123 @@ export function splitHouseholdLedger(input: HouseholdLedger, newId: () => string
     ...input,
     version: indexedHouseholdLedgerVersion,
   });
-  const months = new Map<string, Pick<Block, 'expenses' | 'contributions'>>();
-  const monthEntries = (date: string) => {
-    const month = date.slice(0, 7);
-    const group = months.get(month) ?? { expenses: [], contributions: [] };
+
+  type Entries = Pick<Block, 'expenses' | 'contributions'>;
+  type Month = {
+    parts: Map<number, Entries>;
+    prior: Map<number, { reference: Reference; unit: Unit }>;
+    last: number;
+  };
+  const months = new Map<string, Month>();
+  const oldParts = new Map<string, { month: string; part: number }>();
+  const monthFor = (month: string) => {
+    const group = months.get(month) ?? { parts: new Map(), prior: new Map(), last: 1 };
 
     months.set(month, group);
 
     return group;
   };
+  const oldUnits = new Map(previous?.units.map((unit) => [unit.objectId, unit]));
+
+  for (const reference of previous?.index.blocks ?? []) {
+    const { month, part, objectId } = reference;
+    const group = monthFor(month);
+    const unit = oldUnits.get(objectId)!;
+    const block = readHouseholdBlock(reference, unit);
+
+    group.last = Math.max(part, group.last);
+    group.prior.set(part, { reference, unit });
+
+    for (const [, { id }] of [...block.expenses, ...block.contributions]) {
+      oldParts.set(id, reference);
+    }
+  }
+
+  const partFor = (id: string, date: string) => {
+    const month = date.slice(0, 7);
+    const group = monthFor(month);
+    const prior = oldParts.get(id);
+    const part = prior?.month === month ? prior.part : group.last;
+    const entries = group.parts.get(part) ?? { expenses: [], contributions: [] };
+
+    group.parts.set(part, entries);
+
+    return entries;
+  };
 
   for (const [position, entry] of expenses.entries()) {
-    monthEntries(entry.date).expenses.push([position, entry]);
+    partFor(entry.id, entry.date).expenses.push([position, entry]);
   }
 
   for (const [position, entry] of contributions.entries()) {
-    monthEntries(entry.date).contributions.push([position, entry]);
+    partFor(entry.id, entry.date).contributions.push([position, entry]);
   }
 
   const units: Unit[] = [];
   const blocks: Reference[] = [];
 
-  for (const month of [...months.keys()].sort()) {
-    const entries = months.get(month)!;
-    const empty = (part: number): Block => ({ month, part, expenses: [], contributions: [] });
-    let block = empty(1);
-    let size = bytes(JSON.stringify(block));
-    const finish = () => {
-      const objectId = newId();
-      const count = block.expenses.length + block.contributions.length;
-
-      blocks.push({ objectId, month, part: block.part, count, revision: 1 });
-      units.push({ objectId, revision: 1, text: padLedgerBlock(JSON.stringify(block), size) });
-      block = empty(block.part + 1);
-      size = bytes(JSON.stringify(block));
-    };
-
-    const append = <K extends 'expenses' | 'contributions'>(key: K, entry: Block[K][number]) => {
-      const entryBytes = bytes(JSON.stringify(entry));
-
-      if (size + entryBytes + Number(block[key].length > 0) > maxLedgerBlockBytes) {
-        finish();
+  for (const [month, group] of months) {
+    const reserved = new Set(group.parts.keys());
+    let freePart = group.last + 1;
+    const overflowPart = () => {
+      if (freePart > householdBlockEntryLimit) {
+        freePart = 1;
       }
 
-      size += entryBytes + Number(block[key].length > 0);
-      (block[key] as Block[K][number][]).push(entry);
+      while (reserved.has(freePart)) {
+        freePart++;
+      }
+
+      reserved.add(freePart);
+
+      return freePart++;
     };
 
-    entries.expenses.forEach((entry) => append('expenses', entry));
-    entries.contributions.forEach((entry) => append('contributions', entry));
-    finish();
+    for (const [part, entries] of group.parts) {
+      let block = emptyBlock(month, part);
+      let size = bytes(JSON.stringify(block));
+      const finish = () => {
+        const prior = block.part === part ? group.prior.get(part) : undefined;
+        const text = padLedgerBlock(JSON.stringify(block), size);
+
+        if (prior?.unit.text === text) {
+          blocks.push(prior.reference);
+          units.push(prior.unit);
+
+          return;
+        }
+
+        const objectId = prior?.reference.objectId ?? newId();
+        const revision = (prior?.reference.revision ?? 0) + 1;
+        const count = block.expenses.length + block.contributions.length;
+
+        blocks.push({ objectId, month, part: block.part, count, revision });
+        units.push({ objectId, revision, text });
+      };
+
+      const append = <K extends keyof Entries>(key: K, entry: Block[K][number]) => {
+        const entryBytes = bytes(JSON.stringify(entry));
+
+        if (size + entryBytes + Number(block[key].length > 0) > maxLedgerBlockBytes) {
+          finish();
+          block = emptyBlock(month, overflowPart());
+          size = bytes(JSON.stringify(block));
+        }
+
+        size += entryBytes + Number(block[key].length > 0);
+        (block[key] as Block[K][number][]).push(entry);
+      };
+
+      entries.expenses.forEach((entry) => append('expenses', entry));
+      entries.contributions.forEach((entry) => append('contributions', entry));
+      finish();
+    }
   }
 
+  blocks.sort((left, right) => left.month.localeCompare(right.month) || left.part - right.part);
   const index = indexSchema.parse({ ...fields, blocks });
 
-  if (bytes(JSON.stringify(index)) > indexLimit) {
-    throw new Error('household_index_invalid');
-  }
+  householdIndexText(index);
 
   return { index, units };
 }

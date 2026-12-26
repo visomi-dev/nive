@@ -141,7 +141,7 @@ export class HouseholdMembers {
     await this.run(async () => {
       const target = this.requiredTarget();
 
-      requireWritableHousehold(this.store.ledger());
+      requireWritableHousehold(this.store.ledger(), this.store.blocksEnabled());
       const name = householdLabelSchema.parse(data.get('label'));
       const raw = await this.api.request(target, '/invites', {
         body: { email: data.get('email') },
@@ -249,7 +249,7 @@ export class HouseholdMembers {
       await this.run(async () => {
         const target = this.requiredTarget();
 
-        requireWritableHousehold(this.store.ledger());
+        requireWritableHousehold(this.store.ledger(), this.store.blocksEnabled());
         const ownerId = this.session.user()?.id;
 
         if (!ownerId || !this.view || (pin && !isVaultPin(pin))) {
@@ -277,7 +277,7 @@ export class HouseholdMembers {
               submit: async (record) => {
                 const ledger = this.store.ledger();
 
-                requireWritableHousehold(ledger);
+                requireWritableHousehold(ledger, this.store.blocksEnabled());
 
                 const pending = ledger?.inviteLabels?.[review.id];
 

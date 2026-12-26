@@ -2,7 +2,7 @@ import { DestroyRef, Service, computed, effect, inject, untracked } from '@angul
 import { VaultError } from '@visomi-stack/shared-db';
 import {
   householdLedgerObjectId,
-  householdLedgerSchema,
+  parseHouseholdLedger,
   mergeHouseholdParticipants,
   requireWritableHousehold,
   type HouseholdLedger,
@@ -32,7 +32,8 @@ export class HouseholdStore {
     return null;
   });
 
-  readonly readOnly = computed(() => this.object()?.household?.version === 3);
+  readonly blocksEnabled = this.resource.householdBlocksEnabled;
+  readonly readOnly = computed(() => this.object()?.household?.version === 3 && !this.blocksEnabled());
   readonly unreadable = computed(
     () => this.workspace.target()?.objectId === householdLedgerObjectId && this.resource.householdUnreadable(),
   );
@@ -95,7 +96,7 @@ export class HouseholdStore {
 
       return {
         ...ledger,
-        version: 2,
+        version: ledger.version === 3 ? 3 : 2,
         members: ledger.members.map((member) => (member.id === memberId ? { ...member, name } : member)),
         inviteLabels: { ...ledger.inviteLabels, [id]: { name, memberId } },
       };
@@ -114,18 +115,23 @@ export class HouseholdStore {
       throw new VaultError('unavailable');
     }
 
-    requireWritableHousehold(object.household);
+    requireWritableHousehold(object.household, this.blocksEnabled());
 
     const isCurrent = this.resource.guard(target);
-    const next = transform(this.ledger());
+    const current = this.ledger();
+    const next = transform(current);
 
-    requireWritableHousehold(next);
-    householdLedgerSchema.parse(next);
+    requireWritableHousehold(next, this.blocksEnabled());
+    parseHouseholdLedger(next);
+
+    if (current?.version === 3 && next === current) {
+      return;
+    }
 
     await this.workspace.saveObject(JSON.stringify(next), object.revision, () => {
       const latest = this.object();
 
-      requireWritableHousehold(latest?.household);
+      requireWritableHousehold(latest?.household, this.blocksEnabled());
 
       if (!isCurrent() || this.workspace.target() !== target || this.unreadable()) {
         throw new VaultError('stale-operation');
@@ -142,6 +148,7 @@ export class HouseholdStore {
     const object = this.object();
     const api = this.api;
     const current = this.ledger();
+    const before = object?.household;
 
     if (!target || !object || !current || !api) {
       return;
@@ -168,29 +175,28 @@ export class HouseholdStore {
     this.migrating = true;
 
     try {
-      requireWritableHousehold(current);
+      requireWritableHousehold(current, this.blocksEnabled());
 
-      const next = householdLedgerSchema.parse({ ...current, version: 2, retiredLabels, inviteLabels });
+      const next = parseHouseholdLedger({
+        ...current,
+        version: current.version === 3 ? 3 : 2,
+        retiredLabels,
+        inviteLabels,
+      });
 
-      if (JSON.stringify(next) !== object.text) {
+      if (JSON.stringify(next) !== JSON.stringify(before)) {
         await this.save(() => next);
       }
 
-      const confirmed = this.object();
+      const confirmedRevision = this.confirmLabelRevision(target, next);
 
-      if (
-        target !== this.workspace.target() ||
-        !confirmed ||
-        confirmed.draft ||
-        this.resource.pending() ||
-        confirmed.text !== JSON.stringify(next)
-      ) {
+      if (confirmedRevision === undefined) {
         return;
       }
 
       await api.request(target, '/labels/clear', {
         body: {
-          revision: confirmed.revision,
+          revision: confirmedRevision,
           members: members.map(({ id }) => id),
           invites: invites.map(({ id }) => id),
         },
@@ -203,6 +209,20 @@ export class HouseholdStore {
     } finally {
       this.migrating = false;
     }
+  }
+
+  private confirmLabelRevision(target: ReturnType<VaultWorkspace['target']>, next: HouseholdLedger) {
+    const confirmed = this.object();
+
+    if (target === this.workspace.target() && confirmed?.household && !confirmed.draft && !this.resource.pending()) {
+      const ledger = parseHouseholdLedger(confirmed.household);
+
+      if (JSON.stringify(ledger) === JSON.stringify(next)) {
+        return confirmed.revision;
+      }
+    }
+
+    return undefined;
   }
 
   private readonly migrateOnUnlock = effect(() => {

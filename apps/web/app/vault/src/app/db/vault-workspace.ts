@@ -33,6 +33,7 @@ import { VaultProfile } from './vault-profile';
 import { DeferredRecoveryRequired } from './deferred-recovery';
 import { keepAllRecoveryWords, keepRecoveryWords, recoveryOutcomeUnknown } from './recovery-enrollment-status';
 import {
+  HouseholdSaveDeferred,
   personalLedgerObjectId,
   readVaultTarget,
   vaultPrivatePath,
@@ -192,6 +193,23 @@ export class VaultWorkspace {
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
   // A retained replica can be readable while the interactive vault resume is still running.
   readonly canWriteObject = computed(() => !this.interactiveBusy() && this.writableObject());
+  readonly pendingHouseholdUpload = computed(() => {
+    const resource = this.privateResource;
+
+    if (
+      !this.household ||
+      !this.vaultReady() ||
+      this.waitingForRotation() ||
+      !resource.pending() ||
+      resource.conflict()
+    ) {
+      return false;
+    }
+
+    const object = resource.object();
+
+    return object?.household?.version === 3 || (object?.text === null && resource.householdBlocksEnabled());
+  });
   readonly showPrf = computed(
     () =>
       this.binding()?.method === 'passkey-prf' ||
@@ -688,10 +706,15 @@ export class VaultWorkspace {
 
         this.syncStatus.setWriting(this.syncAvailable());
         const hadPending = this.privateResource.pending();
-        const keptWrite = () => !hadPending && this.privateResource.pending();
 
         try {
-          await this.enqueueWrites(target, objects, current);
+          const saved = await this.enqueueWrites(target, objects, current);
+
+          if (saved === 'synchronized') {
+            this.syncStatus.show('synced');
+
+            return;
+          }
 
           if (!this.syncAvailable()) {
             return;
@@ -699,20 +722,9 @@ export class VaultWorkspace {
 
           await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
         } catch (error) {
-          // The encrypted outbox retains the write across a failed backup and retries the same operation.
-          if (
-            !(error instanceof HttpErrorResponse) ||
-            error.status !== 0 ||
-            ('ledger' in objects && this.privateResource.object()?.revision === objects.expectedRevision)
-          ) {
-            const failure = isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+          const expectedRevision = 'ledger' in objects ? objects.expectedRevision : undefined;
 
-            if (keptWrite()) {
-              throw new VaultSyncFailure(target, failure);
-            }
-
-            throw failure;
-          }
+          this.handleWriteFailure(error, target, hadPending, expectedRevision);
         } finally {
           if (this.activeOperation(abortSignal)) {
             this.syncStatus.setWriting(false);
@@ -721,6 +733,36 @@ export class VaultWorkspace {
       },
       { propagate: true, afterBackground: true },
     );
+  }
+
+  private handleWriteFailure(
+    error: unknown,
+    target: VaultTarget,
+    hadPending: boolean,
+    expectedRevision: number | undefined,
+  ): void {
+    if (error instanceof HouseholdSaveDeferred) {
+      if (this.privateResource.pending()) {
+        this.syncStatus.show('retry', this.checkBackup);
+      }
+
+      throw error;
+    }
+
+    const unwrittenPersonal =
+      expectedRevision !== undefined && this.privateResource.object()?.revision === expectedRevision;
+
+    if (error instanceof HttpErrorResponse && error.status === 0 && !unwrittenPersonal) {
+      return;
+    }
+
+    const failure = isSyncConflict(error) ? new VaultError('revision-conflict') : error;
+
+    if (!hadPending && this.privateResource.pending()) {
+      throw new VaultSyncFailure(target, failure);
+    }
+
+    throw failure;
   }
 
   private async enqueueWrites(
@@ -1074,6 +1116,7 @@ export class VaultWorkspace {
     if (
       !this.activeOperation(abortSignal) ||
       error instanceof PendingUploadError ||
+      error instanceof HouseholdSaveDeferred ||
       error instanceof DeferredRecoveryRequired
     ) {
       return;
@@ -1396,7 +1439,8 @@ export class VaultWorkspace {
         const eligible = canKeepTarget() && (!busy || keepsUpdate);
         const reconciled = !busy && this.privateResource.synchronized();
         const writerReady = this.household && (background || reconciled) && Boolean(this.canWriteObject());
-        const accepted = this.vaultView.acceptView(this.target(), eligible, writerReady, this.defaultHousehold);
+        const editorReady = writerReady || this.pendingHouseholdUpload();
+        const accepted = this.vaultView.acceptView(this.target(), eligible, editorReady, this.defaultHousehold);
 
         // Keep reconciliation across editors as well. A pending rotation receipt still only follows read screens.
         if (accepted && keepsUpdate) {

@@ -32,7 +32,7 @@ import {
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { VaultDevices } from '../vault/devices/vault-devices';
-import type { VaultTarget } from '../db/vault-contracts';
+import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { householdVaultScope } from '../db/vault-resource';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
@@ -278,8 +278,8 @@ export class Household {
       if (this.step() === 'household' && this.store.ledger()) {
         this.completed.emit();
       }
-    } catch {
-      this.profileError.set(true);
+    } catch (error) {
+      this.profileError.set(!(error instanceof HouseholdSaveDeferred));
     }
   }
 
@@ -318,7 +318,7 @@ export class Household {
       const copying = this.step() === 'household-bring' || this.sharedMovementId();
 
       if (!this.copyTarget() && !this.workspace.busy() && ledger && target && copying) {
-        this.copyTarget.set({ target, destination: householdCopyDestination(ledger) });
+        this.copyTarget.set({ target, destination: householdCopyDestination(ledger, this.store.blocksEnabled()) });
       }
     },
   });

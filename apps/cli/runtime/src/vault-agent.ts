@@ -201,7 +201,7 @@ export class VaultAgent {
     }
 
     const { head, records, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
+    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
 
     this.touch();
 
@@ -282,8 +282,8 @@ export class VaultAgent {
       throw new Error('plan_changed');
     }
 
-    const { head, records } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
+    const { head, records, roster } = await this.refresh(api, custody, signal);
+    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
 
     this.touch();
 
@@ -334,7 +334,7 @@ export class VaultAgent {
 
       requireInitialRecoveryCopy(roster, staged.initializing.recoveryCopy.recipient.deviceId);
 
-      await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
+      await new VaultLedger(this.storage, custody, { head, records, roster }, api, signal).initialize(head);
 
       this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
     } catch (error) {
@@ -385,9 +385,9 @@ export class VaultAgent {
 
     try {
       const staged = await requestPairing(api, custody, this.storage, { household: this.household, notify }, signal);
-      const { head, records } = await this.finishEnrollment(api, custody, staged, signal);
+      const { head, records, roster: installed } = await this.finishEnrollment(api, custody, staged, signal);
 
-      const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
+      const ledger = new VaultLedger(this.storage, custody, { head, records, roster: installed }, api, signal);
 
       await (this.household ? ledger.readHousehold() : ledger.read());
 
@@ -428,9 +428,9 @@ export class VaultAgent {
 
       // A process can stop after membership reaches the server and before the empty ledger write.
       if (this.household) {
-        await new VaultLedger(this.storage, custody, { head, records }, api, signal).readHousehold(true);
+        await new VaultLedger(this.storage, custody, { head, records, roster }, api, signal).readHousehold(true);
       } else if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
-        await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
+        await new VaultLedger(this.storage, custody, { head, records, roster }, api, signal).initialize(head);
       }
 
       this.activate(api, custody, head.pin.epoch, milliseconds, signal);
@@ -586,10 +586,10 @@ export class VaultAgent {
 
       try {
         const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
-        const { head, records } = await this.refresh(fresh, custody, lifetime);
+        const { head, records, roster } = await this.refresh(fresh, custody, lifetime);
 
         if (this.household) {
-          await new VaultLedger(this.storage, custody, { head, records }, fresh, lifetime).sync();
+          await new VaultLedger(this.storage, custody, { head, records, roster }, fresh, lifetime).sync();
         }
 
         lifetime.throwIfAborted();

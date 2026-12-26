@@ -51,7 +51,7 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
       provideRouter([{ path: 'away', children: [] }]),
       HouseholdApi,
       VaultNavigation,
-      { provide: HouseholdStore, useValue: { ledger: () => null } },
+      { provide: HouseholdStore, useValue: { ledger: () => null, blocksEnabled: () => false } },
       { provide: Session, useValue: { user: () => ({ id: ownerId }), cancellation: () => session.signal } },
       { provide: DatabaseHttp, useValue: { vault: api } },
       { provide: ClientDatabase, useValue: {} },

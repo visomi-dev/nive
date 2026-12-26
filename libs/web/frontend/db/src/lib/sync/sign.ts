@@ -50,10 +50,16 @@ async function signSyncBatch(
   binding: WrappingContext,
   custody: DeviceCustody,
   { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
-  { writes, current }: { writes: SyncWriteMember[]; current: () => void },
+  { writes, current, householdBlocks }: { writes: SyncWriteMember[]; current: () => void; householdBlocks: boolean },
 ) {
   const operationId = createOperationId(crypto);
-  const body = { protocol: 2 as const, operationId, head: { cursor, checkpoint }, writes };
+  const body = {
+    protocol: 2 as const,
+    operationId,
+    head: { cursor, checkpoint },
+    writes,
+    ...(householdBlocks && { householdBlocks: true as const }),
+  };
   const authorization = await signSyncRequest(
     { crypto, binding, custody, target: binding.key.scope },
     epoch,
@@ -83,6 +89,7 @@ export async function prepareSyncWrites(
   },
   objects: readonly SyncObjectWrite[],
   seal: (context: DataContext, text: string) => Promise<DataEnvelope>,
+  householdBlocks = false,
 ) {
   if (
     objects.length < 1 ||
@@ -92,6 +99,7 @@ export async function prepareSyncWrites(
     throw new VaultError('corrupt');
   }
 
+  const batch = householdBlocks || objects.length > 1;
   let { cursor, checkpoint } = pin;
   const digest = webCryptoDigest(crypto);
   const writes: SyncWriteMember[] = [];
@@ -113,7 +121,7 @@ export async function prepareSyncWrites(
 
     writes.push({ expectedRevision, envelope });
 
-    if (objects.length > 1) {
+    if (batch) {
       const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
       const next = await digest(message);
 
@@ -121,11 +129,11 @@ export async function prepareSyncWrites(
     }
   }
 
-  if (writes.length === 1) {
+  if (!batch) {
     return signSyncWrite(crypto, binding, custody, pin, { envelope: writes[0].envelope, current });
   }
 
-  return signSyncBatch(crypto, binding, custody, pin, { writes, current });
+  return signSyncBatch(crypto, binding, custody, pin, { writes, current, householdBlocks });
 }
 
 export async function signSyncRequest(

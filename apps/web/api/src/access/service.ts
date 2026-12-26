@@ -94,6 +94,7 @@ export class Access {
   constructor(
     private readonly database: Database,
     policy: ProductPolicy,
+    readonly householdBlocks = false,
   ) {
     this.manifest = parseProductPolicy(policy);
     this.policyHash = productPolicyHash(this.manifest);

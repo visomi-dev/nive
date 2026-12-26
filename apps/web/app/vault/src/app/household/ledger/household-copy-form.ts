@@ -1,6 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { HouseholdCapacityError, HouseholdReadOnly, requireWritableHousehold } from '@nive/household';
+import {
+  HouseholdCapacityError,
+  HouseholdReadOnly,
+  HouseholdStorageLimit,
+  requireWritableHousehold,
+} from '@nive/household';
 import { Button, Heading, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
@@ -14,7 +19,7 @@ import { VaultUnlock } from '../../vault/unlock/vault-unlock';
 import { HouseholdDirectoryState } from '../household-directory';
 import { HouseholdStore } from '../household-store';
 
-import { householdCapacityFull } from './household-capacity-message';
+import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
 import {
   checkHouseholdCopyCapacity,
   copyHouseholdEntries,
@@ -147,7 +152,7 @@ export class HouseholdCopyForm {
 
     try {
       if (this.phase() === 'personal') {
-        requireWritableHousehold(this.initialDestination());
+        requireWritableHousehold(this.initialDestination(), this.initialDestination().blocksEnabled);
         const selected = this.selected();
 
         // Reserve the entry IDs in the personal vault so a retry can find the same household rows.
@@ -234,6 +239,8 @@ export class HouseholdCopyForm {
   private async handleSaveError(error: unknown): Promise<void> {
     if (error instanceof HouseholdCapacityError) {
       this.capacityError.set(error.capacity.map(householdCapacityFull).join(' '));
+    } else if (error instanceof HouseholdStorageLimit) {
+      this.capacityError.set(householdStorageLimitMessage());
     } else if (error instanceof HouseholdReadOnly) {
       this.capacityError.set($localize`:@@householdReadOnly:Update Nive to save changes to your Household.`);
     } else {
@@ -295,9 +302,11 @@ export class HouseholdCopyForm {
 
     const description = $localize`:@@householdSharedExpense:Shared expense`;
 
-    checkHouseholdCopyCapacity(householdCopyDestination(ledger), this.copies);
+    const blocksEnabled = this.householdStore.blocksEnabled();
 
-    const next = copyHouseholdEntries(ledger, member, this.copies, description);
+    checkHouseholdCopyCapacity(householdCopyDestination(ledger, blocksEnabled), this.copies);
+
+    const next = copyHouseholdEntries(ledger, member, this.copies, description, blocksEnabled);
 
     if (next === ledger) {
       return;

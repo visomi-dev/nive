@@ -453,6 +453,33 @@ it.each([
 });
 
 it.each([
+  { used: 3999, overview: false, action: false },
+  { used: 4000, overview: true, action: false },
+  { used: 4749, overview: true, action: false },
+  { used: 4750, overview: true, action: true },
+  { used: 5000, overview: true, action: true },
+])('shows the combined Household capacity notice at $used entries', async ({ used, overview, action }) => {
+  const expenses = Math.floor(used / 2);
+  const { host, open } = setup({ ...capacityLedger(expenses, used - expenses), version: 3 });
+  const message =
+    used === 5000
+      ? 'You’ve reached the limit of 5000 entries.'
+      : `You’ve used ${used} of 5000 entries. Voided ones count.`;
+
+  await open('');
+
+  expect(host.textContent?.includes(message)).toBe(overview);
+
+  await open('expenses');
+
+  for (const path of ['add', 'contribution']) {
+    const link = host.querySelector(`a[href$="/expenses/${path}"]`);
+
+    expect(link?.parentElement?.textContent?.includes(message)).toBe(action);
+  }
+});
+
+it.each([
   { screen: 'add', label: 'Description', kind: 'expenses' },
   { screen: 'contribution', label: 'Note (optional)', kind: 'contributions' },
 ] as const)('preserves a typed $screen form when the ledger fills before submit', async ({ screen, label, kind }) => {
