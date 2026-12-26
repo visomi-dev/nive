@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
@@ -74,9 +74,11 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
     return limitCount() > initialLimitCount ? 'vault_429_observed' : 'unclassified';
   };
 
-  void finished.then(() => {
-    exited = true;
-  });
+  void finished
+    .finally(() => {
+      exited = true;
+    })
+    .catch(() => undefined);
 
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
@@ -150,7 +152,28 @@ async function attachRuntimeRecord(info: TestInfo, role: string, record: string)
   }
 }
 
-export async function runtime(
+async function stopChild(child: ChildProcess, finished: Promise<unknown>) {
+  child.kill('SIGTERM');
+  const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+
+  try {
+    await finished;
+  } finally {
+    clearTimeout(force);
+  }
+}
+
+async function runCleanups(cleanups: Iterable<() => Promise<void>>) {
+  const results = await Promise.allSettled(Array.from(cleanups, async (cleanup) => cleanup()));
+  const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+
+  if (errors.length) {
+    throw new AggregateError(errors, 'Fixture runtime cleanup failed');
+  }
+}
+
+async function startRuntime(
+  lifetime: AbortSignal,
   origin: string,
   {
     captureTelemetry = false,
@@ -177,15 +200,39 @@ export async function runtime(
     E2E_PUBLISHED_MCP_BUNDLE: publishedBundle,
     NODE_OPTIONS: [process.env['NODE_OPTIONS'], `--import=${network.href}`].filter(Boolean).join(' '),
   };
+  const childCleanups = new Set<() => Promise<void>>();
+  const ownChild = (child: ChildProcess, cleanup: () => Promise<void>) => {
+    childCleanups.add(cleanup);
+    child.once('close', () => childCleanups.delete(cleanup));
+  };
+  const spawnCommand = (args: string[], terminal = false) => {
+    lifetime.throwIfAborted();
+    const command = runtimeProcess(env, args, terminal);
+
+    ownChild(command.child, () => stopChild(command.child, command.finished));
+
+    return command;
+  };
+  const executeCommand = async (args: string[], { timeout }: { timeout?: number } = {}) => {
+    lifetime.throwIfAborted();
+    const result = execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), ...args], { env, timeout });
+    const finished = once(result.child, 'close');
+
+    void finished.catch(() => undefined);
+    ownChild(result.child, () => stopChild(result.child, finished));
+
+    return result;
+  };
   let diagnostics = '';
   const start = () => {
+    lifetime.throwIfAborted();
     const child = spawn(process.execPath, [join(publishedBundle ?? workspaceBundle, 'agent.mjs')], {
       env: { ...env, E2E_RUNTIME_OWNED_AGENT: 'true' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
 
     for (const output of [child.stdout, child.stderr]) {
-      output.setEncoding('utf8').on('data', (chunk: string) => (diagnostics += chunk));
+      output?.setEncoding('utf8').on('data', (chunk: string) => (diagnostics += chunk));
     }
 
     return { child, finished: once(child, 'close') };
@@ -195,7 +242,7 @@ export async function runtime(
   const waitUntilReady = async () => {
     const { child, finished } = running!;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = AbortSignal.any([lifetime, controller.signal, AbortSignal.timeout(10_000)]);
 
     try {
       await Promise.race([
@@ -229,16 +276,9 @@ export async function runtime(
 
     const { child, finished } = running;
 
-    child.kill('SIGTERM');
-    const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+    await stopChild(child, finished);
 
-    try {
-      await finished;
-
-      running = undefined;
-    } finally {
-      clearTimeout(force);
-    }
+    running = undefined;
 
     const stillListening = await acceptsConnections(socketPath, AbortSignal.timeout(1000));
 
@@ -248,7 +288,7 @@ export async function runtime(
   };
   const stop = async () => {
     try {
-      await stopAgent();
+      await runCleanups([...childCleanups, stopAgent]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -275,12 +315,18 @@ export async function runtime(
 
   return {
     directory,
-    env,
-    command: (args: string[]) => runtimeProcess(env, args, true),
+    process: (args: string[]) => spawnCommand(args),
+    command: (args: string[]) => spawnCommand(args, true),
+    execute: executeCommand,
+    connectMcp: (review?: RuntimeMcpReview) => {
+      lifetime.throwIfAborted();
+
+      return connectRuntimeMcp(env, review, (transport) => ownChild(transport.child, transport.stop));
+    },
     status: async () => {
       await waitForRequestWindow(6);
 
-      return execute(process.execPath, [runtimeEntrypoint(env, 'cli.mjs'), 'vault-status'], { env, timeout: 15_000 });
+      return executeCommand(['vault-status'], { timeout: 15_000 });
     },
     diagnostics: () => diagnostics,
     diagnosticsMarker,
@@ -332,7 +378,36 @@ export async function runtime(
   };
 }
 
-type RuntimeFixture = Awaited<ReturnType<typeof runtime>>;
+export type RuntimeFixture = Omit<Awaited<ReturnType<typeof startRuntime>>, 'stop'>;
+export type RuntimeFactory = (origin: string, options?: Parameters<typeof startRuntime>[2]) => Promise<RuntimeFixture>;
+
+export async function useRuntimes(use: (runtime: RuntimeFactory) => Promise<void>) {
+  const lifetime = new AbortController();
+  const runtimes: ReturnType<typeof startRuntime>[] = [];
+
+  try {
+    await use(async (origin, options) => {
+      lifetime.signal.throwIfAborted();
+      const starting = startRuntime(lifetime.signal, origin, options);
+
+      runtimes.push(starting);
+      const { stop: _stop, ...runtime } = await starting;
+
+      return runtime;
+    });
+  } finally {
+    lifetime.abort();
+
+    await runCleanups(
+      runtimes.map((starting) => async () => {
+        // Failed startups clean themselves up before rejecting.
+        const runtime = await starting.catch(() => undefined);
+
+        await runtime?.stop();
+      }),
+    );
+  }
+}
 
 export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, output: string) {
   const headingCount = output.match(/^Recovery words: /gm)?.length ?? 0;
@@ -402,8 +477,8 @@ export async function reviewRuntimeTransactionPlan(local: RuntimeFixture, path: 
   }
 }
 
-export async function approveRuntimeAccount(page: Page, env: NodeJS.ProcessEnv, email: string) {
-  const command = runtimeProcess(env, ['login', '--email', email]);
+export async function approveRuntimeAccount(page: Page, local: RuntimeFixture, email: string) {
+  const command = local.process(['login', '--email', email]);
 
   try {
     await expect
@@ -429,7 +504,7 @@ export async function approveRuntimeAccount(page: Page, env: NodeJS.ProcessEnv, 
 
 export async function joinRuntimeVault(
   page: Page,
-  local: Awaited<ReturnType<typeof runtime>>,
+  local: RuntimeFixture,
   runtimePin: string,
   browserPin: string,
   { fromOpenVault = false } = {},
@@ -481,12 +556,18 @@ export type RuntimeMcpReview = (
       action: 'cancel';
     }>;
 
-export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: RuntimeMcpReview) {
+export async function connectRuntimeMcp(
+  env: NodeJS.ProcessEnv,
+  review?: RuntimeMcpReview,
+  ownTransport?: (transport: ReturnType<typeof fixtureMcpTransport>) => void,
+) {
   const client = new Client(
     { name: 'nive-runtime-e2e', version: '1.0.0' },
     review ? { capabilities: { elicitation: { form: {} } } } : {},
   );
   const transport = fixtureMcpTransport(process.execPath, [runtimeEntrypoint(env, 'main.mjs')], env);
+
+  ownTransport?.(transport);
 
   const stderr: Buffer[] = [];
   const notifications: string[] = [];
