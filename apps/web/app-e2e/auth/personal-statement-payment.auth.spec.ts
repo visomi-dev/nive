@@ -325,12 +325,17 @@ test(
       await expect(movementList.getByRole('listitem')).toHaveCount(1);
 
       const historyPath = join(local.directory, 'history.csv');
+      const oldestDate = '2000-01-01';
       const rows = Array.from({ length: 3_001 }, (_, index) => ({
         ...debit,
         amountMinor: '123',
         source: { ...debit.source, row: index + 2, reference: `HISTORY-${index}` },
         note: `Synthetic history ${index}`,
       }));
+
+      rows[0].date = oldestDate;
+      rows[3_000].date = `${month}-04`;
+
       const { requestId } = await writeRuntimeCsv(historyPath, fundingId, rows);
       const historyImport = {
         requestId,
@@ -364,11 +369,50 @@ test(
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-      await expect(movementList.getByRole('listitem')).toHaveCount(rows.length + 1);
+      await expect(movementList.getByText('Synthetic history 3000', { exact: true })).toBeVisible();
+
+      const more = page.getByRole('button', { name: 'Show more transactions' });
+      const visibleCount = await movementList.getByRole('listitem').count();
+      const firstNewRow = movementList.getByRole('link').nth(visibleCount);
+
+      await more.focus();
+
+      await more.press('Enter');
+
+      await expect(firstNewRow).toBeFocused();
+
+      const position = await firstNewRow.evaluate((row) => {
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+
+        return row.getBoundingClientRect().top;
+      });
+
+      await firstNewRow.click();
+
+      await page.getByRole('link', { name: 'Back to Movements', exact: true }).click();
+
+      await expect(firstNewRow).toBeFocused();
+
+      const restored = await firstNewRow.evaluate((row) => row.getBoundingClientRect().top);
+
+      expect(Math.abs(restored - position)).toBeLessThanOrEqual(2);
+
+      // Every imported expense has the same amount, so the balance counts all 3,001 expenses and the one transfer.
+      await personalTopic(page, 'accounts');
+
+      const funding = page.locator('app-personal-accounts').getByRole('link', { name: /Synthetic funding/ });
+
+      await expect(funding).toContainText('-$3,698.48');
+
+      await personalTopic(page, 'movements');
+
+      await page.getByRole('button', { name: 'Filter', exact: true }).click();
+
+      await page.getByLabel('Month', { exact: true }).selectOption(oldestDate.slice(0, 7));
+
+      await expect(movementList.getByRole('listitem')).toHaveCount(1);
 
       await expect(movementList.getByText('Synthetic history 0', { exact: true })).toBeVisible();
-
-      await expect(movementList.getByText('Synthetic history 3000', { exact: true })).toBeVisible();
     } finally {
       await mcp?.close();
     }

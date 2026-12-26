@@ -1,0 +1,208 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { addAccount, emptyLedger, postMovement, type FinanceOperation, type Ledger } from '@nive/finance';
+
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { PersonalActivityState } from '../activity/personal-activity-state';
+import { LedgerChanges } from '../ledger-changes';
+import { LedgerStore } from '../ledger-store';
+import { accountId } from '../manual-ledger.fixture';
+import { topicMatcher } from '../personal-route';
+
+import { Movements } from './movements';
+
+const listPath = '/personal/movements';
+const idFor = (index: number) => `cefb4ea7-4fa1-4c69-bacf-${String(index).padStart(12, '0')}`;
+const stopDiscovering = () => undefined;
+
+function syntheticMovement(index: number): Ledger['movements'][number] {
+  return {
+    id: idFor(index),
+    category: index === 0 ? 'Old category' : 'Current category',
+    movement: {
+      kind: 'expense',
+      accountId,
+      amountMinor: '123',
+      date: index === 0 ? '2026-05-01' : '2026-06-01',
+      note: `Synthetic movement ${index}`,
+    },
+  };
+}
+
+async function setup(url = listPath) {
+  const ledger = signal({
+    ...addAccount(emptyLedger(), accountId, { name: 'Synthetic account', currency: 'MXN', openingMinor: '0' }),
+    movements: Array.from({ length: 120 }, (_, index) => syntheticMovement(index)),
+  });
+  const save = (operation: FinanceOperation) => {
+    if (operation.kind !== 'add_transaction' || !operation.movementId) {
+      return Promise.resolve(false);
+    }
+
+    const { movementId, movement, category } = operation;
+
+    ledger.update((current) => postMovement(current, movementId, movement, category));
+
+    return Promise.resolve(true);
+  };
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([
+        {
+          path: 'personal',
+          children: [{ matcher: topicMatcher('movements', ['detail', 'add/expense']), component: Movements }],
+        },
+      ]),
+      { provide: LedgerStore, useValue: { ledger } },
+      { provide: LedgerChanges, useValue: { busy: signal(false), save } },
+      { provide: VaultWorkspace, useValue: { canWriteObject: () => true } },
+      {
+        provide: PersonalActivityState,
+        useValue: { visible: () => false, canRead: () => false, discover: () => stopDiscovering },
+      },
+    ],
+  });
+
+  const harness = await RouterTestingHarness.create(url);
+  const host = harness.routeNativeElement!;
+  const rows = () => [...host.querySelectorAll<HTMLAnchorElement>('ul[aria-label="Movement list"] > li > a')];
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find((node) => node.textContent?.trim() === label)!;
+  const select = async (filter: string, value: string) => {
+    const control = host.querySelector<HTMLSelectElement>(`#personal-filter-${filter}`)!;
+
+    control.value = value;
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await harness.fixture.whenStable();
+  };
+
+  await harness.fixture.whenStable();
+
+  return { ledger, rows, button, select, harness };
+}
+
+it('adds fixed steps after the existing rows and focuses the first added link', async () => {
+  const { rows, button, harness } = await setup(`${listPath}?schedule=monthly`);
+  const first = rows()[0];
+
+  expect(rows()).toHaveLength(50);
+  expect(first.id).toBe(idFor(119));
+  expect(first.getAttribute('href')).toBe(`${listPath}/detail?schedule=monthly#${first.id}`);
+
+  button('Show more transactions').click();
+
+  await harness.fixture.whenStable();
+
+  expect(rows()).toHaveLength(100);
+  expect(rows()[0]).toBe(first);
+  expect(document.activeElement).toBe(rows()[50]);
+
+  button('Show more transactions').click();
+
+  await harness.fixture.whenStable();
+
+  expect(rows()).toHaveLength(120);
+  expect(document.activeElement).toBe(rows()[100]);
+  expect(button('Show more transactions')).toBeUndefined();
+});
+
+it('restores a row beyond two steps from a fragment and from its detail', async () => {
+  const target = idFor(0);
+  const { rows, harness } = await setup(`${listPath}#${target}`);
+
+  expect(rows()).toHaveLength(120);
+  expect(document.activeElement?.id).toBe(target);
+
+  await harness.navigateByUrl(`${listPath}/detail#${target}`);
+
+  expect(rows()).toHaveLength(0);
+
+  await harness.navigateByUrl(`${listPath}#${target}`);
+
+  await harness.fixture.whenStable();
+
+  expect(rows()).toHaveLength(120);
+  expect(document.activeElement?.id).toBe(target);
+});
+
+it('keeps the expanded rows on a data change and resets on changes to month and category', async () => {
+  const { ledger, rows, button, select, harness } = await setup();
+
+  button('Show more transactions').click();
+
+  await harness.fixture.whenStable();
+
+  const last = rows().at(-1);
+
+  ledger.update((current) => ({ ...current, movements: [...current.movements, syntheticMovement(120)] }));
+
+  await harness.fixture.whenStable();
+
+  expect(rows()).toHaveLength(101);
+  expect(rows()[0].id).toBe(idFor(120));
+  expect(rows().at(-1)).toBe(last);
+
+  await select('month', '2026-06');
+
+  expect(rows()).toHaveLength(50);
+
+  button('Show more transactions').click();
+
+  await harness.fixture.whenStable();
+
+  await select('category', 'Current category');
+
+  expect(rows()).toHaveLength(50);
+});
+
+it('shows the requested movement when an active filter would hide it until the filter changes', async () => {
+  const { rows, select, harness } = await setup();
+
+  await select('month', '2026-06');
+
+  await harness.navigateByUrl(`${listPath}#${idFor(0)}`);
+
+  await harness.fixture.whenStable();
+
+  expect(rows()).toHaveLength(120);
+  expect(document.activeElement?.id).toBe(idFor(0));
+
+  await select('category', 'Current category');
+
+  expect(rows()).toHaveLength(50);
+});
+
+it('focuses a newly added older movement when returning to the list URL', async () => {
+  const { ledger, rows, button, harness } = await setup(`${listPath}/add/expense`);
+  const host = harness.routeNativeElement!;
+
+  for (const [name, value] of [
+    ['amount', '1.23'],
+    ['date', '2026-04-01'],
+  ]) {
+    const field = host.querySelector<HTMLInputElement>(`#personal-add-${name}`)!;
+
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  button('Save movement').click();
+
+  await harness.fixture.whenStable();
+
+  const saved = ledger().movements.at(-1);
+  const back = host.querySelector('a[aria-label="Back to Movements"]');
+
+  expect(saved?.movement.date).toBe('2026-04-01');
+  expect(back?.getAttribute('href')).toBe(listPath);
+
+  await harness.navigateByUrl(listPath);
+
+  expect(rows()).toHaveLength(121);
+  expect(rows().at(-1)?.id).toBe(saved?.id);
+  expect(document.activeElement).toBe(rows().at(-1));
+});
