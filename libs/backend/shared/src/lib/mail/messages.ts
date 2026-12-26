@@ -42,6 +42,7 @@ const spanish = {
       'Se completaron las verificaciones para recuperar el acceso a tu cuenta de Nive.',
     ],
     password_recovered: ['Cuenta recuperada con contraseña', 'Ya puedes entrar a Nive con la nueva contraseña.'],
+    passkey_replaced: ['Cambiaste tu llave de acceso', 'Ya puedes entrar a Nive con tu nueva llave de acceso.'],
     passkey_recovered: ['Cuenta recuperada con llave de acceso', 'Ya puedes entrar a Nive con tu llave de acceso.'],
   },
 } as const;
@@ -92,6 +93,7 @@ const copy = {
         'The checks to recover access to your Nive account are complete.',
       ],
       password_recovered: ['Account recovered with a password', 'You can now sign in to Nive with your new password.'],
+      passkey_replaced: ['You replaced your passkey', 'You can now sign in to Nive with your new passkey.'],
       passkey_recovered: ['Account recovered with a passkey', 'You can now sign in to Nive with your passkey.'],
     },
   },

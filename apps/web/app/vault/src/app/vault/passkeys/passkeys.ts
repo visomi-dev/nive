@@ -1,4 +1,4 @@
-import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -11,6 +11,7 @@ import { vaultSelectionFragment } from '../vault-selection';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
 
+import { ReplacementScreen } from './replacement-screen';
 import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-directory';
 
 @Component({
@@ -26,12 +27,15 @@ import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-dir
     RouterLink,
     NavigationHeading,
     WorkspaceBackLink,
+    ReplacementScreen,
   ],
   providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
   templateUrl: './passkeys.html',
 })
 export class UnlockPasskeys {
   private readonly directory = inject(UnlockPasskeyDirectory);
+
+  private readonly replacement = viewChild(ReplacementScreen);
 
   protected readonly action = inject(Action);
   protected readonly links = inject(SurfaceLinks);
@@ -41,7 +45,9 @@ export class UnlockPasskeys {
   protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
 
   protected readonly backupFragment = computed(() => vaultSelectionFragment(this.backupTarget()));
-  protected readonly hasCombined = computed(() => this.passkeys().some(({ combined }) => combined));
+  protected readonly combinedId = computed(() => this.passkeys().find(({ combined }) => combined)?.credentialId);
+  protected readonly hasCombined = computed(() => Boolean(this.combinedId()));
+  protected readonly replacing = computed(() => this.replacement()?.replacing() ?? false);
 
   protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;
 
@@ -86,6 +92,10 @@ export class UnlockPasskeys {
       },
       { name: 'revoke' },
     );
+  }
+
+  protected refresh(): void {
+    void this.action.run(() => this.load(), { name: 'load' });
   }
 
   private async checkRemoval(id: string) {

@@ -79,6 +79,21 @@ export class CombinedPasskey {
     await this.http.request<SessionView>('POST', `${first}/registration/verify`, { challengeId, response }, signal);
   }
 
+  replace<T>(step: string, body: object, signal: AbortSignal): Promise<T> {
+    return this.http.request<T>('POST', `${first}/replace/${step}`, body, signal);
+  }
+
+  async replacementProofs(signal: AbortSignal) {
+    const { replacementProofs } = await this.http.request<{ replacementProofs: { email: boolean; totp: boolean } }>(
+      'GET',
+      '/methods',
+      undefined,
+      signal,
+    );
+
+    return replacementProofs;
+  }
+
   async authenticate(view: Window, signal: AbortSignal, only?: string, accountOnly = false, intent?: string) {
     const path = intent ? 'step-up' : 'authentication';
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialRequestOptionsJSON>>(

@@ -51,7 +51,13 @@ describe('account access through real SMTP and PostgreSQL', () => {
     expect(
       methodsContracts.getMethods.responses[200].content['application/json'].schema.safeParse(methods.data).success,
     ).toBe(true);
-    expect(methods.data).toEqual({ password: true, google: [], passkeys: [], totp: false });
+    expect(methods.data).toEqual({
+      password: true,
+      google: [],
+      passkeys: [],
+      totp: false,
+      replacementProofs: { email: true, totp: false },
+    });
     const result4 = await browser.call('POST', '/password/remove', {});
 
     expect(result4.status).toBe(409);

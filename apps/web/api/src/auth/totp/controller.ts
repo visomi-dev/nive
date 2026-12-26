@@ -30,6 +30,8 @@ export class TotpController {
     const confirmed = await this.factors.confirm(request.sessionID, user, id, input.body.code);
     const notificationSent = await this.notifications.notify(user.email, 'totp_enabled', resolveMailLocale(request));
 
+    request.session.totpEnrolled = id;
+
     await this.responses.send(request, response, confirmed.user, {
       recoveryCodes: confirmed.codes,
       notificationSent,

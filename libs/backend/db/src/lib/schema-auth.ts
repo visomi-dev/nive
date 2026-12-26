@@ -120,6 +120,7 @@ export const challenges = pgTable(
         | 'combined-authentication'
         | 'combined-enrollment'
         | 'combined-step-up'
+        | 'combined-replacement'
       >()
       .notNull(),
     subjectId: uuid('subject_id'),
@@ -135,7 +136,7 @@ export const challenges = pgTable(
     index('auth_challenges_expiry_idx').on(t.expiresAt),
     check(
       'auth_challenges_purpose_check',
-      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up')`,
+      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement')`,
     ),
     check(
       'auth_challenges_subject_check',
@@ -172,6 +173,17 @@ export type AuthFlowData = {
   method?: 'passkey' | 'password' | 'google';
   methodId?: string;
   sourceApprovalId?: string;
+  replacement?: {
+    oldId: string;
+    proof: 'passkey' | 'email' | 'totp';
+    factorId?: string;
+    state: 'started' | 'proven' | 'registering' | 'staged';
+    pinScopes?: { tenantId: string; scopeId: string; generation: number }[];
+    candidate?: Pick<
+      typeof credentials.$inferSelect,
+      'credentialId' | 'publicKey' | 'counter' | 'transports' | 'aaguid' | 'backupEligible' | 'backupState'
+    >;
+  };
 };
 
 export const flows = pgTable(
@@ -196,6 +208,7 @@ export const flows = pgTable(
         | 'enrollment'
         | 'reauth'
         | 'first_passkey'
+        | 'replace_passkey'
       >()
       .notNull(),
     email: text('email'),
@@ -214,7 +227,7 @@ export const flows = pgTable(
     check('auth_flows_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
     check(
       'auth_flows_purpose_check',
-      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey')`,
+      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey')`,
     ),
   ],
 );
@@ -246,6 +259,7 @@ export const totpEnrollments = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     encryptedSecret: text('encrypted_secret').notNull(),
     status: text('status').$type<'pending' | 'active' | 'revoked'>().notNull().default('pending'),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
     lastStep: bigint('last_step', { mode: 'number' }).notNull().default(-1),
     sessionId: varchar('session_id', { length: 128 })
       .notNull()

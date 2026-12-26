@@ -16,6 +16,7 @@ import { GoogleController } from '../../src/auth/google/controller';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { PasskeysController } from '../../src/auth/passkeys/controller';
 import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
+import { PasskeyReplacement } from '../../src/auth/passkeys/replacement';
 import { createVaultPasskeyRouter } from '../../src/auth/passkeys/router';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { PasswordController } from '../../src/auth/password/controller';
@@ -102,6 +103,19 @@ export function routerFixture(
     revoke: vi.fn().mockResolvedValue(undefined),
   };
   const firstProof = { start: vi.fn() };
+  const expiresAt = new Date(0).toISOString();
+  const replacement = {
+    start: vi.fn().mockResolvedValue({
+      operationId: challengeId,
+      expiresAt,
+      assertion: { challengeId, options: assertion, expiresAt },
+    }),
+    prove: vi.fn().mockResolvedValue({ vaults: [], expiresAt }),
+    registrationOptions: passkeys.registrationOptions,
+    register: vi.fn().mockResolvedValue({ challengeId, options: assertion, expiresAt }),
+    commit: vi.fn().mockResolvedValue(user),
+    cancel: vi.fn().mockResolvedValue(undefined),
+  };
   const save = vi.fn((callback: (error?: Error) => void) => callback());
   const destroy = vi.fn((callback: (error?: Error) => void) => callback());
   const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
@@ -125,6 +139,7 @@ export function routerFixture(
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
     { provide: FirstPasskeyProof, useValue: firstProof },
+    { provide: PasskeyReplacement, useValue: replacement },
     { provide: SessionHandoff, useValue: handoff },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
@@ -232,6 +247,8 @@ export function routerFixture(
     dispatch,
     passkeys,
     firstProof,
+    replacement,
+    notifications,
     database,
     save,
     destroy,

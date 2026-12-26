@@ -24,6 +24,19 @@ const { totpEnrollments, recoveryCodes } = authSchema;
 
 export type Factor = { kind: 'email' | 'totp' | 'recovery_code'; code: string };
 
+export function establishedReplacementFactor(
+  factor: Pick<typeof totpEnrollments.$inferSelect, 'activatedAt' | 'id' | 'sessionId'> | undefined,
+  sid: string,
+  sessionFactor?: string,
+) {
+  return Boolean(
+    factor?.activatedAt &&
+    Date.now() - factor.activatedAt.getTime() >= 24 * 60 * 60_000 &&
+    factor.sessionId !== sid &&
+    factor.id !== sessionFactor,
+  );
+}
+
 export class Factors {
   private readonly database = inject<Database>(DATABASE);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
@@ -159,7 +172,10 @@ export class Factors {
         .set({ status: 'revoked' })
         .where(and(eq(totpEnrollments.userId, user.id), eq(totpEnrollments.status, 'active')));
 
-      await tx.update(totpEnrollments).set({ status: 'active', lastStep: step }).where(eq(totpEnrollments.id, id));
+      await tx
+        .update(totpEnrollments)
+        .set({ status: 'active', lastStep: step, activatedAt: new Date() })
+        .where(eq(totpEnrollments.id, id));
 
       const codes = await this.replaceCodes(tx, user.id);
       const updated = await invalidate(tx, user.id, sid);

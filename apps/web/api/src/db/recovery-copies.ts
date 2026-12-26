@@ -6,11 +6,11 @@ import {
   type RecoveryCopy,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, desc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 
 import type { ScopeAccess } from '../access/service';
 
-const { keyDevices, recoveryCopies } = vaultSchema;
+const { keyDevices, keyMembership, recoveryCopies } = vaultSchema;
 
 export async function saveRecoveryCopy(
   context: ScopeAccess,
@@ -71,11 +71,31 @@ export async function hasActiveRecoveryCopy(
   context: Pick<ScopeAccess, 'tx' | 'target'>,
   domain: string,
   ownerId: string,
+  generation?: number,
 ): Promise<boolean> {
+  const currentDelivery = context.tx
+    .select({ epoch: keyMembership.epoch })
+    .from(keyMembership)
+    .where(
+      and(
+        eq(keyMembership.tenantId, recoveryCopies.tenantId),
+        eq(keyMembership.scopeId, recoveryCopies.scopeId),
+        eq(keyMembership.domain, recoveryCopies.domain),
+        sql`(${keyMembership.record}->'payload'->'key'->>'generation')::integer = ${generation}`,
+        or(
+          sql`${keyMembership.record}->'payload'->'change'->'proof'->>'deviceId' = ${recoveryCopies.deviceId}::text
+          AND ${keyMembership.record}->'payload'->'change'->>'memberKind' = 'recovery'`,
+          sql`(${keyMembership.record}->'payload'->'change'->'deliveries') @>
+          jsonb_build_array(jsonb_build_object('binding', jsonb_build_object('deviceId', ${recoveryCopies.deviceId}::text)))`,
+        ),
+      ),
+    );
   const [row] = await context.tx
     .select({ id: recoveryCopies.deviceId })
     .from(recoveryCopies)
-    .where(activeRecoveryCopy(context, domain, ownerId))
+    .where(
+      and(activeRecoveryCopy(context, domain, ownerId), generation === undefined ? undefined : exists(currentDelivery)),
+    )
     .limit(1);
 
   return Boolean(row);

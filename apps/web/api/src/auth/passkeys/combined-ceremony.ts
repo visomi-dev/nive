@@ -184,7 +184,10 @@ export async function verifyPasskeyRegistration(
 
 export async function verifyPasskeyAssertion(
   response: z.output<typeof authenticationResponseSchema>,
-  credential: typeof credentials.$inferSelect,
+  credential: Pick<
+    typeof credentials.$inferSelect,
+    'credentialId' | 'publicKey' | 'counter' | 'transports' | 'backupEligible'
+  >,
   expectedOrigin: string,
   expectedRPID: string,
   expectedChallenge: (value: string) => boolean,
