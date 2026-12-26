@@ -21,6 +21,7 @@ import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { signIn, watchSyntheticPrfLeaks } from './support/combined-passkey';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -44,9 +45,7 @@ async function signInWithoutRename(page: Page) {
     };
   });
 
-  await page
-    .getByRole('button', { name: /^(Sign in with a passkey|Use a sign-in-only passkey)$/, exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible();
 
@@ -109,6 +108,8 @@ test('registers and authenticates a real virtual passkey through the browser', a
   await page.getByLabel('Verification code', { exact: true }).fill(code);
 
   await continueAfterSignup(page);
+
+  await pinSignInOnlyProviders(page);
 
   await logout(page);
 
@@ -205,6 +206,8 @@ test('sign-in preserves an existing passkey with a historical display name', are
   await passkeySignup(page);
 
   const ids = await credentialIds();
+
+  await pinSignInOnlyProviders(page);
 
   await logout(page);
 

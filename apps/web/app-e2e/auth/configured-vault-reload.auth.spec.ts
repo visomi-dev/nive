@@ -27,6 +27,7 @@ import {
   observeHydration,
   hydrationSession,
 } from './support/session-reload';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const note = 'Synthetic note already opened before reload';
 const vaultPath = '/en/vault';
@@ -738,6 +739,8 @@ test(
         [page, () => page.goto(homeUrl)],
         [visitor, () => visitor.goto(homeUrl)],
       ] as const) {
+        await pinSignInOnlyProviders(tab);
+
         const document = firstDocument(tab, homeUrl);
         const [first] = await Promise.all([document, navigate()]);
         const session = await hydrationSession(tab);
@@ -745,9 +748,7 @@ test(
         expectSignInRedirect(first.status(), first.headers()['location'], homeUrl);
         expect(session).toEqual({ status: 200, access: 'anonymous' });
 
-        await expect(
-          tab.getByRole('button', { name: /^(Sign in with a passkey|Use a sign-in-only passkey)$/, exact: true }),
-        ).toBeVisible();
+        await expect(tab.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
       }
     } finally {
       await anonymous.close();
