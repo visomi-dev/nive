@@ -12,7 +12,7 @@
 
     <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
       @if (action.loading()) {
-        <app-loading-skeleton shape="form" />
+        <app-loading-skeleton delayed shape="form" />
       } @else if (pending()) {
         @if (pending()?.method === 'google') {
           <p appUI tone="muted" i18n="@@authGoogleVerifyDescription">

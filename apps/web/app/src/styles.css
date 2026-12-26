@@ -68,3 +68,14 @@
 .account-shell app-auth-feedback:empty {
   display: none;
 }
+
+.account-startup-progress {
+  visibility: hidden;
+  animation: reveal-account-startup 0s calc(var(--ui-loading-delay-ms) * 1ms) forwards;
+}
+
+@keyframes reveal-account-startup {
+  to {
+    visibility: visible;
+  }
+}

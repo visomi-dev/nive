@@ -42,7 +42,7 @@
     @if (!draft || state === 'checking') {
       <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Let’s make your first plan</h1>
 
-      <app-loading-skeleton shape="form" />
+      <app-loading-skeleton delayed shape="form" />
     } @else if (state === 'locked') {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
         Unlock your vault

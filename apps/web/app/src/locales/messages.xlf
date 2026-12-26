@@ -2,6 +2,13 @@
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file source-language="en-US" datatype="plaintext" original="ng2.template">
     <body>
+      <trans-unit id="accountStartupFailure" datatype="html">
+        <source>We couldn’t open your account page. Reload the page to try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/app.config.ts</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="agentOnPhone" datatype="html">
         <source>On this phone</source>
         <context-group purpose="location">
@@ -145,11 +152,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">163,165</context>
+          <context context-type="linenumber">164,166</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">121,124</context>
+          <context context-type="linenumber">129,132</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
@@ -186,7 +193,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">114,116</context>
+          <context context-type="linenumber">125,127</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
@@ -234,7 +241,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">152,153</context>
+          <context context-type="linenumber">153,154</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
@@ -242,7 +249,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">111,112</context>
+          <context context-type="linenumber">118,119</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
@@ -321,7 +328,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">13,15</context>
+          <context context-type="linenumber">10,12</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeysManageDescription" datatype="html">
@@ -423,7 +430,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">148,149</context>
+          <context context-type="linenumber">149,150</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
@@ -494,7 +501,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">47,49</context>
+          <context context-type="linenumber">50,52</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordManageDescription" datatype="html">
@@ -508,28 +515,28 @@
         <source>Show or hide password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">97,98</context>
+          <context context-type="linenumber">95,96</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSavePassword" datatype="html">
         <source> Save password </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">114,115</context>
+          <context context-type="linenumber">112,114</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRemovePassword" datatype="html">
         <source> Remove password </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">130,133</context>
+          <context context-type="linenumber">131,134</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRemovePasswordConfirm" datatype="html">
         <source> Remove your password? This ends sessions that used it. Keep another way to sign in. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
-          <context context-type="linenumber">136,139</context>
+          <context context-type="linenumber">137,140</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authShowPassword" datatype="html">
@@ -600,39 +607,39 @@
         <source>Manage the passkeys you use to sign in.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">15,19</context>
+          <context context-type="linenumber">12,16</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authManagePasskeys" datatype="html">
         <source> Manage passkeys </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">23,26</context>
+          <context context-type="linenumber">20,24</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockPasskeys" datatype="html">
         <source> Vault passkeys </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">32,34</context>
+          <context context-type="linenumber">29,32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPassword" datatype="html">
         <source>Password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">37,39</context>
+          <context context-type="linenumber">34,36</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">38</context>
+          <context context-type="linenumber">41</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authManageGoogle" datatype="html">
         <source> Manage Google </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">63,65</context>
+          <context context-type="linenumber">70,72</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
@@ -643,7 +650,7 @@
         <source>Authenticator app</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">70,72</context>
+          <context context-type="linenumber">77,79</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
@@ -654,14 +661,14 @@
         <source> Manage authenticator </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">80,83</context>
+          <context context-type="linenumber">91,94</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackupCodes" datatype="html">
         <source> Backup codes </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">90,91</context>
+          <context context-type="linenumber">101,103</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
@@ -676,7 +683,7 @@
         <source>Sessions</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">97,99</context>
+          <context context-type="linenumber">108,110</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
@@ -687,28 +694,28 @@
         <source> See your active sessions and close any you no longer need. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">100,104</context>
+          <context context-type="linenumber">111,115</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authManageSessions" datatype="html">
         <source> Manage sessions </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">109,111</context>
+          <context context-type="linenumber">120,122</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmailSecurityDescription" datatype="html">
         <source>Keep your recovery email up to date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">116,118</context>
+          <context context-type="linenumber">127,129</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authManageAccount" datatype="html">
         <source> Manage account </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">119,121</context>
+          <context context-type="linenumber">130,132</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEnabled" datatype="html">
@@ -754,7 +761,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">107,108</context>
+          <context context-type="linenumber">114,115</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
@@ -765,88 +772,95 @@
           <context context-type="linenumber">68,69</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authRetryLoad" datatype="html">
+        <source> Try again </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="linenumber">55,57</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authMethod" datatype="html">
         <source>Method</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">58,60</context>
+          <context context-type="linenumber">65,67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authStarted" datatype="html">
         <source>Started</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">62,64</context>
+          <context context-type="linenumber">69,71</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authExpires" datatype="html">
         <source>Expires</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">68,70</context>
+          <context context-type="linenumber">75,77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEndSession" datatype="html">
         <source> End session </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">86,89</context>
+          <context context-type="linenumber">93,94</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEndSessionConfirm" datatype="html">
         <source> End this session? If this is your current session, you’ll be signed out. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
-          <context context-type="linenumber">95,98</context>
+          <context context-type="linenumber">102,105</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCurrentSession" datatype="html">
         <source>Current session</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">29</context>
+          <context context-type="linenumber">32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOtherSession" datatype="html">
         <source>Other session</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">30</context>
+          <context context-type="linenumber">33</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUnknownMethod" datatype="html">
         <source>Not available</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">31</context>
+          <context context-type="linenumber">34</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodPasskey" datatype="html">
         <source>Passkey</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">36</context>
+          <context context-type="linenumber">39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodRecovery" datatype="html">
         <source>Recovery</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">42</context>
+          <context context-type="linenumber">45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodDevice" datatype="html">
         <source>Device approval</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">44</context>
+          <context context-type="linenumber">47</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodLocalAgent" datatype="html">
         <source>Nive local runtime</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
-          <context context-type="linenumber">46</context>
+          <context context-type="linenumber">49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackupCannotRestore" datatype="html">
@@ -1960,7 +1974,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/ui/feedback/loading-skeleton.html</context>
-          <context context-type="linenumber">1,3</context>
+          <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionOffline" datatype="html">

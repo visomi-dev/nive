@@ -89,7 +89,7 @@
   <app-pin-retirement />
 } @else if (workspace.loading() && !workspace.workspaces()) {
   @if (!workspace.notice()) {
-    <app-loading-skeleton shape="rows" />
+    <app-loading-skeleton delayed shape="rows" />
   }
 }
 

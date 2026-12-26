@@ -4949,6 +4949,14 @@
           <context context-type="linenumber">328,330</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalShowMoreMovements" datatype="html">
+        <source> Show more transactions </source>
+        <target>Ver más movimientos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">345,349</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="personalTransferTo" datatype="html">
         <source> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}"/> </source>
         <target> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}" />
@@ -12564,6 +12572,10 @@
       <trans-unit id="replaceBackupMissing" datatype="html">
         <source>Set up a PIN or 12 words for <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</source>
         <target>Configura un PIN o tus 12 palabras en <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</target>
+      </trans-unit>
+      <trans-unit id="householdAccessFailed" datatype="html">
+        <source>We couldn’t check your household access.</source>
+      <target>No pudimos confirmar tu acceso al hogar.</target>
       </trans-unit>
     </body>
   </file>

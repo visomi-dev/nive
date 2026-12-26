@@ -442,7 +442,8 @@ it.each(['deadline', 'pagehide', 'session', 'different account'] as const)(
 
       await render();
 
-      expect(host.querySelector('h1')?.textContent).toContain('Opening your vault');
+      expect(host.querySelector('h1')?.textContent).toContain('Create a new PIN');
+      expect(host.querySelector('app-loading-status [role="status"]')?.textContent?.trim()).toBe('');
       expect(new TextDecoder().decode(pinBytes)).toBe('372658');
       expect([...commit.mock.calls[0][0]]).toEqual([0, 0, 0, 0, 0, 0]);
 
@@ -593,50 +594,76 @@ it('clears expired words and allows another attempt after the idle deadline', as
   }
 });
 
-it('shows progress and lets the user unlock later if automatic opening fails after the change', async () => {
-  const { host, submit, typePin, check, openVault, navigate, render } = await setup();
-  const checkPending = deferred<Awaited<ReturnType<VaultPinResetAccess['check']>>>();
-  const savePending = deferred<{ status: 'committed'; passkeyRemoved: boolean }>();
-  const openPending = deferred<void>();
-  const started = deferred<void>();
+it.each(['short', 'long', 'failure'] as const)(
+  'handles %s automatic opening after changing the PIN',
+  async (outcome) => {
+    const { fixture, host, submit, typePin, check, openVault, navigate, render } = await setup();
+    const checkPending = deferred<Awaited<ReturnType<VaultPinResetAccess['check']>>>();
+    const savePending = deferred<{ status: 'committed'; passkeyRemoved: boolean }>();
+    const openPending = deferred<void>();
+    const started = deferred<void>();
 
-  check.mockReturnValueOnce(checkPending.promise);
-  openVault.mockImplementationOnce(() => {
-    started.resolve();
+    check.mockReturnValueOnce(checkPending.promise);
+    openVault.mockImplementationOnce(() => {
+      started.resolve();
 
-    return openPending.promise;
-  });
+      return openPending.promise;
+    });
 
-  await submit();
+    await submit();
 
-  expect(host.querySelector('h1')?.textContent).toContain('Checking your words');
+    expect(host.querySelector('h1')?.textContent).toContain('Checking your words');
 
-  checkPending.resolve({
-    status: 'ready',
-    pendingGenerations: [],
-    commit: vi.fn().mockReturnValue(savePending.promise),
-    cancel: vi.fn(),
-  });
+    checkPending.resolve({
+      status: 'ready',
+      pendingGenerations: [],
+      commit: vi.fn().mockReturnValue(savePending.promise),
+      cancel: vi.fn(),
+    });
 
-  await render();
+    await render();
 
-  await typePin('372658');
+    await typePin('372658');
 
-  expect(host.querySelector('h1')?.textContent).toContain('Saving your new PIN');
+    expect(host.querySelector('h1')?.textContent).toContain('Saving your new PIN');
 
-  savePending.resolve({ status: 'committed', passkeyRemoved: true });
+    document.documentElement.style.setProperty('--ui-loading-delay-ms', '2200');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  await started.promise;
+    try {
+      savePending.resolve({ status: 'committed', passkeyRemoved: true });
 
-  await render();
+      await started.promise;
 
-  expect(host.querySelector('h1')?.textContent).toContain('Opening your vault');
+      fixture.detectChanges();
 
-  openPending.reject(new VaultError('unavailable'));
+      expect(host.querySelector('h1')?.textContent).toContain('Create a new PIN');
+      vi.advanceTimersByTime(outcome === 'long' ? 2199 : 100);
+      fixture.detectChanges();
+      const progress = host.querySelector('app-loading-status [role="status"]');
 
-  await render();
+      expect(progress?.textContent?.trim()).toBe('');
 
-  expect(host.textContent).toContain('Use your new PIN to unlock this vault.');
-  expect(host.querySelector('input[type=password]')).toBeNull();
-  expect(navigate).not.toHaveBeenCalled();
-});
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(progress?.textContent?.trim()).toBe(outcome === 'long' ? 'Opening your vault' : '');
+
+      const failed = outcome === 'failure';
+      const finish = failed ? () => openPending.reject(new VaultError('unavailable')) : openPending.resolve;
+
+      finish();
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      fixture.detectChanges();
+
+      expect(host.querySelector('app-loading-status, input[type=password]')).toBeNull();
+
+      expect(navigate).toHaveBeenCalledTimes(failed ? 0 : 1);
+      expect(host.textContent?.includes('Use your new PIN to unlock this vault.')).toBe(failed);
+    } finally {
+      vi.useRealTimers();
+      document.documentElement.style.removeProperty('--ui-loading-delay-ms');
+    }
+  },
+);

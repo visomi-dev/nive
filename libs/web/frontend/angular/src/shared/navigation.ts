@@ -1,7 +1,14 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, afterNextRender, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
+import {
+  NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
+  NavigationSkippedCode,
+  NavigationStart,
+  Router,
+} from '@angular/router';
 import { filter, map, pairwise, skip, startWith } from 'rxjs';
 
 @Service()
@@ -53,9 +60,17 @@ export class Navigation {
     ),
     { initialValue: { id: this.router.currentNavigation()?.id ?? 0, cancellation: this.controller.signal } },
   );
+  readonly initialRouteFailed = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationError || event instanceof NavigationStart),
+      map((event) => event instanceof NavigationError),
+    ),
+    { initialValue: false },
+  );
 
   readonly active = computed(() => this.router.currentNavigation() !== null);
   readonly loading = computed(() => this.rendered() && this.active());
+  readonly initialRouteReady = computed(() => this.router.lastSuccessfulNavigation() !== null);
   readonly documentHeadingFocus = computed(() => {
     if (!this.rendered() || this.active() || this.routeTransition()) {
       return false;

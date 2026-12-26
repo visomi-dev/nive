@@ -24,7 +24,9 @@ const ownerId = '11111111-1111-4111-8111-111111111111';
 const memberId = '22222222-2222-4222-8222-222222222222';
 
 async function render(role: HouseholdDirectory['role'], section = 'people') {
-  const directory = signal<HouseholdDirectory>({
+  const roster = signal<HouseholdDirectory | null>(null);
+  const failure = signal(false);
+  const directory: HouseholdDirectory = {
     role,
     self: role === 'owner' ? ownerId : memberId,
     members: [
@@ -32,7 +34,9 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
       { id: memberId, label: 'Synthetic member', role: 'member' },
     ],
     invites: [],
-  });
+  };
+
+  roster.set(directory);
   const api = vi.fn();
   const refresh = vi.fn();
   const changeMembership = vi.fn<VaultWorkspace['changeMembership']>().mockResolvedValue(true);
@@ -70,7 +74,7 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
       },
       {
         provide: HouseholdDirectoryState,
-        useValue: { directory, failure: () => false, canManage: () => directory().role !== 'member', refresh },
+        useValue: { directory: roster, failure, canManage: () => roster()?.role !== 'member', refresh },
       },
     ],
   });
@@ -87,7 +91,20 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === name);
 
-  return { fixture, api, refresh, changeMembership, workspaceBusy, host, button, session, vault };
+  return {
+    fixture,
+    api,
+    refresh,
+    changeMembership,
+    workspaceBusy,
+    host,
+    button,
+    session,
+    vault,
+    roster,
+    directory,
+    failure,
+  };
 }
 
 it('shows only display labels and omits member administration for ordinary members', async () => {
@@ -283,4 +300,46 @@ it('explains the history limit when the server refuses a new invitation', async 
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     'This household has rotated its keys too many times to add members or devices for now.',
   );
+});
+
+it.each(['short', 'long', 'failure'] as const)('handles a %s roster request', async (outcome) => {
+  const { fixture, host, roster, directory, failure, button, refresh } = await render('owner');
+
+  document.documentElement.style.setProperty('--ui-loading-delay-ms', '2200');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+
+  try {
+    roster.set(null);
+    fixture.detectChanges();
+
+    expect(host.querySelector('h1')?.textContent?.trim()).toBe('Household members');
+    expect(host.querySelector('app-loading-skeleton [aria-busy="true"]')).toBeTruthy();
+    expect(host.querySelector('[data-loading-skeleton]')).toBeNull();
+    vi.advanceTimersByTime(outcome === 'long' ? 2199 : 100);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-loading-skeleton]')).toBeNull();
+
+    if (outcome === 'long') {
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(host.querySelector('[data-loading-skeleton] [role="status"]')?.textContent).toContain('Loading…');
+    }
+
+    if (outcome === 'failure') {
+      failure.set(true);
+      fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be loaded');
+      button('Try again')?.click();
+      expect(refresh).toHaveBeenCalledOnce();
+    } else {
+      roster.set(directory);
+      fixture.detectChanges();
+      expect(host.textContent).toContain('Synthetic member');
+    }
+
+    expect(host.querySelector('app-loading-skeleton')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+    document.documentElement.style.removeProperty('--ui-loading-delay-ms');
+  }
 });

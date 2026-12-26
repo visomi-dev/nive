@@ -26,9 +26,24 @@
 
   <body class="min-h-dvh">
     <app-root ngCspNonce="__VISOMI_CSP_NONCE__">
-      <span class="grid min-h-dvh place-items-center" aria-hidden="true">
-        <span class="inline-block size-12 ui-loader text-blue-600 dark:text-blue-400"></span>
-      </span>
+      <main class="mx-auto min-h-dvh w-full max-w-xl px-4 py-8" aria-busy="true">
+        <h1 class="text-3xl font-semibold">Nive</h1>
+      </main>
+
+      <div class="account-startup-progress pointer-events-none fixed inset-x-0 top-0 h-1 bg-blue-600/15">
+        <progress class="sr-only" aria-label="Nive"></progress>
+
+        <div aria-hidden="true" class="h-full w-2/5 bg-blue-600"></div>
+      </div>
+
+      <script nonce="__VISOMI_CSP_NONCE__">
+        {
+          const [reveal] = document.currentScript.previousElementSibling.getAnimations();
+          if (reveal) {
+            reveal.currentTime = performance.now();
+          }
+        }
+      </script>
     </app-root>
   </body>
 </html>

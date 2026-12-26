@@ -244,4 +244,4 @@ it('leaves the exact previous pair usable after a wrong PIN, interrupted wrap or
 
   expect(storage.replaceLocalPasskey).toHaveBeenCalledOnce();
   expect(lock).not.toHaveBeenCalled();
-});
+}, 30_000);

@@ -55,7 +55,7 @@
         <ng-container [ngTemplateOutlet]="chooseVault" />
       }
     } @else if (workspace.loading() && !workspace.canUnlockPin()) {
-      <app-loading-skeleton shape="rows" />
+      <app-loading-skeleton delayed shape="rows" />
     } @else if (!workspace.canUnlockPin()) {
       <p role="status" i18n="@@vaultBackupUnavailable">Data backups are unavailable right now.</p>
     } @else if (!workspace.target()) {
@@ -121,7 +121,7 @@
               Cancel
             </button>
           } @else if (fragmentPending()) {
-            <app-loading-skeleton shape="rows" />
+            <app-loading-skeleton delayed shape="rows" [wait-key]="fragment()" />
           } @else if (ownedVaults().length) {
             <ul>
               @for (item of ownedVaults(); track vaultKey(item)) {
@@ -211,12 +211,12 @@
           }
         }
       } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
-        <app-loading-skeleton shape="rows" />
+        <app-loading-skeleton delayed shape="rows" />
       }
     } @else if (workspace.canInitialize()) {
       <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
     } @else if (workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
-      <app-loading-skeleton shape="rows" />
+      <app-loading-skeleton delayed shape="rows" />
     } @else if (section === 'words') {
       @if (backupReady() === true) {
         <p appUI tone="muted" i18n="@@menuWordsSaved">Backup ready</p>
