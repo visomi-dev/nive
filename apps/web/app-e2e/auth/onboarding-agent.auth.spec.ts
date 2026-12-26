@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { authClientHeaders, expect, register, test, waitForRequestWindow } from './support/fixtures';
 import { completeVaultPull, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
-import { connectRuntimeMcp, reviewRuntimeTransactionPlan, runtime, runtimeProcess } from './support/runtime';
+import { reviewRuntimeTransactionPlan } from './support/runtime';
 import { completeShortPin } from './support/short-signup';
 import { completeGuidedPinSetup, finishWithoutHousehold, resumeLegacyWelcome } from './support/welcome';
 
@@ -17,329 +17,325 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 test(
   'links an agent in Welcome and detects the budget it builds',
   { tag: '@onboarding-agent' },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
 
     const local = await runtime(baseURL!, { publishedBundle: process.env['VIS331_PUBLISHED_MCP_BUNDLE'] });
 
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await register(page);
+
+    await completeShortPin(page, 'en');
+
+    await expect(heading(page, 'Your plan')).toBeFocused();
+
+    await setLedgerDay(page, '2026-12-14');
+
+    await page.getByText('Every month', { exact: true }).click();
+
+    await page.getByRole('button', { name: /With my AI assistant/ }).click();
+
+    await expect(heading(page, 'Connect your assistant')).toBeFocused();
+
+    await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
+
+    await expect(page).toHaveURL('/en/welcome');
+
+    const setup = page.getByRole('group', { name: 'Which AI assistant do you use?' });
+    const command = page.getByRole('region', { name: 'Copy setup command' });
+    const config = page.getByRole('region', { name: 'Copy connection settings' });
+
+    await expect(setup.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+
+    await expect(command).toHaveText('claude mcp add nive -- npx -y @gonive/mcp');
+
+    await setup.getByRole('radio', { name: 'Claude Code' }).focus();
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect(setup.getByRole('radio', { name: 'Codex' })).toBeChecked();
+
+    await expect(command).toHaveText('codex mcp add nive -- npx -y @gonive/mcp');
+
+    await setup.getByRole('radio', { name: 'Claude Desktop' }).check();
+
+    await expect(page.getByText(/In Claude Desktop, open Settings/)).toBeVisible();
+
+    await expect(page.getByRole('link', { name: 'Download the Nive extension' })).toHaveCount(0);
+
+    await expect(config).toBeVisible();
+
+    await setup.getByRole('radio', { name: 'Other compatible assistants (MCP)' }).check();
+
+    const configText = await config.innerText();
+
+    expect(JSON.parse(configText)).toEqual({
+      mcpServers: { nive: { command: 'npx', args: ['-y', '@gonive/mcp'] } },
+    });
+
+    await link(page, 'Get a pairing code').click();
+
+    await expect(heading(page, 'Sign in with your AI assistant')).toBeFocused();
+
+    await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toHaveText(
+      `npx -y @gonive/mcp login --email '${email}'`,
+    );
+
+    const login = local.process(['login', '--email', email]);
+
     try {
-      await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+      await expect.poll(() => /^Approve at: .+$/m.test(login.output())).toBe(true);
 
-      const email = await register(page);
+      const request = /^Approve at: (.+)$/m.exec(login.output())![1];
+      const code = /^Pairing code: (\d{6})$/m.exec(login.output())![1];
 
-      await completeShortPin(page, 'en');
+      await link(page, 'I have the account code').click();
 
-      await expect(heading(page, 'Your plan')).toBeFocused();
+      await expect(heading(page, 'Open the account request')).toBeFocused();
 
-      await setLedgerDay(page, '2026-12-14');
+      await expect(page).toHaveURL('/en/welcome?signIn=2');
 
-      await page.getByText('Every month', { exact: true }).click();
+      await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
 
-      await page.getByRole('button', { name: /With my AI assistant/ }).click();
+      await page.getByLabel('Approval link', { exact: true }).fill(request);
 
-      await expect(heading(page, 'Connect your assistant')).toBeFocused();
+      const reviewButton = button(page, 'Review request');
 
-      await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
+      await expect(reviewButton).toHaveCount(1);
 
-      await expect(page).toHaveURL('/en/welcome');
+      await expect(link(page, 'Review request')).toHaveCount(0);
 
-      const setup = page.getByRole('group', { name: 'Which AI assistant do you use?' });
-      const command = page.getByRole('region', { name: 'Copy setup command' });
-      const config = page.getByRole('region', { name: 'Copy connection settings' });
+      const [review] = await Promise.all([page.waitForEvent('popup'), reviewButton.click()]);
 
-      await expect(setup.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+      await review.getByLabel('Pairing code', { exact: true }).fill(code);
 
-      await expect(command).toHaveText('claude mcp add nive -- npx -y @gonive/mcp');
+      await button(review, 'Approve request').click();
 
-      await setup.getByRole('radio', { name: 'Claude Code' }).focus();
+      await login.success();
 
-      await page.keyboard.press('ArrowRight');
+      await review.close();
+    } finally {
+      login.child.kill();
+    }
 
-      await expect(setup.getByRole('radio', { name: 'Codex' })).toBeChecked();
+    const joinHeading = heading(page, 'Connect your AI assistant to Nive');
 
-      await expect(command).toHaveText('codex mcp add nive -- npx -y @gonive/mcp');
+    await expect(joinHeading).toBeFocused({ timeout: 35_000 });
 
-      await setup.getByRole('radio', { name: 'Claude Desktop' }).check();
+    await expect(page.getByRole('region', { name: 'Copy the command to connect your assistant' })).toHaveText(
+      'npx -y @gonive/mcp join',
+    );
 
-      await expect(page.getByText(/In Claude Desktop, open Settings/)).toBeVisible();
+    await waitForRequestWindow(29);
 
-      await expect(page.getByRole('link', { name: 'Download the Nive extension' })).toHaveCount(0);
+    const joinVault = local.command(['join']);
 
-      await expect(config).toBeVisible();
+    try {
+      await joinVault.respond('New vault PIN: ', '208146');
 
-      await setup.getByRole('radio', { name: 'Other compatible assistants (MCP)' }).check();
+      await joinVault.respond('Confirm new vault PIN: ', '208146');
 
-      const configText = await config.innerText();
+      await joinVault.approvalUrl();
 
-      expect(JSON.parse(configText)).toEqual({
-        mcpServers: { nive: { command: 'npx', args: ['-y', '@gonive/mcp'] } },
-      });
+      const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
 
-      await link(page, 'Get a pairing code').click();
+      await expect(heading(page, 'Open the vault request')).toBeFocused({ timeout: 35_000 });
 
-      await expect(heading(page, 'Sign in with your AI assistant')).toBeFocused();
+      const openVaultRequest = page
+        .locator('app-agent-setup')
+        .getByRole('link', { name: 'Review request', exact: true });
 
-      await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toHaveText(
-        `npx -y @gonive/mcp login --email '${email}'`,
+      await expect(openVaultRequest).toHaveCount(1);
+
+      await expect(
+        page.locator('app-vault-sync-indicator').getByRole('link', { name: 'Review request', exact: true }),
+      ).toHaveCount(0);
+
+      await openVaultRequest.click();
+
+      await expect(heading(page, 'Approve access to your vault')).toBeFocused();
+
+      await expect(page).toHaveURL(
+        (url) => url.pathname === '/en/welcome' && [...url.searchParams.keys()].join() === 'requestId',
       );
 
-      const login = runtimeProcess(local.env, ['login', '--email', email]);
-
-      try {
-        await expect.poll(() => /^Approve at: .+$/m.test(login.output())).toBe(true);
-
-        const request = /^Approve at: (.+)$/m.exec(login.output())![1];
-        const code = /^Pairing code: (\d{6})$/m.exec(login.output())![1];
-
-        await link(page, 'I have the account code').click();
-
-        await expect(heading(page, 'Open the account request')).toBeFocused();
-
-        await expect(page).toHaveURL('/en/welcome?signIn=2');
-
-        await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
-
-        await page.getByLabel('Approval link', { exact: true }).fill(request);
-
-        const reviewButton = button(page, 'Review request');
-
-        await expect(reviewButton).toHaveCount(1);
-
-        await expect(link(page, 'Review request')).toHaveCount(0);
-
-        const [review] = await Promise.all([page.waitForEvent('popup'), reviewButton.click()]);
-
-        await review.getByLabel('Pairing code', { exact: true }).fill(code);
-
-        await button(review, 'Approve request').click();
-
-        await login.success();
-
-        await review.close();
-      } finally {
-        login.child.kill();
-      }
-
-      const joinHeading = heading(page, 'Connect your AI assistant to Nive');
-
-      await expect(joinHeading).toBeFocused({ timeout: 35_000 });
-
-      await expect(page.getByRole('region', { name: 'Copy the command to connect your assistant' })).toHaveText(
-        'npx -y @gonive/mcp join',
-      );
-
-      await waitForRequestWindow(29);
-
-      const joinVault = local.command(['join']);
-
-      try {
-        await joinVault.respond('New vault PIN: ', '208146');
-
-        await joinVault.respond('Confirm new vault PIN: ', '208146');
-
-        await joinVault.approvalUrl();
-
-        const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
-
-        await expect(heading(page, 'Open the vault request')).toBeFocused({ timeout: 35_000 });
-
-        const openVaultRequest = page
-          .locator('app-agent-setup')
-          .getByRole('link', { name: 'Review request', exact: true });
-
-        await expect(openVaultRequest).toHaveCount(1);
-
-        await expect(
-          page.locator('app-vault-sync-indicator').getByRole('link', { name: 'Review request', exact: true }),
-        ).toHaveCount(0);
-
-        await openVaultRequest.click();
-
-        await expect(heading(page, 'Approve access to your vault')).toBeFocused();
-
-        await expect(page).toHaveURL(
-          (url) => url.pathname === '/en/welcome' && [...url.searchParams.keys()].join() === 'requestId',
-        );
-
-        await page.getByLabel('Pairing code', { exact: true }).fill(code);
-
-        await page.getByLabel('Your PIN', { exact: true }).fill('048261');
-
-        await button(page, 'Approve this device').click();
-
-        await joinVault.success();
-
-        expect(joinVault.output().includes('Vault joined and unlocked.')).toBe(true);
-
-        await expect(heading(page, 'Your assistant is ready')).toBeVisible({ timeout: 35_000 });
-      } finally {
-        joinVault.child.kill();
-      }
-
-      await link(page, 'Go to Home').click();
-
-      await expect(page).toHaveURL('/en/home');
-
-      await link(page, 'Resume setup').click();
-
-      await expect(heading(page, 'Your assistant is ready')).toBeFocused({ timeout: 35_000 });
-
-      await expect(page.getByText('Some changes need your approval in the terminal.')).toBeVisible();
-
-      await expect(page.getByText(/How much did I spend this month/)).toBeVisible();
-
-      await button(page, 'Check for your plan').click();
-
-      const waiting = heading(page, 'Your assistant is putting your plan together');
-      const prompt = page.getByRole('region', { name: 'Copy text for your assistant', exact: true });
-
-      await expect(waiting).toBeFocused();
-
-      await expect(vaultSync(page)).toHaveText('Your data is synced');
-
-      await expect(prompt).toContainText('a budget from my statements');
-
-      await expect(prompt).toContainText('from my statements');
-
-      await expect(prompt).toContainText('nive_bootstrap');
-
-      await expect(prompt).toContainText('nive_prepare_import');
-
-      await expect(prompt).toContainText('nive_apply_plan');
-
-      await expect(prompt).toContainText('wait for my approval');
-
-      await expect(prompt).not.toContainText(/[0-9$]/);
-
-      const plan = join(local.directory, 'guided-plan.json');
-      const promptText = await prompt.innerText();
-
-      await writeFile(
-        plan,
-        JSON.stringify({
-          accounts: [{ name: 'Synthetic checking', currency: 'MXN', openingMinor: '42500' }],
-          transactions: [],
-          budgets: [
-            {
-              account: 'Synthetic checking',
-              month: '2026-12',
-              category: 'Groceries',
-              limitMinor: '743250',
-              basisMonths: [],
-            },
-          ],
-        }),
-        { mode: 0o600 },
-      );
-
-      const decline = local.command(['bootstrap', '--plan', plan]);
-
-      try {
-        await decline.respond('Apply this plan? [y/N] ', 'n');
-
-        await decline.success();
-
-        expect(decline.output()).toContain('Plan declined.');
-      } finally {
-        decline.child.kill();
-      }
-
-      await expect(waiting).toBeVisible();
-
-      await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
-
-      await expect(button(page, 'Check progress')).toBeEnabled();
-
-      await waitForRequestWindow(23);
-
-      await page.reload();
-
-      await expect(heading(page, 'Unlock your vault')).toBeFocused({ timeout: 35_000 });
+      await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
       await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-      await button(page, 'Unlock with PIN').click();
+      await button(page, 'Approve this device').click();
 
-      await expect(waiting).toBeFocused();
+      await joinVault.success();
 
-      await expect(prompt).toHaveText(promptText);
+      expect(joinVault.output().includes('Vault joined and unlocked.')).toBe(true);
 
-      const approve = local.command(['bootstrap', '--plan', plan]);
-
-      try {
-        await completeVaultPull(page, async () => {
-          await approve.respond('Apply this plan? [y/N] ', 'y');
-
-          await approve.success();
-        });
-
-        expect(approve.output()).toContain('Plan applied.');
-      } finally {
-        approve.child.kill();
-      }
-
-      await expect(page).toHaveURL('/en/home');
-
-      await page.setExtraHTTPHeaders(authClientHeaders());
-
-      await personalTopic(page, 'budget');
-
-      const category = page
-        .getByRole('list', { name: 'Budget lines' })
-        .getByRole('listitem')
-        .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
-
-      await expect(category).toHaveCount(1);
-
-      await category.getByRole('link').click();
-
-      const budget = page.getByRole('region', { name: 'Groceries', exact: true });
-
-      await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
-
-      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
-
-      const mcp = await connectRuntimeMcp(local.env);
-
-      try {
-        const state = await mcp.call('nive_list_accounts');
-        const { data } = z
-          .object({
-            status: z.literal('ok'),
-            data: z.object({ accounts: z.array(z.object({ id: z.uuid(), name: z.string() })) }),
-          })
-          .parse(state.structuredContent);
-        const account = data.accounts.find(({ name }) => name === 'Synthetic checking');
-
-        expect(account).toBeDefined();
-
-        const entry = await mcp.call('nive_add_transaction', {
-          requestId: crypto.randomUUID(),
-          movement: {
-            kind: 'expense',
-            accountId: account!.id,
-            date: '2026-12-14',
-            amountMinor: '8500',
-            note: 'Synthetic groceries',
-          },
-          category: 'Groceries',
-        });
-        const exported = z.object({ status: z.literal('exported'), path: z.string() }).parse(entry.structuredContent);
-
-        await completeVaultPull(page, async () => {
-          await expect(reviewRuntimeTransactionPlan(local, exported.path, 'y')).resolves.toMatchObject({
-            status: 'applied',
-          });
-        });
-
-        await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
-
-        await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
-      } finally {
-        await mcp.close();
-      }
+      await expect(heading(page, 'Your assistant is ready')).toBeVisible({ timeout: 35_000 });
     } finally {
-      await local.stop();
+      joinVault.child.kill();
+    }
+
+    await link(page, 'Go to Home').click();
+
+    await expect(page).toHaveURL('/en/home');
+
+    await link(page, 'Resume setup').click();
+
+    await expect(heading(page, 'Your assistant is ready')).toBeFocused({ timeout: 35_000 });
+
+    await expect(page.getByText('Some changes need your approval in the terminal.')).toBeVisible();
+
+    await expect(page.getByText(/How much did I spend this month/)).toBeVisible();
+
+    await button(page, 'Check for your plan').click();
+
+    const waiting = heading(page, 'Your assistant is putting your plan together');
+    const prompt = page.getByRole('region', { name: 'Copy text for your assistant', exact: true });
+
+    await expect(waiting).toBeFocused();
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await expect(prompt).toContainText('a budget from my statements');
+
+    await expect(prompt).toContainText('from my statements');
+
+    await expect(prompt).toContainText('nive_bootstrap');
+
+    await expect(prompt).toContainText('nive_prepare_import');
+
+    await expect(prompt).toContainText('nive_apply_plan');
+
+    await expect(prompt).toContainText('wait for my approval');
+
+    await expect(prompt).not.toContainText(/[0-9$]/);
+
+    const plan = join(local.directory, 'guided-plan.json');
+    const promptText = await prompt.innerText();
+
+    await writeFile(
+      plan,
+      JSON.stringify({
+        accounts: [{ name: 'Synthetic checking', currency: 'MXN', openingMinor: '42500' }],
+        transactions: [],
+        budgets: [
+          {
+            account: 'Synthetic checking',
+            month: '2026-12',
+            category: 'Groceries',
+            limitMinor: '743250',
+            basisMonths: [],
+          },
+        ],
+      }),
+      { mode: 0o600 },
+    );
+
+    const decline = local.command(['bootstrap', '--plan', plan]);
+
+    try {
+      await decline.respond('Apply this plan? [y/N] ', 'n');
+
+      await decline.success();
+
+      expect(decline.output()).toContain('Plan declined.');
+    } finally {
+      decline.child.kill();
+    }
+
+    await expect(waiting).toBeVisible();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
+
+    await expect(button(page, 'Check progress')).toBeEnabled();
+
+    await waitForRequestWindow(23);
+
+    await page.reload();
+
+    await expect(heading(page, 'Unlock your vault')).toBeFocused({ timeout: 35_000 });
+
+    await page.getByLabel('Your PIN', { exact: true }).fill('048261');
+
+    await button(page, 'Unlock with PIN').click();
+
+    await expect(waiting).toBeFocused();
+
+    await expect(prompt).toHaveText(promptText);
+
+    const approve = local.command(['bootstrap', '--plan', plan]);
+
+    try {
+      await completeVaultPull(page, async () => {
+        await approve.respond('Apply this plan? [y/N] ', 'y');
+
+        await approve.success();
+      });
+
+      expect(approve.output()).toContain('Plan applied.');
+    } finally {
+      approve.child.kill();
+    }
+
+    await expect(page).toHaveURL('/en/home');
+
+    await page.setExtraHTTPHeaders(authClientHeaders());
+
+    await personalTopic(page, 'budget');
+
+    const category = page
+      .getByRole('list', { name: 'Budget lines' })
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
+
+    await expect(category).toHaveCount(1);
+
+    await category.getByRole('link').click();
+
+    const budget = page.getByRole('region', { name: 'Groceries', exact: true });
+
+    await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
+
+    await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
+
+    const mcp = await local.connectMcp();
+
+    try {
+      const state = await mcp.call('nive_list_accounts');
+      const { data } = z
+        .object({
+          status: z.literal('ok'),
+          data: z.object({ accounts: z.array(z.object({ id: z.uuid(), name: z.string() })) }),
+        })
+        .parse(state.structuredContent);
+      const account = data.accounts.find(({ name }) => name === 'Synthetic checking');
+
+      expect(account).toBeDefined();
+
+      const entry = await mcp.call('nive_add_transaction', {
+        requestId: crypto.randomUUID(),
+        movement: {
+          kind: 'expense',
+          accountId: account!.id,
+          date: '2026-12-14',
+          amountMinor: '8500',
+          note: 'Synthetic groceries',
+        },
+        category: 'Groceries',
+      });
+      const exported = z.object({ status: z.literal('exported'), path: z.string() }).parse(entry.structuredContent);
+
+      await completeVaultPull(page, async () => {
+        await expect(reviewRuntimeTransactionPlan(local, exported.path, 'y')).resolves.toMatchObject({
+          status: 'applied',
+        });
+      });
+
+      await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
+
+      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
+    } finally {
+      await mcp.close();
     }
   },
 );
