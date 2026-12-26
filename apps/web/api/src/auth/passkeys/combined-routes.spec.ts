@@ -277,3 +277,45 @@ it.each([
     body: { error: 'request_invalid' },
   });
 });
+
+it('binds replacement routes to the Vault session and sends a notice after commit', async () => {
+  const fixture = routes('on');
+  const path = '/passkeys/change/replace';
+  const operationId = challengeId;
+  const owner = { ...vaultOwner, headers: { 'x-auth-locale': 'en' } };
+
+  for (const [step, body, status] of [
+    ['start', { proof: 'passkey' }, 200],
+    ['proof', { operationId, proof: { kind: 'passkey', challengeId, response: assertion } }, 200],
+    ['registration/options', { operationId, pinScopes: [] }, 200],
+    ['registration/verify', { operationId, challengeId, response: registration }, 200],
+    ['commit', { operationId, challengeId, response: assertion }, 200],
+    ['cancel', { operationId }, 204],
+  ] as const) {
+    await expect(fixture.dispatch('POST', `${path}/${step}`, body, accountOwner)).resolves.toMatchObject({
+      status: 403,
+    });
+
+    await expect(
+      fixture.dispatch('POST', `${path}/${step}`, { ...body, extensions: {} }, owner),
+    ).resolves.toMatchObject({
+      status: 400,
+    });
+
+    const result = await fixture.dispatch('POST', `${path}/${step}`, body, owner);
+
+    expect(result.status).toBe(status);
+    expect(JSON.stringify(result.body) ?? '').not.toContain('extensions');
+  }
+
+  expect(fixture.replacement.start).toHaveBeenCalledOnce();
+  expect(fixture.replacement.commit).toHaveBeenCalledWith(
+    'synthetic-session',
+    user,
+    operationId,
+    challengeId,
+    assertion,
+  );
+  expect(fixture.logIn).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
+  expect(fixture.notifications.notify).toHaveBeenCalledExactlyOnceWith(user.email, 'passkey_replaced', 'en');
+});

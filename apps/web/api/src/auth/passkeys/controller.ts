@@ -11,6 +11,9 @@ import { SecurityNotifications } from '../shared/notifications';
 
 import {
   registrationOptionsDto,
+  replacementStartDto,
+  replacementInventoryDto,
+  type ReplacementBody,
   authenticationOptionsDto,
   vaultAuthenticationOptionsDto,
   credentialListDto,
@@ -31,8 +34,10 @@ import {
 } from './contract';
 import { FirstPasskeyProof } from './first-proof';
 import { Passkeys } from './service';
+import { PasskeyReplacement } from './replacement';
 
 export class PasskeysController {
+  private readonly replacement = inject(PasskeyReplacement);
   private readonly firstProof = inject(FirstPasskeyProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly passkeys = inject(Passkeys);
@@ -219,6 +224,83 @@ export class PasskeysController {
     await this.responses.establish(request, result);
 
     response.status(201).json(sessionView(request));
+  }
+
+  async startReplacement(request: Request, response: Response, { body }: ReplacementBody<'start'>) {
+    this.requireVaultOrigin(request);
+    const result = await this.replacement.start(
+      request.sessionID,
+      requirePrincipal(request),
+      body.proof,
+      resolveMailLocale(request),
+      request.session.totpEnrolled,
+    );
+
+    response.json(replacementStartDto.parse(result));
+  }
+
+  async proveReplacement(request: Request, response: Response, { body }: ReplacementBody<'proof'>) {
+    this.requireVaultOrigin(request);
+    const result = await this.replacement.prove(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.proof,
+    );
+
+    response.json(replacementInventoryDto.parse(result));
+  }
+
+  async replacementOptions(request: Request, response: Response, { body }: ReplacementBody<'options'>) {
+    this.requireVaultOrigin(request);
+    const result = await this.replacement.registrationOptions(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.pinScopes,
+    );
+
+    response.json(registrationOptionsDto.parse(result));
+  }
+
+  async stageReplacement(request: Request, response: Response, { body }: ReplacementBody<'verify'>) {
+    this.requireVaultOrigin(request);
+    const result = await this.replacement.register(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.challengeId,
+      body.response,
+    );
+
+    response.json(authenticationOptionsDto.parse(result));
+  }
+
+  async commitReplacement(request: Request, response: Response, { body }: ReplacementBody<'commit'>) {
+    this.requireVaultOrigin(request);
+    const result = await this.replacement.commit(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.challengeId,
+      body.response,
+    );
+
+    try {
+      await this.responses.establish(request, result);
+    } finally {
+      await this.notifications.notify(result.email, 'passkey_replaced', resolveMailLocale(request));
+    }
+
+    response.json(sessionView(request));
+  }
+
+  async cancelReplacement(request: Request, response: Response, { body }: ReplacementBody<'cancel'>) {
+    this.requireVaultOrigin(request);
+
+    await this.replacement.cancel(request.sessionID, requirePrincipal(request), body.operationId);
+
+    response.status(204).end();
   }
 
   async listPasskeys(request: Request, response: Response) {

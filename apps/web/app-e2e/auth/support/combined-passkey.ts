@@ -231,10 +231,12 @@ export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: num
   };
 }
 
-export function inspectCredential(request: Request, registration: boolean) {
+export function inspectCredential(request: Request, registration: boolean, replacing = false) {
   const data = request.postDataJSON() as { response: { response: Record<string, unknown> } };
 
-  expect(Object.keys(data).sort()).toEqual(['challengeId', 'response']);
+  expect(Object.keys(data).sort()).toEqual(
+    replacing ? ['challengeId', 'operationId', 'response'] : ['challengeId', 'response'],
+  );
   expect(Object.keys(data.response).sort()).toEqual(['id', 'rawId', 'response', 'type']);
   const fields = Object.keys(data.response.response);
 

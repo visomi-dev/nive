@@ -10715,6 +10715,192 @@
           <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="replacePasskey" datatype="html">
+        <source> Replace passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">18,20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceDone" datatype="html">
+        <source>You replaced your passkey.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">16,18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceConfirmIdentity" datatype="html">
+        <source>Choose how to confirm it’s you.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">22,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceUseCurrent" datatype="html">
+        <source> Use your current passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">32,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceEmailCode" datatype="html">
+        <source> Send a code by email </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">56,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceBackupCheck" datatype="html">
+        <source>Each vault needs a PIN on this device or your 12 words.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">73,75</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePinChecked" datatype="html">
+        <source>PIN confirmed.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">80,81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceWordsSaved" datatype="html">
+        <source>Your 12 words are set up.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">91,93</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceReview" datatype="html">
+        <source> Check vaults </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">104,106</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceCreateHint" datatype="html">
+        <source> Create your new passkey on another device or with a different passkey provider. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">109,112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceCreate" datatype="html">
+        <source> Create new passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">120,122</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceConfirmHint" datatype="html">
+        <source>Use your new passkey to finish replacing it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">124,127</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceConfirm" datatype="html">
+        <source> Confirm new passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">134,136</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceBackupMissing" datatype="html">
+        <source>Set up a PIN or 12 words for <x id="INTERPOLATION" equiv-text="{{ name(target) }}"/>.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">153,155</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceOpenBackup" datatype="html">
+        <source> Open backup settings </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">163,165</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceOpenDevices" datatype="html">
+        <source> Open device settings </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">184,188</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceFinish" datatype="html">
+        <source>Finish updating this device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceUsePin" datatype="html">
+        <source>Enter your PIN to use the new passkey here.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">200,202</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceRecoverWords" datatype="html">
+        <source> Restore with 12 words </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">220,223</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceHousehold" datatype="html">
+        <source>Household vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">94</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePersonal" datatype="html">
+        <source>Personal vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">95</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceRecentFactor" datatype="html">
+        <source>Use your current passkey or a code by email.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">484</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceUseTotp" datatype="html">
+        <source>Use your authenticator app or current passkey.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">486</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceEmailNeedsPassword" datatype="html">
+        <source>Email codes need an account password. Use your current passkey or authenticator app.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">489</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePinInvalid" datatype="html">
+        <source>That PIN didn’t open your vault. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">492</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePinStillWorks" datatype="html">
+        <source>Use your PIN or 12 words to unlock this vault.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">494</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -38,6 +38,10 @@
 
   <app-auth-feedback [action]="action" />
 
+  @if (combinedId(); as id) {
+    <app-passkey-replacement [credential]="id" (changed)="refresh()" />
+  }
+
   @for (passkey of passkeys(); track passkey.id) {
     <section class="grid min-w-0 gap-3 border-t border-current/20 pt-4">
       <h2 appUI uiSize="sm">{{ passkey.labelIsCustom ? passkey.label : name }}</h2>

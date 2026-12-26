@@ -27,6 +27,7 @@ import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
 import { PasskeysController } from './passkeys/controller';
 import { PasskeyChallenges } from './passkeys/challenges';
+import { PasskeyReplacement } from './passkeys/replacement';
 import { FirstPasskeyProof } from './passkeys/first-proof';
 import { Passkeys } from './passkeys/service';
 import { PasswordController } from './password/controller';
@@ -88,6 +89,7 @@ export function createAuthentication(options: {
     SecurityNotifications,
     Passkeys,
     FirstPasskeyProof,
+    PasskeyReplacement,
     PasskeyChallenges,
     Google,
     SessionHandoff,

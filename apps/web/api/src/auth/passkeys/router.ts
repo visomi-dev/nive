@@ -5,7 +5,13 @@ import { Router } from 'express';
 import type { Authorization } from '../shared/authorization';
 import { requireFull } from '../shared/identity';
 
-import { combinedPasskeyContracts, firstPasskeyContracts, passkeysContracts, vaultPasskeyContracts } from './contract';
+import {
+  combinedPasskeyContracts,
+  firstPasskeyContracts,
+  passkeysContracts,
+  replacementContracts,
+  vaultPasskeyContracts,
+} from './contract';
 import type { PasskeysController } from './controller';
 
 export function createPasskeyRouter(
@@ -42,6 +48,12 @@ export function createPasskeyRouter(
   routes.register(
     router,
     [
+      { contract: replacementContracts.start, handler: controller.startReplacement },
+      { contract: replacementContracts.proof, handler: controller.proveReplacement },
+      { contract: replacementContracts.options, handler: controller.replacementOptions },
+      { contract: replacementContracts.verify, handler: controller.stageReplacement },
+      { contract: replacementContracts.commit, handler: controller.commitReplacement },
+      { contract: replacementContracts.cancel, handler: controller.cancelReplacement },
       { contract: firstPasskeyContracts.start, handler: controller.startFirstPasskey },
       { contract: firstPasskeyContracts.options, handler: controller.firstPasskeyOptions },
       { contract: firstPasskeyContracts.verify, handler: controller.verifyFirstPasskey },

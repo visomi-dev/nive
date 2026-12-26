@@ -1,0 +1,235 @@
+<section class="grid min-w-0 gap-3 border-t border-current/20 pt-4">
+  <app-auth-feedback [action]="action" />
+
+  @if (step() === 'idle') {
+    <button
+      appUI
+      type="button"
+      class="min-h-11 w-fit"
+      [disabled]="action.busy()"
+      (click)="step.set('choose')"
+      i18n="@@replacePasskey"
+    >
+      Replace passkey
+    </button>
+  } @else if (step() === 'done') {
+    <p appUI role="status" i18n="@@replaceDone">You replaced your passkey.</p>
+  } @else {
+    <h2 appUI uiSize="sm" i18n="@@replacePasskey">Replace passkey</h2>
+
+    @switch (step()) {
+      @case ('choose') {
+        <p appUI i18n="@@replaceConfirmIdentity">Choose how to confirm it’s you.</p>
+
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="start('passkey')"
+          i18n="@@replaceUseCurrent"
+        >
+          Use your current passkey
+        </button>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="start('totp')"
+          i18n="@@firstPasskeyUseTotp"
+        >
+          Use your authenticator app
+        </button>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="start('email')"
+          i18n="@@replaceEmailCode"
+        >
+          Send a code by email
+        </button>
+      }
+      @case ('code') {
+        @if (codeKind() === 'email') {
+          <p appUI i18n="@@combinedEmailCode">Enter the code we sent to your email.</p>
+        } @else {
+          <p appUI i18n="@@firstPasskeyEnterTotp">Enter a code from your authenticator app.</p>
+        }
+
+        <app-code-entry
+          [busy]="action.busy()"
+          [loading]="action.pending() === 'verify'"
+          (confirmed)="verifyCode($event)"
+        />
+      }
+      @case ('check') {
+        <p appUI i18n="@@replaceBackupCheck">Each vault needs a PIN on this device or your 12 words.</p>
+
+        @for (entry of entries(); track entry.scopeId) {
+          <section class="grid min-w-0 gap-2" [attr.aria-labelledby]="'replace-scope-' + entry.scopeId">
+            <h3 appUI uiSize="sm" [id]="'replace-scope-' + entry.scopeId">{{ name(entry) }}</h3>
+
+            @if (checked().includes(entry.scopeId)) {
+              <p appUI role="status" i18n="@@replacePinChecked">PIN confirmed.</p>
+            } @else if (entry.pin) {
+              <app-field [control-id]="'replace-pin-' + entry.scopeId" label="Your PIN" i18n-label="@@vaultPinLabel">
+                <app-pin-input
+                  [disabled]="action.busy()"
+                  [value]="pinDrafts()[entry.scopeId] ?? ''"
+                  (valueChange)="pinDraft(entry.scopeId, $event)"
+                  (completed)="verifyPin(entry)"
+                />
+              </app-field>
+            } @else if (entry.words) {
+              <p appUI i18n="@@replaceWordsSaved">Your 12 words are set up.</p>
+            }
+          </section>
+        }
+
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="prepare()"
+          i18n="@@replaceReview"
+        >
+          Check vaults
+        </button>
+      }
+      @case ('confirm') {
+        <p appUI i18n="@@replaceCreateHint">
+          Create your new passkey on another device or with a different passkey provider.
+        </p>
+
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="create()"
+          i18n="@@replaceCreate"
+        >
+          Create new passkey
+        </button>
+      }
+      @case ('assert') {
+        <p appUI i18n="@@replaceConfirmHint">Use your new passkey to finish replacing it.</p>
+
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          [disabled]="action.busy()"
+          (click)="replace()"
+          i18n="@@replaceConfirm"
+        >
+          Confirm new passkey
+        </button>
+      }
+    }
+
+    <button
+      appUI
+      type="button"
+      variant="ghost"
+      class="min-h-11 w-fit"
+      [disabled]="action.busy()"
+      (click)="cancel()"
+      i18n="@@authCancel"
+    >
+      Cancel
+    </button>
+  }
+
+  @if (blocked(); as target) {
+    <p appUI role="status" i18n="@@replaceBackupMissing">Set up a PIN or 12 words for {{ name(target) }}.</p>
+
+    @if (target.kind === 'family') {
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center"
+        routerLink="/household/settings/backup"
+        [queryParams]="params(target)"
+        i18n="@@replaceOpenBackup"
+      >
+        Open backup settings
+      </a>
+    } @else {
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center"
+        routerLink="/vault/words"
+        [fragment]="fragment(target)"
+        i18n="@@vaultSaveRecoveryTitle"
+      >
+        Save your 12 words
+      </a>
+    }
+
+    <a
+      appUI
+      class="inline-flex min-h-11 items-center"
+      routerLink="/vault/devices"
+      [fragment]="fragment(target)"
+      i18n="@@replaceOpenDevices"
+    >
+      Open device settings
+    </a>
+  }
+
+  @if (pinError(); as error) {
+    <p appUI role="alert">{{ error }}</p>
+  }
+
+  @if ((step() === 'done' || step() === 'idle') && pending().length) {
+    <h2 appUI uiSize="sm" i18n="@@replaceFinish">Finish updating this device</h2>
+
+    @for (entry of pending(); track entry.scopeId) {
+      <section class="grid min-w-0 gap-2" [attr.aria-labelledby]="'finish-scope-' + entry.scopeId">
+        <h3 appUI uiSize="sm" [id]="'finish-scope-' + entry.scopeId">{{ name(entry) }}</h3>
+
+        @if (entry.pin) {
+          <p appUI i18n="@@replaceUsePin">Enter your PIN to use the new passkey here.</p>
+
+          <app-field [control-id]="'finish-pin-' + entry.scopeId" label="Your PIN" i18n-label="@@vaultPinLabel">
+            <app-pin-input
+              [disabled]="action.busy()"
+              [value]="pinDrafts()[entry.scopeId] ?? ''"
+              (valueChange)="pinDraft(entry.scopeId, $event)"
+              (completed)="retry(entry)"
+            />
+          </app-field>
+        }
+
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center"
+          routerLink="/vault/pairing"
+          [queryParams]="params(entry)"
+          fragment="12-words"
+          i18n="@@replaceRecoverWords"
+        >
+          Restore with 12 words
+        </a>
+
+        <a
+          appUI
+          class="inline-flex min-h-11 items-center"
+          routerLink="/vault/pairing"
+          [queryParams]="params(entry)"
+          i18n="@@vaultUnlockLinkAnotherDevice"
+        >
+          Link another device
+        </a>
+      </section>
+    }
+  }
+</section>

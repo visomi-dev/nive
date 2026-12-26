@@ -8,33 +8,18 @@ import {
   type VaultWorkspaceKind,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
-import { vaultHasBootstrap } from '../db/vault-access';
+import { vaultRegistry } from '../db/vault-access';
 import { householdOwner } from '../household/scope';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
 
 const { tenants, scopes, memberships, grants } = persistenceSchema;
 const { keyChallenges, keyScopes, opaqueUnits } = vaultSchema;
-
-function vaultRegistry(tx: Transaction, signedOnly = false) {
-  // Bootstrap commits the first device and its registry in one transaction.
-  return tx
-    .select({ scopeId: keyScopes.scopeId })
-    .from(keyScopes)
-    .where(
-      and(
-        eq(keyScopes.tenantId, scopes.tenantId),
-        eq(keyScopes.scopeId, scopes.id),
-        eq(keyScopes.domain, 'private-resources'),
-        signedOnly ? and(isNotNull(keyScopes.membershipHead), vaultHasBootstrap(tx)) : undefined,
-      ),
-    );
-}
 
 export type SessionActor = { sessionId: string; principal: Principal };
 export type ScopeAccess = {
@@ -125,9 +110,10 @@ export class Access {
         return pending;
       }
 
-      const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id, undefined, kind === 'family', kind).limit(
-        1,
-      );
+      const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id, {
+        includeDeleting: kind === 'family',
+        kind,
+      }).limit(1);
 
       if (enrolled && (!additional || kind === 'family')) {
         return null;
@@ -151,9 +137,10 @@ export class Access {
     return this.database.transaction(async (tx) => {
       await this.identity(tx, actor);
 
-      const rows = await this.vaultWorkspaces(tx, actor.principal.id, after, includeDeleting === 'true').limit(
-        limit + 1,
-      );
+      const rows = await this.vaultWorkspaces(tx, actor.principal.id, {
+        after,
+        includeDeleting: includeDeleting === 'true',
+      }).limit(limit + 1);
       const page = rows.slice(0, limit);
       const pending = await this.pendingVault(tx, actor.principal.id, 'personal');
 
@@ -449,49 +436,17 @@ export class Access {
     });
   }
 
-  private async insertTenant(tx: Transaction, userId: string, vaultKind: VaultWorkspaceKind = 'personal') {
-    const id = randomUUID();
-
-    await tx.insert(tenants).values({ id, product: this.manifest.product, policyHash: this.policyHash, vaultKind });
-
-    await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
-
-    await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
-
-    return { tenantId: id, scopeId: id };
-  }
-
-  private pendingVault(tx: Transaction, userId: string, kind: VaultWorkspaceKind) {
-    return tx
-      .select({ tenantId: tenants.id, scopeId: scopes.id })
-      .from(memberships)
-      .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
-      .innerJoin(scopes, and(eq(scopes.tenantId, tenants.id), eq(scopes.parentId, tenants.id)))
-      .where(
-        and(
-          eq(memberships.userId, userId),
-          eq(memberships.owner, true),
-          isNull(memberships.revokedAt),
-          eq(tenants.product, this.manifest.product),
-          eq(tenants.policyHash, this.policyHash),
-          eq(scopes.kind, 'resource'),
-          eq(scopes.objectBackup, true),
-          eq(scopes.deletingBackup, false),
-          eq(tenants.vaultKind, kind),
-          notExists(vaultRegistry(tx)),
-        ),
-      )
-      .orderBy(desc(tenants.createdAt), asc(scopes.id))
-      .limit(1);
-  }
-
-  private vaultWorkspaces(
+  vaultWorkspaces(
     tx: Transaction,
     userId: string,
-    after?: string,
-    includeDeleting = false,
-    kind?: VaultWorkspaceKind,
+    options: {
+      after?: string;
+      includeDeleting?: boolean;
+      kind?: VaultWorkspaceKind;
+      lock?: boolean;
+    } = {},
   ) {
+    const { after, includeDeleting = false, kind, lock = false } = options;
     const directGrant = alias(grants, 'workspace_grant');
     const rootGrant = alias(grants, 'workspace_root_grant');
     const objectId = sql<string | null>`(
@@ -506,7 +461,7 @@ export class Access {
     const readable = Object.keys(actions).filter((role) => actions[role].includes('read'));
 
     // Vaults are direct resource children. The nearer grant has precedence.
-    return tx
+    const query = tx
       .select({
         tenantId: sql<string>`${tenants.id}`.as('workspace_tenant_id'),
         scopeId: sql<string>`${scopes.id}`.as('workspace_scope_id'),
@@ -551,7 +506,45 @@ export class Access {
           after ? gt(scopes.id, after) : undefined,
         ),
       )
-      .orderBy(asc(scopes.id));
+      .orderBy(...(lock ? [asc(tenants.id), asc(scopes.id)] : [asc(scopes.id)]));
+
+    return lock ? query.for('update', { of: tenants }) : query;
+  }
+
+  private async insertTenant(tx: Transaction, userId: string, vaultKind: VaultWorkspaceKind = 'personal') {
+    const id = randomUUID();
+
+    await tx.insert(tenants).values({ id, product: this.manifest.product, policyHash: this.policyHash, vaultKind });
+
+    await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
+
+    await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
+
+    return { tenantId: id, scopeId: id };
+  }
+
+  private pendingVault(tx: Transaction, userId: string, kind: VaultWorkspaceKind) {
+    return tx
+      .select({ tenantId: tenants.id, scopeId: scopes.id })
+      .from(memberships)
+      .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+      .innerJoin(scopes, and(eq(scopes.tenantId, tenants.id), eq(scopes.parentId, tenants.id)))
+      .where(
+        and(
+          eq(memberships.userId, userId),
+          eq(memberships.owner, true),
+          isNull(memberships.revokedAt),
+          eq(tenants.product, this.manifest.product),
+          eq(tenants.policyHash, this.policyHash),
+          eq(scopes.kind, 'resource'),
+          eq(scopes.objectBackup, true),
+          eq(scopes.deletingBackup, false),
+          eq(tenants.vaultKind, kind),
+          notExists(vaultRegistry(tx)),
+        ),
+      )
+      .orderBy(desc(tenants.createdAt), asc(scopes.id))
+      .limit(1);
   }
 
   private async identity(tx: Transaction, actor: SessionActor) {

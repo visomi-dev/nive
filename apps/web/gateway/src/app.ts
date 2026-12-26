@@ -443,6 +443,12 @@ const vaultAuthWrites = new Set([
   '/auth/passkeys/change/start',
   '/auth/passkeys/change/registration/options',
   '/auth/passkeys/change/registration/verify',
+  '/auth/passkeys/change/replace/start',
+  '/auth/passkeys/change/replace/proof',
+  '/auth/passkeys/change/replace/registration/options',
+  '/auth/passkeys/change/replace/registration/verify',
+  '/auth/passkeys/change/replace/commit',
+  '/auth/passkeys/change/replace/cancel',
 ]);
 
 function isVaultApi(method: string, path: string): boolean {

@@ -7,6 +7,7 @@ declare module 'express-session' {
   interface SessionData {
     csrf?: string;
     passkeyStepUp?: string;
+    totpEnrolled?: string;
     passport?: { user: Express.User };
   }
 }

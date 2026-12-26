@@ -12445,6 +12445,110 @@
         <source>Use a code to confirm it’s you.</source>
         <target>Usa un código para confirmar que eres tú.</target>
       </trans-unit>
+      <trans-unit id="replaceHousehold" datatype="html">
+        <source>Household vault</source>
+        <target>Bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="replacePersonal" datatype="html">
+        <source>Personal vault</source>
+        <target>Bóveda personal</target>
+      </trans-unit>
+      <trans-unit id="replaceRecentFactor" datatype="html">
+        <source>Use your current passkey or a code by email.</source>
+        <target>Usa tu llave de acceso actual o un código por correo.</target>
+      </trans-unit>
+      <trans-unit id="replaceUseTotp" datatype="html">
+        <source>Use your authenticator app or current passkey.</source>
+        <target>Usa tu app de autenticación o tu llave de acceso actual.</target>
+      </trans-unit>
+      <trans-unit id="replaceEmailNeedsPassword" datatype="html">
+        <source>Email codes need an account password. Use your current passkey or authenticator app.</source>
+        <target>Necesitas una contraseña para usar códigos por correo. Usa tu llave de acceso actual o tu app de autenticación.</target>
+      </trans-unit>
+      <trans-unit id="replacePinInvalid" datatype="html">
+        <source>That PIN didn’t open your vault. Try again.</source>
+        <target>No pudimos desbloquear tu bóveda con ese PIN. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="replacePinStillWorks" datatype="html">
+        <source>Use your PIN or 12 words to unlock this vault.</source>
+        <target>Usa tu PIN o tus 12 palabras para desbloquear esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="replacePasskey" datatype="html">
+        <source>Replace passkey</source>
+        <target>Cambiar llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceDone" datatype="html">
+        <source>You replaced your passkey.</source>
+        <target>Cambiaste tu llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirmIdentity" datatype="html">
+        <source>Choose how to confirm it’s you.</source>
+        <target>Elige cómo confirmar que eres tú.</target>
+      </trans-unit>
+      <trans-unit id="replaceUseCurrent" datatype="html">
+        <source>Use your current passkey</source>
+        <target>Usar mi llave de acceso actual</target>
+      </trans-unit>
+      <trans-unit id="replaceEmailCode" datatype="html">
+        <source>Send a code by email</source>
+        <target>Enviar un código por correo</target>
+      </trans-unit>
+      <trans-unit id="replaceBackupCheck" datatype="html">
+        <source>Each vault needs a PIN on this device or your 12 words.</source>
+        <target>Cada bóveda necesita un PIN en este dispositivo o tus 12 palabras.</target>
+      </trans-unit>
+      <trans-unit id="replacePinChecked" datatype="html">
+        <source>PIN confirmed.</source>
+        <target>Confirmaste tu PIN.</target>
+      </trans-unit>
+      <trans-unit id="replaceWordsSaved" datatype="html">
+        <source>Your 12 words are set up.</source>
+        <target>Ya configuraste tus 12 palabras.</target>
+      </trans-unit>
+      <trans-unit id="replaceReview" datatype="html">
+        <source>Check vaults</source>
+        <target>Revisar mis bóvedas</target>
+      </trans-unit>
+      <trans-unit id="replaceCreateHint" datatype="html">
+        <source>Create your new passkey on another device or with a different passkey provider.</source>
+        <target>Crea tu nueva llave de acceso en otro dispositivo o con otro proveedor.</target>
+      </trans-unit>
+      <trans-unit id="replaceCreate" datatype="html">
+        <source>Create new passkey</source>
+        <target>Crear mi nueva llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirmHint" datatype="html">
+        <source>Use your new passkey to finish replacing it.</source>
+        <target>Usa tu nueva llave de acceso para confirmar el cambio.</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirm" datatype="html">
+        <source>Confirm new passkey</source>
+        <target>Confirmar mi nueva llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceOpenBackup" datatype="html">
+        <source>Open backup settings</source>
+        <target>Abrir opciones de respaldo</target>
+      </trans-unit>
+      <trans-unit id="replaceOpenDevices" datatype="html">
+        <source>Open device settings</source>
+        <target>Abrir opciones de dispositivos</target>
+      </trans-unit>
+      <trans-unit id="replaceFinish" datatype="html">
+        <source>Finish updating this device</source>
+        <target>Termina de actualizar este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="replaceUsePin" datatype="html">
+        <source>Enter your PIN to use the new passkey here.</source>
+        <target>Escribe tu PIN para usar aquí tu nueva llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replaceRecoverWords" datatype="html">
+        <source>Restore with 12 words</source>
+        <target>Restaurar con mis 12 palabras</target>
+      </trans-unit>
+      <trans-unit id="replaceBackupMissing" datatype="html">
+        <source>Set up a PIN or 12 words for <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</source>
+        <target>Configura un PIN o tus 12 palabras en <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

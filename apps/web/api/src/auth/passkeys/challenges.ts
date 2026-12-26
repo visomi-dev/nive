@@ -21,7 +21,13 @@ export function authenticationPurpose(purpose: 'sign-in' | 'combined'): Challeng
 }
 
 export function isCombinedCeremony(purpose: ChallengePurpose): boolean {
-  return ['combined-signup', 'combined-authentication', 'combined-step-up', 'combined-enrollment'].includes(purpose);
+  return [
+    'combined-signup',
+    'combined-authentication',
+    'combined-step-up',
+    'combined-enrollment',
+    'combined-replacement',
+  ].includes(purpose);
 }
 
 function boundChallenge(config: AuthConfig, sid: string, id: string, purpose: ChallengePurpose, binding?: string) {

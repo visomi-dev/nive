@@ -1,13 +1,14 @@
-import { vaultSchema } from '@visomi-stack/backend-db';
+import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import type { DomainPolicy, KeyDomain, CryptoScope } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
 
 export type PrivatePolicy = Extract<DomainPolicy, { readers: 'client-keys-only' }>;
 type ScopeContext = Pick<ScopeAccess, 'target' | 'scope' | 'ancestry'>;
 const { keyDevices, keyMembership, keyScopes } = vaultSchema;
+const { scopes } = persistenceSchema;
 
 export const keyPredicate = (key: KeyDomain) =>
   and(
@@ -23,6 +24,21 @@ export const keyDevicePredicate = (key: KeyDomain, deviceId: string) =>
     eq(keyDevices.domain, key.domain),
     eq(keyDevices.id, deviceId),
   );
+
+export function vaultRegistry(tx: ScopeAccess['tx'], signedOnly = false) {
+  // Bootstrap commits the first device and its registry in one transaction.
+  return tx
+    .select({ scopeId: keyScopes.scopeId })
+    .from(keyScopes)
+    .where(
+      and(
+        eq(keyScopes.tenantId, scopes.tenantId),
+        eq(keyScopes.scopeId, scopes.id),
+        eq(keyScopes.domain, 'private-resources'),
+        signedOnly ? and(isNotNull(keyScopes.membershipHead), vaultHasBootstrap(tx)) : undefined,
+      ),
+    );
+}
 
 export function vaultHasBootstrap(tx: ScopeAccess['tx']) {
   return exists(

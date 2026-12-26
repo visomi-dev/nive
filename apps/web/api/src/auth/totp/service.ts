@@ -159,7 +159,10 @@ export class Factors {
         .set({ status: 'revoked' })
         .where(and(eq(totpEnrollments.userId, user.id), eq(totpEnrollments.status, 'active')));
 
-      await tx.update(totpEnrollments).set({ status: 'active', lastStep: step }).where(eq(totpEnrollments.id, id));
+      await tx
+        .update(totpEnrollments)
+        .set({ status: 'active', lastStep: step, activatedAt: new Date() })
+        .where(eq(totpEnrollments.id, id));
 
       const codes = await this.replaceCodes(tx, user.id);
       const updated = await invalidate(tx, user.id, sid);

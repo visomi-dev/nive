@@ -401,6 +401,103 @@ export const firstPasskeyContracts = {
 export type FirstPasskeyOptionsInput = z.output<typeof firstPasskeyContracts.options.request>;
 export type FirstPasskeyVerifyInput = z.output<typeof firstPasskeyContracts.verify.request>;
 
+const operation = { operationId: identifierSchema };
+const pinScope = z.strictObject({
+  tenantId: identifierSchema,
+  scopeId: identifierSchema,
+  generation: z.number().int().positive(),
+});
+
+export const replacementInventoryDto = z.object({
+  vaults: z.array(
+    pinScope.extend({
+      kind: z.enum(['personal', 'family']).nullable(),
+      objectId: identifierSchema.nullable(),
+      words: z.boolean(),
+    }),
+  ),
+});
+export const replacementStartDto = z.object({
+  ...operation,
+  expiresAt: expirySchema,
+  assertion: authenticationOptionsDto.optional(),
+});
+
+function replacementRoute<const S extends z.ZodRawShape>(path: string, summary: string, body: S, output?: z.ZodType) {
+  return defineRoute({
+    ...passkeysContracts.registrationOptions,
+    path: `/passkeys/change/replace/${path}`,
+    operationId: `passkeys_replace_${path.replaceAll('/', '_')}`,
+    summary,
+    request: passkeyRequest({ body: z.strictObject(body) }),
+    responses: {
+      ...commonErrors,
+      ...(output
+        ? { 200: { description: summary, content: { 'application/json': { schema: output } } } }
+        : { 204: { description: summary } }),
+    },
+  });
+}
+
+export const replacementContracts = {
+  start: replacementRoute(
+    'start',
+    'Start replacement proof',
+    { proof: z.enum(['passkey', 'email', 'totp']) },
+    replacementStartDto,
+  ),
+  proof: replacementRoute(
+    'proof',
+    'Verify replacement proof',
+    {
+      ...operation,
+      proof: z.discriminatedUnion('kind', [
+        z.strictObject({
+          kind: z.literal('passkey'),
+          challengeId: identifierSchema,
+          response: authenticationResponseSchema,
+        }),
+        z.strictObject({ kind: z.enum(['email', 'totp']), code: z.string().regex(/^[0-9]{6}$/) }),
+      ]),
+    },
+    replacementInventoryDto,
+  ),
+  options: replacementRoute(
+    'registration/options',
+    'Begin replacement registration',
+    {
+      ...operation,
+      pinScopes: z.array(pinScope).max(256),
+    },
+    registrationOptionsDto,
+  ),
+  verify: replacementRoute(
+    'registration/verify',
+    'Stage the candidate passkey',
+    {
+      ...operation,
+      challengeId: identifierSchema,
+      response: registrationResponseSchema,
+    },
+    authenticationOptionsDto,
+  ),
+  commit: replacementRoute(
+    'commit',
+    'Replace the passkey and rotate the session',
+    {
+      ...operation,
+      challengeId: identifierSchema,
+      response: authenticationResponseSchema,
+    },
+    sessionSchema,
+  ),
+  cancel: replacementRoute('cancel', 'Cancel passkey replacement', operation),
+};
+
+export type ReplacementBody<K extends keyof typeof replacementContracts> = z.output<
+  (typeof replacementContracts)[K]['request']
+>;
+
 export const vaultPasskeyContracts = {
   authenticationOptions: defineRoute({
     ...passkeysContracts.authenticationOptions,
