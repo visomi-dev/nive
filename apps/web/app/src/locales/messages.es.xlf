@@ -2229,6 +2229,14 @@
         <source>Back to menu</source>
         <target state="translated">Volver al menú</target>
       </trans-unit>
+      <trans-unit id="accountStartupFailure" datatype="html">
+        <source>We couldn’t open your account page. Reload the page to try again.</source>
+      <target>No pudimos abrir la página de tu cuenta. Vuelve a cargar la página.</target>
+      </trans-unit>
+      <trans-unit id="authRetryLoad" datatype="html">
+        <source>Try again</source>
+      <target>Intenta de nuevo</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

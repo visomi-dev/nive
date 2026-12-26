@@ -78,12 +78,25 @@
         }
       </ul>
     } @else if (!roster.failure()) {
-      <app-loading-skeleton shape="rows" />
+      <app-loading-skeleton delayed shape="rows" />
     }
   }
 
   @if (roster.failure()) {
     <p role="alert" i18n="@@householdMembersUnavailable">Household members couldn’t be loaded.</p>
+
+    <button
+      appUI
+      #reloadMembers="appButton"
+      type="button"
+      variant="secondary"
+      class="w-fit"
+      uiBusyDelay="300"
+      (click)="reloadMembers.track(roster.refresh())"
+      i18n="@@householdRetryAccess"
+    >
+      Try again
+    </button>
   }
 
   @if (!guided() && section() === 'rotation' && phase() === 'rotating') {

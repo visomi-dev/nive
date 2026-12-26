@@ -46,8 +46,27 @@
       Invite members
     </h1>
   } @else if ((!ledger || !online) && !step && !copyTarget()) {
-    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" #heading i18n="@@householdTitle">
-      Household
+    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" #heading>
+      @switch (online ? screen : '') {
+        @case ('settings') {
+          <ng-container i18n="@@householdSettings">Household settings</ng-container>
+        }
+        @case ('settings/people') {
+          <ng-container i18n="@@householdMembers">Household members</ng-container>
+        }
+        @case ('settings/invitations') {
+          <ng-container i18n="@@householdInvitations">Invitations</ng-container>
+        }
+        @case ('settings/devices') {
+          <ng-container i18n="@@menuDevices">Devices</ng-container>
+        }
+        @case ('expenses') {
+          <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
+        }
+        @default {
+          <ng-container i18n="@@householdTitle">Household</ng-container>
+        }
+      }
     </h1>
   }
 
@@ -278,17 +297,19 @@
       <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
     }
   } @else if (awaiting) {
-    <div class="grid gap-2 rounded-xl border border-amber-500/45 p-3">
-      <p role="status" i18n="@@householdVerifying">Checking your access to the household…</p>
+    @if (sync.phase() === 'retry') {
+      <div class="grid gap-2 rounded-xl border border-amber-500/45 p-3">
+        <p role="alert" i18n="@@householdAccessFailed">We couldn’t check your household access.</p>
 
-      @if (sync.phase() === 'retry') {
         <button appUI type="button" variant="secondary" (click)="sync.retry()" i18n="@@householdRetryAccess">
           Try again
         </button>
-      }
-    </div>
+      </div>
+    } @else {
+      <app-loading-status label="Checking your access to the household…" i18n-label="@@householdVerifying" />
 
-    <ng-container [ngTemplateOutlet]="ledgerLoading" />
+      <ng-container [ngTemplateOutlet]="ledgerLoading" />
+    }
   } @else if (workspace.enrolled() && workspace.hasBinding()) {
     @if (step) {
       <app-vault-unlock [embedded]="true" />
@@ -355,15 +376,21 @@
 </div>
 
 <ng-template #ledgerLoading>
-  <section appUI="card">
-    <h2 appUI uiSize="md" aria-hidden="true" i18n="@@householdTotals">Monthly totals</h2>
+  @if (isSettingsPage) {
+    <app-loading-skeleton delayed shape="rows" [wait-key]="screen" />
+  } @else {
+    <section appUI="card">
+      <h2 appUI uiSize="md" i18n="@@householdTotals">Monthly totals</h2>
 
-    <app-loading-skeleton shape="summary" />
-  </section>
+      <app-loading-skeleton delayed shape="summary" />
+    </section>
 
-  <section appUI="card">
-    <app-loading-skeleton shape="table" />
-  </section>
+    <section appUI="card">
+      <h2 appUI uiSize="md" i18n="@@householdSharedExpenses">Shared expenses</h2>
+
+      <app-loading-skeleton delayed shape="table" />
+    </section>
+  }
 </ng-template>
 
 <ng-template #settings>
@@ -493,7 +520,11 @@
         This setting is unavailable
       </h1>
     } @else {
-      <app-loading-skeleton shape="rows" />
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
+        Household settings
+      </h1>
+
+      <app-loading-skeleton delayed shape="rows" [wait-key]="screen" />
     }
   }
 </ng-template>

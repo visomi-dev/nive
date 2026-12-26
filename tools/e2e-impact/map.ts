@@ -44,6 +44,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/gateway/e2e/authentication.e2e.spec.ts': ['@gateway', '@session', '@passkeys', '@api', '@pwd-auth', '@otp'],
   // Access coverage spans registration, second factors, resets, and session isolation.
   'apps/web/app-e2e/auth/access.auth.spec.ts': ['@sign-up', '@pwd-auth', '@session', '@otp', '@sign-in', '@pwd-reset'],
+  'apps/web/app-e2e/auth/delayed-loading.auth.spec.ts': ['@session', '@household'],
   'apps/web/app-e2e/auth/review-ui.auth.spec.ts': ['@devices', '@shell'],
   // The same form-progress checks cover independent signup, verification, and recovery forms.
   'apps/web/app-e2e/auth/busy-forms.auth.spec.ts': [

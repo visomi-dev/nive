@@ -5,120 +5,130 @@
 
   <app-auth-feedback [action]="action" />
 
-  @if (action.loading()) {
-    <app-loading-skeleton shape="cards" />
-  } @else {
-    <div class="grid divide-y divide-muted/30">
+  <div class="grid divide-y divide-muted/30">
+    <section class="grid gap-1 py-3">
+      <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
+
+      <p appUI tone="muted" i18n="@@authPasskeysDescription">Manage the passkeys you use to sign in.</p>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 w-fit items-center"
+        routerLink="/security/passkeys"
+        i18n="@@authManagePasskeys"
+      >
+        Manage passkeys
+      </a>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 w-fit items-center"
+        [href]="links.href('vault', '/vault/passkeys')"
+        i18n="@@vaultUnlockPasskeys"
+      >
+        Vault passkeys
+      </a>
+    </section>
+
+    <section class="grid gap-1 py-3">
+      <h2 appUI uiSize="sm" i18n="@@authPassword">Password</h2>
+
+      <div class="min-h-6">
+        @if (action.loading()) {
+          <app-loading-skeleton delayed shape="line" />
+        } @else if (methods()) {
+          <p appUI tone="muted">{{ methods()?.password ? enabled : disabled }}</p>
+        }
+      </div>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 w-fit items-center"
+        routerLink="/security/password"
+        i18n="@@authManagePassword"
+      >
+        Manage password
+      </a>
+    </section>
+
+    @if (session.providers()?.google?.enabled || methods()?.google?.length) {
       <section class="grid gap-1 py-3">
-        <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
+        <h2 appUI uiSize="sm">Google</h2>
 
-        <p appUI tone="muted" i18n="@@authPasskeysDescription">Manage the passkeys you use to sign in.</p>
-
-        <a
-          appUI
-          class="inline-flex min-h-11 w-fit items-center"
-          routerLink="/security/passkeys"
-          i18n="@@authManagePasskeys"
-        >
-          Manage passkeys
-        </a>
-
-        <a
-          appUI
-          class="inline-flex min-h-11 w-fit items-center"
-          [href]="links.href('vault', '/vault/passkeys')"
-          i18n="@@vaultUnlockPasskeys"
-        >
-          Vault passkeys
-        </a>
-      </section>
-
-      <section class="grid gap-1 py-3">
-        <h2 appUI uiSize="sm" i18n="@@authPassword">Password</h2>
-
-        <p appUI tone="muted">{{ methods()?.password ? enabled : disabled }}</p>
-
-        <a
-          appUI
-          class="inline-flex min-h-11 w-fit items-center"
-          routerLink="/security/password"
-          i18n="@@authManagePassword"
-        >
-          Manage password
-        </a>
-      </section>
-
-      @if (session.providers()?.google?.enabled || methods()?.google?.length) {
-        <section class="grid gap-1 py-3">
-          <h2 appUI uiSize="sm">Google</h2>
-
-          <p appUI tone="muted">{{ methods()?.google?.length ? enabled : disabled }}</p>
-
-          <a
-            appUI
-            class="inline-flex min-h-11 w-fit items-center"
-            routerLink="/security/google"
-            i18n="@@authManageGoogle"
-          >
-            Manage Google
-          </a>
-        </section>
-      }
-
-      @if (session.providers()?.totp || methods()?.totp) {
-        <section class="grid gap-1 py-3">
-          <h2 appUI uiSize="sm" i18n="@@authAuthenticator">Authenticator app</h2>
-
-          <p appUI tone="muted">{{ methods()?.totp ? enabled : disabled }}</p>
-
-          <a
-            appUI
-            class="inline-flex min-h-11 w-fit items-center"
-            routerLink="/security/totp"
-            i18n="@@authManageAuthenticator"
-          >
-            Manage authenticator
-          </a>
-
-          @if (methods()?.totp) {
-            <a
-              appUI
-              class="inline-flex min-h-11 w-fit items-center"
-              routerLink="/security/recovery-codes"
-              i18n="@@authBackupCodes"
-            >
-              Backup codes
-            </a>
+        <div class="min-h-6">
+          @if (!action.loading() && methods()) {
+            <p appUI tone="muted">{{ methods()?.google?.length ? enabled : disabled }}</p>
           }
-        </section>
-      }
-
-      <section class="grid gap-1 py-3">
-        <h2 appUI uiSize="sm" i18n="@@authSessions">Sessions</h2>
-
-        <p appUI tone="muted" i18n="@@authSessionsDescription">
-          See your active sessions and close any you no longer need.
-        </p>
+        </div>
 
         <a
           appUI
           class="inline-flex min-h-11 w-fit items-center"
-          routerLink="/security/sessions"
-          i18n="@@authManageSessions"
+          routerLink="/security/google"
+          i18n="@@authManageGoogle"
         >
-          Manage sessions
+          Manage Google
         </a>
       </section>
+    }
 
+    @if (session.providers()?.totp || methods()?.totp) {
       <section class="grid gap-1 py-3">
-        <h2 appUI uiSize="sm" i18n="@@authAccount">Account</h2>
+        <h2 appUI uiSize="sm" i18n="@@authAuthenticator">Authenticator app</h2>
 
-        <p appUI tone="muted" i18n="@@authEmailSecurityDescription">Keep your recovery email up to date.</p>
+        <div class="min-h-6">
+          @if (!action.loading() && methods()) {
+            <p appUI tone="muted">{{ methods()?.totp ? enabled : disabled }}</p>
+          }
+        </div>
 
-        <a appUI class="inline-flex min-h-11 w-fit items-center" routerLink="/account" i18n="@@authManageAccount">
-          Manage account
+        <a
+          appUI
+          class="inline-flex min-h-11 w-fit items-center"
+          routerLink="/security/totp"
+          i18n="@@authManageAuthenticator"
+        >
+          Manage authenticator
         </a>
+
+        @if (methods()?.totp) {
+          <a
+            appUI
+            class="inline-flex min-h-11 w-fit items-center"
+            routerLink="/security/recovery-codes"
+            i18n="@@authBackupCodes"
+          >
+            Backup codes
+          </a>
+        }
       </section>
-    </div>
-  }
+    }
+
+    <section class="grid gap-1 py-3">
+      <h2 appUI uiSize="sm" i18n="@@authSessions">Sessions</h2>
+
+      <p appUI tone="muted" i18n="@@authSessionsDescription">
+        See your active sessions and close any you no longer need.
+      </p>
+
+      <a
+        appUI
+        class="inline-flex min-h-11 w-fit items-center"
+        routerLink="/security/sessions"
+        i18n="@@authManageSessions"
+      >
+        Manage sessions
+      </a>
+    </section>
+
+    <section class="grid gap-1 py-3">
+      <h2 appUI uiSize="sm" i18n="@@authAccount">Account</h2>
+
+      <p appUI tone="muted" i18n="@@authEmailSecurityDescription">Keep your recovery email up to date.</p>
+
+      <a appUI class="inline-flex min-h-11 w-fit items-center" routerLink="/account" i18n="@@authManageAccount">
+        Manage account
+      </a>
+    </section>
+  </div>
 </section>

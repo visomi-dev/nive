@@ -198,7 +198,7 @@
         @if (backed() && !pairing.reviewProof()) {
           @if (review()) {
             @if (!pairing.message()) {
-              <app-loading-skeleton shape="form" />
+              <app-loading-skeleton delayed shape="form" />
             }
           } @else {
             <ol class="list-decimal space-y-2 pl-5 text-sm">

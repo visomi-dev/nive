@@ -12441,6 +12441,10 @@
           <context context-type="linenumber">12</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdAccessFailed" datatype="html">
+        <source>We couldn’t check your household access.</source>
+      <target>No pudimos confirmar tu acceso al hogar.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

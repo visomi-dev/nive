@@ -294,6 +294,33 @@ export class HouseholdJoin {
     this.focusStep.set(true);
   }
 
+  protected async loadInvitation(): Promise<void> {
+    this.loading.set(true);
+    this.error.set('');
+
+    try {
+      this.readLink();
+
+      await this.session.load();
+
+      if (this.session.full()) {
+        await this.loadPreview();
+
+        return;
+      }
+
+      if (this.link && this.session.status() === 'ready' && this.links.origin('auth')) {
+        const query = new URLSearchParams({ returnTo: route });
+
+        this.view?.location.replace(this.links.href('auth', `/auth/sign-in?${query}`));
+      }
+    } catch (error) {
+      this.error.set(vaultWorkspaceNotice(error, true, false));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   private async loadPreview() {
     const link = this.link;
     const owner = this.session.user()?.id;
@@ -452,30 +479,6 @@ export class HouseholdJoin {
   private clearLink(): void {
     this.view?.sessionStorage.removeItem(storageKey);
     this.link = undefined;
-  }
-
-  private async loadInvitation() {
-    try {
-      this.readLink();
-
-      await this.session.load();
-
-      if (this.session.full()) {
-        await this.loadPreview();
-
-        return;
-      }
-
-      if (this.link && this.session.status() === 'ready' && this.links.origin('auth')) {
-        const query = new URLSearchParams({ returnTo: route });
-
-        this.view?.location.replace(this.links.href('auth', `/auth/sign-in?${query}`));
-      }
-    } catch (error) {
-      this.error.set(vaultWorkspaceNotice(error, true, false));
-    } finally {
-      this.loading.set(false);
-    }
   }
 
   private readonly load = afterNextRender(() => {

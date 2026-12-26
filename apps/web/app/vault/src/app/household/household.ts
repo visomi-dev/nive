@@ -1,3 +1,4 @@
+import { LoadingStatus } from '@nive/web-angular/ui/feedback/loading-status';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -55,6 +56,7 @@ import { householdScreen } from './household-route';
 @Component({
   selector: 'app-household',
   imports: [
+    LoadingStatus,
     VaultDevices,
     PinRetirement,
     PinRecoveryReview,

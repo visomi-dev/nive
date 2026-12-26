@@ -1133,7 +1133,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/ui/feedback/loading-skeleton.html</context>
-          <context context-type="linenumber">1,3</context>
+          <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionOffline" datatype="html">
