@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 
 import { reviewDetails, type ReviewPlan } from '@nive/finance';
 
+import type { HouseholdReview } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
 import {
   importApprovalDigest,
@@ -13,8 +14,8 @@ import {
   type RuntimeImportPlan,
 } from './import-plan';
 
-export function requireTerminal(input = process.stdin) {
-  if (!input.isTTY) {
+export function requireTerminal(stream: { isTTY?: boolean } = process.stdin) {
+  if (!stream.isTTY) {
     throw new Error('terminal_required');
   }
 }
@@ -163,6 +164,33 @@ type ReviewTerminal = {
   question: (prompt: string) => Promise<string>;
 };
 
+export async function reviewHouseholdInTerminal(
+  { scopeId, revision, summaryLines, lines }: HouseholdReview,
+  digest: string,
+  terminal: ReviewTerminal,
+) {
+  const heading = `Household ${scopeId} · Revision ${revision}`;
+
+  if (!summaryLines) {
+    return reviewLinesInTerminal(heading, digest, lines, terminal);
+  }
+
+  requireTerminal(terminal);
+  terminal.write(`${heading}\nSHA-256 ${digest}\n${summaryLines.join('\n')}\n`);
+
+  if (lines.length > reviewPageSize(terminal)) {
+    const answer = await terminal.question(`See all ${lines.length} rows? [y/N] `);
+
+    if (answer.trim().toLowerCase() !== 'y') {
+      terminal.write(`${lines.length} rows were omitted from the display.\n`);
+
+      return approveInTerminal(digest, terminal);
+    }
+  }
+
+  return reviewPagesInTerminal(digest, lines, terminal);
+}
+
 export async function reviewLinesInTerminal(
   summary: string,
   digest: string,
@@ -170,13 +198,19 @@ export async function reviewLinesInTerminal(
   terminal: ReviewTerminal,
   digestLabel = 'SHA-256',
 ) {
-  if (!terminal.isTTY) {
-    throw new Error('terminal_required');
-  }
-
-  const pageSize = Math.max(5, (terminal.rows ?? 24) - 4);
-
+  requireTerminal(terminal);
   terminal.write(`${summary}\n${digestLabel} ${digest}\n`);
+
+  return reviewPagesInTerminal(digest, lines, terminal);
+}
+
+function reviewPageSize({ rows }: ReviewTerminal) {
+  return Math.max(5, (rows ?? 24) - 4);
+}
+
+async function reviewPagesInTerminal(digest: string, lines: string[], terminal: ReviewTerminal) {
+  const pageSize = reviewPageSize(terminal);
+
   for (let index = 0; index < lines.length; index += pageSize) {
     terminal.write(`${lines.slice(index, index + pageSize).join('\n')}\n`);
 
@@ -191,6 +225,10 @@ export async function reviewLinesInTerminal(
     }
   }
 
+  return approveInTerminal(digest, terminal);
+}
+
+async function approveInTerminal(digest: string, terminal: ReviewTerminal) {
   const answer = await terminal.question('Apply this plan? [y/N] ');
 
   return answer === 'y' ? digest : undefined;

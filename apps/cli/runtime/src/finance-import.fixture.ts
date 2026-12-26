@@ -76,7 +76,7 @@ export function importFixture() {
     elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
   };
   const receivedApproval = vi.fn<(digest: string) => void>();
-  const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
+  const invoke = vi.fn<typeof callVault>(async (_directory, command, lifetime, approve) => {
     if (command.kind === 'finance-read') {
       return vault.query(command.read);
     }
@@ -90,12 +90,12 @@ export function importFixture() {
     }
 
     const digest = await financePlanDigest(command.plan, command.importSelections);
-    const approval = await approve?.({ approvalDigest: digest });
+    const approval = await approve?.({ approvalDigest: digest }, lifetime);
 
     expect(approval).toBe(digest);
     receivedApproval(digest);
 
-    await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
+    await expect(approve?.({ approvalDigest: '0'.repeat(64) }, lifetime)).rejects.toThrow('plan_changed');
 
     return 'batch' in command.plan
       ? vault.applyImport(head, command.plan, digest, command.importSelections)

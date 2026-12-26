@@ -3,6 +3,7 @@ import { HouseholdCapacityError } from '@nive/household';
 import { type z } from 'zod';
 
 import { householdCapacityErrorMessage } from './household-capacity-copy';
+import { HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
 
 const copy = importReviewCopy();
@@ -139,6 +140,7 @@ export const financeErrors = new Map([
 ]);
 
 export const householdOperationErrors = new Map([
+  ['household_import_scope', 'Choose the Household scope specified in the import file.'],
   ['household_read_only', 'Update Nive to save changes to your Household.'],
   ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
   ['household_entry_unavailable', 'This Household entry is missing, voided or inactive.'],
@@ -151,6 +153,12 @@ export const householdOperationErrors = new Map([
 const householdErrors = new Map([
   ...householdOperationErrors,
   ['household_storage_limit', 'This change would exceed your Household storage limit.'],
+  ['household_import_file', 'Choose a readable UTF-8 JSON file up to 8 MiB.'],
+  ['household_import_format', 'Enter a Household scope ID and an array of 1 to 5,000 rows.'],
+  [
+    'household_import_locked',
+    'Your Household vault locked during review, so unlock it and run the same command again.',
+  ],
   ['household_ledger_unreadable', 'The Household ledger could not be verified.'],
   ['household_scope_required', 'Several Household vaults match. Specify a Household scope ID.'],
   ['device_approval_required', 'This device needs Household approval. Check its membership in the web app.'],
@@ -159,7 +167,25 @@ const householdErrors = new Map([
   ['revoked', 'This runtime no longer has access to the Household vault.'],
 ]);
 
+const householdImportIssueMessages = {
+  invalid_row: 'Check the entry kind, currency and fields.',
+  currency_mismatch: 'Use the Household currency.',
+  participant_unavailable: 'Use an active Household participant ID.',
+  entry_conflict: 'This UUID already identifies a different entry.',
+};
+
 export function householdFailure(error: unknown, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
+  if (error instanceof HouseholdImportRowsError) {
+    return {
+      error: error.message,
+      issues: error.issues,
+      message: [
+        'Fix these rows and run the import again.',
+        ...error.issues.map(({ row, reason }) => `Row ${row}. ${householdImportIssueMessages[reason]}`),
+      ].join('\n'),
+    };
+  }
+
   if (error instanceof HouseholdCapacityError) {
     return { error: error.code, capacity: error.capacity, message: householdCapacityErrorMessage(error, locale) };
   }
