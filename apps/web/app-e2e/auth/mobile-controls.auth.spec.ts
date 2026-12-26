@@ -16,12 +16,14 @@ import {
 } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
 
-async function expectCenteredButton(button: Locator): Promise<void> {
-  await expect(button).toBeEnabled();
+async function expectCenteredAction(action: Locator): Promise<void> {
+  await expect(action).toBeVisible();
 
-  await button.page().evaluate(() => document.fonts.ready);
+  await expect(action).toBeEnabled();
 
-  const geometry = await button.evaluate((element) => {
+  await action.page().evaluate(() => document.fonts.ready);
+
+  const geometry = await action.evaluate((element) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     let label = walker.nextNode();
 
@@ -30,7 +32,7 @@ async function expectCenteredButton(button: Locator): Promise<void> {
     }
 
     if (!label) {
-      throw new Error('The button has no text label');
+      throw new Error('The action has no text label');
     }
 
     const range = document.createRange();
@@ -54,6 +56,11 @@ async function expectCenteredButton(button: Locator): Promise<void> {
     };
 
     const before = measure();
+
+    if (!(element instanceof HTMLButtonElement)) {
+      return { before };
+    }
+
     const original = element.getAttribute('aria-busy');
 
     element.setAttribute('aria-busy', 'true');
@@ -76,6 +83,11 @@ async function expectCenteredButton(button: Locator): Promise<void> {
 
   expect(geometry.before.lines).toBe(1);
   expect(geometry.before.centered).toBeLessThanOrEqual(1);
+
+  if (!geometry.during) {
+    return;
+  }
+
   expect(geometry.during).toEqual(geometry.before);
   expect(geometry.spinnerStart).toBeGreaterThanOrEqual(geometry.during.textRight);
 }
@@ -90,7 +102,7 @@ test(
 
     await page.goto(surfacePath('auth', '/es/auth/sign-up'));
 
-    await expectCenteredButton(page.getByRole('button', { name: 'Crear con huella o rostro', exact: true }));
+    await expectCenteredAction(page.getByRole('button', { name: 'Crear con huella o rostro', exact: true }));
 
     const email = await signup(page);
 
@@ -132,13 +144,26 @@ test(
 
       await expectLockedHome(recovery);
 
-      await recovery.goto(surfacePath('vault', `/es/vault/pairing?${query}`));
+      const recoveryUrl = surfacePath('vault', `/es/vault/pairing?${query}`);
+      const openRecovery = async () => {
+        await recovery.goto(recoveryUrl);
 
-      await recovery.getByRole('button', { name: 'Recupera tu bóveda', exact: true }).click();
+        await recovery.getByRole('button', { name: 'Recupera tu bóveda', exact: true }).click();
 
-      await expect(recovery.getByLabel('Tus 12 palabras', { exact: true })).toBeVisible({ timeout: 20_000 });
+        await expect(recovery.getByLabel('Tus 12 palabras', { exact: true })).toBeVisible({ timeout: 20_000 });
+      };
 
-      await expectCenteredButton(recovery.getByRole('button', { name: 'Recuperar con huella o rostro', exact: true }));
+      await openRecovery();
+
+      await expectCenteredAction(recovery.getByRole('link', { name: 'Crear mi llave de acceso', exact: true }));
+
+      await fresh.route('**/api/auth/passkeys/vault-credentials', (route) =>
+        route.fulfill({ json: { credentialIds: ['layout-test-passkey'] } }),
+      );
+
+      await openRecovery();
+
+      await expectCenteredAction(recovery.getByRole('button', { name: 'Recuperar con huella o rostro', exact: true }));
     } finally {
       await fresh.close();
     }
