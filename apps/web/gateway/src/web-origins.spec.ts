@@ -543,9 +543,8 @@ it.each([
     expect(page.body).toContain(`<html lang="${lang}">`);
     expect(page.body).toContain(`<title>${heading} · Nive</title>`);
     expect(page.body).toContain(`<h1>${heading}</h1>`);
-    expect(page.body).toContain('<progress');
-    expect(page.body).toContain('src="/static/brand/isotype.svg"');
-    expect(page.body).toContain('media="(prefers-color-scheme: dark)" srcset="/static/brand/isotype-dark.svg"');
+    expect(page.body).toContain(`<progress aria-label="${heading}"></progress>`);
+    expect(page.body).not.toMatch(/<(?:picture|img)\b/);
     expect(page.body).toContain('href="/handoff/entry.css"');
     expect(page.body).not.toMatch(/<style|\son\w+=/);
 

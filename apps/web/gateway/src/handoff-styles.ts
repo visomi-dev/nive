@@ -42,9 +42,11 @@ export const handoffStyles = `
   }
   h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
   progress {
+    /* The failure link takes over this element's place after the heading. */
+    order: -1;
     appearance: none;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 2.25rem;
+    height: 2.25rem;
     border: 0;
     background: var(--brand);
     mask: url('/static/brand/nive-loader-smil.svg') center / contain no-repeat;

@@ -60,6 +60,10 @@ for (const locale of ['en', 'es']) {
   test(`the ${locale} footer links to both localized legal documents`, { tag: '@site-pages' }, async ({ page }) => {
     await page.goto(`/${locale}/`);
 
+    const footer = page.getByRole('contentinfo');
+
+    await expect(footer.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+
     const agentNotice =
       locale === 'es'
         ? 'Tu asistente ve lo que le compartes, y su proveedor lo trata con sus propias reglas. Los gastos del día a día los puede registrar sin preguntarte.'
@@ -91,7 +95,6 @@ for (const locale of ['en', 'es']) {
     for (const { path, label, title, content } of documents) {
       await page.goto(`/${locale}/`);
 
-      const footer = page.getByRole('contentinfo');
       const link = footer.getByRole('link', { name: label, exact: true });
 
       await expect(link).toHaveAttribute('href', `/${locale}/${path}/`);
@@ -319,6 +322,14 @@ for (const locale of ['en', 'es']) {
           const header = page.getByRole('banner');
           const controls = header.getByRole('link').or(header.getByRole('button'));
           const heading = page.getByRole('heading', { level: 1 });
+          const brand = header.getByRole('link', { name: 'Nive', exact: true });
+          const logo = brand.locator('img:visible');
+
+          await expect(brand).toHaveText('');
+
+          await expect(logo).toHaveCount(1);
+
+          await expect(logo).toHaveAttribute('src', theme === 'dark' ? /\/logotype-dark\./ : /\/logotype\./);
 
           await expect(header.getByRole('button')).toHaveAttribute('aria-pressed', String(theme === 'dark'));
 

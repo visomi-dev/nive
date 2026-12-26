@@ -1,11 +1,9 @@
 ---
 import { sitePath, type SiteLocale } from '../../content/site';
-import isotype from '../../../../../../assets/brand/isotype.svg?url';
-import darkIsotype from '../../../../../../assets/brand/isotype-dark.svg?url';
-import logotype from '../../../../../../assets/brand/logotype.svg?url';
-import darkLogotype from '../../../../../../assets/brand/logotype-dark.svg?url';
-type Props = { locale: SiteLocale; compact?: boolean };
-const { locale, compact = false } = Astro.props;
+import BrandLogotype from './brand-logotype.astro';
+
+type Props = { locale: SiteLocale };
+const { locale } = Astro.props;
 ---
 
 <a
@@ -13,20 +11,5 @@ const { locale, compact = false } = Astro.props;
   aria-label="Nive"
   class="ui-focus-ring inline-flex min-h-11 shrink-0 items-center rounded-lg"
 >
-  {[
-    { icon: isotype, logo: logotype, themeClass: 'block dark:hidden' },
-    { icon: darkIsotype, logo: darkLogotype, themeClass: 'hidden dark:block' },
-  ].map(({ icon, logo, themeClass }) => (
-    <picture class={themeClass}>
-      {compact && <source media="(max-width: 639px)" srcset={icon} width="72" height="72" />}
-
-      <img
-        src={logo}
-        alt=""
-        width="247"
-        height="85"
-        class:list={['block h-10 object-contain', compact ? 'w-10 sm:w-auto' : 'w-auto']}
-      />
-    </picture>
-  ))}
+  <BrandLogotype />
 </a>

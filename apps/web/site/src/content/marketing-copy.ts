@@ -5,7 +5,6 @@ type Section = { eyebrow: string; title: string; body: string; points: string[] 
 
 export type MarketingCopy = {
   skip: string;
-  home: string;
   navigationLabel: string;
   navigation: string[];
   signIn: string;
@@ -26,7 +25,6 @@ export type MarketingCopy = {
 
 const englishMarketingCopy: MarketingCopy = {
   skip: 'Skip to content',
-  home: 'Home',
   navigationLabel: 'Main navigation',
   navigation: ['How it helps', 'How to start', 'Your data'],
   signIn: 'Sign in',
