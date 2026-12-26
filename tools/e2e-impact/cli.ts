@@ -201,7 +201,7 @@ async function gatedSelection(full: boolean, project?: string) {
 
 function authCiShards(jobs: Selection[]): CiSelection[] {
   return jobs.flatMap((job) =>
-    ['1/2', '2/2'].flatMap((shard) => {
+    ['1/3', '2/3', '3/3'].flatMap((shard) => {
       const report = listTests(authSuite, [`--project=${job.browser}`, `--shard=${shard}`, ...specFilters(job.specs)]);
 
       return report.suites.length ? [{ ...job, shard }] : [];

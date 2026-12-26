@@ -665,7 +665,7 @@ locations, and unclassified changes run all specs for the Nx-affected E2E projec
 Changes to the CI workflow run the full E2E suites through the selector without
 invalidating Nx task caches.
 Pushes to main and manual CI runs execute the full suites.
-CI shards each auth browser's selected tests with Playwright and omits empty shards.
+CI splits each auth browser's selected tests into three Playwright shards and omits empty shards.
 Pull requests also stress the first four directly changed `*.auth.spec.ts` files
 in sorted path order, using the PR diff. Each eligible auth browser runs those
 files with `--repeat-each=3 --retries=0 --fail-on-flaky-tests`. A stress failure
