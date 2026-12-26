@@ -100,19 +100,23 @@
         Your device will ask for your fingerprint, face or PIN.
       </p>
 
-      <button
-        appUI
-        #setupPasskey="appButton"
-        uiBusyDelay="300"
-        type="button"
-        class="w-full"
-        #passkeySetupButton
-        aria-describedby="vault-passkey-help"
-        [disabled]="!setupPasskey.pending() && workspace.busy()"
-        (click)="setupPasskey.track(workspace.unlock(true))"
-      >
-        <ng-container i18n="@@vaultPrfSetup">Use fingerprint or face</ng-container>
-      </button>
+      @if (workspace.needsFirstPasskey()) {
+        <app-create-passkey-link />
+      } @else {
+        <button
+          appUI
+          #setupPasskey="appButton"
+          uiBusyDelay="300"
+          type="button"
+          class="w-full"
+          #passkeySetupButton
+          aria-describedby="vault-passkey-help"
+          [disabled]="!setupPasskey.pending() && workspace.busy()"
+          (click)="setupPasskey.track(workspace.unlock(true))"
+        >
+          <ng-container i18n="@@vaultPrfSetup">Use fingerprint or face</ng-container>
+        </button>
+      }
 
       @if (!workspace.hasBinding()) {
         @if (!guided()) {

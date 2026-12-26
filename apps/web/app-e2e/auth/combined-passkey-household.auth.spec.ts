@@ -292,11 +292,7 @@ test(
 
     await signOut(page);
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-    await button(page, 'Sign in with a passkey').click();
-
-    await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible(householdSync);
+    await signIn(page, '?returnTo=%2Fvault');
 
     await householdHome(page);
 

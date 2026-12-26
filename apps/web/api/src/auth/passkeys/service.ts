@@ -373,7 +373,7 @@ export class Passkeys {
   async vaultCredentialIds(user: Express.User): Promise<string[]> {
     const rows = await this.vaultCredentials(user.id);
 
-    return rows.map(({ credentialId }) => credentialId);
+    return rows.flatMap(({ credentialId, purpose }) => (purpose === 'combined' ? [credentialId] : []));
   }
 
   async rename(sid: string, user: Express.User, id: string, label: string, purpose: CredentialPurpose = 'sign-in') {

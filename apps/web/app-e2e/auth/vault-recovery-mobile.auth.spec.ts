@@ -10,7 +10,7 @@ import {
   signup,
   test,
   virtualPasskey,
-  addSignInPasskey,
+  createAccountPasskey,
   startVaultRecovery,
 } from './support/fixtures';
 
@@ -58,7 +58,7 @@ async function startVault(page: Page, usePasskey: boolean) {
   const email = await signup(page);
 
   if (usePasskey) {
-    await addSignInPasskey(page);
+    await createAccountPasskey(page, email);
   }
 
   await page.goto(directory);

@@ -10,7 +10,8 @@ import {
   saveRecoveryWords,
   surfacePath,
   test,
-  verifyPasskeySignup,
+  createAccountPasskey,
+  signup,
   virtualPasskey,
 } from './support/fixtures';
 import { personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
@@ -589,16 +590,16 @@ test(
 );
 
 test(
-  'creates a vault in Welcome with the passkey registered during sign-up',
+  'creates a vault in Welcome with the passkey registered for the account',
   { tag: '@welcome' },
   async ({ page, browserName }) => {
     // eslint-disable-next-line playwright/no-skipped-test -- Only the Chromium authenticator exposes PRF.
     test.skip(browserName !== 'chromium', 'Requires a virtual authenticator with PRF');
     const { credentialIds } = await virtualPasskey(page);
 
-    await verifyPasskeySignup(page);
+    const email = await signup(page);
 
-    await button(page, 'Create my passkey').click();
+    await createAccountPasskey(page, email, '/welcome');
 
     await continueAfterSignup(page);
 

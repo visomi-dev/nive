@@ -4,7 +4,17 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
-import { authClientHeaders, expect, register, test, waitForRequestWindow } from './support/fixtures';
+import {
+  authClientHeaders,
+  copyAccountPasskey,
+  createAccountPasskey,
+  expect,
+  register,
+  surfacePath,
+  test,
+  virtualPasskey,
+  waitForRequestWindow,
+} from './support/fixtures';
 import { completeVaultPull, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
 import { reviewRuntimeTransactionPlan } from './support/runtime';
 import { completeShortPin } from './support/short-signup';
@@ -14,19 +24,71 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { name, 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
-test(
-  'links an agent in Welcome and detects the budget it builds',
-  { tag: '@onboarding-agent' },
-  async ({ page, baseURL, runtime }) => {
-    test.slow();
+async function unlockAgentVault(page: Page) {
+  const unlock = page.getByLabel('Your PIN', { exact: true });
 
-    const local = await runtime(baseURL!, { publishedBundle: process.env['VIS331_PUBLISHED_MCP_BUNDLE'] });
+  await expect(unlock).toBeVisible();
 
+  await unlock.fill('048261');
+
+  await button(page, 'Unlock with PIN').click();
+}
+
+async function prepareAgentVault(page: Page, browserName: string) {
+  if (browserName !== 'chromium') {
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
     const email = await register(page);
 
     await completeShortPin(page, 'en');
+
+    return { email, verify: async () => undefined };
+  }
+
+  const keys = await virtualPasskey(page);
+  const email = await register(page);
+
+  await completeShortPin(page, 'en');
+
+  await createAccountPasskey(page, email, '/welcome');
+
+  const accountPage = await page.context().newPage();
+
+  try {
+    const accountKeys = await virtualPasskey(accountPage);
+
+    await copyAccountPasskey(keys, accountKeys);
+
+    await accountPage.goto(surfacePath('vault', '/en/passkey/sign-in?to=app'));
+
+    await button(accountPage, 'Sign in with a passkey').click();
+
+    await expect(accountPage).toHaveURL(surfacePath('app', '/en/account'));
+  } finally {
+    await accountPage.close();
+  }
+
+  await page.reload();
+
+  await unlockAgentVault(page);
+
+  return {
+    email,
+    verify: async () => {
+      await expect(keys.credentialIds()).resolves.toHaveLength(1);
+    },
+  };
+}
+
+test(
+  'links an agent in Welcome and detects the budget it builds',
+  { tag: '@onboarding-agent' },
+  async ({ page, baseURL, browserName, runtime }) => {
+    test.slow();
+
+    const local = await runtime(baseURL!, { publishedBundle: process.env['VIS331_PUBLISHED_MCP_BUNDLE'] });
+
+    const { email, verify } = await prepareAgentVault(page, browserName);
 
     await expect(heading(page, 'Your plan')).toBeFocused();
 
@@ -334,6 +396,8 @@ test(
       await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
 
       await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
+
+      await verify();
     } finally {
       await mcp.close();
     }

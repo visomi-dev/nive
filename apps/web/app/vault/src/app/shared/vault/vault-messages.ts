@@ -31,8 +31,7 @@ const vaultQuota = () => $localize`:@@vaultQuota:You’ve reached a storage or e
 const vaultRecovery = () => $localize`:@@vaultRecovery:Recover your vault with your words or link this device.`;
 const vaultUnlockToUpdate = () =>
   $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;
-const vaultNoPrf = () =>
-  $localize`:@@vaultNoPrf:This browser can’t open your vault with that passkey. Try a compatible device.`;
+const vaultNoPrf = () => $localize`:@@vaultNoPrf:This passkey can’t unlock your vault here. Use a PIN if you have one.`;
 const vaultPasskeyNotRegistered = () =>
   $localize`:@@vaultPasskeyNotRegistered:Use a vault passkey. You can manage your keys in Vault passkeys.`;
 const vaultCancelled = () => $localize`:@@vaultCancelled:You canceled the request. Your vault is still locked.`;
@@ -118,6 +117,7 @@ const messages = new Map<string, () => string>([
     'unsupported-version',
     () => $localize`:@@vaultSyncUnsupportedVersion:This version can’t sync your changes. Try again after an update.`,
   ],
+  ['passkey-required', () => $localize`:@@vaultPasskeyRequired:Create a passkey or use a PIN.`],
   ['passkey-not-registered', vaultPasskeyNotRegistered],
   ['cancelled', vaultCancelled],
   ['origin-mismatch', vaultOrigin],

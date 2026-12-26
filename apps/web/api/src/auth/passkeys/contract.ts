@@ -61,7 +61,8 @@ export const authenticationResponseSchema = z
     response: z.strictObject({
       clientDataJSON: base64url(4096),
       authenticatorData: base64url(4096),
-      signature: base64url(1024),
+      // Registration can negotiate ML-DSA-44, whose signatures are 2,420 bytes.
+      signature: base64url(4096),
       userHandle: base64url(64).optional(),
     }),
   })
@@ -401,18 +402,6 @@ export type FirstPasskeyOptionsInput = z.output<typeof firstPasskeyContracts.opt
 export type FirstPasskeyVerifyInput = z.output<typeof firstPasskeyContracts.verify.request>;
 
 export const vaultPasskeyContracts = {
-  registrationOptions: defineRoute({
-    ...passkeysContracts.registrationOptions,
-    path: '/registration/options',
-    operationId: 'vaultPasskeys_registrationOptions',
-    request: passkeyRequest({ body: emptyBody }),
-  }),
-  register: defineRoute({
-    ...passkeysContracts.registerPasskey,
-    path: '/registration/verify',
-    operationId: 'vaultPasskeys_register',
-    responses: { ...commonErrors, 201: { description: 'Vault credential registered.' } },
-  }),
   authenticationOptions: defineRoute({
     ...passkeysContracts.authenticationOptions,
     path: '/authentication/options',

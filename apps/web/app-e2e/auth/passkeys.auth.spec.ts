@@ -13,13 +13,14 @@ import {
   continueAfterSignup,
   saveRecoveryWords,
   openVaultSecurity,
-  surfaceURL,
+  createAccountPasskey,
+  signup,
   surfacePath,
 } from './support/fixtures';
 import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
-import { watchSyntheticPrfLeaks } from './support/combined-passkey';
+import { signIn, watchSyntheticPrfLeaks } from './support/combined-passkey';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -43,7 +44,9 @@ async function signInWithoutRename(page: Page) {
     };
   });
 
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  await page
+    .getByRole('button', { name: /^(Sign in with a passkey|Use a sign-in-only passkey)$/, exact: true })
+    .click();
 
   await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible();
 
@@ -104,8 +107,6 @@ test('registers and authenticates a real virtual passkey through the browser', a
   const code = await readMailCode(email);
 
   await page.getByLabel('Verification code', { exact: true }).fill(code);
-
-  await page.getByRole('button', { name: 'Not now', exact: true }).click();
 
   await continueAfterSignup(page);
 
@@ -228,14 +229,12 @@ test('sign-in preserves an existing passkey with a historical display name', are
   await cdp.detach();
 });
 
-test('uses separate virtual sign-in and vault unlock credentials', area, async ({ page, baseURL }) => {
+test('uses one virtual credential and rejects a mismatched assertion', area, async ({ page, baseURL }) => {
   const { cdp, authenticatorId } = await virtualPasskey(page);
 
-  await passkeySignup(page);
+  const email = await signup(page);
 
-  const signIn = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-
-  expect(signIn.credentials.map(({ rpId }) => rpId)).toEqual(['nive.localhost']);
+  await createAccountPasskey(page, email, '/vault');
 
   const scripts: Request[] = [];
   const vaultOrigin = new URL(baseURL!).origin;
@@ -257,15 +256,15 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
   const unlock = result.credentials.find(({ rpId }) => rpId === 'vault.nive.localhost');
 
   expect(unlock).toBeDefined();
-  expect(result.credentials).toHaveLength(2);
+  expect(result.credentials).toHaveLength(1);
 
   const account = await openVaultSecurity(page);
 
   await account.getByRole('button', { name: 'Lock now', exact: true }).click();
 
-  const signInId = Buffer.from(signIn.credentials[0].credentialId, 'base64').toString('base64url');
+  const mismatchedId = Buffer.alloc(32, 42).toString('base64url');
 
-  await substituteCredential(page, '**/unlock-passkeys/authentication/verify', signInId);
+  await substituteCredential(page, '**/unlock-passkeys/authentication/verify', mismatchedId);
 
   const rejectedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
 
@@ -303,23 +302,25 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   await logout(page);
 
-  await page.goto(surfaceURL(baseURL!, 'auth', '/en/auth/sign-in'));
+  await substituteCredential(page, '**/auth/passkeys/combined/authentication/verify', mismatchedId);
 
-  await substituteCredential(
-    page,
-    '**/auth/passkeys/authentication/verify',
-    Buffer.from(unlock!.credentialId, 'base64').toString('base64url'),
-  );
+  const rejectedSignIn = page.waitForResponse('**/auth/passkeys/combined/authentication/verify');
 
-  const rejectedSignIn = page.waitForResponse('**/auth/passkeys/authentication/verify');
+  await signIn(page);
+
+  const rejection = await rejectedSignIn;
+
+  expect(rejection.status()).toBe(400);
+
+  await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
-  const rejectedSignInResponse = await rejectedSignIn;
+  await expect(openPersonal(page)).toBeVisible();
 
-  expect(rejectedSignInResponse.status()).toBe(400);
+  const afterSignIn = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+  expect(afterSignIn.credentials.map(({ credentialId }) => credentialId)).toEqual([unlock!.credentialId]);
 });
 
 async function substituteCredential(page: Page, path: string, id: string): Promise<void> {

@@ -850,34 +850,6 @@
           <context context-type="linenumber">62,63</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultNewCredentialOptions" datatype="html">
-        <source>Other passkey options</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">942,944</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingPhoneHelp" datatype="html">
-        <source> To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">946,949</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultResumeLocalCredential" datatype="html">
-        <source>Use this device’s passkey</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">965,967</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultCreateLocalCredential" datatype="html">
-        <source>Create a new passkey for this device</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">967,969</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPairingSpokenCode" datatype="html">
         <source>Pairing code, <x id="digits" equiv-text="digits"/></source>
         <context-group purpose="location">
@@ -8877,12 +8849,12 @@
       <trans-unit id="vaultPasskeyStepCreate" datatype="html">
         <source>Create my passkey</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
-          <context context-type="linenumber">3,5</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/create-passkey-link.ts</context>
+          <context context-type="linenumber">16,20</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">23,26</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
+          <context context-type="linenumber">3,5</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
@@ -8925,10 +8897,10 @@
         </context-group>
       </trans-unit>
       <trans-unit id="firstPasskeyBack" datatype="html">
-        <source>Back to passkeys</source>
+        <source> Back to passkeys </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
-          <context context-type="linenumber">51,53</context>
+          <context context-type="linenumber">74,77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="firstPasskeyExists" datatype="html">
@@ -9128,10 +9100,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultNoPrf" datatype="html">
-        <source>This browser can’t open your vault with that passkey. Try a compatible device.</source>
+        <source>This passkey can’t unlock your vault here. Use a PIN if you have one.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">35</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultPasskeyRequired" datatype="html">
+        <source>Create a passkey or use a PIN.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">120</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="firstPasskeyBackToVault" datatype="html">
+        <source> Back to your vault </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
+          <context context-type="linenumber">65,68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyNotRegistered" datatype="html">
@@ -9823,20 +9809,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">12,15</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPasskeyStepHeading" datatype="html">
-        <source>One more step: your vault</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">4,6</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPasskeyStepSkip" datatype="html">
-        <source> Not now </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">35,38</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockPasskeysDescription" datatype="html">

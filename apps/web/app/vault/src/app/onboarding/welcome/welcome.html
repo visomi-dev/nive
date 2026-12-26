@@ -310,6 +310,10 @@
                 [prepare-pin]="awaitsInitialPin() ? prepareInitialPin : undefined"
               />
 
+              @if (offerFirstPasskey()) {
+                <app-create-passkey-link />
+              }
+
               @if (workspace.notice()) {
                 <p appUI role="status">{{ workspace.notice() }}</p>
               }

@@ -3,6 +3,8 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { describe, expect, it, vi } from 'vitest';
 
+import { evaluateVaultPasskey } from '../vault/unlock-passkeys';
+
 import { CombinedPasskey } from './combined-passkey';
 import { createCombinedCredential, getCombinedCredential } from './combined-webauthn';
 
@@ -77,6 +79,52 @@ describe('combined credential PRF', () => {
     result.evaluation.discard();
     expect(first).toEqual(new Uint8Array(32));
     expect(key.toJSON).not.toHaveBeenCalled();
+  });
+
+  it('verifies one vault assertion for both uses without posting extension results', async () => {
+    const personal = new Uint8Array(32).fill(7);
+    const household = new Uint8Array(32).fill(8);
+    const { view, create, get, key } = authenticator(personal, household);
+    const fetch = vi
+      .fn<Window['fetch']>()
+      .mockResolvedValueOnce(Response.json({ csrfToken: 'synthetic' }))
+      .mockResolvedValueOnce(Response.json({ challengeId: 'synthetic', options: { rpId: origin, challenge: 'BA' } }))
+      .mockResolvedValueOnce(Response.json({ csrfToken: 'synthetic' }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const gesture = vi.fn();
+
+    view.fetch = fetch;
+
+    const evaluated = await evaluateVaultPasskey(view, 'AQ', ['personal', 'household'], signal, gesture);
+
+    try {
+      expect(get).toHaveBeenCalledOnce();
+      expect(create).not.toHaveBeenCalled();
+      expect(gesture).toHaveBeenCalledExactlyOnceWith(signal);
+      expect(key.toJSON).not.toHaveBeenCalled();
+      const request = get.mock.calls[0][0]?.publicKey;
+
+      expect(input.decode(request?.extensions?.prf?.eval?.first)).toBe('nive.vault.prf.personal.v1');
+      expect(input.decode(request?.extensions?.prf?.eval?.second)).toBe('nive.vault.prf.household.v1');
+      expect(request?.allowCredentials).toEqual([{ type: 'public-key', id: raw }]);
+      expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(
+        JSON.stringify({
+          challengeId: 'synthetic',
+          response: {
+            id: 'AQ',
+            rawId: 'AQ',
+            type: 'public-key',
+            response: { clientDataJSON: 'AQ', authenticatorData: 'AQ', signature: 'AQ' },
+          },
+        }),
+      );
+
+      expect(Object.keys(evaluated.keys).sort()).toEqual(['household', 'personal']);
+      expect(personal).toEqual(new Uint8Array(32));
+      expect(household).toEqual(new Uint8Array(32));
+    } finally {
+      evaluated.discard();
+    }
   });
 
   it('reads a Household-only result from first and wipes any unrequested result', async () => {

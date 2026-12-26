@@ -245,27 +245,6 @@ export class PasskeysController {
     response.status(204).end();
   }
 
-  async vaultRegistrationOptions(request: Request, response: Response) {
-    const result = await this.passkeys.registrationOptions(
-      request.sessionID,
-      requirePrincipal(request),
-      undefined,
-      'vault-unlock',
-    );
-
-    response.json(registrationOptionsDto.parse(result));
-  }
-
-  async registerVaultPasskey(request: Request, response: Response, input: RegisterPasskeyInput) {
-    await this.passkeys.register(request.sessionID, input.body.challengeId, input.body.response, input.body.label, {
-      user: requirePrincipal(request),
-      origin: this.config.origin,
-      purpose: 'vault-unlock',
-    });
-
-    response.status(201).end();
-  }
-
   async vaultAuthenticationOptions(request: Request, response: Response) {
     const result = await this.passkeys.vaultAuthenticationOptions(request.sessionID, requirePrincipal(request));
 

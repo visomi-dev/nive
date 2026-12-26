@@ -47,6 +47,7 @@ import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath, type VaultTarg
 import { withVaultPin } from '../vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
+import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 
 @Component({
   selector: 'app-example-vault-devices',
@@ -56,6 +57,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     '(window:pageshow)': 'recoveryFormSuspended.set(false)',
   },
   imports: [
+    CreatePasskeyLink,
     LoadingSkeleton,
     Alert,
     Badge,
@@ -108,6 +110,7 @@ export class ExampleVaultDevices {
   protected readonly alternate = signal<WrappingContext | undefined>(undefined);
   protected readonly methodBusy = signal(false);
   protected readonly methodNotice = signal('');
+  protected readonly needsFirstPasskey = signal(false);
   protected readonly newPin = signal('');
   protected readonly confirmPin = signal('');
   protected readonly pinConsent = signal(false);
@@ -277,6 +280,7 @@ export class ExampleVaultDevices {
       if (!cancellation.aborted) {
         const code = vaultErrorCode(error);
 
+        this.needsFirstPasskey.set(code === 'passkey-required');
         this.methodNotice.set(this.enrollmentNotice(code, binding.method));
       }
     } finally {
@@ -346,6 +350,7 @@ export class ExampleVaultDevices {
     this.session.operationVersion();
     this.methodBinding.set(undefined);
     this.alternate.set(undefined);
+    this.needsFirstPasskey.set(false);
     this.clearPinEnrollment();
     this.methodNotice.set('');
     this.methodBusy.set(false);

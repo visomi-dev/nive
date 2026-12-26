@@ -21,7 +21,7 @@ import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
 import { pendingCombinedCredential, takeCombinedPrf } from '../shared/passkey/combined-prf';
 import type { ClientDatabase } from '../shared/db/database';
-import { enrollVaultPasskey, ensureVaultPasskeys, listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
+import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
@@ -111,7 +111,6 @@ async function createVaultBinding({
   rpId,
   signal,
   pin,
-  backedSample,
   use,
   auth,
 }: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: BrowserVaultUnlock }> {
@@ -124,33 +123,26 @@ async function createVaultBinding({
     origin: view.location.origin,
   } satisfies Omit<WrappingContext, 'methodId'>;
 
-  if (backedSample && !pin) {
-    const combinedId = pendingCombinedCredential(view, ownerId, use);
-
-    if (combinedId) {
-      const { credentialIds } = await listVaultPasskeyIds(auth, signal);
-      const binding = { ...context, methodId: combinedId };
-      const evaluated = credentialIds.includes(combinedId) ? takeCombinedPrf(view, binding, signal) : undefined;
-
-      if (evaluated) {
-        return { binding, evaluated };
-      }
-    }
-
-    const prf = browserPrfUnlock(view, rpId);
-    const credentialIds = await ensureVaultPasskeys(view, auth, signal);
-    const selected = await registeredVaultMethod(prf, context, auth, signal, { credentialIds });
-
-    return { binding: selected.binding, evaluated: selected.unlock };
-  }
-
   if (pin) {
     return { binding: { ...context, methodId: createPinMethodId(view.crypto) } };
   }
 
-  const methodId = await enrollVaultPasskey(view, signal);
+  const { credentialIds } = await listVaultPasskeyIds(auth, signal);
+  const combinedId = pendingCombinedCredential(view, ownerId, use);
 
-  return { binding: { ...context, methodId } };
+  if (combinedId && credentialIds.includes(combinedId)) {
+    const binding = { ...context, methodId: combinedId };
+    const evaluated = takeCombinedPrf(view, binding, signal);
+
+    if (evaluated) {
+      return { binding, evaluated };
+    }
+  }
+
+  const prf = browserPrfUnlock(view, rpId);
+  const selected = await registeredVaultMethod(prf, context, auth, signal, { credentialIds });
+
+  return { binding: selected.binding, evaluated: selected.unlock };
 }
 
 export async function registeredVaultMethod(
@@ -170,6 +162,10 @@ export async function registeredVaultMethod(
   const ids = credentialIds ?? credentials?.credentialIds ?? [];
 
   signal.throwIfAborted();
+
+  if (!ids.length) {
+    throw new VaultError('passkey-required');
+  }
 
   const selected = await prf.forRegisteredDevice(context, ids, signal, consumeResource);
 

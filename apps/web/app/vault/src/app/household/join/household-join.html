@@ -142,24 +142,28 @@
             Set PIN and request approval
           </button>
         } @else {
-          @if (!passkeyAction()) {
-            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-              Your device will ask for your fingerprint, face or PIN.
-            </p>
-          }
+          @if (needsFirstPasskey()) {
+            <app-create-passkey-link />
+          } @else {
+            @if (!passkeyAction()) {
+              <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+                Your device will ask for your fingerprint, face or PIN.
+              </p>
+            }
 
-          <button
-            appUI
-            #requestPasskey="appButton"
-            uiBusyDelay="300"
-            type="button"
-            class="w-fit"
-            [disabled]="!requestPasskey.pending() && busy()"
-            (click)="requestPasskey.track(request(false))"
-            i18n="@@householdUsePasskey"
-          >
-            Use fingerprint or face
-          </button>
+            <button
+              appUI
+              #requestPasskey="appButton"
+              uiBusyDelay="300"
+              type="button"
+              class="w-fit"
+              [disabled]="!requestPasskey.pending() && busy()"
+              (click)="requestPasskey.track(request(false))"
+              i18n="@@householdUsePasskey"
+            >
+              Use fingerprint or face
+            </button>
+          }
 
           <button
             appUI

@@ -39,14 +39,6 @@ describe('authentication router decisions and delegation', () => {
 
     await expect(dispatch('GET', endpoint)).resolves.toMatchObject({ status: 401 });
 
-    await expect(dispatch('POST', `${endpoint}/registration/options`, {}, owner)).resolves.toMatchObject({
-      status: 200,
-    });
-
-    await expect(
-      dispatch('POST', `${endpoint}/registration/verify`, { challengeId, response: registration }, owner),
-    ).resolves.toMatchObject({ status: 201 });
-
     await expect(dispatch('POST', `${endpoint}/authentication/options`, {}, owner)).resolves.toMatchObject({
       status: 200,
     });
@@ -65,19 +57,8 @@ describe('authentication router decisions and delegation', () => {
       status: 204,
     });
 
-    expect(passkeys.registrationOptions).toHaveBeenCalledExactlyOnceWith(
-      'synthetic-session',
-      user,
-      undefined,
-      'vault-unlock',
-    );
-    expect(passkeys.register).toHaveBeenCalledWith(
-      'synthetic-session',
-      challengeId,
-      expect.objectContaining({ id: response.id }),
-      undefined,
-      { user, origin, purpose: 'vault-unlock' },
-    );
+    expect(passkeys.registrationOptions).not.toHaveBeenCalled();
+    expect(passkeys.register).not.toHaveBeenCalled();
     expect(passkeys.vaultAuthenticationOptions).toHaveBeenCalledExactlyOnceWith('synthetic-session', user);
     expect(passkeys.verifyVaultAuthentication).toHaveBeenCalledExactlyOnceWith(
       'synthetic-session',

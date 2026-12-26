@@ -35,6 +35,7 @@ import { type ExamplePairingEnrollment, withPairingPin } from '../../db/example-
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
 import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
+import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
@@ -62,7 +63,7 @@ function expiredInvite(error: unknown) {
 
 @Component({
   selector: 'app-household-join',
-  imports: [VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
+  imports: [CreatePasskeyLink, VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
   providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
   templateUrl: './household-join.html',
 })
@@ -115,6 +116,7 @@ export class HouseholdJoin {
   protected readonly accepted = stateSignal(false);
   protected readonly preview = stateSignal<Preview | null>(null);
   protected readonly error = stateSignal('');
+  protected readonly needsFirstPasskey = stateSignal(false);
   protected readonly pinSelected = stateSignal(false);
   protected readonly pin = stateSignal('');
   protected readonly confirmation = stateSignal('');
@@ -164,7 +166,6 @@ export class HouseholdJoin {
             use: 'household',
             draft: localDraft,
             usePin,
-            createNew: false,
             supplied: code,
             signal,
             prf,
@@ -340,6 +341,7 @@ export class HouseholdJoin {
       const passkeys = await this.api.credentials(signal).catch(() => undefined);
 
       this.credentialIds = passkeys?.credentialIds;
+      this.needsFirstPasskey.set(this.credentialIds?.length === 0);
     } catch (error) {
       if (!expiredInvite(error)) {
         throw error;
@@ -423,6 +425,10 @@ export class HouseholdJoin {
       await work(signal);
     } catch (error) {
       if (!this.lifetime.signal.aborted) {
+        if (error instanceof VaultError && error.code === 'passkey-required') {
+          this.needsFirstPasskey.set(true);
+        }
+
         this.error.set(vaultWorkspaceNotice(error, true, false));
       }
     } finally {

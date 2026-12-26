@@ -18,8 +18,8 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
 
-import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
-import { clearCombinedPrf } from '../shared/passkey/combined-prf';
+import { evaluateVaultPasskey, listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
+import { clearCombinedPrf, evaluatedVaultUnlock } from '../shared/passkey/combined-prf';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -50,6 +50,14 @@ type PendingPairing = {
   fingerprint: string;
   token: string;
   reviewLink?: string;
+};
+
+type WordRecoveryOptions = {
+  ownerId: string;
+  usePin: boolean;
+  supplied?: Uint8Array;
+  signal: AbortSignal;
+  evaluate?: Parameters<ExamplePairingDraft['openRequest']>[0]['evaluate'];
 };
 
 type WordRecoveryStatus = 'recovered' | 'wrong-words' | 'missing' | 'try-later' | 'verify';
@@ -165,7 +173,6 @@ export class ExampleVaultPairing {
   });
   readonly approval = computed(() => this.exchange.approval());
   readonly code = computed(() => this.exchange.code());
-  readonly hasDedicatedPasskey = computed(() => this.ready() && this.drafts.dedicated());
 
   readonly mayCreatePasskey = this.allowPasskeyCreation.asReadonly();
   readonly vaultUse = this.use.asReadonly();
@@ -334,7 +341,7 @@ export class ExampleVaultPairing {
     }
   }
 
-  async request(usePin = false, createNew = false): Promise<void> {
+  async request(usePin = false): Promise<void> {
     if (this.busy()) {
       return;
     }
@@ -381,7 +388,7 @@ export class ExampleVaultPairing {
         }
 
         if (words !== undefined) {
-          await this.recoverWords(words, { ownerId, usePin, createNew, supplied, signal: abortSignal });
+          await this.recoverWords(words, { ownerId, usePin, supplied, signal: abortSignal });
 
           return;
         }
@@ -402,7 +409,6 @@ export class ExampleVaultPairing {
           backed: this.backed,
           ownerId,
           usePin,
-          createNew,
           supplied,
           recovery: file,
           passphrase,
@@ -676,10 +682,7 @@ export class ExampleVaultPairing {
     this.reviewFailure.set(reason);
   }
 
-  private async recoverWords(
-    words: string,
-    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
-  ) {
+  private async recoverWords(words: string, options: WordRecoveryOptions) {
     const { signal: abortSignal } = options;
     const use = this.vaultUse();
 
@@ -712,6 +715,27 @@ export class ExampleVaultPairing {
       [...targets].map(([path, { target }]) => previous.get(path) ?? { path, target, status: 'try-later' }),
     );
 
+    const remaining = new Map([...targets].filter(([path]) => previous.get(path)?.status !== 'recovered'));
+    const uses = new Set([...remaining.values()].map((workspace) => workspace.use));
+    const evaluation = !options.usePin && remaining.size > 1 ? this.recoveryEvaluation(uses, abortSignal) : undefined;
+
+    await this.recoverWordTargets(words, { ...options, evaluate: evaluation?.select }, remaining).finally(() =>
+      evaluation?.dispose(),
+    );
+
+    this.recoveryDiscoveryFailed.set(discoveryFailed);
+
+    if (discoveryFailed) {
+      this.message.set($localize`:@@vaultRecoveryDiscoveryFailed:We couldn’t check all your vaults. Try again.`);
+    }
+  }
+
+  private async recoverWordTargets(
+    words: string,
+    options: WordRecoveryOptions,
+    targets: ReadonlyMap<string, { target: VaultTarget; use: VaultPasskeyUse }>,
+  ) {
+    const { signal: abortSignal } = options;
     const update = (path: string, status: WordRecoveryStatus) =>
       this.recoveryResults.update((results) =>
         results.map((result) => (result.path === path ? { ...result, status } : result)),
@@ -721,10 +745,6 @@ export class ExampleVaultPairing {
     for (const [path, { target, use: workspaceUse }] of targets) {
       if (abortSignal.aborted) {
         return;
-      }
-
-      if (previous.get(path)?.status === 'recovered') {
-        continue;
       }
 
       const selected = path === this.path();
@@ -762,12 +782,53 @@ export class ExampleVaultPairing {
         update(path, this.wordRecoveryFailure(error));
       }
     }
+  }
 
-    this.recoveryDiscoveryFailed.set(discoveryFailed);
+  private recoveryEvaluation(uses: ReadonlySet<VaultPasskeyUse>, cancellation: AbortSignal) {
+    const view = this.view;
+    const lifetime = new AbortController();
+    const active = AbortSignal.any([cancellation, lifetime.signal]);
+    const gesture = this.passkey.gesture('continue');
+    const prompt = async () => {
+      const {
+        credentialIds: [credentialId],
+      } = await listVaultPasskeyIds(this.auth, active);
 
-    if (discoveryFailed) {
-      this.message.set($localize`:@@vaultRecoveryDiscoveryFailed:We couldn’t check all your vaults. Try again.`);
-    }
+      if (!credentialId) {
+        throw new VaultError('passkey-required');
+      }
+
+      const evaluation = await evaluateVaultPasskey(
+        view,
+        credentialId,
+        uses.size === 2 ? ['personal', 'household'] : [uses.values().next().value!],
+        active,
+        gesture,
+      );
+
+      active.addEventListener('abort', evaluation.discard, { once: true });
+
+      return { credentialId, evaluation };
+    };
+    let pending: ReturnType<typeof prompt> | undefined;
+    const dispose = () => {
+      lifetime.abort();
+      view.removeEventListener('pagehide', dispose);
+    };
+
+    view.addEventListener('pagehide', dispose, { once: true });
+
+    return {
+      select: async (context: Omit<WrappingContext, 'methodId'>, retained?: WrappingContext) => {
+        const { credentialId, evaluation } = await (pending ??= prompt());
+        const binding = retained?.methodId === credentialId ? retained : { ...context, methodId: credentialId };
+
+        active.throwIfAborted();
+
+        return { binding, unlock: evaluatedVaultUnlock(binding, evaluation, active) };
+      },
+      dispose,
+    };
   }
 
   private recoveryBlock(error: unknown): WordRecoveryStatus | undefined {
@@ -785,7 +846,10 @@ export class ExampleVaultPairing {
       this.message.set(vaultReload());
     }
 
-    if (error instanceof VaultError && ['pin-retry', 'unsupported-prf', 'cancelled'].includes(error.code)) {
+    if (
+      error instanceof VaultError &&
+      ['pin-retry', 'unsupported-prf', 'passkey-required', 'cancelled'].includes(error.code)
+    ) {
       this.showFailure(error, true);
     }
 
@@ -794,7 +858,7 @@ export class ExampleVaultPairing {
 
   private async recoverScope(
     words: string,
-    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
+    options: WordRecoveryOptions,
     drafts: ExamplePairingDraft,
     enrollment: ExamplePairingEnrollment,
     blocked: WordRecoveryStatus | undefined,
@@ -842,7 +906,7 @@ export class ExampleVaultPairing {
 
   private async installWords(
     words: string,
-    options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
+    options: WordRecoveryOptions,
     drafts: ExamplePairingDraft,
     enrollment: ExamplePairingEnrollment,
   ) {
@@ -1101,6 +1165,10 @@ export class ExampleVaultPairing {
     }
 
     const code = error instanceof VaultError ? error.code : 'unavailable';
+
+    if (requesting && code === 'passkey-required') {
+      this.allowPasskeyCreation.set(true);
+    }
 
     if (requesting && code === 'unsupported-prf') {
       this.capabilities.unavailable();

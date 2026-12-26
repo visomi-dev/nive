@@ -192,7 +192,12 @@ it('lists one combined passkey and rejects wrong-purpose and foreign credentials
   const methods = authService(Methods, resource.db, config);
 
   const combinedMethods = await methods.overview(full);
-  const legacyMethods = await methods.overview(other);
+  const [verifiedOther] = await resource.db
+    .update(users)
+    .set({ email: `${randomUUID()}@example.test`, emailVerifiedAt: new Date() })
+    .where(eq(users.id, other.id))
+    .returning();
+  const legacyMethods = await methods.overview(principal(verifiedOther, 'passkey', other.credentialId));
 
   expect(combinedMethods.passkeys).toEqual([expect.objectContaining({ id: user.credentialId, combined: true })]);
   expect(legacyMethods.passkeys).toEqual([{ id: other.credentialId, label: 'Device passkey' }]);

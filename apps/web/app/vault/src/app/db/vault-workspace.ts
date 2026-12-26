@@ -184,6 +184,7 @@ export class VaultWorkspace {
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
   readonly missingPasskey = signal(false);
+  readonly needsFirstPasskey = signal(false);
 
   readonly available = computed(() => !this.navigation.active() && this.authorized());
   readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
@@ -556,6 +557,10 @@ export class VaultWorkspace {
           throw error;
         }
 
+        if (vaultErrorCode(error) === 'passkey-required') {
+          this.needsFirstPasskey.set(initialize);
+        }
+
         if (returnRequest) {
           const code = vaultErrorCode(error);
 
@@ -646,6 +651,16 @@ export class VaultWorkspace {
 
   releaseView(): void {
     this.reset();
+  }
+
+  async hasAccountPasskey(cancellation: AbortSignal): Promise<boolean> {
+    if (!this.auth) {
+      return false;
+    }
+
+    const keys = await listVaultPasskeyIds(this.auth, cancellation).catch(() => undefined);
+
+    return Boolean(keys?.credentialIds.length);
   }
 
   private async boundPasskeyRemoved(cancellation: AbortSignal): Promise<boolean> {
@@ -972,6 +987,7 @@ export class VaultWorkspace {
     this.recoveryWords.set(undefined);
     this.alternate.set(undefined);
     this.missingPasskey.set(false);
+    this.needsFirstPasskey.set(false);
     this.methodLoaded.set(false);
     this.backedScope.set('unknown');
     this.workspaceDirectory.reset();

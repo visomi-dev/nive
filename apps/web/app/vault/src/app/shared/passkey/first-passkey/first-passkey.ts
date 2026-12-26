@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstPasskeyReturnTo } from '@nive/web-angular/auth/session/navigation';
 import type { FactorPending } from '@nive/web-angular/auth/session/models';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
@@ -27,11 +28,15 @@ export class FirstPasskey {
   private readonly lifetime = new AbortController();
   private readonly cleanup = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
 
+  private readonly returnTo = firstPasskeyReturnTo(inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo'));
+
   protected readonly action = inject(Action);
 
   protected readonly pending = signal<FactorPending | null>(null);
   protected readonly backup = signal(false);
   protected readonly alreadyEnrolled = signal(false);
+
+  protected readonly returnLink = this.returnTo ? this.router.parseUrl(this.returnTo) : null;
 
   protected start(): void {
     const abortSignal = this.lifetime.signal;
@@ -62,7 +67,7 @@ export class FirstPasskey {
 
       await this.passkeys.registerFirst(view, options, abortSignal);
 
-      await this.router.navigateByUrl('/vault/passkeys', { replaceUrl: true });
+      await this.router.navigateByUrl(this.returnTo ?? '/vault/passkeys', { replaceUrl: true });
     }, 'verify');
   }
 

@@ -2,22 +2,23 @@ import type { Browser, Page } from '@playwright/test';
 
 import {
   authClientHeaders,
-  enrollVaultPasskey,
+  createAccountPasskey,
   saveRecoveryWords,
   expect,
   expireSession,
   observeBrowserActivities,
-  passkeySignup,
+  address,
+  signup,
   test,
   vaultUnlockUrl,
   virtualPasskey,
 } from './support/fixtures';
+import { watchSyntheticPrfLeaks } from './support/combined-passkey';
 import { expectCenteredCard, openPersonal, personalTopic } from './support/ledger';
 
-const signInRp = 'nive.localhost';
 const vaultRp = 'vault.nive.localhost';
 
-async function cancelVaultCeremony(page: Page, operation: 'create' | 'get') {
+async function cancelVaultCeremony(page: Page, operation: 'get') {
   await page.evaluate((method) => {
     Object.defineProperty(navigator.credentials, method, {
       value: async () => {
@@ -27,17 +28,12 @@ async function cancelVaultCeremony(page: Page, operation: 'create' | 'get') {
   }, operation);
 }
 
-async function expectSeparatePasskeys(
-  credentialIds: (rpId?: string) => Promise<string[]>,
-  signIn: string[],
-  unlock: string[],
-) {
-  const checks = [credentialIds(signInRp), credentialIds(vaultRp), credentialIds()];
-  const [signInIds, unlockIds, all] = await Promise.all(checks);
+async function expectAccountPasskey(credentialIds: (rpId?: string) => Promise<string[]>, registered: string[]) {
+  expect(registered).toHaveLength(1);
 
-  expect(signInIds).toEqual(signIn);
-  expect(unlockIds).toEqual(unlock);
-  expect(all).toHaveLength(signIn.length + unlock.length);
+  await expect(credentialIds(vaultRp)).resolves.toEqual(registered);
+
+  await expect(credentialIds()).resolves.toEqual(registered);
 }
 
 async function suppressPrfResult(page: Page) {
@@ -59,15 +55,15 @@ async function otherAccountPasskey(browser: Browser, baseURL?: string) {
     const peer = await context.newPage();
     const virtual = await virtualPasskey(peer);
 
-    await passkeySignup(peer);
+    const email = await signup(peer);
 
-    await enrollVaultPasskey(peer, '/en/vault');
+    await createAccountPasskey(peer, email);
 
     const { credentials } = await virtual.cdp.send('WebAuthn.getCredentials', {
       authenticatorId: virtual.authenticatorId,
     });
 
-    expect(credentials.map(({ rpId }) => rpId).sort()).toEqual([signInRp, vaultRp]);
+    expect(credentials.map(({ rpId }) => rpId).sort()).toEqual([vaultRp]);
 
     return credentials.find(({ rpId }) => rpId === vaultRp)!;
   } finally {
@@ -75,21 +71,12 @@ async function otherAccountPasskey(browser: Browser, baseURL?: string) {
   }
 }
 
-async function legacyPasskeySignup(page: Page) {
-  // Recreate the registration options shipped in 463ab0b on a PRF-capable authenticator.
-  await page.route(
-    (url) => url.pathname === '/auth/passkeys/registration/options',
-    async (route) => {
-      const response = await route.fetch();
-      const registration: { options: { extensions?: { prf?: unknown } } } = await response.json();
+async function accountWithPasskey(page: Page) {
+  const email = await signup(page, address());
 
-      delete registration.options.extensions?.prf;
+  await createAccountPasskey(page, email, '/vault');
 
-      await route.fulfill({ response, json: registration });
-    },
-  );
-
-  return passkeySignup(page);
+  return email;
 }
 
 test.describe('Vault passkey setup in Chromium', () => {
@@ -103,9 +90,8 @@ test.describe('Vault passkey setup in Chromium', () => {
       test.slow();
       const { credentialIds } = await virtualPasskey(page);
 
-      await passkeySignup(page);
+      await accountWithPasskey(page);
 
-      const signIn = await credentialIds(signInRp);
       const directory = '/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
       const open = page.getByRole('button', { name: /^Personal vault/ });
@@ -128,7 +114,6 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       const unlock = await credentialIds(vaultRp);
 
-      expect(signIn).toHaveLength(1);
       expect(unlock).toHaveLength(1);
 
       await page.goto(directory);
@@ -208,7 +193,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(personal).toBeVisible();
 
-      await expectSeparatePasskeys(credentialIds, signIn, unlock);
+      await expectAccountPasskey(credentialIds, unlock);
 
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
@@ -246,7 +231,7 @@ test.describe('Vault passkey setup in Chromium', () => {
     { tag: ['@vault-setup', '@session'] },
     async ({ page, browser }) => {
       const { cdp, credentialIds } = await virtualPasskey(page);
-      const email = await passkeySignup(page);
+      const email = await accountWithPasskey(page);
       const registered = await credentialIds();
 
       expect(registered).toHaveLength(1);
@@ -268,7 +253,7 @@ test.describe('Vault passkey setup in Chromium', () => {
         return document;
       }
 
-      async function expectAuthenticatedReload() {
+      async function expectAuthenticatedReload(method = 'passkey') {
         const url = page.url();
         const cookies = await page.context().cookies(url);
         const response = await reloadVault();
@@ -288,14 +273,14 @@ test.describe('Vault passkey setup in Chromium', () => {
         const session = await page.request.get('/api/auth/session');
         const state: unknown = await session.json();
 
-        expect(state).toMatchObject({ access: 'full', user: { emailVerified: true }, method: 'passkey' });
+        expect(state).toMatchObject({ access: 'full', user: { emailVerified: true }, method });
       }
 
       await expectAuthenticatedReload();
 
       await setup.click();
 
-      await cancelVaultCeremony(page, 'create');
+      await cancelVaultCeremony(page, 'get');
 
       const passkey = page.getByRole('button', { name: 'Use fingerprint or face', exact: true });
 
@@ -345,6 +330,8 @@ test.describe('Vault passkey setup in Chromium', () => {
         (url) => url.pathname === '/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
       );
 
+      await page.getByRole('link', { name: 'Use your sign-in and vault passkey', exact: true }).click();
+
       await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
       await expect(page).toHaveURL(workspace.href);
@@ -357,7 +344,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(passkey).toBeVisible();
 
-      await expectAuthenticatedReload();
+      await expectAuthenticatedReload('passkey');
 
       await expect(passkey).toBeVisible();
     },
@@ -370,9 +357,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
       const foreign = await otherAccountPasskey(browser, baseURL);
 
-      await passkeySignup(page);
-
-      await enrollVaultPasskey(page, '/en/vault');
+      await accountWithPasskey(page);
 
       const [owned] = await credentialIds(vaultRp);
 
@@ -389,7 +374,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(list.headers()['cache-control']).toBe('no-store');
       expect(passkeys).toEqual({ credentialIds: [ownedId] });
       expect(unlock).toHaveLength(2);
-      expect(registered).toHaveLength(3);
+      expect(registered).toHaveLength(2);
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -454,28 +439,23 @@ test.describe('Vault passkey setup in Chromium', () => {
     },
   );
 
-  for (const { hasPrf, register, prepare, verifiedCount, caseName } of [
+  for (const { hasPrf, prepare, caseName } of [
     {
       hasPrf: true,
-      register: legacyPasskeySignup,
       prepare: suppressPrfResult,
-      verifiedCount: 1,
       caseName: 'an assertion returns no PRF result',
     },
     {
       hasPrf: false,
-      register: passkeySignup,
       prepare: () => undefined,
-      verifiedCount: 0,
       caseName: 'the authenticator cannot enroll a PRF credential',
     },
   ]) {
     test(`offers a local PIN when ${caseName}`, { tag: '@vault-unlock' }, async ({ page }) => {
       const { cdp, credentialIds } = await virtualPasskey(page, hasPrf);
 
-      await register(page);
+      await accountWithPasskey(page);
 
-      const signIn = await credentialIds(signInRp);
       const asserted: string[] = [];
 
       cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
@@ -500,16 +480,15 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       const unlock = await credentialIds(vaultRp);
       const list = await page.request.get('/api/auth/passkeys/vault-credentials');
-      const verified = unlock.slice(0, verifiedCount);
       const directory: unknown = await list.json();
 
       expect(unlock).toHaveLength(1);
-      expect(asserted).toEqual(verified);
+      expect(asserted).toEqual(unlock);
 
-      await expectSeparatePasskeys(credentialIds, signIn, unlock);
+      await expectAccountPasskey(credentialIds, unlock);
 
       expect(directory).toEqual({
-        credentialIds: verified.map((id) => Buffer.from(id, 'base64').toString('base64url')),
+        credentialIds: unlock.map((id) => Buffer.from(id, 'base64').toString('base64url')),
       });
 
       await expect(page.locator('app-pin-input')).toHaveCount(0);
@@ -528,7 +507,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(openPersonal(page)).toBeVisible();
 
-      await expectSeparatePasskeys(credentialIds, signIn, unlock);
+      await expectAccountPasskey(credentialIds, unlock);
     });
   }
 
@@ -546,14 +525,13 @@ test.describe('Vault passkey setup in Chromium', () => {
       });
 
       const activities = await observeBrowserActivities(page);
+      const verifyPrfPrivacy = await watchSyntheticPrfLeaks(page);
 
-      await passkeySignup(page);
+      await accountWithPasskey(page);
 
-      const signIn = await credentialIds(signInRp);
+      const registered = await credentialIds(vaultRp);
 
-      expect(signIn).toHaveLength(1);
-
-      await expectSeparatePasskeys(credentialIds, signIn, []);
+      await expectAccountPasskey(credentialIds, registered);
 
       await page.goto('/en/vault');
 
@@ -619,7 +597,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(unlock).toHaveLength(1);
       expect(assertions).toEqual(unlock);
 
-      await expectSeparatePasskeys(credentialIds, signIn, unlock);
+      await expectAccountPasskey(credentialIds, unlock);
 
       await expect(page.locator('app-pin-input')).toHaveCount(0);
 
@@ -654,11 +632,13 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(assertions).toEqual([...unlock, ...unlock]);
 
-      await expectSeparatePasskeys(credentialIds, signIn, unlock);
+      await expectAccountPasskey(credentialIds, unlock);
 
       expect(activities).toEqual([]);
 
       expect(prfSent).toBe(false);
+
+      await verifyPrfPrivacy();
     },
   );
 });

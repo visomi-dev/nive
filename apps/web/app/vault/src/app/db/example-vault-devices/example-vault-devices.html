@@ -731,6 +731,8 @@
     @if (!alternate()) {
       @if (!usableMethods()) {
         <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
+      } @else if (primaryMethod() === 'pin-argon2id' && needsFirstPasskey()) {
+        <app-create-passkey-link />
       } @else if (primaryMethod() === 'pin-argon2id' && pairing.vaultUse()) {
         <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
           Your device will ask for your fingerprint, face or PIN.
@@ -901,29 +903,33 @@
       </button>
     </form>
   } @else {
-    @if (!pairing.passkeyAction()) {
-      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-        Your device will ask for your fingerprint, face or PIN.
-      </p>
-    }
-
-    <button
-      appUI
-      #requestPairing="appButton"
-      uiBusyDelay="300"
-      type="button"
-      class="w-full sm:w-fit"
-      [disabled]="!requestPairing.pending() && (pairing.busy() || pairing.capabilities.prf() === 'checking')"
-      (click)="requestPairing.track(pairing.request())"
-    >
-      @if (pairing.hasUnfinishedRecovery()) {
-        <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
-      } @else if (pairing.recoveryMode()) {
-        <span i18n="@@vaultRecoverPasskey">Recover with fingerprint or face</span>
-      } @else {
-        <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>
+    @if (pairing.mayCreatePasskey()) {
+      <app-create-passkey-link />
+    } @else {
+      @if (!pairing.passkeyAction()) {
+        <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
       }
-    </button>
+
+      <button
+        appUI
+        #requestPairing="appButton"
+        uiBusyDelay="300"
+        type="button"
+        class="w-full sm:w-fit"
+        [disabled]="!requestPairing.pending() && (pairing.busy() || pairing.capabilities.prf() === 'checking')"
+        (click)="requestPairing.track(pairing.request())"
+      >
+        @if (pairing.hasUnfinishedRecovery()) {
+          <span i18n="@@vaultRetryUnfinished">Retry unfinished vaults</span>
+        } @else if (pairing.recoveryMode()) {
+          <span i18n="@@vaultRecoverPasskey">Recover with fingerprint or face</span>
+        } @else {
+          <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>
+        }
+      </button>
+    }
 
     @if (backed()) {
       <button
@@ -937,39 +943,6 @@
       >
         Use a PIN
       </button>
-
-      <details appUI>
-        <summary i18n="@@vaultNewCredentialOptions">Other passkey options</summary>
-
-        <div class="grid gap-3">
-          <p appUI tone="muted" i18n="@@vaultPairingPhoneHelp">
-            To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.
-          </p>
-
-          @if (pairing.hasDedicatedPasskey() || pairing.mayCreatePasskey()) {
-            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-              Your device will ask for your fingerprint, face or PIN.
-            </p>
-
-            <button
-              appUI
-              #requestPairing="appButton"
-              uiBusyDelay="300"
-              variant="secondary"
-              class="w-full sm:w-fit"
-              type="button"
-              [disabled]="!requestPairing.pending() && pairing.busy()"
-              (click)="requestPairing.track(pairing.request(false, true))"
-            >
-              @if (pairing.hasDedicatedPasskey()) {
-                <span i18n="@@vaultResumeLocalCredential">Use this device’s passkey</span>
-              } @else {
-                <span i18n="@@vaultCreateLocalCredential">Create a new passkey for this device</span>
-              }
-            </button>
-          }
-        </div>
-      </details>
     }
   }
 </ng-template>

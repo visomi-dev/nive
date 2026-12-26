@@ -1,34 +1,14 @@
+import type { VaultPrfUses } from '@visomi-stack/web-frontend-db';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
-import { assertionFields, createCombinedCredential } from '../passkey/combined-webauthn';
+import { assertionFields, getCombinedCredential } from '../passkey/combined-webauthn';
 import { VaultUnlockPaused, retryAfter } from '../db/vault-retry';
 
 const endpoint = '/api/vault/unlock-passkeys';
 
 export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promise<{ credentialIds: string[] }> {
   return http.request('GET', '/passkeys/vault-credentials', undefined, signal);
-}
-
-export async function ensureVaultPasskeys(
-  view: Window,
-  auth: AuthHttp,
-  signal: AbortSignal,
-  known?: readonly string[],
-) {
-  if (known?.length) {
-    return known;
-  }
-
-  const { credentialIds } = await listVaultPasskeyIds(auth, signal);
-
-  if (credentialIds.length) {
-    return credentialIds;
-  }
-
-  const registered = await enrollVaultPasskey(view, signal);
-
-  return [registered];
 }
 
 export async function vaultPasskeyDirectory(view: Window, signal: AbortSignal) {
@@ -43,45 +23,43 @@ export async function vaultPasskeyDirectory(view: Window, signal: AbortSignal) {
   return credentials;
 }
 
-export async function enrollVaultPasskey(view: Window, signal: AbortSignal): Promise<string> {
-  const registered = await vaultPasskeyDirectory(view, signal);
-
-  if (registered.length) {
-    throw new VaultError('passkey-not-registered');
-  }
-
-  const data = await vaultRequest(view, '/registration/options', {}, signal);
-  const options = data as {
+export async function evaluateVaultPasskey(
+  view: Window,
+  credentialId: string,
+  uses: VaultPrfUses,
+  signal: AbortSignal,
+  gesture: (signal: AbortSignal) => void | Promise<void>,
+) {
+  const data = await vaultRequest(view, '/authentication/options', {}, signal);
+  const { challengeId, options } = data as {
     challengeId: string;
-    options: PublicKeyCredentialCreationOptionsJSON;
+    options: PublicKeyCredentialRequestOptionsJSON;
   };
 
-  if (options.options.rp.id !== view.location.hostname) {
-    throw new VaultError('origin-mismatch');
-  }
+  await gesture(signal);
 
-  try {
-    const { enabled, response } = await createCombinedCredential(view, options.options, signal);
-
-    if (!enabled) {
-      throw new VaultError('unsupported-prf');
-    }
-
-    await vaultRequest(
-      view,
-      '/registration/verify',
-      {
-        challengeId: options.challengeId,
-        response,
-      },
-      signal,
-    );
-
-    return response.id;
-  } catch (error) {
-    if (signal.aborted || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))) {
+  const result = await getCombinedCredential(
+    view,
+    { ...options, allowCredentials: [] },
+    signal,
+    uses,
+    credentialId,
+  ).catch((error: unknown) => {
+    if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)) {
       throw new VaultError('cancelled');
     }
+
+    throw error;
+  });
+
+  try {
+    await vaultRequest(view, '/authentication/verify', { challengeId, response: result.response }, signal);
+
+    signal.throwIfAborted();
+
+    return result.evaluation;
+  } catch (error) {
+    result.evaluation.discard();
 
     throw error;
   }

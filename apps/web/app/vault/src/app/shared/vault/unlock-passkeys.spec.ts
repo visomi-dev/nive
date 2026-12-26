@@ -1,17 +1,16 @@
-import { enrollVaultPasskey } from './unlock-passkeys';
+import { vaultPasskeyDirectory } from './unlock-passkeys';
 
-it.each([
-  { kind: 'combined', credential: { credentialId: 'AQ', combined: true } },
-  { kind: 'vault-only', credential: { credentialId: 'AQ' } },
-])('does not start creation when a $kind credential is already registered', async ({ credential }) => {
-  const fetch = vi.fn().mockResolvedValue(Response.json({ credentials: [credential] }));
+it('reads the credential directory without opening an authenticator prompt', async () => {
+  const credentials = [{ credentialId: 'AQ', combined: true }];
+  const fetch = vi.fn().mockResolvedValue(Response.json({ credentials }));
+  const get = vi.fn();
   const create = vi.fn();
-  const view = { fetch, navigator: { credentials: { create } } } as unknown as Window;
+  const view = { fetch, navigator: { credentials: { get, create } } } as unknown as Window;
+  const signal = new AbortController().signal;
 
-  await expect(enrollVaultPasskey(view, new AbortController().signal)).rejects.toMatchObject({
-    code: 'passkey-not-registered',
-  });
+  await expect(vaultPasskeyDirectory(view, signal)).resolves.toEqual(credentials);
 
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/vault/unlock-passkeys', { signal, cache: 'no-store' });
+  expect(get).not.toHaveBeenCalled();
   expect(create).not.toHaveBeenCalled();
 });

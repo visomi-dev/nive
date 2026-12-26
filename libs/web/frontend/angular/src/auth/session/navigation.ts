@@ -84,6 +84,19 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   return accountReturn(path, pathname);
 }
 
+export function firstPasskeyReturnTo(value: string | null): string | null {
+  const direct = safeReturnTo(value, '/');
+
+  if (direct || !value || !/^\/(?:welcome|vault)\?returnTo=/.test(value)) {
+    return direct;
+  }
+
+  const { pathname, hash, searchParams } = new URL(value, 'https://internal.invalid');
+  const target = safeReturnTo(searchParams.get('returnTo'), '/');
+
+  return !hash && searchParams.size === 1 && target ? `${pathname}?${new URLSearchParams({ returnTo: target })}` : null;
+}
+
 function personalReturn(path: string): string | null {
   const { pathname, search, searchParams } = new URL(path, 'https://internal.invalid');
   const day = searchParams.get('day');

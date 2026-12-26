@@ -109,7 +109,7 @@ export class AuthNavigation {
 
   private fullDestination(returnTo: string | null, welcome: boolean, passkeySignIn: boolean): string {
     if (welcome) {
-      return this.session.snapshot().method === 'passkey' ? '/vault/onboarding' : '/welcome';
+      return '/welcome';
     }
 
     if (passkeySignIn && (!returnTo || returnTo === '/vault')) {
