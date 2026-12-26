@@ -26,7 +26,12 @@ import type { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultSession } from '../../shared/vault/vault-session';
 
 export function needsVaultReturn(workspace: VaultWorkspace): boolean {
-  return workspace.bindingLoaded() && workspace.enrolled() && !workspace.vaultReady();
+  return (
+    workspace.bindingLoaded() &&
+    workspace.enrolled() &&
+    !workspace.vaultReady() &&
+    (!workspace.household || !workspace.awaitingHouseholdVerification())
+  );
 }
 
 @Component({

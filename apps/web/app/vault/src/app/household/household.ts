@@ -192,12 +192,12 @@ export class Household {
   );
   readonly returnPending = computed(() => this.workspace.householdDiscovering());
   readonly returnVault = computed(() => {
+    // Keep the return screen attached to this workspace while the access check replaces its controls.
     if (
       this.step() ||
       this.copyTarget() ||
       !this.sync.networkOnline() ||
-      (this.workspace.awaitingHouseholdVerification() && !this.returnPending()) ||
-      this.workspace.privateResource.pending() ||
+      (this.workspace.privateResource.pending() && !this.workspace.awaitingHouseholdVerification()) ||
       this.workspace.privateResource.recovery.passphrase() ||
       this.workspace.canInitialize()
     ) {
