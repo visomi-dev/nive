@@ -15,6 +15,7 @@ import { EmailIdentity } from '../../src/auth/email/service';
 import { GoogleController } from '../../src/auth/google/controller';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { PasskeysController } from '../../src/auth/passkeys/controller';
+import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
 import { createVaultPasskeyRouter } from '../../src/auth/passkeys/router';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { PasswordController } from '../../src/auth/password/controller';
@@ -100,6 +101,7 @@ export function routerFixture(
     rename: vi.fn().mockResolvedValue(undefined),
     revoke: vi.fn().mockResolvedValue(undefined),
   };
+  const firstProof = { start: vi.fn() };
   const save = vi.fn((callback: (error?: Error) => void) => callback());
   const destroy = vi.fn((callback: (error?: Error) => void) => callback());
   const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
@@ -122,6 +124,7 @@ export function routerFixture(
   };
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
+    { provide: FirstPasskeyProof, useValue: firstProof },
     { provide: SessionHandoff, useValue: handoff },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
@@ -228,6 +231,7 @@ export function routerFixture(
   return {
     dispatch,
     passkeys,
+    firstProof,
     database,
     save,
     destroy,

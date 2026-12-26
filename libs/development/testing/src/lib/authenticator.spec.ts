@@ -11,7 +11,7 @@ const challenge = 'synthetic_cryptographic_challenge';
 
 async function registration(device: ReturnType<typeof authenticator>) {
   const result = await verifyRegistrationResponse({
-    response: device.register(challenge, origin, rpId),
+    response: { ...device.register(challenge, origin, rpId), clientExtensionResults: {} },
     expectedChallenge: challenge,
     expectedOrigin: origin,
     expectedRPID: rpId,
@@ -33,7 +33,7 @@ describe('synthetic ES256 authenticator', () => {
     const userId = randomUUID();
     const response = first.authenticate(challenge, origin, rpId, { userId });
     const result = await verifyAuthenticationResponse({
-      response,
+      response: { ...response, clientExtensionResults: {} },
       credential,
       expectedChallenge: challenge,
       expectedOrigin: origin,
@@ -48,7 +48,7 @@ describe('synthetic ES256 authenticator', () => {
     expect(result.authenticationInfo.newCounter).toBe(1);
     const next = first.authenticate(challenge, origin, rpId);
     const nextResult = await verifyAuthenticationResponse({
-      response: next,
+      response: { ...next, clientExtensionResults: {} },
       credential: { ...credential, counter: 1 },
       expectedChallenge: challenge,
       expectedOrigin: origin,
@@ -73,7 +73,7 @@ describe('synthetic ES256 authenticator', () => {
     });
     const data = Buffer.from(response.response.authenticatorData, 'base64url');
     const result = await verifyAuthenticationResponse({
-      response,
+      response: { ...response, clientExtensionResults: {} },
       credential,
       expectedChallenge: challenge,
       expectedOrigin: origin,
@@ -92,7 +92,7 @@ describe('synthetic ES256 authenticator', () => {
 
     await expect(
       verifyRegistrationResponse({
-        response: device.register(challenge, origin, rpId, false),
+        response: { ...device.register(challenge, origin, rpId, false), clientExtensionResults: {} },
         expectedChallenge: challenge,
         expectedOrigin: origin,
         expectedRPID: rpId,

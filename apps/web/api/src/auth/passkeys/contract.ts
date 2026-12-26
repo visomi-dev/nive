@@ -61,7 +61,8 @@ export const authenticationResponseSchema = z
     response: z.strictObject({
       clientDataJSON: base64url(4096),
       authenticatorData: base64url(4096),
-      signature: base64url(1024),
+      // Registration can offer ML-DSA-44, which produces a 2,420-byte signature.
+      signature: base64url(2420),
       userHandle: base64url(64).optional(),
     }),
   })

@@ -97,6 +97,64 @@ const credential = { id: 'AQ', rawId: 'AQ', type: 'public-key' };
 const registration = { ...credential, response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } };
 const assertion = { ...credential, response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' } };
 
+it('starts independent proof and registers the first passkey for the Vault session', async () => {
+  const fixture = routes('on');
+  const path = '/passkeys/change';
+  const owner = { ...vaultOwner, user: { ...user, method: 'password' as const }, headers: { 'x-auth-locale': 'en' } };
+  const proof = { flowId: challengeId, factor: 'email', expiresAt: new Date(0).toISOString() };
+
+  fixture.firstProof.start.mockResolvedValue(proof);
+
+  await expect(fixture.dispatch('POST', `${path}/start`, {}, owner)).resolves.toMatchObject({
+    status: 200,
+    body: proof,
+  });
+
+  expect(fixture.firstProof.start).toHaveBeenCalledExactlyOnceWith('synthetic-session', owner.user, 'en');
+
+  const submitted = { flowId: proof.flowId, factor: { kind: 'email', code: '123456' } };
+
+  await expect(fixture.dispatch('POST', `${path}/registration/options`, submitted, owner)).resolves.toMatchObject({
+    status: 200,
+    body: { challengeId, options: { rp: { id: 'vault.example.test' } } },
+  });
+
+  expect(fixture.passkeys.registrationOptions).toHaveBeenCalledExactlyOnceWith(
+    'synthetic-session',
+    owner.user,
+    undefined,
+    'combined',
+    submitted,
+  );
+
+  await expect(
+    fixture.dispatch('POST', `${path}/registration/verify`, { challengeId, response: registration }, owner),
+  ).resolves.toMatchObject({ status: 201, body: { access: 'full', user: { id: user.id } } });
+
+  expect(fixture.passkeys.register).toHaveBeenCalledExactlyOnceWith(
+    'synthetic-session',
+    challengeId,
+    registration,
+    undefined,
+    { user: owner.user, origin: owner.origin, purpose: 'combined', first: true },
+  );
+});
+
+it.each([
+  [2420, 204],
+  [2421, 400],
+])('applies the signature size bound to a %i-byte Vault assertion', async (size, status) => {
+  const fixture = routes('on');
+  const response = {
+    ...assertion,
+    response: { ...assertion.response, signature: Buffer.alloc(size).toString('base64url') },
+  };
+
+  await expect(
+    fixture.dispatch('POST', '/vault/unlock-passkeys/authentication/verify', { challengeId, response }, vaultOwner),
+  ).resolves.toMatchObject({ status });
+});
+
 it.each([
   ['/passkeys/registration/verify', accountOwner, registration, {}],
   ['/passkeys/authentication/verify', accountOwner, assertion, {}],

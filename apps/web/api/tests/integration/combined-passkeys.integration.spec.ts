@@ -6,7 +6,7 @@ import { authenticator } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { and, eq, isNull } from 'drizzle-orm';
 import { generate } from 'otplib';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { EmailIdentity } from '../../src/auth/email/service';
 import { Methods } from '../../src/auth/methods/service';
@@ -184,18 +184,31 @@ it('lists one combined passkey and rejects wrong-purpose and foreign credentials
   const full = await passkeys.authenticate(sid, login.challengeId, proof, { origin, purpose: 'combined' });
   const legacy = authenticator();
   const otherSid = await session();
-  const pending = await passkeys.registrationOptions(otherSid);
+  const legacyAddress = `${randomUUID()}@example.test`;
+  const pending = await passkeys.registrationOptions(otherSid, undefined, legacyAddress);
   const registration = legacy.register(pending.options.challenge, authOrigin, config.rpId);
   const other = await passkeys.register(otherSid, pending.challengeId, registration, 'Device passkey', {
     origin: authOrigin,
   });
-  const methods = authService(Methods, resource.db, config);
 
+  await resource.db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, other.id));
+
+  const legacyLogin = await passkeys.authenticationOptions(otherSid);
+  const legacyProof = legacy.authenticate(legacyLogin.options.challenge, authOrigin, config.rpId);
+  const legacyFull = await passkeys.authenticate(otherSid, legacyLogin.challengeId, legacyProof, {
+    origin: authOrigin,
+  });
+  const methods = authService(Methods, resource.db, config);
   const combinedMethods = await methods.overview(full);
-  const legacyMethods = await methods.overview(other);
+  const legacyMethods = await methods.overview(legacyFull);
 
   expect(combinedMethods.passkeys).toEqual([expect.objectContaining({ id: user.credentialId, combined: true })]);
   expect(legacyMethods.passkeys).toEqual([{ id: other.credentialId, label: 'Device passkey' }]);
+
+  await expect(passkeys.registrationOptions(sid, full, undefined, 'vault-unlock')).rejects.toMatchObject({
+    status: 409,
+    code: 'active_passkey_exists',
+  });
 
   const vaultDevice = authenticator();
   const vaultSid = await session();
@@ -231,6 +244,15 @@ it('lists one combined passkey and rejects wrong-purpose and foreign credentials
   await expect(passkeys.verifyVaultAuthentication(sid, full, unlock.challengeId, wrongUnlock)).rejects.toMatchObject({
     code: 'passkey_invalid',
   });
+
+  const foreignUnlock = await passkeys.vaultAuthenticationOptions(sid, full);
+  const foreignAssertion = vaultDevice.authenticate(foreignUnlock.options.challenge, origin, config.vaultRpId, {
+    userId: vaultUser.id,
+  });
+
+  await expect(
+    passkeys.verifyVaultAuthentication(sid, full, foreignUnlock.challengeId, foreignAssertion),
+  ).rejects.toMatchObject({ code: 'passkey_invalid' });
 });
 
 it('refuses combined verification after the switch turns off and across sessions', async () => {
@@ -283,6 +305,13 @@ it('requires the discovery handle and checks combined vault handle and backup el
   await expect(
     passkeys.authenticate(sid, constrainedToWrongAccount.challengeId, conflicting, { origin, purpose: 'combined' }),
   ).rejects.toMatchObject({ code: 'identity_mismatch' });
+
+  const pinned = await passkeys.authenticationOptions(sid, 'combined', { credentialId: wrong.device.id });
+  const unlisted = device.authenticate(pinned.options.challenge, origin, config.vaultRpId, { userId: user.id });
+
+  await expect(
+    passkeys.authenticate(sid, pinned.challengeId, unlisted, { origin, purpose: 'combined' }),
+  ).rejects.toMatchObject({ code: 'passkey_invalid' });
 
   const constrained = await passkeys.authenticationOptions(sid, 'combined', { subjectId: user.id });
 
@@ -509,8 +538,13 @@ it('uses a fresh authenticator code or a single-use backup code when enrolled', 
   const totpKey = Buffer.alloc(32, 7).toString('base64url');
   const settings = { ...config, totpKey };
   const enrollment = authService(Passkeys, resource.db, settings);
-  const proof = authService(FirstPasskeyProof, resource.db, settings);
-  const sid = await session();
+  const emailCode = vi
+    .fn<(_recipient: string, _purpose: string, code: string) => Promise<void>>()
+    .mockResolvedValue(undefined);
+  const proof = authService(FirstPasskeyProof, resource.db, settings, [
+    { provide: AuthMail, useValue: { code: emailCode } },
+  ]);
+  const [sid, otherSid] = await Promise.all([session(), session()]);
   const address = `${randomUUID()}@example.test`;
   const [user] = await resource.db
     .insert(users)
@@ -524,6 +558,21 @@ it('uses a fresh authenticator code or a single-use backup code when enrolled', 
   const current = principal(user, 'password');
   const { secret } = totpSetup(address);
   const backup = 'ABCDEF12';
+  const options = (flowId: string, kind: 'totp' | 'recovery_code' | 'email', code: string, sessionId = sid) =>
+    enrollment.registrationOptions(sessionId, current, undefined, 'combined', { flowId, factor: { kind, code } });
+
+  await expect(proof.start(sid, { ...current, method: 'passkey', methodId: randomUUID() }, 'en')).rejects.toMatchObject(
+    {
+      code: 'permission_denied',
+    },
+  );
+
+  const emailProof = await proof.start(sid, current, 'en');
+  const otherEmailProof = await proof.start(otherSid, current, 'en');
+
+  await expect(options(emailProof.flowId, 'totp', '123456')).rejects.toMatchObject({ code: 'verification_failed' });
+
+  const emailOptions = await options(emailProof.flowId, 'email', emailCode.mock.calls[0][2]);
 
   await resource.db.insert(authSchema.totpEnrollments).values({
     id: randomUUID(),
@@ -541,8 +590,20 @@ it('uses a fresh authenticator code or a single-use backup code when enrolled', 
     codeHash: digest(config.secret, `backup:${user.id}`, backup),
   });
 
-  const options = (flowId: string, kind: 'totp' | 'recovery_code' | 'email', code: string) =>
-    enrollment.registrationOptions(sid, current, undefined, 'combined', { flowId, factor: { kind, code } });
+  await expect(options(otherEmailProof.flowId, 'email', emailCode.mock.calls[1][2], otherSid)).rejects.toMatchObject({
+    code: 'verification_failed',
+  });
+
+  await expect(
+    enrollment.register(
+      sid,
+      emailOptions.challengeId,
+      authenticator().register(emailOptions.options.challenge, origin, config.vaultRpId),
+      undefined,
+      { user: current, purpose: 'combined', first: true, origin },
+    ),
+  ).rejects.toMatchObject({ code: 'verification_failed' });
+
   const first = await proof.start(sid, current, 'en');
   const code = await generate({ secret });
 
