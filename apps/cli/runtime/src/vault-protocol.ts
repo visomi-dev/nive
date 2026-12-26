@@ -6,6 +6,7 @@ import { InvalidFinanceInput } from './finance-errors';
 import {
   applyFinanceCommand,
   financeReply,
+  isFinanceCommand,
   prepareImportCommand,
   readFinanceCommand,
   writeFinanceCommand,
@@ -95,6 +96,22 @@ export const vaultCommand = z.discriminatedUnion('kind', [
 
 export type VaultCommand = z.input<typeof vaultCommand>;
 export type HouseholdLedgerCommand = Extract<VaultCommand, { kind: 'household-read' | 'household-write' }>;
+
+export function reportsPersonalRevocation(kind: string) {
+  return kind === 'vault-status' || kind === 'bootstrap' || isFinanceCommand(kind);
+}
+
+export function reportsVaultRevocation(kind: VaultCommand['kind'], revoked: boolean, household = false) {
+  return revoked && (household || reportsPersonalRevocation(kind));
+}
+
+export function revokedVaultReply(kind: string, cause?: unknown) {
+  if (kind === 'vault-status') {
+    return { status: 'revoked' };
+  }
+
+  throw new Error('revoked', { cause });
+}
 
 export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
   return value.kind === 'household-read' || value.kind === 'household-write';
