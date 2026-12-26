@@ -426,7 +426,7 @@ test(
 
     await expect(spanish).toHaveCSS('min-width', '44px');
 
-    await page.getByRole('link', { name: 'Nive — Home', exact: true }).focus();
+    await page.getByRole('banner').getByRole('link', { name: 'Nive', exact: true }).focus();
 
     await page.keyboard.press('Tab');
 
@@ -481,7 +481,7 @@ test(
 
     expect(scrollWidth).toBeLessThanOrEqual(320);
 
-    await mobile.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
+    await mobile.getByRole('banner').getByRole('link', { name: 'Nive', exact: true }).focus();
 
     await mobile.keyboard.press('Tab');
 
