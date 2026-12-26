@@ -3,6 +3,7 @@ import {
   changeHouseholdLedger,
   householdCapacity,
   HouseholdCapacityError,
+  requireWritableHousehold,
   type HouseholdLedger,
 } from '@nive/household';
 
@@ -14,6 +15,7 @@ export type HouseholdCopyDestination = ReturnType<typeof householdCopyDestinatio
 export function householdCopyDestination(ledger: HouseholdLedger) {
   return {
     currency: ledger.currency,
+    version: ledger.version,
     capacity: householdCapacity(ledger),
     entryIds: {
       expense: new Set(ledger.expenses.map(({ id }) => id)),
@@ -85,6 +87,8 @@ export function checkHouseholdCopyCapacity(
   destination: HouseholdCopyDestination,
   entries: ReturnType<typeof householdCopyEntries>,
 ): void {
+  requireWritableHousehold(destination);
+
   const exceeded = destination.capacity.filter(({ kind, remaining }) => {
     const added = new Set(
       entries
@@ -120,6 +124,8 @@ export function copyHouseholdEntries(
   entries: ReturnType<typeof householdCopyEntries>,
   description: string,
 ): HouseholdLedger {
+  requireWritableHousehold(ledger);
+
   return entries.reduce((current, { movement, copy }) => {
     const expenseExists = current.expenses.some(({ id }) => id === copy.entryId);
     const contributionExists = current.contributions.some(({ id }) => id === copy.entryId);

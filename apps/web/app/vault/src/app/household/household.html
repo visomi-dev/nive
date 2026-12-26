@@ -73,6 +73,10 @@
   @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
   @let notice = !unknownBatch && showNotice && workspace.notice();
 
+  @if (store.readOnly()) {
+    <p i18n="@@householdReadOnly">Update Nive to save changes to your Household.</p>
+  }
+
   @if (online && workspace.vaultReady()) {
     @if (!step && ledger && isSettingsPage) {
       @if (screen === 'settings') {
@@ -179,6 +183,27 @@
   } @else if (!online) {
   } @else if (recovery || workspace.canInitialize()) {
     <app-vault-ceremony class="block max-w-xl" />
+  } @else if (store.unreadable()) {
+    <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
+
+    @if (workspace.vaultReady()) {
+      @if (screen === 'settings/backup' && phase() === 'ready') {
+        <app-household-recovery />
+      } @else {
+        <a
+          appUI="button"
+          variant="secondary"
+          class="w-fit"
+          routerLink="/household/settings/backup"
+          queryParamsHandling="preserve"
+          i18n="@@householdFreshRecovery"
+        >
+          Household backup
+        </a>
+      }
+
+      <ng-container [ngTemplateOutlet]="lockHousehold" />
+    }
   } @else if (workspace.vaultReady()) {
     @if (ledger) {
       @switch (step) {
@@ -291,8 +316,6 @@
           </button>
         </form>
       </section>
-    } @else if (store.unreadable()) {
-      <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
     } @else {
       <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
     }
@@ -374,6 +397,12 @@
 
   <ng-content />
 </div>
+
+<ng-template #lockHousehold>
+  <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="lock()" i18n="@@householdLock">
+    Lock household vault
+  </button>
+</ng-template>
 
 <ng-template #ledgerLoading>
   @if (isSettingsPage) {
@@ -457,9 +486,7 @@
     } @else if (screen === 'settings/backup' && phase() === 'ready') {
       <app-household-recovery />
 
-      <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="lock()" i18n="@@householdLock">
-        Lock household vault
-      </button>
+      <ng-container [ngTemplateOutlet]="lockHousehold" />
     } @else if (screen === 'settings/delete' && role() === 'owner') {
       <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdDeleteTitle">
         Delete this household?

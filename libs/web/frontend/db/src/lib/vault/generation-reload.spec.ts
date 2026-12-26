@@ -388,7 +388,15 @@ it('distinguishes a rejected PIN from a decryption failure after unlocking', asy
 
     const invalidCiphertext = envelope.ciphertext.replace(/^./, (first) => (first === 'A' ? 'B' : 'A'));
 
-    await expect(vault.decrypt(context, { ...envelope, ciphertext: invalidCiphertext })).rejects.toMatchObject({
+    const invalid = { ...envelope, ciphertext: invalidCiphertext };
+
+    await expect(vault.decrypt(context, invalid, 'candidate')).rejects.toMatchObject({ code: 'corrupt' });
+
+    expect(vault.state).toBe('ready');
+
+    await expect(vault.decrypt(context, envelope)).resolves.toEqual(encoder.encode('Synthetic vault data'));
+
+    await expect(vault.decrypt(context, invalid)).rejects.toMatchObject({
       code: 'corrupt',
     });
 

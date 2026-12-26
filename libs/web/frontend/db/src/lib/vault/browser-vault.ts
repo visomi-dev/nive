@@ -283,7 +283,7 @@ export class BrowserVault implements VaultPort {
     }
   }
 
-  async decrypt(context: DataContext, envelope: DataEnvelope): Promise<Uint8Array> {
+  async decrypt(context: DataContext, envelope: DataEnvelope, mode?: 'candidate'): Promise<Uint8Array> {
     const epoch = this.epoch;
     const parsed = dataContextSchema.safeParse(context);
 
@@ -298,6 +298,13 @@ export class BrowserVault implements VaultPort {
 
       return plaintext;
     } catch (error) {
+      // Reject a bad incoming envelope without invalidating the key for the verified replica.
+      if (mode === 'candidate' && error instanceof CryptoContractError && vaultFailureState(error.code) === 'corrupt') {
+        this.current(epoch);
+
+        throw new VaultError('corrupt');
+      }
+
       throw this.failure(error, epoch);
     }
   }

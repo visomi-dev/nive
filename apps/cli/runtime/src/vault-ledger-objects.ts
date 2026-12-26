@@ -5,7 +5,9 @@ import {
   parseLedger,
   parsePersonalLedgerIndex,
 } from '@nive/finance';
-import type { DataEnvelope } from '@visomi-stack/shared-db';
+import { householdLedgerObjectId, readHouseholdLedger } from '@nive/household';
+import type { DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
+import { validateVaultEnvelope } from '@visomi-stack/web-frontend-db';
 
 import type { RuntimeCustody } from './vault-custody';
 import type { FileVaultStorage } from './vault-storage';
@@ -66,4 +68,44 @@ export async function readPersonalLedgerLayout(
   });
 
   return { ledger: joinPersonalLedger(index, layout.blocks), layout };
+}
+
+export async function readHouseholdObject(
+  custody: RuntimeCustody,
+  binding: WrappingContext,
+  signal: AbortSignal,
+  unit: (objectId: string) => Promise<DataEnvelope | undefined>,
+) {
+  const open = async (objectId: string) => {
+    const envelope = await unit(objectId);
+
+    if (!envelope) {
+      return undefined;
+    }
+
+    validateVaultEnvelope(binding, envelope);
+
+    if (envelope.context.objectId !== objectId || envelope.context.kind !== 'record') {
+      throw new Error('household_ledger_unreadable');
+    }
+
+    const text = await openLedgerEnvelope(custody, signal, envelope);
+
+    return { text, revision: envelope.context.revision };
+  };
+  const root = await open(householdLedgerObjectId);
+
+  if (!root) {
+    return undefined;
+  }
+
+  try {
+    const value = await readHouseholdLedger(root.text, open);
+
+    return { revision: root.revision, value };
+  } catch (error) {
+    signal.throwIfAborted();
+
+    throw new Error('household_ledger_unreadable', { cause: error });
+  }
 }

@@ -4,6 +4,7 @@ import {
   householdLedgerObjectId,
   householdLedgerSchema,
   mergeHouseholdParticipants,
+  requireWritableHousehold,
   type HouseholdLedger,
   type HouseholdDirectory,
 } from '@nive/household';
@@ -30,36 +31,36 @@ export class HouseholdStore {
 
     return null;
   });
-  private readonly writable = computed(() => Boolean(this.object() && this.workspace.canWriteObject()));
+
+  readonly readOnly = computed(() => this.object()?.household?.version === 3);
+  readonly unreadable = computed(
+    () => this.workspace.target()?.objectId === householdLedgerObjectId && this.resource.householdUnreadable(),
+  );
+
+  private readonly writable = computed(() =>
+    Boolean(this.object() && !this.unreadable() && !this.readOnly() && this.workspace.canWriteObject()),
+  );
 
   private migrating = false;
   private migration?: { directory: HouseholdDirectory; revision: number };
 
   readonly ledger = computed(() => {
-    const text = this.object()?.text;
+    const stored = this.object()?.household;
 
-    if (!text) {
+    if (!stored) {
       return null;
     }
 
-    try {
-      const stored = householdLedgerSchema.parse(JSON.parse(text) as unknown);
-      const directory = this.directory?.directory();
+    const directory = this.directory?.directory();
 
-      if (!directory) {
-        return stored;
-      }
-
-      return mergeHouseholdParticipants(
-        stored,
-        directory.members.filter(({ role }) => role !== 'owner'),
-      );
-    } catch {
-      return null;
-    }
+    return directory
+      ? mergeHouseholdParticipants(
+          stored,
+          directory.members.filter(({ role }) => role !== 'owner'),
+        )
+      : stored;
   });
-  readonly needsProfile = computed(() => this.object()?.text === null);
-  readonly unreadable = computed(() => Boolean(this.object() && !this.ledger() && !this.needsProfile()));
+  readonly needsProfile = computed(() => !this.unreadable() && this.object()?.text === null);
   readonly canRenameOwner = computed(() => !this.directory || this.directory.directory()?.role === 'owner');
   readonly activeMembers = computed(() => {
     const ledger = this.ledger();
@@ -109,17 +110,24 @@ export class HouseholdStore {
     const object = this.object();
     const target = this.workspace.target();
 
-    if (!object || !target) {
+    if (!object || !target || this.unreadable()) {
       throw new VaultError('unavailable');
     }
+
+    requireWritableHousehold(object.household);
 
     const isCurrent = this.resource.guard(target);
     const next = transform(this.ledger());
 
+    requireWritableHousehold(next);
+    householdLedgerSchema.parse(next);
+
     await this.workspace.saveObject(JSON.stringify(next), object.revision, () => {
       const latest = this.object();
 
-      if (!isCurrent() || this.workspace.target() !== target) {
+      requireWritableHousehold(latest?.household);
+
+      if (!isCurrent() || this.workspace.target() !== target || this.unreadable()) {
         throw new VaultError('stale-operation');
       }
 
@@ -160,6 +168,8 @@ export class HouseholdStore {
     this.migrating = true;
 
     try {
+      requireWritableHousehold(current);
+
       const next = householdLedgerSchema.parse({ ...current, version: 2, retiredLabels, inviteLabels });
 
       if (JSON.stringify(next) !== object.text) {

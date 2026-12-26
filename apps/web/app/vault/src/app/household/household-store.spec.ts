@@ -32,6 +32,7 @@ it('clears its view on lock or scope change and rejects writes to any other obje
   const target = signal<VaultTarget | null>({ ...scope, objectId: householdLedgerObjectId });
   const ready = signal(true);
   const busy = signal<'interactive' | 'background' | null>(null);
+  const object = signal({ text: JSON.stringify(ledger), household: ledger, revision: 1 });
   const saveObject = vi.fn(async (_value: string, _version: number, authorize: () => void) => authorize());
 
   TestBed.configureTestingModule({
@@ -47,7 +48,8 @@ it('clears its view on lock or scope change and rejects writes to any other obje
           interactiveBusy: () => busy() === 'interactive',
           saveObject,
           privateResource: {
-            object: signal({ text: JSON.stringify(ledger), revision: 1 }),
+            householdUnreadable: () => false,
+            object,
             guard: () => allowed,
           },
         },
@@ -69,6 +71,18 @@ it('clears its view on lock or scope change and rejects writes to any other obje
   busy.set(null);
 
   await expect(store.save(() => ledger)).resolves.toBeUndefined();
+
+  object.set({ text: '{"version":3,"blocks":[]}', household: { ...ledger, version: 3 }, revision: 2 });
+
+  expect(store.ledger()?.version).toBe(3);
+  expect(store.canSave()).toBe(false);
+  const overwrite = vi.fn(() => ledger);
+
+  await expect(store.save(overwrite)).rejects.toThrow('household_read_only');
+
+  await expect(store.saveInviteLabel(crypto.randomUUID(), 'Synthetic invite')).rejects.toThrow('household_read_only');
+
+  expect(overwrite).not.toHaveBeenCalled();
 
   ready.set(false);
   expect(store.ledger()).toBeNull();
@@ -112,7 +126,10 @@ it('keeps a former member referenced by a recurring expense in the ledger', () =
         useValue: {
           target: () => ({ objectId: householdLedgerObjectId }),
           vaultReady: allowed,
-          privateResource: { object: () => ({ text: JSON.stringify(ledger), revision: 1 }) },
+          privateResource: {
+            householdUnreadable: () => false,
+            object: () => ({ text: JSON.stringify(ledger), household: ledger, revision: 1 }),
+          },
         },
       },
     ],
@@ -145,7 +162,10 @@ it('identifies the caller when the directory contains two members with the same 
           canWriteObject: allowed,
           busy: () => false,
           interactiveBusy: () => false,
-          privateResource: { object: () => ({ text: JSON.stringify(ledger), revision: 1 }) },
+          privateResource: {
+            householdUnreadable: () => false,
+            object: () => ({ text: JSON.stringify(ledger), household: ledger, revision: 1 }),
+          },
         },
       },
     ],
@@ -188,12 +208,13 @@ it('clears legacy labels only after the encrypted ledger write has synchronized'
   const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: householdLedgerObjectId };
   const directory = signal<HouseholdDirectory>({ role: 'owner', self: owner.id, members: [member], invites: [invite] });
   const pending = signal(false);
-  const object = signal({ text: JSON.stringify(createHouseholdLedger('MXN', owner)), revision: 1, draft: false });
+  const ledger = createHouseholdLedger('MXN', owner);
+  const object = signal({ text: JSON.stringify(ledger), household: ledger, revision: 1, draft: false });
   const request = vi.fn();
   const saveObject = vi.fn(async (text: string, revision: number, authorize: () => void) => {
     authorize();
     pending.set(true);
-    object.set({ text, revision: revision + 1, draft: true });
+    object.set({ text, household: householdLedgerSchema.parse(JSON.parse(text)), revision: revision + 1, draft: true });
   });
 
   TestBed.configureTestingModule({
@@ -208,7 +229,7 @@ it('clears legacy labels only after the encrypted ledger write has synchronized'
           vaultReady: allowed,
           canWriteObject: () => !pending(),
           busy: () => false,
-          privateResource: { object, pending, guard: () => allowed },
+          privateResource: { householdUnreadable: () => false, object, pending, guard: () => allowed },
           saveObject,
         },
       },

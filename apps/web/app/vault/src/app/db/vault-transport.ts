@@ -1,4 +1,3 @@
-import type { PersonalLedgerLayout } from '@nive/finance';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
@@ -27,6 +26,7 @@ import {
   webCryptoDigest,
   type DeviceCustody,
   type PendingWrite,
+  type ReplicaStateCheck,
   type ReplicaStorage,
   type ReplicaTransport,
 } from '@visomi-stack/web-frontend-db';
@@ -38,7 +38,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { retryVaultRequest } from '../shared/db/vault-retry';
 import type { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
-import { type VaultTarget, validateVaultEnvelope } from './vault-contracts';
+import { type VaultObject, type VaultTarget, validateVaultEnvelope } from './vault-contracts';
 import type { VaultResource } from './vault-resource';
 import type { VaultRoster, VerifiedMembership } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
@@ -152,6 +152,7 @@ export function vaultReplica(
     vault: Pick<VaultSession, 'readEnvelope'> & { writer: () => Pick<ReturnType<VaultSession['writer']>, 'reconcile'> };
     storage: ReplicaStorage;
     minimumEpoch: number;
+    verifyState?: ReplicaStateCheck;
     current: () => void;
   },
 ): SyncReplica {
@@ -169,6 +170,7 @@ export function vaultReplica(
       return vault.readEnvelope(envelope, false);
     },
     minimumEpoch,
+    verifyState: options.verifyState,
     reconcileWriter: (accepted) => vault.writer().reconcile(accepted, current),
     ...(options.membership && {
       checkpoints: {
@@ -364,7 +366,6 @@ function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendin
   return entry?.draft && entry.value.protocol === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
-export type VaultObject = { text: string | null; revision: number; draft?: string; layout?: PersonalLedgerLayout };
 export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean; recovery?: true };
 
 export async function openReplicaObject(

@@ -31,6 +31,7 @@ function setup(household = false) {
   const enrollment = { binding } as Enrollment;
   const storage = {
     enrollment,
+    unit: vi.fn(async () => undefined),
     revoked: false,
     reset: vi.fn(async (revoked: boolean) => {
       storage.revoked = revoked;

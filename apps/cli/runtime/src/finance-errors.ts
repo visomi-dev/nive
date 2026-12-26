@@ -139,6 +139,7 @@ export const financeErrors = new Map([
 ]);
 
 export const householdOperationErrors = new Map([
+  ['household_read_only', 'Update Nive to save changes to your Household.'],
   ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
   ['household_entry_unavailable', 'This Household entry is missing, voided or inactive.'],
   ['household_entry_conflict', 'This Household entry ID is already in use.'],
@@ -157,12 +158,17 @@ const householdErrors = new Map([
   ['revoked', 'This runtime no longer has access to the Household vault.'],
 ]);
 
-export function householdFailure(error: unknown, locale?: string) {
+export function householdFailure(error: unknown, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
   if (error instanceof HouseholdCapacityError) {
     return { error: error.code, capacity: error.capacity, message: householdCapacityErrorMessage(error, locale) };
   }
 
   const code = error instanceof Error ? error.message : '';
+
+  if (code === 'household_read_only' && /^es(?:-|$)/i.test(locale)) {
+    return { error: code, message: 'Actualiza Nive para guardar cambios en el Hogar.' };
+  }
+
   const message = householdErrors.get(code);
 
   return message ? { error: code, message } : financeFailure(error);

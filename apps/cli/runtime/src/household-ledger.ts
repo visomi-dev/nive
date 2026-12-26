@@ -7,7 +7,7 @@ import {
   planHouseholdLedger,
   dueRecurring,
   householdEntriesForMonth,
-  householdLedgerSchema,
+  requireWritableHousehold,
   householdMonth,
   householdParticipantsBody,
   householdParticipantsSchema,
@@ -34,22 +34,16 @@ type Entry = HouseholdExpense | HouseholdContribution;
 type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
 
 export async function loadHousehold(
-  replica: Pick<VaultLedger, 'readObject' | 'writeObject'>,
+  replica: Pick<VaultLedger, 'readHousehold' | 'writeObject'>,
   head: MembershipHead,
   api: VaultHttp,
   custody: RuntimeCustody,
   signal: AbortSignal,
 ) {
-  const saved = await replica.readObject();
+  const saved = await replica.readHousehold();
 
   if (!saved) {
     throw new Error('household_ledger_missing');
-  }
-
-  const stored = householdLedgerSchema.safeParse(saved.value);
-
-  if (!stored.success) {
-    throw new Error('household_ledger_unreadable');
   }
 
   const { key, pin } = head;
@@ -61,7 +55,7 @@ export async function loadHousehold(
   );
   const response = await api.request(`${vaultPath(key)}/devices/household/participants`, signal, { authorization });
   const participants = householdParticipantsSchema.parse(response);
-  const ledger = mergeHouseholdParticipants(stored.data, participants);
+  const ledger = mergeHouseholdParticipants(saved.value, participants);
 
   return {
     ...workspaceTarget(key),
@@ -70,7 +64,11 @@ export async function loadHousehold(
     epoch: pin.epoch,
     ledger,
     active: new Set([ledger.members[0].id, ...participants.map(({ id }) => id)]),
-    save: (updated: HouseholdLedger) => replica.writeObject(head, updated, saved.revision),
+    save: async (updated: HouseholdLedger) => {
+      requireWritableHousehold(ledger);
+
+      await replica.writeObject(head, updated, saved.revision);
+    },
   };
 }
 
@@ -361,6 +359,10 @@ export async function writeHousehold(
 }
 
 function capacityNotices(ledger: HouseholdLedger) {
+  if (ledger.version === 3) {
+    return {};
+  }
+
   const capacity = householdCapacity(ledger).filter(({ used }) => used >= householdCapacityNoticeAt);
 
   return capacity.length ? { capacity } : {};

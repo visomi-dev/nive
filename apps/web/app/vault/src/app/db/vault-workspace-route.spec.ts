@@ -34,6 +34,7 @@ import { RecoveryEnrollmentStatus, keepAllRecoveryWords, recoveryBackupReady } f
 import { VaultProfile } from './vault-profile';
 import { vaultLocalKey } from './vault-contracts';
 import { VaultWorkspaces } from './vault-workspaces';
+import type { VaultObject } from './vault-contracts';
 import { PendingUploadError, VaultResource, type VaultTarget } from './vault-resource';
 
 @Component({ selector: 'app-test-persistence-layout', imports: [RouterOutlet], template: '<router-outlet />' })
@@ -110,7 +111,8 @@ function fixture(
       lock,
       lockExplicitly: lock,
     },
-    object: signal<{ text: string | null; revision: number; draft?: string }>({ text: null, revision: 0 }),
+    householdUnreadable: signal(false),
+    object: signal<VaultObject>({ text: null, revision: 0 }),
     pending: signal(false),
     draftAuthorizationLost: signal(false),
     synchronized: signal(false),
@@ -326,7 +328,7 @@ it.each(['current', 'stale'] as const)(
     f.householdTarget.mockResolvedValue({ target, hasPersonal: true, isDefault: true });
     f.watchVault.mockReturnValue(f.stopWatching);
     f.privateResource.verifiedCursor.set(1);
-    f.privateResource.object.set({ text: JSON.stringify(ledger), revision: 1 });
+    f.privateResource.object.set({ text: JSON.stringify(ledger), household: ledger, revision: 1 });
 
     const harness = await RouterTestingHarness.create('/household');
     const page = workspace(harness);
@@ -367,7 +369,9 @@ it.each(['current', 'stale'] as const)(
     await expect(store.save(rename)).rejects.toMatchObject({ code: 'unavailable' });
 
     if (revision === 'stale') {
-      f.privateResource.object.set({ text: JSON.stringify({ ...ledger, name: 'Synthetic synced name' }), revision: 2 });
+      const synced = { ...ledger, name: 'Synthetic synced name' };
+
+      f.privateResource.object.set({ text: JSON.stringify(synced), household: synced, revision: 2 });
       pull.resolve(undefined);
 
       await expect(saving).rejects.toMatchObject({ code: 'revision-conflict' });
