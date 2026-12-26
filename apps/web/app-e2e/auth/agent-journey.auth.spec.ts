@@ -33,10 +33,9 @@ import {
 } from './support/ledger';
 import {
   approveRuntimeAccount,
-  connectRuntimeMcp,
+  type RuntimeFixture,
   joinRuntimeVault,
   reviewRuntimeTransactionPlan,
-  runtime,
   type RuntimeMcpReview,
 } from './support/runtime';
 
@@ -72,7 +71,7 @@ async function readRuntimeSessionIdentifiers(directory: string) {
   }
 }
 
-type JourneyClient = Awaited<ReturnType<typeof connectRuntimeMcp>>;
+type JourneyClient = Awaited<ReturnType<RuntimeFixture['connectMcp']>>;
 
 const transactionList = z.object({
   status: z.literal('ok'),
@@ -130,14 +129,14 @@ test.use({ actionTimeout: 15_000, timezoneId: 'UTC' });
 test(
   'reviews a synthetic financial journey over MCP and recovers across a runtime restart',
   { tag: ['@runtime', '@personal-import', '@telemetry'] },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     // The browser and runtime share a window across the read, review, restart and replay phases.
     test.setTimeout(240_000);
 
     const local = await runtime(baseURL!, { captureTelemetry: true, captureRevokeDiagnostics: true });
     const clients: JourneyClient[] = [];
     const connect = async (review?: RuntimeMcpReview) => {
-      const mcp = await connectRuntimeMcp(local.env, review);
+      const mcp = await local.connectMcp(review);
 
       clients.push(mcp);
 
@@ -178,7 +177,7 @@ test(
         const approval = await page.context().newPage();
 
         try {
-          await approveRuntimeAccount(approval, local.env, address);
+          await approveRuntimeAccount(approval, local, address);
         } finally {
           await approval.close();
         }
@@ -628,11 +627,7 @@ test(
     } finally {
       browser.stop();
 
-      try {
-        await Promise.all(clients.map((mcp) => mcp.close()));
-      } finally {
-        await local.stop();
-      }
+      await Promise.all(clients.map((mcp) => mcp.close()));
     }
   },
 );

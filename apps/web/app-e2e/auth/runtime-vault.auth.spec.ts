@@ -1,13 +1,10 @@
 /* eslint-disable max-lines -- Keep runtime browser ceremonies together in one auth shard. */
-import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { ImportRow } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
-import { workspaceRoot } from '@nx/devkit';
 import { z } from 'zod';
 import type { Page } from '@playwright/test';
 
@@ -29,7 +26,12 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
-import { approveRuntimeAccount, expectEncryptedRuntimeRecovery, joinRuntimeVault, runtime } from './support/runtime';
+import {
+  approveRuntimeAccount,
+  expectEncryptedRuntimeRecovery,
+  joinRuntimeVault,
+  type RuntimeFixture,
+} from './support/runtime';
 import { expectPairedImportReplay, writeRuntimeCsv } from './support/import';
 import {
   addExpense,
@@ -46,12 +48,8 @@ import {
 
 test.use({ actionTimeout: 15_000 });
 
-const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const publishedHouseholdBundle = process.env['VIS332_PUBLISHED_MCP_BUNDLE'];
 const publishedActivityBundle = process.env['ACTIVITY_RUNTIME_BUNDLE'];
-const activityCli = publishedActivityBundle ? join(publishedActivityBundle, 'gonive-mcp.mjs') : cli;
-const householdRuntimeCli = publishedHouseholdBundle ? join(publishedHouseholdBundle, 'gonive-mcp.mjs') : cli;
-const execute = promisify(execFile);
 const pin = '208146';
 const pinOnlyWarning =
   'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
@@ -138,7 +136,7 @@ async function capturePersonalActivity(page: Page, movement: string) {
   }
 }
 
-async function initializePersonalRuntime(local: Awaited<ReturnType<typeof runtime>>, legacyRecovery: boolean) {
+async function initializePersonalRuntime(local: RuntimeFixture, legacyRecovery: boolean) {
   const recoveryFile = join(local.directory, 'recovery.txt');
   const init = local.command(legacyRecovery ? ['init', '--recovery', recoveryFile] : ['init']);
 
@@ -181,7 +179,7 @@ async function protectionNotice(snapshot: string) {
 test(
   'the runtime initializes its signed vault, bootstraps once, and pairs a browser that reads the ledger',
   { tag: '@runtime' },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
 
     const activityReads: { after: number | null; through: { cursor: number } }[] = [];
@@ -200,428 +198,416 @@ test(
     const account = 'Synthetic runtime checking';
     const movement = 'Synthetic runtime books';
 
-    try {
-      await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-      const email = await signup(page);
+    const email = await signup(page);
 
-      await approveRuntimeAccount(page, local.env, email);
+    await approveRuntimeAccount(page, local, email);
 
-      await initializePersonalRuntime(local, Boolean(publishedActivityBundle));
+    await initializePersonalRuntime(local, Boolean(publishedActivityBundle));
 
-      const plan = join(local.directory, 'plan.json');
+    const plan = join(local.directory, 'plan.json');
 
-      await writeFile(
-        plan,
-        JSON.stringify({
-          accounts: [{ name: account, currency: 'MXN', openingMinor: '10000' }],
-          transactions: [{ account, kind: 'expense', date: '2026-10-20', amountMinor: '2450', note: movement }],
-          budgets: [],
-        }),
-        { mode: 0o600 },
-      );
+    await writeFile(
+      plan,
+      JSON.stringify({
+        accounts: [{ name: account, currency: 'MXN', openingMinor: '10000' }],
+        transactions: [{ account, kind: 'expense', date: '2026-10-20', amountMinor: '2450', note: movement }],
+        budgets: [],
+      }),
+      { mode: 0o600 },
+    );
 
-      for (const expected of ['Plan applied.', 'Plan already applied.']) {
-        const bootstrap = local.command(['bootstrap', '--plan', plan]);
-
-        try {
-          await bootstrap.respond('Apply this plan? [y/N] ', 'y');
-
-          await bootstrap.success();
-
-          expect(bootstrap.output()).toContain(expected);
-        } finally {
-          bootstrap.child.kill();
-        }
-      }
-
-      await waitForRequestWindow(45);
-
-      await page.goto('/en/vault');
-
-      await page.getByRole('button', { name: /^Personal vault/ }).click();
-
-      await page.getByRole('link', { name: 'Link a device', exact: true }).click();
-
-      await page.getByLabel('Your PIN', { exact: true }).fill('048261');
-
-      await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
-
-      await page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click();
-
-      const code = page.getByRole('status', { name: /^Pairing code, / });
-
-      await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
-
-      const review = await page
-        .getByRole('link', { name: 'Review link for the other device', exact: true })
-        .getAttribute('href');
-      const requestId = new URL(review!, baseURL).searchParams.get('requestId');
-      const pair = local.command(['pair', '--request', requestId!]);
+    for (const expected of ['Plan applied.', 'Plan already applied.']) {
+      const bootstrap = local.command(['bootstrap', '--plan', plan]);
 
       try {
-        const pairingCode = await code.innerText();
+        await bootstrap.respond('Apply this plan? [y/N] ', 'y');
 
-        await pair.respond('Browser pairing code: ', pairingCode);
+        await bootstrap.success();
 
-        await pair.respond('Approve browser pairing request', 'y');
-
-        await pair.success();
+        expect(bootstrap.output()).toContain(expected);
       } finally {
-        pair.child.kill();
+        bootstrap.child.kill();
       }
-
-      await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
-
-      await waitForRequestWindow(18);
-
-      await completeVaultPull(page, () => openPersonal(page).click());
-
-      await personalTopic(page, 'accounts');
-
-      const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
-      const movements = page.getByRole('region', { name: 'Movements', exact: true });
-
-      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
-
-      await personalTopic(page, 'movements');
-
-      await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
-
-      await expect(vaultSync(page)).toHaveText('Your data is synced');
-
-      await waitForRequestWindow(32);
-
-      const listed = await execute(process.execPath, [activityCli, 'accounts', 'list', '--json'], { env: local.env });
-      const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
-      const transactionRequestId = crypto.randomUUID();
-      const note = 'Synthetic daily transaction';
-      const args = [
-        activityCli,
-        'tx',
-        'add',
-        '--json',
-        '--request-id',
-        transactionRequestId,
-        '--kind',
-        'expense',
-        '--account',
-        data.accounts[0].id,
-        '--amount-minor',
-        '500',
-        '--date',
-        '2026-10-21',
-        '--note',
-        note,
-      ];
-
-      const added = await completeVaultPull(page, () =>
-        execute(process.execPath, args, { env: local.env, timeout: 15_000 }),
-      );
-      const receipt = JSON.parse(added.stdout) as { status: string; data: { results: { movementId: string }[] } };
-
-      expect(receipt.status).toBe('applied');
-
-      await expect(execute(process.execPath, args, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
-        stdout: added.stdout,
-      });
-
-      await personalTopic(page, 'accounts');
-
-      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
-
-      await personalTopic(page, 'movements');
-
-      const posted = movements.getByRole('listitem').filter({ hasText: note });
-
-      await expect(posted).toHaveCount(1);
-
-      const activity = page.locator('app-personal-activity-panel');
-      const disclosure = activity.getByText('AI assistant activity', { exact: true });
-
-      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
-
-      expect(activityReads).toHaveLength(0);
-
-      await posted.getByRole('link').click();
-
-      const mark = page.getByText('Saved with your AI assistant', { exact: true });
-      const revisions = page.locator('details').filter({ hasText: 'Revision history' });
-
-      await expect(mark).toHaveCount(0);
-
-      await expect(page).toHaveURL(/\/personal\/movements\/detail#[^?]+$/);
-
-      expect(activityReads).toHaveLength(0);
-
-      await personalTopic(page, 'movements');
-
-      await disclosure.click();
-
-      await expect(activity.getByRole('listitem')).toHaveCount(2);
-
-      await expect(activity.getByRole('listitem').first()).toContainText(`Added ${note}, MX$5`);
-
-      await expect(activity.getByText('Unnamed device')).toHaveCount(0);
-
-      expect(activityReads).toMatchObject([{ after: null }]);
-
-      await posted.getByRole('link').click();
-
-      await revisions.getByText('Revision history', { exact: true }).click();
-
-      await expect(mark).toBeVisible();
-
-      const movementId = receipt.data.results[0].movementId;
-
-      await expect(
-        execute(process.execPath, [activityCli, 'tx', 'void', '--id', movementId, '--json'], {
-          env: local.env,
-          timeout: 15_000,
-        }),
-      ).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"terminal_required"') });
-
-      await personalTopic(page, 'accounts');
-
-      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
-
-      await waitForRequestWindow(16);
-
-      const voided = local.command(['tx', 'void', '--id', movementId]);
-
-      try {
-        await completeVaultPull(page, async () => {
-          await voided.respond('Apply this plan? [y/N] ', 'y');
-
-          await voided.success();
-        });
-
-        expect(voided.output()).toContain('Void transaction');
-      } finally {
-        voided.child.kill();
-      }
-
-      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
-
-      await personalTopic(page, 'movements');
-
-      await expect(posted).toContainText(/\bVoid\b/);
-
-      await expect(activity.locator('details')).not.toHaveAttribute('open', '');
-
-      await disclosure.click();
-
-      await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
-
-      expect(activityReads).toMatchObject([
-        { after: null },
-        { after: activityReads[0].through.cursor },
-        { after: activityReads[0].through.cursor },
-      ]);
-      expect(activityReads[1].through).toEqual(activityReads[0].through);
-      expect(activityReads[2].through.cursor).toBeGreaterThan(activityReads[1].through.cursor);
-
-      await posted.getByRole('link').click();
-
-      await revisions.getByText('Revision history', { exact: true }).click();
-
-      await expect(revisions.getByText('Saved with your AI assistant', { exact: true })).toHaveCount(2);
-
-      const batch = join(local.directory, 'import-batch.json');
-      const exportPath = join(local.directory, 'import-review.json');
-      const importedNote = 'Synthetic imported books';
-      const row: ImportRow = {
-        source: { format: 'csv', row: 2, reference: 'synthetic-books' },
-        kind: 'expense',
-        date: '2026-10-22',
-        currency: 'MXN',
-        amountMinor: '725',
-        note: importedNote,
-        category: 'Books',
-        needsReview: false,
-      };
-
-      const refund: ImportRow = {
-        ...row,
-        kind: 'income',
-        source: { ...row.source, row: 4 },
-        note: 'Synthetic book refund',
-      };
-      const runtimeRows = [row, { ...row, source: { ...row.source, row: 3 } }, refund];
-      const statement = join(local.directory, 'runtime-statement.csv');
-      const accountId = data.accounts[0].id;
-      const input = await writeRuntimeCsv(statement, accountId, runtimeRows);
-
-      await writeFile(batch, JSON.stringify(input), { mode: 0o600 });
-
-      await waitForRequestWindow(27);
-
-      const decline = local.command(['import', '--batch', batch]);
-
-      try {
-        await decline.respond('Group 1, row 1. Select 1-2 or q to cancel. ', 'q');
-
-        await decline.success();
-
-        expect(decline.output()).toContain('Plan declined.');
-      } finally {
-        decline.child.kill();
-      }
-
-      const prepare = [activityCli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
-
-      await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
-        stdout: expect.stringContaining('"status":"exported"'),
-      });
-
-      await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(0);
-
-      const apply = local.command(['apply', '--plan', exportPath]);
-
-      try {
-        await completeVaultPull(page, async () => {
-          await apply.respond('Group 1, row 1. Select 1-2 or q to cancel. ', '1');
-
-          await apply.respond('Group 1, row 2. Select 1-2 or q to cancel. ', '2');
-
-          await apply.respond('Apply this plan? [y/N] ', 'y');
-
-          await apply.success();
-        });
-
-        expect(apply.output()).toContain('Post 2 · Link 0 · Skip 1');
-        expect(apply.output()).toMatch(/SHA-256 [a-f0-9]{64}/);
-        expect(apply.output()).toContain('Import applied.');
-      } finally {
-        apply.child.kill();
-      }
-
-      await personalTopic(page, 'accounts');
-
-      await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
-
-      await personalTopic(page, 'movements');
-
-      await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
-
-      await expect(movements.getByRole('listitem').filter({ hasText: refund.note })).toHaveCount(1);
-
-      await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
-        stdout: '{"status":"already_applied"}\n',
-      });
-
-      await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
-
-      await personalTopic(page, 'movements');
-
-      await disclosure.click();
-
-      await expect(activity.getByRole('listitem')).toHaveCount(4);
-
-      await capturePersonalActivity(page, note);
-    } finally {
-      await local.stop();
     }
+
+    await waitForRequestWindow(45);
+
+    await page.goto('/en/vault');
+
+    await page.getByRole('button', { name: /^Personal vault/ }).click();
+
+    await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+    await page.getByLabel('Your PIN', { exact: true }).fill('048261');
+
+    await page.getByLabel('Repeat your PIN', { exact: true }).fill('048261');
+
+    await page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click();
+
+    const code = page.getByRole('status', { name: /^Pairing code, / });
+
+    await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
+
+    const review = await page
+      .getByRole('link', { name: 'Review link for the other device', exact: true })
+      .getAttribute('href');
+    const requestId = new URL(review!, baseURL).searchParams.get('requestId');
+    const pair = local.command(['pair', '--request', requestId!]);
+
+    try {
+      const pairingCode = await code.innerText();
+
+      await pair.respond('Browser pairing code: ', pairingCode);
+
+      await pair.respond('Approve browser pairing request', 'y');
+
+      await pair.success();
+    } finally {
+      pair.child.kill();
+    }
+
+    await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
+
+    await waitForRequestWindow(18);
+
+    await completeVaultPull(page, () => openPersonal(page).click());
+
+    await personalTopic(page, 'accounts');
+
+    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+    const movements = page.getByRole('region', { name: 'Movements', exact: true });
+
+    await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+    await personalTopic(page, 'movements');
+
+    await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await waitForRequestWindow(32);
+
+    const listed = await local.execute(['accounts', 'list', '--json']);
+    const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
+    const transactionRequestId = crypto.randomUUID();
+    const note = 'Synthetic daily transaction';
+    const args = [
+      'tx',
+      'add',
+      '--json',
+      '--request-id',
+      transactionRequestId,
+      '--kind',
+      'expense',
+      '--account',
+      data.accounts[0].id,
+      '--amount-minor',
+      '500',
+      '--date',
+      '2026-10-21',
+      '--note',
+      note,
+    ];
+
+    const added = await completeVaultPull(page, () => local.execute(args, { timeout: 15_000 }));
+    const receipt = JSON.parse(added.stdout) as { status: string; data: { results: { movementId: string }[] } };
+
+    expect(receipt.status).toBe('applied');
+
+    await expect(local.execute(args, { timeout: 15_000 })).resolves.toMatchObject({
+      stdout: added.stdout,
+    });
+
+    await personalTopic(page, 'accounts');
+
+    await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
+
+    await personalTopic(page, 'movements');
+
+    const posted = movements.getByRole('listitem').filter({ hasText: note });
+
+    await expect(posted).toHaveCount(1);
+
+    const activity = page.locator('app-personal-activity-panel');
+    const disclosure = activity.getByText('AI assistant activity', { exact: true });
+
+    await expect(activity.locator('details')).not.toHaveAttribute('open', '');
+
+    expect(activityReads).toHaveLength(0);
+
+    await posted.getByRole('link').click();
+
+    const mark = page.getByText('Saved with your AI assistant', { exact: true });
+    const revisions = page.locator('details').filter({ hasText: 'Revision history' });
+
+    await expect(mark).toHaveCount(0);
+
+    await expect(page).toHaveURL(/\/personal\/movements\/detail#[^?]+$/);
+
+    expect(activityReads).toHaveLength(0);
+
+    await personalTopic(page, 'movements');
+
+    await disclosure.click();
+
+    await expect(activity.getByRole('listitem')).toHaveCount(2);
+
+    await expect(activity.getByRole('listitem').first()).toContainText(`Added ${note}, MX$5`);
+
+    await expect(activity.getByText('Unnamed device')).toHaveCount(0);
+
+    expect(activityReads).toMatchObject([{ after: null }]);
+
+    await posted.getByRole('link').click();
+
+    await revisions.getByText('Revision history', { exact: true }).click();
+
+    await expect(mark).toBeVisible();
+
+    const movementId = receipt.data.results[0].movementId;
+
+    await expect(
+      local.execute(['tx', 'void', '--id', movementId, '--json'], {
+        timeout: 15_000,
+      }),
+    ).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"terminal_required"') });
+
+    await personalTopic(page, 'accounts');
+
+    await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$70.50');
+
+    await waitForRequestWindow(16);
+
+    const voided = local.command(['tx', 'void', '--id', movementId]);
+
+    try {
+      await completeVaultPull(page, async () => {
+        await voided.respond('Apply this plan? [y/N] ', 'y');
+
+        await voided.success();
+      });
+
+      expect(voided.output()).toContain('Void transaction');
+    } finally {
+      voided.child.kill();
+    }
+
+    await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+    await personalTopic(page, 'movements');
+
+    await expect(posted).toContainText(/\bVoid\b/);
+
+    await expect(activity.locator('details')).not.toHaveAttribute('open', '');
+
+    await disclosure.click();
+
+    await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+
+    expect(activityReads).toMatchObject([
+      { after: null },
+      { after: activityReads[0].through.cursor },
+      { after: activityReads[0].through.cursor },
+    ]);
+    expect(activityReads[1].through).toEqual(activityReads[0].through);
+    expect(activityReads[2].through.cursor).toBeGreaterThan(activityReads[1].through.cursor);
+
+    await posted.getByRole('link').click();
+
+    await revisions.getByText('Revision history', { exact: true }).click();
+
+    await expect(revisions.getByText('Saved with your AI assistant', { exact: true })).toHaveCount(2);
+
+    const batch = join(local.directory, 'import-batch.json');
+    const exportPath = join(local.directory, 'import-review.json');
+    const importedNote = 'Synthetic imported books';
+    const row: ImportRow = {
+      source: { format: 'csv', row: 2, reference: 'synthetic-books' },
+      kind: 'expense',
+      date: '2026-10-22',
+      currency: 'MXN',
+      amountMinor: '725',
+      note: importedNote,
+      category: 'Books',
+      needsReview: false,
+    };
+
+    const refund: ImportRow = {
+      ...row,
+      kind: 'income',
+      source: { ...row.source, row: 4 },
+      note: 'Synthetic book refund',
+    };
+    const runtimeRows = [row, { ...row, source: { ...row.source, row: 3 } }, refund];
+    const statement = join(local.directory, 'runtime-statement.csv');
+    const accountId = data.accounts[0].id;
+    const input = await writeRuntimeCsv(statement, accountId, runtimeRows);
+
+    await writeFile(batch, JSON.stringify(input), { mode: 0o600 });
+
+    await waitForRequestWindow(27);
+
+    const decline = local.command(['import', '--batch', batch]);
+
+    try {
+      await decline.respond('Group 1, row 1. Select 1-2 or q to cancel. ', 'q');
+
+      await decline.success();
+
+      expect(decline.output()).toContain('Plan declined.');
+    } finally {
+      decline.child.kill();
+    }
+
+    const prepare = ['import', '--batch', batch, '--plan-out', exportPath, '--json'];
+
+    await expect(local.execute(prepare, { timeout: 15_000 })).resolves.toMatchObject({
+      stdout: expect.stringContaining('"status":"exported"'),
+    });
+
+    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(0);
+
+    const apply = local.command(['apply', '--plan', exportPath]);
+
+    try {
+      await completeVaultPull(page, async () => {
+        await apply.respond('Group 1, row 1. Select 1-2 or q to cancel. ', '1');
+
+        await apply.respond('Group 1, row 2. Select 1-2 or q to cancel. ', '2');
+
+        await apply.respond('Apply this plan? [y/N] ', 'y');
+
+        await apply.success();
+      });
+
+      expect(apply.output()).toContain('Post 2 · Link 0 · Skip 1');
+      expect(apply.output()).toMatch(/SHA-256 [a-f0-9]{64}/);
+      expect(apply.output()).toContain('Import applied.');
+    } finally {
+      apply.child.kill();
+    }
+
+    await personalTopic(page, 'accounts');
+
+    await expect(accounts.getByRole('link', { name: new RegExp(account) })).toContainText('$75.50');
+
+    await personalTopic(page, 'movements');
+
+    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
+
+    await expect(movements.getByRole('listitem').filter({ hasText: refund.note })).toHaveCount(1);
+
+    await expect(local.execute(prepare, { timeout: 15_000 })).resolves.toMatchObject({
+      stdout: '{"status":"already_applied"}\n',
+    });
+
+    await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
+
+    await personalTopic(page, 'movements');
+
+    await disclosure.click();
+
+    await expect(activity.getByRole('listitem')).toHaveCount(4);
+
+    await capturePersonalActivity(page, note);
   },
 );
 
 test(
   'the runtime joins a browser vault, unlocks its ledger and drops keys after revocation',
   { tag: '@runtime' },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
 
     const local = await runtime(baseURL!);
 
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await signup(page);
+
+    await page.goto('/en/personal');
+
+    await setupPersonalVault(page, 'pin');
+
+    await publishLedgerAccount(page, 'Synthetic browser checking');
+
+    await personalTopic(page, 'movements');
+
+    await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeVisible();
+
+    await expect(page.locator('app-personal-activity-panel details')).toHaveCount(0);
+
+    // A new runtime must import the browser's signed checkpoint before reading the ledger.
+    await compactBrowserLedger(page);
+
+    const review = await page.context().newPage();
+
     try {
-      await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
-
-      const email = await signup(page);
-
-      await page.goto('/en/personal');
-
-      await setupPersonalVault(page, 'pin');
-
-      await publishLedgerAccount(page, 'Synthetic browser checking');
-
-      await personalTopic(page, 'movements');
-
-      await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeVisible();
-
-      await expect(page.locator('app-personal-activity-panel details')).toHaveCount(0);
-
-      // A new runtime must import the browser's signed checkpoint before reading the ledger.
-      await compactBrowserLedger(page);
-
-      const review = await page.context().newPage();
-
-      try {
-        await approveRuntimeAccount(review, local.env, email);
-      } finally {
-        await review.close();
-      }
-
-      await waitForRequestWindow(42);
-
-      await joinRuntimeVault(page, local, pin, '048261');
-
-      const protection = await protectionNotice(join(local.directory, 'vault.json'));
-
-      await waitForRequestWindow(24);
-
-      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
-
-      const devices = page.getByRole('link', { name: 'Devices', exact: true });
-
-      await expect(devices).toBeVisible({ timeout: 15_000 });
-
-      await expect(local.status()).resolves.toMatchObject({
-        stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
-      });
-
-      await execute(process.execPath, [cli, 'lock'], { env: local.env });
-
-      await expect(local.status()).resolves.toMatchObject({ stdout: `Vault locked.\n${protection}\n` });
-
-      const unlock = local.command(['unlock', '--for', '1m']);
-
-      try {
-        await unlock.respond('Vault PIN: ', pin);
-
-        await unlock.success();
-
-        expect(unlock.output()).not.toContain(pin);
-      } finally {
-        unlock.child.kill();
-      }
-
-      await expect(local.status()).resolves.toMatchObject({
-        stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
-      });
-
-      await waitForRequestWindow(14);
-
-      await devices.click();
-
-      await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
-
-      await page
-        .getByRole('dialog', { name: 'Why remove this device?', exact: true })
-        .getByRole('button', { name: 'I no longer use it', exact: true })
-        .click();
-
-      await expect
-        .poll(async () => {
-          const state = await readFile(join(local.directory, 'vault.json'), 'utf8');
-
-          return JSON.parse(state) as unknown;
-        })
-        .toMatchObject({ revoked: true, keys: {}, units: {} });
-
-      await expect(local.status()).rejects.toMatchObject({ stdout: 'Vault revoked.\n' });
+      await approveRuntimeAccount(review, local, email);
     } finally {
-      await local.stop();
+      await review.close();
     }
+
+    await waitForRequestWindow(42);
+
+    await joinRuntimeVault(page, local, pin, '048261');
+
+    const protection = await protectionNotice(join(local.directory, 'vault.json'));
+
+    await waitForRequestWindow(24);
+
+    await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
+
+    const devices = page.getByRole('link', { name: 'Devices', exact: true });
+
+    await expect(devices).toBeVisible({ timeout: 15_000 });
+
+    await expect(local.status()).resolves.toMatchObject({
+      stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
+    });
+
+    await local.execute(['lock']);
+
+    await expect(local.status()).resolves.toMatchObject({ stdout: `Vault locked.\n${protection}\n` });
+
+    const unlock = local.command(['unlock', '--for', '1m']);
+
+    try {
+      await unlock.respond('Vault PIN: ', pin);
+
+      await unlock.success();
+
+      expect(unlock.output()).not.toContain(pin);
+    } finally {
+      unlock.child.kill();
+    }
+
+    await expect(local.status()).resolves.toMatchObject({
+      stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
+    });
+
+    await waitForRequestWindow(14);
+
+    await devices.click();
+
+    await page.getByRole('button', { name: /^Another device .+ Remove$/ }).click();
+
+    await page
+      .getByRole('dialog', { name: 'Why remove this device?', exact: true })
+      .getByRole('button', { name: 'I no longer use it', exact: true })
+      .click();
+
+    await expect
+      .poll(async () => {
+        const state = await readFile(join(local.directory, 'vault.json'), 'utf8');
+
+        return JSON.parse(state) as unknown;
+      })
+      .toMatchObject({ revoked: true, keys: {}, units: {} });
+
+    await expect(local.status()).rejects.toMatchObject({ stdout: 'Vault revoked.\n' });
   },
 );
 
@@ -649,7 +635,7 @@ async function inspectHouseholdSnapshot(snapshot: string) {
 test(
   'a Household member links their own runtime, pulls pre-rotation history and loses access on removal',
   { tag: ['@runtime', '@household'] },
-  async ({ page: owner, browser, baseURL }) => {
+  async ({ page: owner, browser, baseURL, runtime }) => {
     // Setup, enrollment and rotation can consume separate gateway request windows.
     test.setTimeout(360_000);
     const local = await runtime(baseURL!, { publishedBundle: publishedHouseholdBundle });
@@ -760,7 +746,7 @@ test(
       const approval = await memberContext.newPage();
 
       try {
-        await approveRuntimeAccount(approval, local.env, email);
+        await approveRuntimeAccount(approval, local, email);
       } finally {
         await approval.close();
       }
@@ -813,8 +799,7 @@ test(
       const snapshot = join(local.directory, `household-${workspace.scopeId}.json`);
       const inspect = () => inspectHouseholdSnapshot(snapshot);
       const householdStatus = () =>
-        execute(process.execPath, [householdRuntimeCli, 'household', 'status', '--scope', workspace.scopeId], {
-          env: local.env,
+        local.execute(['household', 'status', '--scope', workspace.scopeId], {
           timeout: 15_000,
         });
 
@@ -831,8 +816,7 @@ test(
         return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
       });
       const household = (...args: string[]) =>
-        execute(process.execPath, [householdRuntimeCli, 'household', ...args, '--scope', workspace.scopeId, '--json'], {
-          env: local.env,
+        local.execute(['household', ...args, '--scope', workspace.scopeId, '--json'], {
           timeout: 15_000,
         });
       const readMonth = async () => {
@@ -926,7 +910,7 @@ test(
 
       await householdHome(owner);
 
-      await execute(process.execPath, [householdRuntimeCli, 'household', 'lock'], { env: local.env });
+      await local.execute(['household', 'lock']);
 
       await expect(householdStatus()).resolves.toMatchObject({ stdout: `Household vault locked.\n${protection}\n` });
 
@@ -964,7 +948,7 @@ test(
 
       await expect(household('month')).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"revoked"') });
     } finally {
-      await Promise.all([local.stop(), memberContext.close(), guestContext.close()]);
+      await Promise.all([memberContext.close(), guestContext.close()]);
     }
   },
 );

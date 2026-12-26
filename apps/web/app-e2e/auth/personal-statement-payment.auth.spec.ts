@@ -19,7 +19,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
-import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime } from './support/runtime';
+import { approveRuntimeAccount, type RuntimeFixture, joinRuntimeVault } from './support/runtime';
 
 const pin = '048261';
 
@@ -28,10 +28,10 @@ test(
   {
     tag: ['@personal-import', '@runtime'],
   },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
     const local = await runtime(baseURL!);
-    let mcp: Awaited<ReturnType<typeof connectRuntimeMcp>> | undefined;
+    let mcp: Awaited<ReturnType<RuntimeFixture['connectMcp']>> | undefined;
 
     try {
       await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
@@ -53,7 +53,7 @@ test(
       const approval = await page.context().newPage();
 
       try {
-        await approveRuntimeAccount(approval, local.env, email);
+        await approveRuntimeAccount(approval, local, email);
       } finally {
         await approval.close();
       }
@@ -61,7 +61,7 @@ test(
       await joinRuntimeVault(page, local, '759206', pin);
 
       const prompts: string[] = [];
-      const connected = await connectRuntimeMcp(local.env, (message) => {
+      const connected = await local.connectMcp((message) => {
         prompts.push(message);
 
         return { action: 'accept' };
@@ -322,11 +322,7 @@ test(
 
       await expect(page.getByRole('list', { name: 'Movement list' }).getByRole('listitem')).toHaveCount(1);
     } finally {
-      try {
-        await mcp?.close();
-      } finally {
-        await local.stop();
-      }
+      await mcp?.close();
     }
   },
 );

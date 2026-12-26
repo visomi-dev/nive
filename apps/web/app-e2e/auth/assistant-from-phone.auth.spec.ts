@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, test, waitForRequestWindow } from './support/fixtures';
-import { runtime, runtimeProcess } from './support/runtime';
+import { type runtimeProcess } from './support/runtime';
 import { shortSignup } from './support/short-signup';
 
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -154,7 +154,7 @@ test('opens the guide from the plan, Menu and Home on a phone', { tag: '@onboard
 test(
   'resumes both phone approvals and reports their outcomes',
   { tag: ['@onboarding-agent', '@pairing'] },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     // Four vault approval outcomes and two account reviews span several real windows.
     test.setTimeout(390_000);
 
@@ -205,171 +205,167 @@ test(
       );
     }
 
-    try {
-      await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
 
-      await linkFromPlan();
+    await linkFromPlan();
 
-      await reopen('Conecta tu asistente');
+    await reopen('Conecta tu asistente');
 
-      await link(page, 'Obtener un código de vinculación').click();
+    await link(page, 'Obtener un código de vinculación').click();
 
-      await expect(signInCommand).toBeVisible();
+    await expect(signInCommand).toBeVisible();
 
-      await capture(page, 'account-command');
+    await capture(page, 'account-command');
 
-      await page.reload();
+    await page.reload();
 
-      await expect(heading(page, 'Hola de nuevo')).toBeVisible();
+    await expect(heading(page, 'Hola de nuevo')).toBeVisible();
 
-      await capture(page, 'locked');
+    await capture(page, 'locked');
 
-      await page.getByRole('main').getByLabel(copy.pin, { exact: true }).fill('048261');
+    await page.getByRole('main').getByLabel(copy.pin, { exact: true }).fill('048261');
 
-      await expect(signInCommand).toBeVisible();
+    await expect(signInCommand).toBeVisible();
 
-      await capture(page, 'resumed');
+    await capture(page, 'resumed');
 
-      await link(page, 'Ya tengo el código de la cuenta').click();
+    await link(page, 'Ya tengo el código de la cuenta').click();
 
-      await reopen('Abre la solicitud de cuenta');
+    await reopen('Abre la solicitud de cuenta');
 
-      await expect(
-        page.getByText('Si usas tu teléfono, envíate el enlace para pegarlo aquí.', { exact: true }),
-      ).toBeVisible();
+    await expect(
+      page.getByText('Si usas tu teléfono, envíate el enlace para pegarlo aquí.', { exact: true }),
+    ).toBeVisible();
 
-      await capture(page, 'account-link');
+    await capture(page, 'account-link');
 
-      await reviewAccount(async (review, code, login) => {
-        await pairingCode(review).fill(code === '000000' ? '111111' : '000000');
+    await reviewAccount(async (review, code, login) => {
+      await pairingCode(review).fill(code === '000000' ? '111111' : '000000');
 
-        await button(review, 'Aprobar solicitud').click();
+      await button(review, 'Aprobar solicitud').click();
 
-        await expect(review.getByText(/No pudimos confirmar el código/)).toBeVisible();
+      await expect(review.getByText(/No pudimos confirmar el código/)).toBeVisible();
 
-        await capture(review, 'wrong-code');
+      await capture(review, 'wrong-code');
 
-        await pairingCode(review).fill(code);
+      await pairingCode(review).fill(code);
 
-        await button(review, 'Rechazar solicitud').click();
+      await button(review, 'Rechazar solicitud').click();
 
-        await expect(review.getByRole('status').filter({ hasText: 'Rechazaste la solicitud.' })).toBeVisible();
+      await expect(review.getByRole('status').filter({ hasText: 'Rechazaste la solicitud.' })).toBeVisible();
 
-        await capture(review, 'account-denied');
+      await capture(review, 'account-denied');
 
-        await expect.poll(() => login.output().includes('Sign-in denied.')).toBe(true);
-      });
+      await expect.poll(() => login.output().includes('Sign-in denied.')).toBe(true);
+    });
 
-      await reviewAccount(async (review, code, login) => {
-        await pairingCode(review).fill(code);
+    await reviewAccount(async (review, code, login) => {
+      await pairingCode(review).fill(code);
 
-        await button(review, 'Aprobar solicitud').click();
+      await button(review, 'Aprobar solicitud').click();
 
-        await login.success();
+      await login.success();
 
-        await review.reload();
+      await review.reload();
 
-        await expect(review.getByText('La solicitud de cuenta ya está aprobada.', { exact: true })).toBeVisible();
+      await expect(review.getByText('La solicitud de cuenta ya está aprobada.', { exact: true })).toBeVisible();
 
-        await expect(link(review, 'Volver a tu asistente de IA')).toBeVisible();
+      await expect(link(review, 'Volver a tu asistente de IA')).toBeVisible();
 
-        await expect(review.getByText(/pide otro código en tu computadora/)).toHaveCount(0);
+      await expect(review.getByText(/pide otro código en tu computadora/)).toHaveCount(0);
 
-        await capture(review, 'account-approved');
-      });
+      await capture(review, 'account-approved');
+    });
 
-      await expect(vaultCommand).toBeVisible({ timeout: 35_000 });
+    await expect(vaultCommand).toBeVisible({ timeout: 35_000 });
 
-      await capture(page, 'vault-command');
+    await capture(page, 'vault-command');
 
-      await reopen('Conecta tu asistente de IA');
+    await reopen('Conecta tu asistente de IA');
 
-      const clearSecondRequest = await addSecondPendingRequest(page);
+    const clearSecondRequest = await addSecondPendingRequest(page);
 
-      await reviewVault(
-        async () => {
-          await button(page, 'Rechazar solicitud').click();
+    await reviewVault(
+      async () => {
+        await button(page, 'Rechazar solicitud').click();
 
-          await expect(page.getByText(/Rechazaste la solicitud/)).toBeVisible();
+        await expect(page.getByText(/Rechazaste la solicitud/)).toBeVisible();
 
-          await capture(page, 'vault-denied');
+        await capture(page, 'vault-denied');
 
-          clearSecondRequest();
-
-          await link(page, 'Volver a la configuración de la bóveda').click();
-        },
-        { requestCount: 2 },
-      );
-
-      await reviewVault(
-        async ({ code }) => {
-          const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
-
-          await submitVaultCode(wrongCode);
-
-          await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
-
-          await capture(page, 'vault-wrong-code');
-
-          await link(page, 'Volver a la configuración de la bóveda').click();
-        },
-        { openRequest: pasteApprovalLink },
-      );
-
-      await page.clock.install();
-
-      await reviewVault(async () => {
-        await page.clock.fastForward(240_000);
-
-        await page.keyboard.press('Tab');
-
-        await page.clock.fastForward(61_000);
-
-        await expect(page.getByText(/La solicitud venció/)).toBeVisible();
-
-        await expect(pairingCode(page)).toHaveCount(0);
-
-        await expect(page.getByText('No se pudo comprobar tu configuración.', { exact: false })).toHaveCount(0);
-
-        await capture(page, 'vault-expired');
-
-        await page.clock.setSystemTime(Date.now());
+        clearSecondRequest();
 
         await link(page, 'Volver a la configuración de la bóveda').click();
-      });
+      },
+      { requestCount: 2 },
+    );
 
-      await reviewVault(
-        async ({ code }, process) => {
-          await submitVaultCode(code);
+    await reviewVault(
+      async ({ code }) => {
+        const wrongCode = String((Number(code) + 1) % 100_000_000).padStart(8, '0');
 
-          await process.success();
-        },
-        { vaultRequests: 40 },
-      );
+        await submitVaultCode(wrongCode);
 
-      const ready = 'Tu asistente está listo';
+        await expect(page.getByText(/No pudimos confirmar el código/)).toBeVisible({ timeout: 30_000 });
 
-      await expect(heading(page, ready)).toBeVisible({ timeout: 35_000 });
+        await capture(page, 'vault-wrong-code');
 
-      await reopen(ready);
+        await link(page, 'Volver a la configuración de la bóveda').click();
+      },
+      { openRequest: pasteApprovalLink },
+    );
 
-      await expect(page.getByText('En este teléfono', { exact: true })).toBeVisible();
+    await page.clock.install();
 
-      await expect(page.getByText(/En tu computadora, pregúntale/)).toBeVisible();
+    await reviewVault(async () => {
+      await page.clock.fastForward(240_000);
 
-      await capture(page, 'ready');
+      await page.keyboard.press('Tab');
 
-      await link(page, 'Ir a Inicio').click();
+      await page.clock.fastForward(61_000);
 
-      await expect(page).toHaveURL('/es/home');
-    } finally {
-      await local.stop();
-    }
+      await expect(page.getByText(/La solicitud venció/)).toBeVisible();
+
+      await expect(pairingCode(page)).toHaveCount(0);
+
+      await expect(page.getByText('No se pudo comprobar tu configuración.', { exact: false })).toHaveCount(0);
+
+      await capture(page, 'vault-expired');
+
+      await page.clock.setSystemTime(Date.now());
+
+      await link(page, 'Volver a la configuración de la bóveda').click();
+    });
+
+    await reviewVault(
+      async ({ code }, process) => {
+        await submitVaultCode(code);
+
+        await process.success();
+      },
+      { vaultRequests: 40 },
+    );
+
+    const ready = 'Tu asistente está listo';
+
+    await expect(heading(page, ready)).toBeVisible({ timeout: 35_000 });
+
+    await reopen(ready);
+
+    await expect(page.getByText('En este teléfono', { exact: true })).toBeVisible();
+
+    await expect(page.getByText(/En tu computadora, pregúntale/)).toBeVisible();
+
+    await capture(page, 'ready');
+
+    await link(page, 'Ir a Inicio').click();
+
+    await expect(page).toHaveURL('/es/home');
 
     async function reviewAccount(
       perform: (review: Page, code: string, login: ReturnType<typeof runtimeProcess>) => Promise<void>,
     ) {
-      const login = runtimeProcess(local.env, ['login', '--email', email]);
+      const login = local.process(['login', '--email', email]);
 
       try {
         const account = await terminalRequest(login, /^Pairing code: (\d{6})$/m);
@@ -495,64 +491,60 @@ test(
 test(
   'updates the open account review when its request ends',
   { tag: ['@onboarding-agent', '@devices'] },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
 
     const { email } = await shortSignup(page, 'pin', 'es', false);
     const local = await runtime(baseURL!);
 
-    try {
-      await openAccount(async (review, login) => {
-        login.child.kill('SIGINT');
+    await openAccount(async (review, login) => {
+      login.child.kill('SIGINT');
 
-        await login.finished;
+      await login.finished;
 
-        await expect(review.getByText('Se canceló la solicitud.', { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(review.getByText('Se canceló la solicitud.', { exact: true })).toBeVisible({ timeout: 15_000 });
 
-        await expect(review.getByText(/pide otro código en tu computadora/)).toBeVisible();
-      });
+      await expect(review.getByText(/pide otro código en tu computadora/)).toBeVisible();
+    });
 
-      await openAccount(async (review) => {
-        await review.clock.fastForward(601_000);
+    await openAccount(async (review) => {
+      await review.clock.fastForward(601_000);
 
-        await expect(review.getByText('La solicitud venció.', { exact: true })).toBeVisible();
+      await expect(review.getByText('La solicitud venció.', { exact: true })).toBeVisible();
 
-        await expect(review.getByText(/pide otro código en tu computadora/)).toBeVisible();
+      await expect(review.getByText(/pide otro código en tu computadora/)).toBeVisible();
 
-        await capture(review, 'account-expired');
-      });
+      await capture(review, 'account-expired');
+    });
 
-      await openAccount(async (review, login) => {
-        const otherTab = await review.context().newPage();
+    await openAccount(async (review, login) => {
+      const otherTab = await review.context().newPage();
 
-        try {
-          await otherTab.goto(review.url());
+      try {
+        await otherTab.goto(review.url());
 
-          const { code } = await terminalRequest(login, /^Pairing code: (\d{6})$/m);
+        const { code } = await terminalRequest(login, /^Pairing code: (\d{6})$/m);
 
-          await pairingCode(otherTab).fill(code);
+        await pairingCode(otherTab).fill(code);
 
-          await button(otherTab, 'Aprobar solicitud').click();
+        await button(otherTab, 'Aprobar solicitud').click();
 
-          await login.success();
+        await login.success();
 
-          await expect(review.getByText('La solicitud de cuenta ya está aprobada.', { exact: true })).toBeVisible({
-            timeout: 15_000,
-          });
+        await expect(review.getByText('La solicitud de cuenta ya está aprobada.', { exact: true })).toBeVisible({
+          timeout: 15_000,
+        });
 
-          await expect(link(review, 'Volver a tu asistente de IA')).toBeVisible();
+        await expect(link(review, 'Volver a tu asistente de IA')).toBeVisible();
 
-          await expect(review.getByText(/pide otro código en tu computadora/)).toHaveCount(0);
-        } finally {
-          await otherTab.close();
-        }
-      });
-    } finally {
-      await local.stop();
-    }
+        await expect(review.getByText(/pide otro código en tu computadora/)).toHaveCount(0);
+      } finally {
+        await otherTab.close();
+      }
+    });
 
     async function openAccount(perform: (review: Page, login: ReturnType<typeof runtimeProcess>) => Promise<void>) {
-      const login = runtimeProcess(local.env, ['login', '--email', email]);
+      const login = local.process(['login', '--email', email]);
       const review = await page.context().newPage();
 
       try {

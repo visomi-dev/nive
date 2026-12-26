@@ -447,6 +447,12 @@ commit to avoid waiting on host disk flushes in every test transaction. Native
 PostgreSQL and Redis are unnecessary.
 The default suites skip Redis and the development MinIO service. The Vault object backup API and authenticated browser fixtures start a dedicated SeaweedFS service in their disposable Compose project.
 
+Authenticated browser specs that need a local runtime request the test-scoped `runtime` fixture
+from `auth/support/fixtures.ts` and call `await runtime(baseURL!)`. The fixture stops the agents
+and their fixture-managed CLI and MCP processes before removing their directories. An agent
+also exits if it loses its worker's IPC connection. A forcibly killed worker can leave the
+runtime directory behind.
+
 Tests default to `podman compose` locally. Use `PODMAN_COMPOSE_PROVIDER` to choose
 its provider. Hosted CI sets `TEST_COMPOSE_CLI=docker`. The E2E wrapper explicitly
 builds both required images. The app image packages the artifacts Nx built on the
