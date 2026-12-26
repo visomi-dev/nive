@@ -21,6 +21,7 @@ import {
   httpObservability,
   markHttpOperation,
   securityHeaders,
+  setHttpOperation,
 } from '@visomi-stack/web-backend-shared';
 
 function shellPolicy(shell: string, nonce?: string): string {
@@ -225,6 +226,18 @@ export function createAngularApp(
 
     serveAssets(request, response, next);
   });
+
+  app.get(/^\/(?:en|es)\/.*\.[a-zA-Z0-9]+$/, (request, response, next) => {
+    // Keep Angular's index document alias and the service worker endpoints on their existing paths.
+    if (/\/(?:index(?:\.csr)?\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(request.path)) {
+      return next();
+    }
+
+    setHttpOperation(response, 'site.asset');
+
+    return response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+  });
+
   const key = randomBytes(32);
   const limits = {
     windowMs: 60_000,
