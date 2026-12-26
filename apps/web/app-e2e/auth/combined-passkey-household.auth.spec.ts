@@ -40,6 +40,8 @@ const tags = { tag: ['@household', '@passkeys', '@vault-unlock'] };
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== 'chromium', 'Uses Chromium virtual passkeys');
+  // Leave room for one full request-limit window.
+  test.setTimeout(150_000);
 });
 
 async function observePrfRequests(page: Page, omit?: 'personal' | 'household') {
