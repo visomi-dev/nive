@@ -401,6 +401,7 @@ export async function synchronizeVaultReplica({
   objectId,
   flush,
   backed,
+  refreshWriteConflict = false,
   current,
   onPending,
   onConflict,
@@ -409,6 +410,7 @@ export async function synchronizeVaultReplica({
   objectId: string;
   flush: boolean;
   backed: boolean;
+  refreshWriteConflict?: boolean;
   current: () => void;
   onPending: (envelope?: DataEnvelope) => void;
   onConflict: (conflict: VaultWriteConflict) => void;
@@ -431,7 +433,9 @@ export async function synchronizeVaultReplica({
   }
 
   try {
-    await (pending ? flushVaultWrite(access, pending, backed, current) : pullVaultPages(replica, backed, current));
+    await (pending
+      ? flushVaultWrite(access, pending, backed, current, refreshWriteConflict)
+      : pullVaultPages(replica, backed, current));
 
     current();
   } catch (error) {
@@ -460,12 +464,9 @@ export async function synchronizeVaultReplica({
 
 function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean {
   const unsupported = error instanceof VaultError && error.code === 'unsupported-version';
+  const batchRejected = pending.protocol === 2 && (error instanceof SyncBatchRejected || unsupported);
 
-  if (pending.protocol === 2 && (error instanceof SyncBatchRejected || unsupported)) {
-    return true;
-  }
-
-  return isQuotaRejection(error) || isSyncConflict(error);
+  return batchRejected || isQuotaRejection(error) || isSyncConflict(error);
 }
 
 function isQuotaRejection(error: unknown): boolean {
@@ -488,6 +489,7 @@ async function flushVaultWrite(
   pending: PendingWrite,
   backed: boolean,
   current: () => void,
+  refreshWriteConflict: boolean,
 ) {
   const { operationId } = pending;
   const previouslySeen = await storage.pendingSeen(id, operationId);
@@ -499,6 +501,7 @@ async function flushVaultWrite(
   }
 
   const needsRebase = await storage.requiresRebase(id, operationId);
+  let conflict: Error | undefined;
 
   if (!needsRebase) {
     try {
@@ -506,21 +509,14 @@ async function flushVaultWrite(
 
       return;
     } catch (error) {
-      if (!isQuotaRejection(error) && (pending.protocol !== 2 || !isPendingWriteConflict(pending, error))) {
+      // The server checks the signed head and object revision. Fetch the new base if it rejects them.
+      const refresh = (refreshWriteConflict || pending.protocol === 2) && isPendingWriteConflict(pending, error);
+
+      if (!refresh && !isQuotaRejection(error)) {
         throw error;
       }
 
-      await pullVaultPages(replica, backed, current);
-
-      const seen = await storage.pendingSeen(id, operationId);
-
-      if (!seen) {
-        throw error;
-      }
-
-      await storage.acknowledged(id, operationId);
-
-      return;
+      conflict = error instanceof Error || error instanceof HttpErrorResponse ? error : undefined;
     }
   }
 
@@ -529,7 +525,7 @@ async function flushVaultWrite(
   const seen = await storage.pendingSeen(id, operationId);
 
   if (!seen) {
-    throw new VaultError('revision-conflict');
+    throw conflict ?? new VaultError('revision-conflict');
   }
 
   await storage.acknowledged(id, operationId);
