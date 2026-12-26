@@ -471,6 +471,7 @@ export class VaultWorkspace {
     decision: AccessDecision,
     success: string,
     startReviewedChange?: () => boolean,
+    onFailure?: (error: unknown) => void,
   ): Promise<boolean> {
     let committed = false;
     const rateLimit = startReviewedChange && vaultRateLimit(this.session.cancellation());
@@ -496,6 +497,12 @@ export class VaultWorkspace {
 
           committed = true;
           this.noticeState.set({ message: this.privateResource.ready() ? success : vaultMessage('unlock-to-update') });
+        } catch (error) {
+          if (!onFailure) {
+            throw error;
+          }
+
+          onFailure(error);
         } finally {
           if (this.membershipChange === abortSignal) {
             this.membershipChange = undefined;

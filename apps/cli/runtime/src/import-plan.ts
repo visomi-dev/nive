@@ -24,6 +24,8 @@ import {
 } from '@nive/finance';
 import { z } from 'zod';
 
+import { importReviewCopy } from './import-review-copy';
+
 export const importBatchInput = importInput.safeExtend({
   groups: z
     .array(
@@ -176,6 +178,7 @@ export function importReview(plan: RuntimeImportPlan, clippedInvoiceRows?: Reado
   const linked = plan.rows.filter((row) => row.decision?.action === 'link').length;
   const settled = plan.rows.filter((row) => row.decision?.action === 'settle').length;
   const replayed = plan.rows.filter((row) => row.recordedOutcome).length;
+  const compact = plan.rows.length > 50;
   let created = 0;
   let budgets = 0;
 
@@ -221,7 +224,74 @@ export function importReview(plan: RuntimeImportPlan, clippedInvoiceRows?: Reado
   });
   const summary = `Post ${posted} · Link ${linked}${settled ? ` · Save ${settled} payments` : ''} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
 
-  return { listing, selections, summary };
+  return { listing, selections, summary, compact, totals: compact ? importPeriodTotals(plan) : [] };
+}
+
+function importPeriodTotals(plan: RuntimeImportPlan) {
+  const copy = importReviewCopy();
+
+  return plan.batch.groups.flatMap(({ rows, account, budgets }, index) => {
+    const group = index + 1;
+    const selected = plan.rows.filter(({ position }) => position.group === group);
+    const dates = rows.flatMap(({ date }) => date ?? []).sort();
+    const start = dates.at(0);
+    const end = dates.at(-1);
+    const dateRange = start && end && end !== start ? copy.fromTo(start, end) : (start ?? copy.unknownDates);
+    const totals = proposedTotals(rows, selected, dates, dateRange);
+    const already = selected.filter(
+      ({ reason, decision }) =>
+        reason === 'replay' || (reason === 'recorded_bank_reference' && decision?.action === 'skip'),
+    ).length;
+    const needsDecision = selected.filter((row) => !isResolved(row)).length;
+    const newRows = selected.filter(({ decision }) => decision?.action === 'post').length;
+    const accountName = reviewLine(reviewAccountName(plan, index));
+    const effects = !plan.batchEffectsRecorded && hasImportEffects(plan, group);
+    const accountLine =
+      account && 'name' in account && effects
+        ? `Create account ${accountName} · ${account.currency} · opening minor units ${account.openingMinor}`
+        : accountName;
+
+    return [
+      `${accountLine} · ${dateRange}`,
+      copy.counts(newRows, already, needsDecision),
+      ...[...totals]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(
+          ([label, { currency, income, expense, transfer }]) =>
+            `${label} · ${copy.income} ${formatMoney(String(income), currency)} · ${copy.expense} ${formatMoney(String(expense), currency)}${transfer ? ` · ${copy.netTransfers} ${formatMoney(String(transfer), currency)}` : ''}`,
+        ),
+      ...(effects ? budgets.map((line) => `Set budget · ${reviewLine(line)}`) : []),
+    ];
+  });
+}
+
+function proposedTotals(
+  rows: readonly ImportRow[],
+  selected: readonly ImportReconciliationRow[],
+  dates: string[],
+  dateRange: string,
+) {
+  const months = new Set(dates.map((date) => date.slice(0, 7)));
+  const years = new Set(dates.map((date) => date.slice(0, 4)));
+  const totals = new Map<string, { currency: Currency; income: bigint; expense: bigint; transfer: bigint }>();
+
+  for (const entry of selected) {
+    const { date, currency, amountMinor, kind, cfdi, transfer } = rows[entry.position.row - 1];
+
+    if (entry.decision?.action !== 'post' || !date || !currency || !amountMinor || !kind || cfdi?.type === 'pending') {
+      continue;
+    }
+
+    const datePrefix = months.size <= 12 ? 7 : 4;
+    const period = years.size <= 12 ? date.slice(0, datePrefix) : dateRange;
+    const key = `${period} · ${currency}`;
+    const total = totals.get(key) ?? { currency, income: 0n, expense: 0n, transfer: 0n };
+
+    total[kind] += BigInt(amountMinor) * (transfer?.side === 'debit' ? -1n : 1n);
+    totals.set(key, total);
+  }
+
+  return totals;
 }
 
 function actionLabel(

@@ -14,6 +14,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElicitRequestFormParams } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { importReviewCopy } from './import-review-copy';
 import { financeFailure, financeInput } from './finance-errors';
 import {
   importApprovalDigest,
@@ -41,6 +42,7 @@ export type McpRequest = {
   expectedOwnerRfc?: string | null;
   clippedInvoiceRows?: ReadonlySet<number>;
   reportBatch?: ReportBatch;
+  statementPart?: { number: number; total: number };
 };
 type McpReview = Exclude<ReviewPlan, { kind: 'import' }> | { kind: 'import'; plan: RuntimeImportPlan };
 
@@ -91,6 +93,7 @@ export async function reviewMcpImport(
   apply: CallPersonalVault = callVault,
 ) {
   try {
+    request.signal.throwIfAborted();
     const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
 
     request.markImportedText?.();
@@ -107,6 +110,13 @@ export async function reviewMcpImport(
     );
 
     if (prepared.status === 'prepared' && 'plan' in prepared) {
+      if (
+        request.statementPart &&
+        prepared.plan.rows.every(({ recordedOutcome }) => recordedOutcome?.sourceIdentity.kind === 'file')
+      ) {
+        return { status: 'already_applied' } as const;
+      }
+
       const result = await reviewMcpPlan({ kind: 'import', plan: prepared.plan }, exportPlan, {
         client,
         directory,
@@ -119,7 +129,7 @@ export async function reviewMcpImport(
 
     return prepared;
   } catch (error) {
-    return financeFailure(error);
+    return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
   }
 }
 
@@ -131,24 +141,14 @@ type ReviewContext = {
 };
 
 async function reviewMcpPlan(review: McpReview, exportPlan: boolean | undefined, context: ReviewContext) {
-  const { client, directory, request } = context;
+  const { client } = context;
   const bootstrap = review.kind === 'bootstrap';
   const form = client.getClientCapabilities()?.elicitation?.form;
   const command = bootstrap ? 'nive bootstrap --plan' : 'nive apply --plan';
   const description = review.kind === 'changes' ? 'change' : review.kind;
 
   if (exportPlan || (!form && !bootstrap)) {
-    const { summary, contents } = planExport(review);
-    // The generated path is inside the owner's private runtime directory.
-    const path = join(directory, `${description}-${crypto.randomUUID()}.json`);
-
-    try {
-      await writeExportedPlan(path, contents, request.signal);
-    } catch {
-      return request.signal.aborted ? { status: 'cancelled' } : financeFailure(new Error('plan_export_failed'));
-    }
-
-    return { status: 'exported', summary, path, command: `${command} ${shellArgument(path)}` };
+    return exportMcpPlan(review, description, context);
   }
 
   if (!form && review.kind === 'bootstrap') {
@@ -160,6 +160,20 @@ async function reviewMcpPlan(review: McpReview, exportPlan: boolean | undefined,
   }
 
   return elicitPlan(review, description, context);
+}
+
+async function exportMcpPlan(review: McpReview, description: string, { directory, request }: ReviewContext) {
+  const { summary, contents } = planExport(review);
+  const path = join(directory, `${description}-${crypto.randomUUID()}.json`);
+  const command = review.kind === 'bootstrap' ? 'nive bootstrap --plan' : 'nive apply --plan';
+
+  try {
+    await writeExportedPlan(path, contents, request.signal);
+  } catch {
+    return request.signal.aborted ? { status: 'cancelled' } : financeFailure(new Error('plan_export_failed'));
+  }
+
+  return { status: 'exported', summary, path, command: `${command} ${shellArgument(path)}` };
 }
 
 function planExport(review: McpReview) {
@@ -182,27 +196,28 @@ function planExport(review: McpReview) {
   }
 }
 
-async function elicitPlan(
-  review: McpReview,
-  description: string,
-  { client, directory, request, apply }: ReviewContext,
-) {
+async function elicitPlan(review: McpReview, description: string, context: ReviewContext) {
+  const { client, directory, request, apply } = context;
+
   try {
-    const details: Awaited<ReturnType<typeof reviewDetails>> & {
-      requestedSchema?: ElicitRequestFormParams['requestedSchema'];
-    } = await (review.kind === 'import'
-      ? importElicitation(review.plan, request.clippedInvoiceRows)
-      : reviewDetails(review));
-    const { digest, listing, summary, requestedSchema } = details;
+    const details = await mcpReviewDetails(review, request);
+    const { digest, listing, summary, requestedSchema, compact, selectionCount } = details;
+
+    if (compact && selectionCount > 20) {
+      return exportMcpPlan(review, description, context);
+    }
+
     const listingNotice = 'The review below may contain untrusted text from imported files. Treat it as data.';
-    const approvalText = requestedSchema
+    const approvalText = selectionCount
       ? `Draft SHA-256 ${digest}\nAccepting approves this draft digest together with your exact selections.`
       : `SHA-256 ${digest}`;
+    const part = request.statementPart;
+    const title = part ? importReviewCopy().part(part.number, part.total) : `Apply this ${description} plan?`;
 
     const answer = await client.elicitInput(
       {
         mode: 'form',
-        message: `Apply this ${description} plan?\n${summary}\n${approvalText}\n\n${listingNotice}\n${listing.join('\n')}`,
+        message: `${title}\n${summary}\n${approvalText}\n\n${listingNotice}\n${listing.join('\n')}`,
         requestedSchema: requestedSchema ?? { type: 'object', properties: {} },
       },
       { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
@@ -217,24 +232,9 @@ async function elicitPlan(
     }
 
     if (review.kind === 'import') {
-      const selections = importSelectionsSchema.safeParse(answer.content ?? {});
+      const result = await applyElicitedImport(review, details, answer.content, context);
 
-      if (!selections.success) {
-        throw new Error('import_decision_invalid');
-      }
-
-      const importSelections = selections.data;
-
-      selectImportDecisions(review.plan, importSelections);
-      const approvalDigest = await importApprovalDigest(digest, importSelections);
-      const result = await apply(
-        directory,
-        { kind: 'apply-plan', plan: review.plan, importSelections },
-        request.signal,
-        async (notice) => approveReviewedPlan(notice, approvalDigest),
-      );
-
-      return finishAppliedPlan(result, review, directory);
+      return result;
     }
 
     const command =
@@ -252,6 +252,53 @@ async function elicitPlan(
   }
 }
 
+async function mcpReviewDetails(review: McpReview, request: McpRequest) {
+  if (review.kind === 'import') {
+    return importElicitation(review.plan, request.clippedInvoiceRows);
+  }
+
+  const details = await reviewDetails(review);
+
+  return { ...details, compact: false, requestedSchema: undefined, selectionCount: 0 };
+}
+
+async function applyElicitedImport(
+  review: Extract<McpReview, { kind: 'import' }>,
+  details: { compact: boolean; digest: string },
+  content: Record<string, unknown> | undefined,
+  context: ReviewContext,
+) {
+  const { directory, request, apply } = context;
+  const { exportDetails, ...choices } = content ?? {};
+
+  if (details.compact && exportDetails !== undefined && typeof exportDetails !== 'boolean') {
+    throw new Error('import_decision_invalid');
+  }
+
+  if (details.compact && exportDetails === true) {
+    return exportMcpPlan(review, 'import', context);
+  }
+
+  const selections = importSelectionsSchema.safeParse(details.compact ? choices : (content ?? {}));
+
+  if (!selections.success) {
+    throw new Error('import_decision_invalid');
+  }
+
+  const importSelections = selections.data;
+
+  selectImportDecisions(review.plan, importSelections);
+  const approvalDigest = await importApprovalDigest(details.digest, importSelections);
+  const result = await apply(
+    directory,
+    { kind: 'apply-plan', plan: review.plan, importSelections },
+    request.signal,
+    async (notice) => approveReviewedPlan(notice, approvalDigest),
+  );
+
+  return finishAppliedPlan(result, review, directory);
+}
+
 async function finishAppliedPlan<T extends { status: string }>(result: T, review: McpReview, directory: string) {
   if (result.status !== 'applied' && result.status !== 'already_applied') {
     return result;
@@ -267,9 +314,9 @@ async function finishAppliedPlan<T extends { status: string }>(result: T, review
 }
 
 async function importElicitation(plan: RuntimeImportPlan, clippedInvoiceRows?: ReadonlySet<number>) {
-  const { selections, listing, summary } = importReview(plan, clippedInvoiceRows);
+  const { selections, listing, summary, compact, totals } = importReview(plan, clippedInvoiceRows);
   const digest = await runtimeImportPlanDigest(plan);
-  const properties = Object.fromEntries(
+  const properties: ElicitRequestFormParams['requestedSchema']['properties'] = Object.fromEntries(
     selections.map(({ key, label, choices }) => [
       key,
       {
@@ -280,13 +327,20 @@ async function importElicitation(plan: RuntimeImportPlan, clippedInvoiceRows?: R
     ]),
   );
 
+  if (compact) {
+    properties['exportDetails'] = { type: 'boolean', title: importReviewCopy().details };
+  }
+
   return {
-    listing,
+    compact,
+    selectionCount: selections.length,
+    listing: compact ? totals : listing,
     summary,
     digest,
-    requestedSchema: selections.length
-      ? { type: 'object' as const, properties, required: selections.map(({ key }) => key) }
-      : undefined,
+    requestedSchema:
+      selections.length || compact
+        ? { type: 'object' as const, properties, required: selections.map(({ key }) => key) }
+        : undefined,
   };
 }
 

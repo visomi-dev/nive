@@ -13,7 +13,8 @@ pending invoices and settlement links. For a save that needs multiple sync batch
 scope capacity before writing any block and keeps the previous ledger readable until the new
 index commits.
 Opening the vault leaves its version intact. Runtime 0.2.0 and 0.1.1 report
-`ledger_upgrade_required` when opening version 5.
+`ledger_upgrade_required` when opening version 5. The larger statement import needs the new
+runtime, and runtime 0.3.0 can open the saved ledger.
 
 ## Import through the signed vault runtime
 
@@ -21,8 +22,27 @@ Sign in, enroll and unlock the [Nive runtime](runtime.md) before importing. The
 runtime reads CSV, XLSX and CFDI XML directly with [`nive_import_file`](runtime.md#mcp-tool-reference).
 Use `nive_preview_file` to choose statement columns, then review the import plan.
 
+With an existing destination account, the runtime can read up to 12,000 statement rows per
+`nive_import_file` call. This is the total across the selected CSV files and XLSX worksheets.
+Each file can be up to 5 MiB. An XLSX worksheet can have up to 12,000 data rows plus the header,
+with up to 64 columns. The workbook also has limits on decompressed size, worksheets and cells.
+Imports that include an XML file still accept up to 2,000 rows.
+
+For a statement over 2,000 rows, review and approve each part separately. Nive shows proposed
+totals by account and date range, rows already recorded, and rows that need a decision.
+Select **Export all rows for review in the terminal** to check every detail and approve there.
+Nive uses a terminal plan when a compact review has more than 20 decisions. Terminal export covers
+the next unsaved part. After applying it, run the same import again for the next part.
+
+A part can sync before you approve the next one. If you stop or the connection drops,
+run the same import with the original files, mappings, account and request ID.
+Nive recognizes saved rows by their original file digest and position. It shows how many parts
+finished in this attempt and which rows are already there on replay. A statement with every row
+already recorded reports `already_applied`.
+
 For structured data, use `nive_prepare_import`. Nive accepts up to 2,000 rows across up to eight
-account groups. Blank CSV records do not count toward the limit. When more than ten transactions
+account groups. For longer histories, send separate batches with distinct request IDs. Keep each
+batch and its request ID for retries, and keep original file identities across batches. Blank CSV records do not count toward the limit. When more than ten transactions
 match a row, that row offers Skip so you can review the earlier transactions before importing it. Name each
 destination by its existing account UUID or provide the name, currency and opening amount for a new account. Use
 exact minor-unit strings, such as `"725"` for MXN 7.25. Source locators can include an attachment
@@ -200,7 +220,7 @@ The interactive Codex approval form was outside this validation.
 ## Import a file in the browser
 
 Open **Personal finances**, unlock the vault, and choose **Import a file on this device**.
-For a CSV or XLSX statement, map the header columns by position. Use **CSV separator** if the
+The browser accepts up to 2,000 rows per import. For a CSV or XLSX statement, map the header columns by position. Use **CSV separator** if the
 file uses a different separator or automatic detection finds more than one. Choose the destination
 account and review the row values. To import a card or loan payment, choose **Transfer**,
 select whether money left or entered the statement account, and select the other account. The

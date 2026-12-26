@@ -9,7 +9,8 @@ import ThemeSwitcher from '../theme-switcher.astro';
 import { applicationPath, repositoryUrl, siteCopy, sitePath, type SiteLocale } from '../../content/site';
 import { getMarketingCopy } from '../../content/marketing-copy';
 import { getSiteContent } from '../../content/site-content';
-import BrandMark from './marketing-mark.astro';
+import Brand from './brand.astro';
+import BrandLogotype from './brand-logotype.astro';
 import BudgetPreview from './budget-preview.astro';
 import LocaleSwitcher from './locale-switcher.astro';
 
@@ -35,16 +36,7 @@ const helpUrl = sitePath(locale, 'help');
 
   <header class="relative z-20 bg-canvas" data-site-header>
     <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-1 gap-y-2 px-5 pt-5 pb-2 sm:gap-3 md:px-10 lg:pb-5">
-      <Link
-        href={sitePath(locale, 'home')}
-        underline="none"
-        class="marketing-link flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-lg font-heading text-lg font-bold tracking-tight sm:text-2xl"
-        aria-label={'Nive — ' + copy.home}
-      >
-        <BrandMark />
-
-        <span>Nive</span>
-      </Link>
+      <Brand locale={locale} />
 
       <nav class="hidden items-center gap-7 text-sm font-semibold text-muted lg:flex" aria-label={copy.navigationLabel}>
         {copy.navigation.map((label, index) => (
@@ -390,10 +382,8 @@ const helpUrl = sitePath(locale, 'help');
 
   <footer slot="footer" class="mx-auto max-w-7xl px-5 pt-5 pb-10 text-sm md:px-10">
     <div class="flex flex-col justify-between gap-6 border-b border-ink/10 pb-8 sm:flex-row sm:items-center">
-      <div class="flex items-center gap-3">
-        <BrandMark />
-
-        <span class="font-heading text-xl font-bold tracking-tight">Nive</span>
+      <div role="img" aria-label="Nive">
+        <BrandLogotype />
       </div>
 
       <Text ui-size="inherit" tone="inherit" class="marketing-copy marketing-muted">

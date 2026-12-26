@@ -35,7 +35,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { retryAfter, retryVaultRequest, waitForVaultRetry } from '../shared/db/vault-retry';
 
 import { rosterSchema } from './vault-contracts';
-import { membershipRemoval } from './vault-membership-removal';
+import { HouseholdRemovalUnconfirmed, membershipRemoval } from './vault-membership-removal';
 
 export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
 export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
@@ -227,7 +227,13 @@ export async function installScopeHistory(
 }
 
 export type AccessDecision =
-  | { ids: readonly string[]; checkpoint: string; householdMemberId?: string; lostOrStolen?: boolean }
+  | {
+      ids: readonly string[];
+      checkpoint: string;
+      householdMemberId?: string;
+      lostOrStolen?: boolean;
+      retrySignal?: AbortSignal;
+    }
   | { budgetGeneration: number }
   | { recoveryReplacement: { oldId: string; newId: string; checkpoint: string; memberBackup?: true } };
 
@@ -275,28 +281,41 @@ export async function commitMembership(
 
   const request = endpoint ?? `${path}/devices/${change.kind}`;
   const fence = custody?.withCurrentBinding?.bind(custody);
-  const raw = await (fence || retirement
-    ? api.vault(request, record, signal, 'POST', { fence, retirement })
-    : api.vault(request, record, signal));
-  const { phase, roster } = acceptedMembershipRoster(head, registry, change, raw);
 
-  signal.throwIfAborted();
+  try {
+    const raw = await (fence || retirement
+      ? api.vault(request, record, signal, 'POST', { fence, retirement })
+      : api.vault(request, record, signal));
+    const { phase, roster } = acceptedMembershipRoster(head, registry, change, raw);
 
-  await storage.advanceMembership(id, prior, head.pin);
+    signal.throwIfAborted();
 
-  const records = [...verified.records, record];
+    await storage.advanceMembership(id, prior, head.pin);
 
-  return {
-    registry: {
-      ...registry,
-      key: head.key,
-      epoch: head.pin.epoch,
-      phase,
-      devices: roster,
-      membership: { ownerId: head.ownerId, records },
-    },
-    verified: { head, records },
-  };
+    const records = [...verified.records, record];
+
+    return {
+      registry: {
+        ...registry,
+        key: head.key,
+        epoch: head.pin.epoch,
+        phase,
+        devices: roster,
+        membership: { ownerId: head.ownerId, records },
+      },
+      verified: { head, records },
+    };
+  } catch (error) {
+    // A Household removal may have landed even if its receipt or local pin update failed.
+    const rejected =
+      error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408;
+
+    if (endpoint && !rejected) {
+      throw new HouseholdRemovalUnconfirmed(error);
+    }
+
+    throw error;
+  }
 }
 
 function acceptedMembershipRoster(
@@ -468,21 +487,46 @@ export async function updateVaultMembership(
 ): Promise<VaultRoster> {
   const { binding, custody, signal, retirement } = context;
   const budgetGeneration = 'budgetGeneration' in decision ? decision.budgetGeneration : undefined;
-  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) => {
+  const commit = async (current: CheckedMembership, record: MembershipRecord, endpoint?: string) => {
     const write = () => commitMembership(api, path, { ...context, endpoint }, current, record);
     const response = write().catch(async (error: unknown) => {
       if (retirement || !('ids' in decision) || !(error instanceof HttpErrorResponse) || error.status !== 429) {
         throw error;
       }
 
+      const { retrySignal } = decision;
+      const waiting = retrySignal ? AbortSignal.any([signal, retrySignal]) : signal;
+
       // The limiter rejected the write before it reached the vault. Recheck the same signed checkpoint on retry.
-      await waitForVaultRetry(retryAfter(error), signal);
+      await waitForVaultRetry(retryAfter(error), waiting).catch((failure: unknown) =>
+        Promise.reject(retrySignal?.aborted ? error : failure),
+      );
 
       return write();
     });
 
-    return response.then(refresh, async (error: unknown) => {
-      if (retirement || !shouldRefreshMembership(error, signal, budgetGeneration !== undefined)) {
+    let received = false;
+
+    try {
+      const receipt = await response;
+
+      received = true;
+
+      const updated = await refresh(receipt);
+
+      return updated;
+    } catch (error) {
+      if (received) {
+        if (endpoint) {
+          throw new HouseholdRemovalUnconfirmed(error);
+        }
+
+        throw error;
+      }
+
+      const cause = error instanceof HouseholdRemovalUnconfirmed ? error.cause : error;
+
+      if (retirement || !shouldRefreshMembership(cause, signal, budgetGeneration !== undefined)) {
         throw error;
       }
 
@@ -503,7 +547,23 @@ export async function updateVaultMembership(
       }
 
       throw error;
-    });
+    }
+  };
+  const rotate = async (current: CheckedMembership) => {
+    // After revocation, the transactional receipt confirms the head to rotate.
+    const head = current.verified.head;
+
+    if (
+      (!head.rotating && budgetGeneration !== head.key.generation) ||
+      current.registry.devices.some((device) => !device.revokedAt && device.removalRequested)
+    ) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const record = await signRotation(context, head);
+    const updated = await commit(current, record);
+
+    return updated.registry;
   };
   const initial = await refresh();
   const { registry, verified } = initial;
@@ -528,11 +588,13 @@ export async function updateVaultMembership(
       : undefined;
 
     const updated = await commit(initial, record, endpoint).catch((error: unknown) => {
+      const reloadStatuses = endpoint ? [403] : [403, 409];
+
       if (
         !retirement &&
         registry.household &&
         error instanceof HttpErrorResponse &&
-        [403, 409].includes(error.status)
+        reloadStatuses.includes(error.status)
       ) {
         throw Object.assign(new Error(), { code: 'vault_reload' });
       }
@@ -545,20 +607,16 @@ export async function updateVaultMembership(
     throw new VaultError('revision-conflict');
   }
 
-  // A standalone rotation reads the roster. After revocation, its transactional receipt confirms the new head.
-  const head = current.verified.head;
+  const rotation = rotate(current);
 
-  if (
-    (!head.rotating && budgetGeneration !== head.key.generation) ||
-    current.registry.devices.some((device) => !device.revokedAt && device.removalRequested)
-  ) {
-    throw new VaultError('revision-conflict');
+  if (removal?.householdMemberId) {
+    return rotation.catch((error: unknown) => {
+      // Revocation already took effect, even if the key change did not finish.
+      throw new HouseholdRemovalUnconfirmed(error);
+    });
   }
 
-  const record = await signRotation(context, head);
-  const updated = await commit(current, record);
-
-  return updated.registry;
+  return rotation;
 }
 
 async function replaceRecovery(

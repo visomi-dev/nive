@@ -369,7 +369,7 @@ export const sourceTags = {
   'apps/web/site/src/browser-privacy.ts': ['@site', '@consent', '@telemetry'],
   'apps/web/site/src/{observability.ts,logger.js}': ['@telemetry'],
   'apps/web/site/src/ui-docs.ts': ['@site'],
-  'apps/web/site/src/pages/favicon.svg.ts': ['@site-pages'],
+  'apps/web/site/src/pages/{favicon.svg,site.webmanifest}.ts': ['@site-pages'],
   'apps/web/site/public/**': ['@site', '@site-pages'],
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,

@@ -112,6 +112,7 @@ it('permits only the configured migration frame and enforces the inverse ancestr
 
   expect(vault.get('content-security-policy')).toContain(`frame-src ${main}`);
   expect(vault.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  expect(vault.get('content-security-policy')).toContain("manifest-src 'self'");
   expect(vault.get('x-frame-options')).toBe('SAMEORIGIN');
   expect(migration.get('content-security-policy')).toContain(`frame-ancestors ${isolated}`);
   expect(migration.get('content-security-policy')).toContain("frame-src 'none'");

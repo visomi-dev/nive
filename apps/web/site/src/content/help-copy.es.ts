@@ -4,7 +4,6 @@ export const spanishHelpCopy: HelpCopy = {
   title: 'Empieza a usar Nive',
   description: 'Tu primer presupuesto, paso a paso.',
   back: 'Volver a Nive',
-  home: 'Inicio',
   open: 'Entrar a Nive',
   topics: [
     {

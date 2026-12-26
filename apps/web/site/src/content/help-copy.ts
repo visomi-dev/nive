@@ -5,7 +5,6 @@ export type HelpCopy = {
   title: string;
   description: string;
   back: string;
-  home: string;
   open: string;
   topics: { id?: string; title: string; body: string }[];
 };
@@ -14,7 +13,6 @@ const englishHelpCopy: HelpCopy = {
   title: 'Get started with Nive',
   description: 'Your first budget, step by step.',
   back: 'Back to Nive',
-  home: 'Home',
   open: 'Sign in to Nive',
   topics: [
     {

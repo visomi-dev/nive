@@ -1,18 +1,25 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   addAccount,
+  canonicalFinanceInput,
   emptyLedger,
+  type joinPersonalLedger,
+  type loadPersonalLedgerBlocks,
   LedgerUpgradeRequired,
   parseLedger,
+  type parsePersonalLedgerIndex,
   personalLedgerObjectId,
   postMovement,
 } from '@nive/finance';
 import {
   syncCheckpointMessage,
+  type dataEnvelopeSchema,
+  type wrappingContextSchema,
   syncPendingWriteSchema,
   syncReadSchema,
   syncWriteMembers,
@@ -21,12 +28,23 @@ import {
   type SyncEvent,
 } from '@visomi-stack/shared-db';
 import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
-import { expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { unzipSync } from 'fflate';
+import { tsImport } from 'tsx/esm/api';
+import { expect, it, vi } from 'vitest';
 
+import { financePlanDigest } from './finance-protocol';
+import { VaultAgent } from './vault-agent';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
+import { vaultCommand } from './vault-protocol';
+import { startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
+
+const syntheticPin = () => new TextEncoder().encode('024681');
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
@@ -49,6 +67,10 @@ async function fixture() {
     origin: 'http://localhost:8080',
     csrf: 'synthetic-csrf',
     async request(path: string, _signal: AbortSignal, body: unknown) {
+      if (path.endsWith('/sync/checkpoint')) {
+        return;
+      }
+
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
@@ -234,3 +256,223 @@ it.each([
   },
   15_000,
 );
+
+it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays without duplicates', async () => {
+  const { directory, head, signal, api, requests } = await fixture();
+  const binding = newBinding(api, head.key);
+  const storage = await FileVaultStorage.open(directory);
+  const custody = await RuntimeCustody.open(storage, binding, syntheticPin(), signal);
+  const accountId = crypto.randomUUID();
+  const root = resolve(import.meta.dirname, '../../../..');
+  const client = new Client(
+    { name: 'nive-statement-test', version: '1.0.0' },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  const origin = 'https://nive.example.test';
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [join(root, 'dist/apps/cli/runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin, LC_ALL: 'C' },
+    stderr: 'pipe',
+  });
+  let store = new VaultLedger(storage, custody, { head, records: [] }, api, signal);
+  let stop: (() => void) | undefined;
+  let declineSecond = true;
+  const reviews: number[] = [];
+  const path = join(directory, 'statement.csv');
+  const input = {
+    requestId: crypto.randomUUID(),
+    account: { id: accountId },
+    files: [{ path, mapping: { date: 0, dateFormat: 'yyyy-mm-dd', amount: 1, reference: 2, fixedCurrency: 'MXN' } }],
+  };
+
+  // Use the signed sync fixture for the server and the normal stdio and authenticated
+  // IPC transports. The fixture supplies the enrolled device instead of pairing it.
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (raw, _notify, _confirm, ipcSignal, options) => {
+      const command = vaultCommand.parse(raw);
+
+      if (command.kind === 'prepare-import') {
+        return store.prepareImport(head, command.batch, command.readOnly);
+      }
+
+      if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
+        throw new Error('unexpected_command');
+      }
+
+      const digest = await financePlanDigest(command.plan, command.importSelections);
+      const approved = await options?.approve?.(digest, ipcSignal);
+
+      expect(approved).toBe(digest);
+
+      return store.applyImport(head, command.plan, approved!, command.importSelections);
+    });
+
+  client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+    if (params.mode === 'url') {
+      throw new Error('expected_form');
+    }
+
+    const part = Number(/part (\d) of 2/.exec(params.message)?.[1]);
+
+    if (part) {
+      reviews.push(part);
+      expect(params.message.length).toBeLessThan(2000);
+      expect(params.message).toMatch(/SHA-256 [a-f0-9]{64}/);
+    }
+
+    return { action: part === 2 && declineSecond ? 'decline' : 'accept' };
+  });
+  const call = (requestId = input.requestId) =>
+    client.callTool({ name: 'nive_import_file', arguments: { ...input, requestId } }, undefined, { timeout: 25_000 });
+
+  try {
+    await custody.device.unlock(true);
+
+    await custody.vault.initialize(binding);
+
+    await storage.setEnrollment({ binding, anchor: head.pin });
+
+    await store.sync();
+
+    await store.writeObject(
+      head,
+      addAccount(emptyLedger(), accountId, {
+        name: 'Synthetic statement account',
+        currency: 'MXN',
+        openingMinor: '0',
+      }),
+      0,
+    );
+
+    const rows = Array.from(
+      { length: 3_001 },
+      (_, index) => `2026-${String(1 + Math.floor(index / 500)).padStart(2, '0')}-15,-1.23,synthetic-${index}`,
+    );
+
+    await writeFile(path, ['Date,Amount,Reference', ...rows].join('\n'), { mode: 0o600 });
+
+    const closeSocket = await startVaultSocket(directory, origin);
+
+    stop = closeSocket;
+
+    await client.connect(transport);
+
+    await expect(call()).resolves.toMatchObject({
+      structuredContent: { status: 'decline', completedParts: 1, totalParts: 2 },
+    });
+
+    const partial = await store.read();
+
+    expect(partial?.movements).toHaveLength(2_000);
+
+    declineSecond = false;
+
+    await expect(call()).resolves.toMatchObject({
+      structuredContent: { status: 'applied', completedParts: 2, alreadyImportedRows: 2_000 },
+    });
+
+    await store.sync();
+
+    const reopened = await FileVaultStorage.open(directory);
+    const reopenedCustody = await RuntimeCustody.open(reopened, binding, syntheticPin(), signal);
+
+    try {
+      await reopenedCustody.device.unlock();
+
+      await reopenedCustody.vault.unlock(binding);
+
+      store = new VaultLedger(reopened, reopenedCustody, { head, records: [] }, api, signal);
+      const saved = await store.read();
+
+      expect(saved?.movements).toHaveLength(rows.length);
+      expect(saved?.imports.map(({ rowOutcomes }) => rowOutcomes?.length)).toEqual([2_000, 1_001]);
+
+      await expectReleasedLedger(root, reopened, reopenedCustody, saved!);
+
+      const pushesBeforeReplay = requests.length;
+
+      await expect(call(crypto.randomUUID())).resolves.toMatchObject({
+        structuredContent: { status: 'already_applied', completedParts: 2, alreadyImportedRows: 3_001 },
+      });
+
+      const repeated = await store.read();
+
+      expect(repeated?.movements).toHaveLength(rows.length);
+      expect(requests).toHaveLength(pushesBeforeReplay);
+      expect(reviews).toEqual([1, 2, 2]);
+    } finally {
+      reopenedCustody.close();
+    }
+  } finally {
+    await client.close();
+
+    stop?.();
+    invoke.mockRestore();
+    custody.close();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 35_000);
+
+async function expectReleasedLedger(
+  root: string,
+  storage: FileVaultStorage,
+  custody: RuntimeCustody,
+  expected: NonNullable<Awaited<ReturnType<VaultLedger['read']>>>,
+) {
+  const tag = 'b7de0fe4b195c4b2c5ca81c5469abeee0ede34e7';
+  const finance = 'libs/shared/finance/src/lib';
+  const cryptoContract = 'libs/shared/db/src/lib/crypto-contract.ts';
+  const archive = execFileSync('git', ['archive', '--format=zip', tag, finance, cryptoContract], { cwd: root });
+  const temporary = join(root, 'tmp');
+
+  await mkdir(temporary, { recursive: true });
+
+  const directory = await mkdtemp(join(temporary, 'ledger-0.3.0-'));
+
+  try {
+    const files = unzipSync(archive, { filter: ({ name }) => name.endsWith('.ts') && !name.endsWith('.spec.ts') });
+
+    await Promise.all(
+      Object.entries(files).map(([name, contents]) => writeFile(join(directory, name.split('/').at(-1)!), contents)),
+    );
+
+    const codec = await tsImport(join(directory, 'personal-ledger-codec.ts'), import.meta.url);
+    const released = codec as {
+      parsePersonalLedgerIndex: typeof parsePersonalLedgerIndex;
+      loadPersonalLedgerBlocks: typeof loadPersonalLedgerBlocks;
+      joinPersonalLedger: typeof joinPersonalLedger;
+    };
+    const contractModule = await tsImport(join(directory, 'crypto-contract.ts'), import.meta.url);
+    const contracts = contractModule as {
+      dataEnvelopeSchema: typeof dataEnvelopeSchema;
+      wrappingContextSchema: typeof wrappingContextSchema;
+    };
+    const { ownerId, key } = custody.binding;
+    const id = replicaId(ownerId, key, key.scope);
+    const read = async (objectId: string) => {
+      const saved = await storage.unit(id, objectId);
+      const envelope = contracts.dataEnvelopeSchema.parse(saved);
+      const plaintext = await custody.vault.decrypt(envelope.context, envelope);
+
+      try {
+        return { text: new TextDecoder().decode(plaintext), revision: envelope.context.revision };
+      } finally {
+        plaintext.fill(0);
+      }
+    };
+
+    expect(contracts.wrappingContextSchema.safeParse(custody.binding).success).toBe(true);
+    const savedIndex = await read(personalLedgerObjectId);
+    const index = released.parsePersonalLedgerIndex(savedIndex.text)!;
+    const { blocks } = await released.loadPersonalLedgerBlocks(index, read);
+
+    const restored = released.joinPersonalLedger(index, blocks);
+
+    expect(canonicalFinanceInput(restored) === canonicalFinanceInput(expected)).toBe(true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}

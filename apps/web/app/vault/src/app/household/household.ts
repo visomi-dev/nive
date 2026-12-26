@@ -13,7 +13,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { currency, localCalendarDate, type Currency } from '@nive/finance';
+import { currency, localCalendarDate } from '@nive/finance';
 import { createHouseholdLedger } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
@@ -47,6 +47,7 @@ import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
 import { HouseholdCopyForm } from './ledger/household-copy-form';
+import { householdCopyDestination, type HouseholdCopyDestination } from './ledger/household-copy';
 import { HouseholdMembers } from './members/household-members';
 import { HouseholdRecovery } from './members/household-recovery';
 import { householdScreen } from './household-route';
@@ -115,7 +116,7 @@ export class Household {
   protected readonly profileError = signal(false);
   protected readonly copyTarget = linkedSignal({
     source: () => ({ screen: this.screen(), movement: this.sharedMovementId(), step: this.step() }),
-    computation: (): { target: VaultTarget; currency: Currency } | null => null,
+    computation: (): { target: VaultTarget; destination: HouseholdCopyDestination } | null => null,
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
@@ -315,7 +316,7 @@ export class Household {
       const copying = this.step() === 'household-bring' || this.sharedMovementId();
 
       if (!this.copyTarget() && !this.workspace.busy() && ledger && target && copying) {
-        this.copyTarget.set({ target, currency: ledger.currency });
+        this.copyTarget.set({ target, destination: householdCopyDestination(ledger) });
       }
     },
   });

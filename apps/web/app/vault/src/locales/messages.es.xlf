@@ -7000,6 +7000,38 @@
           <context context-type="linenumber">111</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdExpenseCapacityNotice" datatype="html">
+        <source>You’ve used <x id="used" equiv-text="used"/> of <x id="limit" equiv-text="limit"/> expense slots. Voided expenses still count.</source>
+        <target>Has registrado <x id="used" equiv-text="used"/> de <x id="limit" equiv-text="limit"/> gastos. Los gastos anulados también cuentan.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">223</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdContributionCapacityNotice" datatype="html">
+        <source>You’ve used <x id="used" equiv-text="used"/> of <x id="limit" equiv-text="limit"/> contribution slots. Voided contributions still count.</source>
+        <target>Has registrado <x id="used" equiv-text="used"/> de <x id="limit" equiv-text="limit"/> aportaciones. Las aportaciones anuladas también cuentan.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">224</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdExpenseCapacityFull" datatype="html">
+        <source>You’ve reached the limit of <x id="limit" equiv-text="limit"/> expenses. Keep a separate list of new expenses for now.</source>
+        <target>Llegaste al límite de <x id="limit" equiv-text="limit"/> gastos. Por ahora, anota los gastos nuevos en una lista aparte.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">384</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdContributionCapacityFull" datatype="html">
+        <source>You’ve reached the limit of <x id="limit" equiv-text="limit"/> contributions. Keep a separate list of new contributions for now.</source>
+        <target>Llegaste al límite de <x id="limit" equiv-text="limit"/> aportaciones. Por ahora, anota las aportaciones nuevas en una lista aparte.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">385</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdSaved" datatype="html">
         <source>Your household change was saved.</source>
         <target>Se guardó el cambio en tu hogar.</target>
@@ -7295,6 +7327,30 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
           <context context-type="linenumber">303</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemovalUnconfirmed" datatype="html">
+        <source>We couldn’t confirm the change. Reload the page and check the member list.</source>
+        <target>No pudimos confirmar el cambio. Recarga la página y revisa la lista de integrantes.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">401</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemovalTryAgain" datatype="html">
+        <source>Try again.</source>
+        <target>Vuelve a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">405</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemovalFailed" datatype="html">
+        <source>We couldn’t remove this member. <x id="nextStep" equiv-text="next"/></source>
+        <target>No pudimos quitar a esta persona. <x id="nextStep" equiv-text="next"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">413</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRotated" datatype="html">

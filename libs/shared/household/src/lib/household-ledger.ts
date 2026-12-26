@@ -2,6 +2,7 @@ import { currency, period, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
 import { householdLabelSchema, type HouseholdParticipants } from './household-access';
+import { checkHouseholdCapacity, householdEntryLimit } from './household-capacity';
 
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
@@ -45,8 +46,8 @@ export const householdLedgerSchema = z
     name: householdLabelSchema.optional(),
     // One distinct participant per entry or recurring expense plus the currently enrolled household.
     members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
-    expenses: z.array(householdExpenseSchema).max(400).refine(uniqueIds),
-    contributions: z.array(householdContributionSchema).max(400).refine(uniqueIds),
+    expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
+    contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
     recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
     inviteLabels: z
       .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
@@ -147,42 +148,66 @@ function updateEntry<Entry extends { id: string }>(
 }
 
 export function changeHouseholdLedger(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {
+  return planHouseholdLedger(ledger, false, (apply) => apply(change));
+}
+
+/** Resolve operations in order, then check the complete plan before it can be reviewed or saved. */
+export function planHouseholdLedger(
+  ledger: HouseholdLedger,
+  batch: boolean,
+  plan: (apply: (change: HouseholdChange) => HouseholdLedger) => void,
+): HouseholdLedger {
+  let next = ledger;
+
+  plan((change) => {
+    next = applyChange(next, change);
+
+    return next;
+  });
+  checkHouseholdCapacity(ledger, next, batch);
+
+  return next === ledger ? ledger : householdLedgerSchema.parse(next);
+}
+
+function applyChange(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {
   switch (change.kind) {
     case 'add-expense':
-      return householdLedgerSchema.parse({ ...ledger, expenses: [...ledger.expenses, change.value] });
+      return { ...ledger, expenses: [...ledger.expenses, householdExpenseSchema.parse(change.value)] };
     case 'edit-expense':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         expenses: updateEntry(ledger.expenses, change.value.id, (current) => {
           if (current.recurringId && current.date.slice(0, 7) !== change.value.date.slice(0, 7)) {
             throw new Error('household_recurring_month');
           }
 
-          return { ...current, ...change.value };
+          return householdExpenseSchema.parse({ ...current, ...change.value });
         }),
-      });
+      };
     case 'void-expense':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         expenses: updateEntry(ledger.expenses, change.id, (value) => ({ ...value, voided: true })),
-      });
+      };
     case 'add-contribution':
-      return householdLedgerSchema.parse({ ...ledger, contributions: [...ledger.contributions, change.value] });
+      return { ...ledger, contributions: [...ledger.contributions, householdContributionSchema.parse(change.value)] };
     case 'edit-contribution':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
-        contributions: updateEntry(ledger.contributions, change.value.id, () => change.value),
-      });
+        contributions: updateEntry(ledger.contributions, change.value.id, () =>
+          householdContributionSchema.parse(change.value),
+        ),
+      };
     case 'void-contribution':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         contributions: updateEntry(ledger.contributions, change.id, (value) => ({ ...value, voided: true })),
-      });
+      };
     case 'rename-member':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         members: updateEntry(ledger.members, change.id, (value) => ({ ...value, name: change.name })),
-      });
+      };
     case 'add-recurring':
     case 'edit-recurring':
     case 'pause-recurring':
@@ -197,24 +222,24 @@ function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): Hous
 
   switch (change.kind) {
     case 'add-recurring':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         recurring: [...recurring, { ...change.value, active: true }],
-      });
+      };
     case 'edit-recurring':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         recurring: updateEntry(recurring, change.value.id, (current) => ({ ...current, ...change.value })),
-      });
+      };
     case 'pause-recurring':
     case 'resume-recurring':
-      return householdLedgerSchema.parse({
+      return {
         ...ledger,
         recurring: updateEntry(recurring, change.id, (current) => ({
           ...current,
           active: change.kind === 'resume-recurring',
         })),
-      });
+      };
     case 'post-recurring': {
       const { recurringId, month, expenseId } = change;
       const item = recurring.find(({ id }) => id === recurringId);
@@ -237,7 +262,7 @@ function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): Hous
         recurringId,
       };
 
-      return householdLedgerSchema.parse({ ...ledger, expenses: [...ledger.expenses, posted] });
+      return { ...ledger, expenses: [...ledger.expenses, posted] };
     }
   }
 }

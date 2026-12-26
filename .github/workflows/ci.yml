@@ -191,8 +191,18 @@ jobs:
         env:
           E2E_SELECTION: ${{ toJSON(matrix) }}
           PW_TEST_CONNECT_WS_ENDPOINT: ${{ steps.app-browsers.outputs.endpoint }}
-          SINGLE_PASSKEY_SIGNUP: ${{ matrix.browser == 'auth-chromium' && 'preview' || 'off' }}
         run: pnpm exec tsx tools/e2e-impact/cli.ts execute "$E2E_SELECTION"
+      - name: Run Household passkey preview tests
+        if: ${{ !cancelled() && steps.app-browsers.outcome == 'success' && matrix.browser == 'auth-chromium' && matrix.shard == '1/3' }}
+        env:
+          PW_TEST_CONNECT_WS_ENDPOINT: ${{ steps.app-browsers.outputs.endpoint }}
+          SINGLE_PASSKEY_SIGNUP: preview
+        # Keep the shard's Playwright results and reports available if it failed.
+        run: >-
+          pnpm nx run web-app-e2e:e2e:auth
+          --args="--fail-on-flaky-tests --project=auth-chromium --reporter=line
+          --output='$PWD/dist/.playwright/apps/web/app-e2e/auth-output/household-preview'
+          'auth/combined-passkey-household[.]auth[.]spec[.]ts$'"
       - name: Upload Playwright failure context
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -14,7 +14,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
-import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime, runtimeProcess } from './support/runtime';
+import { approveRuntimeAccount, type RuntimeFixture, joinRuntimeVault } from './support/runtime';
 
 const browserPin = '048261';
 const checking = 'Synthetic checking';
@@ -26,11 +26,11 @@ test.use({ actionTimeout: 15_000, timezoneId: Intl.DateTimeFormat().resolvedOpti
 test(
   'approves a payoff plan and counts a recorded transfer on its booking date',
   { tag: ['@runtime', '@personal'] },
-  async ({ page, baseURL }) => {
+  async ({ page, baseURL, runtime }) => {
     test.slow();
 
     const local = await runtime(baseURL!);
-    let mcp: Awaited<ReturnType<typeof connectRuntimeMcp>> | undefined;
+    let mcp: Awaited<ReturnType<RuntimeFixture['connectMcp']>> | undefined;
 
     try {
       await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
@@ -47,7 +47,7 @@ test(
       const approval = await page.context().newPage();
 
       try {
-        await approveRuntimeAccount(approval, local.env, email);
+        await approveRuntimeAccount(approval, local, email);
       } finally {
         await approval.close();
       }
@@ -57,7 +57,7 @@ test(
       const prompts: string[] = [];
       let approve = true;
 
-      const connected = await connectRuntimeMcp(local.env, (message) => {
+      const connected = await local.connectMcp((message) => {
         prompts.push(message);
 
         return { action: approve ? 'accept' : 'decline' };
@@ -132,7 +132,7 @@ test(
       } = z.object({ data: z.object({ plan: changePlanSchema }) }).parse(proposal.structuredContent);
 
       const path = join(local.directory, 'synthetic-debt-plan.json');
-      const exported = runtimeProcess(local.env, [
+      const exported = local.process([
         'debt',
         'propose',
         '--currency',
@@ -276,11 +276,7 @@ test(
 
       await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
     } finally {
-      try {
-        await mcp?.close();
-      } finally {
-        await local.stop();
-      }
+      await mcp?.close();
     }
   },
 );

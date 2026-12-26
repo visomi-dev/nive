@@ -387,3 +387,114 @@ it('requires approval for a current Household expense after the MCP session sees
   expect(approve).toHaveBeenCalledOnce();
   expect(snapshot.save).not.toHaveBeenCalled();
 });
+
+function capacitySnapshot(expenses: number, contributions: number) {
+  const snapshot = exampleSnapshot();
+
+  snapshot.ledger.expenses.push(
+    ...Array.from({ length: expenses - 1 }, () => ({ ...expense, id: crypto.randomUUID(), voided: true })),
+  );
+  snapshot.ledger.contributions.push(
+    ...Array.from({ length: contributions - 1 }, () => ({ ...contribution, id: crypto.randomUUID(), voided: true })),
+  );
+
+  return snapshot;
+}
+
+it.each([319, 320, 379, 380, 399, 400])('reports whole-ledger capacity at %i in a different month', (used) => {
+  const reply = queryHousehold(capacitySnapshot(used, used), { query: 'month', month: '2025-01' });
+
+  expect(reply.data).toMatchObject({ expenses: [], contributions: [] });
+
+  if (used < 320) {
+    expect(reply.data).not.toHaveProperty('capacity');
+  } else {
+    expect(reply.data).toMatchObject({
+      capacity: [
+        { kind: 'expense', used, limit: 400, remaining: 400 - used },
+        { kind: 'contribution', used, limit: 400, remaining: 400 - used },
+      ],
+    });
+  }
+});
+
+it.each([
+  { operation: newExpense, kind: 'expense' },
+  { operation: newContribution, kind: 'contribution' },
+  { operation: post, kind: 'expense' },
+])('accepts the last $kind and rejects $operation.kind once full', async ({ operation, kind }) => {
+  const near = capacitySnapshot(399, 399);
+  const full = capacitySnapshot(400, 400);
+  const approve = vi.fn(async (digest: string) => digest);
+
+  await expect(writeHousehold(async () => near, [operation], signal, approve, { today })).resolves.toMatchObject({
+    status: 'applied',
+    data: { capacity: expect.arrayContaining([{ kind, used: 400, limit: 400, remaining: 0 }]) },
+  });
+
+  expect(near.save).toHaveBeenCalledOnce();
+
+  approve.mockClear();
+
+  await expect(writeHousehold(async () => full, [operation], signal, approve, { today })).rejects.toMatchObject({
+    code: 'household_capacity_full',
+    capacity: [{ kind, used: 400, limit: 400, remaining: 0 }],
+  });
+
+  expect(approve).not.toHaveBeenCalled();
+  expect(full.save).not.toHaveBeenCalled();
+});
+
+it('checks both final batch counts before approval, including recurring and voided entries', async () => {
+  const snapshot = capacitySnapshot(399, 400);
+  const approve = vi.fn(async (digest: string) => digest);
+  const operations = [voidExpense, newExpense, newExpense, post, newContribution];
+
+  await expect(writeHousehold(async () => snapshot, operations, signal, approve, { today })).rejects.toMatchObject({
+    code: 'household_batch_capacity',
+    capacity: [
+      { kind: 'expense', used: 399, limit: 400, remaining: 1 },
+      { kind: 'contribution', used: 400, limit: 400, remaining: 0 },
+    ],
+  });
+
+  expect(approve).not.toHaveBeenCalled();
+  expect(snapshot.save).not.toHaveBeenCalled();
+
+  await expect(
+    writeHousehold(async () => snapshot, [newExpense, newExpense, voidExpense], signal, approve, { today }),
+  ).resolves.toMatchObject({ status: 'applied' });
+
+  expect(approve).toHaveBeenCalledOnce();
+  expect(snapshot.save).toHaveBeenCalledOnce();
+});
+
+it('edits and voids both kinds at capacity and permits an idempotent retry', async () => {
+  const snapshot = capacitySnapshot(400, 400);
+  const approve = vi.fn(async (digest: string) => digest);
+
+  await expect(
+    writeHousehold(
+      async () => snapshot,
+      [editExpense, editContribution, voidExpense, voidContribution],
+      signal,
+      approve,
+      { today },
+    ),
+  ).resolves.toMatchObject({ status: 'applied' });
+
+  const updated = snapshot.save.mock.calls[0][0];
+
+  expect(updated.expenses).toHaveLength(400);
+  expect(updated.contributions).toHaveLength(400);
+  expect(updated.expenses[0]).toMatchObject({ ...editExpense.changes, voided: true });
+  expect(updated.contributions[0]).toMatchObject({ ...editContribution.changes, voided: true });
+
+  snapshot.save.mockClear();
+
+  await expect(
+    writeHousehold(async () => snapshot, [{ kind: 'add-expense', value: expense }], signal, approve, { today }),
+  ).resolves.toMatchObject({ status: 'applied' });
+
+  expect(snapshot.save).not.toHaveBeenCalled();
+});

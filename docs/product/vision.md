@@ -6,8 +6,8 @@ period with. You choose how long each period lasts.
 
 ## Carry the result forward
 
-Margen represents the balance that carries from one period into the next. What
-happened in the current period informs the next plan.
+Carry the closing balance into the next budget period. What happened in the
+current period informs the next plan.
 
 1. **Plan.** Start with the balance available, account for expected income, and
    set aside money for upcoming payments and spending.

@@ -1,5 +1,6 @@
 ---
-import logotype from '../../../../../../assets/brand/logotype-nive.svg?url';
+import logotype from '../../../../../../assets/brand/logotype.svg?url';
+import darkLogotype from '../../../../../../assets/brand/logotype-dark.svg?url';
 import Card from '../card.astro';
 import Text from '../text.astro';
 import { uiDocs, type UiLocale } from '../../ui-docs';
@@ -37,7 +38,7 @@ const labels = uiDocs[locale];
   id="sidebar"
   locale={locale}
   angular={
-    '<app-sidebar label="Primary">\n  <img data-slot="brand" src="brand/logotype-nive.svg" alt="Nive" />\n  <a appUI="nav-item" href="/en/" aria-current="page">Overview</a>\n  <a data-slot="footer" href="/help">Help</a>\n</app-sidebar>'
+    '<app-sidebar label="Primary">\n  <img data-slot="brand" src="brand/logotype.svg" alt="Nive" />\n  <a appUI="nav-item" href="/en/" aria-current="page">Overview</a>\n  <a data-slot="footer" href="/help">Help</a>\n</app-sidebar>'
   }
   astro={
     '<Sidebar label="Primary">\n  <img slot="brand" src={logotype} alt="Nive" />\n  <NavItem href="/en/" aria-current="page">Overview</NavItem>\n  <a slot="footer" href="/help">Help</a>\n</Sidebar>'
@@ -45,14 +46,11 @@ const labels = uiDocs[locale];
 >
   <Card as="div" padding="none" layout="plain" class="h-80 max-w-xs overflow-hidden">
     <Sidebar label={labels.primaryNavigation}>
-      <img
-        slot="brand"
-        src={logotype}
-        alt="Nive"
-        width="194"
-        height="40"
-        class="h-10 w-[194px] object-contain dark:invert"
-      />
+      <span slot="brand">
+        <img src={logotype} alt="Nive" width="247" height="85" class="block h-10 w-auto dark:hidden" />
+
+        <img src={darkLogotype} alt="Nive" width="247" height="85" class="hidden h-10 w-auto dark:block" />
+      </span>
 
       <div class="space-y-1">
         <NavItem href={`/${locale}/ui/shell/`} aria-current="page">

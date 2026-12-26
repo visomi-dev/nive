@@ -13,7 +13,10 @@ import {
   type PaymentLink,
 } from './import-cfdi-settlement';
 import {
+  bankMatches,
   checkImportAccountCreation,
+  classifyUnrecordedImportRow,
+  matchingValues,
   movementsWithReference,
   occurrenceKey,
   readRecordedOutcomes,
@@ -42,7 +45,6 @@ import {
   positiveMinor,
   type ImportRowOutcome,
   type Ledger,
-  type MovementInput,
 } from './ledger';
 
 const importDecision = z.discriminatedUnion('action', [
@@ -140,10 +142,6 @@ function claimKey(id: string, row: ImportRow): string {
   return row.kind === 'transfer' ? transferClaim(id, row.transfer?.side) : id;
 }
 
-function matchingValues(row: ImportRow, movement: MovementInput, account: RowContext['account']) {
-  return movement.accountId === account && movement.kind === row.kind && movement.amountMinor === row.amountMinor;
-}
-
 function rowIssue(
   ledger: Ledger,
   { row, account, currency }: RowContext,
@@ -187,16 +185,15 @@ function classifyRow(
   context: RowContext,
   recorded: Ledger['movements'],
   claimedIds: ReadonlySet<string>,
-  autoSkip: boolean,
+  { autoSkip, unreferenced }: { autoSkip: boolean; unreferenced: ReturnType<typeof bankMatches>['withoutReference'] },
 ): Classification {
-  const { row, account, recordedOutcome } = context;
+  const { row, recordedOutcome } = context;
 
   if (recordedOutcome) {
     return { reason: 'replay', allowedChoices: [], recordedOutcome };
   }
 
   const invoice = row.source.format === 'cfdi';
-  const reference = row.source.reference;
 
   const issue = rowIssue(ledger, context);
 
@@ -227,37 +224,7 @@ function classifyRow(
     return { reason: issue, allowedChoices: ['skip'] };
   }
 
-  const matches = ledger.movements.filter(
-    ({ voided, movement, sources }) =>
-      !voided &&
-      matchingValues(row, movement, account) &&
-      (invoice || movement.date === row.date) &&
-      (invoice || !reference || !sources?.some((source) => source.format !== 'cfdi' && source.reference)),
-  );
-  const candidateIds = matches.flatMap(({ id, category }) =>
-    !claimedIds.has(id) && (!category || !row.category || category === row.category) ? [id] : [],
-  );
-
-  if (invoice || matches.length) {
-    return {
-      reason: invoice ? 'cfdi_evidence' : 'possible_match',
-      allowedChoices: candidateIds.length ? ['post', 'skip', 'link'] : ['post', 'skip'],
-      candidateIds,
-    };
-  }
-
-  if (
-    !reference &&
-    ledger.movements.some(
-      ({ voided, revisions }) =>
-        !voided &&
-        revisions?.some(({ movement }) => matchingValues(row, movement, account) && movement.date === row.date),
-    )
-  ) {
-    return { reason: 'historical_match', allowedChoices: ['post', 'skip'] };
-  }
-
-  return { reason: 'new', allowedChoices: ['post', 'skip'], decision: { action: 'post' } };
+  return classifyUnrecordedImportRow(ledger, context, claimedIds, unreferenced);
 }
 
 export async function classifyImportReconciliation(
@@ -337,6 +304,7 @@ export async function classifyImportReconciliation(
     throw new Error('import_plan_invalid');
   }
 
+  const { byReference, withoutReference } = bankMatches(ledger);
   const referencesByRow = contexts.map(({ account, row, recordedOutcome }) => {
     const reference = row.source.reference?.toLowerCase();
 
@@ -344,9 +312,15 @@ export async function classifyImportReconciliation(
       return [];
     }
 
-    return row.kind === 'transfer'
-      ? ledger.movements.filter(({ sources }) => sources?.some((source) => sameTransferReference(source, account, row)))
-      : movementsWithReference(ledger, account, row, reference);
+    if (row.kind === 'transfer') {
+      return ledger.movements.filter(({ sources }) =>
+        sources?.some((source) => sameTransferReference(source, account, row)),
+      );
+    }
+
+    return row.source.format === 'cfdi'
+      ? movementsWithReference(ledger, account, row, reference)
+      : (byReference.get(JSON.stringify([account, row.kind, reference])) ?? []);
   });
   const claimedIds = recordedTransferClaims(contexts);
   // Claim automatic skips before offering any links, including to rows earlier in the batch.
@@ -383,7 +357,10 @@ export async function classifyImportReconciliation(
       legacyReplay && !context.recordedOutcome
         ? { reason: 'replay' as const, allowedChoices: ['skip' as const], decision: { action: 'skip' as const } }
         : (classifyCfdiSettlement(ledger, context, contexts) ??
-          classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch)));
+          classifyRow(ledger, context, referencesByRow[index], claimedIds, {
+            autoSkip: Boolean(autoMatch),
+            unreferenced: withoutReference,
+          }));
 
     const transfer = transferReview(ledger, context);
 
@@ -432,6 +409,16 @@ export async function classifyImportReconciliation(
       : undefined,
   );
 
+  const referenceCounts = new Map<string, number>();
+
+  for (const reference of references) {
+    if (reference) {
+      referenceCounts.set(reference, (referenceCounts.get(reference) ?? 0) + 1);
+    }
+  }
+
+  const offered = new Set(rows.flatMap(({ candidateIds }) => candidateIds));
+
   return {
     version: 1,
     batch,
@@ -439,7 +426,13 @@ export async function classifyImportReconciliation(
     rowOptions: configuredRows,
     rows: rows.map((entry, index) => {
       const reference = references[index];
-      const repeated = Boolean(reference && references.some((key, other) => other !== index && reference === key));
+      const repeated = Boolean(reference && (referenceCounts.get(reference) ?? 0) > 1);
+      const ownId = contexts[index].movementId;
+
+      if (!repeated && !entry.candidateIds.length && !(ownId && offered.has(ownId))) {
+        return entry;
+      }
+
       const candidates = new Set(entry.candidateIds);
       const competing = rows.find(({ candidateIds }, other) => {
         if (other === index) {
@@ -449,7 +442,6 @@ export async function classifyImportReconciliation(
         const sameReference = reference !== undefined && reference === references[other];
 
         const otherId = contexts[other].movementId;
-        const ownId = contexts[index].movementId;
         const opposite = oppositeTransfer(contexts[index], contexts[other]);
         const offersOther = otherId !== undefined && candidates.has(otherId);
         const offersOwn = ownId !== undefined && candidateIds.includes(ownId);

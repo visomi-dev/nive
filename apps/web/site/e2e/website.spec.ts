@@ -60,6 +60,10 @@ for (const locale of ['en', 'es']) {
   test(`the ${locale} footer links to both localized legal documents`, { tag: '@site-pages' }, async ({ page }) => {
     await page.goto(`/${locale}/`);
 
+    const footer = page.getByRole('contentinfo');
+
+    await expect(footer.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+
     const agentNotice =
       locale === 'es'
         ? 'Tu asistente ve lo que le compartes, y su proveedor lo trata con sus propias reglas. Los gastos del día a día los puede registrar sin preguntarte.'
@@ -91,7 +95,6 @@ for (const locale of ['en', 'es']) {
     for (const { path, label, title, content } of documents) {
       await page.goto(`/${locale}/`);
 
-      const footer = page.getByRole('contentinfo');
       const link = footer.getByRole('link', { name: label, exact: true });
 
       await expect(link).toHaveAttribute('href', `/${locale}/${path}/`);
@@ -319,6 +322,14 @@ for (const locale of ['en', 'es']) {
           const header = page.getByRole('banner');
           const controls = header.getByRole('link').or(header.getByRole('button'));
           const heading = page.getByRole('heading', { level: 1 });
+          const brand = header.getByRole('link', { name: 'Nive', exact: true });
+          const logo = brand.locator('img:visible');
+
+          await expect(brand).toHaveText('');
+
+          await expect(logo).toHaveCount(1);
+
+          await expect(logo).toHaveAttribute('src', theme === 'dark' ? /\/logotype-dark\./ : /\/logotype\./);
 
           await expect(header.getByRole('button')).toHaveAttribute('aria-pressed', String(theme === 'dark'));
 
@@ -506,7 +517,7 @@ test(
 
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicOrigin}/en/help/`);
 
-    const iconPath = await page.locator('link[rel="icon"]').first().getAttribute('href');
+    const iconPath = await page.locator('link[rel="icon"][type="image/svg+xml"]').first().getAttribute('href');
     const legacyIcon = await request.get('/favicon.svg');
     const icon = await request.get(iconPath!);
     const legacySvg = await legacyIcon.text();
@@ -515,7 +526,18 @@ test(
     expect(legacyIcon.ok()).toBe(true);
     expect(legacyIcon.headers()['content-type']).toContain('image/svg+xml');
     expect(sharedSvg).toMatch(/^<svg\b/);
+    expect(sharedSvg).toContain('viewBox="0 0 96 96"');
     expect(legacySvg).toBe(sharedSvg);
+
+    const manifestPath = await page.locator('link[rel="manifest"]').getAttribute('href');
+    const manifestResponse = await request.get(manifestPath!);
+    const manifest = await manifestResponse.json();
+
+    expect(manifestResponse.ok()).toBe(true);
+    expect(manifestResponse.headers()['content-type']).toContain('application/manifest+json');
+    expect(manifest).toMatchObject({ name: 'Nive', display: 'browser' });
+
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('sizes', '180x180');
 
     for (const { locale, title, description, alt } of [
       {

@@ -144,7 +144,7 @@
   mask-mode: alpha;
 
   @media (prefers-reduced-motion: reduce) {
-    mask-image: url('./assets/brand/isotype.svg');
+    mask-image: url('./assets/brand/nive-loader-still.svg');
   }
 }
 

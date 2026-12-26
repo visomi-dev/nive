@@ -154,6 +154,8 @@ test('shows localized handoff progress and refuses an external retry target', { 
     release = resolve;
   });
 
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   await page.route(entry, async (route) => {
     await paused;
 
@@ -167,9 +169,13 @@ test('shows localized handoff progress and refuses an external retry target', { 
 
     await expect(page.getByRole('heading', { name: 'Un momento…', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+    const progress = page.getByRole('progressbar', { name: 'Un momento…', exact: true });
 
-    await expect(page.getByRole('progressbar')).toBeVisible();
+    await expect(progress).toBeVisible();
+
+    await expect(progress).toHaveCSS('mask-image', /\/static\/brand\/nive-loader-smil\.svg/);
+
+    await expect(page.getByRole('main').locator('img, svg')).toHaveCount(0);
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 

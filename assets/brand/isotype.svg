@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <defs>
-    <mask id="margen" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
-      <rect width="48" height="48" fill="#fff"/>
-      <g fill="#000" transform="translate(1.92 1.92) scale(0.92)">
-        <path d="M10 10h13v7H12a3 3 0 0 0-3 3v5H3v-8a7 7 0 0 1 7-7Zm28 28H25v-7h11a3 3 0 0 0 3-3v-5h6v8a7 7 0 0 1-7 7Z"/>
-        <rect x="12" y="20.5" width="24" height="7" rx="3.5"/>
-      </g>
-    </mask>
-  </defs>
-  <rect width="48" height="48" rx="12.5" fill="#14201b" mask="url(#margen)"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><title>Nive</title><path fill="#173f30" d="M5 57V15A9 9 0 0 1 21.29 9.72L46.65 44.76Q49 48 49 44.5V15A9 9 0 0 1 67 15V57A9 9 0 0 1 58 66H14A9 9 0 0 1 5 57Z"/></svg>

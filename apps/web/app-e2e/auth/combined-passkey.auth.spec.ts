@@ -34,7 +34,6 @@ import {
   virtualPasskey,
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
-import { connectRuntimeMcp, runtime, runtimeProcess } from './support/runtime';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
 
 test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
@@ -383,7 +382,7 @@ for (const locale of ['en', 'es'] as const) {
 test(
   'published MCP 0.3.0 signs in and joins a combined-only account',
   { tag: combinedTags },
-  async ({ page, baseURL, context, browserName }) => {
+  async ({ page, baseURL, context, browserName, runtime }) => {
     const publishedBundle = process.env['VIS333_PUBLISHED_MCP_BUNDLE'];
 
     test.skip(
@@ -410,7 +409,7 @@ test(
     await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
 
     const local = await runtime(baseURL!, { publishedBundle });
-    const login = runtimeProcess(local.env, ['login', '--email', email]);
+    const login = local.process(['login', '--email', email]);
 
     try {
       await expect.poll(() => /^Approve at: .+$/m.test(login.output())).toBe(true);
@@ -460,7 +459,7 @@ test(
 
         await joinVault.success();
 
-        const mcp = await connectRuntimeMcp(local.env);
+        const mcp = await local.connectMcp();
 
         try {
           const { tools } = await mcp.client.listTools();
@@ -474,8 +473,6 @@ test(
       }
     } finally {
       login.child.kill();
-
-      await local.stop();
     }
   },
 );

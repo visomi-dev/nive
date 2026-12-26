@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 
 import { expect } from './fixtures';
 import { completeVaultPull, personalTopic, vaultSync } from './ledger';
-import type { runtime } from './runtime';
+import type { RuntimeFixture } from './runtime';
 
 export async function openLocalImporter(page: Page): Promise<void> {
   const importer = page.locator('app-local-import');
@@ -65,7 +65,7 @@ export async function writeRuntimeCsv(path: string, accountId: string, rows: Imp
 
 export async function expectPairedImportReplay(
   page: Page,
-  local: Awaited<ReturnType<typeof runtime>>,
+  local: RuntimeFixture,
   statement: string,
   account: { id: string; name: string },
   importedRows: number,

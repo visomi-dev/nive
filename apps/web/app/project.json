@@ -16,7 +16,7 @@
         "tsConfig": "apps/web/app/tsconfig.app.json",
         "assets": [
           {
-            "glob": "*.svg",
+            "glob": "*.{svg,png,webmanifest}",
             "input": "assets/brand",
             "output": "brand"
           }
@@ -206,7 +206,7 @@
       "!{projectRoot}/auth/**",
       "!{projectRoot}/vault/**",
       "sharedGlobals",
-      "{workspaceRoot}/assets/brand/*.svg"
+      "{workspaceRoot}/assets/brand/*.{svg,png,webmanifest}"
     ]
   }
 }

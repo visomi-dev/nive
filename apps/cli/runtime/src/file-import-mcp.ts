@@ -10,6 +10,7 @@ import {
   mapImportTable,
   maxImportFileBytes,
   maxImportFileRows,
+  maxStatementFileRows,
   ownerRfc,
   previewImportTable,
   readImportCfdi,
@@ -24,6 +25,7 @@ import { z } from 'zod';
 import { reviewMcpChanges, reviewMcpImport, type McpRequest } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
 import type { RuntimeImportBatch } from './import-plan';
+import { reviewStatementParts } from './statement-import-parts';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
 const filePath = z.string().min(1).max(4096);
@@ -64,7 +66,7 @@ export const fileImportToolDefinitions = [
   {
     name: 'nive_import_file',
     description:
-      'Ask the owner to approve each exact file path before reading local CFDI XML, CSV or XLSX files and prepare up to 2,000 rows for human review. Preview statements to choose zero-based column indices. Provide a mapping for each CSV or XLSX. Use an absolute local path and one destination account.',
+      'Ask the owner to approve each exact file path before reading local CFDI XML, CSV or XLSX files and review up to 12,000 CSV or XLSX rows for an existing account, in parts of up to 2,000. Imports with XML accept up to 2,000 rows. Preview statements to choose zero-based column indices. Provide a mapping for each CSV or XLSX. Use an absolute local path and one destination account.',
     inputSchema: z.toJSONSchema(importFileInput),
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -226,11 +228,19 @@ function parseXml(text: string) {
 
 async function readTables(format: 'csv' | 'xlsx', bytes: ArrayBuffer, delimiter?: z.infer<typeof csvDelimiter>) {
   if (format === 'csv') {
-    return [readImportCsv(decode(bytes), delimiter)];
+    try {
+      return [readImportCsv(decode(bytes), delimiter, maxStatementFileRows)];
+    } catch (error) {
+      if (error instanceof Error && error.message === 'file_rows_limit') {
+        throw new Error('statement_rows_limit', { cause: error });
+      }
+
+      throw error;
+    }
   }
 
   try {
-    const tables = await readImportWorkbook(bytes);
+    const tables = await readImportWorkbook(bytes, maxStatementFileRows);
 
     return tables;
   } catch {
@@ -301,25 +311,10 @@ export async function importMcpFiles(
     const rows: RuntimeImportBatch['groups'][number]['rows'] = [];
     const clippedInvoiceRows = new Set<number>();
     let skipped = 0;
-    let rfc: string | null = null;
-
     const approvedFiles = await approveFiles(files, client, request);
-
     const includesCfdi = formats.includes('cfdi');
-
-    if (includesCfdi) {
-      const profile = await apply(
-        directory,
-        { kind: 'finance-read', read: { query: 'import-profile' } },
-        request.signal,
-      );
-
-      if (profile.status !== 'import_profile' || !('ownerRfc' in profile)) {
-        throw new Error('unavailable');
-      }
-
-      rfc = profile.ownerRfc;
-    }
+    const rowLimit = includesCfdi ? maxImportFileRows : maxStatementFileRows;
+    const rfc = await readOwnerRfc(includesCfdi, directory, request.signal, apply);
 
     for (const [index, { delimiter, sheet, mapping }] of files.entries()) {
       request.signal.throwIfAborted();
@@ -343,13 +338,25 @@ export async function importMcpFiles(
         })),
       );
 
-      if (rows.length > maxImportFileRows) {
-        throw new Error('file_rows_limit');
+      if (rows.length > rowLimit) {
+        throw new Error(includesCfdi ? 'file_rows_limit' : 'statement_rows_limit');
       }
     }
 
     if (!rows.length) {
       return { status: 'skipped', skipped };
+    }
+
+    if (rows.length > maxImportFileRows) {
+      const result = await reviewStatementParts(
+        { requestId, exportPlan, groups: [{ account, rows, budgets: [] }] },
+        client,
+        directory,
+        request,
+        apply,
+      );
+
+      return result;
     }
 
     const result = await reviewMcpImport(
@@ -364,6 +371,20 @@ export async function importMcpFiles(
   } catch (error) {
     return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
   }
+}
+
+async function readOwnerRfc(includesCfdi: boolean, directory: string, signal: AbortSignal, apply: CallPersonalVault) {
+  if (!includesCfdi) {
+    return null;
+  }
+
+  const profile = await apply(directory, { kind: 'finance-read', read: { query: 'import-profile' } }, signal);
+
+  if (profile.status !== 'import_profile' || !('ownerRfc' in profile)) {
+    throw new Error('unavailable');
+  }
+
+  return profile.ownerRfc;
 }
 
 type StatementOptions = Omit<z.infer<typeof importFileInput>['files'][number], 'path'>;
@@ -399,7 +420,7 @@ async function mapStatementFile(
     throw new Error('file_sheet_required');
   }
 
-  return mapImportTable(tables[0], mapping);
+  return mapImportTable(tables[0], mapping, maxStatementFileRows);
 }
 
 export async function setMcpOwnerRfc(

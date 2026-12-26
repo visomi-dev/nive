@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { type Currency } from '@nive/finance';
+import { HouseholdCapacityError } from '@nive/household';
 import { Button, Heading, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
@@ -14,13 +14,18 @@ import { VaultUnlock } from '../../vault/unlock/vault-unlock';
 import { HouseholdDirectoryState } from '../household-directory';
 import { HouseholdStore } from '../household-store';
 
+import { householdCapacityFull } from './household-capacity-message';
 import {
+  checkHouseholdCopyCapacity,
   copyHouseholdEntries,
+  householdCopyDestination,
   householdCopyEntries,
   isCopyKind,
   linkHouseholdCopies,
   prepareHouseholdCopies,
+  releaseHouseholdCopyReservations,
   sameHousehold,
+  type HouseholdCopyDestination,
   type HouseholdCopyKind,
 } from './household-copy';
 
@@ -38,6 +43,7 @@ export class HouseholdCopyForm {
   private readonly requested = signal(false);
 
   private readonly selection = signal<ReadonlyMap<string, HouseholdCopyKind>>(new Map());
+  private readonly reserved = new Map<string, string>();
 
   private copies: ReturnType<typeof householdCopyEntries> = [];
 
@@ -46,6 +52,7 @@ export class HouseholdCopyForm {
   protected readonly phase = signal<'personal' | 'household' | 'link'>('personal');
   protected readonly busy = signal(true);
   protected readonly error = signal(false);
+  protected readonly capacityError = signal('');
 
   readonly household = input.required<VaultWorkspace>();
   protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));
@@ -82,7 +89,9 @@ export class HouseholdCopyForm {
     });
   });
 
-  readonly currency = input.required<Currency>();
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly initialDestination = input.required<HouseholdCopyDestination>({ alias: 'initial-destination' });
+  protected readonly currency = computed(() => this.initialDestination().currency);
   protected readonly selected = computed(() => {
     const id = this.movementId();
     const row = this.rows()[0];
@@ -141,9 +150,22 @@ export class HouseholdCopyForm {
         const selected = this.selected();
 
         // Reserve the entry IDs in the personal vault so a retry can find the same household rows.
-        await this.personal.update((ledger) =>
-          prepareHouseholdCopies(ledger, this.target(), this.currency(), selected),
-        );
+        await this.personal.update((ledger) => {
+          const prepared = prepareHouseholdCopies(ledger, this.target(), this.currency(), selected);
+          const copies = householdCopyEntries(prepared, selected);
+
+          checkHouseholdCopyCapacity(this.initialDestination(), copies);
+
+          const pending = new Set(ledger.movements.filter((entry) => entry.pendingHouseholdCopy).map(({ id }) => id));
+
+          for (const { id, copy } of copies) {
+            if (!pending.has(id)) {
+              this.reserved.set(id, copy.entryId);
+            }
+          }
+
+          return prepared;
+        });
 
         this.requireSynced();
         this.copies = householdCopyEntries(this.personal.ledger()!, selected);
@@ -180,8 +202,17 @@ export class HouseholdCopyForm {
         this.requested.set(false);
         this.completed.emit();
       }
-    } catch {
-      this.error.set(true);
+    } catch (error) {
+      if (error instanceof HouseholdCapacityError) {
+        this.capacityError.set(error.capacity.map(householdCapacityFull).join(' '));
+        this.requested.set(false);
+
+        if (this.phase() === 'household' && this.reserved.size) {
+          await this.releaseReservations();
+        }
+      } else {
+        this.error.set(true);
+      }
     } finally {
       this.busy.set(false);
     }
@@ -214,6 +245,31 @@ export class HouseholdCopyForm {
     }
   }
 
+  private async releaseReservations(): Promise<void> {
+    // Capacity can change while the vaults switch. Keep reservations for copies already present.
+    const ledger = this.householdStore.ledger();
+
+    if (!ledger) {
+      return;
+    }
+
+    const present = new Set([...ledger.expenses, ...ledger.contributions].map(({ id }) => id));
+    const rejected = new Map([...this.reserved].filter(([, entryId]) => !present.has(entryId)));
+
+    this.household().releaseView();
+    this.phase.set('personal');
+
+    try {
+      await this.workspace.detectPersonal();
+
+      if (this.ready()) {
+        await this.personal.update((personal) => releaseHouseholdCopyReservations(personal, rejected));
+      }
+    } catch {
+      // Keep the reserved IDs if the Personal vault can no longer be updated safely.
+    }
+  }
+
   private async saveHousehold(): Promise<void> {
     if (!this.directory.directory()) {
       await this.directory.refresh();
@@ -228,6 +284,9 @@ export class HouseholdCopyForm {
     }
 
     const description = $localize`:@@householdSharedExpense:Shared expense`;
+
+    checkHouseholdCopyCapacity(householdCopyDestination(ledger), this.copies);
+
     const next = copyHouseholdEntries(ledger, member, this.copies, description);
 
     if (next === ledger) {
