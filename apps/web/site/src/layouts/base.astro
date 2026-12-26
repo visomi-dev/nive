@@ -3,6 +3,10 @@ import '../styles/global.css';
 import SiteTelemetry from '../components/site/telemetry.astro';
 import favicon from '../../../../../assets/brand/favicon.svg?url';
 import darkFavicon from '../../../../../assets/brand/favicon-dark.svg?url';
+import favicon16 from '../../../../../assets/brand/favicon-16.png?url';
+import favicon32 from '../../../../../assets/brand/favicon-32.png?url';
+import favicon48 from '../../../../../assets/brand/favicon-48.png?url';
+import appleTouchIcon from '../../../../../assets/brand/apple-touch-icon.png?url';
 
 type Props = {
   locale: 'en' | 'es';
@@ -35,6 +39,16 @@ const { locale, title, description, telemetry = true, pageTitle = `${title} · N
     {description && <meta property="og:description" content={description} />}
 
     <meta property="og:locale" content={locale === 'en' ? 'en_US' : 'es_MX'} />
+
+    <link rel="icon" type="image/png" sizes="16x16" href={favicon16} />
+
+    <link rel="icon" type="image/png" sizes="32x32" href={favicon32} />
+
+    <link rel="icon" type="image/png" sizes="48x48" href={favicon48} />
+
+    <link rel="apple-touch-icon" sizes="180x180" href={appleTouchIcon} />
+
+    <link rel="manifest" href="/site.webmanifest" />
 
     <link rel="icon" type="image/svg+xml" href={favicon} />
 

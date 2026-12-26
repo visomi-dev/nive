@@ -7,7 +7,7 @@ import Link from '../link.astro';
 import LinkButton from '../link-button.astro';
 import Text from '../text.astro';
 import ThemeSwitcher from '../theme-switcher.astro';
-import BrandMark from './marketing-mark.astro';
+import Brand from './brand.astro';
 
 type Props = { locale: SiteLocale };
 const { locale } = Astro.props;
@@ -17,16 +17,7 @@ const copy = getHelpCopy(locale);
 <MarketingLayout locale={locale} page="help" title={copy.title} description={copy.description}>
   <header class="px-5 py-5 md:px-10">
     <nav class="mx-auto flex max-w-7xl items-center justify-between gap-4 max-[359px]:gap-2" aria-label={copy.back}>
-      <Link
-        href={sitePath(locale, 'home')}
-        underline="none"
-        aria-label={`Nive — ${copy.home}`}
-        class="marketing-link flex items-center gap-3 rounded-lg font-heading text-2xl font-bold tracking-tight"
-      >
-        <BrandMark />
-
-        <span>Nive</span>
-      </Link>
+      <Brand locale={locale} />
 
       <div class="flex min-w-0 items-center gap-3">
         <ThemeSwitcher label={siteCopy[locale].themeToggle} />

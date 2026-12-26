@@ -401,3 +401,139 @@ it('shows the three newest active expenses while keeping voided entries in the m
   expect(host.querySelectorAll('li')).toHaveLength(5);
   expect(host.querySelector('li')?.textContent).toContain('Voided');
 });
+
+function capacityLedger(expenses: number, contributions: number): HouseholdLedger {
+  const entry = { date: '2026-01-01', amountMinor: '125', voided: true };
+
+  return {
+    ...createHouseholdLedger('MXN', owner, 'Synthetic household'),
+    expenses: Array.from({ length: expenses }, () => ({
+      ...entry,
+      id: crypto.randomUUID(),
+      payerId: owner.id,
+      description: 'Synthetic groceries',
+    })),
+    contributions: Array.from({ length: contributions }, () => ({
+      ...entry,
+      id: crypto.randomUUID(),
+      memberId: owner.id,
+      note: 'Synthetic transfer',
+    })),
+  };
+}
+
+it.each([
+  { used: 319, overview: false, action: false },
+  { used: 320, overview: true, action: false },
+  { used: 379, overview: true, action: false },
+  { used: 380, overview: true, action: true },
+  { used: 399, overview: true, action: true },
+  { used: 400, overview: true, action: true },
+])('shows capacity feedback per kind at $used entries', async ({ used, overview, action }) => {
+  const { host, open } = setup(capacityLedger(used, used));
+  const messages =
+    used === 400
+      ? ['You’ve reached the limit of 400 expenses.', 'You’ve reached the limit of 400 contributions.']
+      : [`You’ve used ${used} of 400 expense slots.`, `You’ve used ${used} of 400 contribution slots.`];
+
+  await open('');
+
+  for (const message of messages) {
+    expect(host.textContent?.includes(message)).toBe(overview);
+  }
+
+  await open('expenses');
+
+  const links = ['add', 'contribution'].map((path) => host.querySelector(`a[href$="/expenses/${path}"]`));
+
+  for (const [index, link] of links.entries()) {
+    expect(link?.parentElement?.textContent?.includes(messages[index])).toBe(action);
+    expect(link?.parentElement?.textContent).not.toContain(messages[1 - index]);
+  }
+});
+
+it.each([
+  { screen: 'add', label: 'Description', kind: 'expenses' },
+  { screen: 'contribution', label: 'Note (optional)', kind: 'contributions' },
+] as const)('preserves a typed $screen form when the ledger fills before submit', async ({ screen, label, kind }) => {
+  const { button, getLedger, host, input, navigate, open, submit, sync } = setup(capacityLedger(399, 399));
+
+  await open(`expenses/${screen}`);
+
+  input('Amount').value = '42.50';
+  input(label).value = 'Synthetic draft';
+  input('Date').value = '2026-02-15';
+
+  await sync(capacityLedger(400, 400));
+
+  expect(host.querySelector('form')?.textContent).toContain(`You’ve reached the limit of 400 ${kind}.`);
+
+  button('Save transaction')!.focus();
+
+  await submit();
+
+  expect(host.querySelector('form [role="alert"]')?.textContent).toContain(`You’ve reached the limit of 400 ${kind}.`);
+  expect(document.activeElement).toBe(button('Save transaction'));
+  expect(host.textContent).not.toContain('Your household change was saved');
+  expect(navigate).not.toHaveBeenCalled();
+  expect(getLedger()[kind]).toHaveLength(400);
+  expect(input('Amount').value).toBe('42.50');
+  expect(input(label).value).toBe('Synthetic draft');
+  expect(input('Date').value).toBe('2026-02-15');
+});
+
+it('rejects recording a recurring expense at capacity and keeps the review open', async () => {
+  const ledger = capacityLedger(400, 0);
+
+  ledger.recurring = [
+    {
+      id: crypto.randomUUID(),
+      description: 'Synthetic rent',
+      payerId: owner.id,
+      amountMinor: '200',
+      dayOfMonth: 8,
+      active: true,
+    },
+  ];
+  const { button, click, getLedger, host, open, submit } = setup(ledger);
+
+  await open('expenses/recurring');
+
+  await click('Review expense');
+
+  await submit();
+
+  expect(host.querySelector('form [role="alert"]')?.textContent).toContain('You’ve reached the limit of 400 expenses.');
+  expect(document.activeElement).toBe(button('Record expense'));
+  expect(host.textContent).not.toContain('Your household change was saved');
+  expect(getLedger().expenses).toHaveLength(400);
+});
+
+it.each([
+  { kind: 'expense', entries: 'expenses' },
+  { kind: 'contribution', entries: 'contributions' },
+] as const)('edits and voids a $kind at capacity', async ({ kind, entries }) => {
+  const ledger = capacityLedger(400, 400);
+  const entry = ledger[entries][0];
+
+  entry.voided = false;
+  const { click, getLedger, input, open, submit } = setup(ledger);
+  const fragment = `${kind}-${entry.id}`;
+
+  await open('expenses/edit', fragment);
+
+  input('Amount').value = '4.25';
+
+  await submit();
+
+  expect(getLedger()[entries][0].amountMinor).toBe('425');
+
+  await open('expenses/detail', fragment);
+
+  await click('Void transaction');
+
+  await click('Void transaction');
+
+  expect(getLedger()[entries][0].voided).toBe(true);
+  expect(getLedger()[entries]).toHaveLength(400);
+});

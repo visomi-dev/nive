@@ -2,7 +2,6 @@ import type { MarketingCopy } from './marketing-copy';
 
 export const spanishMarketingCopy: MarketingCopy = {
   skip: 'Ir al contenido',
-  home: 'Inicio',
   navigationLabel: 'Navegación principal',
   navigation: ['Cómo te ayuda', 'Cómo empiezas', 'Tus datos'],
   signIn: 'Entrar',

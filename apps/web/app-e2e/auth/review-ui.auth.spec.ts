@@ -63,6 +63,12 @@ test(
 
     await menuLink.press('Enter');
 
+    await expect(page).toHaveURL('/en/menu');
+
+    await expect(main.getByRole('heading', { level: 1, name: 'Menu', exact: true })).toBeFocused();
+
+    await expect(main).toHaveJSProperty('scrollTop', 0);
+
     await expect(panel).toHaveCSS('border-radius', '0px');
 
     await expect(panel).toHaveCSS('border-top-width', '0px');
@@ -215,7 +221,8 @@ test(
 
     await page.getByRole('link', { name: 'Abre Nive', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
+    // WebKit can finish the click on a history update while the vault document is still pending.
+    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'), { timeout: 15_000 });
 
     await expect(page.getByRole('navigation', { name: 'Navegación principal', exact: true })).toHaveCount(0);
 
@@ -426,7 +433,7 @@ test(
 
     await expect(spanish).toHaveCSS('min-width', '44px');
 
-    await page.getByRole('link', { name: 'Nive — Home', exact: true }).focus();
+    await page.getByRole('banner').getByRole('link', { name: 'Nive', exact: true }).focus();
 
     await page.keyboard.press('Tab');
 
@@ -481,7 +488,7 @@ test(
 
     expect(scrollWidth).toBeLessThanOrEqual(320);
 
-    await mobile.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
+    await mobile.getByRole('banner').getByRole('link', { name: 'Nive', exact: true }).focus();
 
     await mobile.keyboard.press('Tab');
 

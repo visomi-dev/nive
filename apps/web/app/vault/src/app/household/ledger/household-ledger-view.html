@@ -90,8 +90,8 @@
 
 <p role="status" [class.sr-only]="!message()">{{ message() }}</p>
 
-@if (error()) {
-  <p role="alert">{{ error() }}</p>
+@if (!edit() && !confirmingPost()) {
+  <ng-container [ngTemplateOutlet]="saveError" />
 }
 
 @switch (page) {
@@ -107,6 +107,21 @@
     </section>
 
     <ng-container [ngTemplateOutlet]="monthControl" />
+
+    @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
+    @let expenseNotice = capacityNotice('expense', overviewNoticeAt);
+
+    @if (contributionNotice || expenseNotice) {
+      <div appUI="alert" tone="warning" class="grid gap-1 text-sm wrap-anywhere">
+        @if (contributionNotice) {
+          <p>{{ contributionNotice }}</p>
+        }
+
+        @if (expenseNotice) {
+          <p>{{ expenseNotice }}</p>
+        }
+      </div>
+    }
 
     <!-- Keep the rows below the action in place while the vault cannot accept writes. -->
     <a
@@ -220,25 +235,39 @@
 
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
         @if (canSave) {
-          <a
-            appUI="button"
-            class="min-h-11"
-            routerLink="/household/expenses/add"
-            queryParamsHandling="preserve"
-            i18n="@@householdAddExpense"
-          >
-            Add expense
-          </a>
+          <div class="grid min-w-0 gap-1">
+            <a
+              appUI="button"
+              class="min-h-11 w-fit"
+              routerLink="/household/expenses/add"
+              queryParamsHandling="preserve"
+              i18n="@@householdAddExpense"
+            >
+              Add expense
+            </a>
 
-          <a
-            appUI
-            class="inline-flex min-h-11 items-center"
-            routerLink="/household/expenses/contribution"
-            queryParamsHandling="preserve"
-            i18n="@@householdAddContribution"
-          >
-            Add contribution
-          </a>
+            <ng-container
+              [ngTemplateOutlet]="capacityFeedback"
+              [ngTemplateOutletContext]="{ $implicit: capacityNotice('expense', actionNoticeAt) }"
+            />
+          </div>
+
+          <div class="grid min-w-0 gap-1">
+            <a
+              appUI
+              class="inline-flex min-h-11 w-fit items-center"
+              routerLink="/household/expenses/contribution"
+              queryParamsHandling="preserve"
+              i18n="@@householdAddContribution"
+            >
+              Add contribution
+            </a>
+
+            <ng-container
+              [ngTemplateOutlet]="capacityFeedback"
+              [ngTemplateOutletContext]="{ $implicit: capacityNotice('contribution', actionNoticeAt) }"
+            />
+          </div>
         }
 
         <a
@@ -465,6 +494,16 @@
   <p role="status" i18n="@@householdEntryMissing">We couldn't find this transaction.</p>
 </ng-template>
 
+<ng-template #capacityFeedback let-notice>
+  @if (notice && notice !== error()) {
+    <div appUI="alert" tone="warning" class="text-sm wrap-anywhere">{{ notice }}</div>
+  }
+</ng-template>
+
+<ng-template #saveError>
+  <p role="alert" [class.sr-only]="!error()">{{ error() }}</p>
+</ng-template>
+
 <ng-template #entryEditor let-editor>
   @let defaultParticipant = participant(editor.entry);
   @let entryAmount = editor.entry?.amountMinor;
@@ -529,6 +568,15 @@
         [required]="editor.kind === 'expense'"
       />
     </app-field>
+
+    @if (!editor.entry) {
+      <ng-container
+        [ngTemplateOutlet]="capacityFeedback"
+        [ngTemplateOutletContext]="{ $implicit: capacityNotice(editor.kind, actionNoticeAt) }"
+      />
+    }
+
+    <ng-container [ngTemplateOutlet]="saveError" />
 
     <div class="flex flex-wrap gap-2">
       <button
@@ -773,6 +821,13 @@
               <dd>{{ names().get(pending.entry.payerId) }}</dd>
             </div>
           </dl>
+
+          <ng-container
+            [ngTemplateOutlet]="capacityFeedback"
+            [ngTemplateOutletContext]="{ $implicit: capacityNotice('expense', actionNoticeAt) }"
+          />
+
+          <ng-container [ngTemplateOutlet]="saveError" />
 
           <div class="flex flex-wrap gap-2">
             <button

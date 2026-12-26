@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <defs>
-    <mask id="margen" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
-      <rect width="48" height="48" fill="#fff"/>
-      <g fill="#000" transform="translate(1.92 1.92) scale(0.92)">
-        <path d="M10 10h13v7H12a3 3 0 0 0-3 3v5H3v-8a7 7 0 0 1 7-7Zm28 28H25v-7h11a3 3 0 0 0 3-3v-5h6v8a7 7 0 0 1-7 7Z"/>
-        <rect x="12" y="20.5" width="24" height="7" rx="3.5"/>
-      </g>
-    </mask>
-  </defs>
-  <rect width="48" height="48" rx="12.5" fill="#173f30" mask="url(#margen)">
-    <animate attributeName="opacity" values="1;0.35;1" dur="1.2s" repeatCount="indefinite"/>
-  </rect>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><defs><clipPath id="n"><rect x="5.3" y="6" width="61.7" height="60" rx="9"/></clipPath></defs><g clip-path="url(#n)"><path fill="#173f30" d="M-72 68L-39 68L-39 15A9 9 0 0 1 -22.71 9.72L2.65 44.76Q5 48 5 44.5L5 44.5L5 15A9 9 0 0 1 21.29 9.72L46.65 44.76Q49 48 49 44.5L49 44.5L49 15A9 9 0 0 1 65.29 9.72L90.65 44.76Q93 48 93 44.5L93 44.5L93 15A9 9 0 0 1 109.29 9.72L134.65 44.76Q137 48 137 44.5L137 44.5L137 15A9 9 0 0 1 153.29 9.72L178.65 44.76Q181 48 181 44.5V68Z"><animateTransform attributeName="transform" type="translate" values="0 0;0 0;-44 0;-44 0" keyTimes="0;.11;.8;1" calcMode="spline" keySplines="0 0 1 1;.65 0 .35 1;0 0 1 1" dur="2.2s" repeatCount="indefinite"/></path></g></svg>

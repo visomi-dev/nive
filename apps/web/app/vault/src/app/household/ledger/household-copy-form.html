@@ -6,7 +6,9 @@
   }
 </h1>
 
-@if (busy() || active().interactiveBusy() || (active().busy() && !ready())) {
+@if (capacityError(); as message) {
+  <p appUI role="alert">{{ message }}</p>
+} @else if (busy() || active().interactiveBusy() || (active().busy() && !ready())) {
   <p appUI role="status" i18n="@@householdCopyLoading">Opening or saving your transactions…</p>
 } @else if (active().enrolled() && !active().vaultReady() && !active().awaitingHouseholdVerification()) {
   @if (phase() === 'household') {

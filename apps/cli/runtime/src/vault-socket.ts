@@ -3,6 +3,7 @@ import { realpath } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 
+import { HouseholdCapacityError } from '@nive/household';
 import { VaultError } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -12,7 +13,17 @@ import { householdScopeSelection, type householdReply } from './household-protoc
 import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
-import { householdActions, vaultReply, type Notice, type VaultCommand, type vaultStatusReply } from './vault-protocol';
+import {
+  decodeVaultReply,
+  householdActions,
+  householdCapacityFailureReply,
+  isHouseholdLedgerCommand,
+  legacyVaultReply,
+  vaultRequestFrames,
+  type Notice,
+  type VaultCommand,
+  type vaultStatusReply,
+} from './vault-protocol';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
 import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
@@ -36,7 +47,11 @@ export type HouseholdCommand = z.input<typeof householdCommand>;
 type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
-const batchNoticeRequest = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
+const batchNoticeRequest = z.strictObject({
+  acceptBatchNotices: z.literal(true),
+  acceptHouseholdCapacity: z.literal(true).optional(),
+  command: z.unknown(),
+});
 // Runtime 0.1.1 rejects the envelope at the root kind discriminator, before dispatch.
 const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
 
@@ -158,20 +173,6 @@ function householdLockState(storage?: FileVaultStorage) {
   return storage?.enrollment ? 'locked' : 'not_enrolled';
 }
 
-function decodeReply(frame: unknown) {
-  const result = vaultReply.parse(frame);
-
-  if ('error' in result) {
-    if (result.error === 'invalid_input' && result.field) {
-      throw new InvalidFinanceInput(result.field);
-    }
-
-    throw new Error(result.error);
-  }
-
-  return result;
-}
-
 async function answerNotice(socket: Duplex, notice: Notice, onNotice?: OnNotice) {
   const confirmed = await onNotice?.(notice);
 
@@ -217,20 +218,20 @@ export async function callVault(
   reportBatch?: ReportBatch,
 ) {
   try {
-    const result = await requestVault(directory, command, signal, onNotice, reportBatch);
+    const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
 
-    if (result) {
-      return result;
+    for (const frame of vaultRequestFrames(command, reportBatch !== undefined, capacity)) {
+      const result = await requestVault(directory, command, signal, onNotice, {
+        frame,
+        reportBatch: frame === command ? undefined : reportBatch,
+      });
+
+      if (result) {
+        return result;
+      }
     }
 
-    // The first connection has closed. The legacy request gets a fresh connection.
-    const response = await requestVault(directory, command, signal, onNotice);
-
-    if (!response) {
-      throw new Error('unavailable');
-    }
-
-    return response;
+    throw new Error('unavailable');
   } finally {
     clearCommandPin(command);
   }
@@ -248,8 +249,8 @@ async function requestVault(
   directory: string,
   command: SocketCommand,
   signal: AbortSignal,
-  onNotice?: OnNotice,
-  reportBatch?: ReportBatch,
+  onNotice: OnNotice | undefined,
+  { frame: request, reportBatch }: { frame: unknown; reportBatch?: ReportBatch },
 ) {
   const socket = await connectAgent(directory, signal);
 
@@ -262,13 +263,13 @@ async function requestVault(
   try {
     const iterator = frames(socket);
 
-    await sendMessage(socket, reportBatch ? { acceptBatchNotices: true, command } : command);
+    await sendMessage(socket, request);
 
-    if (!reportBatch) {
+    let canRetry = request !== command;
+
+    if (!canRetry) {
       clearCommandPin(command);
     }
-
-    let canRetry = reportBatch !== undefined;
 
     for await (const frame of iterator) {
       signal.throwIfAborted();
@@ -280,7 +281,7 @@ async function requestVault(
       canRetry = false;
       clearCommandPin(command);
 
-      const result = decodeReply(frame);
+      const result = decodeVaultReply(frame);
 
       if ('batchNotices' in result) {
         await reportBatch?.(result.batchNotices, (ids, lifetime = signal) =>
@@ -320,6 +321,7 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   const iterator = frames(socket);
   let notices: readonly BatchNotice[] = [];
   let response: object | undefined;
+  let acceptHouseholdCapacity = false;
 
   socket.on('error', () => controller.abort());
   socket.once('close', () => controller.abort());
@@ -332,6 +334,8 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
     }
 
     const request = batchNoticeRequest.safeParse(first.value);
+
+    acceptHouseholdCapacity = request.data?.acceptHouseholdCapacity === true;
 
     const result = await invoke(
       request.success ? request.data.command : first.value,
@@ -382,12 +386,15 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
       },
     );
 
-    response = result;
+    response = acceptHouseholdCapacity ? result : legacyVaultReply(result);
   } catch (error) {
-    response =
-      error instanceof InvalidFinanceInput
-        ? { error: 'invalid_input', field: error.field }
-        : { error: safeError(error) };
+    if (error instanceof HouseholdCapacityError) {
+      response = householdCapacityFailureReply(error, acceptHouseholdCapacity);
+    } else if (error instanceof InvalidFinanceInput) {
+      response = { error: 'invalid_input', field: error.field };
+    } else {
+      response = { error: safeError(error) };
+    }
   } finally {
     if (notices.length) {
       send(socket, { batchNotices: notices });

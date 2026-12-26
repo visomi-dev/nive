@@ -1,6 +1,8 @@
 import { currency } from '@nive/finance';
 import {
   householdContributionSchema,
+  householdEntryLimit,
+  type HouseholdCapacity,
   householdExpenseSchema,
   householdMonthSchema,
   householdRecurringExpenseSchema,
@@ -56,6 +58,18 @@ export const writeHouseholdCommand = z.strictObject({
   requireApproval: z.literal(true).optional(),
   operations: z.array(householdOperation).min(1).max(20),
 });
+const householdCapacity = z.strictObject({
+  kind: z.enum(['expense', 'contribution']),
+  used: z.int().min(0).max(householdEntryLimit),
+  limit: z.literal(householdEntryLimit),
+  remaining: z.int().min(0).max(householdEntryLimit),
+}) satisfies z.ZodType<HouseholdCapacity>;
+const capacity = z.array(householdCapacity).min(1).max(2);
+
+export const householdCapacityFailure = z.strictObject({
+  error: z.enum(['household_capacity_full', 'household_batch_capacity']),
+  capacity,
+});
 export const householdReadData = z.union([
   z.strictObject({
     month: householdMonthSchema,
@@ -75,6 +89,7 @@ export const householdReadData = z.union([
     }),
     expenses: z.array(householdExpenseSchema),
     contributions: z.array(householdContributionSchema),
+    capacity: capacity.optional(),
   }),
   z.strictObject({
     month: householdMonthSchema.optional(),
@@ -84,7 +99,10 @@ export const householdReadData = z.union([
 ]);
 export const householdReply = z.union([
   z.strictObject({ status: z.literal('ok'), data: householdReadData }),
-  z.strictObject({ status: z.literal('applied'), data: z.strictObject({ entryIds: z.array(z.uuid()) }) }),
+  z.strictObject({
+    status: z.literal('applied'),
+    data: z.strictObject({ entryIds: z.array(z.uuid()), capacity: capacity.optional() }),
+  }),
 ]);
 export const householdReview = z.strictObject({
   scopeId: z.uuid(),
