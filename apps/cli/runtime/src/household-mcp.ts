@@ -108,7 +108,7 @@ const tools = new Map(
       ({ recurringId, month, expenseId }) => write({ kind: 'post-recurring', recurringId, month, expenseId }),
     ),
     nive_household_apply: tool(
-      'Apply 2 to 20 Household ledger operations as one revision after human approval.',
+      'Apply 2 to 20 Household ledger operations as one revision after human approval. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal.',
       householdScopeSelection.extend({ operations: householdBatch }),
       false,
       ({ operations }) => write(...operations),

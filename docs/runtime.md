@@ -380,11 +380,10 @@ nive household recurring record --id <template-id> --month 2026-12
 ```
 
 Adds run without approval. Edits also run without approval when both dates are in the current or
-previous local month. Other edits, voids, recurring posts, and bulk changes require review in the
-CLI terminal or via MCP form elicitation. The
-runtime pulls again after approval. If the revision changed, rerun the command to review a fresh
-plan. For bulk changes, use `nive household apply --changes <file.json>` with an array of 2 to 20
-operations, or pass that array to `nive_household_apply`.
+previous local month. Other edits, voids, recurring posts, and `apply` batches require review in the
+CLI terminal or via MCP form elicitation. The runtime pulls again after approval. If the revision
+changed, rerun the command to review a fresh plan. Use `nive household apply --changes <file.json>`
+with an array of 2 to 20 operations, or pass that array to `nive_household_apply`.
 
 The MCP tools mirror the commands under `nive_household_*` and accept `scopeId`. Linking and
 unlocking use the CLI terminal. For safe add retries, supply a UUID with `--id` (MCP `value.id`)
@@ -392,6 +391,59 @@ and repeat the same payload. For recurring records, reuse `--expense-id` (MCP `e
 with the same month and template. An already posted occurrence returns `household_recurring_posted`.
 Ledger commands require an unlocked Household, active membership, and a reachable server with
 rotation complete. Previously decrypted data may remain in terminal output or MCP transcripts.
+
+### Import Household entries
+
+Run `nive household import --file entries.json` in an interactive terminal. Use one UTF-8 JSON
+file up to 8 MiB with 1 to 5,000 rows. Put the target Household's UUID in `scopeId`. If you also
+pass `--scope`, use the same UUID. Each row adds an expense or contribution in the Household
+currency. Use active participant IDs from `nive household month` and keep each entry's UUID stable
+across retries. Write `amountMinor` as a string of positive whole minor units. For MXN, `"850"`
+means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
+
+```json
+{
+  "scopeId": "33b24f73-f87b-46e3-98a1-9e02b5c07ada",
+  "rows": [
+    {
+      "kind": "add-expense",
+      "currency": "MXN",
+      "value": {
+        "id": "48fbd1b0-b9bc-4130-9576-6eefd7b9ecf9",
+        "date": "2026-12-08",
+        "amountMinor": "850",
+        "payerId": "2ba21ded-cedc-4d1c-8353-2492991902c7",
+        "description": "Synthetic books"
+      }
+    },
+    {
+      "kind": "add-contribution",
+      "currency": "MXN",
+      "value": {
+        "id": "3cac01be-82de-464a-9ca8-fc6d522fb131",
+        "date": "2026-12-09",
+        "amountMinor": "2500",
+        "memberId": "2ba21ded-cedc-4d1c-8353-2492991902c7",
+        "note": "Synthetic contribution"
+      }
+    }
+  ]
+}
+```
+
+Identical entries with the same UUID are skipped. A conflicting UUID or invalid row stops the
+import. Fix the listed rows and run it again. A block-format Household holds 5,000 expenses
+and contributions combined. A legacy Household holds up to 400 of each and keeps its format.
+Voided entries count toward these limits. Skipped rows use no extra capacity.
+
+Review the Household totals and skips in the terminal. Short imports show every row. For a long
+import, choose whether to page through all rows or go to approval. The review shows how many rows
+it omitted, and the digest covers every row either way. Type `y` at the separate approval prompt to
+save one Household revision.
+
+If the Household changes during review, review and approve the updated plan. If your vault locks,
+unlock it and run the same command again. After an interruption, use the same file. If every entry
+is already present, the command reports the skips and leaves the revision as it is.
 
 ## Approve the initial ledger
 
