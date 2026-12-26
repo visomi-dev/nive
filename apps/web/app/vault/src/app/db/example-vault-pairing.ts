@@ -9,6 +9,7 @@ import {
   pairingOriginSchema,
   type PairingOrigin,
   type DeviceProof,
+  type VaultPasskeyUse,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { checkRecoveryWords, isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
@@ -18,6 +19,7 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
 
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
+import { clearCombinedPrf } from '../shared/passkey/combined-prf';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -30,14 +32,15 @@ import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enro
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
-import { forgetPersonalMembership } from './example-membership';
+import { forgetPersonalMembership, type VaultRoster } from './example-membership';
 import {
   RecoveryCopiesMissing,
   RecoveryCopiesRateLimited,
   RecoveryWordsRejected,
   UnsupportedRecoveryFile,
 } from './example-vault-recovery';
-import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
+import { vaultLocalKey, vaultPrivatePath, type VaultTarget } from './vault-contracts';
+import { requirePasskeyBindingUse } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 
 type PendingPairing = {
@@ -64,7 +67,7 @@ export class ExampleVaultPairing {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
-  private readonly workspaces = inject(VaultWorkspaces, { optional: true });
+  private readonly workspaces = inject(VaultWorkspaces);
 
   private readonly lifetime = new AbortController();
   private readonly view = this.document.defaultView!;
@@ -113,6 +116,8 @@ export class ExampleVaultPairing {
 
   private readonly recoveryMaterial = signal<File | string | null>(null);
   private readonly recoveryDiscoveryFailed = signal(false);
+  private readonly use = signal<VaultPasskeyUse | undefined>(undefined);
+  private readonly allowPasskeyCreation = signal(false);
 
   private readonly passkey = new ExamplePairingPasskey(this.view, (prompted) =>
     this.phase.set(prompted ? 'passkey' : null),
@@ -162,6 +167,8 @@ export class ExampleVaultPairing {
   readonly code = computed(() => this.exchange.code());
   readonly hasDedicatedPasskey = computed(() => this.ready() && this.drafts.dedicated());
 
+  readonly mayCreatePasskey = this.allowPasskeyCreation.asReadonly();
+  readonly vaultUse = this.use.asReadonly();
   readonly recoveryInput = this.recoveryMaterial.asReadonly();
   readonly passkeyAction = this.passkey.action;
   readonly verifyingCode = this.exchange.verifyingCode;
@@ -170,49 +177,58 @@ export class ExampleVaultPairing {
   async initialize(target: VaultTarget, rpId: string, backed: boolean): Promise<void> {
     this.target = target;
     this.recoveryResults.set([]);
-    this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api });
     this.rpId = rpId;
     this.backed = backed;
-    this.enrollment = new ExamplePairingEnrollment({
-      api: this.api,
-      database: this.database,
-      vault: this.vault,
-      crypto: this.view.crypto,
-      rpId,
-      path: this.path(),
-      backed,
-      target,
-    });
+    this.use.set(undefined);
+    this.allowPasskeyCreation.set(false);
 
     await this.run(async (abortSignal, ownerId) => {
-      if (backed) {
-        this.enrollment.preload(ownerId, abortSignal);
+      const reads = new AbortController();
+      const readSignal = AbortSignal.any([abortSignal, reads.signal]);
+      const [use, { binding, local, registry }] = await Promise.all([
+        this.workspaces.passkeyUse(target, readSignal),
+        this.readInitialRoster(target, backed, ownerId, readSignal),
+      ]).finally(() => reads.abort());
+
+      abortSignal.throwIfAborted();
+
+      if (!use) {
+        throw new VaultError('recovery-required');
       }
 
-      const local = await this.enrollment.openApprover(ownerId);
-      const registry = await (local ? undefined : this.enrollment.roster(ownerId, abortSignal));
-      const existing = await (registry ? this.enrollment.registeredBinding(registry) : local);
+      requirePasskeyBindingUse(binding, use);
+
+      const enrollment = new ExamplePairingEnrollment({
+        api: this.api,
+        database: this.database,
+        vault: this.vault,
+        crypto: this.view.crypto,
+        rpId,
+        path: this.path(),
+        backed,
+        target,
+        use,
+      });
+
+      if (registry) {
+        enrollment.checkRoster(registry, ownerId);
+      }
+
+      this.use.set(use);
+      this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api, use });
+      this.enrollment = enrollment;
+
+      if (backed) {
+        enrollment.preload(ownerId, abortSignal);
+      }
+
+      const existing = await (registry ? enrollment.registeredBinding(registry) : local);
 
       abortSignal.throwIfAborted();
       this.existing.set(existing ?? null);
 
       if (registry && backed && !existing) {
-        const pending = await this.drafts.resume(ownerId, registry.key, abortSignal);
-
-        abortSignal.throwIfAborted();
-
-        if (pending) {
-          this.exchange.resume(pending.authenticatedSigner, pending.proof);
-        }
-
-        this.pending.set(pending);
-
-        if (!pending) {
-          const credentials = await listVaultPasskeyIds(this.auth, abortSignal).catch(() => undefined);
-
-          abortSignal.throwIfAborted();
-          this.drafts.prepare(ownerId, registry, credentials?.credentialIds);
-        }
+        await this.restoreRequest(ownerId, registry, abortSignal);
       }
 
       this.ready.set(true);
@@ -360,7 +376,7 @@ export class ExampleVaultPairing {
 
     try {
       await this.run(async (abortSignal, ownerId) => {
-        if (this.pending() || this.existing()) {
+        if (this.pending() || this.existing() || !this.vaultUse()) {
           throw new VaultError('unavailable');
         }
 
@@ -397,6 +413,10 @@ export class ExampleVaultPairing {
         const { context, custody, proof, fingerprint, authority } = request;
 
         prepared = request.prepared;
+
+        if (context.method === 'passkey-prf') {
+          this.allowPasskeyCreation.set(false);
+        }
 
         if (authority) {
           this.drafts.save(context, { proof, recovering: true });
@@ -474,6 +494,7 @@ export class ExampleVaultPairing {
   }
 
   cancelRequest(): void {
+    clearCombinedPrf(this.view);
     this.exchange.endRecipient('cancelled');
   }
 
@@ -482,6 +503,7 @@ export class ExampleVaultPairing {
   }
 
   cancelOperation(): void {
+    clearCombinedPrf(this.view);
     this.clearRecoveryInputs();
     this.exchange.discardWrap();
     this.operation?.abort();
@@ -614,6 +636,40 @@ export class ExampleVaultPairing {
     });
   }
 
+  private async readInitialRoster(target: VaultTarget, backed: boolean, ownerId: string, abortSignal: AbortSignal) {
+    const binding = await (backed ? this.vault.localLatestBinding(vaultLocalKey(target)) : undefined);
+    const local = binding?.ownerId === ownerId && this.vault.canResume(binding) ? binding : undefined;
+
+    abortSignal.throwIfAborted();
+
+    const registry = await (local
+      ? undefined
+      : ExamplePairingEnrollment.readRoster(this.api, vaultPrivatePath(target), abortSignal));
+
+    return { binding, local, registry };
+  }
+
+  private async restoreRequest(ownerId: string, registry: VaultRoster, abortSignal: AbortSignal): Promise<void> {
+    const pending = await this.drafts.resume(ownerId, registry.key, abortSignal);
+
+    abortSignal.throwIfAborted();
+
+    if (pending) {
+      this.exchange.resume(pending.authenticatedSigner, pending.proof);
+      this.pending.set(pending);
+
+      return;
+    }
+
+    this.pending.set(null);
+
+    const credentials = await listVaultPasskeyIds(this.auth, abortSignal).catch(() => undefined);
+
+    abortSignal.throwIfAborted();
+    this.allowPasskeyCreation.set(credentials?.credentialIds.length === 0);
+    this.drafts.prepare(ownerId, registry, credentials?.credentialIds);
+  }
+
   private endReview(reason: 'ended' | 'expired' | 'denied'): void {
     this.reviewProof.set(null);
     this.reviewOrigin.set(null);
@@ -625,28 +681,35 @@ export class ExampleVaultPairing {
     options: { ownerId: string; usePin: boolean; createNew: boolean; supplied?: Uint8Array; signal: AbortSignal },
   ) {
     const { signal: abortSignal } = options;
+    const use = this.vaultUse();
+
+    if (!use) {
+      throw new VaultError('recovery-required');
+    }
+
     const previous = new Map(this.recoveryResults().map((result) => [result.path, result]));
-    const targets = new Map<string, VaultTarget>([[this.path(), this.target]]);
+    const selectedTarget = { target: this.target, use };
+    const targets = new Map([[this.path(), selectedTarget]]);
     let discoveryFailed = false;
 
     try {
-      const available = await this.workspaces?.recoveryTargets(abortSignal);
+      const available = await this.workspaces.recoveryTargets(abortSignal);
 
-      for (const target of available ?? []) {
-        const path = vaultPrivatePath(target);
+      for (const workspace of available) {
+        const path = vaultPrivatePath(workspace.target);
 
-        targets.set(path, target);
+        targets.set(path, workspace);
       }
     } catch {
       discoveryFailed = true;
     }
 
     // Keep the selected URL's object ID when its scope is also in the directory.
-    targets.set(this.path(), this.target);
+    targets.set(this.path(), selectedTarget);
 
     abortSignal.throwIfAborted();
     this.recoveryResults.set(
-      [...targets].map(([path, target]) => previous.get(path) ?? { path, target, status: 'try-later' }),
+      [...targets].map(([path, { target }]) => previous.get(path) ?? { path, target, status: 'try-later' }),
     );
 
     const update = (path: string, status: WordRecoveryStatus) =>
@@ -655,7 +718,7 @@ export class ExampleVaultPairing {
       );
     let blocked: WordRecoveryStatus | undefined;
 
-    for (const [path, target] of targets) {
+    for (const [path, { target, use: workspaceUse }] of targets) {
       if (abortSignal.aborted) {
         return;
       }
@@ -676,10 +739,14 @@ export class ExampleVaultPairing {
             path,
             backed: true,
             target,
+            use: workspaceUse,
           });
       const drafts = selected
         ? this.drafts
-        : new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api });
+        : new ExamplePairingDraft(target, this.view, this.router, this.location, {
+            api: this.api,
+            use: workspaceUse,
+          });
 
       try {
         const status = await this.recoverScope(words, options, drafts, enrollment, blocked);

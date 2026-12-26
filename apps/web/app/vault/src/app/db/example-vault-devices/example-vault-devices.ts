@@ -137,10 +137,9 @@ export class ExampleVaultDevices {
 
     return request ? `nive pair --request ${request.proof.requestId}` : '';
   });
-
-  readonly household = input(false);
-
-  protected readonly workspacePath = computed(() => (this.household() ? '/household' : '/vault'));
+  protected readonly workspacePath = computed(() =>
+    this.pairing.vaultUse() === 'household' ? '/household' : '/vault',
+  );
 
   readonly target = input.required<VaultTarget>();
 
@@ -242,8 +241,9 @@ export class ExampleVaultDevices {
     event?.preventDefault();
     const binding = this.methodBinding();
     const load = this.methodLoad;
+    const use = this.pairing.vaultUse();
 
-    if (!binding || !load || !this.canEnrollAlternate(load)) {
+    if (!binding || !load || !use || !this.canEnrollAlternate(load)) {
       return;
     }
 
@@ -261,7 +261,7 @@ export class ExampleVaultDevices {
     const cancellation = AbortSignal.any([load, this.vault.cancellation(), this.session.cancellation()]);
 
     try {
-      const enroll = (value?: Uint8Array) => this.vault.enrollAlternate(binding, this.rpId(), cancellation, value);
+      const enroll = (value?: Uint8Array) => this.vault.enrollAlternate(binding, this.rpId(), use, cancellation, value);
 
       await (usePin ? withVaultPin(pin, confirmation, enroll) : enroll());
 

@@ -1,8 +1,8 @@
 import { Service, inject } from '@angular/core';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
+import type { VaultPrfUses } from '@visomi-stack/web-frontend-db';
 
-import { combinedPrfInput } from './combined-prf';
 import { createCombinedCredential, getCombinedCredential, type registrationFields } from './combined-webauthn';
 
 type Options<T> = { challengeId: string; options: T };
@@ -21,16 +21,32 @@ export class CombinedPasskey {
       { email, ...(preview && { preview: true }) },
       signal,
     );
-    const { response, secret } = await createCombinedCredential(view, options, combinedPrfInput, signal);
+    const { response, evaluation } = await createCombinedCredential(view, options, signal, ['personal']);
 
-    return { registration: { challengeId, response }, secret };
+    return { registration: { challengeId, response }, evaluation };
   }
 
-  register(registration: CombinedRegistration, signal: AbortSignal, resume: boolean) {
+  register({ challengeId, response }: CombinedRegistration, signal: AbortSignal, resume: boolean) {
+    // A resumed registration can come from session storage.
+    const {
+      id,
+      rawId,
+      response: { clientDataJSON, attestationObject, transports },
+    } = response;
+
     return this.http.request<SessionView & Partial<Pending>>(
       'POST',
       `${endpoint}/registration/verify`,
-      { ...registration, ...(resume && { resume: true }) },
+      {
+        challengeId,
+        response: {
+          id,
+          rawId,
+          type: 'public-key',
+          response: { clientDataJSON, attestationObject, transports },
+        },
+        ...(resume && { resume: true }),
+      },
       signal,
     );
   }
@@ -42,8 +58,13 @@ export class CombinedPasskey {
       { ...(only && { credentialId: only }), ...(intent && { intent }) },
       signal,
     );
-    const input = accountOnly ? undefined : combinedPrfInput;
-    const { response, secret } = await getCombinedCredential(view, options, signal, input, only);
+    let uses: VaultPrfUses | undefined;
+
+    if (!accountOnly && !intent) {
+      uses = only ? ['personal'] : ['personal', 'household'];
+    }
+
+    const { response, evaluation } = await getCombinedCredential(view, options, signal, uses, only);
 
     try {
       await this.http.request<SessionView>(
@@ -53,9 +74,11 @@ export class CombinedPasskey {
         signal,
       );
 
-      return { id: response.id, secret };
+      signal.throwIfAborted();
+
+      return { id: response.id, evaluation };
     } catch (error) {
-      secret?.fill(0);
+      evaluation.discard();
 
       throw error;
     }

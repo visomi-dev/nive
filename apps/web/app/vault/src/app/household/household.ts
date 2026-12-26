@@ -81,7 +81,7 @@ import { householdScreen } from './household-route';
     VaultUnlock,
   ],
   providers: [
-    ...vaultWorkspaceProviders,
+    ...vaultWorkspaceProviders('household'),
     HouseholdStore,
     HouseholdDirectoryState,
     HouseholdApi,

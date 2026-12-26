@@ -25,6 +25,7 @@ const binding: WrappingContext = {
   ownerId: crypto.randomUUID(),
   deviceId: crypto.randomUUID(),
   method: 'passkey-prf',
+  use: 'personal' as const,
   methodId: 'AQ',
   key: {
     product: 'synthetic',

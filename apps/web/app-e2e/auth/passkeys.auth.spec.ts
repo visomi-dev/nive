@@ -19,6 +19,7 @@ import {
 import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
+import { watchSyntheticPrfLeaks } from './support/combined-passkey';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -50,6 +51,7 @@ async function signInWithoutRename(page: Page) {
 }
 
 test('registers and authenticates a real virtual passkey through the browser', area, async ({ page }) => {
+  const verifyNoPrfLeaks = await watchSyntheticPrfLeaks(page, 3);
   const cdp = await page.context().newCDPSession(page);
 
   await cdp.send('WebAuthn.enable');
@@ -174,6 +176,8 @@ test('registers and authenticates a real virtual passkey through the browser', a
   await page.getByRole('button', { name: 'Confirm removal', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+
+  await verifyNoPrfLeaks();
 
   await cdp.detach();
 });

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Injector } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { personalLedgerObjectId } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household';
@@ -17,6 +18,31 @@ function deferred<T>() {
   });
 
   return { promise, resolve };
+}
+
+function setup(vault: DatabaseHttp['vault']) {
+  const session = { ownerId: 'synthetic-resolution-owner', cancellation: new AbortController(), version: 0 };
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      VaultWorkspaces,
+      { provide: DatabaseHttp, useValue: { vault } },
+      { provide: ClientDatabase, useValue: {} },
+      {
+        provide: Session,
+        useValue: {
+          full: () => Boolean(session.ownerId),
+          user: () => ({ id: session.ownerId }),
+          cancellation: () => session.cancellation.signal,
+          operationVersion: () => session.version,
+        },
+      },
+      { provide: VaultSession, useValue: { localLatestBinding: async () => undefined } },
+    ],
+  });
+
+  return { directory: TestBed.inject(VaultWorkspaces), session, signal: new AbortController().signal };
 }
 
 it('removes only the confirmed vault while the directory refresh is pending', async () => {
@@ -42,19 +68,7 @@ it('removes only the confirmed vault while the directory refresh is pending', as
       return refresh.promise;
     });
 
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      VaultWorkspaces,
-      { provide: DatabaseHttp, useValue: { vault } },
-      { provide: ClientDatabase, useValue: {} },
-      { provide: Session, useValue: {} },
-      { provide: VaultSession, useValue: { localLatestBinding: async () => undefined } },
-    ],
-  });
-
-  const directory = TestBed.inject(VaultWorkspaces);
-  const signal = new AbortController().signal;
+  const { directory, signal } = setup(vault);
 
   await directory.load(signal);
 
@@ -108,19 +122,7 @@ it('selects legacy Personal and Household independently across directory pages',
       path.includes('after=') ? { items: [personal, family], next: null } : { items: [invited], next: invited.scopeId },
     );
 
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      VaultWorkspaces,
-      { provide: DatabaseHttp, useValue: { vault } },
-      { provide: ClientDatabase, useValue: {} },
-      { provide: Session, useValue: { full: () => true, user: () => ({ id: 'synthetic-resolution-owner' }) } },
-      { provide: VaultSession, useValue: {} },
-    ],
-  });
-
-  const directory = TestBed.inject(VaultWorkspaces);
-  const signal = new AbortController().signal;
+  const { directory, signal } = setup(vault);
 
   await expect(directory.personalTarget(signal)).resolves.toEqual({
     tenantId: personal.tenantId,
@@ -166,19 +168,7 @@ it('keeps an existing directory page available if the next page fails to load', 
     .mockRejectedValueOnce(new Error('Synthetic discovery failure'))
     .mockResolvedValueOnce({ items: [other], next: null });
 
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      VaultWorkspaces,
-      { provide: DatabaseHttp, useValue: { vault } },
-      { provide: ClientDatabase, useValue: {} },
-      { provide: Session, useValue: {} },
-      { provide: VaultSession, useValue: {} },
-    ],
-  });
-
-  const directory = TestBed.inject(VaultWorkspaces);
-  const signal = new AbortController().signal;
+  const { directory, signal } = setup(vault);
 
   await directory.load(signal);
 
@@ -191,4 +181,120 @@ it('keeps an existing directory page available if the next page fails to load', 
 
   expect(directory.page()).toEqual({ items: [item, other], next: null });
   expect(directory.loadFailure()).toBeNull();
+});
+
+const workspace = {
+  tenantId: '11111111-1111-4111-8111-111111111111',
+  scopeId: '22222222-2222-4222-8222-222222222222',
+  owner: true,
+  kind: 'personal',
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+const directoryPage = { items: [workspace], next: null };
+const emptyPage = { items: [], next: null };
+
+it('reuses the remembered use on a second visit with a new directory provider', async () => {
+  const vault = vi.fn<DatabaseHttp['vault']>().mockResolvedValueOnce(directoryPage);
+  const { directory, signal } = setup(vault);
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBe('personal');
+
+  const revisit = Injector.create({ providers: [VaultWorkspaces], parent: TestBed.inject(Injector) });
+
+  try {
+    await expect(revisit.get(VaultWorkspaces).passkeyUse(workspace, signal)).resolves.toBe('personal');
+
+    expect(vault).toHaveBeenCalledExactlyOnceWith('/workspaces?includeDeleting=true', undefined, signal);
+  } finally {
+    revisit.destroy();
+  }
+});
+
+it('remembers kinds from directory loads and uses the exact tenant and scope', async () => {
+  const vault = vi.fn<DatabaseHttp['vault']>().mockResolvedValueOnce(directoryPage).mockResolvedValue(emptyPage);
+  const { directory, signal } = setup(vault);
+
+  await directory.load(signal);
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBe('personal');
+
+  expect(vault).toHaveBeenCalledTimes(1);
+
+  await expect(directory.passkeyUse({ ...workspace, tenantId: workspace.scopeId }, signal)).resolves.toBeUndefined();
+
+  expect(vault).toHaveBeenCalledTimes(2);
+});
+
+it.each(['account change', 'sign-out', 'invalidation'] as const)(
+  'clears remembered kinds on %s',
+  async (transition) => {
+    const vault = vi.fn<DatabaseHttp['vault']>().mockResolvedValueOnce(directoryPage).mockResolvedValue(emptyPage);
+    const { directory, session, signal } = setup(vault);
+
+    await directory.load(signal);
+
+    if (transition === 'account change') {
+      session.ownerId = 'other-synthetic-owner';
+    } else {
+      const ownerId = session.ownerId;
+
+      if (transition === 'sign-out') {
+        session.ownerId = '';
+      }
+
+      session.cancellation.abort();
+      session.cancellation = new AbortController();
+      session.version++;
+      session.ownerId = ownerId;
+    }
+
+    await expect(directory.passkeyUse(workspace, signal)).resolves.toBeUndefined();
+
+    expect(vault).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('does not remember kinds from a directory page returned after the account changes', async () => {
+  const response = deferred<typeof directoryPage>();
+  const vault = vi.fn<DatabaseHttp['vault']>().mockReturnValueOnce(response.promise).mockResolvedValue(emptyPage);
+  const { directory, session, signal } = setup(vault);
+  const firstLoad = directory.load(signal);
+
+  session.ownerId = 'other-synthetic-owner';
+  response.resolve(directoryPage);
+
+  await firstLoad;
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBeUndefined();
+
+  expect(vault).toHaveBeenCalledTimes(2);
+});
+
+it('queries again when a directory entry has no known kind', async () => {
+  const untypedWorkspace = { ...workspace, kind: undefined };
+  const vault = vi
+    .fn<DatabaseHttp['vault']>()
+    .mockResolvedValueOnce({ items: [untypedWorkspace], next: null })
+    .mockResolvedValueOnce(directoryPage);
+  const { directory, signal } = setup(vault);
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBeUndefined();
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBe('personal');
+
+  expect(vault).toHaveBeenCalledTimes(2);
+});
+
+it('evicts a remembered kind when the directory reports a pending backup deletion', async () => {
+  const deleting = { items: [{ ...workspace, deletingBackup: true }], next: null };
+  const vault = vi.fn<DatabaseHttp['vault']>().mockResolvedValueOnce(directoryPage).mockResolvedValue(deleting);
+  const { directory, signal } = setup(vault);
+
+  await directory.load(signal);
+
+  await directory.load(signal);
+
+  await expect(directory.passkeyUse(workspace, signal)).resolves.toBeUndefined();
+
+  expect(vault).toHaveBeenCalledTimes(3);
 });

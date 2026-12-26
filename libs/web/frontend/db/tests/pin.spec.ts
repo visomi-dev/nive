@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- PIN and alternate wrappers share the same browser fixture. */
 import { expect, it } from 'vitest';
 
 import {
@@ -22,7 +23,12 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
         const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
 
         Object.defineProperty(navigator, 'credentials', { value: undefined });
-        const binding = { ...vector.wrapped.context, method: api.pinMethod, methodId: api.createPinMethodId(crypto) };
+        const binding = {
+          ...vector.wrapped.context,
+          method: api.pinMethod,
+          use: undefined,
+          methodId: api.createPinMethodId(crypto),
+        };
         const context = { ...vector.data.context, key: binding.key, target: binding.key.scope };
         const owner = binding.ownerId;
         const source = () => new api.PinUnlock(async () => new TextEncoder().encode('048261'));
@@ -161,7 +167,12 @@ it('binds PIN wrapping to context and wipes disposable PINs; rejects late deriva
     const result = await page.evaluate(
       async ({ vector, pinVector }) => {
         const { api } = (globalThis as FixtureWindow).fixtureModules;
-        const binding = { ...vector.wrapped.context, method: api.pinMethod, methodId: pinVector.methodId };
+        const binding = {
+          ...vector.wrapped.context,
+          method: api.pinMethod,
+          use: undefined,
+          methodId: pinVector.methodId,
+        };
         const supplied = new TextEncoder().encode(pinVector.pin);
         const unlock = new api.PinUnlock(async () => supplied);
         const secret = await unlock.secret(binding);
@@ -276,6 +287,7 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
         const pin = {
           ...vector.wrapped.context,
           method: api.pinMethod,
+          use: undefined,
           methodId: pinVector.methodId,
           origin: location.origin,
         };
@@ -319,13 +331,18 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
         const storage = await openStorage();
         const pinVault = new api.BrowserVault(pin.ownerId, storage, pinUnlock(), cipher);
         const locked = await storageOutcome.code(
-          pinVault.addLocalPasskey('AQ', new api.PrfUnlock(passkeyEnv), cancellation),
+          pinVault.addLocalPasskey('AQ', new api.PrfUnlock(passkeyEnv), cancellation, 'personal'),
         );
 
         await pinVault.unlock(pin);
 
         const methodId = await api.createPrfCredential(passkeyEnv, cancellation);
-        const passkey = await pinVault.addLocalPasskey(methodId, new api.PrfUnlock(passkeyEnv), cancellation);
+        const passkey = await pinVault.addLocalPasskey(
+          methodId,
+          new api.PrfUnlock(passkeyEnv),
+          cancellation,
+          'personal',
+        );
         const budgetAfterAdd = await storageOutcome.code(storage.reserveEncryption(id, 1));
         const second = await storage.localPasskeys!.get(id);
         const verifier = pinUnlock();
@@ -373,7 +390,8 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
         const catalog = await oldReader.latestBindings(pin.ownerId);
         const unchanged = await oldReader.getUnit(unitId);
         const sameBinding =
-          contracts.wrappingAad({ ...pin, method: 'passkey-prf', methodId }) === contracts.wrappingAad(passkey);
+          contracts.wrappingAad({ ...pin, method: 'passkey-prf', use: 'personal' as const, methodId }) ===
+          contracts.wrappingAad(passkey);
 
         pinReader.close();
 
@@ -429,7 +447,7 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
       async ({ vector, pinVector }) => {
         const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
         const name = crypto.randomUUID();
-        const pin = { ...vector.wrapped.context, method: api.pinMethod, methodId: pinVector.methodId };
+        const pin = { ...vector.wrapped.context, method: api.pinMethod, use: undefined, methodId: pinVector.methodId };
         const id = contracts.keyDomainId(pin.ownerId, pin.key);
         const unit = { ...vector.data.context, key: pin.key, target: pin.key.scope };
         const unitId = contracts.vaultUnitId(pin.ownerId, unit);
@@ -468,7 +486,7 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
             },
             cancel: () => undefined,
           };
-          const status = await code(vault.addLocalPasskey('AQ', simulated, forever));
+          const status = await code(vault.addLocalPasskey('AQ', simulated, forever, 'personal'));
 
           failures.push(status);
         }
@@ -477,7 +495,9 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
         const late = new Promise<Uint8Array>((resolve) => {
           complete = resolve;
         });
-        const pending = code(vault.addLocalPasskey('AQ', { secret: () => late, cancel: () => undefined }, forever));
+        const pending = code(
+          vault.addLocalPasskey('AQ', { secret: () => late, cancel: () => undefined }, forever, 'personal'),
+        );
 
         vault.lock();
         const disposable = new Uint8Array(32).fill(17);
@@ -511,7 +531,7 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
         let rolledBack: string;
 
         try {
-          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), logout.signal));
+          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), logout.signal, 'personal'));
 
           rolledBack = errorCode;
         } finally {
@@ -529,7 +549,7 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
         let quota: string;
 
         try {
-          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), forever));
+          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), forever, 'personal'));
 
           quota = errorCode;
         } finally {
@@ -544,8 +564,8 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
 
         const cancelledBeforeCommit = [locked, rolledBack];
         const concurrent = await Promise.all([
-          code(vault.addLocalPasskey('AQ', mockPrf(1), forever)),
-          code(other.addLocalPasskey('Ag', mockPrf(2), forever)),
+          code(vault.addLocalPasskey('AQ', mockPrf(1), forever, 'personal')),
+          code(other.addLocalPasskey('Ag', mockPrf(2), forever, 'personal')),
         ]);
 
         const enrolled = await storage.localPasskeys!.get(id);

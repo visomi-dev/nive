@@ -14,7 +14,7 @@ import { VaultSession } from '../shared/vault/vault-session';
 @Component({
   selector: 'app-menu-security',
   imports: [WorkspaceBackLink, Heading, Link, NavigationHeading, RouterLink, NgTemplateOutlet],
-  providers: vaultWorkspaceProviders,
+  providers: vaultWorkspaceProviders('personal'),
   templateUrl: './security.html',
   styleUrl: './menu.css',
 })

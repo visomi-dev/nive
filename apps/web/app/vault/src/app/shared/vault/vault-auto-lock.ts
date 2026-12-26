@@ -1,13 +1,13 @@
 const idleMs = 5 * 60_000;
 
-export function vaultLockChannel(ownerId: string, lock: () => void): BroadcastChannel | undefined {
+export function vaultLockChannel(ownerId: string, lock?: () => void): BroadcastChannel | undefined {
   let channel: BroadcastChannel | undefined;
 
   try {
     channel = new BroadcastChannel(`visomi-vault-lock:${ownerId}`);
     channel.addEventListener('message', (event: MessageEvent<unknown>) => {
       if (event.data === 'lock') {
-        lock();
+        lock?.();
       }
     });
   } catch {
@@ -15,6 +15,18 @@ export function vaultLockChannel(ownerId: string, lock: () => void): BroadcastCh
   }
 
   return channel;
+}
+
+export function broadcastVaultLock(ownerId: string): void {
+  const channel = vaultLockChannel(ownerId);
+
+  try {
+    channel?.postMessage('lock');
+  } catch {
+    /* A channel failure must not prevent local lock. */
+  } finally {
+    channel?.close();
+  }
 }
 
 /** The wall-clock deadline also applies when the browser suspends timers. */

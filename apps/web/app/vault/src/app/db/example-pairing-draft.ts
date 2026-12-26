@@ -8,6 +8,7 @@ import {
   signingPinSchema,
   wrappingContextSchema,
   type WrappingContext,
+  type VaultPasskeyUse,
   type DeviceProof,
 } from '@visomi-stack/shared-db';
 import {
@@ -61,7 +62,7 @@ export class ExamplePairingDraft {
     private readonly view: Window,
     private readonly router: Router,
     private readonly location: Location,
-    private readonly apiOptions: { api: DatabaseHttp; inviteId?: string },
+    private readonly apiOptions: { api: DatabaseHttp; use: VaultPasskeyUse; inviteId?: string },
   ) {}
 
   prepare(ownerId: string, roster: VaultRoster, credentialIds?: readonly string[]): void {
@@ -101,6 +102,7 @@ export class ExamplePairingDraft {
       view: this.view,
       drafts: this,
       key: registry.key,
+      use: this.apiOptions.use,
       draft,
       prf:
         gesture &&
@@ -179,21 +181,12 @@ export class ExamplePairingDraft {
       })
       .safeParse(value);
 
-    if (!draft.success) {
+    if (!draft.success || !this.matchesDraftContext(draft.data.context, ownerId, key)) {
       return;
     }
 
     const { context, proof, verifiedPairing } = draft.data;
     const contextDomain = keyDomainId(ownerId, context.key);
-
-    if (
-      context.ownerId !== ownerId ||
-      context.origin !== this.view.location.origin ||
-      context.key.generation > key.generation ||
-      contextDomain !== keyDomainId(ownerId, { ...key, generation: context.key.generation })
-    ) {
-      return;
-    }
 
     const staleRequest = verifiedPairing && verifiedPairing.requestId !== proof?.requestId;
     const proofMismatch =
@@ -293,6 +286,16 @@ export class ExamplePairingDraft {
     }
 
     this.save(context, { proof, published: true });
+  }
+
+  private matchesDraftContext(context: WrappingContext, ownerId: string, key: KeyDomain): boolean {
+    return (
+      context.ownerId === ownerId &&
+      (context.method !== 'passkey-prf' || context.use === this.apiOptions.use) &&
+      context.origin === this.view.location.origin &&
+      context.key.generation <= key.generation &&
+      keyDomainId(ownerId, context.key) === keyDomainId(ownerId, { ...key, generation: context.key.generation })
+    );
   }
 
   private preparedForRequest({
@@ -402,6 +405,7 @@ type PairingDeviceOptions = {
   backed: boolean;
   ownerId: string;
   key: KeyDomain;
+  use: VaultPasskeyUse;
   draft: ReturnType<ExamplePairingDraft['readDraft']>;
   usePin: boolean;
   createNew: boolean;
@@ -414,10 +418,22 @@ type PairingDeviceOptions = {
   confirmBinding?: () => Promise<void>;
 };
 
-async function selectPairingBinding(options: PairingDeviceOptions, base: Omit<WrappingContext, 'methodId'>) {
-  const { draft, usePin, createNew, backed, view, rpId, auth, signal: abortSignal } = options;
+function pairingContext({ key, ownerId, view, usePin, use }: PairingDeviceOptions): Omit<WrappingContext, 'methodId'> {
+  return {
+    key,
+    ownerId,
+    deviceId: view.crypto.randomUUID(),
+    method: usePin ? 'pin-argon2id' : 'passkey-prf',
+    ...(usePin ? {} : { use }),
+    origin: view.location.origin,
+  };
+}
 
-  if (draft?.context.method === base.method && (!createNew || draft.dedicated)) {
+async function selectPairingBinding(options: PairingDeviceOptions) {
+  const { draft, usePin, createNew, backed, view, rpId, auth, signal: abortSignal } = options;
+  const base = pairingContext(options);
+
+  if (draft?.context.method === base.method && draft.context.use === base.use && (!createNew || draft.dedicated)) {
     return { context: draft.context };
   }
 
@@ -461,27 +477,8 @@ async function selectPairingBinding(options: PairingDeviceOptions, base: Omit<Wr
 }
 
 export async function openPairingDevice(options: PairingDeviceOptions) {
-  const {
-    view,
-    rpId,
-    vault,
-    drafts,
-    backed,
-    ownerId,
-    key,
-    draft,
-    usePin,
-    createNew,
-    supplied,
-    signal: abortSignal,
-  } = options;
-  const { context, unlock, prepared } = await selectPairingBinding(options, {
-    key,
-    ownerId,
-    deviceId: view.crypto.randomUUID(),
-    method: usePin ? 'pin-argon2id' : 'passkey-prf',
-    origin: view.location.origin,
-  });
+  const { view, rpId, vault, drafts, backed, draft, usePin, createNew, supplied, signal: abortSignal } = options;
+  const { context, unlock, prepared } = await selectPairingBinding(options);
 
   try {
     await options.confirmBinding?.();

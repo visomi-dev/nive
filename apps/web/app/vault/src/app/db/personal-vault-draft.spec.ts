@@ -18,6 +18,7 @@ async function fixture() {
     deviceId: crypto.randomUUID(),
     origin: 'https://synthetic.example.test',
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
   };
   const keys = new Map<string, WrappedKey>();

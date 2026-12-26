@@ -36,6 +36,7 @@ export const binding: WrappingContext = {
   deviceId: crypto.randomUUID(),
   origin: 'https://synthetic.example.test',
   method: 'passkey-prf',
+  use: 'personal',
   methodId: 'AQ',
 };
 

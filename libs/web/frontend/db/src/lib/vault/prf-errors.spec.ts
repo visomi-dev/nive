@@ -19,6 +19,7 @@ const binding = wrappingContextSchema.parse({
   ownerId: '33333333-3333-4333-8333-333333333333',
   deviceId: '44444444-4444-4444-8444-444444444444',
   method: 'passkey-prf',
+  use: 'personal' as const,
   methodId: 'AQ',
   origin: 'https://synthetic.example.test',
 });
@@ -42,12 +43,7 @@ it.each([
   await expect(new PrfUnlock(environment).secret(binding)).rejects.toMatchObject({ code });
 });
 
-it.each([
-  { dual: true, registered: false },
-  { dual: false, registered: false },
-  { dual: true, registered: true },
-  { dual: false, registered: true },
-])('keeps the original PRF salts (dual $dual / registered $registered)', async ({ dual, registered }) => {
+it.each([false, true])('uses one result for resource and custody (registered %s)', async (registered) => {
   const { deviceCustodyContext } = await import('./device-custody');
   const { encodeBytes } = await import('../crypto/cipher');
   const rpId = 'synthetic.example.test';
@@ -56,8 +52,7 @@ it.each([
   const salts: string[][] = [];
   const get = vi.fn(async (request: CredentialRequestOptions) => {
     const options = request.publicKey!;
-    const prf = options.extensions!.prf!;
-    const evaluation = prf.evalByCredential?.[binding.methodId] ?? prf.eval!;
+    const evaluation = options.extensions!.prf!.eval!;
 
     const inputs = [evaluation.first, evaluation.second].filter((value) => value !== undefined);
 
@@ -86,7 +81,6 @@ it.each([
         prf: {
           results: {
             first: new Uint8Array(32).fill(salts.length === 1 ? 1 : 2),
-            ...(dual && { second: new Uint8Array(32).fill(2) }),
           },
         },
       }),
@@ -106,14 +100,11 @@ it.each([
 
   if (registered) {
     const options = get.mock.calls[0][0].publicKey!;
-    const byCredential = options.extensions!.prf!.evalByCredential!;
-    const saltFor = (id: string) => encodeBytes(new Uint8Array(byCredential[id].first as ArrayBuffer));
 
     expect(options.allowCredentials?.map(({ id }) => encodeBytes(new Uint8Array(id as ArrayBuffer)))).toEqual([
       'Ag',
       'AQ',
     ]);
-    expect(saltFor('Ag')).not.toBe(saltFor('AQ'));
   }
 
   await expect(method.secret({ ...binding, origin: 'https://other.example.test' })).rejects.toMatchObject({
@@ -124,23 +115,12 @@ it.each([
 
   await expect(method.secret(binding)).rejects.toMatchObject({ code: 'stale-operation' });
 
-  await expect(method.secret(device)).resolves.toEqual(new Uint8Array(32).fill(2));
+  await expect(method.secret({ ...device, use: 'household' })).rejects.toMatchObject({ code: 'stale-operation' });
 
-  expect(salts[0][0]).not.toBe(salts[0][1]);
-  expect(get).toHaveBeenCalledTimes(dual ? 1 : 2);
+  await expect(method.secret(device)).resolves.toEqual(new Uint8Array(32).fill(1));
 
-  if (!dual) {
-    expect(salts[1]).toEqual([salts[0][1]]);
-
-    if (registered) {
-      get.mockImplementationOnce(get.getMockImplementation()!);
-      get.mockRejectedValueOnce(new DOMException('Synthetic cancellation', 'NotAllowedError'));
-
-      await expect(provider.forRegisteredDevice(binding, ['AQ'], cancel.signal)).rejects.toMatchObject({
-        code: 'cancelled',
-      });
-    }
-  }
+  expect(salts).toEqual([[encodeBytes(encoder.encode('nive.vault.prf.personal.v1'))]]);
+  expect(get).toHaveBeenCalledOnce();
 
   method.cancel();
   const interrupted = await provider.forDevice(binding, cancel.signal);

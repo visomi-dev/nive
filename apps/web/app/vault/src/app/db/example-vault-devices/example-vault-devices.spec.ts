@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { WrappingContext } from '@visomi-stack/shared-db';
+import type { VaultPasskeyUse, WrappingContext } from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 
@@ -27,7 +27,7 @@ it('excludes legacy recovery controls while leaving their labels translatable', 
   }
 });
 
-async function fixture(enrolled: boolean) {
+async function fixture(enrolled: boolean, dedicated = true) {
   const account = new AbortController();
   const initialNavigation = new AbortController();
   const context = signal({ cancellation: initialNavigation.signal });
@@ -40,13 +40,14 @@ async function fixture(enrolled: boolean) {
     methodId: 'A'.repeat(43),
     origin: 'https://example.test',
   };
-  const enroll = vi.fn<(binding: WrappingContext, rpId: string, abortSignal: AbortSignal) => Promise<void>>(
-    async () => new Promise(() => undefined),
-  );
+  const enroll = vi.fn<
+    (binding: WrappingContext, rpId: string, use: VaultPasskeyUse, abortSignal: AbortSignal) => Promise<void>
+  >(async () => new Promise(() => undefined));
 
   const local = signal(binding);
   const paired = signal(false);
   const ready = signal(!enrolled);
+  const vaultUse = signal<VaultPasskeyUse | undefined>('personal');
 
   TestBed.configureTestingModule({
     providers: [
@@ -73,7 +74,7 @@ async function fixture(enrolled: boolean) {
         {
           provide: ExampleVaultPairing,
           useValue: {
-            initialize: vi.fn(),
+            initialize: vi.fn().mockResolvedValue(undefined),
             ready,
             paired,
             message: () => '',
@@ -96,7 +97,9 @@ async function fixture(enrolled: boolean) {
             capabilities: { prf: () => 'available' },
             pinSelected: () => false,
             busy: () => true,
-            hasDedicatedPasskey: () => true,
+            hasDedicatedPasskey: () => dedicated,
+            mayCreatePasskey: () => false,
+            vaultUse,
           },
         },
       ],
@@ -115,11 +118,11 @@ async function fixture(enrolled: boolean) {
 
   view.detectChanges();
 
-  return { view, element, unlocked, binding, enroll, context, initialNavigation, paired, local };
+  return { view, element, unlocked, binding, enroll, context, initialNavigation, paired, local, vaultUse };
 }
 
 it('offers enrollment only for the matching unlocked vault and clears it on navigation', async () => {
-  const { view, element, unlocked, binding, enroll, context, initialNavigation } = await fixture(true);
+  const { view, element, unlocked, binding, enroll, context, initialNavigation, vaultUse } = await fixture(true);
   const add = () =>
     [...element.querySelectorAll('button')].find(({ textContent }) => textContent?.trim() === 'Add a passkey');
 
@@ -132,14 +135,28 @@ it('offers enrollment only for the matching unlocked vault and clears it on navi
   expect(add()).toBeUndefined();
 
   unlocked.set(binding);
+  vaultUse.set(undefined);
+  view.detectChanges();
+
+  expect(add()).toBeUndefined();
+
+  vaultUse.set('household');
   view.detectChanges();
 
   add()?.click();
   expect(enroll).toHaveBeenCalledOnce();
+  expect(enroll.mock.calls[0][2]).toBe('household');
 
   initialNavigation.abort();
   context.set({ cancellation: new AbortController().signal });
-  expect(enroll.mock.calls[0][2].aborted).toBe(true);
+  expect(enroll.mock.calls[0][3].aborted).toBe(true);
+});
+
+it('omits the creation control when a vault credential is already registered', async () => {
+  const { element } = await fixture(false, false);
+
+  expect(element.textContent).toContain('Other passkey options');
+  expect(element.textContent).not.toContain('Create a new passkey for this device');
 });
 
 it('keeps the vault link hidden while recovery replaces a competing setup wrapper', async () => {
@@ -155,7 +172,7 @@ it('keeps the vault link hidden while recovery replaces a competing setup wrappe
   expect(vaultLinks()).toHaveLength(0);
   expect(element.querySelector('#vault-local-methods')).toBeNull();
 
-  local.set({ ...binding, method: 'passkey-prf', methodId: 'AQ' });
+  local.set({ ...binding, method: 'passkey-prf', use: 'personal' as const, methodId: 'AQ' });
   paired.set(true);
 
   await vi.waitFor(() => {

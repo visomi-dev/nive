@@ -24,7 +24,7 @@ class WorkspaceFixture {
 }
 
 const target = { tenantId: 'tenant', scopeId: 'scope', objectId: 'ledger' };
-const binding = { method: 'passkey-prf' };
+const binding = { method: 'passkey-prf', use: 'personal' as const };
 
 async function setup(url: string, { online = true, open = false, hasHousehold = false } = {}) {
   const discover = vi.fn<() => Promise<typeof target | null>>().mockResolvedValue(null);

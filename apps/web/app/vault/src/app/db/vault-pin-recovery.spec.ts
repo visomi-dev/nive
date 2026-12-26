@@ -302,7 +302,7 @@ it.each(['different PIN', 'different wrapper', 'missing recovery copy'] as const
 
 it('requires valid words after a completed recovery and recognizes the current PIN without writing', async () => {
   const f = await environment();
-  const primary = { ...binding, method: 'pin-argon2id' as const, methodId: createPinMethodId(crypto) };
+  const primary = { ...binding, method: 'pin-argon2id' as const, use: undefined, methodId: createPinMethodId(crypto) };
   const unlock = new PinUnlock(async () => newPin());
   const secret = await unlock.secret(primary);
 

@@ -32,7 +32,7 @@ import {
 @Component({
   selector: 'app-household-copy-form',
   imports: [Button, Heading, LedgerDate, LedgerMoney, NavigationHeading, NgTemplateOutlet, Select, Text, VaultUnlock],
-  providers: [...vaultWorkspaceProviders, LedgerStore, { provide: householdVaultScope, useValue: false }],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, { provide: householdVaultScope, useValue: false }],
   templateUrl: './household-copy-form.html',
 })
 export class HouseholdCopyForm {

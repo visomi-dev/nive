@@ -43,7 +43,7 @@ import { PersonalState } from './personal-state';
     RouterOutlet,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {

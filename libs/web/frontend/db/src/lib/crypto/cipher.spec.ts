@@ -15,7 +15,11 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
+import { deviceCustodyContext } from '../vault/device-custody';
+
 import { decodeBytes, encodeBytes, WebCryptoCipher } from './cipher';
+
+type WrappingVector = { wrappingAad: string; derivedWrappingKeyHex: string; wrapped: WrappedKey };
 
 const vectors = JSON.parse(
   readFileSync(new URL('../../../../../../shared/db/fixtures/crypto-v1.json', import.meta.url), 'utf8'),
@@ -28,6 +32,10 @@ const vectors = JSON.parse(
   derivedWrappingKeyHex: string;
   data: DataEnvelope;
   wrapped: WrappedKey;
+  household: WrappingVector;
+  custody: WrappingVector;
+  missingUse: unknown;
+  wrongUse: WrappedKey;
 };
 const cipher = new WebCryptoCipher(webcrypto as unknown as Crypto);
 const data = dataEnvelopeSchema.parse(vectors.data);
@@ -64,6 +72,37 @@ function decryptWithNode(
 }
 
 describe('WebCrypto protocol reference against independent public vectors', () => {
+  it.each([vectors.household, vectors.custody])(
+    'opens the independent $wrapped.context.key.domain Household vector',
+    async (vector) => {
+      const envelope = wrappedKeySchema.parse(vector.wrapped);
+      const derived = Buffer.from(hkdfSync('sha256', secret, decodeBytes(envelope.salt, 32), vector.wrappingAad, 32));
+
+      expect(wrappingAad(envelope.context)).toBe(vector.wrappingAad);
+      expect(derived.toString('hex')).toBe(vector.derivedWrappingKeyHex);
+      expect(decryptWithNode(derived, vector.wrappingAad, envelope)).toEqual(Buffer.from(rawKey));
+
+      await expect(cipher.unwrap(secret, envelope.context, envelope)).resolves.toEqual(rawKey);
+    },
+  );
+
+  it('binds Household resource and device custody separately and rejects missing or changed use', async () => {
+    const { household, custody, missingUse, wrongUse } = vectors;
+    const binding = household.wrapped.context;
+
+    expect(deviceCustodyContext(binding)).toEqual(custody.wrapped.context);
+    expect(custody.derivedWrappingKeyHex).not.toBe(household.derivedWrappingKeyHex);
+    expect(wrappedKeySchema.safeParse(missingUse).success).toBe(false);
+
+    await expect(cipher.unwrap(secret, binding, missingUse)).rejects.toMatchObject({ code: 'malformed' });
+
+    await expect(cipher.unwrap(secret, binding, wrongUse)).rejects.toMatchObject({ code: 'context-mismatch' });
+
+    await expect(cipher.unwrap(secret, wrongUse.context, wrongUse)).rejects.toMatchObject({
+      code: 'integrity-failure',
+    });
+  });
+
   it.each(matrix)('matches canonical data framing and opens $id in both APIs', async (vector) => {
     const envelope = deserializeDataEnvelope(vector.serialized);
     const key = Buffer.from(vector.dataKeyHex, 'hex');

@@ -25,6 +25,7 @@ async function fixture(objectBackup?: true, signedState = false) {
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
     origin: 'https://synthetic.example.test',
   };

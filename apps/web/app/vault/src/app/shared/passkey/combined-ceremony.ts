@@ -19,8 +19,9 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
-import { preferCombinedPin, retainCombinedPrf } from './combined-prf';
+import { clearCombinedPrf, preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
+import type { CombinedEvaluation } from './combined-webauthn';
 
 const registrationKey = 'nive:combined-registration:v1';
 const emailKey = 'nive:combined-email:v1';
@@ -56,8 +57,9 @@ export class CombinedCeremony {
 
   private readonly lifetime = new AbortController();
 
-  private secret?: Uint8Array;
-  private secretTimer?: number;
+  private request?: AbortController;
+  private evaluation?: CombinedEvaluation;
+  private evaluationSession?: AbortSignal;
   private signInCredential?: string;
   private stepUpIntent?: string;
 
@@ -77,25 +79,32 @@ export class CombinedCeremony {
   protected readonly pending = this.journey.challenge;
 
   protected register(email: string): void {
-    this.run('register', async (view) => {
+    this.run('register', async (view, abortSignal) => {
       const preview = this.route.snapshot.queryParamMap.get('preview') === '1';
-      const { registration, secret } = await this.keys.create(view, email, preview, this.lifetime.signal);
+      const { registration, evaluation } = await this.keys.create(view, email, preview, abortSignal);
 
-      this.holdSecret(view, secret);
-      this.registered.set(registration);
-      view.sessionStorage.setItem(registrationKey, JSON.stringify(registration));
+      try {
+        this.registered.set(registration);
+        view.sessionStorage.setItem(registrationKey, JSON.stringify(registration));
 
-      await this.verifyRegistration(view, registration);
+        await this.verifyRegistration(view, registration, abortSignal);
+
+        this.holdSecret(evaluation);
+      } catch (error) {
+        evaluation.discard();
+
+        throw error;
+      }
     });
   }
 
   protected resume(): void {
-    this.run('resume', async (view) => {
+    this.run('resume', async (view, abortSignal) => {
       const pending = this.registered();
 
       if (pending) {
         try {
-          await this.verifyRegistration(view, pending, true);
+          await this.verifyRegistration(view, pending, abortSignal, true);
         } catch (error) {
           const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : undefined;
 
@@ -109,7 +118,7 @@ export class CombinedCeremony {
             throw error;
           }
 
-          await this.authenticate(view, pending.response.id);
+          await this.authenticate(view, abortSignal, pending.response.id);
         }
       }
     });
@@ -117,6 +126,7 @@ export class CombinedCeremony {
 
   protected startOver(): void {
     this.clearSecret();
+    clearCombinedPrf(this.view);
     this.view?.sessionStorage.removeItem(registrationKey);
     this.view?.sessionStorage.removeItem(emailKey);
     this.journey.clear();
@@ -150,7 +160,7 @@ export class CombinedCeremony {
       view.sessionStorage.removeItem(emailKey);
       this.journey.clear();
 
-      if (this.signup && this.secret) {
+      if (this.signup && this.evaluation?.keys.personal) {
         await this.finishSignup(view);
       } else if (!this.signup) {
         const id = this.signInCredential;
@@ -161,14 +171,14 @@ export class CombinedCeremony {
   }
 
   protected evaluate(): void {
-    this.run('evaluate', async (view) => {
+    this.run('evaluate', async (view, abortSignal) => {
       const id = this.registered()?.response.id;
 
       if (id) {
-        await this.authenticate(view, id);
+        await this.authenticate(view, abortSignal, id);
       }
 
-      if (this.secret) {
+      if (this.evaluation?.keys.personal) {
         await this.finishSignup(view);
       } else {
         this.usePin.set(true);
@@ -181,9 +191,9 @@ export class CombinedCeremony {
   }
 
   protected signIn(): void {
-    this.run('sign-in', async (view) => {
+    this.run('sign-in', async (view, abortSignal) => {
       const destination = this.destination();
-      const id = await this.authenticate(view, undefined, Boolean(this.stepUpIntent ?? destination));
+      const id = await this.authenticate(view, abortSignal, undefined, Boolean(this.stepUpIntent ?? destination));
 
       this.signInCredential = id;
 
@@ -221,36 +231,64 @@ export class CombinedCeremony {
     await this.router.navigateByUrl(target, { replaceUrl: true });
   }
 
-  private run(name: string, work: (view: Window) => Promise<void>): void {
+  private run(name: string, work: (view: Window, abortSignal: AbortSignal) => Promise<void>): void {
     const view = this.view;
 
     if (view && this.ready()) {
-      void this.action.run(() => work(view), { name });
+      void this.action.run(
+        async () => {
+          const request = new AbortController();
+          const abortSignal = AbortSignal.any([this.lifetime.signal, request.signal]);
+
+          this.request = request;
+
+          try {
+            await work(view, abortSignal);
+          } catch (error) {
+            this.clearSecret();
+
+            if (
+              !abortSignal.aborted &&
+              error instanceof DOMException &&
+              ['AbortError', 'NotAllowedError'].includes(error.name)
+            ) {
+              clearCombinedPrf(view);
+            }
+
+            throw error;
+          } finally {
+            this.request = undefined;
+          }
+        },
+        { name },
+      );
     }
   }
 
-  private async verifyRegistration(view: Window, registration: CombinedRegistration, resume = false): Promise<void> {
-    const result = await this.keys.register(registration, this.lifetime.signal, resume);
+  private async verifyRegistration(
+    view: Window,
+    registration: CombinedRegistration,
+    abortSignal: AbortSignal,
+    resume = false,
+  ): Promise<void> {
+    const result = await this.keys.register(registration, abortSignal, resume);
+
+    abortSignal.throwIfAborted();
 
     if (result.flowId && result.expiresAt) {
       this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
     }
   }
 
-  private async authenticate(view: Window, only?: string, accountOnly = false): Promise<string> {
-    const { id, secret } = await this.keys.authenticate(
-      view,
-      this.lifetime.signal,
-      only,
-      accountOnly,
-      this.stepUpIntent,
-    );
+  private async authenticate(
+    view: Window,
+    abortSignal: AbortSignal,
+    only?: string,
+    accountOnly = false,
+  ): Promise<string> {
+    const { id, evaluation } = await this.keys.authenticate(view, abortSignal, only, accountOnly, this.stepUpIntent);
 
-    if (accountOnly) {
-      secret?.fill(0);
-    } else {
-      this.holdSecret(view, secret);
-    }
+    this.holdSecret(evaluation);
 
     if (only && this.access() === 'unverified') {
       await this.requestVerificationIfNeeded(view);
@@ -294,7 +332,7 @@ export class CombinedCeremony {
 
     const id = this.registered()?.response.id;
 
-    if (id && this.secret) {
+    if (id && this.evaluation?.keys.personal) {
       this.transferSecret(view, id);
     } else if (this.signup) {
       preferCombinedPin(view, owner);
@@ -336,36 +374,38 @@ export class CombinedCeremony {
 
   private transferSecret(view: Window, credentialId: string): void {
     const ownerId = this.session.user()?.id;
-    const secret = this.secret;
+    const evaluation = this.evaluation;
 
-    if (!(ownerId && secret)) {
+    this.evaluation = undefined;
+    this.clearSecret();
+
+    if (ownerId && evaluation) {
+      retainCombinedPrf(view, ownerId, credentialId, evaluation, this.session.cancellation());
+    } else {
+      evaluation?.discard();
+    }
+  }
+
+  private holdSecret(evaluation: CombinedEvaluation): void {
+    this.clearSecret();
+    const session = this.session.cancellation();
+
+    if (this.lifetime.signal.aborted || session.aborted || Date.now() >= evaluation.expiresAt) {
+      evaluation.discard();
+
       return;
     }
 
-    this.secret = undefined;
-    this.clearSecret();
-    retainCombinedPrf(view, ownerId, credentialId, secret, this.session.cancellation());
-  }
-
-  private holdSecret(view: Window, secret: Uint8Array | undefined): void {
-    this.clearSecret();
-    this.secret = secret;
-
-    if (secret) {
-      this.secretTimer = view.setTimeout(this.clearSecret, 5 * 60_000);
-    }
+    this.evaluation = evaluation;
+    this.evaluationSession = session;
+    session.addEventListener('abort', this.clearSecret, { once: true });
   }
 
   private readonly clearSecret = () => {
-    this.secret?.fill(0);
-    this.secret = undefined;
-
-    if (!(this.secretTimer !== undefined)) {
-      return;
-    }
-
-    this.view?.clearTimeout(this.secretTimer);
-    this.secretTimer = undefined;
+    this.evaluation?.discard();
+    this.evaluation = undefined;
+    this.evaluationSession?.removeEventListener('abort', this.clearSecret);
+    this.evaluationSession = undefined;
   };
 
   private readonly initialize = afterNextRender(() => {
@@ -384,6 +424,7 @@ export class CombinedCeremony {
     view.addEventListener(
       'pagehide',
       () => {
+        this.request?.abort();
         this.clearSecret();
       },
       { signal: this.lifetime.signal },

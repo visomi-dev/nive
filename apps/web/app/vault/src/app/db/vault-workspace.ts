@@ -16,7 +16,7 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
-import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { clearCombinedPrf, combinedPrfUnavailable, pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
@@ -437,7 +437,7 @@ export class VaultWorkspace {
         try {
           const personal = this.requiredTarget();
           const targets = await this.workspaceDirectory.recoveryTargets(abortSignal);
-          const households = targets.filter(({ objectId }) => objectId !== personalLedgerObjectId);
+          const households = targets.filter(({ use }) => use === 'household').map(({ target }) => target);
 
           if (!households.length) {
             setUncovered(null);
@@ -516,14 +516,24 @@ export class VaultWorkspace {
   }
 
   canUseCombinedPasskey(): boolean {
-    const binding = this.binding();
+    const primary = this.binding();
+    const binding = primary?.method === 'passkey-prf' ? primary : this.alternate();
     const view = this.document.defaultView;
 
     return Boolean(
       view &&
       binding?.method === 'passkey-prf' &&
-      pendingCombinedCredential(view, binding.ownerId) === binding.methodId,
+      binding.use &&
+      pendingCombinedCredential(view, binding.ownerId, binding.use) === binding.methodId,
     );
+  }
+
+  skipAutomaticPasskey(): boolean {
+    const primary = this.binding();
+    const binding = primary?.method === 'passkey-prf' ? primary : this.alternate();
+    const view = this.document.defaultView;
+
+    return Boolean(view && binding && combinedPrfUnavailable(view, binding));
   }
 
   async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal): Promise<void> {
@@ -622,6 +632,7 @@ export class VaultWorkspace {
   }
 
   lock(): void {
+    clearCombinedPrf(this.document.defaultView);
     this.unlockRetryAt.set(null);
     this.clearPinInputs();
 

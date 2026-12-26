@@ -17,6 +17,7 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
       const old = {
         ...wrapped.context,
         method: 'pin-argon2id' as const,
+        use: undefined,
         methodId: api.createPinMethodId(crypto),
         key: { ...wrapped.context.key, generation: 2 },
       };
@@ -52,7 +53,11 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
 
         const passkey = { secret: async () => new Uint8Array(32).fill(5), cancel: () => undefined };
 
-        await active.addLocalAlternate({ ...old, method: 'passkey-prf', methodId: 'AQ' }, passkey, signal);
+        await active.addLocalAlternate(
+          { ...old, method: 'passkey-prf', use: 'personal' as const, methodId: 'AQ' },
+          passkey,
+          signal,
+        );
 
         const previous = await storage.getKey(keyId(old));
 
@@ -385,6 +390,7 @@ it('supersedes stale custody atomically, carries every possible approval, and cl
           ...previous.context,
           deviceId: crypto.randomUUID(),
           method: 'pin-argon2id' as const,
+          use: undefined,
           methodId: api.createPinMethodId(crypto),
         };
         const custody = await api.DeviceCustody.prepare(recipient, unlock, crypto, signal);

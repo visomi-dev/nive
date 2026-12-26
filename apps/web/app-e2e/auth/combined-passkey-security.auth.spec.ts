@@ -50,9 +50,9 @@ test(
 
     expect(stale.status()).toBe(403);
 
-    for (const { destination, query } of [
-      { destination: 'app', query: '?to=app&returnTo=%2Faccount' },
-      { destination: 'auth', query: '?to=auth' },
+    for (const { destination, query, landing } of [
+      { destination: 'app', query: '?to=app&returnTo=%2Faccount', landing: surfacePath('app', '/en/account') },
+      { destination: 'auth', query: '?to=auth', landing: surfacePath('vault', '/en/welcome') },
     ]) {
       await page.route(
         '**/auth/handoff/exchange',
@@ -96,7 +96,11 @@ test(
 
       const request = replied.request();
       const session = await context.request.get(request.url().replace('/handoff/exchange', '/session'));
-      const { csrfToken } = await session.json();
+      const { csrfToken, authenticated, access } = await session.json();
+
+      expect(authenticated).toBe(true);
+      expect(access).toBe('full');
+
       const replay = await context.request.post(request.url(), {
         data: request.postDataJSON(),
         headers: { origin: new URL(request.url()).origin, 'x-csrf-token': csrfToken },
@@ -104,7 +108,7 @@ test(
 
       expect(replay.status()).toBe(401);
 
-      await expect(page).toHaveURL(surfacePath('app', '/en/account'));
+      await expect(page).toHaveURL(landing);
     }
   },
 );
@@ -171,6 +175,22 @@ test(
 
     await expireAuthentication(email);
 
+    const requestedPrf: boolean[] = [];
+
+    await page.exposeFunction('recordStepUpPrf', (requested: boolean) => requestedPrf.push(requested));
+
+    await page.addInitScript(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
+      const record = (window as unknown as Window & { recordStepUpPrf: (requested: boolean) => Promise<void> })
+        .recordStepUpPrf;
+
+      navigator.credentials.get = async (options) => {
+        await record(Boolean(options?.publicKey?.extensions?.prf));
+
+        return get(options);
+      };
+    });
+
     await page.goto('/en/vault/passkeys');
 
     const name = page.getByLabel('Name', { exact: true });
@@ -185,6 +205,8 @@ test(
     await button(page, 'Confirm with your passkey').click();
 
     await expect(page).toHaveURL('/en/vault/passkeys');
+
+    expect(requestedPrf).toEqual([false]);
 
     await expect(name).toHaveValue('');
 

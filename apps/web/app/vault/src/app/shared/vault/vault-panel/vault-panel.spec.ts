@@ -22,6 +22,7 @@ const binding: WrappingContext = {
   ownerId: '22222222-2222-4222-8222-222222222222',
   deviceId: '33333333-3333-4333-8333-333333333333',
   method: 'passkey-prf',
+  use: 'personal' as const,
   methodId: 'AQ',
   origin: 'https://synthetic.example.test',
 };
@@ -228,7 +229,7 @@ it('owns a separate display and custody session for each mounted panel', () => {
 
 it('clears PIN inputs on binding changes and wipes bytes passed to local unlock', async () => {
   const f = fixture();
-  const pinBinding = { ...binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+  const pinBinding = { ...binding, method: 'pin-argon2id' as const, use: undefined, methodId: 'A'.repeat(43) };
 
   f.view.componentRef.setInput('binding', pinBinding);
   f.view.detectChanges();

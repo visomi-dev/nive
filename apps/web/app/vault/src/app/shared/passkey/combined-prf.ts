@@ -1,8 +1,17 @@
-import { VaultError, wrappingAad, type VaultUnlock, type WrappingContext } from '@visomi-stack/shared-db';
+import type { BrowserVaultUnlock } from '@visomi-stack/web-frontend-db';
+import {
+  VaultError,
+  wrappingAad,
+  wrappingContextSchema,
+  type VaultPasskeyUse,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { deviceCustodyContext } from '@visomi-stack/web-frontend-db';
 
-// This input belongs only to combined passkeys. Wrappers add their own salt, nonce and context.
-export const combinedPrfInput = new TextEncoder().encode('nive.vault.combined-passkey.prf.v1');
+import { vaultLockChannel } from '../vault/vault-auto-lock';
+
+import type { CombinedEvaluation } from './combined-webauthn';
+
 const pinKey = 'nive:combined-signup-pin:';
 
 export function combinedPinSetup(view: Window | null, ownerId?: string): boolean {
@@ -13,101 +22,151 @@ export function preferCombinedPin(view: Window, ownerId: string): void {
   view.sessionStorage.setItem(pinKey + ownerId, '1');
 }
 
-type CombinedSecret = {
+type PendingPrf = CombinedEvaluation & {
   ownerId: string;
   credentialId: string;
+  claimed: Set<VaultPasskeyUse>;
   clear: () => void;
-  bind: (binding: WrappingContext, signal: AbortSignal) => VaultUnlock;
 };
 
-const pending = new WeakMap<Window, CombinedSecret>();
+const pending = new WeakMap<Window, PendingPrf>();
 
-/** Own an already verified evaluation until the matching account and binding consume it. */
+export function clearCombinedPrf(view: Window | null): void {
+  if (view) {
+    pending.get(view)?.clear();
+  }
+}
+
+export function clearCombinedPrfForOtherOwner(view: Window | null, ownerId: string | undefined): void {
+  const entry = view && pending.get(view);
+
+  if (entry && entry.ownerId !== ownerId) {
+    entry.clear();
+  }
+}
+
+/** Own verified keys only for this document and this authenticated session. */
 export function retainCombinedPrf(
   view: Window,
   ownerId: string,
   credentialId: string,
-  output: Uint8Array,
+  evaluation: CombinedEvaluation,
   session: AbortSignal,
 ): void {
-  pending.get(view)?.clear();
+  clearCombinedPrf(view);
 
-  let cleared = false;
+  if (session.aborted || Date.now() >= evaluation.expiresAt) {
+    evaluation.discard();
+
+    return;
+  }
+
   const clear = () => {
-    cleared = true;
-    output.fill(0);
+    entry.discard();
     view.clearTimeout(timer);
+    channel?.close();
     view.removeEventListener('pagehide', clear);
     session.removeEventListener('abort', clear);
 
-    if (pending.get(view) === evaluation) {
+    if (pending.get(view) === entry) {
       pending.delete(view);
     }
   };
+  const entry: PendingPrf = { ...evaluation, ownerId, credentialId, claimed: new Set(), clear };
+  const timer = view.setTimeout(clear, entry.expiresAt - Date.now());
+  const channel = Object.keys(entry.keys).length ? vaultLockChannel(ownerId, clear) : undefined;
 
-  const evaluation: CombinedSecret = {
-    ownerId,
-    credentialId,
-    clear,
-    bind: (binding, signal) => {
-      const usable = new Set([wrappingAad(binding), wrappingAad(deviceCustodyContext(binding))]);
-
-      pending.delete(view);
-
-      return {
-        secret: async (context) => {
-          if (cleared || signal.aborted || session.aborted || !usable.delete(wrappingAad(context))) {
-            throw new VaultError('stale-operation');
-          }
-
-          const result = Uint8Array.from(output);
-
-          if (!usable.size) {
-            clear();
-          }
-
-          return result;
-        },
-        cancel: clear,
-      };
-    },
-  };
-
-  const timer = view.setTimeout(clear, 5 * 60_000);
-
-  pending.set(view, evaluation);
+  pending.set(view, entry);
   view.addEventListener('pagehide', clear, { once: true });
   session.addEventListener('abort', clear, { once: true });
-
-  if (session.aborted) {
-    clear();
-  }
 }
 
-export function pendingCombinedCredential(view: Window, ownerId: string): string | undefined {
-  const evaluation = pending.get(view);
+function currentPrf(view: Window, ownerId: string): PendingPrf | undefined {
+  const entry = pending.get(view);
 
-  return evaluation?.ownerId === ownerId ? evaluation.credentialId : undefined;
+  if (entry && (entry.ownerId !== ownerId || Date.now() >= entry.expiresAt)) {
+    entry.clear();
+
+    return undefined;
+  }
+
+  return entry;
+}
+
+function availablePrf(view: Window, ownerId: string, use: VaultPasskeyUse): PendingPrf | undefined {
+  const entry = currentPrf(view, ownerId);
+
+  return entry?.keys[use] && !entry.claimed.has(use) ? entry : undefined;
+}
+
+export function combinedPrfUnavailable(view: Window, binding: WrappingContext): boolean {
+  const entry = currentPrf(view, binding.ownerId);
+
+  if (!binding.use || entry?.credentialId !== binding.methodId) {
+    return false;
+  }
+
+  return binding.use === 'personal' ? entry.personalUnavailable : entry.householdUnavailable;
+}
+
+export function pendingCombinedCredential(view: Window, ownerId: string, use: VaultPasskeyUse): string | undefined {
+  return availablePrf(view, ownerId, use)?.credentialId;
 }
 
 export function takeCombinedPrf(
   view: Window | null,
-  binding: WrappingContext,
+  context: WrappingContext,
   signal: AbortSignal,
-): VaultUnlock | undefined {
-  if (!view || signal.aborted || binding.method !== 'passkey-prf') {
+): BrowserVaultUnlock | undefined {
+  if (!view || signal.aborted || !pending.has(view)) {
     return undefined;
   }
 
-  const evaluation = pending.get(view);
+  const binding = wrappingContextSchema.parse(context);
+  const { use } = binding;
 
-  if (
-    evaluation?.ownerId === binding.ownerId &&
-    evaluation.credentialId === binding.methodId &&
-    binding.origin === view.location.origin
-  ) {
-    return evaluation.bind(binding, signal);
+  if (!use || binding.origin !== view.location.origin) {
+    return undefined;
   }
 
-  return undefined;
+  const entry = availablePrf(view, binding.ownerId, use);
+
+  if (entry?.credentialId !== binding.methodId) {
+    return undefined;
+  }
+
+  const allowed = new Set([wrappingAad(binding), wrappingAad(deviceCustodyContext(binding))]);
+  const clear = () => {
+    delete entry.keys[use];
+    allowed.clear();
+    signal.removeEventListener('abort', clear);
+
+    if (!entry.personalUnavailable && !entry.householdUnavailable && !Object.keys(entry.keys).length) {
+      entry.clear();
+    }
+  };
+
+  entry.claimed.add(use);
+  signal.addEventListener('abort', clear, { once: true });
+
+  return {
+    secret: async (requested) => {
+      if (Date.now() >= entry.expiresAt) {
+        entry.clear();
+      }
+
+      const key = entry.keys[use];
+
+      if (!key || signal.aborted || !allowed.delete(wrappingAad(requested))) {
+        throw new VaultError('stale-operation');
+      }
+
+      if (!allowed.size) {
+        clear();
+      }
+
+      return key;
+    },
+    cancel: clear,
+  };
 }

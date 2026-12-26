@@ -39,6 +39,7 @@ export class HouseholdApi {
       path: vaultPrivatePath(target),
       backed: true,
       target,
+      use: 'household',
     });
   }
 
@@ -46,10 +47,11 @@ export class HouseholdApi {
     return new ExamplePairingDraft(target, this.document.defaultView!, this.router, this.location, {
       api: this.http,
       inviteId,
+      use: 'household',
     });
   }
 
-  provision(options: Omit<Parameters<typeof openPairingDevice>[0], 'auth' | 'view' | 'vault'>) {
+  provision(options: Omit<Parameters<typeof openPairingDevice>[0], 'auth' | 'view' | 'vault'> & { use: 'household' }) {
     return openPairingDevice({
       ...options,
       auth: this.auth,

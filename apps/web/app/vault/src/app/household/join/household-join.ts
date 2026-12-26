@@ -34,6 +34,7 @@ import { type ExamplePairingDraft } from '../../db/example-pairing-draft';
 import { type ExamplePairingEnrollment, withPairingPin } from '../../db/example-pairing-enrollment';
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
+import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
@@ -160,6 +161,7 @@ export class HouseholdJoin {
             backed: true,
             ownerId: session.id,
             key: preview.key,
+            use: 'household',
             draft: localDraft,
             usePin,
             createNew: false,
@@ -277,6 +279,8 @@ export class HouseholdJoin {
     const pending = this.pending();
 
     if (pending) {
+      clearCombinedPrf(this.view);
+
       await this.call({ step: 'cancel', requestId: pending.proof.requestId }).catch(() => undefined);
 
       this.exchange.clearRecipient();

@@ -155,8 +155,8 @@ export class VaultReturnScreen {
   }
 
   protected selectPin(): void {
-    this.attempted.set(true);
     this.automatic?.controller.abort();
+    this.attempted.set(true);
     this.pinSelected.set(true);
   }
 
@@ -249,6 +249,7 @@ export class VaultReturnScreen {
       this.pinMode() ||
       this.manualPending() ||
       !workspace.canUnlockPasskey() ||
+      workspace.skipAutomaticPasskey?.() ||
       workspace.busy() ||
       this.lockVersion() !== this.vault.explicitLockVersion()
     ) {

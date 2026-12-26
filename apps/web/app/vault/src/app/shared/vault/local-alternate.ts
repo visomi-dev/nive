@@ -1,10 +1,17 @@
-import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
-import { type BrowserVault, createPinMethodId, isVaultPin, PinUnlock, replicaId } from '@visomi-stack/web-frontend-db';
+import {
+  type BrowserVaultUnlock,
+  type BrowserVault,
+  createPinMethodId,
+  isVaultPin,
+  PinUnlock,
+  replicaId,
+} from '@visomi-stack/web-frontend-db';
+import { VaultError, type VaultPasskeyUse, type WrappingContext } from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../db/database';
 
-import { enrollVaultPasskey } from './unlock-passkeys';
-import { devicePrfUnlock } from './local-unlock';
+import { enrollVaultPasskey, vaultPasskeyDirectory } from './unlock-passkeys';
+import { browserPrfUnlock, devicePrfUnlock } from './local-unlock';
 import type { VaultSession } from './vault-session';
 
 export async function alternateGenerationIsCurrent(
@@ -46,7 +53,7 @@ async function wrapAlternate(
   vault: BrowserVault,
   database: ClientDatabase,
   primary: WrappingContext,
-  options: { view: Window | null; rpId: string; signal: AbortSignal; current: () => boolean; pin?: Uint8Array },
+  options: AlternateOptions & { view: Window | null },
 ): Promise<void> {
   const { view, signal, current, pin } = options;
   const clearPin = () => pin?.fill(0);
@@ -75,16 +82,34 @@ async function wrapAlternate(
   }
 }
 
+type AlternateOptions = {
+  rpId: string;
+  signal: AbortSignal;
+  current: () => boolean;
+  use: VaultPasskeyUse;
+  pin?: Uint8Array;
+};
+
 async function wrapLocalPair(
   vault: BrowserVault,
   view: Window,
   primary: WrappingContext,
-  { rpId, signal, current, pin }: { rpId: string; signal: AbortSignal; current: () => boolean; pin?: Uint8Array },
+  { rpId, signal, current, use, pin }: AlternateOptions,
 ): Promise<void> {
   if (primary.method === 'pin-argon2id') {
-    const methodId = await enrollVaultPasskey(view, signal);
-    const binding = { ...primary, method: 'passkey-prf' as const, methodId };
-    const unlock = await devicePrfUnlock(view, binding, rpId, signal);
+    const credentials = await vaultPasskeyDirectory(view, signal);
+    const combined = credentials.find((credential) => credential.combined);
+    const ids = combined ? [combined.credentialId] : credentials.map(({ credentialId }) => credentialId);
+
+    if (!ids.length) {
+      const id = await enrollVaultPasskey(view, signal);
+
+      ids.push(id);
+    }
+
+    const prf = browserPrfUnlock(view, rpId);
+    const context = { ...primary, method: 'passkey-prf' as const, use };
+    const { binding, unlock } = await prf.forRegisteredDevice(context, ids, signal);
 
     try {
       assertEnrollmentCurrent(current);
@@ -105,7 +130,7 @@ async function wrapLocalPair(
   const binding = {
     ...primary,
     method: 'pin-argon2id' as const,
-    prfInput: undefined,
+    use: undefined,
     methodId: createPinMethodId(view.crypto),
   };
 
@@ -126,6 +151,7 @@ export async function openAlternateDevice(
     rpId,
     pin,
     credentials,
+    evaluated,
     signal,
   }: {
     primary: WrappingContext;
@@ -133,12 +159,12 @@ export async function openAlternateDevice(
     rpId: string;
     pin?: Uint8Array;
     credentials?: CredentialsContainer;
+    evaluated?: BrowserVaultUnlock;
     signal: AbortSignal;
   },
 ) {
-  const unlock = await (pin
-    ? new PinUnlock(async () => Uint8Array.from(pin))
-    : vault.deviceUnlock(binding, rpId, signal, credentials));
+  const unlock = await (evaluated ??
+    (pin ? new PinUnlock(async () => Uint8Array.from(pin)) : vault.deviceUnlock(binding, rpId, signal, credentials)));
   const cancel = () => unlock.cancel();
 
   signal.addEventListener('abort', cancel, { once: true });

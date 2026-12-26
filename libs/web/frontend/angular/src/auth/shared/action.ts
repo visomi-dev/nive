@@ -142,18 +142,10 @@ export class Action {
     switch (code) {
       case 'vault_backup_required': {
         const target = (error as HttpErrorResponse).error.body as { tenantId: string; scopeId: string };
-        const { tenantId, scopeId } = target;
+        const tenantId = encodeURIComponent(target.tenantId);
+        const scopeId = encodeURIComponent(target.scopeId);
 
-        this.vaultBackupState.set(
-          this.links.href(
-            'vault',
-            `/vault?${new URLSearchParams({
-              tenantId,
-              scopeId,
-              objectId: scopeId,
-            })}#vault-backup`,
-          ),
-        );
+        this.vaultBackupState.set(this.links.href('vault', `/vault/words#vault=${tenantId}/${scopeId}/${scopeId}`));
 
         this.errorState.set(
           $localize`:@@vaultRemovePasskeyBackupFirst:Save your 12 words before removing this passkey.`,
