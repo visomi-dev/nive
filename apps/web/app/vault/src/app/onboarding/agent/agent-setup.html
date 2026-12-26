@@ -10,6 +10,8 @@
 
       <p id="agent-progress" class="text-sm tabular-nums" i18n="@@agentGuideProgress">Step {{ current }} of 6</p>
     </div>
+  } @else if (step() === 'checking') {
+    <div class="h-5" aria-hidden="true"></div>
   }
 
   <p class="sr-only" role="status">{{ announcement() }}</p>
@@ -40,6 +42,8 @@
           <span class="hidden sm:inline" i18n="@@agentOnDevice">On this device</span>
         }
       </p>
+    } @else {
+      <div class="h-7" aria-hidden="true"></div>
     }
 
     @for (active of [step()]; track active) {
@@ -48,7 +52,9 @@
 
     @switch (step()) {
       @case ('checking') {
-        <app-loading-skeleton shape="form" />
+        @if (!setupError()) {
+          <app-loading-skeleton delayed shape="form" />
+        }
       }
       @case ('install') {
         <p appUI tone="muted" i18n="@@agentInstallIntro">Your assistant runs on your computer. Approve access here.</p>
@@ -223,7 +229,7 @@
     }
 
     @if (setupError() && step() !== 'vault-review') {
-      <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
+      <p appUI role="alert" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
 
       <button
         appUI

@@ -1,3 +1,4 @@
+import { LoadingStatus } from '@nive/web-angular/ui/feedback/loading-status';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
@@ -57,7 +58,18 @@ type Step =
 
 @Component({
   selector: 'app-vault-pin-reset',
-  imports: [Button, Field, Heading, LinkButton, NavigationHeading, NgTemplateOutlet, PinInput, RouterLink, Textarea],
+  imports: [
+    LoadingStatus,
+    Button,
+    Field,
+    Heading,
+    LinkButton,
+    NavigationHeading,
+    NgTemplateOutlet,
+    PinInput,
+    RouterLink,
+    Textarea,
+  ],
   providers: [VaultPinResetAccess],
   templateUrl: './pin-reset.html',
   host: {

@@ -255,6 +255,8 @@ export class AgentSetup {
   }
 
   protected checkAgainNow(): Promise<void> {
+    this.setupError.set(false);
+
     return new Promise<void>((resolve) => {
       this.manualCheck = resolve;
       this.refresh();

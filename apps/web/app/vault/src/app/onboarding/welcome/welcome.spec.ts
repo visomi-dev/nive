@@ -398,3 +398,44 @@ it('shows the plan recovery warning only for an unbacked vault', async () => {
 
   expect(host.textContent).not.toContain(warning);
 });
+
+it.each(['short', 'long', 'failure'] as const)(
+  'keeps the first plan available through a %s setup check',
+  async (outcome) => {
+    const { fixture, host, state } = await welcome();
+
+    document.documentElement.style.setProperty('--ui-loading-delay-ms', '2200');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+
+    try {
+      state.set('checking');
+      fixture.detectChanges();
+      expect(host.querySelector('h1')?.textContent).toContain('Let’s make your first plan');
+      expect(host.querySelector('app-loading-skeleton [aria-busy="true"]')).toBeTruthy();
+      vi.advanceTimersByTime(outcome === 'long' ? 2199 : 100);
+      fixture.detectChanges();
+      expect(host.querySelector('[data-loading-skeleton]')).toBeNull();
+
+      if (outcome === 'long') {
+        vi.advanceTimersByTime(1);
+        fixture.detectChanges();
+        expect(host.querySelector('[data-loading-skeleton]')).toBeTruthy();
+      }
+
+      state.set(outcome === 'failure' ? 'unavailable' : 'new');
+      fixture.detectChanges();
+
+      expect(host.querySelector('app-loading-skeleton')).toBeNull();
+
+      if (outcome === 'failure') {
+        expect(host.querySelector('[role="status"]')?.textContent).toContain('Your data is unavailable right now.');
+        expect(host.querySelector('button')?.textContent?.trim()).toBe('Try again');
+      } else {
+        expect(host.querySelector('fieldset')).toBeTruthy();
+      }
+    } finally {
+      vi.useRealTimers();
+      document.documentElement.style.removeProperty('--ui-loading-delay-ms');
+    }
+  },
+);

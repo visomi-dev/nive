@@ -226,11 +226,11 @@
         <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
       }
       @case ('opening') {
-        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetOpening">
-          Opening your vault
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@vaultPinResetTitle">
+          Create a new PIN
         </h1>
 
-        <p role="status" i18n="@@vaultPinResetWait">This may take a moment.</p>
+        <app-loading-status label="Opening your vault" i18n-label="@@vaultPinResetOpening" />
       }
     }
 

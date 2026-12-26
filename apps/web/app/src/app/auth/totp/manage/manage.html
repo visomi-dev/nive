@@ -9,7 +9,7 @@
   </header>
 
   @if (action.loading()) {
-    <app-loading-skeleton shape="form" />
+    <app-loading-skeleton delayed shape="form" />
   } @else if (codes().length) {
     <app-backup-display [codes]="codes()" />
   } @else if (setup(); as pending) {
