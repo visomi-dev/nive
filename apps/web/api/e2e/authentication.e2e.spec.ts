@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import type { APIRequestContext } from '@playwright/test';
 import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
+import { escapeIdentifier, escapeLiteral } from 'pg';
 
 import { expect, authTest as test } from './fixtures/http';
 
@@ -241,23 +242,55 @@ test(
 test(
   'exports no credential, session, identity or SQL material after success and a database rejection',
   { tag: '@telemetry' },
-  async ({ request, telemetry: telemetryFiles }) => {
+  async ({ request, telemetry: telemetryFiles, database }) => {
     const state = await session(request);
     const enrolled = await enroll(request, state.csrfToken);
     const cookies = await request.storageState();
     const headers = { origin, 'x-csrf-token': enrolled.result.csrfToken };
     const begin = await request.post('/auth/passkeys/registration/options', { headers, data: {} });
-    const pending = await begin.json();
-    const invalid = enrolled.device.register(pending.options.challenge, origin, rpId);
-    const rejected = await request.post('/auth/passkeys/registration/verify', {
-      headers,
-      data: { challengeId: pending.challengeId, response: invalid, label: marker },
-    });
-    const rejectedBody = await rejected.json();
-    const requestId = rejected.headers()['x-request-id'];
 
-    expect(rejected.status()).toBe(503);
-    expect(rejectedBody).toEqual({ error: 'authentication_unavailable' });
+    expect(begin.status()).toBe(200);
+    const pending = await begin.json();
+    const device = authenticator();
+    const rejectedResponse = device.register(pending.options.challenge, origin, rpId);
+    const suffix = randomUUID().replaceAll('-', '').slice(0, 24);
+    const rejectedLabel = `${marker}_${suffix}`;
+    const constraintName = `telemetry_reject_${suffix}`;
+    const constraint = escapeIdentifier(constraintName);
+
+    await database.query(
+      `ALTER TABLE auth_credentials ADD CONSTRAINT ${constraint} CHECK (label <> ${escapeLiteral(rejectedLabel)}) NOT VALID`,
+    );
+
+    let requestId: string;
+
+    try {
+      const rejected = await request.post('/auth/passkeys/registration/verify', {
+        headers,
+        data: { challengeId: pending.challengeId, response: rejectedResponse, label: rejectedLabel },
+      });
+      const rejectedBody = await rejected.json();
+
+      expect(rejected.status()).toBe(503);
+      expect(rejectedBody).toEqual({ error: 'authentication_unavailable' });
+      requestId = rejected.headers()['x-request-id'];
+    } finally {
+      await database.query(`ALTER TABLE auth_credentials DROP CONSTRAINT ${constraint}`);
+    }
+
+    const duplicateBegin = await request.post('/auth/passkeys/registration/options', { headers, data: {} });
+
+    expect(duplicateBegin.status()).toBe(200);
+    const duplicatePending = await duplicateBegin.json();
+    const duplicateResponse = enrolled.device.register(duplicatePending.options.challenge, origin, rpId);
+    const duplicate = await request.post('/auth/passkeys/registration/verify', {
+      headers,
+      data: { challengeId: duplicatePending.challengeId, response: duplicateResponse, label: marker },
+    });
+    const duplicateBody = await duplicate.json();
+
+    expect(duplicate.status()).toBe(400);
+    expect(duplicateBody).toEqual({ error: 'passkey_invalid' });
 
     await expect
       .poll(async () => {
@@ -273,12 +306,15 @@ test(
 
     for (const sensitive of [
       marker,
+      constraintName,
       state.csrfToken,
       enrolled.result.csrfToken,
       enrolled.result.user.id,
       enrolled.device.id,
+      device.id,
       enrolled.response.response.attestationObject,
-      invalid.response.attestationObject,
+      rejectedResponse.response.attestationObject,
+      duplicateResponse.response.attestationObject,
       cookies.cookies[0].value,
     ]) {
       expect(serialized).not.toContain(sensitive);
