@@ -1,8 +1,15 @@
+/* eslint-disable max-lines -- Pairing initialization and recovery share the same fixture. */
 import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { VaultError, type DeviceProof, type SigningPin, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  VaultError,
+  type DeviceProof,
+  type SigningPin,
+  type VaultPasskeyUse,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { WebCryptoDevices, encodeBytes } from '@visomi-stack/web-frontend-db';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -14,7 +21,7 @@ import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSession } from '../shared/vault/vault-session';
 
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
-import { vaultReviewParams } from './vault-contracts';
+import { vaultLocalKey, vaultReviewParams } from './vault-contracts';
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
 import { ExampleVaultPairing } from './example-vault-pairing';
@@ -100,18 +107,25 @@ it('does not open or resume a pairing draft bound to another passkey use', async
   }
 });
 
-async function setup(recipient = false, credentials?: string[]) {
+function pairingFixture(
+  recipient: boolean,
+  credentials?: string[],
+  { use = Promise.resolve('personal'), household }: { use?: Promise<VaultPasskeyUse>; household?: true } = {},
+) {
   const cancellation = new AbortController();
   const api = { vault: vi.fn().mockResolvedValue(proof) };
   const recoveryTargets = vi.fn().mockResolvedValue([]);
 
-  const roster = vi.spyOn(ExamplePairingEnrollment.prototype, 'roster').mockResolvedValue({
-    key: proof.key,
+  const readRoster = vi.spyOn(ExamplePairingEnrollment, 'readRoster').mockResolvedValue({
+    key: { ...vaultLocalKey(target), generation: 1 },
     epoch: 1,
     phase: 'ready',
+    objectBackup: true,
+    household,
     membership: { ownerId: proof.ownerId, records: [] },
     devices: [],
   });
+  const roster = vi.spyOn(ExamplePairingEnrollment.prototype, 'roster');
 
   const context = {
     key: proof.key,
@@ -143,7 +157,7 @@ async function setup(recipient = false, credentials?: string[]) {
     providers: [
       provideRouter([]),
       ExampleVaultPairing,
-      { provide: VaultWorkspaces, useValue: { passkeyUse: vi.fn().mockResolvedValue('personal'), recoveryTargets } },
+      { provide: VaultWorkspaces, useValue: { passkeyUse: vi.fn().mockReturnValue(use), recoveryTargets } },
       { provide: AuthHttp, useValue: { request: vi.fn().mockResolvedValue({ credentialIds: credentials ?? [] }) } },
       { provide: DatabaseHttp, useValue: api },
       { provide: ClientDatabase, useValue: { replica: vi.fn().mockResolvedValue({ close: vi.fn() }) } },
@@ -166,18 +180,54 @@ async function setup(recipient = false, credentials?: string[]) {
     ],
   });
 
-  const pairing = TestBed.inject(ExampleVaultPairing);
+  return {
+    pairing: TestBed.inject(ExampleVaultPairing),
+    api,
+    readRoster,
+    roster,
+    cancellation,
+    context,
+    recoveryTargets,
+  };
+}
 
-  await pairing.initialize(target, 'localhost', true);
+async function setup(recipient = false, credentials?: string[]) {
+  const fixture = pairingFixture(recipient, credentials);
 
-  return { pairing, api, roster, cancellation, context, recoveryTargets };
+  await fixture.pairing.initialize(target, 'localhost', true);
+
+  return fixture;
 }
 
 it('opens the local approver view without downloading a roster before approval', async () => {
-  const { pairing, roster } = await setup();
+  const { pairing, readRoster } = await setup();
 
   expect(pairing.approverReady()).toBe(true);
-  expect(roster).not.toHaveBeenCalled();
+  expect(readRoster).not.toHaveBeenCalled();
+});
+
+it('fetches the recipient roster during directory discovery and stops when the flags disagree', async () => {
+  let resolveUse!: (use: VaultPasskeyUse) => void;
+  const use = new Promise<VaultPasskeyUse>((resolve) => {
+    resolveUse = resolve;
+  });
+  const { pairing, readRoster } = pairingFixture(true, undefined, { use, household: true });
+  const initialized = pairing.initialize(target, 'localhost', true);
+
+  try {
+    await vi.waitFor(() => expect(readRoster).toHaveBeenCalledOnce());
+
+    expect(pairing.ready()).toBe(false);
+  } finally {
+    resolveUse('personal');
+
+    await initialized;
+  }
+
+  expect(pairing.ready()).toBe(false);
+  expect(pairing.vaultUse()).toBeUndefined();
+  expect(pairing.pending()).toBeNull();
+  expect(pairing.message()).toBeTruthy();
 });
 
 it.each([

@@ -372,11 +372,23 @@ export class ExamplePairingEnrollment {
     return encodeBytes(new Uint8Array(digest));
   }
 
-  async roster(ownerId: string, signal: AbortSignal) {
-    const raw = await this.options.api.vault(`${this.options.path}/devices`, undefined, signal, 'GET', {
+  static async readRoster(api: DatabaseHttp, path: string, signal: AbortSignal): Promise<VaultRoster> {
+    const raw = await api.vault(`${path}/devices`, undefined, signal, 'GET', {
       waitIfLimited: true,
     });
-    const registry = rosterSchema.parse(raw);
+
+    return rosterSchema.parse(raw);
+  }
+
+  async roster(ownerId: string, signal: AbortSignal): Promise<VaultRoster> {
+    const registry = await ExamplePairingEnrollment.readRoster(this.options.api, this.options.path, signal);
+
+    this.checkRoster(registry, ownerId);
+
+    return registry;
+  }
+
+  checkRoster(registry: VaultRoster, ownerId: string): void {
     const expected = { ...vaultLocalKey(this.options.target), generation: registry.key.generation };
 
     if (
@@ -387,8 +399,6 @@ export class ExamplePairingEnrollment {
     ) {
       throw new VaultError('recovery-required');
     }
-
-    return registry;
   }
 
   async membership(registry: VaultRoster, ownerId: string, signal: AbortSignal, anchor?: SigningPin['membership']) {
