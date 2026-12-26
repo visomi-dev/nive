@@ -191,6 +191,7 @@ jobs:
         env:
           E2E_SELECTION: ${{ toJSON(matrix) }}
           PW_TEST_CONNECT_WS_ENDPOINT: ${{ steps.app-browsers.outputs.endpoint }}
+          SINGLE_PASSKEY_SIGNUP: ${{ matrix.browser == 'auth-chromium' && 'preview' || 'off' }}
         run: pnpm exec tsx tools/e2e-impact/cli.ts execute "$E2E_SELECTION"
       - name: Upload Playwright failure context
         if: failure()

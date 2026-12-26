@@ -700,9 +700,7 @@ export class VaultResource {
     }
   }
 
-  lockScope(): void {
-    const binding = this.binding;
-
+  lockScope(binding = this.binding): void {
     this.close();
 
     if (binding) {
@@ -1208,13 +1206,46 @@ export class VaultResource {
     options?: UnlockOptions,
   ) {
     const updateRequired = this.generationUpdateState();
+    const returnRequest = this.onlineHousehold ? options?.returnRequest : undefined;
+
+    returnRequest?.throwIfAborted();
 
     this.close();
     this.generationUpdateState.set(updateRequired);
     this.vault.release();
     const abortSignal = this.controller.signal;
+    const vaultLifetime = this.vault.cancellation();
+    const cancellation = returnRequest && AbortSignal.any([returnRequest, vaultLifetime, this.session.cancellation()]);
+    const cancelOpen = () => {
+      if (abortSignal.aborted) {
+        return;
+      }
+
+      // An existing vault lock already invalidates custody. Close only this resource in that case.
+      if (vaultLifetime.aborted) {
+        this.close();
+
+        return;
+      }
+
+      const binding =
+        this.binding ??
+        this.vault
+          .knownBindings()
+          .find(
+            ({ key: { scope } }) =>
+              scope.kind === 'resource' && scope.tenantId === target.tenantId && scope.resourceId === target.scopeId,
+          );
+
+      this.lockScope(binding);
+    };
+
+    // Membership verification uses the resource signal after local custody opens.
+    cancellation?.addEventListener('abort', cancelOpen, { once: true });
 
     try {
+      cancellation?.throwIfAborted();
+
       await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
     } catch (error) {
       if (!abortSignal.aborted && this.controller.signal === abortSignal) {
@@ -1227,6 +1258,8 @@ export class VaultResource {
       }
 
       throw error;
+    } finally {
+      cancellation?.removeEventListener('abort', cancelOpen);
     }
   }
 
