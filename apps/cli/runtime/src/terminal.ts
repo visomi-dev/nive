@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 
 import { reviewDetails, type ReviewPlan } from '@nive/finance';
 
+import { importReviewCopy } from './import-review-copy';
 import {
   importApprovalDigest,
   importReview,
@@ -118,12 +119,25 @@ async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: Review
   }
 
   const plan = selectImportDecisions(draft, content);
-  const { summary, listing } = importReview(plan);
+  const { summary, listing, compact, totals } = importReview(plan);
+  const copy = importReviewCopy();
+  let details = listing;
+
+  if (compact) {
+    terminal.write(`${totals.join('\n')}\n`);
+
+    const answer = await terminal.question(copy.seeDetails);
+
+    if (answer.trim().toLowerCase() !== copy.yes) {
+      details = [];
+    }
+  }
+
   const digest = await importApprovalDigest(draftDigest, content);
   const approved = await reviewLinesInTerminal(
     summary,
     digest,
-    listing,
+    details,
     terminal,
     selections.length ? 'Draft and selections SHA-256' : 'SHA-256',
   );

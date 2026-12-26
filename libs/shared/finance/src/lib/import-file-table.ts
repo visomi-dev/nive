@@ -2,7 +2,7 @@ import { parse } from 'csv-parse/browser/esm/sync';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { z } from 'zod';
 
-import { maxPersonalImportRows } from './import-limits';
+import { maxPersonalImportRows, maxStatementFileRows } from './import-limits';
 import { currency, parseMoney, positiveMinor, type Currency } from './accounts';
 import { importSource } from './import-evidence';
 import { checkedWorkbookArchive, maxWorkbookColumns } from './import-xlsx-archive';
@@ -92,7 +92,12 @@ function table(records: Cell[][], source: Omit<ImportTable, 'headers' | 'rows'>)
   return { ...source, headers, rows };
 }
 
-export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimiter>): ImportTable {
+export function readImportCsv(
+  text: string,
+  delimiter?: z.infer<typeof csvDelimiter>,
+  rowLimit = maxImportFileRows,
+): ImportTable {
+  const maxRows = Math.min(rowLimit, maxStatementFileRows);
   const candidates = (delimiter ? [delimiter] : csvDelimiter.options).flatMap((candidate) => {
     let headers: string[] = [];
     const rows: ImportTable['rows'] = [];
@@ -113,7 +118,7 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
           } else if (cells.some((cell) => cell.trim())) {
             rows.push({ row, cells });
 
-            if (rows.length > maxImportFileRows) {
+            if (rows.length > maxRows) {
               throw new Error('file_rows_limit');
             }
           }
@@ -130,7 +135,7 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
     return rows.length ? [{ format: 'csv' as const, delimiter: candidate, headers, rows }] : [];
   });
 
-  if (candidates.length && candidates.every(({ rows }) => rows.length > maxImportFileRows)) {
+  if (candidates.length && candidates.every(({ rows }) => rows.length > maxRows)) {
     throw new Error('file_rows_limit');
   }
 
@@ -141,10 +146,13 @@ export function readImportCsv(text: string, delimiter?: z.infer<typeof csvDelimi
   return candidates[0];
 }
 
-export async function readImportWorkbook(bytes: ArrayBuffer): Promise<ImportTable[]> {
-  const sheets = await readXlsxFile<NumericCell>(checkedWorkbookArchive(bytes), {
-    parseNumber: (decimal) => ({ decimal }),
-  });
+export async function readImportWorkbook(bytes: ArrayBuffer, rowLimit = maxImportFileRows): Promise<ImportTable[]> {
+  const sheets = await readXlsxFile<NumericCell>(
+    checkedWorkbookArchive(bytes, Math.min(rowLimit, maxStatementFileRows) + 1),
+    {
+      parseNumber: (decimal) => ({ decimal }),
+    },
+  );
   const names = new Set(sheets.map(({ sheet }) => sheet));
   const used = new Set<string>();
   const sheetName = importSource.shape.sheet.unwrap();
@@ -326,7 +334,11 @@ function splitAmount(cell: (index?: number) => Cell | undefined, code: Currency,
   return debit === '0' ? { kind: 'income' as const, minor: credit } : { kind: 'expense' as const, minor: debit };
 }
 
-export function mapImportTable(input: ImportTable, columns: FileColumnMapping): ImportRow[] {
+export function mapImportTable(
+  input: ImportTable,
+  columns: FileColumnMapping,
+  rowLimit = maxImportFileRows,
+): ImportRow[] {
   const mapping = fileColumnMapping.parse(columns);
   const indices = [
     mapping.date,
@@ -343,7 +355,7 @@ export function mapImportTable(input: ImportTable, columns: FileColumnMapping): 
     throw new Error('file_mapping_invalid');
   }
 
-  if (input.rows.length > maxImportFileRows) {
+  if (input.rows.length > Math.min(rowLimit, maxStatementFileRows)) {
     throw new Error('file_rows_limit');
   }
 

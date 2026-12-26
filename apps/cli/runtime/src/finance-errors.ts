@@ -1,6 +1,10 @@
 import { maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
 import { type z } from 'zod';
 
+import { importReviewCopy } from './import-review-copy';
+
+const copy = importReviewCopy();
+
 export const financeErrors = new Map([
   ['file_path_invalid', 'Use an absolute path to a local file.'],
   ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
@@ -17,6 +21,9 @@ export const financeErrors = new Map([
   ['file_table_invalid', 'Check the statement headers, delimiter, and columns.'],
   ['file_delimiter_ambiguous', 'Choose the CSV delimiter and try again.'],
   ['file_rows_limit', 'Split the files into batches of up to 2,000 rows.'],
+  ['statement_rows_limit', copy.rowLimit],
+  ['file_destination_required', copy.destination],
+  ['file_reference_limit', copy.referenceLimit],
   ['file_mapping_invalid', 'Preview the statement and check the column mapping.'],
   ['file_sheet_required', 'Choose one worksheet per file entry.'],
   ['locked', 'Vault locked. Run nive unlock in a terminal.'],

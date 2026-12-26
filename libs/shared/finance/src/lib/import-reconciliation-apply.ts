@@ -1,4 +1,5 @@
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
+import { requireLedgerMovementCapacity } from './ledger-capacity';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   ImportAccountAlreadyCreated,
@@ -7,6 +8,7 @@ import {
   invoiceHasCfdiPayment,
   occurrenceKey,
   readRecordedOutcomes,
+  type MovementImportSource,
 } from './import-evidence';
 import {
   classifyImportReconciliation,
@@ -31,7 +33,8 @@ import {
   ledgerMovement,
   ledgerSchema,
   movementInput,
-  postMovement,
+  movementRecord,
+  validateMovement,
   type ImportRowOutcome,
   type ImportSourceIdentity,
   type Ledger,
@@ -177,6 +180,11 @@ function postImportRows(
     }
   }
 
+  const posted: Ledger['movements'] = [];
+  const ids = new Set(next.movements.map(({ id }) => id));
+  const movementIds = new Map(
+    rowOptions.map(({ position, movementId }) => [`${position.group}:${position.row}`, movementId]),
+  );
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
     const { group, row } = entry.position;
     const input = batch.groups[group - 1].rows[row - 1];
@@ -187,7 +195,7 @@ function postImportRows(
       return { sourceIdentity: entry.sourceIdentity, outcome: 'pending' };
     }
 
-    const outcome = reconciliationOutcome(entry, rowOptions, input);
+    const outcome = reconciliationOutcome(entry, movementIds, input);
 
     if (!action || action === 'skip' || !('movementId' in outcome)) {
       return outcome;
@@ -200,16 +208,26 @@ function postImportRows(
         throw new Error('import_decision_invalid');
       }
 
-      next = postStatementRow(next, input, accountId, outcome.movementId);
+      if (ids.has(outcome.movementId)) {
+        throw new Error('movement_conflict');
+      }
+
+      ids.add(outcome.movementId);
+      posted.push(statementMovement(next, input, accountId, outcome.movementId));
     }
 
     return outcome;
   });
 
-  return { ledger: next, rowOutcomes };
+  requireLedgerMovementCapacity(next, posted.length);
+
+  return {
+    ledger: posted.length ? { ...next, movements: [...next.movements, ...posted] } : next,
+    rowOutcomes,
+  };
 }
 
-function postStatementRow(
+function statementMovement(
   ledger: Ledger,
   input: ImportBatch['groups'][number]['rows'][number],
   accountId: string | null,
@@ -223,7 +241,14 @@ function postStatementRow(
     throw new Error('import_decision_invalid');
   }
 
-  return postMovement(ledger, movementId, movement.data);
+  validateMovement(ledger, movement.data);
+
+  return movementRecord.parse({
+    id: movementId,
+    movement: movement.data,
+    ...(input.category && { category: input.category }),
+    sources: [statementSource(input, accountId)],
+  });
 }
 
 function attachReviewedSources(
@@ -234,35 +259,32 @@ function attachReviewedSources(
 ) {
   let next = ledger;
 
-  // Post and categorize bank movements before attaching any linked evidence.
-  for (const action of ['post', 'link'] as const) {
-    for (const [
-      index,
-      {
-        position: { group, row },
-        decision,
-      },
-    ] of rows.entries()) {
-      const outcome = rowOutcomes[index];
+  for (const [
+    index,
+    {
+      position: { group, row },
+      decision,
+    },
+  ] of rows.entries()) {
+    const outcome = rowOutcomes[index];
+    const input = batch.groups[group - 1].rows[row - 1];
 
-      const input = batch.groups[group - 1].rows[row - 1];
+    if (canPostImportMovement(input) && decision?.action === 'link' && 'movementId' in outcome) {
+      const source = statementSource(input, accountIds[group - 1]);
 
-      if (canPostImportMovement(input) && decision?.action === action && 'movementId' in outcome) {
-        const accountId = accountIds[group - 1];
-        const source =
-          input.transfer && input.date && input.amountMinor && accountId
-            ? {
-                ...input.source,
-                transfer: { ...input.transfer, accountId, date: input.date, amountMinor: input.amountMinor },
-              }
-            : input.source;
-
-        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, { action }, source);
-      }
+      next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, source);
     }
   }
 
   return next;
+}
+
+function statementSource(input: ImportRow, accountId: string | null): MovementImportSource {
+  const { source, transfer, date, amountMinor } = input;
+
+  return transfer && date && amountMinor && accountId
+    ? { ...source, transfer: { ...transfer, accountId, date, amountMinor } }
+    : source;
 }
 
 export async function applyImportReconciliation(
@@ -395,7 +417,7 @@ function missingImportAliases(ledger: Ledger, { batch, rows, rowOptions }: Impor
 
 function reconciliationOutcome(
   entry: FinalizedImportReconciliationPlan['rows'][number],
-  rowOptions: readonly ImportReconciliationRowOptions[],
+  movementIds: ReadonlyMap<string, string | undefined>,
   { source, transfer }: ImportRow,
 ): ImportRowOutcome {
   if (entry.recordedOutcome) {
@@ -428,10 +450,7 @@ function reconciliationOutcome(
   }
 
   const movementId =
-    decision.action === 'link'
-      ? decision.targetId
-      : rowOptions.find((option) => option.position.group === position.group && option.position.row === position.row)
-          ?.movementId;
+    decision.action === 'link' ? decision.targetId : movementIds.get(`${position.group}:${position.row}`);
 
   if (!movementId) {
     throw new Error('import_plan_invalid');
