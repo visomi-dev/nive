@@ -255,10 +255,6 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
 
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
-
     const initialLayout = await startupLayout(page);
 
     before = initialLayout;
