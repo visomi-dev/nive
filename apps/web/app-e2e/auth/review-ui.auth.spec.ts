@@ -215,7 +215,8 @@ test(
 
     await page.getByRole('link', { name: 'Abre Nive', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
+    // WebKit can finish the click on a history update while the vault document is still pending.
+    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'), { timeout: 15_000 });
 
     await expect(page.getByRole('navigation', { name: 'Navegación principal', exact: true })).toHaveCount(0);
 
