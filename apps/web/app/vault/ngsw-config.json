@@ -7,7 +7,17 @@
       "name": "app-shell",
       "installMode": "prefetch",
       "resources": {
-        "files": ["/index.csr.html", "/*.js", "!/app-shell-worker.js", "/*.css", "/*.wasm", "/media/**", "/brand/*.svg"]
+        "files": [
+          "/index.csr.html",
+          "/*.js",
+          "!/app-shell-worker.js",
+          "/*.css",
+          "/*.wasm",
+          "/media/**",
+          "/brand/*.svg",
+          "/brand/*.png",
+          "/brand/*.webmanifest"
+        ]
       }
     }
   ]

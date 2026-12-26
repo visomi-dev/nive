@@ -1,19 +1,37 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 @Component({
   selector: 'app-brand-mark',
   template: `
-    <picture>
-      <source media="(min-width: 640px)" srcset="/static/brand/logotype-nive.svg" />
+    @for (mark of marks; track mark.isotype) {
+      <picture [class]="mark.themeClass">
+        @if (compact() !== true) {
+          <source
+            [attr.media]="compact() === false ? null : '(min-width: 640px)'"
+            [srcset]="mark.logotype"
+            width="247"
+            height="85"
+          />
+        }
 
-      <img
-        src="/static/brand/isotype.svg"
-        alt="Nive"
-        width="175"
-        height="36"
-        class="h-9 w-9 object-contain sm:w-[175px] dark:invert"
-      />
-    </picture>
+        <img [src]="mark.isotype" alt="Nive" width="72" height="72" class="block h-9 w-auto object-contain" />
+      </picture>
+    }
   `,
 })
-export class BrandMark {}
+export class BrandMark {
+  protected readonly marks = [
+    {
+      isotype: '/static/brand/isotype.svg',
+      logotype: '/static/brand/logotype.svg',
+      themeClass: 'block dark:hidden',
+    },
+    {
+      isotype: '/static/brand/isotype-dark.svg',
+      logotype: '/static/brand/logotype-dark.svg',
+      themeClass: 'hidden dark:block',
+    },
+  ];
+
+  readonly compact = input<boolean>();
+}

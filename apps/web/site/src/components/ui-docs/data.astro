@@ -1,5 +1,6 @@
 ---
 import isotype from '../../../../../../assets/brand/isotype.svg?url';
+import darkIsotype from '../../../../../../assets/brand/isotype-dark.svg?url';
 import Text from '../text.astro';
 import { uiDocs, type UiLocale } from '../../ui-docs';
 import Badge from '../badge.astro';
@@ -47,7 +48,9 @@ const tones = ['neutral', 'accent', 'success', 'warning', 'danger'] as const;
       ML
     </Avatar>
 
-    <Avatar label={labels.workspace} src={isotype} class="dark:[&_img]:invert" />
+    <Avatar label={labels.workspace} src={isotype} class="dark:hidden" />
+
+    <Avatar label={labels.workspace} src={darkIsotype} class="not-dark:hidden" />
   </div>
 </Preview>
 

@@ -1,5 +1,8 @@
 ---
-import mark from '../../../../../../assets/brand/favicon.svg?url';
+import mark from '../../../../../../assets/brand/isotype.svg?url';
+import darkMark from '../../../../../../assets/brand/isotype-dark.svg?url';
 ---
 
-<img src={mark} width="36" height="36" alt="" class="size-9 shrink-0" />
+<img src={mark} width="72" height="72" alt="" class="size-9 shrink-0 dark:hidden" />
+
+<img src={darkMark} width="72" height="72" alt="" class="hidden size-9 shrink-0 dark:block" />

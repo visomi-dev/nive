@@ -26,7 +26,18 @@ export function checkBimiSvg(svg) {
   assert.match(svg, /<svg\b[^>]*\bviewBox="0 0 512 512"/);
   assert.match(svg, /<title>Nive<\/title>/);
   assert.match(svg, /<desc>[^<]+<\/desc>/);
-  assert.match(svg, /<rect width="512" height="512" fill="#ffffff"\s*\/>/);
+  assert.doesNotMatch(svg, /<svg\b[^>]*\s(?:opacity|fill-opacity|transform|display|visibility)\s*=/i);
+  const drawings = [...svg.matchAll(/<(?:rect|g|path)\b[^>]*>/g)].map(([element]) => element);
+  const fullSizeRects = drawings.filter((element) =>
+    /^<rect\b(?=[^>]*\swidth="512")(?=[^>]*\sheight="512")/.test(element),
+  );
+
+  assert.deepEqual(fullSizeRects, [drawings[0]], 'BIMI must start with one full-size background rectangle');
+  assert.match(
+    fullSizeRects[0],
+    /^<rect(?=[^>]*\sfill="#[\da-fA-F]{6}")(?:\s+(?:width="512"|height="512"|fill="#[\da-fA-F]{6}")){3}\s*\/>$/,
+    'BIMI background must be an opaque solid color covering the full viewBox',
+  );
   assert.match(svg, /<path\b/);
   assert.doesNotMatch(svg, /<!|\b(?:href|style|on\w+)\s*=|url\s*\(|<svg\b[^>]*\s[xy]=/i);
   for (const tag of svg.matchAll(/<\/?([\w:-]+)/g)) {

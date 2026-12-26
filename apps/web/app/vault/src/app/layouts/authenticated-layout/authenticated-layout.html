@@ -32,13 +32,7 @@
             class="inline-flex min-h-11 items-center rounded-lg px-1 ui-focus-ring"
             [class.justify-center]="sidebarCompact()"
           >
-            <img
-              [src]="sidebarCompact() ? '/static/brand/isotype.svg' : '/static/brand/logotype-nive.svg'"
-              alt="Nive"
-              [attr.width]="sidebarCompact() ? 36 : 175"
-              height="36"
-              class="h-9 max-w-full object-contain dark:invert"
-            />
+            <app-brand-mark [compact]="sidebarCompact()" />
           </a>
 
           <div id="workspace-sidebar-navigation" class="space-y-1">

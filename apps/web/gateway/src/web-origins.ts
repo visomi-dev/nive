@@ -306,7 +306,10 @@ function document(
     <link rel="icon" href="data:,"><link rel="stylesheet" href="/handoff/entry.css">
     <title>${heading} · Nive</title>
     <main>
-      <img src="/static/brand/isotype.svg" alt="Nive" width="36" height="36">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/static/brand/isotype-dark.svg">
+        <img src="/static/brand/isotype.svg" alt="Nive" width="36" height="36">
+      </picture>
       <h1>${heading}</h1>
       <progress aria-label="${heading}"></progress>
     </main><script type="module" src="${script}"></script></html>`,
