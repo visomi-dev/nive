@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
   householdCapacity,
+  householdBlockNoticeAt,
   householdCapacityNoticeAt,
   planHouseholdLedger,
   dueRecurring,
@@ -63,9 +64,10 @@ export async function loadHousehold(
     generation: key.generation,
     epoch: pin.epoch,
     ledger,
+    ...(saved.blocksEnabled && { blocksEnabled: saved.blocksEnabled }),
     active: new Set([ledger.members[0].id, ...participants.map(({ id }) => id)]),
     save: async (updated: HouseholdLedger) => {
-      requireWritableHousehold(ledger);
+      requireWritableHousehold(ledger, saved.blocksEnabled);
 
       await replica.writeObject(head, updated, saved.revision);
     },
@@ -224,7 +226,13 @@ function resolveRecurringPost(
   return { id: operation.expenseId, template, change: operation, reviewed: true };
 }
 
-function prepare({ ledger, active }: HouseholdSnapshot, operations: HouseholdOperation[], today: string) {
+function prepare(
+  { ledger, active, blocksEnabled }: HouseholdSnapshot,
+  operations: HouseholdOperation[],
+  today: string,
+) {
+  requireWritableHousehold(ledger, blocksEnabled);
+
   let current = ledger;
   let reviewed = operations.length > 1;
   const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template'> & {
@@ -359,11 +367,8 @@ export async function writeHousehold(
 }
 
 function capacityNotices(ledger: HouseholdLedger) {
-  if (ledger.version === 3) {
-    return {};
-  }
-
-  const capacity = householdCapacity(ledger).filter(({ used }) => used >= householdCapacityNoticeAt);
+  const threshold = ledger.version === 3 ? householdBlockNoticeAt : householdCapacityNoticeAt;
+  const capacity = householdCapacity(ledger).filter(({ used }) => used >= threshold);
 
   return capacity.length ? { capacity } : {};
 }

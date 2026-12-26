@@ -1,5 +1,5 @@
 import type { PersonalLedgerLayout } from '@nive/finance';
-import type { HouseholdLedger } from '@nive/household';
+import type { HouseholdLedger, HouseholdLedgerLayout } from '@nive/household';
 import { z } from 'zod';
 import {
   type exampleWorkspacePageSchema,
@@ -20,6 +20,7 @@ export type VaultObject = {
   draft?: string;
   layout?: PersonalLedgerLayout;
   household?: HouseholdLedger;
+  householdLayout?: HouseholdLedgerLayout;
 };
 
 export const scopeSchema = exampleWorkspaceTargetSchema;
@@ -84,3 +85,12 @@ export function readVaultProfile(raw: unknown, origin: string | undefined) {
 
 export { rosterSchema, vaultLocalKey } from '@visomi-stack/shared-db';
 export { validateVaultEnvelope } from '@visomi-stack/web-frontend-db';
+
+export class HouseholdSaveDeferred extends Error {
+  constructor(
+    readonly phase: 'stage' | 'publish',
+    cause: unknown,
+  ) {
+    super('household_save_deferred', { cause });
+  }
+}

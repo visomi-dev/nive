@@ -33,14 +33,14 @@ function envelopeBytes({ text }: PersonalLedgerWrite): number {
   return Math.ceil(((padded + 16) * 4) / 3) + 1024;
 }
 
-function fits(writes: readonly PersonalLedgerWrite[]): boolean {
+export function fitsLedgerWriteBatch(writes: readonly PersonalLedgerWrite[]): boolean {
   return (
     writes.length <= maxSyncBatchWrites &&
     writes.reduce((bytes, write) => bytes + envelopeBytes(write), 0) <= maxSyncBatchBytes
   );
 }
 
-function batches(writes: PersonalLedgerWrite[]) {
+export function packLedgerWriteBatches(writes: PersonalLedgerWrite[]) {
   const result: PersonalLedgerWrite[][] = [];
   let batch: PersonalLedgerWrite[] = [];
   let bytes = 0;
@@ -65,7 +65,15 @@ function batches(writes: PersonalLedgerWrite[]) {
   return result;
 }
 
-export function personalLedgerWriteCapacity({ stage, publish, retire }: ReturnType<typeof diffPersonalLedger>) {
+export function ledgerWriteCapacity({
+  stage,
+  publish,
+  retire,
+}: {
+  stage: readonly PersonalLedgerWrite[][];
+  publish: readonly PersonalLedgerWrite[];
+  retire: readonly PersonalLedgerWrite[][];
+}) {
   return [...stage.flat(), ...publish, ...retire.flat()].reduce(
     ({ count, bytes }, write) => ({
       count: count + Number(write.expectedRevision === 0),
@@ -136,7 +144,7 @@ export async function reuseStagedPersonalLedgerBlocks(
   const blocks = index.blocks.map((block) => ({ ...block, ...reused.get(block.objectId) }));
 
   return {
-    stage: batches(writes.filter(({ objectId }) => !reused.has(objectId))),
+    stage: packLedgerWriteBatches(writes.filter(({ objectId }) => !reused.has(objectId))),
     publish: [{ ...publish, text: personalLedgerIndexText({ ...index, blocks }) }, ...retired],
     retire: plan.retire,
   };
@@ -158,7 +166,7 @@ export function diffPersonalLedger(
   });
   const merged = [...changed.map(blockWrite), indexWrite(next.index), ...retirement(previous, next.index)];
 
-  if (fits(merged)) {
+  if (fitsLedgerWriteBatch(merged)) {
     return { stage: [], publish: merged, retire: [] };
   }
 
@@ -172,13 +180,17 @@ export function diffPersonalLedger(
     return { ...block, reference: { ...block.reference, objectId: newId(), revision: 1 } };
   });
   const index = { ...next.index, blocks: blocks.map(({ reference }) => reference) };
-  const stage = batches(blocks.filter((_, position) => staged.has(next.blocks[position])).map(blockWrite));
+  const stage = packLedgerWriteBatches(
+    blocks.filter((_, position) => staged.has(next.blocks[position])).map(blockWrite),
+  );
   const publish = indexWrite(index);
   const retired = retirement(previous, index);
 
-  if (fits([publish, ...retired])) {
+  if (fitsLedgerWriteBatch([publish, ...retired])) {
     return { stage, publish: [publish, ...retired], retire: [] };
   }
 
-  return { stage, publish: [publish], retire: batches(retired) };
+  return { stage, publish: [publish], retire: packLedgerWriteBatches(retired) };
 }
+
+export { ledgerWriteCapacity as personalLedgerWriteCapacity };

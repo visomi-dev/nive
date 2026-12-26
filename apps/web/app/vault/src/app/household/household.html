@@ -109,6 +109,12 @@
         <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
       }
 
+      @if (workspace.pendingHouseholdUpload()) {
+        <p role="status" class="rounded-xl border border-amber-500/45 p-3" i18n="@@householdUploadPending">
+          A Household upload is waiting to sync.
+        </p>
+      }
+
       @if (workspace.privateResource.pinRetirement()) {
         <app-pin-retirement />
       }

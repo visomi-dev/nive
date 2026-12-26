@@ -112,6 +112,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@unlock-methods',
   ],
   'apps/web/app-e2e/auth/agent-journey.auth.spec.ts': ['@runtime', '@personal-import', '@telemetry'],
+  'apps/web/app-e2e/auth/household-blocks.auth.spec.ts': ['@household', '@sync'],
   'apps/web/app-e2e/auth/household-members.auth.spec.ts': ['@household', '@personal', '@sync', '@recovery'],
   'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
 };
@@ -342,6 +343,7 @@ export const sourceTags = {
     '@recovery',
     '@runtime',
   ],
+  'apps/web/api/tests/integration/household-blocks.integration.spec.ts': ['@household', '@sync'],
   'apps/web/api/tests/integration/household-recovery.integration.spec.ts': ['@household', '@recovery', '@runtime'],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],

@@ -16,6 +16,7 @@ import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 import { requireFullBrowser } from '../auth/shared/identity';
+import { householdRosterFlags } from '../household/blocks-switch';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
@@ -399,7 +400,7 @@ export class KeyDevices {
           ...(copies.has(device.id) ? { recoveryCopyAvailable: true as const } : {}),
         })),
         ...(context.scope.objectBackup ? { objectBackup: true } : {}),
-        ...(context.tenant.vaultKind === 'family' ? { household: true as const } : {}),
+        ...householdRosterFlags(context.tenant.vaultKind === 'family', this.access.householdBlocks),
       };
     });
   }

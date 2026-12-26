@@ -67,8 +67,12 @@ function requireProof(row: Invite): DeviceProof {
   return proof;
 }
 
-async function allowNewEnrollment(context: InviteScope, key: KeyDomain) {
+async function allowNewEnrollment(context: InviteScope, key: KeyDomain, householdBlocks: boolean) {
   await requireHouseholdHistoryCapacity(context, key);
+
+  if (householdBlocks) {
+    return;
+  }
 
   const { target, tx } = context;
   const [otherUnit] = await tx
@@ -246,7 +250,7 @@ export class HouseholdVault {
     return this.admin(actor, target, async (context) => {
       const { key, registry } = await this.registry(context);
 
-      await allowNewEnrollment(context, key);
+      await allowNewEnrollment(context, key, this.access.householdBlocks);
 
       this.requireReady(registry.phase);
 
@@ -334,7 +338,7 @@ export class HouseholdVault {
       const context = { tx, target, scope, ancestry: [scope] };
       const { key, registry } = await this.registry(context);
 
-      await allowNewEnrollment(context, key);
+      await allowNewEnrollment(context, key, this.access.householdBlocks);
 
       this.requireReady(registry.phase);
 
@@ -524,7 +528,7 @@ export class HouseholdVault {
     const { tx, target } = context;
     const { key, registry } = await this.registry(context);
 
-    await allowNewEnrollment(context, key);
+    await allowNewEnrollment(context, key, this.access.householdBlocks);
 
     this.requireReady(registry.phase);
     const [row] = await tx

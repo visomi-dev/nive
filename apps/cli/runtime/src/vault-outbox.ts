@@ -193,9 +193,21 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
     const accepted = await acknowledgePending(storage, id, operationId);
 
     if (!accepted) {
-      return settleBatch(outbox, operationId);
+      return pending.householdBlocks
+        ? settleHouseholdWrite(outbox, operationId, error)
+        : settleBatch(outbox, operationId);
     }
   }
+}
+
+async function settleHouseholdWrite(outbox: Outbox, operationId: string, error: unknown) {
+  const settled = await settleBatch(outbox, operationId);
+
+  if (settled === 'sync_batch_discarded' && error instanceof SyncBatchRejected) {
+    throw error.cause;
+  }
+
+  return settled;
 }
 
 async function settleBatch({ storage, id, signal }: Outbox, operationId: string): Promise<BatchNoticeCode> {
@@ -258,4 +270,35 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
 
   // The stream moved or the receipt expired. A new ledger write needs a fresh review.
   await replica.resolve(operationId, null);
+}
+
+export async function publishLedgerWrite(outbox: Outbox, value: PendingWrite, current: () => void) {
+  try {
+    await outbox.replica.enqueue(value, current);
+
+    const failure = await flushPendingWrite(outbox, value.operationId);
+
+    if (failure) {
+      throw new Error(failure);
+    }
+  } catch (error) {
+    ledgerPushFailure(error, outbox.storage.household);
+  }
+}
+
+function ledgerPushFailure(error: unknown, household: boolean): never {
+  if (error instanceof RetryablePushError) {
+    throw error.cause;
+  }
+
+  if (
+    error instanceof VaultHttpError &&
+    error.status === 409 &&
+    error.code !== 'nonce_budget_exhausted' &&
+    (!household || error.code === 'revision_conflict' || error.code === 'sync_conflict')
+  ) {
+    throw new Error('sync_conflict', { cause: error });
+  }
+
+  throw error;
 }
