@@ -1,6 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
-import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
+import { Session } from '@nive/web-angular/auth/session/session';
+import type { Factor, FactorPending, Pending, SessionView } from '@nive/web-angular/auth/session/models';
 import type { VaultPrfUses } from '@visomi-stack/web-frontend-db';
 
 import { createCombinedCredential, getCombinedCredential, type registrationFields } from './combined-webauthn';
@@ -9,10 +10,12 @@ type Options<T> = { challengeId: string; options: T };
 export type CombinedRegistration = { challengeId: string; response: ReturnType<typeof registrationFields> };
 
 const endpoint = '/passkeys/combined';
+const first = '/passkeys/change';
 
 @Service({ autoProvided: false })
 export class CombinedPasskey {
   private readonly http = inject(AuthHttp);
+  private readonly session = inject(Session);
 
   async create(view: Window, email: string, preview: boolean, signal: AbortSignal) {
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialCreationOptionsJSON>>(
@@ -51,11 +54,37 @@ export class CombinedPasskey {
     );
   }
 
+  startFirst(signal: AbortSignal) {
+    return this.http.request<FactorPending>('POST', `${first}/start`, {}, signal);
+  }
+
+  firstOptions(flowId: string, factor: Factor, signal: AbortSignal) {
+    return this.http.request<Options<PublicKeyCredentialCreationOptionsJSON>>(
+      'POST',
+      `${first}/registration/options`,
+      { flowId, factor },
+      signal,
+    );
+  }
+
+  async registerFirst(
+    view: Window,
+    { challengeId, options }: Options<PublicKeyCredentialCreationOptionsJSON>,
+    signal: AbortSignal,
+  ) {
+    const { response, evaluation } = await createCombinedCredential(view, options, signal);
+
+    evaluation.discard();
+
+    await this.http.request<SessionView>('POST', `${first}/registration/verify`, { challengeId, response }, signal);
+  }
+
   async authenticate(view: Window, signal: AbortSignal, only?: string, accountOnly = false, intent?: string) {
+    const path = intent ? 'step-up' : 'authentication';
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialRequestOptionsJSON>>(
       'POST',
-      `${endpoint}/authentication/options`,
-      { ...(only && { credentialId: only }), ...(intent && { intent }) },
+      `${endpoint}/${path}/options`,
+      intent ? { intent } : { ...(only && this.session.snapshot().authenticated && { credentialId: only }) },
       signal,
     );
     let uses: VaultPrfUses | undefined;
@@ -69,7 +98,7 @@ export class CombinedPasskey {
     try {
       await this.http.request<SessionView>(
         'POST',
-        `${endpoint}/authentication/verify`,
+        `${endpoint}/${path}/verify`,
         { challengeId, response, ...(intent && { intent }) },
         signal,
       );

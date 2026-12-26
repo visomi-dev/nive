@@ -1,0 +1,53 @@
+<app-auth-shell>
+  <section class="grid min-w-0 gap-4">
+    <h1 appUI appNavigationHeading i18n="@@vaultPasskeyStepCreate">Create my passkey</h1>
+
+    <app-auth-feedback [action]="action" />
+
+    @if (pending(); as proof) {
+      @if (proof.factor === 'email') {
+        <p i18n="@@combinedEmailCode">Enter the code we sent to your email.</p>
+      } @else {
+        @if (backup()) {
+          <p i18n="@@firstPasskeyEnterBackup">Enter a backup code.</p>
+        } @else {
+          <p i18n="@@firstPasskeyEnterTotp">Enter a code from your authenticator app.</p>
+        }
+
+        <button appUI variant="ghost" type="button" [disabled]="action.busy()" (click)="backup.set(!backup())">
+          @if (backup()) {
+            <span i18n="@@firstPasskeyUseTotp">Use your authenticator app</span>
+          } @else {
+            <span i18n="@@firstPasskeyUseBackup">Use a backup code</span>
+          }
+        </button>
+      }
+
+      <app-code-entry
+        [backup]="backup()"
+        [busy]="action.busy()"
+        [loading]="action.pending() === 'verify'"
+        (confirmed)="verify($event)"
+      />
+
+      <button
+        appUI
+        variant="ghost"
+        type="button"
+        [disabled]="action.busy()"
+        (click)="start()"
+        i18n="@@combinedStartOver"
+      >
+        Start over
+      </button>
+    } @else if (!alreadyEnrolled()) {
+      <p i18n="@@firstPasskeyProof">Use a code to confirm it’s you.</p>
+
+      <button appUI type="button" [disabled]="action.busy()" (click)="start()" i18n="@@authReauthTitle">
+        Confirm it’s you
+      </button>
+    }
+
+    <a appUI routerLink="/vault/passkeys" i18n="@@firstPasskeyBack">Back to passkeys</a>
+  </section>
+</app-auth-shell>

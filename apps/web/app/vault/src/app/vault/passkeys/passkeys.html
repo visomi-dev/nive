@@ -32,6 +32,10 @@
     Open vault setup
   </a>
 
+  @if (!passkeys().length && !action.loading() && !action.error()) {
+    <a appUI="button" routerLink="/vault/passkeys/create" i18n="@@vaultPasskeyStepCreate">Create my passkey</a>
+  }
+
   <app-auth-feedback [action]="action" />
 
   @for (passkey of passkeys(); track passkey.id) {

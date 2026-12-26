@@ -1,0 +1,3 @@
+ALTER TABLE "auth_challenges" ADD COLUMN "binding" text;--> statement-breakpoint
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_purpose_check", ADD CONSTRAINT "auth_challenges_purpose_check" CHECK ("purpose" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up'));--> statement-breakpoint
+ALTER TABLE "auth_flows" DROP CONSTRAINT "auth_flows_purpose_check", ADD CONSTRAINT "auth_flows_purpose_check" CHECK ("purpose" IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey'));

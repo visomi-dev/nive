@@ -75,7 +75,7 @@ export class Flows {
 
   async deliver(flow: Flow, code: string, locale: MailLocale) {
     try {
-      await this.mail.code(flow.email!, flow.purpose, code, locale);
+      await this.mail.code(flow.email!, flow.purpose === 'first_passkey' ? 'reauth' : flow.purpose, code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 
@@ -160,7 +160,8 @@ export class Flows {
         !current.codeHash ||
         (current.data.requiredFactor === 'totp' && ['password_login', 'reauth'].includes(current.purpose)) ||
         current.attempts >= 5 ||
-        current.purpose === 'enrollment'
+        current.purpose === 'enrollment' ||
+        current.purpose === 'first_passkey'
       ) {
         throw unavailable();
       }
@@ -177,6 +178,10 @@ export class Flows {
 
       return updated;
     });
+
+    if (flow.purpose === 'first_passkey') {
+      throw unavailable();
+    }
 
     const publicRecovery = flow.purpose === 'recovery' || flow.purpose === 'password_reset';
 

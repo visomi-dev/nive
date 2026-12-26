@@ -202,7 +202,11 @@ test(
 
     await expect(page).toHaveURL(/\/passkey\/sign-in\?/);
 
+    const steppedUp = page.waitForResponse('**/auth/passkeys/combined/step-up/verify');
+
     await button(page, 'Confirm with your passkey').click();
+
+    await expect(steppedUp.then((response) => response.ok())).resolves.toBe(true);
 
     await expect(page).toHaveURL('/en/vault/passkeys');
 
@@ -295,10 +299,10 @@ test(
         headers: exchangeHeaders,
       });
 
-      expect(exchange.status()).toBe(403);
+      expect(exchange.status()).toBe(401);
       const error = await exchange.json();
 
-      expect(error).toEqual({ error: 'identity_mismatch' });
+      expect(error).toEqual({ error: 'authentication_required' });
       const session = await context.request.get(`${app}/api/auth/session`);
 
       const status = await session.json();

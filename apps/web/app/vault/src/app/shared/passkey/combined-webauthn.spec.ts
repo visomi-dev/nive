@@ -1,5 +1,9 @@
+import { TestBed } from '@angular/core/testing';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { describe, expect, it, vi } from 'vitest';
 
+import { CombinedPasskey } from './combined-passkey';
 import { createCombinedCredential, getCombinedCredential } from './combined-webauthn';
 
 const origin = 'vault.example.test';
@@ -139,6 +143,30 @@ describe('combined credential PRF', () => {
     result.evaluation.discard();
     expect(first).toEqual(new Uint8Array(32));
     expect(key.toJSON).not.toHaveBeenCalled();
+  });
+
+  it('limits an anonymous resume locally without including the credential in the options request', async () => {
+    const { view, get } = authenticator();
+    const request = vi.fn().mockResolvedValueOnce({
+      challengeId: 'synthetic-challenge',
+      options: { rpId: origin, challenge: 'BA' },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        CombinedPasskey,
+        { provide: Session, useValue: { snapshot: () => ({ authenticated: false }) } },
+        { provide: AuthHttp, useValue: { request } },
+      ],
+    });
+
+    const passkey = TestBed.inject(CombinedPasskey);
+    const { id, evaluation } = await passkey.authenticate(view, signal, 'AQ', true);
+
+    expect(request).toHaveBeenNthCalledWith(1, 'POST', '/passkeys/combined/authentication/options', {}, signal);
+    expect(get.mock.calls[0][0]?.publicKey?.allowCredentials).toEqual([{ id: raw, type: 'public-key' }]);
+    expect(id).toBe('AQ');
+    evaluation.discard();
   });
 
   it('erases results when the authenticator returns an unexpected credential', async () => {

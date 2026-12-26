@@ -1,7 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
-import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
-
 import { cbor } from './cbor';
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest();
@@ -26,7 +24,7 @@ export function authenticator() {
 
   return {
     id: id.toString('base64url'),
-    register(challenge: string, origin: string, rpId: string, verified = true): RegistrationResponseJSON {
+    register(challenge: string, origin: string, rpId: string, verified = true) {
       const count = Buffer.alloc(4);
       const length = Buffer.alloc(2);
 
@@ -51,12 +49,11 @@ export function authenticator() {
       return {
         id: id.toString('base64url'),
         rawId: id.toString('base64url'),
-        type: 'public-key',
-        clientExtensionResults: {},
+        type: 'public-key' as const,
         response: {
           attestationObject: attestationObject.toString('base64url'),
           clientDataJSON: clientData('webauthn.create', challenge, origin).toString('base64url'),
-          transports: ['internal'],
+          transports: ['internal' as const],
         },
       };
     },
@@ -73,7 +70,7 @@ export function authenticator() {
         verified?: boolean;
         assertion?: { counter?: number; backupEligible?: boolean; backupState?: boolean };
       } = {},
-    ): AuthenticationResponseJSON {
+    ) {
       const count = Buffer.alloc(4);
 
       counter = assertion.counter ?? counter + 1;
@@ -87,8 +84,7 @@ export function authenticator() {
       return {
         id: id.toString('base64url'),
         rawId: id.toString('base64url'),
-        type: 'public-key',
-        clientExtensionResults: {},
+        type: 'public-key' as const,
         response: {
           authenticatorData: authData.toString('base64url'),
           clientDataJSON: client.toString('base64url'),

@@ -232,7 +232,7 @@ it('rejects an enrollment grant revoked after assertion verification starts', as
     authService(Passkeys, f.db, trusted).authenticate(
       session.sid,
       flow.id,
-      { id: candidate.credentialId, response: {} } as never,
+      { id: candidate.credentialId, response: { clientDataJSON: 'e30' } } as never,
       { enrollment },
     ),
   ).rejects.toMatchObject({ code: 'challenge_invalid' });

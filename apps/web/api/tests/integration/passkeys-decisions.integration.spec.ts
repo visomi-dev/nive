@@ -63,10 +63,17 @@ async function registered(service = passkeys, settings = config) {
   const device = authenticator();
   const pending = await service.registrationOptions(sid);
   const origin = settings.authOrigin ?? settings.origin;
-  const response = device.register(pending.options.challenge, origin, settings.rpId);
-
-  delete response.response.transports;
-  const user = await service.register(sid, pending.challengeId, response, 'Synthetic first passkey', { origin });
+  const {
+    response: { transports: _transports, ...attestation },
+    ...credential
+  } = device.register(pending.options.challenge, origin, settings.rpId);
+  const user = await service.register(
+    sid,
+    pending.challengeId,
+    { ...credential, response: attestation },
+    'Synthetic first passkey',
+    { origin },
+  );
 
   return { sid, device, user };
 }

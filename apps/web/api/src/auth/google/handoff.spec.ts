@@ -290,7 +290,15 @@ it('binds a step-up to the initiating account and destination even without a des
     .digest('base64url');
   const code = await handoff.issue('synthetic-source-session', proof, appOrigin);
   const key = query.mock.lastCall![1][0];
-  const source = { rows: [{ principal: account, sid: 'synthetic-source-session' }] };
+  const source = {
+    rows: [
+      {
+        principal: account,
+        sid: 'synthetic-source-session',
+        intent: createHash('sha256').update(intent).digest('base64url'),
+      },
+    ],
+  };
 
   expect(handoff.readStepUp(intent)).toMatchObject({
     subjectId: account.id,
@@ -305,6 +313,12 @@ it('binds a step-up to the initiating account and destination even without a des
 
   app.request.user = undefined;
   app.request.body = { code, verifier, intent };
+  query.mockResolvedValueOnce({ rows: [{ ...source.rows[0], intent: null }] });
+
+  await expect(handoff.exchangeRequest(app.request, app.response)).rejects.toMatchObject({
+    code: 'authentication_required',
+  });
+
   query.mockResolvedValue(source);
   const read = vi.spyOn(identity, 'readPrincipal').mockResolvedValueOnce({ ...account, id: user.id });
 

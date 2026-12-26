@@ -12433,6 +12433,38 @@
           <context context-type="linenumber">12</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="firstPasskeyEnterBackup" datatype="html">
+        <source>Enter a backup code.</source>
+        <target>Escribe un código de respaldo.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyEnterTotp" datatype="html">
+        <source>Enter a code from your authenticator app.</source>
+        <target>Escribe un código de tu app de autenticación.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseTotp" datatype="html">
+        <source>Use your authenticator app</source>
+        <target>Usar mi app de autenticación</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseBackup" datatype="html">
+        <source>Use a backup code</source>
+        <target>Usar un código de respaldo</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyBack" datatype="html">
+        <source>Back to passkeys</source>
+        <target>Volver a llaves de acceso</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyCancelled" datatype="html">
+        <source>Passkey setup stopped. Try again.</source>
+        <target>Se detuvo la creación de tu llave de acceso. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyExists" datatype="html">
+        <source>You already have a passkey.</source>
+        <target>Ya tienes una llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyProof" datatype="html">
+        <source>Use a code to confirm it’s you.</source>
+        <target>Usa un código para confirmar que eres tú.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

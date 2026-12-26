@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { requireCombinedVaultAssertion, requireTopLevel } from './combined-ceremony';
+import { requireTopLevel } from './combined-ceremony';
+import { authenticationResponseSchema } from './contract';
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -12,7 +13,7 @@ describe('top-level combined passkey requirements', () => {
     expect(() => requireTopLevel('invalid')).toThrow('passkey_invalid');
   });
 
-  it('requires an empty extension object on the existing vault verification route for a combined credential', () => {
+  it('rejects noncanonical encodings, mismatched IDs and extension objects', () => {
     const response = {
       id: 'AQ',
       rawId: 'AQ',
@@ -20,11 +21,10 @@ describe('top-level combined passkey requirements', () => {
       response: { clientDataJSON: encode({}), authenticatorData: 'Ag', signature: 'Aw' },
     };
 
-    expect(() => requireCombinedVaultAssertion({ ...response, clientExtensionResults: {} })).not.toThrow();
-    const extra = { prf: { results: { first: 'synthetic' } } };
+    expect(authenticationResponseSchema.safeParse(response).success).toBe(true);
 
-    expect(() => requireCombinedVaultAssertion({ ...response, clientExtensionResults: extra })).toThrow(
-      'passkey_invalid',
-    );
+    for (const fields of [{ rawId: 'Aw' }, { rawId: 'AR' }, { rawId: 'AQ=' }, { clientExtensionResults: {} }]) {
+      expect(authenticationResponseSchema.safeParse({ ...response, ...fields }).success).toBe(false);
+    }
   });
 });

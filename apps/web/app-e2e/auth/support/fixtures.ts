@@ -342,11 +342,7 @@ export async function verifyPasskeySignup(page: Page, email = address()): Promis
 export async function addSignInPasskey(page: Page): Promise<void> {
   const manage = surfacePath('app', '/en/security/passkeys');
 
-  await page.goto(manage);
-
-  await page.getByRole('link', { name: 'Add a passkey', exact: true }).click();
-
-  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
+  await page.goto(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
 
   const [registration] = await Promise.all([
     page.waitForResponse('**/auth/passkeys/registration/verify'),
@@ -368,8 +364,7 @@ export async function enrollVaultPasskey(page: Page, url: string): Promise<void>
 
   const result = await page.evaluate(async () => {
     const session = await fetch('/api/auth/session');
-    const state: { csrfToken: string } = await session.json();
-    const { csrfToken } = state;
+    const { csrfToken }: { csrfToken: string } = await session.json();
     const endpoint = '/api/vault/unlock-passkeys/registration';
     const post = (path: string, body: unknown) =>
       fetch(`${endpoint}/${path}`, {
@@ -389,16 +384,32 @@ export async function enrollVaultPasskey(page: Page, url: string): Promise<void>
     } = await pending.json();
     const { challengeId, options } = registration;
     const credential = await navigator.credentials.create({
-      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+      publicKey: { ...PublicKeyCredential.parseCreationOptionsFromJSON(options), extensions: { prf: {} } },
     });
 
     if (!(credential instanceof PublicKeyCredential) || credential.getClientExtensionResults().prf?.enabled !== true) {
       throw new Error('The virtual authenticator must create a PRF-enabled credential');
     }
 
+    const encodeBase64 = window.btoa.bind(window);
+    const encode = (bytes: ArrayBuffer) =>
+      encodeBase64(String.fromCharCode(...new Uint8Array(bytes)))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replace(/=+$/, '');
+    const response = credential.response as AuthenticatorAttestationResponse;
     const verified = await post('verify', {
       challengeId,
-      response: { ...credential.toJSON(), clientExtensionResults: {} },
+      response: {
+        id: credential.id,
+        rawId: encode(credential.rawId),
+        type: 'public-key',
+        response: {
+          clientDataJSON: encode(response.clientDataJSON),
+          attestationObject: encode(response.attestationObject),
+          transports: response.getTransports(),
+        },
+      },
     });
 
     return { status: verified.status, rpId: options.rp.id };

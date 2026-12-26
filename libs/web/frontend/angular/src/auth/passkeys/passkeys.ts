@@ -71,7 +71,6 @@ export class Passkeys {
           id,
           rawId,
           type,
-          clientExtensionResults: {},
           response: {
             clientDataJSON: response?.clientDataJSON,
             attestationObject: response?.attestationObject,
@@ -144,12 +143,11 @@ export class Passkeys {
             id,
             rawId,
             type,
-            clientExtensionResults: {},
             response: {
               clientDataJSON: response?.clientDataJSON,
               authenticatorData: response?.authenticatorData,
               signature: response?.signature,
-              userHandle: response?.userHandle,
+              userHandle: response.userHandle === '' ? undefined : response.userHandle,
             },
           },
         },

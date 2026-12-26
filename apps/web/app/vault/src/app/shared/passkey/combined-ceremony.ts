@@ -118,6 +118,8 @@ export class CombinedCeremony {
             throw error;
           }
 
+          this.restartAvailable.set(true);
+
           await this.authenticate(view, abortSignal, pending.response.id);
         }
       }

@@ -1,11 +1,15 @@
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding|delete|(?:devices|words)(?:\/unlock)?))?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys(?:\/create)?|onboarding|delete|(?:devices|words)(?:\/unlock)?))?)\/?$/.test(
     path,
   );
 }
 
 export function vaultDocumentReturn(value: string): string {
   const [path] = value.split(/[?#]/, 1);
+
+  if (/^\/(?:en|es)\/vault\/passkeys\/create\/?$/.test(path)) {
+    return path;
+  }
 
   if (/^\/(?:en|es)\/household(?=\/|$)/.test(path) && vaultDocument(path)) {
     return householdDocumentReturn(value, path);

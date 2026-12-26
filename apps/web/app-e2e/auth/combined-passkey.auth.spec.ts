@@ -23,16 +23,7 @@ import {
   watchSyntheticPrfLeaks,
 } from './support/combined-passkey';
 import { gatewayCaptureFiles } from './support/auth-fixture-config';
-import {
-  address,
-  authClientHeaders,
-  enrollVaultPasskey,
-  expect,
-  logout,
-  surfacePath,
-  test,
-  virtualPasskey,
-} from './support/fixtures';
+import { address, authClientHeaders, expect, logout, surfacePath, test, virtualPasskey } from './support/fixtures';
 import { openPersonal } from './support/ledger';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
 
@@ -272,24 +263,18 @@ test(
 
       await expect(peer).toHaveURL('/en/vault?open=combined');
 
-      await enrollVaultPasskey(peer, '/en/vault/passkeys');
-
       const endpoint = surfacePath('vault', '/api/vault/unlock-passkeys');
       const listed = await fresh.request.get(endpoint);
 
       expect(listed.ok()).toBe(true);
 
       const { credentials: keys }: { credentials: { id: string; combined?: true }[] } = await listed.json();
-      const combined = keys.find((key) => key.combined);
-      const legacy = keys.find((key) => !key.combined);
+
+      expect(keys).toMatchObject([{ combined: true }]);
       const removalHeaders = await sessionHeaders(peer, new URL(endpoint).origin);
-      const [protectedRemoval, legacyRemoval] = await Promise.all([
-        fresh.request.delete(`${endpoint}/${combined!.id}`, { headers: removalHeaders }),
-        fresh.request.delete(`${endpoint}/${legacy!.id}`, { headers: removalHeaders }),
-      ]);
+      const protectedRemoval = await fresh.request.delete(`${endpoint}/${keys[0].id}`, { headers: removalHeaders });
 
       expect(protectedRemoval.status()).toBe(409);
-      expect(legacyRemoval.status()).toBe(204);
 
       const refusal = await protectedRemoval.json();
 

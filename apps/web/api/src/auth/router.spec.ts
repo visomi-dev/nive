@@ -2,7 +2,15 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { challengeId, credentialId, response, routerFixture, user } from '../../tests/support/auth-router';
+import {
+  challengeId,
+  credentialId,
+  listedCredential,
+  registration,
+  response,
+  routerFixture,
+  user,
+} from '../../tests/support/auth-router';
 
 import { authConfig } from './shared/config';
 import { rateLimit } from './shared/security';
@@ -27,10 +35,7 @@ describe('authentication router decisions and delegation', () => {
     );
     const endpoint = '/vault/unlock-passkeys';
     const owner = { user, origin };
-    const assertion = {
-      ...response,
-      response: { clientDataJSON: 'synthetic', authenticatorData: 'synthetic', signature: 'synthetic' },
-    };
+    const assertion = response;
 
     await expect(dispatch('GET', endpoint)).resolves.toMatchObject({ status: 401 });
 
@@ -39,7 +44,7 @@ describe('authentication router decisions and delegation', () => {
     });
 
     await expect(
-      dispatch('POST', `${endpoint}/registration/verify`, { challengeId, response }, owner),
+      dispatch('POST', `${endpoint}/registration/verify`, { challengeId, response: registration }, owner),
     ).resolves.toMatchObject({ status: 201 });
 
     await expect(dispatch('POST', `${endpoint}/authentication/options`, {}, owner)).resolves.toMatchObject({
@@ -145,15 +150,15 @@ describe('authentication router decisions and delegation', () => {
     const first = routerFixture();
     const second = routerFixture();
 
-    first.passkeys.list.mockResolvedValue([{ id: credentialId, label: 'First runtime' }]);
-    second.passkeys.list.mockResolvedValue([{ id: credentialId, label: 'Second runtime' }]);
+    first.passkeys.list.mockResolvedValue([{ ...listedCredential, label: 'First runtime' }]);
+    second.passkeys.list.mockResolvedValue([{ ...listedCredential, label: 'Second runtime' }]);
     const [firstResponse, secondResponse] = await Promise.all([
       first.dispatch('GET', '/passkeys', undefined, { user }),
       second.dispatch('GET', '/passkeys', undefined, { user }),
     ]);
 
-    expect(firstResponse.body).toEqual({ credentials: [{ id: credentialId, label: 'First runtime' }] });
-    expect(secondResponse.body).toEqual({ credentials: [{ id: credentialId, label: 'Second runtime' }] });
+    expect(firstResponse.body).toEqual({ credentials: [{ ...listedCredential, label: 'First runtime' }] });
+    expect(secondResponse.body).toEqual({ credentials: [{ ...listedCredential, label: 'Second runtime' }] });
     expect(first.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
     expect(second.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
   });
@@ -304,14 +309,14 @@ describe('authentication router decisions and delegation', () => {
       const fixture = routerFixture();
       const result = await fixture.dispatch('POST', '/passkeys/registration/verify', {
         challengeId,
-        response,
+        response: registration,
         ...(label === undefined ? {} : { label }),
       });
 
       expect(fixture.passkeys.register).toHaveBeenCalledExactlyOnceWith(
         'synthetic-session',
         challengeId,
-        response,
+        registration,
         label === undefined ? undefined : 'Named passkey',
         { user: undefined, origin: 'http://localhost' },
       );
@@ -390,7 +395,7 @@ describe('authentication router decisions and delegation', () => {
     const renamed = await fixture.dispatch('PATCH', `/passkeys/${credentialId}`, { label: '  Renamed  ' }, { user });
     const revoked = await fixture.dispatch('DELETE', `/passkeys/${credentialId}`, undefined, { user });
 
-    expect(listed.body).toEqual({ credentials: [{ id: credentialId, label: 'Synthetic' }] });
+    expect(listed.body).toEqual({ credentials: [listedCredential] });
     expect(fixture.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
     expect(fixture.passkeys.rename).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'Renamed');
     expect(fixture.passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId);
@@ -527,12 +532,12 @@ describe('combined passkey routes', () => {
   it('accepts allowlisted WebAuthn fields on vault and checks identity when establishing a session', async () => {
     const fixture = routes('on');
     const fields = { id: 'AQ', rawId: 'AQ', type: 'public-key' };
-    const registration = { ...fields, response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } };
+    const combinedRegistration = { ...fields, response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } };
     const assertion = { ...fields, response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' } };
     const verify = `${path}/authentication/verify`;
 
     await expect(
-      fixture.dispatch('POST', `${path}/registration/verify`, { challengeId, response: registration }),
+      fixture.dispatch('POST', `${path}/registration/verify`, { challengeId, response: combinedRegistration }),
     ).resolves.toMatchObject({ status: 201 });
 
     await expect(

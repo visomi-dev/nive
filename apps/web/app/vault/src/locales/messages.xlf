@@ -10667,6 +10667,30 @@
           <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="firstPasskeyEnterBackup" datatype="html">
+        <source>Enter a backup code.</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyEnterTotp" datatype="html">
+        <source>Enter a code from your authenticator app.</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseTotp" datatype="html">
+        <source>Use your authenticator app</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseBackup" datatype="html">
+        <source>Use a backup code</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyBack" datatype="html">
+        <source>Back to passkeys</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyCancelled" datatype="html">
+        <source>Passkey setup stopped. Try again.</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyExists" datatype="html">
+        <source>You already have a passkey.</source>
+      </trans-unit>
+      <trans-unit id="firstPasskeyProof" datatype="html">
+        <source>Use a code to confirm it’s you.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

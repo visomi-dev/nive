@@ -7,14 +7,16 @@
     }
   </header>
 
-  <a
-    appUI="button"
-    [href]="links.href('auth', '/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys')"
-    i18n="@@authAddPasskey"
-    class="w-full sm:w-fit"
-  >
-    Add a passkey
-  </a>
+  @if (!keys().length && !action.loading() && !action.error()) {
+    <a
+      appUI="button"
+      [href]="links.href('vault', '/vault/passkeys/create')"
+      i18n="@@authAddPasskey"
+      class="w-full sm:w-fit"
+    >
+      Add a passkey
+    </a>
+  }
 
   <app-auth-feedback [action]="action" />
 

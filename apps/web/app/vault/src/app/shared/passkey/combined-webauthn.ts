@@ -64,7 +64,12 @@ export async function getCombinedCredential(
   requireVault(view, options.rpId);
 
   const { challenge, rpId, timeout } = options;
-  const ids = only ? [only] : (options.allowCredentials?.map(({ id }) => id) ?? []);
+  const ids = options.allowCredentials?.map(({ id }) => id) ?? [];
+
+  if (!ids.length && only) {
+    ids.push(only);
+  }
+
   const returned = await view.navigator.credentials.get({
     signal,
     mediation: 'required',

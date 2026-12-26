@@ -22,6 +22,7 @@ const intentClaims = z.strictObject({
   version: z.number().int(),
   target: z.string(),
   expires: z.number(),
+  nonce: secret,
 });
 
 const vaultHandoffMaxAge = 60_000;
@@ -67,6 +68,7 @@ export class SessionHandoff {
         subjectId: user.id,
         version: user.version,
         target,
+        nonce: randomBytes(32).toString('base64url'),
         expires: Date.now() + this.config.challengeMaxAge,
       }),
     ).toString('base64url');
@@ -198,22 +200,27 @@ export class SessionHandoff {
     target = this.config.origin,
     intent?: string,
   ): Promise<{ user: Principal; sourceSession: string }> {
-    const result = await this.pool.query<{ principal: unknown; sid: string }>(
+    const result = await this.pool.query<{ principal: unknown; sid: string; intent: string | null }>(
       `WITH handoff AS (
          DELETE FROM auth_sessions
          WHERE sid = $1 AND expire > now()
          RETURNING sess
        )
-       SELECT source.sess->'passport'->'user' AS principal, source.sid
+       SELECT source.sess->'passport'->'user' AS principal, source.sid, source.sess->>'passkeyStepUp' AS intent
        FROM handoff
        JOIN auth_sessions AS source ON source.sid = handoff.sess->>'sourceSession'
        WHERE source.revoked_at IS NULL AND source.expire > now()`,
       [this.key(code, hash(intent ? JSON.stringify([verifier, intent]) : verifier), target)],
     );
     const record = result.rows[0];
-    const user = await readPrincipal(this.database, record?.principal);
 
-    if (!record || !user || user.level !== 'full') {
+    if (!record || (intent && record.intent !== hash(intent))) {
+      throw new AuthHttpError(401, 'authentication_required');
+    }
+
+    const user = await readPrincipal(this.database, record.principal);
+
+    if (!user || user.level !== 'full') {
       throw new AuthHttpError(401, 'authentication_required');
     }
 
