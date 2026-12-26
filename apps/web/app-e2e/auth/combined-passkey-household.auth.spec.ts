@@ -173,7 +173,8 @@ async function createPasskeyHousehold(page: Page, name = 'Synthetic owner') {
 async function expectHousehold(page: Page) {
   await expect(ledger(page)).toBeVisible(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+  // Repeated visits can reach the account's per-minute request limit. Sync resumes when that minute ends.
+  await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 75_000 });
 }
 
 async function signOut(page: Page) {
