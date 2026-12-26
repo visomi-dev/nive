@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -51,6 +51,7 @@ import { movementFacts } from './movement-facts';
 import { MovementFilters, type MovementSelection } from './movement-filters';
 
 type Movement = Ledger['movements'][number];
+const movementStep = 50;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -86,30 +87,112 @@ export class Movements {
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly navigation = inject(Navigation);
   private readonly state = inject(PersonalState, { optional: true });
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
+  private readonly shownCount = linkedSignal({
+    source: () => ({ filters: this.filters(), rows: this.displayRows() }),
+    computation: ({ filters, rows }, previous): number => {
+      if (previous?.source.filters !== filters) {
+        return movementStep;
+      }
+
+      // Keep the visible tail when a newly synced movement sorts ahead of it.
+      const shown = new Set(previous.source.rows.slice(0, previous.value).map(({ id }) => id));
+      let count = rows.length;
+
+      while (count > previous.value && !shown.has(rows[count - 1].id)) {
+        count--;
+      }
+
+      return Math.max(previous.value, count);
+    },
+  });
+
+  readonly month = model('');
+  protected readonly currentMonth = computed(() => this.state?.month() ?? this.month());
+
+  protected readonly selection = this.state?.selection ?? signal<MovementSelection>({});
+  private readonly filters = computed(() => ({ ...this.selection(), month: this.currentMonth() || undefined }));
+
+  protected readonly navigationRow = linkedSignal({
+    source: () => ({ navigation: this.navigation.fragmentFocus(), view: this.id(), filters: this.filters() }),
+    computation: ({ navigation, view, filters }, previous): { id: string } | null => {
+      if (view || (previous?.source.navigation === navigation && previous.source.filters !== filters)) {
+        return null;
+      }
+
+      const id = navigation.fragment ?? this.openedRow?.id ?? this.addedRow;
+
+      return id ? { id } : null;
+    },
+  });
+
+  protected readonly ledger = this.store.ledger;
+  protected readonly rowsInView = computed(() => {
+    const ledger = this.ledger();
+
+    if (!ledger) {
+      return [];
+    }
+
+    const entries = listMovements(ledger, this.filters());
+
+    return entries.reverse().sort((a, b) => b.movement.date.localeCompare(a.movement.date));
+  });
+  private readonly displayRows = computed(() => {
+    const rows = this.rowsInView();
+    const requested = this.navigationRow();
+
+    if (!requested || rows.some(({ id }) => id === requested.id)) {
+      return rows;
+    }
+
+    // A saved movement can move outside the active filters after changing its date or category.
+    const entry = this.ledger()?.movements.find(({ id }) => id === requested.id);
+
+    if (!entry) {
+      return rows;
+    }
+
+    const index = rows.findIndex(({ movement }) => movement.date <= entry.movement.date);
+
+    return index === -1 ? [...rows, entry] : [...rows.slice(0, index), entry, ...rows.slice(index)];
+  });
+
+  protected readonly focus = signal<string | null>(null);
+  private readonly visibleCount = computed(() => {
+    const id = this.focus() ?? this.navigationRow()?.id;
+    const index = id ? this.displayRows().findIndex((entry) => entry.id === id) : -1;
+
+    return Math.max(this.shownCount(), Math.ceil((index + 1) / movementStep) * movementStep);
+  });
+
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
+  private readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
+
+  private openedRow: { id: string; top: number } | undefined;
+  private addedRow: string | undefined;
+  private focusedNavigationRow: { id: string } | null = null;
 
   protected readonly activity = inject(PersonalActivityState, { optional: true });
 
   protected readonly imported = signal<{ accounts: boolean; budgets: boolean } | null>(null);
   protected readonly editing = signal<Movement | null>(null);
-  protected readonly focus = signal<string | null>(null);
   protected readonly error = signal('');
   protected readonly saved = signal<FinanceOperation['kind'] | null>(null);
   protected readonly filtersOpen = signal(false);
 
   protected readonly route = topicRoute();
   protected readonly id = this.route.id;
-  protected readonly ledger = this.store.ledger;
+
   protected readonly detail = computed(() => this.ledger()?.movements.find(({ id }) => id === this.id()));
 
   protected readonly action = this.route.action;
-
   protected readonly editSnapshot = linkedSignal(() => {
     const id = this.id();
 
@@ -122,8 +205,8 @@ export class Movements {
     return entry?.voided ? null : (entry ?? null);
   });
 
-  protected readonly goalId = computed(() => this.navigation.fragmentFocus().fragment ?? '');
   protected readonly viewKey = computed(() => [this.id(), this.action()].join('/'));
+  protected readonly goalId = computed(() => this.navigation.fragmentFocus().fragment ?? '');
   protected readonly addKind = computed<MovementInput['kind'] | null>(() => {
     const action = this.action();
 
@@ -133,28 +216,18 @@ export class Movements {
   protected readonly multipleCurrencies = computed(
     () => new Set(this.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
   );
-
-  readonly month = model('');
-
-  protected readonly currentMonth = computed(() => this.state?.month() ?? this.month());
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
-
-  protected readonly selection = this.state?.selection ?? signal<MovementSelection>({});
-
   protected readonly filtered = computed(() => Object.values(this.selection()).some(Boolean));
   protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
   protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
-  protected readonly rowsInView = computed(() => {
-    const ledger = this.ledger();
+  protected readonly visibleRows = computed(() => this.displayRows().slice(0, this.visibleCount()));
+  protected readonly hasMore = computed(() => this.visibleCount() < this.displayRows().length);
+  protected readonly detailHref = computed(() => {
+    this.navigation.fragmentFocus();
 
-    if (!ledger) {
-      return [];
-    }
+    const url = this.router.createUrlTree(['/personal/movements/detail'], { queryParamsHandling: 'preserve' });
 
-    const month = this.currentMonth() || undefined;
-    const entries = listMovements(ledger, { ...this.selection(), month });
-
-    return entries.reverse().sort((a, b) => b.movement.date.localeCompare(a.movement.date));
+    return this.location.prepareExternalUrl(this.router.serializeUrl(url));
   });
 
   protected readonly saving = this.changes.busy;
@@ -228,8 +301,36 @@ export class Movements {
     });
   }
 
-  protected openDetail(id: string): void {
-    void this.router.navigate(['/personal/movements/detail'], { fragment: id, queryParamsHandling: 'preserve' });
+  protected followRow(event: MouseEvent, id: string, row: HTMLElement): void {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    this.openedRow = { id, top: row.getBoundingClientRect().top };
+    this.openDetail(id);
+  }
+
+  protected showMore(focus: boolean): void {
+    const count = this.visibleCount();
+    const next = this.displayRows()[count];
+
+    if (!next) {
+      return;
+    }
+
+    this.shownCount.set(count + movementStep);
+
+    if (focus) {
+      this.focus.set(next.id);
+    }
   }
 
   protected edit(entry: Movement): void {
@@ -278,6 +379,14 @@ export class Movements {
 
       this.saved.set(result ? operation.kind : null);
 
+      if (result && this.route.routed && operation.kind === 'add_transaction' && operation.movementId) {
+        this.addedRow = operation.movementId;
+
+        if (!this.id()) {
+          this.navigationRow.set({ id: this.addedRow });
+        }
+      }
+
       return Boolean(result);
     } catch (error) {
       this.error.set(ledgerChangeError(error));
@@ -285,6 +394,10 @@ export class Movements {
       return false;
     }
   };
+
+  private openDetail(id: string): void {
+    void this.router.navigate(['/personal/movements/detail'], { fragment: id, queryParamsHandling: 'preserve' });
+  }
 
   private confirm(operation: FinanceOperation, before: Ledger, after: Ledger, commit: CommitLedgerChange) {
     if (operation.kind !== 'void_transaction' && operation.kind !== 'edit_transaction') {
@@ -326,18 +439,81 @@ export class Movements {
     );
   }
 
+  private readonly observeMore = afterRenderEffect({
+    write: (onCleanup) => {
+      const button = this.moreButton()?.nativeElement;
+      const count = this.visibleCount();
+      const Observer = button?.ownerDocument.defaultView?.IntersectionObserver;
+
+      if (!button || !Observer) {
+        return;
+      }
+
+      const observer = new Observer(
+        ([entry]) => {
+          if (
+            entry?.intersectionRatio === 1 &&
+            button.isConnected &&
+            this.visibleCount() === count &&
+            button.ownerDocument.activeElement !== button
+          ) {
+            this.showMore(false);
+          }
+        },
+        { rootMargin: '0px 0px -72px', threshold: 1 },
+      );
+
+      observer.observe(button);
+
+      onCleanup(() => observer.disconnect());
+    },
+  });
+
   private readonly focusRow = afterRenderEffect({
-    write: () => {
-      const id = this.focus() ?? this.navigation.fragmentFocus().fragment;
+    mixedReadWrite: () => {
+      const focus = this.focus();
+      const request = this.navigationRow();
+      const id = focus ?? (request === this.focusedNavigationRow ? undefined : request?.id);
 
       if (!id) {
         return;
       }
 
-      const row = this.rows().find(({ nativeElement }) => nativeElement.id === id);
+      const row = this.rows().find(({ nativeElement }) => nativeElement.id === id)?.nativeElement;
 
-      (row ?? (this.focus() ? this.heading() : undefined))?.nativeElement.focus();
-      this.focus.set(null);
+      if (!row) {
+        if (focus) {
+          this.heading()?.nativeElement.focus();
+          this.focus.set(null);
+        }
+
+        return;
+      }
+
+      const opened = this.openedRow;
+
+      if (opened?.id === id) {
+        const delta = row.getBoundingClientRect().top - opened.top;
+        const scroll = row.closest('[data-slot="page-scroll"]') ?? row.ownerDocument.scrollingElement;
+
+        row.focus({ preventScroll: true });
+        scroll?.scrollBy({ top: delta, behavior: 'instant' });
+        this.openedRow = undefined;
+      } else {
+        row.focus();
+      }
+
+      if (this.addedRow === id) {
+        this.addedRow = undefined;
+      }
+
+      this.shownCount.set(this.visibleCount());
+
+      if (focus) {
+        this.focus.set(null);
+      } else {
+        this.focusedNavigationRow = request;
+      }
     },
   });
 }

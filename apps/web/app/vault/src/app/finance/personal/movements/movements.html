@@ -34,7 +34,7 @@
         #heading
         appUI
         appNavigationHeading
-        [appHeadingFragment]="!id() && goalId() ? 'personal-movements' : ''"
+        [appHeadingFragment]="!id() && (goalId() || navigationRow()) ? 'personal-movements' : ''"
         id="personal-movements-title"
         [appHeadingFocus]="true"
       >
@@ -269,7 +269,7 @@
         aria-label="Movement list"
         i18n-aria-label="@@personalMovementList"
       >
-        @for (entry of rowsInView(); track entry.id) {
+        @for (entry of visibleRows(); track entry.id) {
           @if (route.routed) {
             @let movement = entry.movement;
             @let source = accounts().get(movement.accountId);
@@ -277,9 +277,8 @@
               <a
                 #row
                 [id]="entry.id"
-                routerLink="/personal/movements/detail"
-                [fragment]="entry.id"
-                queryParamsHandling="preserve"
+                [href]="detailHref() + '#' + entry.id"
+                (click)="followRow($event, entry.id, row)"
                 class="workspace-row flex-wrap justify-between ui-focus-ring"
               >
                 <span class="min-w-0 flex-1 basis-32">
@@ -333,6 +332,19 @@
           </li>
         }
       </ul>
+
+      @if (hasMore()) {
+        <button
+          appUI
+          #moreButton
+          type="button"
+          variant="secondary"
+          (click)="showMore(true)"
+          i18n="@@personalShowMoreMovements"
+        >
+          Show more transactions
+        </button>
+      }
 
       @if (route.routed) {
         <app-personal-activity-panel />

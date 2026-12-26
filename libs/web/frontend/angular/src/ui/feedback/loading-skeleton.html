@@ -1,7 +1,18 @@
-<span class="sr-only" role="status" i18n="@@contentLoading">Loading…</span>
+<span class="sr-only" role="status">
+  @if (visible()) {
+    <ng-container i18n="@@contentLoading">Loading…</ng-container>
+  }
+</span>
 
-<div aria-hidden="true">
+<div
+  [attr.aria-busy]="delayed() ? true : null"
+  [attr.aria-hidden]="delayed() ? null : true"
+  [class.pending]="!visible()"
+>
   @switch (shape()) {
+    @case ('line') {
+      <div appUI="skeleton" class="h-5 w-32"></div>
+    }
     @case ('form') {
       <div class="grid gap-3">
         <div appUI="skeleton" class="h-5 w-32"></div>

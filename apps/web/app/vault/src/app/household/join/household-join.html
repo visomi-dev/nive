@@ -1,9 +1,15 @@
 <main class="mx-auto grid w-full max-w-xl gap-4 px-4 py-8">
   <h1 appUI i18n="@@householdJoinHeading">Join a household</h1>
 
-  <section appUI="card" class="grid gap-4" [attr.aria-busy]="loading() || busy()">
+  @if (!pending() && !accepted()) {
+    <p id="household-join-disclosure" class="font-medium" i18n="@@householdJoinDisclosure">
+      Once your device is approved, you can see the household’s full transaction history.
+    </p>
+  }
+
+  <section appUI="card" class="grid min-h-48 content-start gap-4" [attr.aria-busy]="busy()">
     @if (loading()) {
-      <app-loading-skeleton shape="form" />
+      <app-loading-skeleton delayed shape="form" />
     } @else if (!session.full()) {
       @if (session.snapshot().access === 'unverified') {
         <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
@@ -89,10 +95,6 @@
         } @else {
           <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
         }
-
-        <p id="household-join-disclosure" i18n="@@householdJoinDisclosure">
-          Once your device is approved, you can see the household’s full transaction history.
-        </p>
 
         <button
           appUI
@@ -192,6 +194,21 @@
 
     @if (error()) {
       <p role="alert">{{ error() }}</p>
+
+      @if (!preview() && !pending() && session.full()) {
+        <button
+          appUI
+          #retry="appButton"
+          class="w-fit"
+          type="button"
+          variant="secondary"
+          uiBusyDelay="300"
+          (click)="retry.track(loadInvitation())"
+          i18n="@@householdRetryAccess"
+        >
+          Try again
+        </button>
+      }
     }
   </section>
 </main>

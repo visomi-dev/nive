@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, afterNextRender, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { LoadingSkeleton, Button, Heading, Text, Link, Card } from '@nive/web-angular/ui';
@@ -21,7 +21,10 @@ export class Sessions {
   private readonly session = inject(Session);
   private readonly navigation = inject(AuthNavigation);
 
+  private readonly loaded = signal(false);
+
   readonly action = inject(Action);
+  protected readonly loadFailed = computed(() => !this.loaded() && Boolean(this.action.error()));
 
   readonly entries = signal<SessionEntry[]>([]);
   readonly confirm = signal<string | null>(null);
@@ -53,6 +56,7 @@ export class Sessions {
     const result = await this.api.sessions();
 
     this.entries.set(result.sessions);
+    this.loaded.set(true);
   }
 
   revoke(id: string): void {
@@ -96,5 +100,9 @@ export class Sessions {
     this.confirm.update((current) => (current === id ? null : id));
   }
 
-  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload(), { name: 'load' }));
+  protected loadSessions(): Promise<void> {
+    return this.action.run(() => this.reload(), { name: 'load' });
+  }
+
+  private readonly initialize = afterNextRender(() => void this.loadSessions());
 }

@@ -53,6 +53,7 @@
 
 @layer base {
   :root {
+    --ui-loading-delay-ms: 2200;
     --ui-theme-duration-ms: 400;
     --ui-theme-easing: ease-in-out;
     color-scheme: light;

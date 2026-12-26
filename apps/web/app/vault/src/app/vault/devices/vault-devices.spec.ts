@@ -155,3 +155,63 @@ it('shows the current device first and keeps other owners and backups out of the
   expect(remove?.hasAttribute('aria-label')).toBe(false);
   expect(host.textContent).toContain('Household vault');
 });
+
+it.each(['short', 'long', 'failure'] as const)('reserves the device list during a %s wait', (outcome) => {
+  const loading = signal(true);
+  const notice = signal('');
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          canPair: () => false,
+          vaultReady: () => false,
+          workspaces: () => null,
+          loading,
+          notice,
+          privateResource: { membership: () => null },
+        },
+      },
+    ],
+  });
+
+  document.documentElement.style.setProperty('--ui-loading-delay-ms', '2200');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+
+  try {
+    const fixture = TestBed.createComponent(VaultDevices);
+
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+
+    expect(host.querySelector('h1')?.textContent?.trim()).toBe('Devices');
+    expect(host.textContent).toContain('Personal vault');
+    vi.advanceTimersByTime(outcome === 'long' ? 2199 : 100);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-loading-skeleton]')).toBeNull();
+
+    if (outcome === 'long') {
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(host.querySelector('[data-loading-skeleton]')).toBeTruthy();
+    }
+
+    loading.set(false);
+
+    if (outcome === 'failure') {
+      notice.set('We couldn’t load devices. Try again.');
+    }
+
+    fixture.detectChanges();
+    expect(host.querySelector('app-loading-skeleton')).toBeNull();
+
+    if (outcome === 'failure') {
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('Try again.');
+    }
+  } finally {
+    vi.useRealTimers();
+    document.documentElement.style.removeProperty('--ui-loading-delay-ms');
+  }
+});
