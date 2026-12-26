@@ -40,6 +40,8 @@ const tags = { tag: ['@household', '@passkeys', '@vault-unlock'] };
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== 'chromium', 'Uses Chromium virtual passkeys');
+  // Leave room for one full request-limit window.
+  test.setTimeout(150_000);
 });
 
 async function observePrfRequests(page: Page, omit?: 'personal' | 'household') {
@@ -173,7 +175,8 @@ async function createPasskeyHousehold(page: Page, name = 'Synthetic owner') {
 async function expectHousehold(page: Page) {
   await expect(ledger(page)).toBeVisible(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+  // Repeated visits can reach the account's per-minute request limit. Sync resumes when that minute ends.
+  await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 75_000 });
 }
 
 async function signOut(page: Page) {
