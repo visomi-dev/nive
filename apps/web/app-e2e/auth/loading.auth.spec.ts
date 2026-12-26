@@ -164,7 +164,7 @@ for (const locale of ['en', 'es'] as const) {
 
           const reducedMask = await button.evaluate((element) => getComputedStyle(element, '::after').maskImage);
 
-          expect(reducedMask).toContain('isotype');
+          expect(reducedMask).toContain('nive-loader-still');
 
           await page.screenshot({ path: info.outputPath(`${locale}-${method}-static.png`), caret: 'initial' });
 

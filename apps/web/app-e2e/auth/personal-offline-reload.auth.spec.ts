@@ -157,6 +157,11 @@ async function enterPin(page: Page): Promise<void> {
   const pinField = page.getByRole('region', { name: 'Welcome back' }).getByLabel('Your PIN', { exact: true });
 
   await pinField.fill(pin);
+
+  // Personal renders these routes after the vault's ledger is available.
+  await expect(page.locator('app-personal-index, app-personal-accounts, app-personal-movements')).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 async function saveOfflineWhileGoingBack(page: Page, save: Locator): Promise<void> {

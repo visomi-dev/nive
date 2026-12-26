@@ -1,5 +1,6 @@
 ---
-import logotype from '../../../../../../../assets/brand/logotype-nive.svg?url';
+import logotype from '../../../../../../../assets/brand/logotype.svg?url';
+import darkLogotype from '../../../../../../../assets/brand/logotype-dark.svg?url';
 import Label from '../../../components/label.astro';
 import ThemeSelect from '../../../components/theme-select.astro';
 import Text from '../../../components/text.astro';
@@ -38,7 +39,9 @@ const destinations = [
         href={`/${locale}/ui/`}
         class="ui-focus-ring flex min-h-11 items-center gap-3 rounded-lg font-heading font-bold"
       >
-        <img src={logotype} alt="Nive" width="194" height="40" class="h-10 w-[194px] object-contain dark:invert" />
+        <img src={logotype} alt="Nive" width="247" height="85" class="block h-10 w-auto dark:hidden" />
+
+        <img src={darkLogotype} alt="Nive" width="247" height="85" class="hidden h-10 w-auto dark:block" />
       </a>
 
       <div class="space-y-1">

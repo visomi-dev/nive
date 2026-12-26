@@ -1,22 +1,23 @@
 # Nive brand assets
 
-Margen is the Nive symbol. The two corners and central block represent a
-balance carrying into the next budget period. The color tile pairs forest
-and lime, with an inverted palette for the dark favicon. The Manrope Bold
-wordmark is outlined for consistent SVG and email rendering.
+Quincena is the Nive symbol. The isotype is the standalone N on a transparent
+72 × 72 canvas. The logotype combines the N with the Nive lettering on a
+247 × 85 canvas. Use the supplied dark variants on dark surfaces. The favicon,
+home-screen icon and manifest icons use the approved tiled artwork.
 
-Astro imports the SVGs from this directory. Angular copies them to each
-localized output so the favicon and shared app, auth, and shell logos resolve
-under both language prefixes.
+Astro imports the web artwork from this directory. Angular copies it to both
+localized outputs. The gateway serves the account build's English brand files
+at `/static/brand/` for shared shell and handoff images. The site and the three
+Angular surfaces share the manifest metadata and icons in `site.webmanifest`.
 
-The compact isotype and horizontal app logotype use the same knockout tile.
-The shared loader masks use the Margen silhouette with the static isotype
-for reduced-motion preferences.
+The shared loader uses the animated Quincena SVG as an alpha mask and switches
+to the still SVG for reduced-motion preferences. The surface supplies its
+existing color.
 
-`public.json` allowlists the versioned email logo and BIMI artwork under
-`/static/brand/`. The version 2 email PNG rasterizes the color logotype
-and version 2 BIMI artwork is an unsigned candidate. Version 1 URLs retain
-their original files for previously sent email and external references.
+`public.json` allowlists versioned email and BIMI artwork under `/static/brand/`.
+The current email PNG has an opaque white background. The current BIMI artwork
+has a forest background and is an unsigned candidate. Previously published
+versions keep their original URLs and bytes.
 
 The locally served fonts are Manrope and JetBrains Mono. Their SIL Open Font
 License notices are in [licenses](../../licenses).
