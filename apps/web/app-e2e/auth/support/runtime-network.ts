@@ -3,14 +3,34 @@ import { basename, join } from 'node:path';
 
 import type * as RevokeDiagnostics from './runtime-revoke-diagnostics';
 
+const entry = basename(process.argv[1] ?? '');
+const agent = entry === 'agent.mjs';
+
+if (agent) {
+  if (process.env['E2E_RUNTIME_OWNED_AGENT'] !== 'true') {
+    throw new Error('fixture_requires_owned_runtime_agent');
+  }
+
+  // Node consumes these during startup. Keep IPC setup private to this process.
+  delete process.env['NODE_CHANNEL_FD'];
+  delete process.env['NODE_CHANNEL_SERIALIZATION_MODE'];
+
+  if (!process.connected) {
+    process.exit(0);
+  }
+
+  // The worker cannot run teardown after SIGKILL.
+  process.once('disconnect', () => process.exit(0));
+  // Let the agent exit normally once its server has shut down.
+  process.channel?.unref();
+}
+
 // The CLI starts this preload with Node's native TypeScript loader.
 await import(new URL('../../../../../libs/development/testing/src/loopback-origins.cjs', import.meta.url).href);
 
 const origin = new URL(process.env['NIVE_WEB_ORIGIN']!);
 const address = process.env['E2E_RUNTIME_ADDRESS']!;
 const directory = process.env['NIVE_RUNTIME_DIR']!;
-const entry = basename(process.argv[1] ?? '');
-const agent = entry === 'agent.mjs';
 const diagnosticsMarker = process.env['E2E_RUNTIME_DIAGNOSTICS_MARKER'];
 
 if (
@@ -19,10 +39,6 @@ if (
   !/^2001:db8:[\da-f]+:[\da-f]+::1$/.test(address)
 ) {
   throw new Error('isolated_runtime_fixture_required');
-}
-
-if (agent && process.env['E2E_RUNTIME_OWNED_AGENT'] !== 'true') {
-  throw new Error('fixture_requires_owned_runtime_agent');
 }
 
 if (diagnosticsMarker && (agent || entry === 'main.mjs')) {

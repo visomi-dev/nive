@@ -9,6 +9,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { captureBrowserFailures, remainingVaultCooldown } from './capture-browser-failures';
 import { authFixtureSessionSecret } from './auth-fixture-config';
+import type { RuntimeFactory } from './runtime';
 
 import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
 
@@ -617,7 +618,16 @@ export async function passwordStart(page: Page, email: string, value = password)
   await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
 }
 
-export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void }>({
+export const runtimeTest = base.extend<{ runtime: RuntimeFactory }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
+  runtime: async ({}, use) => {
+    const { useRuntimes } = await import('./runtime');
+
+    await useRuntimes(use);
+  },
+});
+
+export const test = runtimeTest.extend<{ consoleErrors: void; rateLimitIsolation: void }>({
   consoleErrors: [async ({ browser }, use, info) => captureBrowserFailures(browser, use, info), { auto: true }],
   rateLimitIsolation: [
     async ({ consoleErrors: _consoleErrors, context }, use) => {

@@ -593,6 +593,8 @@ test(
 
       evidence.mark('Open the recovered Household and check partial recovery');
 
+      await waitForRequestWindow(19);
+
       await fresh.goto(survivor.url());
 
       await openHousehold(fresh, localPin);
