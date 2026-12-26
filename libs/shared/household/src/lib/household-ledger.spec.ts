@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { householdCapacity } from './household-capacity';
 import {
   changeHouseholdLedger,
   createHouseholdLedger,
@@ -231,4 +232,30 @@ describe('household ledger', () => {
     expect(next.expenses[0]).toEqual(posted.expenses[0]);
     expect(next.expenses[1]).toMatchObject({ date: '2026-03-28', amountMinor: '2000', recurringId: recurring.id });
   });
+});
+
+it('retains separate 400-entry storage limits and counts voided rows', () => {
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    expenses: Array.from({ length: 400 }, () => ({ ...expense, id: crypto.randomUUID(), voided: true })),
+    contributions: Array.from({ length: 400 }, () => ({
+      ...contribution,
+      id: crypto.randomUUID(),
+      memberId: owner.id,
+      voided: true,
+    })),
+  };
+
+  expect(householdLedgerSchema.safeParse(ledger).success).toBe(true);
+  expect(householdCapacity(ledger)).toEqual([
+    { kind: 'expense', used: 400, limit: 400, remaining: 0 },
+    { kind: 'contribution', used: 400, limit: 400, remaining: 0 },
+  ]);
+  expect(householdLedgerSchema.safeParse({ ...ledger, expenses: [...ledger.expenses, expense] }).success).toBe(false);
+  expect(
+    householdLedgerSchema.safeParse({
+      ...ledger,
+      contributions: [...ledger.contributions, { ...contribution, memberId: owner.id }],
+    }).success,
+  ).toBe(false);
 });

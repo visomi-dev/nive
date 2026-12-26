@@ -1,6 +1,8 @@
 import { bootstrapPlanSchema } from '@nive/finance';
+import { HouseholdCapacityError } from '@nive/household';
 import { z } from 'zod';
 
+import { InvalidFinanceInput } from './finance-errors';
 import {
   applyFinanceCommand,
   financeReply,
@@ -9,6 +11,7 @@ import {
   writeFinanceCommand,
 } from './finance-protocol';
 import {
+  householdCapacityFailure,
   householdReply,
   householdReview,
   readHouseholdCommand,
@@ -37,6 +40,7 @@ export const vaultReply = z.union([
   z.strictObject({ batchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
+  householdCapacityFailure,
   householdReply,
   vaultStatusReply,
 ]);
@@ -101,3 +105,51 @@ export type Notice =
   | { recoverySaved: true; passphrase: string }
   | { approvalDigest: string; householdReview?: HouseholdReview };
 export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;
+
+export function vaultRequestFrames(
+  command: unknown,
+  acceptsBatchNotices: boolean,
+  householdCapacity: boolean,
+): unknown[] {
+  // Retry only when an earlier agent rejects the envelope before dispatch.
+  return [
+    ...(householdCapacity ? [{ acceptBatchNotices: true, acceptHouseholdCapacity: true, command }] : []),
+    ...(acceptsBatchNotices ? [{ acceptBatchNotices: true, command }] : []),
+    command,
+  ];
+}
+
+export function legacyVaultReply(result: object): object {
+  if ('data' in result && result.data && typeof result.data === 'object' && 'capacity' in result.data) {
+    // Published clients validate replies with strict schemas.
+    const { capacity: _capacity, ...data } = result.data;
+
+    return { ...result, data };
+  }
+
+  return result;
+}
+
+export function householdCapacityFailureReply(error: HouseholdCapacityError, acceptsCapacity: boolean) {
+  return acceptsCapacity
+    ? { error: error.code, capacity: error.capacity }
+    : { error: 'invalid_input', field: 'operations' };
+}
+
+export function decodeVaultReply(frame: unknown) {
+  const result = vaultReply.parse(frame);
+
+  if ('error' in result) {
+    if ('capacity' in result) {
+      throw new HouseholdCapacityError(result.error, result.capacity);
+    }
+
+    if (result.error === 'invalid_input' && result.field) {
+      throw new InvalidFinanceInput(result.field);
+    }
+
+    throw new Error(result.error);
+  }
+
+  return result;
+}
