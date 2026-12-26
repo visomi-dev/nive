@@ -35,9 +35,11 @@ export class GoogleVerify {
       async () => {
         await this.google.verify(pending.flowId, code);
 
-        this.journey.clear();
-
-        await this.navigation.complete();
+        try {
+          await this.navigation.complete();
+        } finally {
+          this.journey.clearAfterNavigation();
+        }
       },
       { name: 'verify' },
     );

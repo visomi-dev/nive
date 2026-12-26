@@ -84,9 +84,11 @@ export class RecoveryVerify {
                 value.kind === 'none' ? undefined : { kind: value.kind as Factor['kind'], code: value.factor },
               );
 
-              this.journey.clear();
-
-              await this.navigation.complete(result);
+              try {
+                await this.navigation.complete(result);
+              } finally {
+                this.journey.clearAfterNavigation();
+              }
             } finally {
               this.fields().reset({ ...this.model(), code: '', factor: '' });
               this.attempted.set(false);

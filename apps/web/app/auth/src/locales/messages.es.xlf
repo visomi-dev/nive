@@ -1310,6 +1310,10 @@
           <context context-type="linenumber">23,25</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -525,7 +525,7 @@ it('returns vault-origin handoffs only to their named account surface', async ()
 it.each([
   ['en', 'One moment…'],
   ['es', 'Un momento…'],
-])('serves branded handoff progress in %s with local assets and no storage or referrer', async (lang, heading) => {
+])('serves a localized handoff canvas in %s with no storage or referrer', async (lang, heading) => {
   const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
 
   await once(server, 'listening');
@@ -542,19 +542,22 @@ it.each([
     expect(page.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-/);
     expect(page.body).toContain(`<html lang="${lang}">`);
     expect(page.body).toContain(`<title>${heading} · Nive</title>`);
-    expect(page.body).toContain(`<h1>${heading}</h1>`);
-    expect(page.body).toContain(`<progress aria-label="${heading}"></progress>`);
-    expect(page.body).not.toMatch(/<(?:picture|img)\b/);
+    expect(page.body).toContain(`<p class="sr-only" role="status">${heading}</p>`);
+    expect(page.body).toContain(`<meta name="auth-origin" content="${origins.auth}">`);
+    expect(page.body).not.toMatch(/<(?:a|h1|progress|picture|img|svg)\b/);
     expect(page.body).toContain('href="/handoff/entry.css"');
+    const nonce = page.headers['content-security-policy'].match(/'nonce-([^']+)'/)?.[1];
+
+    expect(nonce).toBeDefined();
+    expect(page.body).toContain(`<script nonce="${nonce}">`);
     expect(page.body).not.toMatch(/<style|\son\w+=/);
 
     const css = await hostRequest(port, vaultHost, '/handoff/entry.css');
 
     expect(css.status).toBe(200);
     expect(css.headers['content-type']).toContain('text/css');
-    expect(css.body).toContain("mask: url('/static/brand/nive-loader-smil.svg')");
-    expect(css.body).toContain('@media (prefers-reduced-motion: reduce)');
-    expect(css.body).toContain("mask-image: url('/static/brand/nive-loader-still.svg')");
+    expect(css.body).toContain('@media (prefers-color-scheme: dark)');
+    expect(css.body).toContain('background: var(--canvas)');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }

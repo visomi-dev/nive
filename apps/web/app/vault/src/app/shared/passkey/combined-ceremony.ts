@@ -14,6 +14,7 @@ import { Email } from '@nive/web-angular/auth/email/email';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
 import type { Pending } from '@nive/web-angular/auth/session/models';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
@@ -51,6 +52,7 @@ export class CombinedCeremony {
   private readonly keys = inject(CombinedPasskey);
   private readonly email = inject(Email);
   private readonly journey = inject(Journey);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly navigation = inject(AuthNavigation);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -371,7 +373,7 @@ export class CombinedCeremony {
 
     const intent = this.stepUpIntent ? `#${this.stepUpIntent}` : '';
 
-    view.location.replace(`${origin}/handoff/start?${query}${intent}`);
+    this.documentNavigation.start(`${origin}/handoff/start?${query}${intent}`, { replace: true });
   }
 
   private transferSecret(view: Window, credentialId: string): void {

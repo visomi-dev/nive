@@ -63,9 +63,11 @@ export class EmailVerify {
         const verified = await this.email.verify(pending.flowId, code);
         const newPersonalAccount = this.journey.verifiedSignupAccount(verified);
 
-        this.journey.clear();
-
-        await this.navigation.complete(undefined, newPersonalAccount);
+        try {
+          await this.navigation.complete(undefined, newPersonalAccount);
+        } finally {
+          this.journey.clearAfterNavigation();
+        }
       },
       { name: 'verify' },
     );

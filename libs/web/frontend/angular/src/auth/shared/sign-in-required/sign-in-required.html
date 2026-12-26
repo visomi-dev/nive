@@ -1,4 +1,4 @@
-@if (status() === 'loading') {
+@if (departing() || status() === 'loading') {
   <app-centered-loader i18n="@@contentLoading">Loading…</app-centered-loader>
 } @else if (connectionIssue()) {
   <div class="grid gap-4">

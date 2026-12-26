@@ -9,6 +9,7 @@ import {
   type UrlTree,
 } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 
 import { isAdminSession, Session } from './session';
@@ -265,6 +266,7 @@ function pinResetReturn(url: URL): string | null {
 }
 
 export const anonymousGuard: CanActivateFn = async (route, state) => {
+  const documentNavigation = inject(DocumentNavigation);
   const session = inject(Session);
   const router = inject(Router);
   const document = inject(DOCUMENT);
@@ -282,7 +284,7 @@ export const anonymousGuard: CanActivateFn = async (route, state) => {
   const auth = links.surface() === 'vault' && links.origin('auth');
 
   if (!request && auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
-    document.defaultView.location.replace(new URL(location.prepareExternalUrl(state.url), auth));
+    documentNavigation.start(new URL(location.prepareExternalUrl(state.url), auth).href, { replace: true });
 
     return false;
   }
@@ -363,6 +365,7 @@ export const fullGuard: CanActivateFn = async (route, state) => {
 };
 
 function authRedirect() {
+  const documentNavigation = inject(DocumentNavigation);
   const document = inject(DOCUMENT);
   const request = inject(REQUEST, { optional: true });
   const router = inject(Router);
@@ -384,7 +387,7 @@ function authRedirect() {
     const target = links.href('auth', path);
 
     if (document.defaultView?.navigator.onLine) {
-      document.defaultView.location.replace(target);
+      documentNavigation.start(target, { replace: true });
 
       return false;
     }

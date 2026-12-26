@@ -12,7 +12,9 @@
     <app-google-progress [active]="googlePending" />
 
     @if (showContinue) {
-      <button appUI class="w-full" (click)="navigation.complete()" i18n="@@authContinue">Continue</button>
+      <button appUI class="w-full" [uiBusy]="action.departing()" (click)="navigation.complete()" i18n="@@authContinue">
+        Continue
+      </button>
     } @else if (session.providers()?.singlePasskeySignup) {
       <a appUI="button" [href]="navigation.combinedPasskeyLink('sign-up')" i18n="@@combinedCreatePasskey">
         Create my passkey

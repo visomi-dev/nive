@@ -7,7 +7,7 @@
     </p>
   </header>
 
-  @if (pending()) {
+  @if (pending() || action.pending() === 'completePassword') {
     <p appUI tone="muted" i18n="@@authReplacementPasswordHint">
       Verify your new password with a code from your authenticator app or a backup code.
     </p>

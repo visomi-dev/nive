@@ -2,6 +2,7 @@ import { DOCUMENT, Location } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
 import { Session } from '../session/session';
@@ -13,6 +14,7 @@ import type { Journey } from './journey';
 @Service()
 export class AuthNavigation {
   private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -31,12 +33,14 @@ export class AuthNavigation {
     const value = queryParams['returnTo'];
     const target = safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
 
+    const anchor = fragment ?? this.document.defaultView?.location.hash.slice(1);
+
     // A document redirect can carry the old public anchor into the sign-in URL.
     if (
       (target === '/vault' || target?.startsWith('/vault?')) &&
-      (fragment === 'vault-access-heading' || fragment === 'vault-backup')
+      (anchor === 'vault-access-heading' || anchor === 'vault-backup')
     ) {
-      return safeReturnTo(`${target}#${fragment}`, '/');
+      return safeReturnTo(`${target}#${anchor}`, '/');
     }
 
     return target;
@@ -82,9 +86,7 @@ export class AuthNavigation {
       const localized = this.location.prepareExternalUrl(target);
       const query = new URLSearchParams({ lang: localized.split('/')[1], returnTo: localized });
 
-      this.document.defaultView?.location.replace(`/handoff/send?${query}`);
-
-      return true;
+      return this.documentNavigation.start(`/handoff/send?${query}`, { replace: true });
     }
 
     return this.router.navigateByUrl(target, { replaceUrl: Boolean(welcome) });
@@ -124,9 +126,7 @@ export class AuthNavigation {
     const origin = this.links.origin('auth');
 
     if (view && origin && origin !== view.location.origin && target.startsWith('/auth/')) {
-      view.location.replace(this.links.href('auth', target));
-
-      return true;
+      return this.documentNavigation.start(this.links.href('auth', target), { replace: true });
     }
 
     return false;

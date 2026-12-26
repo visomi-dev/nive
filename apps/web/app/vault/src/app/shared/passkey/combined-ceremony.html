@@ -108,7 +108,13 @@
           Your device will ask for your fingerprint, face or PIN.
         </p>
 
-        <button appUI type="button" [disabled]="action.busy()" (click)="signIn()">
+        <button
+          appUI
+          type="button"
+          [disabled]="action.busy() && action.pending() !== 'sign-in'"
+          [uiBusy]="action.pending() === 'sign-in'"
+          (click)="signIn()"
+        >
           @if (confirming()) {
             <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>
           } @else {

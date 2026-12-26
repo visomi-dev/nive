@@ -12577,6 +12577,10 @@
         <source>We couldn’t check your household access.</source>
       <target>No pudimos confirmar tu acceso al hogar.</target>
       </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

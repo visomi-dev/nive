@@ -91,7 +91,7 @@ test(
 );
 
 test(
-  'returns to your words through the signed-out legacy backup link',
+  'returns to your words when the signed-out legacy backup link is followed before startup',
   { tag: '@vault-unlock' },
   async ({ page, browser }) => {
     test.slow();
@@ -105,9 +105,35 @@ test(
     try {
       const other = await fresh.newPage();
 
-      await other.goto(surfacePath('vault', '/en/vault?open=personal#vault-backup'));
+      let release!: () => void;
+      const bootstrap = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const mainModule = /auth\.nive\.localhost:[0-9]+\/en\/main(?:-[A-Z0-9]+)?\.js$/i;
 
-      await other.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+      await other.route(mainModule, async (route) => {
+        await bootstrap;
+
+        await route.continue().catch(() => undefined);
+      });
+
+      try {
+        const requested = other.waitForRequest(mainModule);
+
+        await other.goto(surfacePath('vault', '/en/vault?open=personal#vault-backup'), { waitUntil: 'commit' });
+
+        await requested;
+
+        await expect(other).toHaveURL(/\/auth\/sign-in\?returnTo=%2Fvault#vault-backup$/);
+
+        await expect(other.locator('app-root')).toHaveAttribute('ngh', /./);
+
+        await other.getByRole('link', { name: 'Sign in with a password', exact: true }).click({ noWaitAfter: true });
+
+        await expect(other).toHaveURL(/\/auth\/sign-in\/password\?returnTo=%2Fvault%23vault-backup$/);
+      } finally {
+        release();
+      }
 
       await other.getByLabel('Email address', { exact: true }).fill(journey.email);
 

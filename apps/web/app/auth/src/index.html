@@ -26,9 +26,53 @@
 
   <body class="min-h-dvh">
     <app-root ngCspNonce="__VISOMI_CSP_NONCE__">
-      <span class="grid min-h-dvh place-items-center" aria-hidden="true">
-        <span class="inline-block size-12 ui-loader text-blue-600 dark:text-blue-400"></span>
+      <span class="document-startup-loader grid min-h-dvh place-items-center" aria-hidden="true">
+        <span class="inline-block size-12 ui-loader"></span>
       </span>
+      <script nonce="__VISOMI_CSP_NONCE__">
+        {
+          const loader = document.currentScript.previousElementSibling;
+          const [reveal] = loader.getAnimations();
+          if (reveal) {
+            reveal.currentTime = performance.now();
+          }
+
+          try {
+            const scheme = localStorage.getItem('nive.theme');
+            if (scheme === 'dark' || scheme === 'light') {
+              loader.dataset.colorScheme = scheme;
+            }
+          } catch {
+            // Use the system scheme when storage is unavailable.
+          }
+        }
+      </script>
     </app-root>
+    <script nonce="__VISOMI_CSP_NONCE__">
+      {
+        // HTTP redirects can carry a public vault anchor into this document's fragment.
+        // Preserve it when a server-rendered sign-in link is followed before Angular starts.
+        const { hash } = location;
+        if (hash === '#vault-backup' || hash === '#vault-access-heading') {
+          document.addEventListener(
+            'click',
+            (event) => {
+              const link = event.target instanceof Element && event.target.closest('a[data-vault-return]');
+              if (!link) {
+                return;
+              }
+
+              const target = new URL(link.href);
+              const returnTo = target.searchParams.get('returnTo');
+              if (returnTo === '/vault' || returnTo?.startsWith('/vault?')) {
+                target.searchParams.set('returnTo', returnTo + hash);
+                link.href = target.href;
+              }
+            },
+            { capture: true },
+          );
+        }
+      }
+    </script>
   </body>
 </html>
