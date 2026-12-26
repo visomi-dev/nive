@@ -2,7 +2,7 @@ import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { VaultError, type DeviceProof, type SigningPin } from '@visomi-stack/shared-db';
+import { VaultError, type DeviceProof, type SigningPin, type WrappingContext } from '@visomi-stack/shared-db';
 import { WebCryptoDevices, encodeBytes } from '@visomi-stack/web-frontend-db';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -49,7 +49,10 @@ it('matches the inbox review URL when the requesting device opened a different n
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: DatabaseHttp, useValue: {} }] });
   const router = TestBed.inject(Router);
   const location = TestBed.inject(Location);
-  const drafts = new ExamplePairingDraft(target, window, router, location, { api: TestBed.inject(DatabaseHttp) });
+  const drafts = new ExamplePairingDraft(target, window, router, location, {
+    api: TestBed.inject(DatabaseHttp),
+    use: 'personal',
+  });
   const inboxEntry = { ...target, objectId: id(9), requestId: proof.requestId };
   const inbox = router.createUrlTree(['/vault/pairing'], { queryParams: vaultReviewParams(inboxEntry) });
   const recipient = new URL(drafts.reviewLink(proof));
@@ -59,7 +62,45 @@ it('matches the inbox review URL when the requesting device opened a different n
   expect(recipient.searchParams.get('requestId')).toBe(proof.requestId);
 });
 
-async function setup(recipient = false) {
+it('does not open or resume a pairing draft bound to another passkey use', async () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: DatabaseHttp, useValue: {} }] });
+  const api = TestBed.inject(DatabaseHttp);
+  const router = TestBed.inject(Router);
+  const location = TestBed.inject(Location);
+  const invited = new ExamplePairingDraft(target, window, router, location, { api, use: 'household' });
+  const context: WrappingContext = {
+    key: proof.key,
+    ownerId: proof.ownerId,
+    deviceId: proof.deviceId,
+    origin: window.location.origin,
+    method: 'passkey-prf',
+    methodId: 'AQ',
+    use: 'personal',
+  };
+  const signal = new AbortController().signal;
+  const storageKey = invited.draftKey(context.ownerId);
+  const entry = JSON.stringify({ context, proof });
+
+  try {
+    window.localStorage.setItem(storageKey, entry);
+
+    expect(invited.readDraft(context.ownerId, context.key)).toBeUndefined();
+
+    await expect(invited.resume(context.ownerId, context.key, signal)).resolves.toBeNull();
+
+    expect(window.localStorage.getItem(storageKey)).toBe(entry);
+
+    const correct = { ...context, use: 'household' as const };
+
+    invited.save(correct, { proof });
+
+    await expect(invited.resume(context.ownerId, context.key, signal)).resolves.toMatchObject({ context: correct });
+  } finally {
+    window.localStorage.removeItem(storageKey);
+  }
+});
+
+async function setup(recipient = false, credentials?: string[]) {
   const cancellation = new AbortController();
   const api = { vault: vi.fn().mockResolvedValue(proof) };
   const recoveryTargets = vi.fn().mockResolvedValue([]);
@@ -83,7 +124,9 @@ async function setup(recipient = false) {
 
   vi.spyOn(ExamplePairingEnrollment.prototype, 'registeredBinding').mockResolvedValue(recipient ? undefined : context);
 
-  if (recipient) {
+  if (credentials) {
+    vi.spyOn(ExamplePairingDraft.prototype, 'resume').mockResolvedValue(null);
+  } else if (recipient) {
     vi.spyOn(ExamplePairingDraft.prototype, 'resume').mockResolvedValue({
       context: { ...context, deviceId: proof.deviceId },
       proof,
@@ -100,8 +143,8 @@ async function setup(recipient = false) {
     providers: [
       provideRouter([]),
       ExampleVaultPairing,
-      { provide: VaultWorkspaces, useValue: { recoveryTargets } },
-      { provide: AuthHttp, useValue: { request: vi.fn().mockResolvedValue({ credentialIds: [] }) } },
+      { provide: VaultWorkspaces, useValue: { passkeyUse: vi.fn().mockResolvedValue('personal'), recoveryTargets } },
+      { provide: AuthHttp, useValue: { request: vi.fn().mockResolvedValue({ credentialIds: credentials ?? [] }) } },
       { provide: DatabaseHttp, useValue: api },
       { provide: ClientDatabase, useValue: { replica: vi.fn().mockResolvedValue({ close: vi.fn() }) } },
       { provide: UnlockCapabilities, useValue: {} },
@@ -135,6 +178,15 @@ it('opens the local approver view without downloading a roster before approval',
 
   expect(pairing.approverReady()).toBe(true);
   expect(roster).not.toHaveBeenCalled();
+});
+
+it.each([
+  { credentials: [], mayCreate: true, kind: 'no' },
+  { credentials: ['AQ'], mayCreate: false, kind: 'an existing' },
+])('allows creation with $kind vault credential in the account directory', async ({ credentials, mayCreate }) => {
+  const { pairing } = await setup(true, credentials);
+
+  expect(pairing.mayCreatePasskey()).toBe(mayCreate);
 });
 
 it.each(['idle', 'pagehide'] as const)('clears recovery drafts on %s with no open custody', async (reason) => {
@@ -506,7 +558,10 @@ it('recovers another scope when the selected vault does not accept the words', a
   const second = { ...target, scopeId: id(9) };
   const words = 'abacus '.repeat(12).trim();
 
-  recoveryTargets.mockResolvedValue([target, second]);
+  recoveryTargets.mockResolvedValue([
+    { target, use: 'personal' },
+    { target: second, use: 'household' },
+  ]);
   const registered = {
     ...context,
     key: { ...context.key, scope: { ...context.key.scope, resourceId: second.scopeId } },

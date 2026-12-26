@@ -32,6 +32,7 @@ import {
   type MembershipHead,
   type MembershipPayload,
   type MembershipPin,
+  type VaultPasskeyUse,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -43,7 +44,7 @@ import { VaultSession } from '../shared/vault/vault-session';
 
 import { forgetPersonalMembership } from './example-membership';
 import { deviceDraftDigest, PersonalVaultDraft, personalVaultDraftKey } from './personal-vault-draft';
-import { PendingUploadError, VaultResource } from './vault-resource';
+import { PendingUploadError, VaultResource, vaultWorkspaceUse } from './vault-resource';
 
 afterEach(() => {
   TestBed.resetTestingModule();
@@ -147,13 +148,14 @@ async function fixture(
     budgetRotation = false,
     protocol = 1,
     personalLedger = false,
+    use = 'personal',
     ...routeData
   }: {
-    householdVault?: boolean;
     offlinePersonal?: boolean;
     budgetRotation?: boolean;
     protocol?: 1 | 2;
     personalLedger?: boolean;
+    use?: VaultPasskeyUse;
   } = {},
 ) {
   const target = {
@@ -171,6 +173,7 @@ async function fixture(
     ownerId: '44444444-4444-4444-8444-444444444444',
     deviceId: '55555555-5555-4555-8555-555555555555',
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
     origin: 'https://synthetic.example.test',
   };
@@ -325,6 +328,7 @@ async function fixture(
   TestBed.configureTestingModule({
     providers: [
       VaultResource,
+      { provide: vaultWorkspaceUse, useValue: use },
       {
         provide: Session,
         useValue: {
@@ -370,7 +374,7 @@ async function fixture(
 it.each(['return exit', 'sign-out', 'account change', 'explicit lock', 'vault change'] as const)(
   'discards a Household membership reply after %s',
   async (exit) => {
-    const f = await fixture(1, 1, true, false, { householdVault: true });
+    const f = await fixture(1, 1, true, false, { use: 'household' });
     const request = new AbortController();
     let verificationStarted!: (signal: AbortSignal) => void;
     let finishVerification!: () => void;
@@ -766,7 +770,7 @@ it('keeps the retained PIN vault open while retrying signed membership verificat
 
   vi.useFakeTimers();
   const pin = new TextEncoder().encode('012345');
-  const local = { ...f.binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+  const local = { ...f.binding, method: 'pin-argon2id' as const, use: undefined, methodId: 'A'.repeat(43) };
 
   f.vault.localLatestBinding.mockResolvedValue(local);
   f.api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
@@ -792,7 +796,7 @@ it.each([
   { status: 503, delay: 1_000, retryAfter: '' },
   { status: 0, delay: 1_000, retryAfter: '' },
 ])('keeps Household custody open after HTTP $status and verifies on retry', async ({ status, delay, retryAfter }) => {
-  const f = await fixture(1, 1, true, false, { householdVault: true });
+  const f = await fixture(1, 1, true, false, { use: 'household' });
 
   vi.useFakeTimers();
   let started!: () => void;
@@ -828,7 +832,7 @@ it.each([
 });
 
 it('locks Household custody immediately when the server denies membership access', async () => {
-  const f = await fixture(1, 1, true, false, { householdVault: true });
+  const f = await fixture(1, 1, true, false, { use: 'household' });
 
   f.api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
 
@@ -844,7 +848,7 @@ it('locks Household custody immediately when the server denies membership access
 it('restores the retained PIN vault locally and verifies membership on the first authorized sync', async () => {
   const f = await fixture(1, 1, true);
   const pin = new TextEncoder().encode('012345');
-  const local = { ...f.binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+  const local = { ...f.binding, method: 'pin-argon2id' as const, use: undefined, methodId: 'A'.repeat(43) };
 
   f.vault.localLatestBinding.mockResolvedValue(local);
 

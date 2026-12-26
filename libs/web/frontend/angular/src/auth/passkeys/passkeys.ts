@@ -57,14 +57,28 @@ export class Passkeys {
 
     signal.throwIfAborted();
 
-    const response = await startRegistration({ optionsJSON: options.options });
+    const { extensions: _extensions, ...optionsJSON } = options.options;
+    const { id, rawId, type, response } = await startRegistration({ optionsJSON });
 
     signal.throwIfAborted();
 
     return this.http.request(
       'POST',
       '/passkeys/registration/verify',
-      { challengeId: options.challengeId, response },
+      {
+        challengeId: options.challengeId,
+        response: {
+          id,
+          rawId,
+          type,
+          clientExtensionResults: {},
+          response: {
+            clientDataJSON: response?.clientDataJSON,
+            attestationObject: response?.attestationObject,
+            transports: response?.transports,
+          },
+        },
+      },
       signal,
     );
   }
@@ -115,7 +129,8 @@ export class Passkeys {
 
     signal.throwIfAborted();
 
-    const response = await startAuthentication({ optionsJSON: options.options, useBrowserAutofill: conditional });
+    const { extensions: _extensions, ...optionsJSON } = options.options;
+    const { id, rawId, type, response } = await startAuthentication({ optionsJSON, useBrowserAutofill: conditional });
 
     signal.throwIfAborted();
 
@@ -123,7 +138,21 @@ export class Passkeys {
       this.http.request<SessionView>(
         'POST',
         '/passkeys/authentication/verify',
-        { challengeId: options.challengeId, response },
+        {
+          challengeId: options.challengeId,
+          response: {
+            id,
+            rawId,
+            type,
+            clientExtensionResults: {},
+            response: {
+              clientDataJSON: response?.clientDataJSON,
+              authenticatorData: response?.authenticatorData,
+              signature: response?.signature,
+              userHandle: response?.userHandle,
+            },
+          },
+        },
         signal,
       );
     const result = await verify();

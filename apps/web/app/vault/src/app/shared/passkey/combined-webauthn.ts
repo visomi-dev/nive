@@ -1,4 +1,6 @@
 import { base64URLStringToBuffer, bufferToBase64URLString } from '@simplewebauthn/browser';
+import type { VaultPasskeyUse } from '@visomi-stack/shared-db';
+import { takeVaultPrfResults, vaultPrfInputs, type VaultPrfUses } from '@visomi-stack/web-frontend-db';
 
 const encode = bufferToBase64URLString;
 
@@ -19,8 +21,8 @@ function requireVault(view: Window, rpId?: string): void {
 export async function createCombinedCredential(
   view: Window,
   options: PublicKeyCredentialCreationOptionsJSON,
-  first: Uint8Array<ArrayBuffer>,
   signal: AbortSignal,
+  uses?: VaultPrfUses,
 ) {
   requireVault(view, options.rp.id);
   const { rp, pubKeyCredParams, timeout, excludeCredentials, challenge, user } = options;
@@ -38,25 +40,31 @@ export async function createCombinedCredential(
         type: 'public-key',
         id: base64URLStringToBuffer(id),
       })),
-      extensions: { prf: { eval: { first } } },
+      extensions: { prf: uses ? { eval: vaultPrfInputs(uses) } : {} },
     },
   });
   const key = credential(created);
 
-  return { response: registrationFields(key), secret: takePrfResult(key) };
+  const extensions = key.getClientExtensionResults();
+  const enabled = extensions.prf?.enabled === true;
+  const outputs = takeVaultPrfResults(extensions, uses);
+
+  const registered = await importOutputs(view, outputs, uses, signal, () => registrationFields(key));
+
+  return { ...registered, enabled };
 }
 
 export async function getCombinedCredential(
   view: Window,
   options: PublicKeyCredentialRequestOptionsJSON,
   signal: AbortSignal,
-  first?: Uint8Array<ArrayBuffer>,
+  uses?: VaultPrfUses,
   only?: string,
 ) {
   requireVault(view, options.rpId);
 
   const { challenge, rpId, timeout } = options;
-  const ids = options.allowCredentials?.map(({ id }) => id) ?? (only ? [only] : []);
+  const ids = only ? [only] : (options.allowCredentials?.map(({ id }) => id) ?? []);
   const returned = await view.navigator.credentials.get({
     signal,
     mediation: 'required',
@@ -68,19 +76,19 @@ export async function getCombinedCredential(
       ...(ids.length && {
         allowCredentials: ids.map((id) => ({ id: base64URLStringToBuffer(id), type: 'public-key' })),
       }),
-      ...(first && { extensions: { prf: { eval: { first } } } }),
+      ...(uses && { extensions: { prf: { eval: vaultPrfInputs(uses) } } }),
     },
   });
   const key = credential(returned);
-  const secret = takePrfResult(key);
+  const outputs = takeVaultPrfResults(key.getClientExtensionResults(), uses);
 
-  if (only && key.id !== only) {
-    secret?.fill(0);
+  return importOutputs(view, outputs, uses, signal, () => {
+    if (only && key.id !== only) {
+      throw new DOMException('Unexpected passkey', 'NotAllowedError');
+    }
 
-    throw new DOMException('Unexpected passkey', 'NotAllowedError');
-  }
-
-  return { response: assertionFields(key), secret };
+    return assertionFields(key);
+  });
 }
 
 export function registrationFields(key: PublicKeyCredential) {
@@ -114,25 +122,73 @@ export function assertionFields(key: PublicKeyCredential) {
   };
 }
 
-function bytes(value?: BufferSource): Uint8Array | undefined {
-  if (value) {
-    return ArrayBuffer.isView(value)
-      ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
-      : new Uint8Array(value);
-  }
+const prfLifetime = 5 * 60_000;
 
-  return undefined;
-}
+export type CombinedEvaluation = {
+  expiresAt: number;
+  personalUnavailable: boolean;
+  householdUnavailable: boolean;
+  keys: Partial<Record<VaultPasskeyUse, CryptoKey>>;
+  discard: () => void;
+};
 
-export function takePrfResult(key: PublicKeyCredential): Uint8Array | undefined {
-  const results = key.getClientExtensionResults().prf?.results;
-  const first = bytes(results?.first);
-  const second = bytes(results?.second);
+async function importOutputs<T>(
+  view: Window,
+  outputs: ReturnType<typeof takeVaultPrfResults>,
+  uses: VaultPrfUses | undefined,
+  signal: AbortSignal,
+  serialize: () => T,
+): Promise<{ response: T; evaluation: CombinedEvaluation }> {
+  const keys: CombinedEvaluation['keys'] = {};
+  const discard = () => {
+    delete keys.personal;
+    delete keys.household;
+    view.clearTimeout(timer);
+  };
+  const timer = view.setTimeout(discard, prfLifetime);
+  const evaluation: CombinedEvaluation = {
+    expiresAt: Date.now() + prfLifetime,
+    personalUnavailable: false,
+    householdUnavailable: false,
+    keys,
+    discard,
+  };
 
   try {
-    return first?.byteLength === 32 ? Uint8Array.from(first) : undefined;
+    signal.throwIfAborted();
+    const response = serialize();
+
+    await Promise.all(
+      (['personal', 'household'] as const).map(async (use) => {
+        const output = outputs[use];
+
+        if (output) {
+          try {
+            const key = await view.crypto.subtle.importKey('raw', output, 'HKDF', false, ['deriveKey']);
+
+            if (Date.now() < evaluation.expiresAt) {
+              keys[use] = key;
+            }
+          } catch {
+            // An unavailable key for either use leaves the other use intact.
+          } finally {
+            output.fill(0);
+          }
+        }
+      }),
+    );
+
+    signal.throwIfAborted();
+    evaluation.personalUnavailable = Boolean(uses?.includes('personal') && !evaluation.keys.personal);
+    evaluation.householdUnavailable = Boolean(uses?.[1] && !evaluation.keys.personal && !evaluation.keys.household);
+
+    return { response, evaluation };
+  } catch (error) {
+    discard();
+
+    throw error;
   } finally {
-    first?.fill(0);
-    second?.fill(0);
+    outputs.personal?.fill(0);
+    outputs.household?.fill(0);
   }
 }

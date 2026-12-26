@@ -104,10 +104,12 @@ when they share the DEK. [`cryptoScopeSchema`, `scopeTuple`, `scopeContains` and
 The wrapper field order is `format, version, algorithm, kdf, context, salt, nonce,
 ciphertext`. The fixed values are `"visomi.wrap"`, `1`, `"A256GCM"` and
 `"HKDF-SHA-256"`. The wrapping context order is `key, ownerId, deviceId, method,
-methodId, origin`. Owner and device are protocol UUIDs. The method is
+methodId, origin, use`. Owner and device are protocol UUIDs. The method is
 `passkey-prf`, `pin-argon2id` or `recovery-key`. `methodId` is 1–1,400 characters
 from `[A-Za-z0-9_-]`, treated as literal text. `origin` is a literal string of
-1–512 UTF-16 code units. The wrapper uses those values as supplied.
+1–512 UTF-16 code units. The wrapper uses those values as supplied. For
+`passkey-prf`, `use` must be `personal` or `household`. For PIN and recovery
+wrappers, omit `use`.
 [`wrappingContextSchema`, `wrappedKeySchema` and `wrappingAad`][crypto-contract].
 
 HKDF-SHA-256 takes the selected method's raw 32-byte secret as input keying
@@ -115,13 +117,13 @@ material, the decoded 32-byte wrapper `salt`, and the UTF-8 bytes of
 `wrappingAad(context)` as `info`. The output is 32 bytes for AES-256-GCM.
 `wrap` and `prepareWrap` generate a fresh random salt. The resulting wrapper
 carries that salt as base64url.
-The same UTF-8 `info` bytes are the GCM AAD. Encrypt the raw 32-byte DEK with a
+Append `use` to the tuple only for passkey wrappers. The same UTF-8 `info` bytes are the GCM AAD. Encrypt the raw 32-byte DEK with a
 fresh random 12-byte nonce and append the 16-byte tag.
 [`WebCryptoCipher.deriveWrappingKey`, `wrap`, `prepareWrap` and `wrapWithKey`][cipher].
 
 ```text
 ["visomi.wrap",1,"A256GCM","HKDF-SHA-256",product,domain,scopeTuple(key.scope),
- generation,ownerId,deviceId,method,methodId,origin]
+ generation,ownerId,deviceId,method,methodId,origin,use]
 ```
 
 ## Device proof, delivery and action

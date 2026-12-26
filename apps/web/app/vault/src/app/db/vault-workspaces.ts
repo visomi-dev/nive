@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   exampleVaultWorkspacePageSchema,
   VaultError,
+  type VaultPasskeyUse,
   type VaultWorkspaceKind,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -438,8 +439,29 @@ export class VaultWorkspaces {
     }
   }
 
-  async recoveryTargets(abortSignal: AbortSignal): Promise<VaultTarget[]> {
-    const households: VaultTarget[] = [];
+  async passkeyUse(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
+    for await (const { items } of this.workspacePages(abortSignal)) {
+      const workspace = items.find(
+        ({ tenantId, scopeId }) => tenantId === target.tenantId && scopeId === target.scopeId,
+      );
+
+      if (workspace && !workspace.deletingBackup) {
+        switch (workspace.kind) {
+          case 'family':
+            return 'household';
+          case 'personal':
+            return 'personal';
+          case undefined:
+            return undefined;
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  async recoveryTargets(abortSignal: AbortSignal): Promise<{ target: VaultTarget; use: VaultPasskeyUse }[]> {
+    const households: { target: VaultTarget; use: VaultPasskeyUse }[] = [];
     let personal: VaultWorkspacePage['items'][number] | undefined;
 
     for await (const { items } of this.workspacePages(abortSignal)) {
@@ -451,15 +473,18 @@ export class VaultWorkspaces {
         const { tenantId, scopeId } = item;
 
         if (item.kind === 'family') {
-          households.push({ tenantId, scopeId, objectId: householdLedgerObjectId });
-        } else if (preferWorkspace(item, personal, 'personal')) {
+          households.push({ target: { tenantId, scopeId, objectId: householdLedgerObjectId }, use: 'household' });
+        } else if (item.kind === 'personal' && preferWorkspace(item, personal, 'personal')) {
           personal = item;
         }
       }
     }
 
     if (personal) {
-      households.unshift({ tenantId: personal.tenantId, scopeId: personal.scopeId, objectId: personalLedgerObjectId });
+      households.unshift({
+        target: { tenantId: personal.tenantId, scopeId: personal.scopeId, objectId: personalLedgerObjectId },
+        use: 'personal',
+      });
     }
 
     return households;

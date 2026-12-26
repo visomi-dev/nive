@@ -731,7 +731,7 @@
     @if (!alternate()) {
       @if (!usableMethods()) {
         <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
-      } @else if (primaryMethod() === 'pin-argon2id') {
+      } @else if (primaryMethod() === 'pin-argon2id' && pairing.vaultUse()) {
         <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
           Your device will ask for your fingerprint, face or PIN.
         </p>
@@ -748,7 +748,7 @@
         >
           Add a passkey
         </button>
-      } @else {
+      } @else if (primaryMethod() === 'passkey-prf' && pairing.vaultUse()) {
         <details appUI>
           <summary i18n="@@vaultAddLocalPin">Add a PIN</summary>
 
@@ -946,26 +946,28 @@
             To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.
           </p>
 
-          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-            Your device will ask for your fingerprint, face or PIN.
-          </p>
+          @if (pairing.hasDedicatedPasskey() || pairing.mayCreatePasskey()) {
+            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+              Your device will ask for your fingerprint, face or PIN.
+            </p>
 
-          <button
-            appUI
-            #requestPairing="appButton"
-            uiBusyDelay="300"
-            variant="secondary"
-            class="w-full sm:w-fit"
-            type="button"
-            [disabled]="!requestPairing.pending() && pairing.busy()"
-            (click)="requestPairing.track(pairing.request(false, true))"
-          >
-            @if (pairing.hasDedicatedPasskey()) {
-              <span i18n="@@vaultResumeLocalCredential">Use this device’s passkey</span>
-            } @else {
-              <span i18n="@@vaultCreateLocalCredential">Create a new passkey for this device</span>
-            }
-          </button>
+            <button
+              appUI
+              #requestPairing="appButton"
+              uiBusyDelay="300"
+              variant="secondary"
+              class="w-full sm:w-fit"
+              type="button"
+              [disabled]="!requestPairing.pending() && pairing.busy()"
+              (click)="requestPairing.track(pairing.request(false, true))"
+            >
+              @if (pairing.hasDedicatedPasskey()) {
+                <span i18n="@@vaultResumeLocalCredential">Use this device’s passkey</span>
+              } @else {
+                <span i18n="@@vaultCreateLocalCredential">Create a new passkey for this device</span>
+              }
+            </button>
+          }
         </div>
       </details>
     }

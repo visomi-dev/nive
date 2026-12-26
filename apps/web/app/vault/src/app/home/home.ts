@@ -51,7 +51,7 @@ import { homeBalance, recentExpenses } from './home-summary';
     RouterLink,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, WelcomeEntry],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, WelcomeEntry],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })

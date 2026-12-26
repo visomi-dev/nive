@@ -113,6 +113,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
           ownerId,
           deviceId: crypto.randomUUID(),
           method: 'passkey-prf' as const,
+          use: 'personal' as const,
           methodId,
           origin: location.origin,
         };

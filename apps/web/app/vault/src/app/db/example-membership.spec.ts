@@ -43,6 +43,7 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
     deviceId: crypto.randomUUID(),
     origin: 'https://vault.example.test',
     method,
+    ...(method === 'passkey-prf' && { use: 'personal' as const }),
     methodId: 'AQ',
   };
   const challenge = (deviceId: string): DeviceChallenge => ({
@@ -187,6 +188,7 @@ it('reads and verifies the approver roster once for the PAKE pin and the signed 
     path,
     backed: true,
     target,
+    use: 'personal',
   });
   const authenticate = vi.fn();
 
@@ -204,6 +206,30 @@ it('reads and verifies the approver roster once for the PAKE pin and the signed 
   expect(api.vault.mock.calls[1][1]).toMatchObject({
     payload: { previous: head.pin.checkpoint, change: { kind: 'approve', proof: peer } },
   });
+});
+
+it.each([
+  { use: 'household', household: undefined },
+  { use: 'personal', household: true },
+] as const)('rejects a mismatched roster for a $use pairing target', async ({ use, household }) => {
+  const { api, target, path, context, vault } = await fixture(false);
+  const { binding, signal, storage } = context;
+  const roster = await api.vault(`${path}/devices`);
+  const enrollment = new ExamplePairingEnrollment({
+    api: api as unknown as DatabaseHttp,
+    database: { replica: async () => storage } as unknown as ClientDatabase,
+    vault: vault as unknown as VaultSession,
+    crypto,
+    rpId: 'vault.example.test',
+    target,
+    path,
+    backed: true,
+    use,
+  });
+
+  api.vault.mockResolvedValueOnce({ ...(roster as object), household });
+
+  await expect(enrollment.roster(binding.ownerId, signal)).rejects.toMatchObject({ code: 'recovery-required' });
 });
 
 it('uses one roster for revoke and rotate', async () => {

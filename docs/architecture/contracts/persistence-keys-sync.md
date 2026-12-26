@@ -113,8 +113,8 @@ the recipient's own PRF context with its local encryption budget exhausted.
 It preserves the selected current writing generation. Historical decryption
 unwraps the retained local key transiently, checks AEAD under that exact generation,
 and clears temporary key/plaintext bytes on success, failure and lock races.
-The historical PRF context uses the same owner/device/credential/origin binding;
-different wrapping credentials are not guessed or recovered automatically.
+The historical PRF context retains its owner, device, credential, origin and vault
+use. The generation remains part of the HKDF and AES-GCM context for each wrapper.
 
 Historical grants disclose the retained ciphertext history protected by those
 scope keys, including older revisions; they cannot restrict an old DEK to selected

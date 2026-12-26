@@ -11,10 +11,10 @@ import {
   type MembershipHead,
   type MembershipPayload,
   type VaultStorage,
-  type VaultUnlock,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
+import type { BrowserVaultUnlock, VaultWrappingSecret } from '../crypto/cipher';
 import { WebCryptoCipher } from '../crypto/cipher';
 import { WebCryptoDevices, type DeviceIdentity } from '../crypto/devices';
 
@@ -66,7 +66,7 @@ export class DeviceCustody {
       withCurrentBinding?: <T>(binding: WrappingContext, work: () => Promise<T>) => Promise<T>;
     },
     dataBinding: WrappingContext,
-    unlock: VaultUnlock,
+    unlock: BrowserVaultUnlock,
     private readonly crypto: Crypto,
     channel?: BroadcastChannel,
   ) {
@@ -87,11 +87,11 @@ export class DeviceCustody {
   }
 
   /** Prepare the same custody records for an atomic installation alongside a replacement stage. */
-  static async prepare(dataBinding: WrappingContext, unlock: VaultUnlock, crypto: Crypto, signal: AbortSignal) {
+  static async prepare(dataBinding: WrappingContext, unlock: BrowserVaultUnlock, crypto: Crypto, signal: AbortSignal) {
     const binding = deviceCustodyContext(dataBinding);
     const cipher = new WebCryptoCipher(crypto);
     const raw = cipher.randomBytes(32);
-    let secret: Uint8Array | undefined;
+    let secret: VaultWrappingSecret | undefined;
     let identity: DataEnvelope | undefined;
 
     try {
@@ -120,7 +120,10 @@ export class DeviceCustody {
       return { wrapper, identity };
     } finally {
       raw.fill(0);
-      secret?.fill(0);
+
+      if (secret instanceof Uint8Array) {
+        secret.fill(0);
+      }
     }
   }
 
@@ -130,8 +133,8 @@ export class DeviceCustody {
 
   async unlock(
     provision: boolean | 'resume' = false,
-    unlock?: VaultUnlock,
-    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+    unlock?: BrowserVaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: BrowserVaultUnlock },
   ): Promise<void> {
     this.identity = undefined;
     // Starting the vault operation synchronously emits its initial lock. Capture before yielding to other operations.
@@ -313,8 +316,8 @@ export class DeviceCustody {
 
   private unlockIdentityKey(
     provision: boolean | 'resume',
-    unlock?: VaultUnlock,
-    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+    unlock?: BrowserVaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: BrowserVaultUnlock },
   ) {
     if (alternate) {
       return this.vault.unlockLocalAlternate(

@@ -233,7 +233,7 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
           await vault.initialize(binding);
 
           const envelope = await vault.seal(context, new TextEncoder().encode('Synthetic recovered resource'));
-          const recoveryBinding = { ...binding, method: 'recovery-key' as const, methodId: 'Ag' };
+          const recoveryBinding = { ...binding, method: 'recovery-key' as const, use: undefined, methodId: 'Ag' };
           const recovery = new api.UserHeldRecovery(async () => new Uint8Array(32).fill(13));
           let denied = '';
 

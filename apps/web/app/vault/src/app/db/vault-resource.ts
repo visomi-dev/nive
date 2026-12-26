@@ -25,6 +25,7 @@ import {
   syncWriteMembers,
   wrappingAad,
   type DataEnvelope,
+  type VaultPasskeyUse,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -84,6 +85,7 @@ import {
 
 export type { VaultTarget } from './vault-contracts';
 export const householdVaultScope = new InjectionToken<boolean>('Household vault scope');
+export const vaultWorkspaceUse = new InjectionToken<VaultPasskeyUse>('Vault workspace PRF use');
 
 export class PendingUploadError extends Error {
   constructor() {
@@ -114,8 +116,7 @@ export class VaultResource {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute, { optional: true });
-  private readonly onlineHousehold =
-    inject(householdVaultScope, { optional: true }) ?? this.route?.snapshot.data['householdVault'] === true;
+  private readonly use = inject(vaultWorkspaceUse);
 
   private readonly objectState = signal<VaultObject | null>(null);
   private readonly pendingState = signal(false);
@@ -129,9 +130,9 @@ export class VaultResource {
   private readonly generationUpdateState = signal(false);
 
   private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
-
   private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
 
+  private readonly onlineHousehold = this.use === 'household';
   private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
   private readonly deferral = new DeferredRecovery(this.api, () => this.document.defaultView?.localStorage);
 
@@ -1317,7 +1318,7 @@ export class VaultResource {
       auth: this.auth,
       vault: this.vault,
       backedSample: this.backupPage,
-      household: this.onlineHousehold,
+      use: this.use,
       deferred,
       recovery: this.recovery,
       signal: AbortSignal.any([abortSignal, this.session.cancellation()]),

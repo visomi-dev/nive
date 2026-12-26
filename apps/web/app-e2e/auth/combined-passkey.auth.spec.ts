@@ -3,7 +3,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import {
   button,
@@ -16,9 +16,11 @@ import {
   sessionHeaders,
   signIn,
   finishPrfSignup,
+  inspectCredential,
   verifyAssertion,
   verifyEmail,
   verifyRegistration,
+  watchSyntheticPrfLeaks,
 } from './support/combined-passkey';
 import { gatewayCaptureFiles } from './support/auth-fixture-config';
 import {
@@ -34,22 +36,6 @@ import {
 import { openPersonal } from './support/ledger';
 import { connectRuntimeMcp, runtime, runtimeProcess } from './support/runtime';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
-
-function inspectCredential(request: Request, registration: boolean) {
-  const data = request.postDataJSON() as { response: { response: Record<string, unknown> } };
-
-  expect(Object.keys(data).sort()).toEqual(['challengeId', 'response']);
-  expect(Object.keys(data.response).sort()).toEqual(['id', 'rawId', 'response', 'type']);
-  const fields = Object.keys(data.response.response);
-
-  if (registration) {
-    expect(fields.every((key) => ['clientDataJSON', 'attestationObject', 'transports'].includes(key))).toBe(true);
-  } else {
-    expect(
-      fields.every((key) => ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle'].includes(key)),
-    ).toBe(true);
-  }
-}
 
 test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
   test.skip(mode !== 'off', 'Requires the default switch setting');
@@ -146,6 +132,7 @@ test(
     const { credentialIds, cdp } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
+    const verifyNoPrfLeaks = await watchSyntheticPrfLeaks(page);
 
     cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
 
@@ -191,6 +178,8 @@ test(
     await expect(openPersonal(page)).toBeVisible({ timeout: 20_000 });
 
     expect(assertions).toEqual(vaultCredentials);
+
+    await verifyNoPrfLeaks();
 
     const origin = new URL(challengeRequest.url()).origin;
     const headers = await sessionHeaders(page, origin);

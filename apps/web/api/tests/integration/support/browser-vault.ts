@@ -43,6 +43,7 @@ export function initializeBrowserVault(
       ownerId,
       deviceId: crypto.randomUUID(),
       method: usePin ? api.pinMethod : 'passkey-prf',
+      ...(usePin ? {} : { use: 'personal' }),
       methodId,
       origin: location.origin,
     });

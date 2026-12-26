@@ -110,7 +110,7 @@ type WelcomeStep = WelcomeCheckpoint['step'];
     WelcomeArt,
     WelcomeDebtFields,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, WelcomeEntry],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, WelcomeEntry],
   templateUrl: './welcome.html',
   styleUrl: './welcome.css',
 })

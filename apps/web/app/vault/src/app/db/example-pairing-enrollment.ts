@@ -1,3 +1,11 @@
+import {
+  type BrowserVaultUnlock,
+  WebCryptoCipher,
+  WebCryptoDevices,
+  encodeBytes,
+  type PreparedKeyWrap,
+  type PrfUnlock,
+} from '@visomi-stack/web-frontend-db';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   VaultError,
@@ -8,17 +16,10 @@ import {
   type DeviceProof,
   type MembershipRecord,
   type SigningPin,
+  type VaultPasskeyUse,
   wrappingAad,
   type WrappingContext,
-  type VaultUnlock,
 } from '@visomi-stack/shared-db';
-import {
-  WebCryptoCipher,
-  WebCryptoDevices,
-  encodeBytes,
-  type PreparedKeyWrap,
-  type PrfUnlock,
-} from '@visomi-stack/web-frontend-db';
 import { loadOpaque } from '@visomi-stack/web-frontend-db/pairing';
 
 import type { ClientDatabase } from '../shared/db/database';
@@ -27,7 +28,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
 import { DeferredRecovery } from './deferred-recovery';
-import { installApprovedKey } from './vault-enrollment';
+import { installApprovedKey, requirePasskeyBindingUse } from './vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
 import {
   checkMembership,
@@ -51,6 +52,7 @@ export class ExamplePairingEnrollment {
       path: string;
       backed: boolean;
       target: VaultTarget;
+      use: VaultPasskeyUse;
     },
   ) {}
 
@@ -87,6 +89,8 @@ export class ExamplePairingEnrollment {
 
     const { vault, target } = this.options;
     const binding = await vault.localLatestBinding(vaultLocalKey(target));
+
+    requirePasskeyBindingUse(binding, this.options.use);
 
     return binding?.ownerId === ownerId && vault.canResume(binding) ? binding : undefined;
   }
@@ -377,6 +381,7 @@ export class ExamplePairingEnrollment {
 
     if (
       Boolean(registry.objectBackup) !== this.options.backed ||
+      Boolean(registry.household) !== (this.options.use === 'household') ||
       registry.phase !== 'ready' ||
       keyDomainId(ownerId, registry.key) !== keyDomainId(ownerId, expected)
     ) {
@@ -402,6 +407,8 @@ export class ExamplePairingEnrollment {
 
   async registeredBinding(registry: ReturnType<typeof rosterSchema.parse>) {
     const local = await this.options.vault.localBinding(registry.key);
+
+    requirePasskeyBindingUse(local, this.options.use);
 
     if (!local || !this.options.backed) {
       return local;
@@ -538,7 +545,7 @@ function approvalResourceUnlock(existing: WrappingContext, prf: PrfUnlock | unde
 
     secret = supplied;
   };
-  const unlock: VaultUnlock | undefined = prf && {
+  const unlock: BrowserVaultUnlock | undefined = prf && {
     secret: async (binding) => {
       signal.throwIfAborted();
 

@@ -128,19 +128,25 @@ export function dataAad(context: DataContext, version: DataEnvelope['version'] =
   ]);
 }
 
-export const wrappingContextSchema = z.strictObject({
-  key: keyDomainSchema,
-  ownerId: protocolIdSchema,
-  deviceId: protocolIdSchema,
-  method: z.enum(['passkey-prf', 'pin-argon2id', 'recovery-key']),
-  prfInput: z.literal('combined-v1').optional(),
-  methodId: z
-    .string()
-    .min(1)
-    .max(1400)
-    .regex(/^[A-Za-z0-9_-]+$/),
-  origin: z.string().min(1).max(512),
-});
+const vaultPasskeyUseSchema = z.enum(['personal', 'household']);
+
+export type VaultPasskeyUse = z.infer<typeof vaultPasskeyUseSchema>;
+
+export const wrappingContextSchema = z
+  .strictObject({
+    key: keyDomainSchema,
+    ownerId: protocolIdSchema,
+    deviceId: protocolIdSchema,
+    method: z.enum(['passkey-prf', 'pin-argon2id', 'recovery-key']),
+    methodId: z
+      .string()
+      .min(1)
+      .max(1400)
+      .regex(/^[A-Za-z0-9_-]+$/),
+    origin: z.string().min(1).max(512),
+    use: vaultPasskeyUseSchema.optional(),
+  })
+  .refine(({ method, use }) => (method === 'passkey-prf') === (use !== undefined));
 export const wrappedKeySchema = z.strictObject({
   format: z.literal('visomi.wrap'),
   version: z.literal(1),
@@ -171,7 +177,7 @@ export function wrappingAad(context: WrappingContext): string {
     value.method,
     value.methodId,
     value.origin,
-    ...(value.prfInput ? [value.prfInput] : []),
+    ...(value.use ? [value.use] : []),
   ]);
 }
 

@@ -59,9 +59,9 @@ export type VaultStorage = {
   close: () => void;
 };
 
-/** A credential ceremony returns a transient secret, never a server unwrap capability. */
-export type VaultUnlock = {
-  secret: (context: WrappingContext) => Promise<Uint8Array>;
+/** A credential ceremony returns local key material. */
+export type VaultUnlock<Key = never> = {
+  secret: (context: WrappingContext) => Promise<Uint8Array | Key>;
   cancel: () => void;
 };
 

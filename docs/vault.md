@@ -32,21 +32,23 @@ auth host. Browser telemetry runs on the public site.
 Combined passkeys sign in and can unlock local vault custody. The browser runs
 both ceremonies on the top-level vault origin using its exact hostname as the
 RP ID. From sign-in or account settings, select **Use your sign-in and vault
-passkey** to go there. Account-only requests use the same credential and hand
-the session back to the requested origin.
+passkey** to go there. Account-only requests use the same credential without asking for vault keys and hand the
+session back to the requested origin.
 
 A new signup uses one system prompt if creation returns a 32-byte PRF result.
 Otherwise **Use the same passkey** starts one more prompt after email
-verification. If that evaluation returns no result, set a local PIN. Canceling a
-prompt leaves the step available to retry. Reloading during email verification
-keeps the pending account and can require a prompt to evaluate the PRF again.
-The PRF value lives in browser memory and is cleared after use, expiry or page
-exit. The browser stores the input needed to repeat the evaluation with that
-credential. It verifies your account before using the result to open enrolled
-custody.
+verification. If that evaluation returns no result, choose a PIN for the vault.
+Canceling a prompt leaves the step available to retry. Reloading during email
+verification keeps the pending account and can require a prompt again.
 
-On a browser already linked to the vault, one assertion can sign in and unlock
-the vault. A new browser still needs device approval or the 12 words. Syncing a
+On a linked browser, a vault sign-in asks for separate Personal and Household
+outputs in the same prompt. Personal opens first. The browser keeps the
+Household key in memory for up to five minutes. Opening Household, locking,
+signing out, changing accounts, canceling, or leaving the page clears it. If
+your passkey only supplies the Personal output, or the retained key has been
+cleared, Household asks for the same passkey again.
+
+A new browser still needs device approval or the 12 words. Syncing a
 passkey between browsers does not transfer encrypted local wrappers or linked
 device custody. A combined passkey can be removed from **Vault → Passkeys**.
 Save a backup if the passkey is the only local vault unlock method. Keep another
@@ -55,9 +57,9 @@ sessions authenticated with that credential. A device that is offline can still
 use previously authorized local custody until its existing offline eligibility
 ends or reconnects.
 
-The original sign-in and vault passkeys, password plus PIN and recovery words
-remain available. Combining credentials on existing accounts is a follow-up.
-See the [real-device checklist and rollback](single-passkey-checklist.md).
+The original sign-in and vault passkey flows are available with combined signup
+off. The combined release requires an account and local data reset. See the
+[real-device checklist](single-passkey-checklist.md).
 
 ## Storage availability
 

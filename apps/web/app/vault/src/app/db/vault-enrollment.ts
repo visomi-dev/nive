@@ -1,4 +1,6 @@
+/* eslint-disable max-lines -- Enrollment, bootstrap and roster checks share the vault setup transaction. */
 import {
+  type BrowserVaultUnlock,
   type DeviceCustody,
   replicaId,
   createPinMethodId,
@@ -12,7 +14,7 @@ import {
   wrappingAad,
   type KeyDomain,
   type MembershipHead,
-  type VaultUnlock,
+  type VaultPasskeyUse,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -44,13 +46,14 @@ export async function openWorkspaceDevice(options: {
   initialKey?: Uint8Array;
   enrolled: boolean;
   backedSample: boolean;
+  use: VaultPasskeyUse;
   auth: AuthHttp;
   vault: VaultSession;
   current: () => void;
 }) {
   const { rpId, signal, existing, pin, enrolled, backedSample, vault, current } = options;
   let binding = existing;
-  let evaluated: VaultUnlock | undefined;
+  let evaluated: BrowserVaultUnlock | undefined;
 
   try {
     if (!binding) {
@@ -61,6 +64,8 @@ export async function openWorkspaceDevice(options: {
 
       current();
     }
+
+    requirePasskeyBindingUse(binding, options.use);
 
     if ((binding.method === 'pin-argon2id') !== Boolean(pin)) {
       throw new VaultError(pin ? 'pin-invalid' : 'unsupported-prf');
@@ -107,22 +112,24 @@ async function createVaultBinding({
   signal,
   pin,
   backedSample,
+  use,
   auth,
-}: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
+}: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: BrowserVaultUnlock }> {
   const context = {
     key,
     ownerId,
     deviceId: view.crypto.randomUUID(),
     method: pin ? 'pin-argon2id' : 'passkey-prf',
+    ...(pin ? {} : { use }),
     origin: view.location.origin,
   } satisfies Omit<WrappingContext, 'methodId'>;
 
   if (backedSample && !pin) {
-    const combinedId = pendingCombinedCredential(view, ownerId);
+    const combinedId = pendingCombinedCredential(view, ownerId, use);
 
     if (combinedId) {
       const { credentialIds } = await listVaultPasskeyIds(auth, signal);
-      const binding = { ...context, methodId: combinedId, prfInput: 'combined-v1' as const };
+      const binding = { ...context, methodId: combinedId };
       const evaluated = credentialIds.includes(combinedId) ? takeCombinedPrf(view, binding, signal) : undefined;
 
       if (evaluated) {
@@ -289,7 +296,7 @@ type InitializeVaultOptions = {
   auth: AuthHttp;
   vault: VaultSession;
   backedSample: boolean;
-  household?: boolean;
+  use: VaultPasskeyUse;
   deferred?: boolean;
   recovery: ExampleRecoverySetup;
   signal: AbortSignal;
@@ -307,13 +314,7 @@ export async function initializeVault(options: InitializeVaultOptions) {
 async function initializeVaultLocked(options: InitializeVaultOptions) {
   const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
   const registry = await initialRegistry(api, path, signal, current);
-  const key: KeyDomain = registry?.key ?? { ...vaultLocalKey(target), generation: 1 };
-  const expected = { ...vaultLocalKey(target), generation: key.generation };
-
-  if (keyDomainId(ownerId, key) !== keyDomainId(ownerId, expected)) {
-    throw new VaultError('corrupt');
-  }
-
+  const key = initialWorkspaceKey(target, ownerId, options.use, registry);
   const existing = await vault.localBinding(key);
 
   current();
@@ -344,7 +345,7 @@ async function initializeVaultLocked(options: InitializeVaultOptions) {
       const deferred = await canDeferRecovery(api, path, signal, options.deferred);
       const committed = await recovery.bootstrap(path, binding, custody, {
         abortSignal: signal,
-        backupNow: backedSample && !options.household,
+        backupNow: backedSample && options.use === 'personal',
         deferred,
         initialKey,
         pin,
@@ -360,6 +361,31 @@ async function initializeVaultLocked(options: InitializeVaultOptions) {
     }
   } finally {
     initialKey?.fill(0);
+  }
+}
+
+function initialWorkspaceKey(
+  target: VaultTarget,
+  ownerId: string,
+  use: VaultPasskeyUse,
+  registry: VaultRoster | undefined,
+): KeyDomain {
+  const key = registry?.key ?? { ...vaultLocalKey(target), generation: 1 };
+  const expected = { ...vaultLocalKey(target), generation: key.generation };
+
+  if (
+    keyDomainId(ownerId, key) !== keyDomainId(ownerId, expected) ||
+    (registry && Boolean(registry.household) !== (use === 'household'))
+  ) {
+    throw new VaultError('corrupt');
+  }
+
+  return key;
+}
+
+export function requirePasskeyBindingUse(binding: WrappingContext | undefined, use: VaultPasskeyUse): void {
+  if (binding?.method === 'passkey-prf' && binding.use !== use) {
+    throw new VaultError('recovery-required');
   }
 }
 

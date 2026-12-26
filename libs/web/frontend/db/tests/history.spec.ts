@@ -68,7 +68,7 @@ describe('actual Chromium historical recipient key custody', () => {
 
         cipher.wrap = async (unlock, supplied, context) => {
           raw = supplied;
-          secret = unlock;
+          secret = unlock instanceof Uint8Array ? unlock : undefined;
           const envelope = await original(unlock, supplied, context);
 
           started();
@@ -112,126 +112,144 @@ describe('actual Chromium historical recipient key custody', () => {
       await page.close();
     }
   });
-  it('delivers retained keys explicitly, restores encrypted wrappers, and never grants old-generation writes', async () => {
-    const page = await browser.newPage();
+  it.each(['personal', 'household'] as const)(
+    'preserves %s use across rotation and history without granting old-generation writes',
+    async (use) => {
+      const page = await browser.newPage();
 
-    try {
-      await prepare(page);
+      try {
+        await prepare(page);
 
-      const result = await page.evaluate(async (vector) => {
-        const { api } = (globalThis as FixtureWindow).fixtureModules;
-        const binding = { ...vector.wrapped.context, origin: location.origin };
-        const database = crypto.randomUUID();
-        const storage = await api.IndexedDbVaultStorage.open(indexedDB, database);
-        const unlock = { secret: async () => new Uint8Array(32).fill(9), cancel: () => undefined };
-        const cipher = new api.WebCryptoCipher(crypto);
-        const old = new api.BrowserVault(binding.ownerId, storage, unlock, cipher);
+        const result = await page.evaluate(
+          async ({ vector, passkeyUse }) => {
+            const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
+            const binding = { ...vector.wrapped.context, origin: location.origin, use: passkeyUse };
+            const database = crypto.randomUUID();
+            const storage = await api.IndexedDbVaultStorage.open(indexedDB, database);
+            const unlock = { secret: async () => new Uint8Array(32).fill(9), cancel: () => undefined };
+            const cipher = new api.WebCryptoCipher(crypto);
+            const old = new api.BrowserVault(binding.ownerId, storage, unlock, cipher);
 
-        await old.install(binding, new Uint8Array(32).fill(7));
+            await old.install(binding, new Uint8Array(32).fill(7));
 
-        const envelope = await old.encrypt(
-          vector.data.context,
-          new TextEncoder().encode('Synthetic retained plaintext'),
+            const envelope = await old.encrypt(
+              vector.data.context,
+              new TextEncoder().encode('Synthetic retained plaintext'),
+            );
+            const nextBinding = { ...binding, key: { ...binding.key, generation: 2 } };
+
+            await old.initialize(nextBinding);
+
+            const devices = new api.WebCryptoDevices(crypto);
+            const recipient = await devices.createIdentity();
+            const publicKeys = await devices.publicKeys(recipient);
+            const deliveryBinding = {
+              key: nextBinding.key,
+              ownerId: binding.ownerId,
+              deviceId: crypto.randomUUID(),
+              requestId: crypto.randomUUID(),
+              challenge: api.encodeBytes(new Uint8Array(32).fill(1)),
+              fingerprint: api.encodeBytes(new Uint8Array(32).fill(2)),
+              encryption: publicKeys.encryption,
+            };
+            const currentDelivery = await old.deliver(deliveryBinding, devices);
+            const history = await old.deliverHistory({ ...deliveryBinding, key: binding.key }, devices);
+            const currentRaw = await devices.open(recipient.encryption.privateKey, deliveryBinding, currentDelivery);
+            const historicalRaw = await devices.open(recipient.encryption.privateKey, history.binding, history);
+            const receiverDatabase = crypto.randomUUID();
+            const receiverStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
+            const receiverBinding = { ...nextBinding, deviceId: deliveryBinding.deviceId };
+            const receiver = new api.BrowserVault(binding.ownerId, receiverStorage, unlock, cipher);
+
+            try {
+              await receiver.install(receiverBinding, currentRaw);
+
+              await receiver.installHistory(binding.key, historicalRaw);
+            } finally {
+              currentRaw.fill(0);
+              historicalRaw.fill(0);
+            }
+
+            const active = await receiverStorage.getCurrentKey(binding.ownerId, nextBinding.key);
+            const archivedKey = await receiverStorage.getKey(contracts.keyDomainId(binding.ownerId, binding.key));
+            let rollback = '';
+
+            try {
+              await receiverStorage.getCurrentKey(binding.ownerId, binding.key);
+            } catch (error) {
+              rollback = (error as { code: string }).code;
+            }
+
+            let oldWrite = '';
+
+            try {
+              await receiver.encrypt(vector.data.context, new Uint8Array(1));
+            } catch (error) {
+              oldWrite = (error as { code: string }).code;
+            }
+
+            const clear = await receiver.decrypt(envelope.context, envelope);
+            const text = new TextDecoder().decode(clear);
+
+            clear.fill(0);
+            receiver.close();
+
+            const reopenedStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
+            const reopened = new api.BrowserVault(binding.ownerId, reopenedStorage, unlock, cipher);
+
+            await reopened.unlock(receiverBinding);
+
+            const again = await reopened.decrypt(envelope.context, envelope);
+            const reopenedText = new TextDecoder().decode(again);
+
+            again.fill(0);
+            reopened.close();
+
+            const archivedStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
+            const archived = new api.BrowserVault(binding.ownerId, archivedStorage, unlock, cipher);
+
+            await archived.unlock({ ...receiverBinding, key: binding.key });
+
+            let exhausted = '';
+
+            try {
+              await archived.encrypt(vector.data.context, new Uint8Array(1));
+            } catch (error) {
+              exhausted = (error as { code: string }).code;
+            }
+
+            archived.close();
+            old.close();
+
+            return {
+              text,
+              reopenedText,
+              oldWrite,
+              exhausted,
+              rollback,
+              active: active?.context.key.generation,
+              activeUse: active?.context.use,
+              archivedUse: archivedKey?.context.use,
+            };
+          },
+          { vector: loadVector, passkeyUse: use },
         );
-        const nextBinding = { ...binding, key: { ...binding.key, generation: 2 } };
 
-        await old.initialize(nextBinding);
-
-        const devices = new api.WebCryptoDevices(crypto);
-        const recipient = await devices.createIdentity();
-        const publicKeys = await devices.publicKeys(recipient);
-        const deliveryBinding = {
-          key: nextBinding.key,
-          ownerId: binding.ownerId,
-          deviceId: crypto.randomUUID(),
-          requestId: crypto.randomUUID(),
-          challenge: api.encodeBytes(new Uint8Array(32).fill(1)),
-          fingerprint: api.encodeBytes(new Uint8Array(32).fill(2)),
-          encryption: publicKeys.encryption,
-        };
-        const currentDelivery = await old.deliver(deliveryBinding, devices);
-        const history = await old.deliverHistory({ ...deliveryBinding, key: binding.key }, devices);
-        const currentRaw = await devices.open(recipient.encryption.privateKey, deliveryBinding, currentDelivery);
-        const historicalRaw = await devices.open(recipient.encryption.privateKey, history.binding, history);
-        const receiverDatabase = crypto.randomUUID();
-        const receiverStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
-        const receiverBinding = { ...nextBinding, deviceId: deliveryBinding.deviceId };
-        const receiver = new api.BrowserVault(binding.ownerId, receiverStorage, unlock, cipher);
-
-        try {
-          await receiver.install(receiverBinding, currentRaw);
-
-          await receiver.installHistory(binding.key, historicalRaw);
-        } finally {
-          currentRaw.fill(0);
-          historicalRaw.fill(0);
-        }
-
-        const active = await receiverStorage.getCurrentKey(binding.ownerId, nextBinding.key);
-        let rollback = '';
-
-        try {
-          await receiverStorage.getCurrentKey(binding.ownerId, binding.key);
-        } catch (error) {
-          rollback = (error as { code: string }).code;
-        }
-
-        let oldWrite = '';
-
-        try {
-          await receiver.encrypt(vector.data.context, new Uint8Array(1));
-        } catch (error) {
-          oldWrite = (error as { code: string }).code;
-        }
-
-        const clear = await receiver.decrypt(envelope.context, envelope);
-        const text = new TextDecoder().decode(clear);
-
-        clear.fill(0);
-        receiver.close();
-
-        const reopenedStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
-        const reopened = new api.BrowserVault(binding.ownerId, reopenedStorage, unlock, cipher);
-
-        await reopened.unlock(receiverBinding);
-
-        const again = await reopened.decrypt(envelope.context, envelope);
-        const reopenedText = new TextDecoder().decode(again);
-
-        again.fill(0);
-        reopened.close();
-
-        const archivedStorage = await api.IndexedDbVaultStorage.open(indexedDB, receiverDatabase);
-        const archived = new api.BrowserVault(binding.ownerId, archivedStorage, unlock, cipher);
-
-        await archived.unlock({ ...receiverBinding, key: binding.key });
-
-        let exhausted = '';
-
-        try {
-          await archived.encrypt(vector.data.context, new Uint8Array(1));
-        } catch (error) {
-          exhausted = (error as { code: string }).code;
-        }
-
-        archived.close();
-        old.close();
-
-        return { text, reopenedText, oldWrite, exhausted, rollback, active: active?.context.key.generation };
-      }, loadVector);
-
-      expect(result).toEqual({
-        text: 'Synthetic retained plaintext',
-        reopenedText: 'Synthetic retained plaintext',
-        oldWrite: 'corrupt',
-        exhausted: 'quota',
-        rollback: 'corrupt',
-        active: 2,
-      });
-    } finally {
-      await page.close();
-    }
-  });
+        expect(result).toEqual({
+          text: 'Synthetic retained plaintext',
+          reopenedText: 'Synthetic retained plaintext',
+          oldWrite: 'corrupt',
+          exhausted: 'quota',
+          rollback: 'corrupt',
+          active: 2,
+          activeUse: use,
+          archivedUse: use,
+        });
+      } finally {
+        await page.close();
+      }
+    },
+  );
 
   it.each(['lock', 'corrupt'] as const)(
     'clears historical plaintext and unwrapped key bytes when %s interrupts decryption',

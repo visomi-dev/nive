@@ -20,10 +20,14 @@ import {
   type MembershipPin,
   type MembershipRecord,
   type WrappingContext,
-  type VaultUnlock,
 } from '@visomi-stack/shared-db';
-import { membershipCrypto, replicaId, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
-import type { DeviceCustody } from '@visomi-stack/web-frontend-db';
+import {
+  membershipCrypto,
+  replicaId,
+  WebCryptoDevices,
+  type DeviceCustody,
+  type BrowserVaultUnlock,
+} from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 
 import type { DatabaseHttp } from '../shared/db/http';
@@ -158,7 +162,7 @@ export async function deliverScopeHistory(
   binding: WrappingContext,
   recipient: DeviceDelivery['binding'],
   generations: readonly number[],
-  unlock?: VaultUnlock,
+  unlock?: BrowserVaultUnlock,
 ): Promise<DeviceDelivery[]> {
   if (!generations.length) {
     return [];
@@ -197,7 +201,7 @@ export async function installScopeHistory(
   binding: WrappingContext,
   custody: DeviceCustody,
   grants: Map<number, DeviceDelivery>,
-  unlock?: VaultUnlock,
+  unlock?: BrowserVaultUnlock,
 ): Promise<void> {
   await vault.withSelected(binding, async (current) => {
     for (const [generation, delivery] of grants) {
