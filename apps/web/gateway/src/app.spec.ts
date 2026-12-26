@@ -103,7 +103,7 @@ describe('gateway composition', () => {
     await once(server, 'listening');
 
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const logo = `${origin}/static/brand/email/v1/nive.png`;
+    const logo = `${origin}/static/brand/email/v3/nive.png`;
 
     try {
       const response = await fetch(logo);

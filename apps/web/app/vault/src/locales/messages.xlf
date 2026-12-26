@@ -7024,14 +7024,14 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">157</context>
+          <context context-type="linenumber">151</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignOut" datatype="html">
         <source> Sign out </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">96,97</context>
+          <context context-type="linenumber">90,91</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/menu/menu.html</context>
@@ -7046,18 +7046,18 @@
         <source> Saved, but we couldn&apos;t send the notice email. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">117,121</context>
+          <context context-type="linenumber">111,115</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
-          <context context-type="linenumber">30,33</context>
+          <context context-type="linenumber">20,23</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinResetDone" datatype="html">
         <source>Your new PIN is ready.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">123,125</context>
+          <context context-type="linenumber">117,119</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pin-reset/pin-reset.html</context>
@@ -7068,14 +7068,14 @@
         <source> You’ll need to add your passkey to this vault again in this browser. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">127,130</context>
+          <context context-type="linenumber">121,124</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinResetAddPasskey" datatype="html">
         <source> Add a passkey </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">138,140</context>
+          <context context-type="linenumber">132,134</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authHome" datatype="html">
@@ -7162,7 +7162,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
-          <context context-type="linenumber">20</context>
+          <context context-type="linenumber">10</context>
         </context-group>
       </trans-unit>
       <trans-unit id="menuHelpLink" datatype="html">

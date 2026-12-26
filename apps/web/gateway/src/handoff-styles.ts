@@ -16,7 +16,7 @@ export const handoffStyles = `
       --ink: #f1f6f3;
       --border: #24312c;
     }
-    img { filter: invert(1); }
+    progress { --brand: #8ee6b1; }
   }
   body {
     display: grid;
@@ -42,14 +42,21 @@ export const handoffStyles = `
   }
   h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
   progress {
+    /* The failure link takes over this element's place after the heading. */
+    order: -1;
     appearance: none;
-    width: 3rem;
-    height: 0.25rem;
+    width: 2.25rem;
+    height: 2.25rem;
     border: 0;
-    border-radius: 1rem;
     background: var(--brand);
+    mask: url('/static/brand/nive-loader-smil.svg') center / contain no-repeat;
+    mask-mode: alpha;
   }
-  progress::-webkit-progress-bar { border-radius: inherit; background: var(--brand); }
+  progress::-webkit-progress-bar { background: transparent; }
+  progress::-moz-progress-bar { background: transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    progress { mask-image: url('/static/brand/nive-loader-still.svg'); }
+  }
   a {
     display: grid;
     min-height: 2.75rem;

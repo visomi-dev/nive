@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import { selectTheme } from './support/theme';
@@ -241,12 +244,24 @@ for (const width of [360, 1280]) {
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
 
-      await expect(page.locator('#loader [aria-hidden]')).toHaveCSS('mask-image', /isotype/);
+      const loader = page.locator('#loader [aria-hidden]');
+
+      // Vite may emit the byte-identical isotype and still mask under the same asset URL.
+      await expect(loader).toHaveCSS('mask-image', /\/(?:nive-loader-still|isotype)\.[^/]+\.svg/);
+
+      const stillMask = await loader.evaluate((element) => getComputedStyle(element).maskImage);
+      const stillUrl = /^url\("([^"]+)"\)$/.exec(stillMask)![1];
+      const stillResponse = await page.request.get(stillUrl);
+      const stillBytes = await stillResponse.body();
+      const stillArtwork = await readFile(resolve(__dirname, '../../../../assets/brand/nive-loader-still.svg'));
+
+      expect(stillResponse.ok()).toBe(true);
+      expect(stillBytes).toEqual(stillArtwork);
 
       for (const button of busyButtons) {
         const mask = await button.evaluate((element) => getComputedStyle(element, '::after').maskImage);
 
-        expect(mask).toContain('isotype');
+        expect(mask).toBe(stillMask);
       }
 
       const ordinaryButton = page.locator('#button [data-preview] button').first();

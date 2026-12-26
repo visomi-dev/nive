@@ -1,5 +1,6 @@
 const scope = new URL(self.registration.scope);
-const buildAsset = /^(?:index\.csr\.html|[^/]+-[\w-]{8}\.(?:js|css|wasm)|media\/[^/]+|brand\/[^/]+\.svg)$/;
+const buildAsset =
+  /^(?:index\.csr\.html|[^/]+-[\w-]{8}\.(?:js|css|wasm)|media\/[^/]+|brand\/[^/]+\.(?:svg|png|webmanifest))$/;
 
 // Keep API and /telemetry requests on the browser's network path before Angular's listener runs.
 self.addEventListener('fetch', (event) => {

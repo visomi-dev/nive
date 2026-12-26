@@ -70,6 +70,7 @@ it('keeps the vault CSP limited to local sources and disables framing', async ()
     'base-uri': ["'none'"],
     'form-action': ["'self'"],
     'img-src': ["'self'", 'data:', 'blob:'],
+    'manifest-src': ["'self'"],
     'worker-src': ["'self'"],
     ...(directives['upgrade-insecure-requests'] && { 'upgrade-insecure-requests': [] }),
   });
@@ -542,8 +543,8 @@ it.each([
     expect(page.body).toContain(`<html lang="${lang}">`);
     expect(page.body).toContain(`<title>${heading} · Nive</title>`);
     expect(page.body).toContain(`<h1>${heading}</h1>`);
-    expect(page.body).toContain('<progress');
-    expect(page.body).toContain('src="/static/brand/isotype.svg"');
+    expect(page.body).toContain(`<progress aria-label="${heading}"></progress>`);
+    expect(page.body).not.toMatch(/<(?:picture|img)\b/);
     expect(page.body).toContain('href="/handoff/entry.css"');
     expect(page.body).not.toMatch(/<style|\son\w+=/);
 
@@ -551,6 +552,9 @@ it.each([
 
     expect(css.status).toBe(200);
     expect(css.headers['content-type']).toContain('text/css');
+    expect(css.body).toContain("mask: url('/static/brand/nive-loader-smil.svg')");
+    expect(css.body).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css.body).toContain("mask-image: url('/static/brand/nive-loader-still.svg')");
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }

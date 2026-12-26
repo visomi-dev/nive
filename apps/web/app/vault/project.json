@@ -16,7 +16,7 @@
         "tsConfig": "apps/web/app/vault/tsconfig.app.json",
         "assets": [
           {
-            "glob": "*.svg",
+            "glob": "*.{svg,png,webmanifest}",
             "input": "assets/brand",
             "output": "brand"
           },
@@ -196,6 +196,6 @@
     }
   },
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals", "{workspaceRoot}/assets/brand/*.svg"]
+    "default": ["{projectRoot}/**/*", "sharedGlobals", "{workspaceRoot}/assets/brand/*.{svg,png,webmanifest}"]
   }
 }

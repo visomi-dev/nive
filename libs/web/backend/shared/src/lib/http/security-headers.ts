@@ -77,6 +77,7 @@ function isolatedDirectives(vault?: { migrationOrigin?: string; embeddedBy?: str
     frameAncestors: [vault.embeddedBy ?? "'none'"],
     frameSrc: [vault.migrationOrigin ?? "'none'"],
     imgSrc: ["'self'", 'data:', 'blob:'],
+    manifestSrc: ["'self'"],
     objectSrc: ["'none'"],
     workerSrc: ["'self'"],
   };

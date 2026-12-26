@@ -26,7 +26,7 @@ const languagePath = Astro.url.pathname.replace(/^\/(en|es)(?=\/)/, `/${language
   data-site-header
 >
   <Container as="div" width="xl" gutter="compact" class="flex min-h-20 items-center justify-between gap-2">
-    <Brand locale={locale} compact />
+    <Brand locale={locale} />
 
     <nav aria-label={copy.menu} class="hidden xl:flex xl:items-center xl:gap-1">
       {pages.map((destination) => (

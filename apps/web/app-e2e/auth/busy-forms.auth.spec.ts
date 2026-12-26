@@ -111,7 +111,7 @@ async function checkBusy(page: Page, button: Locator, endpoint: string, screensh
       return { mask: style.maskImage, visibility: style.visibility, width: style.width, height: style.height };
     });
 
-    expect(indicator.mask).toMatch(/isotype|nive-loader/);
+    expect(indicator.mask).toMatch(/nive-loader-(?:still|smil)/);
     expect(indicator.visibility).toBe('visible');
     expect(indicator.width).toBe('16px');
     expect(indicator.height).toBe('16px');
