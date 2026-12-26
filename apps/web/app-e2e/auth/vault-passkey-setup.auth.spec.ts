@@ -13,6 +13,7 @@ import {
   virtualPasskey,
 } from './support/fixtures';
 import { expectCenteredCard, openPersonal, personalTopic } from './support/ledger';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const signInRp = 'nive.localhost';
 const vaultRp = 'vault.nive.localhost';
@@ -336,6 +337,8 @@ test.describe('Vault passkey setup in Chromium', () => {
       }
 
       await expireSession(email);
+
+      await pinSignInOnlyProviders(page);
 
       const response = await reloadVault();
 

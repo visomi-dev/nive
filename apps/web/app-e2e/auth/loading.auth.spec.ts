@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test, password } from './support/fixtures';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 for (const locale of ['en', 'es'] as const) {
   for (const method of ['passkey', 'password'] as const) {
@@ -12,6 +13,7 @@ for (const locale of ['en', 'es'] as const) {
     } as const;
     const name = labels[locale][method];
     const emailLabel = locale === 'en' ? 'Email address' : 'Correo electrónico';
+    const pinProviders = method === 'passkey' ? pinSignInOnlyProviders : undefined;
     const prepare =
       method === 'password'
         ? async (page: Page) => {
@@ -65,6 +67,8 @@ for (const locale of ['en', 'es'] as const) {
         );
 
         const button = page.getByRole('button', { name, exact: true });
+
+        await pinProviders?.(page);
 
         try {
           await page.goto(`/${locale}/auth/sign-in${suffix}`, { waitUntil: 'commit' });

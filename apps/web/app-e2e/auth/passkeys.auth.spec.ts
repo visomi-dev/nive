@@ -20,6 +20,7 @@ import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { watchSyntheticPrfLeaks } from './support/combined-passkey';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -108,6 +109,8 @@ test('registers and authenticates a real virtual passkey through the browser', a
   await page.getByRole('button', { name: 'Not now', exact: true }).click();
 
   await continueAfterSignup(page);
+
+  await pinSignInOnlyProviders(page);
 
   await logout(page);
 
@@ -205,6 +208,8 @@ test('sign-in preserves an existing passkey with a historical display name', are
 
   const ids = await credentialIds();
 
+  await pinSignInOnlyProviders(page);
+
   await logout(page);
 
   let assertions = 0;
@@ -300,6 +305,8 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
   );
 
   expect(foreignScripts).toEqual([]);
+
+  await pinSignInOnlyProviders(page);
 
   await logout(page);
 

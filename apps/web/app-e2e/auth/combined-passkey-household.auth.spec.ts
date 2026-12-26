@@ -31,6 +31,7 @@ import {
 } from './support/household';
 import { openPersonal, vaultSync } from './support/ledger';
 import { completeShortPin, confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
+import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const ledger = (page: Page) => page.locator('#household-view');
 const pin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
@@ -292,6 +293,8 @@ test(
     await saveShortPlan(page, journey);
 
     await createPasskeyHousehold(page);
+
+    await pinSignInOnlyProviders(page);
 
     await signOut(page);
 
