@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { ImportBatch } from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { createDatabase, vaultSchema } from '@visomi-stack/backend-db';
 import { and, eq } from 'drizzle-orm';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
@@ -141,9 +141,22 @@ async function acceptsConnections(path: string, signal: AbortSignal): Promise<bo
   }
 }
 
+async function attachRuntimeRecord(info: TestInfo, role: string, record: string) {
+  // Playwright truncates inline text attachments to 300 characters in the terminal.
+  const parts = record.match(/[\s\S]{1,299}(?:\n|$)/g) ?? [];
+
+  for (const [index, body] of parts.entries()) {
+    await info.attach(`runtime-revoke-${role}-${index + 1}`, { body: body.trimEnd(), contentType: 'text/plain' });
+  }
+}
+
 export async function runtime(
   origin: string,
-  { captureTelemetry = false, publishedBundle }: { captureTelemetry?: boolean; publishedBundle?: string } = {},
+  {
+    captureTelemetry = false,
+    captureRevokeDiagnostics = false,
+    publishedBundle,
+  }: { captureTelemetry?: boolean; captureRevokeDiagnostics?: boolean; publishedBundle?: string } = {},
 ) {
   const directory = await mkdtemp(join(process.platform === 'linux' ? '/tmp' : tmpdir(), 'nive-e2e-'));
   const diagnosticsMarker = captureTelemetry ? `nive-fixture-diagnostics-${randomUUID()}` : '';
@@ -159,6 +172,7 @@ export async function runtime(
     NIVE_WEB_ORIGIN: origin,
     E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
     E2E_RUNTIME_DIAGNOSTICS_MARKER: diagnosticsMarker,
+    E2E_RUNTIME_REVOKE_DIAGNOSTICS: String(captureRevokeDiagnostics),
     E2E_RUNTIME_OWNED_AGENT: '',
     E2E_PUBLISHED_MCP_BUNDLE: publishedBundle,
     NODE_OPTIONS: [process.env['NODE_OPTIONS'], `--import=${network.href}`].filter(Boolean).join(' '),
@@ -270,6 +284,32 @@ export async function runtime(
     },
     diagnostics: () => diagnostics,
     diagnosticsMarker,
+    attachRevokeDiagnostics: async (mcpPid: number | null, info: TestInfo) => {
+      try {
+        const child = running?.child;
+        const agentRunning = child?.exitCode === null && child.signalCode === null;
+        const readRecord = (pid: number | null | undefined) =>
+          readFile(join(directory, `revoke-diagnostics-${pid}`), 'utf8').catch(() => 'missing');
+        const [agent, mcp, storedRevoked] = await Promise.all([
+          readRecord(child?.pid),
+          readRecord(mcpPid),
+          readFile(join(directory, 'vault.json'), 'utf8')
+            .then((state) => (JSON.parse(state) as { revoked?: unknown } | null)?.revoked === true)
+            .catch(() => 'unreadable'),
+        ]);
+
+        await info.attach('runtime-revoke-state', {
+          body: `agent-running=${agentRunning}\nstored-revoked=${storedRevoked}`,
+          contentType: 'text/plain',
+        });
+
+        await attachRuntimeRecord(info, 'agent', agent);
+
+        await attachRuntimeRecord(info, 'mcp', mcp);
+      } catch {
+        // Keep the original poll failure even when diagnostics cannot be attached.
+      }
+    },
     waitUntilReady,
     restart: async () => {
       running!.child.kill('SIGKILL');

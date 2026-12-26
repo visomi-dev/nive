@@ -134,7 +134,7 @@ test(
     // The browser and runtime share a window across the read, review, restart and replay phases.
     test.setTimeout(240_000);
 
-    const local = await runtime(baseURL!, { captureTelemetry: true });
+    const local = await runtime(baseURL!, { captureTelemetry: true, captureRevokeDiagnostics: true });
     const clients: JourneyClient[] = [];
     const connect = async (review?: RuntimeMcpReview) => {
       const mcp = await connectRuntimeMcp(local.env, review);
@@ -476,12 +476,18 @@ test(
             .click(),
         ]);
 
-        await expect
-          .poll(() => approved.call('nive_list_accounts'), { timeout: 15_000 })
-          .toMatchObject({
-            isError: true,
-            structuredContent: { error: 'revoked' },
-          });
+        try {
+          await expect
+            .poll(() => approved.call('nive_list_accounts'), { timeout: 15_000 })
+            .toMatchObject({
+              isError: true,
+              structuredContent: { error: 'revoked' },
+            });
+        } catch (error) {
+          await local.attachRevokeDiagnostics(approved.transport.pid, test.info());
+
+          throw error;
+        }
 
         await expect
           .poll(async () => {
