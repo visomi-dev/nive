@@ -63,6 +63,12 @@ test(
 
     await menuLink.press('Enter');
 
+    await expect(page).toHaveURL('/en/menu');
+
+    await expect(main.getByRole('heading', { level: 1, name: 'Menu', exact: true })).toBeFocused();
+
+    await expect(main).toHaveJSProperty('scrollTop', 0);
+
     await expect(panel).toHaveCSS('border-radius', '0px');
 
     await expect(panel).toHaveCSS('border-top-width', '0px');
