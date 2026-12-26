@@ -29,6 +29,7 @@ import {
 } from './example-membership';
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import { ExampleRecoverySetup } from './example-recovery-setup';
+import { HouseholdRemovalUnconfirmed } from './vault-membership-removal';
 
 async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'passkey-prf', recoveryCount = 0) {
   const runtime = membershipCrypto(crypto);
@@ -226,6 +227,175 @@ it('uses one roster for revoke and rotate', async () => {
   const revoked = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
 
   expect(api.vault.mock.calls[2][1]).toMatchObject({ payload: { previous: revoked.next } });
+});
+
+it('uses the current signed Household head after a concurrent approval rejects removal', async () => {
+  const { api, path, context, peer, head, refresh, roster, recoveries } = await fixture(true, 'pin-argon2id', 1);
+  const [recovery] = recoveries;
+  const earlierRecords = roster.membership.records.slice(0, -1);
+  const review = {
+    ids: [peer.deviceId],
+    checkpoint: earlierRecords.at(-1)!.next,
+    householdMemberId: 'synthetic-member',
+  };
+  const latest = { ...roster, household: true };
+  let serverRoster = {
+    ...latest,
+    epoch: roster.epoch - 1,
+    membership: { ...roster.membership, records: earlierRecords },
+    devices: roster.devices.filter(({ id }) => id !== recovery),
+  };
+  const rejection = new HttpErrorResponse({ status: 409, error: { error: 'device_state_conflict' } });
+  const endpoint = `${path}/devices/household/members/${review.householdMemberId}/remove`;
+  const send = api.vault.getMockImplementation()!;
+
+  api.vault.mockImplementation(async (request, body) => {
+    if (request === `${path}/devices`) {
+      return serverRoster;
+    }
+
+    if (request === endpoint && serverRoster !== latest) {
+      serverRoster = latest;
+
+      return Promise.reject(rejection);
+    }
+
+    return send(request, body);
+  });
+
+  const update = (decision: typeof review) =>
+    updateVaultMembership(api as unknown as DatabaseHttp, path, context, decision, refresh);
+
+  await expect(update(review)).rejects.toBe(rejection);
+
+  expect(api.vault.mock.calls.map(([request]) => request)).toEqual([`${path}/devices`, endpoint]);
+
+  await expect(
+    update({ ...review, ids: [peer.deviceId, recovery], checkpoint: head.pin.checkpoint }),
+  ).resolves.toMatchObject({
+    key: { generation: 2 },
+  });
+
+  expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
+    `${path}/devices`,
+    endpoint,
+    `${path}/devices`,
+    endpoint,
+    `${path}/devices/rotate`,
+  ]);
+
+  expect(api.vault.mock.calls[3][1]).toMatchObject({
+    payload: { previous: head.pin.checkpoint, change: { kind: 'revoke', deviceIds: [peer.deviceId, recovery].sort() } },
+  });
+});
+
+it.each([
+  { stage: 'removal', status: 403, unconfirmed: false },
+  { stage: 'removal', status: 0, unconfirmed: true },
+  { stage: 'rotation', status: 409, unconfirmed: true },
+])(
+  'reports a Household $stage failure ($status) without replaying the write',
+  async ({ stage, status, unconfirmed }) => {
+    const { api, path, context, peer, head, refresh } = await fixture(true, 'pin-argon2id');
+    const decision = { ids: [peer.deviceId], checkpoint: head.pin.checkpoint, householdMemberId: 'synthetic-member' };
+    const removal = `${path}/devices/household/members/${decision.householdMemberId}/remove`;
+    const rotation = `${path}/devices/rotate`;
+    const failure = new HttpErrorResponse({ status });
+    const send = api.vault.getMockImplementation()!;
+
+    api.vault.mockImplementation(async (request, body) => {
+      if (request === (stage === 'removal' ? removal : rotation)) {
+        return Promise.reject(failure);
+      }
+
+      return send(request, body);
+    });
+
+    const operation = updateVaultMembership(api as unknown as DatabaseHttp, path, context, decision, refresh);
+
+    if (unconfirmed) {
+      await expect(operation).rejects.toBeInstanceOf(HouseholdRemovalUnconfirmed);
+    } else {
+      await expect(operation).rejects.toBe(failure);
+    }
+
+    const writes = api.vault.mock.calls.filter(([, body]) => body !== undefined).map(([request]) => request);
+
+    expect(writes).toEqual(stage === 'removal' ? [removal] : [removal, rotation]);
+  },
+);
+
+it.each([
+  { stage: 'removal', result: 'success' },
+  { stage: 'rotation', result: 'success' },
+  { stage: 'removal', result: 'rate-limited again' },
+  { stage: 'rotation', result: 'rate-limited again' },
+  { stage: 'removal', result: 'canceled' },
+  { stage: 'rotation', result: 'canceled' },
+])('handles a rate-limited Household $stage ($result)', async ({ stage, result }) => {
+  const { api, path, context, peer, head, refresh } = await fixture(true, 'pin-argon2id');
+  const review = new AbortController();
+  const decision = {
+    ids: [peer.deviceId],
+    checkpoint: head.pin.checkpoint,
+    householdMemberId: 'synthetic-member',
+    retrySignal: review.signal,
+  };
+  const removal = `${path}/devices/household/members/${decision.householdMemberId}/remove`;
+  const endpoint = stage === 'removal' ? removal : `${path}/devices/rotate`;
+  const failure = new HttpErrorResponse({ status: 429 });
+  const send = api.vault.getMockImplementation()!;
+  const calls = () => api.vault.mock.calls.filter(([request]) => request === endpoint);
+
+  api.vault.mockImplementation(async (request, body) => {
+    if (request === endpoint && (calls().length === 1 || result === 'rate-limited again')) {
+      return Promise.reject(failure);
+    }
+
+    return send(request, body);
+  });
+
+  vi.useFakeTimers();
+
+  try {
+    const operation = updateVaultMembership(api as unknown as DatabaseHttp, path, context, decision, refresh);
+    let outcome: PromiseLike<void>;
+
+    if (result === 'success') {
+      outcome = expect(operation).resolves.toMatchObject({ key: { generation: 2 } });
+    } else if (stage === 'removal') {
+      outcome = expect(operation).rejects.toBe(failure);
+    } else {
+      outcome = expect(operation).rejects.toBeInstanceOf(HouseholdRemovalUnconfirmed);
+    }
+
+    await vi.waitFor(() => expect(calls()).toHaveLength(1));
+
+    await vi.advanceTimersByTimeAsync(59_000);
+
+    expect(calls()).toHaveLength(1);
+
+    if (result === 'canceled') {
+      review.abort();
+
+      await outcome;
+
+      await vi.runOnlyPendingTimersAsync();
+
+      expect(calls()).toHaveLength(1);
+
+      return;
+    }
+
+    await vi.runOnlyPendingTimersAsync();
+
+    await outcome;
+
+    expect(calls()).toHaveLength(2);
+    expect(calls()[1][1]).toBe(calls()[0][1]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([

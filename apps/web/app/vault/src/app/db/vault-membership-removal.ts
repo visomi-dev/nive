@@ -2,6 +2,12 @@ import { VaultError } from '@visomi-stack/shared-db';
 
 import type { AccessDecision, CheckedMembership, VerifiedMembership } from './example-membership';
 
+export class HouseholdRemovalUnconfirmed extends Error {
+  constructor(cause: unknown) {
+    super('Household removal or key change could not be confirmed', { cause });
+  }
+}
+
 export function membershipRemoval(
   { verified }: CheckedMembership,
   decision: AccessDecision,

@@ -1,4 +1,5 @@
 import { DOCUMENT, Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -21,14 +22,21 @@ import {
 import { VaultError, deviceProofSchema, type DeviceProof } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
 import { LoadingSkeleton, Button, Field, Heading, Input, PinInput } from '@nive/web-angular/ui';
+import { Navigation } from '@nive/web-angular/shared/navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
 import { VaultProfile } from '../../db/vault-profile';
+import { HouseholdRemovalUnconfirmed } from '../../db/vault-membership-removal';
 import { VaultWorkspace } from '../../db/vault-workspace';
-import { vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
+import {
+  vaultErrorCode,
+  vaultPrimaryMessage,
+  vaultReload,
+  vaultWorkspaceNotice,
+} from '../../shared/vault/vault-messages';
 import { HouseholdDirectoryState } from '../household-directory';
 import { PairingRequestDetails } from '../../shared/vault/pairing-request-details/pairing-request-details';
 import { HouseholdStore } from '../household-store';
@@ -52,6 +60,7 @@ export class HouseholdMembers {
   private readonly api = inject(HouseholdApi);
   private readonly session = inject(Session);
   private readonly profile = inject(VaultProfile);
+  private readonly navigation = inject(Navigation);
   private readonly location = inject(Location);
   private readonly view = inject(DOCUMENT).defaultView;
 
@@ -324,31 +333,84 @@ export class HouseholdMembers {
 
   protected cancelRemoval(): void {
     this.removal.set(null);
+    this.error.set('');
     this.focus.set('heading');
   }
 
   protected remove(): Promise<void> {
-    const member = this.removal();
-
     return this.run(async () => {
+      const member = this.removal();
+
       if (!member) {
         return;
       }
 
-      const path = `/members/${member.id}/removal`;
-      const raw = await this.api.request(this.requiredTarget(), path, { abortSignal: this.lifetime.signal });
-      const decision = householdRemovalSchema.parse(raw);
+      const abortSignal = AbortSignal.any([
+        this.lifetime.signal,
+        this.workspace.vault.cancellation(),
+        this.session.cancellation(),
+        this.navigation.context().cancellation,
+      ]);
+      const stillReviewing = () => !abortSignal.aborted && this.removal() === member;
+      let failure: unknown;
 
-      await this.workspace.changeMembership({ ...decision, householdMemberId: member.id }, this.rotated());
+      try {
+        const raw = await this.api.request(this.requiredTarget(), `/members/${member.id}/removal`, { abortSignal });
+        const decision = householdRemovalSchema.parse(raw);
 
-      this.cancelRemoval();
+        if (!stillReviewing()) {
+          return;
+        }
 
-      await this.roster.refresh();
+        if (!decision.ids.length) {
+          throw new VaultError('revision-conflict');
+        }
+
+        const committed = await this.workspace.changeMembership(
+          { ...decision, householdMemberId: member.id, retrySignal: abortSignal },
+          this.rotated(),
+          undefined,
+          (error) => {
+            failure = error;
+          },
+        );
+
+        if (committed && stillReviewing()) {
+          this.cancelRemoval();
+
+          await this.roster.refresh();
+
+          return;
+        }
+      } catch (error) {
+        failure = error;
+      }
+
+      if (stillReviewing()) {
+        this.error.set(this.removalFailure(failure));
+      }
     });
   }
 
   protected rotate(): Promise<boolean> {
     return this.workspace.changeMembership({ ids: [], checkpoint: '' }, this.rotated());
+  }
+
+  private removalFailure(error: unknown): string {
+    if (error instanceof HouseholdRemovalUnconfirmed) {
+      return $localize`:@@householdRemovalUnconfirmed:We couldn’t confirm the change. Reload the page and check the member list.`;
+    }
+
+    const code = vaultErrorCode(error);
+    let next = $localize`:@@householdRemovalTryAgain:Try again.`;
+
+    if (code === 'vault_reload' || (error instanceof HttpErrorResponse && error.status === 403)) {
+      next = vaultReload();
+    } else if (code === 'primary-required') {
+      next = vaultPrimaryMessage(this.workspace.unlockMethod() ?? undefined);
+    }
+
+    return $localize`:@@householdRemovalFailed:We couldn’t remove this member. ${next}:nextStep:`;
   }
 
   private rotated() {
