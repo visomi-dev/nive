@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 
 import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
-  changeHouseholdLedger,
+  householdCapacity,
+  householdCapacityNoticeAt,
+  planHouseholdLedger,
   dueRecurring,
   householdEntriesForMonth,
   householdLedgerSchema,
@@ -99,6 +101,7 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
       currency,
       totals: { ...totals, members: totals.members.map((member) => ({ ...member, active: active.has(member.id) })) },
       ...householdEntriesForMonth(ledger, month),
+      ...capacityNotices(ledger),
     },
   });
 }
@@ -224,30 +227,34 @@ function resolveRecurringPost(
 }
 
 function prepare({ ledger, active }: HouseholdSnapshot, operations: HouseholdOperation[], today: string) {
-  let updated = ledger;
+  let current = ledger;
   let reviewed = operations.length > 1;
-  const changes = operations.map((operation) => {
-    const step = resolveChange(updated, active, operation, today);
-    const { change } = step;
+  const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template'> & {
+    operation: HouseholdOperation;
+    after?: Entry;
+  })[] = [];
+  let changed = false;
+  const updated = planHouseholdLedger(ledger, reviewed, (apply) => {
+    for (const operation of operations) {
+      const { change, id, before, template, reviewed: needsReview } = resolveChange(current, active, operation, today);
 
-    reviewed ||= step.reviewed;
+      reviewed ||= needsReview;
 
-    if (!change) {
-      return { operation, id: step.id };
+      if (!change) {
+        changes.push({ operation, id });
+        continue;
+      }
+
+      current = apply(change);
+      const entries = change.kind.endsWith('-contribution') ? current.contributions : current.expenses;
+      const after = entries.find((entry) => entry.id === id);
+
+      changed ||= canonicalFinanceInput(before) !== canonicalFinanceInput(after);
+      changes.push({ operation, id, before, template, after });
     }
-
-    const next = changeHouseholdLedger(updated, change);
-    const entries = change.kind.endsWith('-contribution') ? next.contributions : next.expenses;
-    const after = entries.find(({ id }) => id === step.id);
-
-    if (canonicalFinanceInput(step.before) !== canonicalFinanceInput(after)) {
-      updated = next;
-    }
-
-    return { operation, id: step.id, before: step.before, template: step.template, after };
   });
 
-  return { updated, reviewed, changes };
+  return { updated: changed ? updated : ledger, reviewed, changes };
 }
 
 const version = ({ scopeId, tenantId, generation, epoch, revision }: HouseholdSnapshot) => ({
@@ -347,5 +354,14 @@ export async function writeHousehold(
     });
   }
 
-  return householdReply.parse({ status: 'applied', data: { entryIds: prepared.changes.map(({ id }) => id) } });
+  return householdReply.parse({
+    status: 'applied',
+    data: { entryIds: prepared.changes.map(({ id }) => id), ...capacityNotices(prepared.updated) },
+  });
+}
+
+function capacityNotices(ledger: HouseholdLedger) {
+  const capacity = householdCapacity(ledger).filter(({ used }) => used >= householdCapacityNoticeAt);
+
+  return capacity.length ? { capacity } : {};
 }

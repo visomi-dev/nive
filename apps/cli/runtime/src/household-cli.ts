@@ -5,6 +5,7 @@ import type { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import { financeInput, householdFailure, InvalidFinanceInput } from './finance-errors';
+import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
   householdScopeSelection,
@@ -206,6 +207,16 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
   ].join('\n');
 }
 
+function writeHouseholdResult(result: z.infer<typeof householdReply> | { status: string }, json: boolean): void {
+  if ('data' in result && 'capacity' in result.data) {
+    for (const capacity of result.data.capacity ?? []) {
+      process.stderr.write(`${householdCapacityMessage(capacity)}\n`);
+    }
+  }
+
+  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
+}
+
 export async function runHouseholdLedgerCommand(
   args: string[],
   directory: string,
@@ -240,7 +251,7 @@ export async function runHouseholdLedgerCommand(
       reportCliBatchNotice(json),
     );
 
-    process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
+    writeHouseholdResult(result, json);
 
     finish?.(runtimeResultOutcome(result, signal));
 
@@ -256,6 +267,10 @@ export async function runHouseholdLedgerCommand(
 
     if (jsonOutput) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);
+
+      if ('capacity' in result) {
+        process.stderr.write(`${result.message}\n`);
+      }
     } else {
       process.stderr.write(`${result.message} (${result.error})\n`);
 

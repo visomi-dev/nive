@@ -5,17 +5,21 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 
+import { HouseholdCapacityError } from '@nive/household';
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
+import { runHouseholdLedgerCommand } from './household-cli';
+import { runHouseholdTool } from './household-mcp';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity } from './ipc-identity';
 import * as ipcTransport from './ipc-transport';
 import { NoticeTransport } from './notice-transport';
+import { VaultAgent } from './vault-agent';
 import { reportCliBatchNotice } from './vault-cli';
-import { callVault, type ReportBatch } from './vault-socket';
+import { callVault, startVaultSocket, type ReportBatch } from './vault-socket';
 
 async function startTestAgent(directory: string, reply: (request: unknown) => object[] | undefined) {
   const identity = await ensureIpcIdentity(directory);
@@ -281,3 +285,190 @@ it.each(clients.flatMap((client) => scenarios.map((scenario) => ({ client, scena
     }
   },
 );
+
+it.each([
+  {
+    locale: 'en-US',
+    notice: 'You’ve used 399 of 400 expense slots. Voided expenses still count.',
+    full: 'You’ve reached the limit of 400 contributions. Keep a separate list of new contributions for now.',
+    batch:
+      'Expenses\nThis plan exceeds the Household limit. Save up to 1 of this type and keep a separate list for the rest.',
+  },
+  {
+    locale: 'es-MX',
+    notice: 'Has registrado 399 de 400 gastos. Los gastos anulados también cuentan.',
+    full: 'Llegaste al límite de 400 aportaciones. Por ahora, anota las aportaciones nuevas en una lista aparte.',
+    batch:
+      'Gastos\nEste plan supera el límite del Hogar. Guarda hasta 1 de este tipo y anota el resto en una lista aparte.',
+  },
+])('returns localized Household capacity over IPC in $locale', async ({ locale, notice, full, batch }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-cap-'));
+  const scopeId = crypto.randomUUID();
+  const signal = new AbortController().signal;
+  const expense = { kind: 'expense', used: 399, limit: 400, remaining: 1 } as const;
+  const contribution = { kind: 'contribution', used: 400, limit: 400, remaining: 0 } as const;
+  const month = {
+    status: 'ok',
+    data: {
+      month: '2026-01',
+      currency: 'MXN',
+      totals: { spentMinor: '0', contributedMinor: '0', members: [] },
+      expenses: [],
+      contributions: [],
+      capacity: [expense],
+    },
+  };
+  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementation(async (input) => {
+    if (input && typeof input === 'object' && 'operations' in input) {
+      if (Array.isArray(input.operations) && input.operations.length > 1) {
+        throw new HouseholdCapacityError('household_batch_capacity', [expense]);
+      }
+
+      throw new HouseholdCapacityError('household_capacity_full', [contribution]);
+    }
+
+    return month;
+  });
+  const intl = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+  const resolved = new Intl.DateTimeFormat(locale).resolvedOptions();
+
+  intl.mockReturnValue(resolved);
+
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  const monthArgs = ['month', '--month', '2026-01', '--scope', scopeId];
+  const write = { id: crypto.randomUUID(), memberId: crypto.randomUUID(), date: '2026-01-01', amountMinor: '125' };
+  const approval = { getClientCapabilities: vi.fn(), elicitInput: vi.fn() };
+  const request = { requestId: 1, signal };
+
+  try {
+    await expect(runHouseholdLedgerCommand(monthArgs, directory, signal)).resolves.toBe(0);
+
+    expect(stdout).toHaveBeenLastCalledWith(expect.stringContaining('Spent MXN 0.00'));
+    expect(stderr).toHaveBeenLastCalledWith(`${notice}\n`);
+
+    await expect(runHouseholdLedgerCommand([...monthArgs, '--json'], directory, signal)).resolves.toBe(0);
+
+    expect(JSON.parse(String(stdout.mock.lastCall?.[0]))).toEqual(month);
+    expect(stderr).toHaveBeenLastCalledWith(`${notice}\n`);
+
+    await expect(
+      runHouseholdTool('nive_household_month', { scopeId }, approval, directory, request),
+    ).resolves.toMatchObject({ data: { capacity: [{ ...expense, message: notice }] } });
+
+    const addArgs = [
+      'contribution',
+      'add',
+      '--scope',
+      scopeId,
+      '--member',
+      write.memberId,
+      '--amount-minor',
+      write.amountMinor,
+      '--date',
+      write.date,
+      '--json',
+    ];
+
+    await expect(runHouseholdLedgerCommand(addArgs, directory, signal)).resolves.toBe(1);
+
+    const error = { error: 'household_capacity_full', capacity: [contribution], message: full };
+
+    expect(JSON.parse(String(stdout.mock.lastCall?.[0]))).toEqual({ status: 'error', ...error });
+    expect(stderr).toHaveBeenLastCalledWith(`${full}\n`);
+
+    await expect(
+      runHouseholdTool('nive_household_contribution_add', { scopeId, value: write }, approval, directory, request),
+    ).resolves.toEqual(error);
+
+    await expect(
+      runHouseholdTool(
+        'nive_household_apply',
+        {
+          scopeId,
+          operations: [
+            { kind: 'add-contribution', value: write },
+            { kind: 'void-contribution', id: write.id },
+          ],
+        },
+        approval,
+        directory,
+        request,
+      ),
+    ).resolves.toEqual({ error: 'household_batch_capacity', capacity: [expense], message: batch });
+
+    expect(approval.elicitInput).not.toHaveBeenCalled();
+
+    // The 0.3.0 client sends an envelope without the capacity preference and parses strict replies.
+    const legacyFrame = async (command: object) => {
+      const socket = await ipcTransport.connectAgent(directory, signal);
+      const frames = ipcTransport.frames(socket!);
+
+      try {
+        await ipcTransport.sendMessage(socket!, {
+          acceptBatchNotices: true,
+          command: { kind: 'household', scopeId, command },
+        });
+
+        const frame = await frames.next();
+
+        return frame.value;
+      } finally {
+        socket!.destroy();
+
+        await frames.return(undefined);
+      }
+    };
+    const { capacity: _capacity, ...data } = month.data;
+
+    await expect(legacyFrame({ kind: 'household-read', read: { query: 'month' } })).resolves.toEqual({
+      status: 'ok',
+      data,
+    });
+
+    await expect(
+      legacyFrame({ kind: 'household-write', operations: [{ kind: 'add-contribution', value: write }] }),
+    ).resolves.toEqual({ error: 'invalid_input', field: 'operations' });
+  } finally {
+    stderr.mockRestore();
+    stdout.mockRestore();
+    intl.mockRestore();
+    invoke.mockRestore();
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('falls back to the 0.3.0 Household IPC request before dispatch', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-cap-'));
+  const command = {
+    kind: 'household',
+    scopeId: crypto.randomUUID(),
+    command: { kind: 'household-read', read: { query: 'month' } },
+  } as const;
+  const legacy = z.strictObject({ acceptBatchNotices: z.literal(true), command: z.unknown() });
+  const result = { status: 'ok' };
+  const execute = vi.fn(() => [result]);
+  const reply = vi.fn((request: unknown) =>
+    legacy.safeParse(request).success ? execute() : [{ error: 'invalid_input', field: 'kind' }],
+  );
+  const stop = await startTestAgent(directory, reply);
+
+  try {
+    await expect(callVault(directory, command, new AbortController().signal, undefined, vi.fn())).resolves.toEqual(
+      result,
+    );
+
+    expect(reply.mock.calls).toEqual([
+      [{ acceptBatchNotices: true, acceptHouseholdCapacity: true, command }],
+      [{ acceptBatchNotices: true, command }],
+    ]);
+    expect(execute).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
