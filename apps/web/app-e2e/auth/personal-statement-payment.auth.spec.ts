@@ -355,15 +355,14 @@ test(
         structuredContent: { status: 'already_applied', alreadyImportedRows: rows.length },
       });
 
-      await page.goto(personalUrl);
+      // The fixed ledger day survives navigation. Signed vault requests need the current time.
+      await page.clock.setSystemTime(new Date());
+
+      await page.reload();
 
       await completeVaultPull(page, () => pinField.fill(pin));
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
-
-      await setLedgerDay(page, next.start);
-
-      await personalTopic(page, 'movements');
 
       await expect(movementList.getByRole('listitem')).toHaveCount(rows.length + 1);
 
