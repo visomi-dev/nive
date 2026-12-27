@@ -169,6 +169,14 @@ export class Action {
 
         break;
       }
+      case 'last_access_method':
+        this.setError($localize`:@@changeLastMethod:Add another way to sign in before removing this one.`, true);
+
+        break;
+      case 'change_proof_required':
+        this.setError($localize`:@@changeProofExpired:Confirmation expired. Confirm again.`, true);
+
+        break;
       case 'reauthentication_required': {
         if (this.session.full()) {
           const returnTo = safeReturnTo(this.router.url, this.location.prepareExternalUrl('/'));

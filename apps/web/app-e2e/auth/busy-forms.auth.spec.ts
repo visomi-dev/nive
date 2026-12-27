@@ -4,6 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { confirmationCopy, confirmChange } from './support/change-confirmation';
 import {
   expect,
   expectOneTimeCode,
@@ -11,6 +12,7 @@ import {
   address,
   password,
   signup,
+  submitEmailEntry,
   logout,
   passwordStart,
   completeAuthRequest,
@@ -375,23 +377,41 @@ for (const locale of ['en', 'es']) {
       });
 
       test('password changes keep progress in the save button', { tag: '@pwd-auth' }, async ({ page }) => {
-        await signup(page);
+        const email = await signup(page);
 
         await page.goto(surfacePath('app', `/${locale}/security/password`));
+
+        await page
+          .getByRole('button', { name: locale === 'es' ? 'Cambiar contraseña' : 'Change password', exact: true })
+          .click();
+
+        await confirmChange(page, { email }, locale);
 
         await page.locator('#manage-password').fill(password);
 
         await checkBusy(page, page.locator('button[type="submit"]'), 'password/change', 'password-change-busy.png');
       });
 
-      test('account email change keeps progress in the email form', { tag: '@otp' }, async ({ page }) => {
-        await signup(page);
+      test('account email confirmation keeps progress in its submit button', { tag: '@otp' }, async ({ page }) => {
+        const email = await signup(page);
+        const copy = confirmationCopy(locale);
 
         await page.goto(surfacePath('app', `/${locale}/account`));
 
-        await page.locator('input[type="email"]').fill(address());
+        await submitEmailEntry(page, address());
 
-        await checkBusy(page, page.locator('app-email-entry button'), 'email/change/request', 'change-email-busy.png');
+        await expect(page.getByLabel(copy.code, { exact: true })).toBeEditable();
+
+        const code = await readMailCode(email);
+
+        await page.getByLabel(copy.code, { exact: true }).fill(code);
+
+        await checkBusy(
+          page,
+          page.getByRole('button', { name: copy.confirm, exact: true }),
+          'change-proof/verify',
+          'change-email-busy.png',
+        );
       });
 
       test(

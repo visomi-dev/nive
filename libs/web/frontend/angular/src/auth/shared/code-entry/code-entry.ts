@@ -24,6 +24,8 @@ export class CodeEntry implements OnChanges {
   readonly autoSubmit = input(false, { alias: 'auto-submit', transform: booleanAttribute });
   protected readonly automatic = computed(() => this.autoSubmit() && !this.backup());
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
+  readonly submitLabel = input($localize`:@@authVerify:Verify`, { alias: 'submit-label' });
   readonly busy = input(false);
   readonly loading = input(false);
   readonly confirmed = output<string>();

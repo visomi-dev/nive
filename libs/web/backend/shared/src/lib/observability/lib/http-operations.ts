@@ -51,6 +51,7 @@ export const httpOperations = {
   sessions_listSessions: 'auth.sessions.list',
   sessions_closeSession: 'auth.sessions.close',
   sessions_revokeOtherSessions: 'auth.sessions.revoke',
+  changeProof_methods: 'auth.change-proof.methods',
   changeProof_start: 'auth.change-proof.start',
   changeProof_verify: 'auth.change-proof.verify',
   changeProof_cancel: 'auth.change-proof.cancel',

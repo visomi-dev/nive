@@ -65,7 +65,9 @@
 
       <app-field control-id="reset-factor-kind" [label]="factorLabel">
         <select appUI id="reset-factor-kind" [formField]="fields.kind" (change)="changeFactor()">
-          <option value="none" i18n="@@authNoExtraFactor">No additional code</option>
+          @if (!authenticatorRequired()) {
+            <option value="none" i18n="@@authNoExtraFactor">No additional code</option>
+          }
 
           <option value="totp" i18n="@@authAuthenticator">Authenticator app</option>
 

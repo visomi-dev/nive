@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { CSP_NONCE, DestroyRef, LOCALE_ID, Service, afterRenderEffect, inject, signal } from '@angular/core';
 
 import { webSurface } from '../../shared/web-surface';
+import type { ChangeProofRef } from '../shared/change-proof/change-proof';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
 import type { Pending, SessionView, SessionResult } from '../session/models';
@@ -64,12 +65,14 @@ export class Google {
       failed,
       allowed = () => true,
       requireEmail = false,
+      proof,
       processing = () => undefined,
     }: {
       complete: (result: SessionView | (Pending & { factor: 'email' })) => void;
       failed: (error: unknown) => void;
       allowed?: () => boolean;
       requireEmail?: boolean;
+      proof?: ChangeProofRef;
       processing?: (active: boolean) => void;
     },
   ): Promise<void> {
@@ -87,6 +90,7 @@ export class Google {
 
     const pending = await this.http.request<Pending & { clientId: string; nonce: string }>('POST', '/google/start', {
       intent,
+      ...(proof && { proof }),
       ...(requireEmail && { requireEmail }),
     });
     const google = await this.load();
@@ -209,8 +213,8 @@ export class Google {
     return this.http.request('POST', '/google/email/verify', { flowId, code });
   }
 
-  unlink(id: string): Promise<SessionResult | null> {
-    return this.http.request('DELETE', `/google/${encodeURIComponent(id)}`);
+  unlink(id: string, proof: ChangeProofRef): Promise<SessionResult | null> {
+    return this.http.request('DELETE', `/google/${encodeURIComponent(id)}`, { proof });
   }
 
   private load(): Promise<GoogleApi> {

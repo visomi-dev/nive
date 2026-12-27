@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
 
+import type { ChangeProofRef } from '../shared/change-proof/change-proof';
 import { AuthHttp } from '../shared/http';
 import type { SessionView } from '../session/models';
 
@@ -27,13 +28,20 @@ export class Devices {
     return this.http.request('POST', '/device-approval/review', { requestId }, signal);
   }
 
-  decide(requestId: string, userCode: string, approve: boolean, signal?: AbortSignal): Promise<void> {
+  decide(
+    requestId: string,
+    userCode: string,
+    approve: boolean,
+    signal?: AbortSignal,
+    proof?: ChangeProofRef,
+  ): Promise<void> {
     return this.http.request(
       'POST',
       approve ? '/device-approval/approve' : '/device-approval/deny',
       {
         requestId,
         userCode,
+        ...(approve && proof && { proof }),
       },
       signal,
     );

@@ -836,7 +836,7 @@
       </trans-unit>
       <trans-unit id="authLinkGoogle" datatype="html">
         <source>Link Google</source>
-      <target>Vincula Google</target>
+      <target>Vincular Google</target>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
           <context context-type="linenumber">21,22</context>
@@ -1209,6 +1209,114 @@
       <trans-unit id="combinedConfirmShort" datatype="html">
         <source>Confirm with your passkey</source>
         <target>Confirma con tu llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeAddPassword" datatype="html">
+        <source>Add a password</source>
+        <target>Agregar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changePassword" datatype="html">
+        <source>Change password</source>
+        <target>Cambiar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changeManageAuthenticator" datatype="html">
+        <source>Manage authenticator app</source>
+        <target>Administrar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authDisableTotp" datatype="html">
+        <source>Disable authenticator app</source>
+        <target>Desactivar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authReplaceCodes" datatype="html">
+        <source>Replace backup codes</source>
+        <target>Reemplazar códigos de respaldo</target>
+      </trans-unit>
+      <trans-unit id="changeRemovePasskey" datatype="html">
+        <source>Remove passkey</source>
+        <target>Quitar llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeApproveAssistant" datatype="html">
+        <source>Approve your AI assistant</source>
+        <target>Aprobar a tu asistente de IA</target>
+      </trans-unit>
+      <trans-unit id="changeApproveDevice" datatype="html">
+        <source>Approve device</source>
+        <target>Aprobar dispositivo</target>
+      </trans-unit>
+      <trans-unit id="changeEmailContext" datatype="html">
+        <source>Confirm the change to <x id="email" equiv-text="intent.target"/>.</source>
+        <target>Confirma el cambio a <x id="email" equiv-text="intent.target"/>.</target>
+      </trans-unit>
+      <trans-unit id="changeProofExpired" datatype="html">
+        <source>Confirmation expired. Confirm again.</source>
+        <target>La confirmación venció. Vuelve a confirmar.</target>
+      </trans-unit>
+      <trans-unit id="changeConfirm" datatype="html">
+        <source>Confirm change</source>
+        <target>Confirmar cambio</target>
+      </trans-unit>
+      <trans-unit id="changeConfirmPasskey" datatype="html">
+        <source>Confirm with a passkey</source>
+        <target>Confirmar con llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeUseAuthenticator" datatype="html">
+        <source>Use my authenticator app</source>
+        <target>Usar mi app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="changeSendCurrentEmail" datatype="html">
+        <source>Send a code to my current email</source>
+        <target>Enviar código a mi correo actual</target>
+      </trans-unit>
+      <trans-unit id="changeCheckCode" datatype="html">
+        <source>Check the code and try again.</source>
+        <target>Revisa el código e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="changeAuthenticatorPrompt" datatype="html">
+        <source>Enter the code from your app.</source>
+        <target>Escribe el código de tu app.</target>
+      </trans-unit>
+      <trans-unit id="changeCurrentEmailPrompt" datatype="html">
+        <source>Enter the code we sent to your current email.</source>
+        <target>Escribe el código que enviamos a tu correo actual.</target>
+      </trans-unit>
+      <trans-unit id="changeWaitForAuthenticator" datatype="html">
+        <source>Use your app after 24 hours, from a new sign-in.</source>
+        <target>Vuelve a entrar 24 horas después de configurar tu app para usarla aquí.</target>
+      </trans-unit>
+      <trans-unit id="changeMethodsUnavailable" datatype="html">
+        <source>You can’t confirm this change right now. Check your sign-in methods in Security.</source>
+        <target>Por ahora no puedes confirmar este cambio. Revisa tus métodos para entrar en Seguridad.</target>
+      </trans-unit>
+      <trans-unit id="changeTryAgain" datatype="html">
+        <source>Try again</source>
+        <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="changeAnotherMethod" datatype="html">
+        <source>Use another method</source>
+        <target>Usar otro método</target>
+      </trans-unit>
+      <trans-unit id="changeRecoverPasskey" datatype="html">
+        <source>Recover my passkey</source>
+        <target>Recuperar mi llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeLastMethod" datatype="html">
+        <source>Add another way to sign in before removing this one.</source>
+        <target>Agrega otro método para entrar antes de quitar este.</target>
+      </trans-unit>
+      <trans-unit id="changeGoogleEmailCode" datatype="html">
+        <source>Check your Google email</source>
+        <target>Revisa tu correo de Google</target>
+      </trans-unit>
+      <trans-unit id="authRemovePassword" datatype="html">
+        <source>Remove password</source>
+        <target>Eliminar contraseña</target>
+      </trans-unit>
+      <trans-unit id="authChangeEmail" datatype="html">
+        <source>Change email</source>
+        <target>Cambiar correo</target>
+      </trans-unit>
+      <trans-unit id="changePasskeyDevice" datatype="html">
+        <source>Use a device that can use your passkey.</source>
+        <target>Usa un dispositivo que acepte tu llave de acceso.</target>
       </trans-unit>
     </body>
   </file>

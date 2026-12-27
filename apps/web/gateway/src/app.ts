@@ -296,7 +296,9 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
         }
 
         // The invite view saves its secret fragment locally before navigating to auth.
-        return surface === 'app' ? accountDocument(path) : vaultDocument(path) && !/\/household\/invite\/?$/.test(path);
+        return surface === 'app'
+          ? accountDocument(path)
+          : vaultDocument(path) && !/\/(?:household\/invite|vault\/change-proof)\/?$/.test(path);
       },
       authContext: (request) => ({
         available: Boolean(options.auth?.snapshot),
@@ -410,6 +412,7 @@ function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOri
 
 const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions']);
 const accountWrites = new Set([
+  '/auth/change-proof/methods',
   '/auth/change-proof/start',
   '/auth/change-proof/verify',
   '/auth/change-proof/cancel',
@@ -449,6 +452,7 @@ function isAccountApi(method: string, path: string): boolean {
 }
 
 const vaultAuthWrites = new Set([
+  '/auth/change-proof/methods',
   '/auth/change-proof/start',
   '/auth/change-proof/verify',
   '/auth/change-proof/cancel',

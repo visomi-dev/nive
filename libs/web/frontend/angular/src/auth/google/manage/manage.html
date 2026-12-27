@@ -1,31 +1,48 @@
-@let googlePending = action.pending() === 'provider';
+<app-change-confirmation
+  [parent-busy]="action.busy()"
+  [actions]="canLinkHere() ? ['link-google'] : ['unlink-google']"
+  (confirmed)="confirmed($event)"
+  (cancelled)="linkFocus.set(true)"
+/>
 
-<section class="flex max-w-lg min-w-0 flex-col gap-6">
-  <header class="space-y-3">
-    <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authManageGoogle">Manage Google</h1>
+@if (!proof.intent()) {
+  <section class="flex max-w-lg min-w-0 flex-col gap-6">
+    <header class="space-y-3">
+      <h1 appUI appNavigationHeading [appHeadingFocus]="linkFocus()" i18n="@@authManageGoogle">Manage Google</h1>
 
-    <p appUI tone="muted" i18n="@@authGoogleManageDescription">
-      Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it.
-    </p>
-  </header>
+      <p appUI tone="muted" i18n="@@authGoogleManageDescription">
+        Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it.
+      </p>
+    </header>
 
-  <div class="relative">
-    <app-google-progress [active]="googlePending" intent="link" />
-
-    <div class="flex min-w-0 flex-col gap-6" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+    <div class="flex min-w-0 flex-col gap-6">
       @if (action.loading()) {
         <app-loading-skeleton delayed shape="form" />
       } @else if (pending()) {
+        <h2 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@changeGoogleEmailCode">
+          Check your Google email
+        </h2>
+
         <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
       } @else if (session.providers()?.google?.enabled && !canLinkHere()) {
         <a appUI [href]="links.href('auth', '/auth/google/link')" i18n="@@authLinkGoogle">Link Google</a>
-      } @else if (session.providers()?.google?.enabled) {
+      } @else if (authorized(); as reference) {
         <app-google-button
           [disabled]="action.busy()"
           (processing)="action.setProcessing($event)"
           intent="link"
+          [proof]="reference"
+          (failed)="linkFailed($event)"
           (completed)="linked($event)"
         />
+      } @else if (session.providers()?.google?.enabled) {
+        <button appUI type="button" [disabled]="action.busy()" (click)="link()" i18n="@@authLinkGoogle">
+          Link Google
+        </button>
+      }
+
+      @if (linkedHere()) {
+        <p role="status" i18n="@@authGoogleLinked">Google is linked to your account.</p>
       }
 
       @if (methods() && !session.providers()?.google?.enabled && !methods()?.google?.length) {
@@ -89,5 +106,5 @@
         Back to security
       </a>
     </div>
-  </div>
-</section>
+  </section>
+}

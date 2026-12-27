@@ -30,6 +30,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
+import { beginApproval } from './change-confirmation';
 import { authClientHeaders, expect, waitForRequestWindow } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
@@ -491,6 +492,8 @@ export async function approveRuntimeAccount(page: Page, local: RuntimeFixture, e
     await page.goto(url, { waitUntil: 'commit' });
 
     await expect(page).toHaveURL(url, { timeout: 30_000 });
+
+    await beginApproval(page, { email });
 
     await page.getByLabel('Pairing code', { exact: true }).fill(code);
 

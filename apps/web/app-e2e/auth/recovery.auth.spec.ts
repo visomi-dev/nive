@@ -1,6 +1,7 @@
 import type { APIRequestContext, Response } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { beginApproval } from './support/change-confirmation';
 import {
   authClientHeaders,
   expect,
@@ -218,6 +219,8 @@ test(
 
       await page.goto(link!);
 
+      await beginApproval(page, { email });
+
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
       await page.getByRole('button', { name: 'Approve request', exact: true }).click();
@@ -284,6 +287,8 @@ test('cancels and denies device requests without granting access', { tag: '@devi
     const code = await requester.locator('p.font-mono').innerText();
 
     await page.goto(link!);
+
+    await page.getByRole('button', { name: 'Deny request', exact: true }).click();
 
     await page.getByLabel('Pairing code', { exact: true }).fill(code);
 

@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 
+import { confirmChange } from './support/change-confirmation';
 import {
   expect,
   test,
@@ -137,7 +138,9 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   await button(page, 'Remove passkey').last().click();
 
-  await expect(page.getByRole('alert')).toContainText('Keep a working sign-in method');
+  await confirmChange(page, { passkey: true, vault: true });
+
+  await expect(page.getByRole('alert')).toContainText('Add another way to sign in before removing this one.');
 
   await page.goto('/en/passkey/sign-in?to=auth&signedOut=1');
 
@@ -149,23 +152,15 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   const newPassword = page.getByLabel('New password', { exact: true });
 
-  await expect(newPassword).toBeEditable();
-
   await expireAuthentication(email);
 
-  await newPassword.fill(password);
+  await button(page, 'Add a password').click();
 
-  await button(page, 'Save password').click();
+  await expect(page.getByRole('heading', { name: 'Confirm it’s you', exact: true })).toBeFocused();
 
-  await expect(page.getByRole('heading', { name: 'Confirm your identity', exact: true })).toBeFocused();
+  await expect(newPassword).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Confirm it’s you', exact: true }).click();
-
-  await button(page, 'Confirm with your passkey').click();
-
-  await expect(page).toHaveURL(/\/passkey\/sign-in\?/);
-
-  await button(page, 'Confirm with your passkey').click();
+  await confirmChange(page, { passkey: true });
 
   await expect(page).toHaveURL(surfacePath('app', '/en/security/password'));
 
@@ -188,6 +183,8 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
   );
 
   await button(page, 'Remove passkey').last().click();
+
+  await confirmChange(page, { passkey: true, vault: true });
 
   const removal = await revoked;
 

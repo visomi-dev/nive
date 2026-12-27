@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -43,7 +43,8 @@ export class PasswordReset {
   readonly journey = inject(Journey);
   readonly action = inject(Action);
 
-  readonly model = signal({ code: '', password: '', kind: 'none', factor: '' });
+  private readonly initialFactor = () => (this.authenticatorRequired() ? 'totp' : 'none');
+  readonly model = linkedSignal(() => ({ code: '', password: '', kind: this.initialFactor(), factor: '' }));
   readonly attempted = signal(false);
   readonly done = signal(false);
   readonly visible = signal(false);
@@ -109,6 +110,8 @@ export class PasswordReset {
       onInvalid: focusInvalid,
     });
   }
+
+  protected readonly authenticatorRequired = () => this.journey.challenge()?.factor === 'totp';
 
   protected togglePasswordVisibility(): void {
     this.visible.update((value) => !value);

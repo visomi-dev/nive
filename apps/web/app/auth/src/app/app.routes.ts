@@ -56,11 +56,13 @@ export const appRoutes: Routes = [
       {
         path: 'forgot-password',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/password/reset-request/reset-request').then((m) => m.ResetRequest),
       },
       {
         path: 'reset-password',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/password/reset/reset').then((m) => m.PasswordReset),
       },
       {
@@ -83,11 +85,13 @@ export const appRoutes: Routes = [
         path: 'recovery',
         pathMatch: 'full',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/recovery/request/request').then((m) => m.RecoveryRequest),
       },
       {
         path: 'recovery/verify',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/recovery/verify/verify').then((m) => m.RecoveryVerify),
       },
       {

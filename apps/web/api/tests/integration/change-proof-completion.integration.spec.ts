@@ -4,11 +4,19 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { changeIntent } from '../../src/auth/change-proof/contract';
 
-import { appOrigin, changeProofFixture, config, origin, verifier } from './support/change-proof';
+import {
+  appOrigin,
+  authOrigin,
+  changeEmail,
+  changeProofFixture,
+  config,
+  origin,
+  verifier,
+} from './support/change-proof';
 
 const { credentials, flows, sessions, users } = authSchema;
 const fixture = changeProofFixture();
-const { consume, passkeyAccount, post, session } = fixture;
+const { account, consume, enroll, passkeyAccount, post, session } = fixture;
 const password = changeIntent.parse({ action: 'add-password' });
 const required = { code: 'change_proof_required' };
 const failed = { code: 'verification_failed' };
@@ -162,8 +170,8 @@ it('rechecks the asserted credential, auth version and originating session at co
 });
 
 it('directly proves the Vault-local operation on the same session', async () => {
-  const account = await passkeyAccount();
-  const browser = { ...account, origin };
+  const owner = await passkeyAccount();
+  const browser = { ...owner, origin };
   const intent = changeIntent.parse({ action: 'remove-passkey', target: browser.current.credentialId });
   const secret = verifier();
   const started = await fixture.proof.start(browser, { intent, method: 'passkey', verifier: secret }, 'en');
@@ -183,4 +191,65 @@ it('directly proves the Vault-local operation on the same session', async () => 
   await expect(fixture.proof.verify(browser, ref)).resolves.toEqual({ expiresAt: result.expiresAt });
 
   await consume(browser, ref, intent);
+});
+
+it('advertises the same confirmation methods that start accepts', async () => {
+  const browser = await account();
+  const removeTotp = changeIntent.parse({ action: 'remove-totp' });
+
+  const available = await post(browser.sid, appOrigin, 'methods', { intent: changeEmail });
+
+  expect(available.status).toBe(200);
+  expect(available.json()).toEqual({ methods: ['email'], waitingForAuthenticator: false, recoverPasskey: false });
+
+  const foreign = await post(browser.sid, authOrigin, 'methods', { intent: changeEmail });
+
+  expect(foreign.status).toBe(403);
+
+  await enroll(browser.user, browser.sid, 0);
+
+  await expect(fixture.proof.methods(browser, changeEmail)).resolves.toMatchObject({
+    methods: [],
+    waitingForAuthenticator: true,
+  });
+
+  await expect(fixture.proof.methods(browser, removeTotp)).resolves.toMatchObject({
+    methods: ['email'],
+    waitingForAuthenticator: true,
+  });
+
+  const key = await passkeyAccount();
+
+  await expect(fixture.proof.methods(key, changeEmail)).resolves.toEqual({
+    methods: ['passkey'],
+    waitingForAuthenticator: false,
+    recoverPasskey: true,
+  });
+
+  await enroll(key.user, key.sid, 0);
+
+  await expect(fixture.proof.methods(key, changeEmail)).resolves.toMatchObject({
+    methods: ['passkey'],
+    recoverPasskey: false,
+  });
+});
+
+it('describes the requested assistant approval on the Vault launch page', async () => {
+  const browser = await passkeyAccount();
+  const sid = await session();
+  const intent = changeIntent.parse({
+    action: 'approve-device',
+    target: { requestId: '11111111-1111-4111-8111-111111111111', kind: 'local-agent' },
+  });
+  const started = await fixture.proof.start(browser, { intent, method: 'passkey', verifier: verifier() }, 'es');
+  const launchRef = new URL(started.launchUrl!).hash.slice(1);
+  const response = await post(sid, origin, 'vault/launch', { launchRef });
+
+  expect(response.status).toBe(200);
+  expect(response.json()).toEqual({
+    operationId: started.operationId,
+    action: 'approve-device',
+    kind: 'local-agent',
+    returnTo: `${appOrigin}/es/security/devices/review`,
+  });
 });

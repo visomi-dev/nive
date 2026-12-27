@@ -190,7 +190,7 @@ export const sourceTags = {
   'apps/web/{app,app/auth}/src/app/auth/email/**': ['@otp'],
   'apps/web/{app,app/auth}/src/app/auth/google/**': ['@google'],
   'libs/web/frontend/angular/src/auth/google/**': ['@google'],
-  'libs/web/frontend/angular/src/auth/google/manage/**': ['@security-ui'],
+  'libs/web/frontend/angular/src/auth/{google/manage,shared/change-proof}/**': ['@security-ui'],
   'libs/web/frontend/angular/src/auth/devices/**': ['@devices'],
   'apps/web/app/auth/src/app/auth/recovery/**': ['@recovery-codes'],
   'apps/web/app/src/app/auth/totp/{backup-codes,backup-display}/**': ['@recovery-codes'],
@@ -246,7 +246,7 @@ export const sourceTags = {
   'apps/web/app/src/app/observability/dashboard/**': ['@observability'],
 
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
-  'apps/web/app/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
+  'apps/web/app/vault/src/app/vault/{passkeys,pairing,change-proof}/**': ['@passkeys', '@pairing', '@vault-unlock'],
   'apps/web/app/vault/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods', '@personal', '@session'],
   'apps/web/app/vault/src/app/vault/pin-reset/**': ['@unlock-methods', '@recovery', '@sync', '@personal', '@household'],
   'apps/web/app/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],

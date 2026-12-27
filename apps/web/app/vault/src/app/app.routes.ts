@@ -7,6 +7,10 @@ import { householdMatcher } from './household/household-route';
 
 export const appRoutes: Routes = [
   {
+    path: 'vault/change-proof',
+    loadComponent: () => import('./vault/change-proof/confirm-change').then((m) => m.ConfirmChange),
+  },
+  {
     path: 'passkey/sign-up',
     data: { signup: true },
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),

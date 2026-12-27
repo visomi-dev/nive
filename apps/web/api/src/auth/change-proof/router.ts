@@ -22,6 +22,14 @@ export function createChangeProofRouter(proof: ChangeProof, config: AuthConfig) 
 
   routes.register(router, [
     {
+      contract: contracts.methods,
+      handler: async (request, response, { body }) => {
+        const result = await proof.methods(browser(request), body.intent);
+
+        response.json(result);
+      },
+    },
+    {
       contract: contracts.start,
       handler: async (request, response, { body }) => {
         const result = await proof.start(browser(request), body, resolveMailLocale(request));

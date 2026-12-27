@@ -420,27 +420,33 @@ it('loads the localized provider script with the Angular CSP nonce', async () =>
   }
 });
 
-it('starts a fresh Google flow after linking and can link a second account without remounting', async () => {
-  const fixture = TestBed.createComponent(GoogleButton);
+it('starts each Google link with a fresh confirmation and ignores a spent callback', async () => {
   const http = TestBed.inject(HttpTestingController);
   const completed = vi.fn();
+  const firstProof = { operationId: 'first-operation', verifier: 'first-verifier' };
+  const secondProof = { operationId: 'second-operation', verifier: 'second-verifier' };
 
-  fixture.componentRef.setInput('intent', 'link');
-  fixture.componentInstance.completed.subscribe(completed);
-  fixture.detectChanges();
+  async function openLink(proof: typeof firstProof, flowId: string, nonce: string) {
+    const fixture = TestBed.createComponent(GoogleButton);
 
-  await Promise.resolve();
+    fixture.componentRef.setInput('intent', 'link');
+    fixture.componentRef.setInput('proof', proof);
+    fixture.componentInstance.completed.subscribe(completed);
+    fixture.detectChanges();
 
-  http.expectOne('/api/auth/google/start').flush({
-    flowId: 'first-link',
-    clientId: 'synthetic-client',
-    nonce: 'first-nonce',
-  });
+    const start = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
 
-  await fixture.whenStable();
+    expect(start.request.body).toEqual({ intent: 'link', proof });
+    start.flush({ flowId, clientId: 'synthetic-client', nonce });
 
-  await vi.waitFor(() => expect(renderButton).toHaveBeenCalledOnce());
+    await fixture.whenStable();
 
+    await vi.waitFor(() => expect(initialize).toHaveBeenLastCalledWith(expect.objectContaining({ nonce })));
+
+    return fixture;
+  }
+
+  const firstFixture = await openLink(firstProof, 'first-link', 'first-nonce');
   const firstCallback = callback;
 
   firstCallback({ credential: 'first-account' });
@@ -449,18 +455,12 @@ it('starts a fresh Google flow after linking and can link a second account witho
 
   first.flush(session);
 
-  const next = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
+  await vi.waitFor(() => expect(completed).toHaveBeenCalledExactlyOnceWith(session));
 
-  expect(completed).toHaveBeenCalledExactlyOnceWith(session);
+  http.expectNone('/api/auth/google/start');
+  firstFixture.destroy();
 
-  expect(next.request.body).toEqual({ intent: 'link' });
-  next.flush({ flowId: 'second-link', clientId: 'synthetic-client', nonce: 'second-nonce' });
-
-  await fixture.whenStable();
-
-  await vi.waitFor(() =>
-    expect(initialize).toHaveBeenLastCalledWith(expect.objectContaining({ nonce: 'second-nonce' })),
-  );
+  const secondFixture = await openLink(secondProof, 'second-link', 'second-nonce');
 
   firstCallback({ credential: 'stale-first-account' });
   callback({ credential: 'second-account' });
@@ -470,14 +470,9 @@ it('starts a fresh Google flow after linking and can link a second account witho
   expect(second.request.body).toEqual({ flowId: 'second-link', idToken: 'second-account' });
   second.flush(session);
 
-  const third = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
+  await vi.waitFor(() => expect(completed).toHaveBeenCalledTimes(2));
 
-  expect(completed).toHaveBeenCalledTimes(2);
-  third.flush({
-    flowId: 'third-link',
-    clientId: 'synthetic-client',
-    nonce: 'third-nonce',
-  });
+  secondFixture.destroy();
 
-  await fixture.whenStable();
+  http.expectNone('/api/auth/google/start');
 });

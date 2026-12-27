@@ -65,6 +65,9 @@ export function changeTarget(intent: ChangeIntent) {
   return 'target' in intent ? intent.target : '';
 }
 
+export const changeProofMethod = z.enum(['passkey', 'email', 'totp']);
+export type ChangeProofMethod = z.output<typeof changeProofMethod>;
+
 const operation = { operationId: identifierSchema };
 const launchRef: z.ZodType<string> = z.templateLiteral([z.uuidv4(), '.', z.uuidv4()]);
 const launch = z.strictObject({ launchRef });
@@ -92,11 +95,21 @@ function mutation<S extends z.ZodType>(path: string, body: S, summary: string, o
 }
 
 export const changeProofContracts = {
+  methods: mutation(
+    'methods',
+    z.strictObject({ intent: changeIntent }),
+    'List available account-change confirmation methods',
+    z.object({
+      methods: z.array(changeProofMethod),
+      waitingForAuthenticator: z.boolean(),
+      recoverPasskey: z.boolean(),
+    }),
+  ),
   start: mutation(
     'start',
     proofRef.omit({ operationId: true }).extend({
       intent: changeIntent,
-      method: z.enum(['passkey', 'email', 'totp']),
+      method: changeProofMethod,
     }),
     'Start account-change proof',
     started,
@@ -120,7 +133,12 @@ export const changeProofContracts = {
     'vault/launch',
     launch,
     'Inspect the account-change passkey launch',
-    z.object({ ...operation, action: z.string(), returnTo: z.url() }),
+    z.object({
+      ...operation,
+      action: z.string(),
+      kind: z.enum(['browser', 'local-agent']).optional(),
+      returnTo: z.url(),
+    }),
   ),
   options: mutation(
     'vault/options',

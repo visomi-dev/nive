@@ -2,26 +2,27 @@ import { vaultStorageKey } from '../storage/local-data';
 
 export type PasskeyAttempt = 'none' | 'asked' | 'dismissed';
 
-type AutomaticPasskeyEntry = {
-  knownBrowser: boolean;
-  anonymous: boolean;
+type AutomaticPrompt = {
   visible: boolean;
   online: boolean;
-  signedOut: boolean;
-  stepUp: boolean;
   attempt: PasskeyAttempt;
 };
 
-export function shouldAskForPasskey({
-  knownBrowser,
-  anonymous,
-  visible,
-  online,
-  signedOut,
-  stepUp,
-  attempt,
-}: AutomaticPasskeyEntry): boolean {
-  return knownBrowser && anonymous && visible && online && !signedOut && !stepUp && attempt === 'none';
+type AutomaticPasskeyEntry = AutomaticPrompt & {
+  knownBrowser: boolean;
+  anonymous: boolean;
+  signedOut: boolean;
+  stepUp: boolean;
+};
+
+export function canAutomaticallyAskForPasskey({ visible, online, attempt }: AutomaticPrompt): boolean {
+  return visible && online && attempt === 'none';
+}
+
+export function shouldAskForPasskey(entry: AutomaticPasskeyEntry): boolean {
+  return (
+    entry.knownBrowser && entry.anonymous && !entry.signedOut && !entry.stepUp && canAutomaticallyAskForPasskey(entry)
+  );
 }
 
 const browserKey = vaultStorageKey('nive:passkey-used');

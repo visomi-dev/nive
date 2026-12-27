@@ -1,53 +1,76 @@
-<section class="flex min-w-0 flex-col gap-4">
-  <header class="space-y-3">
-    <h1 appUI appNavigationHeading i18n="@@authAccount">Account</h1>
+<app-change-confirmation
+  [parent-busy]="action.busy()"
+  [actions]="['change-email']"
+  (restored)="restore($event)"
+  (confirmed)="confirmed($event)"
+  (cancelled)="focusStep.set(true)"
+/>
 
-    <p appUI tone="muted" i18n="@@authAccountEmailDescription">Use your verified email to recover your account.</p>
-  </header>
+@if (!proof.intent()) {
+  <section class="flex min-w-0 flex-col gap-4">
+    <header class="space-y-3">
+      @if (pending()) {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@changeCheckNewEmail">Check your new email</h1>
+      } @else {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="focusStep()" i18n="@@authAccount">Account</h1>
+      }
 
-  <p class="font-medium break-all">{{ session.user()?.email }}</p>
+      <p appUI tone="muted" i18n="@@authAccountEmailDescription">Use your verified email to recover your account.</p>
+    </header>
 
-  @if (pending()) {
-    <p appUI tone="muted" i18n="@@authNewEmailCode">Enter the code we sent to your new email address.</p>
+    <p class="font-medium break-all">{{ session.user()?.email }}</p>
 
-    <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
+    @if (pending()) {
+      <p appUI tone="muted" role="status" class="break-all" i18n="@@changeNewEmailCode">
+        Enter the code we sent to {{ draft() }}.
+      </p>
 
-    <button
+      <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
+
+      <button
+        appUI
+        variant="ghost"
+        [disabled]="action.busy() && !(action.pending() === 'resend')"
+        (click)="resend()"
+        i18n="@@authResend"
+        class="ui-quiet-action self-start"
+        [uiBusy]="action.pending() === 'resend'"
+      >
+        Send a new code
+      </button>
+
+      <button
+        appUI
+        variant="ghost"
+        (click)="cancelEmailChange()"
+        i18n="@@authCancel"
+        class="ui-quiet-action self-start"
+      >
+        Cancel
+      </button>
+    } @else {
+      <app-email-entry
+        [label]="changeLabel"
+        [initial-value]="draft()"
+        [busy]="action.busy()"
+        (confirmed)="change($event)"
+        [loading]="action.pending() === 'change'"
+      />
+    }
+
+    <app-auth-feedback [action]="action" />
+
+    <a
       appUI
-      variant="ghost"
-      [disabled]="action.busy() && !(action.pending() === 'resend')"
-      (click)="resend()"
-      i18n="@@authResend"
-      class="ui-quiet-action self-start"
-      [uiBusy]="action.pending() === 'resend'"
+      [href]="links.href('vault', '/vault/passkeys')"
+      i18n="@@accountManagePasskey"
+      class="inline-flex min-h-11 items-center"
     >
-      Send a new code
-    </button>
+      Manage passkey
+    </a>
 
-    <button appUI variant="ghost" (click)="cancelEmailChange()" i18n="@@authCancel" class="ui-quiet-action self-start">
-      Cancel
-    </button>
-  } @else {
-    <app-email-entry
-      [label]="changeLabel"
-      [busy]="action.busy()"
-      (confirmed)="change($event)"
-      [loading]="action.pending() === 'change'"
-    />
-  }
-
-  <app-auth-feedback [action]="action" />
-
-  <a
-    appUI
-    [href]="links.href('vault', '/vault/passkeys')"
-    i18n="@@accountManagePasskey"
-    class="inline-flex min-h-11 items-center"
-  >
-    Manage passkey
-  </a>
-
-  <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
-    Back to security
-  </a>
-</section>
+    <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
+      Back to security
+    </a>
+  </section>
+}

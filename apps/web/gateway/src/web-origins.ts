@@ -83,6 +83,7 @@ export function publicAuthDocument(path: string): boolean {
 
 const publicReads = new Set(['/auth/session', '/auth/providers', '/auth/methods']);
 const publicWrites = new Set([
+  '/auth/change-proof/methods',
   '/auth/change-proof/start',
   '/auth/change-proof/verify',
   '/auth/change-proof/cancel',

@@ -29,12 +29,14 @@ import { activeTotp, establishedReplacementFactor, verifyTotp } from '../totp/fa
 
 import { changeProofRequired as required, type ChangeAuthorization } from './reference';
 import {
+  changeProofMethod,
   changeSettings,
   changeTarget,
   type ChangeIntent,
   type ChangeProofBody,
   type ChangeProofStarted,
 } from './contract';
+import { proofSource } from './source';
 
 const { credentials, flows, users } = authSchema;
 const purpose = 'account_change';
@@ -48,6 +50,40 @@ export class ChangeProof {
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly flows = inject(Flows);
   private readonly challenges = inject(PasskeyChallenges);
+
+  async methods(browser: Browser, intent: ChangeIntent) {
+    const { id, version } = requireFullBrowser(browser.current);
+
+    if (browser.origin !== this.sourceOrigin(intent.action)) {
+      throw new AuthHttpError(403, 'permission_denied');
+    }
+
+    return this.database.transaction(async (tx) => {
+      const identity = await this.live(tx, browser.sid, id, version);
+      const methods: State['method'][] = [];
+      let waitingForAuthenticator = false;
+
+      for (const method of changeProofMethod.options) {
+        const result = await proofSource(tx, this.config, identity, method, intent.action);
+
+        if (result.source) {
+          methods.push(method);
+        }
+
+        waitingForAuthenticator ||= result.waiting === true;
+      }
+
+      const enrollment = await activeTotp(tx, id);
+      const linked = await linkedGoogle(tx, id);
+      const recoverPasskey =
+        methods.includes('passkey') &&
+        !identity.user.passwordHash &&
+        !linked &&
+        (!enrollment || establishedReplacementFactor(enrollment, browser.sid));
+
+      return { methods, waitingForAuthenticator, recoverPasskey };
+    });
+  }
 
   async start(
     browser: Browser,
@@ -68,7 +104,11 @@ export class ChangeProof {
     const target = changeTarget(intent);
     const { flow, code } = await this.database.transaction(async (tx) => {
       const identity = await this.live(tx, sid, id, version);
-      const source = await this.proofSource(tx, identity, method, intent.action);
+      const { source } = await proofSource(tx, this.config, identity, method, intent.action);
+
+      if (!source) {
+        throw required();
+      }
 
       // A restart supersedes the same operation in the originating tab.
       await tx
@@ -261,7 +301,9 @@ export class ChangeProof {
     return this.database.transaction(async (tx) => {
       const { flow, state } = await this.vaultOperation(tx, sid, reference, { launchRef });
 
-      return { operationId: flow.id, action: state.action, returnTo: this.returnTo(state) };
+      const kind = state.action === 'approve-device' ? state.target.split(':', 1)[0] : undefined;
+
+      return { operationId: flow.id, action: state.action, kind, returnTo: this.returnTo(state) };
     });
   }
 
@@ -485,54 +527,8 @@ export class ChangeProof {
     return { flow, state, key };
   }
 
-  private async proofSource(
-    tx: Transaction,
-    { user, sid, verifiedAt, sessionFactor }: Awaited<ReturnType<ChangeProof['live']>>,
-    method: State['method'],
-    action: string,
-  ) {
-    if (method === 'passkey') {
-      const key = await combinedPasskey(tx, user.id, this.config.vaultRpId);
-
-      if (!key) {
-        throw required();
-      }
-
-      return key.id;
-    }
-
-    const password = Boolean(user.passwordHash);
-
-    if (!password) {
-      const google = this.config.googleClientId && linkedGoogle(tx, user.id);
-      const linked = await google;
-
-      if (!linked) {
-        throw required();
-      }
-    }
-
-    const enrollment = await activeTotp(tx, user.id);
-
-    if (method === 'totp') {
-      if (!enrollment || !this.config.totpKey || !establishedReplacementFactor(enrollment, sid, sessionFactor)) {
-        throw required();
-      }
-
-      return enrollment.id;
-    }
-
-    const authenticatorChange = action === 'setup-totp' || action === 'remove-totp';
-
-    if (action === 'regenerate-recovery-codes' || (password && enrollment && !authenticatorChange)) {
-      throw required();
-    }
-
-    return verifiedAt.toISOString();
-  }
-
   private async recheck(tx: Transaction, flow: Flow, state: State, identity: Awaited<ReturnType<ChangeProof['live']>>) {
-    const source = await this.proofSource(tx, identity, state.method, state.action);
+    const { source } = await proofSource(tx, this.config, identity, state.method, state.action);
 
     if (state.source !== source || (state.method === 'email' && flow.email !== identity.user.email)) {
       throw required();
