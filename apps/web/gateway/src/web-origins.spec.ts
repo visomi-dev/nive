@@ -546,7 +546,7 @@ it.each([
     expect(page.body).toContain(`<meta name="auth-origin" content="${origins.auth}">`);
     expect(page.body).not.toMatch(/<(?:a|h1|progress|picture|img|svg)\b/);
     expect(page.body).toContain('href="/handoff/entry.css"');
-    const nonce = page.headers['content-security-policy'].match(/'nonce-([^']+)'/)?.[1];
+    const nonce = String(page.headers['content-security-policy']).match(/'nonce-([^']+)'/)?.[1];
 
     expect(nonce).toBeDefined();
     expect(page.body).toContain(`<script nonce="${nonce}">`);

@@ -77,7 +77,7 @@ describe('gateway composition', () => {
       handler: vi.fn((_request: Request, response: Response) => response.json({ rendered: true })),
       clientDirectory: '/synthetic/site/client',
     };
-    const auth = { middleware: [], snapshot: vi.fn(() => null) };
+    const auth = { middleware: [], snapshot: vi.fn() };
     const authApplication = {
       clientDirectory: '/synthetic/auth/browser',
       createApp: renderAuth,
