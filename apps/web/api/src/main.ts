@@ -36,7 +36,7 @@ try {
   if (process.env.DATABASE_URL) {
     const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
     const config = authConfig({
-      origin: process.env.VAULT_ORIGIN!,
+      origin: process.env.VAULT_ORIGIN,
       secret: process.env.SESSION_SECRET!,
       googleClientId: googleClientId?.length ? googleClientId : undefined,
       totpKey: totpKey?.length ? totpKey : undefined,

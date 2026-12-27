@@ -417,8 +417,9 @@ matching browser assets. Verify on a synthetic account before reopening.
 The migration rejects multiple active credentials for one account. It also
 rejects retired credential or challenge purposes and pre-cohort NULL values.
 An early migration failure rolls back, and Railway's pre-deploy command blocks
-the new deployment. Perform the approved reset before retrying. The new image
-requires `VAULT_ORIGIN=https://vault.gonive.com` in production.
+the new deployment. Perform the approved reset before retrying. Use the gateway
+origins listed above for the production deployment. The gateway requires the
+Auth, App and Vault origins to share a parent domain, protocol and port.
 
 ### What the reset clears
 

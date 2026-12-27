@@ -291,6 +291,10 @@ describe('account access through HTTP and PostgreSQL', () => {
     for (const [method, path] of [
       ['POST', '/password/change'],
       ['POST', '/passkeys/combined/registration/options'],
+      ['GET', '/vault/unlock-passkeys'],
+      ['POST', '/vault/unlock-passkeys/authentication/options'],
+      ['POST', '/vault/unlock-passkeys/authentication/verify'],
+      ['PATCH', `/vault/unlock-passkeys/${randomUUID()}`],
       ['DELETE', `/vault/unlock-passkeys/${randomUUID()}`],
       ['POST', '/totp/setup'],
       ['POST', '/recovery-codes/regenerate'],
@@ -302,7 +306,7 @@ describe('account access through HTTP and PostgreSQL', () => {
       ['POST', '/device-approval/review'],
       ['POST', '/device-approval/approve'],
     ]) {
-      const blocked = await agent.call(method, path, {});
+      const blocked = await agent.call(method, path, method === 'GET' ? undefined : {});
 
       expect(blocked.status).toBe(403);
       expect(blocked.data.error).toBe('permission_denied');

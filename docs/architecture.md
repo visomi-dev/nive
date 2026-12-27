@@ -259,8 +259,9 @@ keep their own results and next steps.
 
 The server issues one active passkey per account and PostgreSQL enforces that
 limit. The API binds every WebAuthn challenge to the session, ceremony, Vault RP
-ID and exact Vault origin. Production accepts `https://vault.gonive.com` as the
-Vault origin. It enforces user verification and uses the existing
+ID and exact configured Vault origin. In production the Gateway requires
+`vault.<parent>` alongside the corresponding Auth and App origins. The API
+enforces user verification and uses the existing
 one-use challenge and authenticator counter controls. An anonymous combined
 registration consumes its challenge in the transaction that stores the account
 and credential. The browser can retry the pending registration while the same

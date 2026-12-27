@@ -8,19 +8,46 @@ import { expect, it, vi } from 'vitest';
 import { createGatewayApp } from './app';
 import { webOrigins } from './web-origins';
 
-it('requires the exact production Vault origin', () => {
-  const environment = {
-    NODE_ENV: 'production',
-    SITE_ORIGIN: 'https://www.gonive.com',
-    AUTH_ORIGIN: 'https://auth.gonive.com',
-    APP_ORIGIN: 'https://app.gonive.com',
-    VAULT_ORIGIN: 'https://vault.gonive.com',
-  };
+const production = {
+  NODE_ENV: 'production',
+  SITE_ORIGIN: 'https://www.example.test:8443',
+  AUTH_ORIGIN: 'https://auth.example.test:8443',
+  APP_ORIGIN: 'https://app.example.test:8443',
+  VAULT_ORIGIN: 'https://vault.example.test:8443',
+};
 
-  expect(webOrigins(environment, 8080).vault).toBe(environment.VAULT_ORIGIN);
-  expect(() => webOrigins({ ...environment, VAULT_ORIGIN: 'https://other.gonive.com' }, 8080)).toThrow(
-    'gateway_configuration_invalid',
-  );
+it('accepts explicitly configured sibling production origins and the loopback container origins', () => {
+  expect(webOrigins(production, 8080).vault).toBe(production.VAULT_ORIGIN);
+  expect(
+    webOrigins(
+      {
+        NODE_ENV: 'production',
+        SITE_ORIGIN: 'http://www.nive.localhost:8080',
+        AUTH_ORIGIN: 'http://auth.nive.localhost:8080',
+        APP_ORIGIN: 'http://app.nive.localhost:8080',
+        VAULT_ORIGIN: 'http://vault.nive.localhost:8080',
+        APEX_ORIGIN: 'http://nive.localhost:8080',
+      },
+      8080,
+    ).vault,
+  ).toBe('http://vault.nive.localhost:8080');
+});
+
+it.each([
+  { VAULT_ORIGIN: 'https://other.example.test:8443' },
+  { VAULT_ORIGIN: production.AUTH_ORIGIN, AUTH_ORIGIN: production.VAULT_ORIGIN },
+  { AUTH_ORIGIN: production.APP_ORIGIN, APP_ORIGIN: production.AUTH_ORIGIN },
+  { VAULT_ORIGIN: 'https://vault.other.test:8443' },
+  { VAULT_ORIGIN: 'https://vault.child.example.test:8443' },
+  { VAULT_ORIGIN: 'https://child.vault.example.test:8443' },
+  { VAULT_ORIGIN: 'https://vault.example.test:9443' },
+  { VAULT_ORIGIN: 'http://vault.example.test:8443' },
+  { VAULT_ORIGIN: undefined },
+  { AUTH_ORIGIN: undefined },
+  { APP_ORIGIN: undefined },
+  { SITE_ORIGIN: undefined },
+])('rejects an invalid or missing production origin %j', (override) => {
+  expect(() => webOrigins({ ...production, ...override }, 8080)).toThrow('gateway_configuration_invalid');
 });
 
 const apiResponse: RequestHandler = (_request, response) => {
