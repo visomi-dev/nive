@@ -193,7 +193,6 @@ export const householdInvites = pgTable(
     scopeId: uuid('scope_id').notNull(),
     digest: text('digest').notNull(),
     email: text('email').notNull(),
-    label: text('label'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     inviteeId: uuid('invitee_id'),
     challenge: jsonb('challenge').$type<DeviceChallenge>(),

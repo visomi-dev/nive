@@ -14,7 +14,7 @@ import { saveShortPlan, shortSignup } from './support/short-signup';
 import { pin } from './support/welcome';
 
 test(
-  'opens legacy vault settings and keeps each vault’s devices on its own mobile screen',
+  'opens vault settings and keeps each vault’s devices on its own mobile screen',
   { tag: ['@vault-unlock', '@household', '@shell'] },
   async ({ page }) => {
     test.slow();
@@ -25,13 +25,13 @@ test(
 
     await page.setViewportSize({ width: 320, height: 844 });
 
-    for (const [fragment, screen, title] of [
-      ['vault-access-heading', 'devices', 'Devices'],
-      ['vault-backup', 'words', 'Your 12 words'],
+    for (const [screen, title] of [
+      ['devices', 'Devices'],
+      ['words', 'Your 12 words'],
     ]) {
       await waitForRequestWindow();
 
-      await page.goto(`/en/vault?open=personal#${fragment}`);
+      await page.goto(`/en/vault/${screen}?open=personal`);
 
       await expect(page).toHaveURL(`/en/vault/${screen}/unlock?open=personal`, householdSync);
 
@@ -94,12 +94,12 @@ const host = 'vault';
 const mainModule = new RegExp(`https?://${host}\\.nive\\.localhost:[0-9]+/en/main(?:-[A-Z0-9]+)?\\.js$`, 'i');
 const entry = '/passkey/sign-in';
 const steps = [
-  ['Google or password', '/auth/sign-in/other?returnTo=%2Fvault%23vault-backup'],
+  ['Google or password', '/auth/sign-in/other?returnTo=%2Fvault%2Fwords'],
   ['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%2Fwords'],
 ];
 
 test(
-  'returns to your words when the signed-out legacy backup link is followed before startup',
+  'returns to your words when the signed-out words link is followed before startup',
   { tag: '@vault-unlock' },
   async ({ page, browser }) => {
     test.slow();
@@ -127,11 +127,11 @@ test(
       try {
         const requested = other.waitForRequest(mainModule);
 
-        await other.goto(surfacePath('vault', '/en/vault?open=personal#vault-backup'), { waitUntil: 'commit' });
+        await other.goto(surfacePath('vault', '/en/vault/words'), { waitUntil: 'commit' });
 
         await requested;
 
-        await expect(other).toHaveURL(surfacePath(host, `/en${entry}?returnTo=%2Fvault#vault-backup`));
+        await expect(other).toHaveURL(surfacePath(host, `/en${entry}?returnTo=%2Fvault%2Fwords`));
 
         await expect(other.locator('app-root')).toHaveAttribute('ngh', /./);
 
@@ -164,5 +164,31 @@ test(
     } finally {
       await fresh.close();
     }
+  },
+);
+
+test(
+  'shows Page not found for an unknown vault address without sending its fragment',
+  { tag: '@vault-unlock' },
+  async ({ page }) => {
+    const fragment = 'synthetic-private-fragment';
+    const requests: string[] = [];
+
+    page.context().on('request', (request) => {
+      // The browser request URL omits the fragment. Capture the path and query explicitly.
+      const url = new URL(request.url());
+
+      requests.push(url.pathname + url.search);
+    });
+
+    const response = await page.goto(`/en/vault/unknown#${fragment}`);
+
+    expect(response?.status()).toBe(404);
+
+    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
+
+    await expect(page).toHaveURL(`/en/vault/unknown#${fragment}`);
+
+    expect(requests.every((url) => !url.includes(fragment))).toBe(true);
   },
 );

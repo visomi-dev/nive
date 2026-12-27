@@ -62,14 +62,6 @@ export async function openPersonalVaultDetails(page: Page) {
   await expect(openPersonal(page)).toBeVisible();
 }
 
-export function legacyVaultSection(url: string, section: 'vault-backup' | 'vault-access-heading') {
-  const destination = new URL(url);
-
-  destination.hash = section;
-
-  return destination.href;
-}
-
 export const ledgerAccount = (page: Page, name: string) =>
   page
     .locator('section[aria-labelledby="personal-accounts"]')

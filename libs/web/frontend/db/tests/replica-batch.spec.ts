@@ -1,9 +1,4 @@
-import {
-  dataEnvelopeSchema,
-  maxSyncBatchWrites,
-  syncPendingWriteSchema,
-  syncWriteSchema,
-} from '@visomi-stack/shared-db';
+import { dataEnvelopeSchema, maxSyncBatchWrites, syncPendingWriteSchema } from '@visomi-stack/shared-db';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -155,24 +150,19 @@ it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async
       }
     }, fixture);
 
-    // The two current-write branches of origin/main's replica-outbox.ts (b7de0fe4).
-    const singleOutbox = z.strictObject({
-      value: syncWriteSchema,
+    const storedOutbox = z.strictObject({
+      version: z.literal(2),
+      value: syncPendingWriteSchema,
       seen: z.boolean(),
       draft: z.boolean().optional(),
       needsRebase: z.literal(true).optional(),
-    });
-    const currentOutbox = singleOutbox.extend({
-      version: z.literal(2),
-      value: syncPendingWriteSchema,
       observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
     });
-    const previousOutbox = version === 1 ? singleOutbox : currentOutbox;
     const previousDraft = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);
 
     const mismatch = source === 'different snapshot ciphertext';
 
-    expect(rows.writes.map((row) => previousOutbox.parse(row))).toMatchObject([
+    expect(rows.writes.map((row) => storedOutbox.parse(row))).toMatchObject([
       { seen: false, draft: version === 1 },
       { seen: false, draft: false },
       mismatch ? { seen: false, needsRebase: true, draft: false } : { seen: true, draft: false },
@@ -311,18 +301,42 @@ it('atomically discards the pending write and only its matching local draft', as
 
         await enqueue();
 
-        // Simulate an older tab replacing the outbox row by its string key.
+        // Simulate a replacement by another tab that has no association with this draft.
         await new Promise<void>((resolve, reject) => {
           const transaction = database.transaction('outbox', 'readwrite');
 
           transaction.oncomplete = () => resolve();
           transaction.onabort = () => reject(transaction.error);
-          transaction.objectStore('outbox').put({ value: replacement, seen: false }, stream);
+          transaction.objectStore('outbox').put({ version: 2, value: replacement, seen: false }, stream);
         });
 
         const hadAssociation = await storage.resolve(stream, nextId, null, false, { ...draft, current });
-        const afterOldTab = await read();
+        const afterOtherTab = await read();
         const staleAssociation = await readAssociation();
+
+        const { target: _target, ...unbound } = write.authorization;
+        const rejects = [];
+
+        for (const row of [
+          { value: write, seen: false },
+          { value: { ...write, authorization: unbound }, seen: false },
+          { version: 2, value: { ...write, authorization: unbound }, seen: false },
+        ]) {
+          await new Promise<void>((resolve, reject) => {
+            const transaction = database.transaction('outbox', 'readwrite');
+
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+            transaction.objectStore('outbox').put(row, stream);
+          });
+
+          const claim = await storage.claimPending(stream).then(
+            () => 'claimed',
+            (error: { code: string }) => error.code,
+          );
+
+          rejects.push(claim);
+        }
 
         return {
           afterAbort,
@@ -333,8 +347,9 @@ it('atomically discards the pending write and only its matching local draft', as
           afterStaleRead,
           resolvedAssociation,
           hadAssociation,
-          afterOldTab,
+          afterOtherTab,
           staleAssociation,
+          rejects,
           original: original.nonce,
           newer: newer.nonce,
         };
@@ -352,8 +367,9 @@ it('atomically discards the pending write and only its matching local draft', as
     expect(states.afterStaleRead).toEqual({ pending: false, draft: states.newer });
     expect(states.resolvedAssociation).toBeUndefined();
     expect(states.hadAssociation).toBe(false);
-    expect(states.afterOldTab).toEqual({ pending: false, draft: states.original });
+    expect(states.afterOtherTab).toEqual({ pending: false, draft: states.original });
     expect(states.staleAssociation).toBeUndefined();
+    expect(states.rejects).toEqual(['corrupt', 'corrupt', 'corrupt']);
   } finally {
     await page.close();
   }

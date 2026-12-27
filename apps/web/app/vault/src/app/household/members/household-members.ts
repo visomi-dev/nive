@@ -117,13 +117,12 @@ export class HouseholdMembers {
   protected name(member: Member): string {
     return (
       this.store.ledger()?.members.find(({ id }) => id === member.id)?.name ??
-      member.label ??
       (member.role === 'owner' ? this.ownerLabel() : this.unnamedMember)
     );
   }
 
-  protected inviteName(invite: { id: string; label: string | null }): string {
-    return this.store.ledger()?.inviteLabels?.[invite.id]?.name ?? invite.label ?? this.unnamedMember;
+  protected inviteName(invite: { id: string }): string {
+    return this.store.ledger()?.inviteLabels?.[invite.id]?.name ?? this.unnamedMember;
   }
 
   protected openInvitation(): void {
@@ -203,7 +202,7 @@ export class HouseholdMembers {
     });
   }
 
-  protected loadReview(invite: { id: string; label: string | null }): Promise<void> {
+  protected loadReview(invite: { id: string }): Promise<void> {
     return this.run(async () => {
       const raw = await this.api.request(this.requiredTarget(), `${this.invitePath(invite.id)}/review`, {
         abortSignal: this.lifetime.signal,

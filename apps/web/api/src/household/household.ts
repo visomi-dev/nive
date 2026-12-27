@@ -30,7 +30,7 @@ import { authorizeSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
-import { clearHouseholdLabels, removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
+import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
 import { deny, scopeInvites, verifiedEmail } from './scope';
 
 const { householdInvites: invites, opaqueUnits } = vaultSchema;
@@ -171,12 +171,13 @@ export class HouseholdVault {
       });
 
       const rows = await context.tx
-        .select({ id: memberships.householdId, label: memberships.householdLabel })
+        .select({ id: memberships.householdId })
         .from(memberships)
         .where(and(activeMembers(target.tenantId), ne(memberships.householdRole, 'owner')))
         .orderBy(memberships.householdId);
 
-      return householdParticipantsSchema.parse(rows);
+      // Existing runtimes expect a label field in the participant response.
+      return householdParticipantsSchema.parse(rows.map(({ id }) => ({ id, label: null })));
     });
   }
 
@@ -185,7 +186,7 @@ export class HouseholdVault {
       const role = householdRole(context);
       const { tx, membership } = context;
       const rows = await tx
-        .select({ id: memberships.householdId, label: memberships.householdLabel, role: memberships.householdRole })
+        .select({ id: memberships.householdId, role: memberships.householdRole })
         .from(memberships)
         .where(activeMembers(target.tenantId))
         .orderBy(memberships.householdId);
@@ -195,7 +196,6 @@ export class HouseholdVault {
         : tx
             .select({
               id: invites.id,
-              label: invites.label,
               expiresAt: invites.expiresAt,
               proof: invites.proof,
               r1: invites.pairingR1,
@@ -204,45 +204,16 @@ export class HouseholdVault {
             .where(and(scopeInvites(target), gt(invites.expiresAt, now)))
             .orderBy(invites.expiresAt));
 
-      const retiredLabels = await (role === 'owner'
-        ? tx
-            .select({ id: memberships.householdId, label: memberships.householdLabel })
-            .from(memberships)
-            .where(
-              and(
-                eq(memberships.tenantId, target.tenantId),
-                isNotNull(memberships.revokedAt),
-                isNotNull(memberships.householdLabel),
-              ),
-            )
-        : []);
-
       return householdDirectorySchema.parse({
-        ...(retiredLabels.length && { retiredLabels }),
         role,
         self: membership.householdId,
         members: rows,
-        invites: pending.map(({ id, label, expiresAt, proof, r1 }) => ({
+        invites: pending.map(({ id, expiresAt, proof, r1 }) => ({
           id,
-          label,
           expiresAt: expiresAt.toISOString(),
           enrollmentReady: Boolean(proof && r1 && Date.parse(proof.expiresAt) > Date.now()),
         })),
       });
-    });
-  }
-
-  clearLabels(
-    actor: SessionActor,
-    target: AccessTarget,
-    input: { revision: number; members: string[]; invites: string[] },
-  ) {
-    return this.access.withScope(actor, target, 'write', async (context) => {
-      if (householdRole(context) !== 'owner') {
-        deny();
-      }
-
-      return clearHouseholdLabels(context, input);
     });
   }
 
@@ -343,7 +314,7 @@ export class HouseholdVault {
       this.requireReady(registry.phase);
 
       if (input.step === 'preview') {
-        return { label: row.label, key, expiresAt: row.expiresAt.toISOString() };
+        return { key, expiresAt: row.expiresAt.toISOString() };
       }
 
       if (input.step === 'request') {
@@ -406,7 +377,6 @@ export class HouseholdVault {
       const identity = {
         householdRole: 'member' as const,
         householdId: member?.householdId ?? row.id,
-        householdLabel: null,
       };
 
       await tx

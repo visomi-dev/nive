@@ -1,24 +1,9 @@
-import { inject } from '@angular/core';
-import { RedirectCommand, Router, type CanActivateFn, type Routes } from '@angular/router';
+import type { Routes } from '@angular/router';
 
 import { VaultPage } from './vault-page';
 import { VaultUnlock } from './unlock/vault-unlock';
 import { vaultUnlockTargetGuard } from './unlock/vault-unlock-target';
 import { VaultShell } from './vault-shell';
-import { legacyVaultSection } from './vault-selection';
-
-const vaultSectionRedirect: CanActivateFn = (route) => {
-  const router = inject(Router);
-  const path = legacyVaultSection(route.fragment);
-
-  if (!path) {
-    return true;
-  }
-
-  return new RedirectCommand(router.createUrlTree(['/vault', path], { queryParams: route.queryParams }), {
-    replaceUrl: true,
-  });
-};
 
 export const vaultRoutes: Routes = [
   {
@@ -31,8 +16,6 @@ export const vaultRoutes: Routes = [
         path: '',
         pathMatch: 'full',
         component: VaultPage,
-        canActivate: [vaultSectionRedirect],
-        runGuardsAndResolvers: 'always',
       },
       { path: 'devices', component: VaultPage, data: { vaultSection: 'devices' } },
       { path: 'words', component: VaultPage, data: { vaultSection: 'words' } },

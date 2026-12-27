@@ -77,7 +77,7 @@ export const householdContracts = {
   participants: post(
     'household_participants',
     '/participants',
-    'List Household participant IDs and display labels for an enrolled device',
+    'List Household participant IDs for an enrolled device',
     z.object({
       params: targetSchema,
       body: z.strictObject({ authorization: deviceActionSchema }),
@@ -90,20 +90,6 @@ export const householdContracts = {
     'List Household members and administrative work',
     z.object({ params: targetSchema }),
     householdDirectorySchema,
-  ),
-  clearLabels: post(
-    'household_labels_clear',
-    '/labels/clear',
-    'Clear legacy labels after the owner saves the encrypted ledger',
-    z.object({
-      params: targetSchema,
-      body: z.strictObject({
-        revision: z.number().int().positive(),
-        members: z.array(z.uuid()).max(1000),
-        invites: z.array(z.uuid()).max(32),
-      }),
-    }),
-    acknowledged,
   ),
   invite: post(
     'household_invite_create',

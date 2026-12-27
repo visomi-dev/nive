@@ -51,7 +51,6 @@ import { HouseholdCopyForm } from './ledger/household-copy-form';
 import { householdCopyDestination, type HouseholdCopyDestination } from './ledger/household-copy';
 import { HouseholdMembers } from './members/household-members';
 import { HouseholdRecovery } from './members/household-recovery';
-import { householdScreen } from './household-route';
 
 @Component({
   selector: 'app-household',
@@ -99,7 +98,6 @@ export class Household {
   private readonly members = viewChild(HouseholdMembers);
 
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
-  private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly householdName = viewChild<ElementRef<HTMLInputElement>>('householdName');
@@ -122,9 +120,7 @@ export class Household {
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
-  protected readonly screen = computed(() =>
-    householdScreen(this.params().get('screen') ?? '', this.fragment(), this.query().has('backup')),
-  );
+  protected readonly screen = computed(() => this.params().get('screen') ?? '');
   protected readonly role = computed(() => this.roster.directory()?.role);
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
   protected readonly settingsRows = computed(() => {

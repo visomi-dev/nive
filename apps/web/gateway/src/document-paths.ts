@@ -41,7 +41,7 @@ function personalDocumentReturn(value: string, path: string): string {
   }
 
   if (!vaultDocument(path)) {
-    return index;
+    return '';
   }
 
   const { searchParams } = new URL(value, 'https://internal.invalid');
@@ -82,7 +82,7 @@ function householdDocumentReturn(value: string, path: string): string {
 
   const query = new URLSearchParams({ tenantId, scopeId });
 
-  if (/\/household(?:\/settings\/backup)?\/?$/.test(path) && (backup === 'new' || identifier.test(backup))) {
+  if (/\/household\/settings\/backup\/?$/.test(path) && (backup === 'new' || identifier.test(backup))) {
     query.set('backup', backup);
   }
 

@@ -49,60 +49,36 @@ it('ignores damaged or unrecognized data', () => {
 
   localStorage.setItem(key, JSON.stringify({ ...draft, importId: draft.saveId }));
   expect(readCheckpoint(window, account)).toBeNull();
+
+  const { version: _version, ...unversioned } = draft;
+
+  for (const invalid of [unversioned, { ...draft, goal: 'household' }, { ...draft, step: 'done' }]) {
+    const value = JSON.stringify(invalid);
+
+    localStorage.setItem(key, value);
+    expect(readCheckpoint(window, account)).toBeNull();
+    expect(localStorage.getItem(key)).toBe(value);
+  }
 });
 
-it('defaults a checkpoint without a pay schedule to monthly and preserves its current step', () => {
-  const { period: _period, ...older } = defaultCheckpoint(crypto.randomUUID());
-  const draft = { ...older, step: 'budget' };
+it('uses the version 2 defaults for a saved checkpoint', () => {
+  const {
+    period: _period,
+    horizon: _horizon,
+    debtType: _debtType,
+    vaultCreated: _vaultCreated,
+    ...saved
+  } = defaultCheckpoint(crypto.randomUUID());
 
-  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(draft));
+  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(saved));
 
-  expect(readCheckpoint(window, account)).toEqual({ ...draft, period: 'monthly' });
-});
-
-it('restores older checkpoints with the default six-month horizon', () => {
-  const { horizon: _horizon, ...older } = defaultCheckpoint(crypto.randomUUID());
-
-  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(older));
-
-  expect(readCheckpoint(window, account)).toEqual({ ...older, horizon: '6' });
-});
-
-it('adds an import ID once when resuming a checkpoint from before import IDs were stored', () => {
-  const { importId: _importId, ...older } = defaultCheckpoint(crypto.randomUUID());
-
-  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify({ ...older, step: 'import', method: 'import' }));
-
-  const migrated = readCheckpoint(window, account);
-
-  expect(migrated).toMatchObject({ saveId: older.saveId, step: 'import', method: 'import' });
-  expect(migrated?.importId).not.toBe(older.saveId);
-  expect(readCheckpoint(window, account)).toEqual(migrated);
-});
-
-it.each([
-  ['shape', 'saving', 'agent', 'create'],
-  ['shape', 'saving', 'web', 'savings-amount'],
-  ['shape', 'debt', 'web', 'debt-type'],
-  ['shape', 'spend', 'web', 'budget'],
-  ['shape', 'spend', 'import', 'create'],
-  ['secure', 'saving', 'web', 'create'],
-  ['secure', 'spend', 'agent', 'household-question'],
-  ['agent', 'saving', 'agent', 'create'],
-  ['agent-plan', 'saving', 'agent', 'agent-plan'],
-  ['import', 'saving', 'import', 'import'],
-  ['achievement', 'saving', 'web', 'household-question'],
-  ['achievement', 'saving', 'agent', 'household-question'],
-  ['achievement', 'debt', 'agent', 'agent-plan'],
-] as const)('migrates %s for %s × %s to %s', (step, goal, method, next) => {
-  const { version: _version, vaultCreated: _vaultCreated, ...old } = defaultCheckpoint(crypto.randomUUID());
-  const older = { ...old, step, method, goal, horizon: '3', security: 'pin' };
-  const key = `nive:welcome:${account}`;
-
-  localStorage.setItem(key, JSON.stringify(older));
-
-  expect(readCheckpoint(window, account)).toMatchObject({ ...older, version: 2, step: next });
-  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(readCheckpoint(window, account));
+  expect(readCheckpoint(window, account)).toEqual({
+    ...saved,
+    period: 'monthly',
+    horizon: '6',
+    debtType: 'credit_card',
+    vaultCreated: false,
+  });
 });
 
 it('recovers a checkpoint whose step belongs to another branch', () => {
@@ -124,28 +100,6 @@ it('starts at vault creation from the Household menu for a new account', () => {
 
   expect(openWelcomeCheckpoint(null, 'https://example.test/household')).toMatchObject({ goal: 'spend', step: 'plan' });
 });
-
-it.each(['goal', 'create', 'household', 'household-invite', 'done'])(
-  'migrates an old Household draft at %s',
-  (step) => {
-    const draft = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'household', step };
-    const key = `nive:welcome:${account}`;
-
-    localStorage.setItem(key, JSON.stringify(draft));
-
-    const migrated = readCheckpoint(window, account);
-
-    expect(migrated).toEqual({
-      ...draft,
-      goal: 'spend',
-      step: 'household-question',
-      entry: 'household',
-      household: 'yes',
-    });
-
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(migrated);
-  },
-);
 
 it('resumes the expense step without storing household details', () => {
   const draft = {

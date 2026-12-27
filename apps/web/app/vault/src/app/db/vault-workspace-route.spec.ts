@@ -1148,8 +1148,8 @@ async function openHouseholdMembershipSettings(section: 'people' | 'backup') {
     role: 'owner',
     self: a.tenantId,
     members: [
-      { id: a.tenantId, label: 'Synthetic owner', role: 'owner' },
-      { id: memberId, label: 'Synthetic member', role: 'member' },
+      { id: a.tenantId, role: 'owner' },
+      { id: memberId, role: 'member' },
     ],
     invites: [],
   });

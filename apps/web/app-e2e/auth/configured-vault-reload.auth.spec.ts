@@ -322,7 +322,7 @@ test(
     let assertions = 0;
 
     cdp.on('WebAuthn.credentialAsserted', () => assertions++);
-    const personal = surfacePath('vault', '/en/personal#personal-movements');
+    const personal = surfacePath('vault', '/en/personal/movements#personal-movements');
 
     await expectAuthenticatedDocument(page, info, personal, note, () => page.goto(personal));
 

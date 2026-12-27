@@ -1,29 +1,14 @@
 import { UrlSegment, UrlSegmentGroup } from '@angular/router';
-import { emptyLedger } from '@nive/finance';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
 import { rememberWorkspaceFragment, takeWorkspaceReturn } from '@nive/web-angular/auth/session/workspace-return';
 
 import { formatLedgerMoney } from './ledger-view';
-import { legacyTopic, topicMatcher } from './personal-route';
+import { topicMatcher } from './personal-route';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const accountSegments = (view: string) => ['accounts', view].map((path) => new UrlSegment(path, {}));
 
-describe('legacy Personal links', () => {
-  it.each([
-    ['personal-accounts', ['accounts']],
-    ['personal-account-form', ['accounts', 'add']],
-    ['personal-budgets', ['budget']],
-    ['budget-form-title', ['budget', 'add']],
-    ['movements', ['movements']],
-    ['personal-movements', ['movements']],
-    ['personal-shopping', ['shopping']],
-    ['shopping-create-title', ['shopping', 'add']],
-    ['debt-plan-e4d07e45-d196-428f-8c84-d250994923ba', ['debts', 'detail']],
-  ])('maps #%s to its topic', (fragment, segments) => {
-    expect(legacyTopic(fragment)).toEqual(segments);
-  });
-
+describe('Personal links', () => {
   it('keeps topic links and their allowed search parameters when a session expires', () => {
     const path = '/personal/budget/detail?day=2026-12-16&schedule=biweekly';
 
@@ -68,16 +53,6 @@ describe('legacy Personal links', () => {
     });
 
     expect(match(accountSegments(accountId), new UrlSegmentGroup([], {}), {})).toBeNull();
-  });
-
-  it('resolves record fragments only after the ledger is available', () => {
-    const ledger = {
-      ...emptyLedger(),
-      accounts: [{ id: accountId, name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }],
-    } as const;
-
-    expect(legacyTopic(accountId)).toBeUndefined();
-    expect(legacyTopic(accountId, { ...ledger, accounts: [...ledger.accounts] })).toEqual(['accounts', 'detail']);
   });
 });
 

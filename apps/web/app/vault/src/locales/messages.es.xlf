@@ -1007,14 +1007,6 @@
           <context context-type="linenumber">161</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultLegacyRecoveryWarning" datatype="html">
-        <source>This older file opens your vault without the six words. Open your vault to replace the backup.</source>
-        <target>Este archivo anterior abre tu bóveda sin las seis palabras. Desbloquéala para reemplazar el respaldo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">416</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultFileRecoveryComplete" datatype="html">
         <source>Open your vault to replace this file backup with 12 words.</source>
         <target>Desbloquea tu bóveda para reemplazar este respaldo por 12 palabras.</target>
@@ -6396,15 +6388,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">77,80</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdInvitedAs" datatype="html">
-        <source>You’re invited to join as <x id="INTERPOLATION" equiv-text="{{ invite.label }}"/></source>
-        <target>Te invitaron a unirte como <x id="INTERPOLATION" equiv-text="{{ invite.label }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">88,89</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInvited" datatype="html">

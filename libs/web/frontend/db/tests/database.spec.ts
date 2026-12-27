@@ -74,7 +74,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
 
           tx.objectStore('pins').put(pin, 'synthetic-stream');
           tx.objectStore('units').put(envelope, JSON.stringify(['synthetic-stream', envelope.context.objectId]));
-          tx.objectStore('outbox').put({ value: pending, seen: false }, 'synthetic-stream');
+          tx.objectStore('outbox').put({ version: api.outboxVersion, value: pending, seen: false }, 'synthetic-stream');
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
         });

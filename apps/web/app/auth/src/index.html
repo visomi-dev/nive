@@ -48,31 +48,5 @@
         }
       </script>
     </app-root>
-    <script nonce="__VISOMI_CSP_NONCE__">
-      {
-        // HTTP redirects can carry a public vault anchor into this document's fragment.
-        // Preserve it when a server-rendered sign-in link is followed before Angular starts.
-        const { hash } = location;
-        if (hash === '#vault-backup' || hash === '#vault-access-heading') {
-          document.addEventListener(
-            'click',
-            (event) => {
-              const link = event.target instanceof Element && event.target.closest('a[data-vault-return]');
-              if (!link) {
-                return;
-              }
-
-              const target = new URL(link.href);
-              const returnTo = target.searchParams.get('returnTo');
-              if (returnTo === '/vault' || returnTo?.startsWith('/vault?')) {
-                target.searchParams.set('returnTo', returnTo + hash);
-                link.href = target.href;
-              }
-            },
-            { capture: true },
-          );
-        }
-      }
-    </script>
   </body>
 </html>

@@ -41,14 +41,6 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
       },
     },
     {
-      contract: contracts.clearLabels,
-      handler: async (req, res, { params, body }) => {
-        const result = await vault.clearLabels(actor(req), params, body);
-
-        return res.json(result);
-      },
-    },
-    {
       contract: contracts.invite,
       handler: async (req, res, { params, body }) => {
         const result = await vault.createInvite(actor(req), params, body);

@@ -4,10 +4,7 @@ import { z } from 'zod';
 export const householdLedgerObjectId = '7fbff843-c5bc-41bd-9800-74f8659ed99e';
 export const householdRoleSchema = z.enum(['owner', 'co-admin', 'member']);
 export const householdLabelSchema = z.string().trim().min(1).max(80);
-export const householdParticipantsSchema = z.array(
-  z.strictObject({ id: z.uuid(), label: householdLabelSchema.nullable() }),
-);
-export type HouseholdParticipants = z.infer<typeof householdParticipantsSchema>;
+export const householdParticipantsSchema = z.array(z.strictObject({ id: z.uuid(), label: z.null() }));
 
 export function householdParticipantsBody(csrf: string) {
   return ['household-participants', 1, csrf];
@@ -21,7 +18,6 @@ export const householdInviteLinkSchema = z.strictObject({
   secret: householdInviteSecretSchema,
 });
 export const householdInvitePreviewSchema = z.strictObject({
-  label: householdLabelSchema.nullable(),
   key: keyDomainSchema,
   expiresAt: z.iso.datetime(),
 });
@@ -31,7 +27,6 @@ export const householdCreatedInviteSchema = z.strictObject({
 });
 const pendingInvite = z.strictObject({
   id: z.uuid(),
-  label: householdLabelSchema.nullable(),
   expiresAt: z.iso.datetime(),
   enrollmentReady: z.boolean(),
 });
@@ -39,15 +34,8 @@ const pendingInvite = z.strictObject({
 export const householdDirectorySchema = z.strictObject({
   role: householdRoleSchema,
   self: z.uuid(),
-  members: z.array(
-    z.strictObject({
-      id: z.uuid(),
-      label: householdLabelSchema.nullable(),
-      role: householdRoleSchema,
-    }),
-  ),
+  members: z.array(z.strictObject({ id: z.uuid(), role: householdRoleSchema })),
   invites: z.array(pendingInvite),
-  retiredLabels: householdParticipantsSchema.optional(),
 });
 export const householdRemovalSchema = z.strictObject({ ids: z.array(z.uuid()), checkpoint: z.string() });
 export type HouseholdRole = z.infer<typeof householdRoleSchema>;

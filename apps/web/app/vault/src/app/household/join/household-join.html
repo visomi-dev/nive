@@ -82,13 +82,9 @@
           <app-loading-skeleton shape="rows" />
         }
       }
-    } @else if (preview(); as invite) {
+    } @else if (preview()) {
       @if (!accepted()) {
-        @if (invite.label) {
-          <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
-        } @else {
-          <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
-        }
+        <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
 
         <button
           appUI

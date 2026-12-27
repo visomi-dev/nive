@@ -121,7 +121,7 @@ it.each([
   expect(readCheckpoint(window, account)).toBeNull();
 });
 
-it('resumes an old checkpoint with its spending, cadence and amount choices', async () => {
+it('resumes a saved checkpoint with its spending, cadence and amount choices', async () => {
   writeCheckpoint(window, account, defaultCheckpoint(crypto.randomUUID()));
 
   const { fixture, host } = await welcome();
@@ -347,7 +347,7 @@ it('discards the in-tab savings amount when the method changes after Back', asyn
   expect(readCheckpoint(window, account)?.saveId).not.toBe(draft.saveId);
 });
 
-it('continues to import when an older checkpoint has saved its goal during vault creation', async () => {
+it('continues to import when a checkpoint has saved its goal during vault creation', async () => {
   const { draft, ledger } = savedBudget('create');
   const { host } = await welcome('existing', ledger);
 

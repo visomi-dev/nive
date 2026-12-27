@@ -1,7 +1,7 @@
 import { rememberWorkspaceFragment, takeWorkspaceReturn } from '@nive/web-angular/auth/session/workspace-return';
 import { DefaultUrlSerializer, PRIMARY_OUTLET } from '@angular/router';
 
-import { householdMatcher, householdReadScreen, householdScreen } from './household-route';
+import { householdMatcher, householdReadScreen } from './household-route';
 
 const serializer = new DefaultUrlSerializer();
 const id = '11111111-1111-4111-8111-111111111111';
@@ -19,6 +19,7 @@ it.each([
   'settings/people',
   'settings/invitations',
   'settings/backup',
+  'settings/devices',
   'settings/profile',
   'settings/delete',
 ])('matches only the fixed household screen path %s', (screen) => {
@@ -38,16 +39,6 @@ it.each([
   const tree = serializer.parse(path);
 
   expect(householdMatcher(tree.root.children[PRIMARY_OUTLET].segments)).toBeNull();
-});
-
-it('restores the old anchors and the backup return on their new screens', () => {
-  expect(householdScreen('', 'household-activity', false)).toBe('expenses');
-  expect(householdScreen('', `household-row-expense${id}`, false)).toBe('expenses/detail');
-  expect(householdScreen('', 'household-members-heading', false)).toBe('settings/people');
-  expect(householdScreen('', 'household-recovery-heading', false)).toBe('settings/backup');
-  expect(householdScreen('', null, true)).toBe('settings/backup');
-  expect(householdScreen('settings', null, false)).toBe('settings');
-  expect(householdScreen('', 'constructor', false)).toBe('');
 });
 
 it('distinguishes screens that can reuse a read-only view', () => {

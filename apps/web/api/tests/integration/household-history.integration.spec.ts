@@ -14,7 +14,7 @@ import { expect, it } from 'vitest';
 
 import { membershipCrypto } from '../../src/db/device-proof';
 
-import { denied, household, invite, inviteEmail, label, unavailable } from './support/household';
+import { denied, household, invite, inviteEmail, unavailable } from './support/household';
 import { enableBackupObjects, resource } from './support/persistence';
 import { deliver, digest, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
 
@@ -129,7 +129,6 @@ it('rejects sharing of legacy scopes with another object and bounds pending invi
       id: randomUUID(),
       digest: digest(randomUUID()),
       email: inviteEmail,
-      label,
       expiresAt: new Date(Date.now() + 60_000),
     })),
   );
