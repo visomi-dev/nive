@@ -336,7 +336,11 @@ export class Passkeys {
           throw new HttpError(400, 'challenge_invalid');
         }
 
-        return completeEnrollment(tx, identity, grant, sid, { method: 'passkey', methodId: credential.id });
+        return completeEnrollment(tx, identity, grant, sid, {
+          method: 'passkey',
+          methodId: credential.id,
+          config: this.config,
+        });
       }
 
       return principal(identity, 'passkey', credential.id);

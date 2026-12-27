@@ -250,6 +250,12 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [404, appHost, '/api/auth/sessions/synthetic-session', 'PUT'],
       [404, vaultHost, '/api/auth/device-approval/approve', 'POST'],
       [404, vaultHost, '/api/auth/recovery/password/complete', 'POST'],
+      [200, vaultHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.vault],
+      [200, vaultHost, '/api/auth/passkeys/recovery/verify', 'POST', undefined, origins.vault],
+      [200, vaultHost, '/api/auth/passkeys/change/replace/checklist', 'POST', undefined, origins.vault],
+      [403, vaultHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.auth],
+      [404, appHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.app],
+      [404, authHost, '/auth/passkeys/recovery/verify', 'POST', undefined, origins.auth],
       [404, siteHost, '/api/vault'],
     ];
     const actual = await Promise.all(

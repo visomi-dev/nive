@@ -1,0 +1,1 @@
+ALTER TABLE "auth_flows" DROP CONSTRAINT "auth_flows_purpose_check", ADD CONSTRAINT "auth_flows_purpose_check" CHECK ("purpose" IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery'));

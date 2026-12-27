@@ -30,6 +30,7 @@ import {
   verifyPasskeyRegistration,
 } from './combined-ceremony';
 import type { authenticationResponseSchema, registrationResponseSchema } from './contract';
+import { combinedPasskey, requireEmailRecoveryEligibility } from './recovery-eligibility';
 
 const { credentials, sessions, challenges, flows } = authSchema;
 const purpose = 'replace_passkey';
@@ -49,7 +50,13 @@ export class PasskeyReplacement {
   private readonly factors = inject(Factors);
   private readonly challenges = inject(PasskeyChallenges);
 
-  async start(sid: string, current: Express.User, proof: State['proof'], locale: MailLocale, sessionFactor?: string) {
+  async start(
+    sid: string,
+    current: Express.User,
+    proof: Exclude<State['proof'], 'recovery'>,
+    locale: MailLocale,
+    sessionFactor?: string,
+  ) {
     requireFullBrowser(current);
 
     await this.flows.limit('replace-passkey-start', current.id, 5);
@@ -157,9 +164,22 @@ export class PasskeyReplacement {
     });
   }
 
+  async checklist(sid: string, current: Express.User, id: string) {
+    return this.database.transaction(async (tx) => {
+      const { flow, user } = await this.operation(tx, sid, current, id, 'proven', 'registering', 'staged');
+      const vaults = await replacementVaults(this.database, tx, user.id);
+
+      return { vaults, expiresAt: flow.expiresAt.toISOString() };
+    });
+  }
+
   async registrationOptions(sid: string, current: Express.User, id: string, pinScopes: ReplacementPinScope[]) {
     return this.database.transaction(async (tx) => {
       const { flow, state, user, old } = await this.operation(tx, sid, current, id, 'proven', 'registering');
+
+      if (state.proof === 'recovery' && pinScopes.length) {
+        throw new AuthHttpError(403, 'permission_denied');
+      }
 
       await requireReplacementBackup(this.database, tx, user.id, pinScopes);
 
@@ -181,7 +201,7 @@ export class PasskeyReplacement {
   }
 
   async register(sid: string, current: Express.User, id: string, challengeId: string, response: Registration) {
-    requireFullBrowser(current);
+    this.requireContinuation(current, id);
     const hash = await this.takeChallenge(sid, id, 'register', challengeId);
 
     requireTopLevel(response.response.clientDataJSON);
@@ -216,7 +236,7 @@ export class PasskeyReplacement {
   }
 
   async commit(sid: string, current: Express.User, id: string, challengeId: string, response: Assertion) {
-    requireFullBrowser(current);
+    this.requireContinuation(current, id);
     const hash = await this.takeChallenge(sid, id, 'commit', challengeId);
 
     return this.database.transaction(async (tx) => {
@@ -224,7 +244,9 @@ export class PasskeyReplacement {
       const candidate = state.candidate!;
       const info = await this.assertion(user.id, candidate, response, hash);
 
-      await requireReplacementBackup(this.database, tx, user.id, state.pinScopes!);
+      const pinScopes = state.proof === 'recovery' ? [] : state.pinScopes!;
+
+      await requireReplacementBackup(this.database, tx, user.id, pinScopes);
 
       await this.flows.consume(tx, flow);
 
@@ -283,13 +305,14 @@ export class PasskeyReplacement {
     id: string,
     ...expected: State['state'][]
   ) {
-    requireFullBrowser(current);
+    this.requireContinuation(current, id);
     const user = await this.identity(tx, sid, current);
     const flow = await this.flows.locked(tx, sid, id, purpose);
     const state = flow.data.replacement;
 
     if (
       !state ||
+      (state.proof === 'recovery') !== (current.level === 'passkey-recovery') ||
       flow.userId !== user.id ||
       flow.authVersion !== user.authVersion ||
       flow.email !== user.email ||
@@ -302,6 +325,10 @@ export class PasskeyReplacement {
 
     if (old.id !== state.oldId) {
       throw unavailable();
+    }
+
+    if (state.proof === 'recovery') {
+      await requireEmailRecoveryEligibility(tx, user);
     }
 
     if (state.proof !== 'passkey') {
@@ -320,22 +347,34 @@ export class PasskeyReplacement {
     const { sess } = await lockSession(tx, sid);
     const stored = (sess as { passport?: { user?: Express.User } }).passport?.user;
 
-    if (stored?.id !== current.id || stored.version !== current.version || stored.level !== 'full') {
+    if (
+      stored?.id !== current.id ||
+      stored.version !== current.version ||
+      stored.level !== current.level ||
+      (current.level === 'passkey-recovery' && stored.methodId !== current.methodId)
+    ) {
       throw new AuthHttpError(401, 'authentication_required');
     }
 
     return user;
   }
 
-  private async active(tx: Transaction, userId: string) {
-    const rows = await tx
-      .select()
-      .from(credentials)
-      .where(and(eq(credentials.userId, userId), isNull(credentials.revokedAt)))
-      .limit(2);
-    const [row] = rows;
+  private requireContinuation(current: Express.User, operationId: string) {
+    if (current.level !== 'passkey-recovery') {
+      requireFullBrowser(current);
 
-    if (rows.length !== 1 || row.purpose !== 'combined' || row.pendingGrantId || row.rpId !== this.config.vaultRpId) {
+      return;
+    }
+
+    if (this.config.singlePasskeySignup === 'off' || current.methodId !== operationId) {
+      throw unavailable();
+    }
+  }
+
+  private async active(tx: Transaction, userId: string) {
+    const row = await combinedPasskey(tx, userId, this.config.vaultRpId);
+
+    if (!row) {
       throw new HttpError(409, 'replacement_unavailable');
     }
 

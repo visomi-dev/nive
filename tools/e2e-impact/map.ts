@@ -325,6 +325,11 @@ export const sourceTags = {
   'apps/web/api/src/auth/sessions/**': ['@session'],
   'apps/web/api/src/auth/methods/**': ['@api', '@security-ui'],
   'apps/web/api/src/auth/passkeys/provider-name*.ts': ['@passkeys'],
+  'apps/web/api/src/auth/passkeys/recovery*.ts': ['@passkeys', '@recovery-codes'],
+  'apps/web/api/tests/integration/{passkey-recovery.integration.spec,support/passkey-recovery}.ts': [
+    '@passkeys',
+    '@recovery-codes',
+  ],
   'apps/web/api/src/auth/passkeys/{contract,controller,router,replacement,service*}.ts': [
     '@passkeys',
     '@vault-setup',

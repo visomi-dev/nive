@@ -198,6 +198,7 @@ describe('restricted enrollment guards', () => {
         completeEnrollment(f.tx, user, { ...flow, ...change } as Flow, session.sid, {
           method: 'passkey',
           methodId: 'key',
+          config,
         }),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     },

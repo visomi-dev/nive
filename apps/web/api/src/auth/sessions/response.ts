@@ -23,6 +23,10 @@ export class SessionResponses {
 
     request.session.csrf = randomBytes(32).toString('base64url');
 
+    if (user.level === 'passkey-recovery') {
+      request.session.cookie.maxAge = this.config.freshMaxAge;
+    }
+
     if (totpEnrolled) {
       request.session.totpEnrolled = totpEnrolled;
     }
@@ -33,7 +37,7 @@ export class SessionResponses {
 
     await saveSession(request);
 
-    if (user.grantId) {
+    if (user.grantId || user.level === 'passkey-recovery') {
       await this.recovery.bindGrant(previous, request.sessionID, user);
     }
   }
