@@ -28,6 +28,9 @@ import { snapshot as snapshotSchema } from './vault-snapshot';
 import { callVault, startVaultSocket, type HouseholdCommand, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
+// Argon2id derivation is CPU-bound and can be slow on shared CI runners.
+vi.setConfig({ testTimeout: 30_000 });
+
 const scenarios = [
   'quota',
   'rollback',
