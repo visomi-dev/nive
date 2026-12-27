@@ -5,7 +5,6 @@ import { vaultSetupReturn } from '../../vault/vault-navigation';
 
 import { adjacentWelcomeStep, welcomeFlow, welcomeGoals, welcomeMethods, welcomeSteps } from './welcome-flow';
 
-const legacyStep = z.enum(['goal', 'method', 'shape', 'secure', 'agent', 'agent-plan', 'import', 'achievement']);
 const checkpoint = z
   .object({
     version: z.literal(2),
@@ -24,9 +23,12 @@ const checkpoint = z
     household: z.enum(['yes', 'later']).optional(),
     bringExpenses: z.boolean().optional(),
     saveId: z.uuid(),
-    importId: z.uuid().default(() => crypto.randomUUID()),
+    importId: z.uuid(),
   })
-  .refine(({ saveId, importId }) => saveId !== importId);
+  .refine(
+    ({ saveId, importId, step, short, household }) =>
+      saveId !== importId && (step !== 'done' || short === true || household !== undefined),
+  );
 
 export type WelcomeCheckpoint = z.infer<typeof checkpoint>;
 
@@ -112,20 +114,6 @@ function storageKey(accountId: string): string {
   return `nive:welcome:${accountId}`;
 }
 
-function legacyWelcomeStep(draft: WelcomeCheckpoint, step: z.infer<typeof legacyStep>): WelcomeCheckpoint['step'] {
-  switch (step) {
-    case 'shape':
-    case 'agent':
-      return adjacentWelcomeStep(welcomeFlow(draft), 'method', 1) ?? 'method';
-    case 'secure':
-      return draft.method === 'agent' ? 'done' : 'create';
-    case 'achievement':
-      return draft.method === 'agent' && draft.goal === 'debt' ? 'agent-plan' : 'done';
-    default:
-      return step;
-  }
-}
-
 export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoint | null {
   try {
     const raw = view.localStorage.getItem(storageKey(accountId));
@@ -134,39 +122,11 @@ export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoi
       return null;
     }
 
-    const previous = JSON.parse(raw);
-    let draft: WelcomeCheckpoint;
-
-    if (previous.goal === 'household' && (previous.version === 2 || previous.version === undefined)) {
-      draft = checkpoint.parse({
-        ...previous,
-        version: 2,
-        goal: 'spend',
-        method: 'web',
-        period: 'monthly',
-        step: 'household-question',
-        entry: 'household',
-        household: 'yes',
-      });
-    } else if (previous.version === undefined) {
-      const step = legacyStep.parse(previous.step);
-
-      draft = checkpoint.parse({ ...previous, version: 2, step: 'goal' });
-      draft.step = legacyWelcomeStep(draft, step);
-      draft.vaultCreated = step === 'agent' || ['import', 'agent-plan', 'done'].includes(draft.step);
-    } else {
-      draft = checkpoint.parse(previous);
-    }
-
-    if (legacyUnfinished(draft)) {
-      draft.step = 'household-question';
-    }
+    const draft = checkpoint.parse(JSON.parse(raw));
 
     if (!welcomeFlow(draft).includes(draft.step)) {
       draft.step = adjacentWelcomeStep(welcomeFlow(draft), 'goal', 1) ?? 'goal';
-    }
 
-    if (previous.version !== draft.version || previous.step !== draft.step || previous.importId === undefined) {
       writeCheckpoint(view, accountId, draft);
     }
 
@@ -186,8 +146,4 @@ export function writeCheckpoint(view: Window, accountId: string, draft: WelcomeC
   } catch {
     // The flow can still finish in this tab when browser storage is blocked.
   }
-}
-
-function legacyUnfinished(draft: WelcomeCheckpoint): boolean {
-  return draft.step === 'done' && !draft.household && !draft.short;
 }

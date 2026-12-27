@@ -18,12 +18,7 @@ const verified: SessionSnapshot = {
 it.each([
   { label: 'verified account passkey signup', welcome: account.id, target: '/welcome' },
   { label: 'verified password signup', method: 'password', welcome: account.id, target: '/welcome' },
-  {
-    label: 'legacy backup link from a document redirect',
-    returnTo: '/vault',
-    fragment: 'vault-backup',
-    target: '/vault/words',
-  },
+  { label: 'explicit words return', returnTo: '/vault/words', target: '/vault/words' },
   { label: 'explicit menu return', returnTo: '/menu/security', target: '/menu/security' },
   { label: 'explicit account return', returnTo: '/security', target: '/security' },
   { label: 'account page return', returnTo: '/account', target: '/account' },
@@ -52,7 +47,7 @@ it.each([
 
   if (entry.returnTo) {
     vi.spyOn(router, 'url', 'get').mockReturnValue(
-      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}${'fragment' in entry ? `#${entry.fragment}` : ''}`,
+      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}`,
     );
   }
 

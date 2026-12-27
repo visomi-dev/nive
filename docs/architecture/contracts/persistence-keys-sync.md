@@ -231,7 +231,7 @@ supplies the surviving recipients for the rotation.
   OPAQUE server identifier, alongside the existing approver identity. The
   approver supplies those values from its verified local membership state. The
   recipient checks the OPAQUE exchange before pinning the authenticated values.
-- Recovery TXT v4 and legacy TXT v3 include `Checkpoint:` and `Epoch:` in the recovery data.
+- Recovery TXT v4 includes `Checkpoint:` and `Epoch:` in the recovery data.
   V4 encrypts the recovery identity with a key derived from six separately saved words. New backups store a versioned encrypted copy on the server and derive its key from 12 user-held words. The copy authenticates the same recipient binding, approver and membership pin.
   The file pins the checkpoint that enrolled its recovery identity. Recovery
   validates the file's scope and identity, verifies membership from that pin,
@@ -279,7 +279,7 @@ verification against the advanced pin.
 ### Supported vault data
 
 Every vault starts at generation one and epoch one with a signed `bootstrap`
-genesis. Vault data predating signed membership is unsupported. Words-only recovery uses the encrypted copy and an independently authenticated membership checkpoint and epoch. Legacy TXT v3 and v4 pin the same signed membership data.
+genesis. Vault data predating signed membership is unsupported. Words-only recovery uses the encrypted copy and an independently authenticated membership checkpoint and epoch. Recovery TXT v4 pins the same signed membership data.
 
 ### Security review
 

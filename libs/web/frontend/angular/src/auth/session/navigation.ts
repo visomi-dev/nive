@@ -137,11 +137,6 @@ function agentReturn(path: string, pathname: string): string | null {
 function vaultReturn(path: string, pathname: string): string | null {
   const { hash, searchParams } = new URL(path, 'https://internal.invalid');
   const base = pathname.replace(/\/unlock$/, '');
-  const legacySection = new Map([
-    ['#vault-backup', 'words'],
-    ['#vault-access-heading', 'devices'],
-  ]).get(hash);
-  const returnPath = base === '/vault' && legacySection ? `/vault/${legacySection}` : base;
   const open = searchParams.get('open');
 
   if (open === 'personal' || open === 'combined') {
@@ -154,19 +149,15 @@ function vaultReturn(path: string, pathname: string): string | null {
     objectId: searchParams.get('objectId') ?? '',
   };
 
-  if (
-    (!hash || legacySection) &&
-    searchParams.size === 3 &&
-    Object.values(target).every((id) => vaultReturnUuid.test(id))
-  ) {
-    return `${returnPath}?${new URLSearchParams(target)}`;
+  if (!hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))) {
+    return `${base}?${new URLSearchParams(target)}`;
   }
 
-  if (searchParams.size || (pathname === '/vault/unlock' && !legacySection)) {
+  if (searchParams.size || pathname === '/vault/unlock') {
     return null;
   }
 
-  return returnPath;
+  return base;
 }
 
 function householdReturn(path: string, pathname: string): string | null {
@@ -180,7 +171,7 @@ function householdReturn(path: string, pathname: string): string | null {
   const tenantId = searchParams.get('tenantId') ?? '';
   const scopeId = searchParams.get('scopeId') ?? '';
   const backup = searchParams.get('backup');
-  const backupRoute = pathname === '/household' || pathname === '/household/settings/backup';
+  const backupRoute = pathname === '/household/settings/backup';
   const invalidBackup = backup !== null && backup !== 'new' && !vaultReturnUuid.test(backup);
 
   if (

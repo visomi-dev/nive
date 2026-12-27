@@ -9,7 +9,6 @@ import {
   completeVaultPull,
   expectLedgerAccount,
   ledgerAccount,
-  legacyVaultSection,
   openPersonal,
   publishLedgerAccount,
 } from './support/ledger';
@@ -330,7 +329,11 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         // Give the removal flow its own server request budget after pairing and setting up the backup.
         await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-        await page.goto(legacyVaultSection(owner.url, 'vault-access-heading'));
+        const devices = new URL(owner.url);
+
+        devices.pathname = '/en/vault/devices';
+
+        await page.goto(devices.href);
 
         await expect(page).toHaveURL(/\/vault\/devices\/unlock(?:[?#]|$)/);
 
@@ -523,7 +526,7 @@ test(
         if (
           body &&
           (body.includes(first.passphrase) ||
-            /visomi\.vault-recovery\.v[23]|"048261"|Synthetic first vault note|Synthetic independent note/.test(body))
+            /visomi\.vault-recovery\.v[234]|"048261"|Synthetic first vault note|Synthetic independent note/.test(body))
         ) {
           sentPrivateMaterial = true;
         }

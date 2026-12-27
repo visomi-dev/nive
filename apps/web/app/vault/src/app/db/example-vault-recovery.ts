@@ -215,12 +215,12 @@ export async function readRecovery(
   passphrase?: string,
 ) {
   const file = typeof input === 'string' ? new File([input], 'recovery.txt', { type: 'text/plain' }) : input;
-  const { bytes, signer, recipient, pin, legacy } = await readRecoveryText(file, key, ownerId, origin, passphrase);
+  const { bytes, signer, recipient, pin } = await readRecoveryText(file, key, ownerId, origin, passphrase);
 
   try {
     const identity = await restoreDeviceIdentity(crypto, bytes);
 
-    return { identity, recipient, signer, pin, legacy };
+    return { identity, recipient, signer, pin };
   } finally {
     bytes.fill(0);
   }
@@ -278,7 +278,7 @@ export async function readRecoveryWords(
 
         const identity = await restoreDeviceIdentity(crypto, bytes);
 
-        return { ...binding, identity, legacy: false };
+        return { ...binding, identity };
       } finally {
         bytes.fill(0);
       }

@@ -1,4 +1,4 @@
-import { DestroyRef, Service, computed, effect, inject, untracked } from '@angular/core';
+import { Service, computed, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 import {
   householdLedgerObjectId,
@@ -6,22 +6,16 @@ import {
   mergeHouseholdParticipants,
   requireWritableHousehold,
   type HouseholdLedger,
-  type HouseholdDirectory,
 } from '@nive/household';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
-import { HouseholdApi } from './household-api';
 import { HouseholdDirectoryState } from './household-directory';
 
 @Service({ autoProvided: false })
 export class HouseholdStore {
   private readonly workspace = inject(VaultWorkspace);
   private readonly directory = inject(HouseholdDirectoryState, { optional: true });
-  private readonly api = inject(HouseholdApi, { optional: true });
-
-  private readonly lifetime = new AbortController();
-  private readonly cleanup = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
 
   private readonly resource = this.workspace.privateResource;
   private readonly object = computed(() => {
@@ -41,9 +35,6 @@ export class HouseholdStore {
   private readonly writable = computed(() =>
     Boolean(this.object() && !this.unreadable() && !this.readOnly() && this.workspace.canWriteObject()),
   );
-
-  private migrating = false;
-  private migration?: { directory: HouseholdDirectory; revision: number };
 
   readonly ledger = computed(() => {
     const stored = this.object()?.household;
@@ -142,103 +133,4 @@ export class HouseholdStore {
       }
     });
   }
-
-  private async migrateLabels(directory: HouseholdDirectory, revision: number): Promise<void> {
-    const target = this.workspace.target();
-    const object = this.object();
-    const api = this.api;
-    const current = this.ledger();
-    const before = object?.household;
-
-    if (!target || !object || !current || !api) {
-      return;
-    }
-
-    const retired = directory.retiredLabels ?? [];
-    const members = [...directory.members, ...retired].filter(({ label }) => label !== null);
-    const invites = directory.invites.filter(({ label }) => label !== null);
-
-    if (!members.length && !invites.length) {
-      return;
-    }
-
-    this.migration = { directory, revision };
-    const retiredLabels = {
-      ...Object.fromEntries(retired.map(({ id, label }) => [id, label!])),
-      ...current.retiredLabels,
-    };
-    const inviteLabels = {
-      ...Object.fromEntries(invites.map(({ id, label }) => [id, { name: label! }])),
-      ...current.inviteLabels,
-    };
-
-    this.migrating = true;
-
-    try {
-      requireWritableHousehold(current, this.blocksEnabled());
-
-      const next = parseHouseholdLedger({
-        ...current,
-        version: current.version === 3 ? 3 : 2,
-        retiredLabels,
-        inviteLabels,
-      });
-
-      if (JSON.stringify(next) !== JSON.stringify(before)) {
-        await this.save(() => next);
-      }
-
-      const confirmedRevision = this.confirmLabelRevision(target, next);
-
-      if (confirmedRevision === undefined) {
-        return;
-      }
-
-      await api.request(target, '/labels/clear', {
-        body: {
-          revision: confirmedRevision,
-          members: members.map(({ id }) => id),
-          invites: invites.map(({ id }) => id),
-        },
-        abortSignal: this.lifetime.signal,
-      });
-
-      await this.directory!.refresh();
-    } catch {
-      // Leave the legacy values intact for the next unlock or revision.
-    } finally {
-      this.migrating = false;
-    }
-  }
-
-  private confirmLabelRevision(target: ReturnType<VaultWorkspace['target']>, next: HouseholdLedger) {
-    const confirmed = this.object();
-
-    if (target === this.workspace.target() && confirmed?.household && !confirmed.draft && !this.resource.pending()) {
-      const ledger = parseHouseholdLedger(confirmed.household);
-
-      if (JSON.stringify(ledger) === JSON.stringify(next)) {
-        return confirmed.revision;
-      }
-    }
-
-    return undefined;
-  }
-
-  private readonly migrateOnUnlock = effect(() => {
-    const directory = this.directory?.directory();
-    const object = this.object();
-
-    if (
-      this.api &&
-      !this.migrating &&
-      directory?.role === 'owner' &&
-      object?.text &&
-      !object.draft &&
-      this.canWrite() &&
-      (this.migration?.directory !== directory || this.migration.revision !== object.revision)
-    ) {
-      untracked(() => void this.migrateLabels(directory, object.revision));
-    }
-  });
 }

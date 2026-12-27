@@ -57,14 +57,13 @@
             class="workspace-row ui-focus-ring"
             routerLink="/auth/sign-in/password"
             [queryParams]="navigation.returnQuery()"
-            data-vault-return
           >
             <ng-container [ngTemplateOutlet]="passwordLabel" />
 
             <ng-container [ngTemplateOutlet]="chevron" />
           </a>
 
-          <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')" data-vault-return>
+          <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')">
             <span i18n="@@authPhoneSignIn">Use fingerprint, face or PIN</span>
 
             <ng-container [ngTemplateOutlet]="chevron" />

@@ -205,7 +205,7 @@ it('returns to the inline agent review after reauthentication with only the requ
 
 it('accepts only a Household backup action scoped to a Household', () => {
   const backupTarget =
-    '/household?tenantId=11111111-1111-4111-8111-111111111111' +
+    '/household/settings/backup?tenantId=11111111-1111-4111-8111-111111111111' +
     '&scopeId=22222222-2222-4222-8222-222222222222&backup=new';
 
   expect(safeReturnTo(`/es${backupTarget}`, '/es/')).toBe(backupTarget);
@@ -213,6 +213,7 @@ it('accepts only a Household backup action scoped to a Household', () => {
   expect(safeReturnTo(`https://example.test${backupTarget}`, '/es/')).toBeNull();
   expect(safeReturnTo('/household?backup=new', '/es/')).toBeNull();
   expect(safeReturnTo(backupTarget.replace('backup=new', 'backup=/account'), '/es/')).toBeNull();
+  expect(safeReturnTo(backupTarget.replace('/settings/backup', ''), '/es/')).toBeNull();
 });
 
 it('returns to fixed Household screens without placing a private fragment in a query', () => {
@@ -230,8 +231,6 @@ it('returns to fixed Household screens without placing a private fragment in a q
 });
 
 it.each([
-  ['/vault?open=personal#vault-backup', '/vault/words'],
-  ['/vault?open=personal#vault-access-heading', '/vault/devices'],
   ['/vault/words/unlock', '/vault/words'],
   ['/vault/devices#vault=private-identifiers', '/vault/devices'],
   ['/vault/delete#private-identifiers', '/vault/delete'],

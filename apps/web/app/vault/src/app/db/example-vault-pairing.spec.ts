@@ -345,14 +345,14 @@ it.each(['cancel', 'lock', 'exit'])('clears recovery inputs on %s', async (actio
   expect(pairing.recoveryPassphrase().length).toBe(0);
 });
 
-it.each([true, false])('warns after successful recovery only for a legacy file (%s)', async (legacy) => {
+it('offers to replace a recovered file backup with 12 words', async () => {
   const { pairing, api, context } = await setup(true);
   const recover = vi.spyOn(ExamplePairingEnrollment.prototype, 'recover').mockResolvedValue(true);
   const draft = {
     context,
     proof,
     custody: {},
-    authority: { legacy, recipient: { deviceId: proof.deviceId } },
+    authority: { recipient: { deviceId: proof.deviceId } },
   } as Awaited<ReturnType<ExamplePairingDraft['openRequest']>>;
 
   const open = vi.spyOn(ExamplePairingDraft.prototype, 'openRequest').mockResolvedValue(draft);
@@ -380,9 +380,7 @@ it.each([true, false])('warns after successful recovery only for a legacy file (
 
   expect(recover).toHaveBeenCalledOnce();
   expect(pairing.paired()).toBe(true);
-  expect(pairing.message()).toContain(
-    legacy ? 'This older file opens your vault without the six words.' : 'replace this file backup with 12 words.',
-  );
+  expect(pairing.message()).toContain('replace this file backup with 12 words.');
 
   expect(pairing.recoveryInput()).toBeNull();
 });

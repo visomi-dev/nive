@@ -30,8 +30,8 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
     role,
     self: role === 'owner' ? ownerId : memberId,
     members: [
-      { id: ownerId, label: null, role: 'owner' },
-      { id: memberId, label: 'Synthetic member', role: 'member' },
+      { id: ownerId, role: 'owner' },
+      { id: memberId, role: 'member' },
     ],
     invites: [],
   };
@@ -51,7 +51,13 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
       provideRouter([{ path: 'away', children: [] }]),
       HouseholdApi,
       VaultNavigation,
-      { provide: HouseholdStore, useValue: { ledger: () => null, blocksEnabled: () => false } },
+      {
+        provide: HouseholdStore,
+        useValue: {
+          ledger: () => ({ members: [{ id: memberId, name: 'Synthetic member' }] }),
+          blocksEnabled: () => false,
+        },
+      },
       { provide: Session, useValue: { user: () => ({ id: ownerId }), cancellation: () => session.signal } },
       { provide: DatabaseHttp, useValue: { vault: api } },
       { provide: ClientDatabase, useValue: {} },

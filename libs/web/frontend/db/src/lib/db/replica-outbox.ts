@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import {
   dataEnvelopeSchema,
-  deviceActionSchema,
   maxSyncBatchWrites,
   operationIdSchema,
   serializeDataEnvelope,
   syncPendingWriteSchema,
-  syncWriteSchema,
   VaultError,
   type SyncEvent,
   type SyncStateUnit,
@@ -22,42 +20,16 @@ import type { PendingWrite } from '../sync/replica';
 
 import type { ReplicaDatabase } from './database';
 
-const singleOutbox = z.strictObject({
-  value: syncWriteSchema,
+export const outboxSchema = z.strictObject({
+  version: z.literal(outboxVersion),
+  value: syncPendingWriteSchema,
   seen: z.boolean(),
   draft: z.boolean().optional(),
   needsRebase: z.literal(true).optional(),
-});
-const currentOutbox = singleOutbox.extend({
-  version: z.literal(outboxVersion),
-  value: syncPendingWriteSchema,
   observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
 });
-const legacyOutbox = singleOutbox.extend({
-  value: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
-});
 
-export type StoredOutbox = z.output<typeof currentOutbox>;
-
-export const outboxSchema = z.union([
-  currentOutbox,
-  singleOutbox.transform((entry): StoredOutbox => ({ ...entry, version: outboxVersion })),
-  legacyOutbox.transform(({ value, ...entry }): StoredOutbox => ({
-    ...entry,
-    version: outboxVersion,
-    value: { ...value, authorization: { ...value.authorization, target: value.envelope.context.target } },
-    // A legacy proof requires exact acknowledgment in history or explicit resolution.
-    ...(entry.seen ? {} : { needsRebase: true as const }),
-  })),
-]);
-
-export type PersistedOutbox = z.input<typeof outboxSchema>;
-
-export async function putOutbox(database: ReplicaDatabase, id: string, entry: StoredOutbox): Promise<void> {
-  const { value, seen, draft, needsRebase } = entry;
-
-  await database.outbox.put(value.protocol === 1 ? { value, seen, draft, needsRebase } : entry, id);
-}
+export type StoredOutbox = z.output<typeof outboxSchema>;
 
 export function recoverBrowserOutbox(
   entry: StoredOutbox,
@@ -84,7 +56,7 @@ export function recoverBrowserOutbox(
 
 const draftAssociationSchema = z.strictObject({ operationId: operationIdSchema, draftId: z.uuid() });
 
-// Older clients only look up string keys and never enumerate the outbox store.
+// Draft associations use a separate key space from the pending writes.
 function draftAssociationTable(database: ReplicaDatabase) {
   return database.table<z.infer<typeof draftAssociationSchema>, [string, string]>('outbox');
 }
@@ -113,7 +85,7 @@ async function outboxDraftId(database: ReplicaDatabase, id: string, operationId:
 }
 
 export function requireEditableDraft(pending: StoredOutbox | undefined, write: PendingWrite, operationId: string) {
-  // Legacy and claimed operations may already have reached the server.
+  // A claimed operation may already have reached the server.
   if (
     !pending?.draft ||
     pending.value.protocol !== 1 ||

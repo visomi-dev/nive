@@ -639,7 +639,7 @@ it.each([
   expect(f.vault.readEnvelope).toHaveBeenLastCalledWith(expect.any(Object), false, 'candidate');
 });
 
-it.each([false, true])('handles a legacy outbox against Household v3 (already published: %s)', async (seen) => {
+it.each([false, true])('handles a pending single write against Household v3 (already published: %s)', async (seen) => {
   const f = await householdFixture('blocks');
 
   await f.resource.unlock(f.target, 'synthetic.example.test', false);

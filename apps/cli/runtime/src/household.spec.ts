@@ -32,7 +32,7 @@ import { VaultLedger } from './vault-ledger';
 import { FileVaultStorage } from './vault-storage';
 
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
-const member = { id: crypto.randomUUID(), label: 'Synthetic new participant' };
+const member = { id: crypto.randomUUID(), name: 'Synthetic new participant' };
 const former = { id: crypto.randomUUID(), name: 'Synthetic former participant' };
 const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 const expense = {
@@ -54,10 +54,12 @@ const signal = new AbortController().signal;
 const today = '2026-12-21';
 
 function exampleLedger() {
-  let ledger = createHouseholdLedger('MXN', owner);
+  let ledger: HouseholdLedger = createHouseholdLedger('MXN', owner);
 
   ledger = {
     ...ledger,
+    version: 2,
+    inviteLabels: { [member.id]: { name: member.name } },
     members: [...ledger.members, former, { id: crypto.randomUUID(), name: 'Synthetic unused former participant' }],
   };
   ledger = changeHouseholdLedger(ledger, { kind: 'add-expense', value: expense });
@@ -128,7 +130,7 @@ it('reads active and historical participants, monthly totals and due recurring d
         spentMinor: '0',
         members: [
           { ...owner, active: true },
-          { id: member.id, name: member.label, active: true },
+          { id: member.id, name: member.name, active: true },
           { ...former, active: false, contributedMinor: '1050' },
         ],
       },
@@ -283,7 +285,7 @@ it('retries exact legacy writes and atomically opens a read-only Household index
     csrf: 'synthetic-csrf',
     async request(path: string, _signal: AbortSignal, body: unknown) {
       if (path.endsWith('/participants')) {
-        return [member];
+        return [{ id: member.id, label: null }];
       }
 
       if (path.endsWith('/sync/pull')) {

@@ -17,9 +17,9 @@ import {
 } from '@nive/web-angular/auth/session/workspace-return';
 
 import type { VaultTarget } from '../db/vault-contracts';
-import { householdMatcher, householdReadScreen, householdScreen } from '../household/household-route';
+import { householdMatcher, householdReadScreen } from '../household/household-route';
 
-import { legacyVaultSection, vaultFragmentTarget } from './vault-selection';
+import { vaultFragmentTarget } from './vault-selection';
 
 export const pinRecoveryCompletion = Symbol();
 
@@ -262,16 +262,11 @@ export class VaultNavigation {
     const section = this.route.firstChild?.snapshot.data['vaultSection'] as string | undefined;
     const params = this.route.snapshot.queryParamMap;
     const fragment = this.route.snapshot.fragment;
-    const legacy = locked ? undefined : legacyVaultSection(fragment);
-    const destination = section ?? legacy;
-    const base = destination ? `/vault/${destination}` : '/vault';
+    const base = section ? `/vault/${section}` : '/vault';
     const path = locked ? `${base}/unlock` : base;
 
     return this.router.createUrlTree([path], {
-      fragment:
-        vaultFragmentTarget(fragment) || (!legacy && legacyVaultSection(fragment))
-          ? (fragment ?? undefined)
-          : undefined,
+      fragment: fragment && vaultFragmentTarget(fragment) ? fragment : undefined,
       queryParams: {
         ...(!section || params.has('tenantId') ? target : {}),
         open: section ? params.get('open') : null,
@@ -304,9 +299,7 @@ export class VaultNavigation {
     }
 
     const sameTarget = sameWorkspaceSelection(previous.queryParamMap, incoming.queryParamMap, defaultHousehold);
-    const screen = match
-      ? householdScreen(match.posParams.screen.path, incoming.fragment, incoming.queryParamMap.has('backup'))
-      : undefined;
+    const screen = match ? match.posParams.screen.path : undefined;
 
     return { sameTarget, screen };
   }

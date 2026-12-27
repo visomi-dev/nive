@@ -442,9 +442,7 @@ export class ExampleVaultPairing {
 
           if (file) {
             this.message.set(
-              authority.legacy
-                ? $localize`:@@vaultLegacyRecoveryWarning:This older file opens your vault without the six words. Open your vault to replace the backup.`
-                : $localize`:@@vaultFileRecoveryComplete:Open your vault to replace this file backup with 12 words.`,
+              $localize`:@@vaultFileRecoveryComplete:Open your vault to replace this file backup with 12 words.`,
             );
 
             this.recoveredFileIdentity.set(authority.recipient.deviceId);

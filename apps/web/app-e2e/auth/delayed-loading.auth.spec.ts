@@ -360,7 +360,6 @@ for (const theme of ['light', 'dark'] as const) {
             heading: 'Join a household',
             content: page.getByRole('button', { name: 'Accept invitation' }),
             response: {
-              label: 'Synthetic member',
               expiresAt: '2099-01-01T00:00:00Z',
               key: { product: 'nive', domain: 'household', generation: 1, scope: { kind: 'tenant', tenantId } },
             },

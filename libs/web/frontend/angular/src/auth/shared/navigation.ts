@@ -29,21 +29,10 @@ export class AuthNavigation {
   }
 
   returnPath(): string | null {
-    const { fragment, queryParams } = this.router.parseUrl(this.router.url);
+    const { queryParams } = this.router.parseUrl(this.router.url);
     const value = queryParams['returnTo'];
-    const target = safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
 
-    const anchor = fragment ?? this.document.defaultView?.location.hash.slice(1);
-
-    // A document redirect can carry the old public anchor into the sign-in URL.
-    if (
-      (target === '/vault' || target?.startsWith('/vault?')) &&
-      (anchor === 'vault-access-heading' || anchor === 'vault-backup')
-    ) {
-      return safeReturnTo(`${target}#${anchor}`, '/');
-    }
-
-    return target;
+    return safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
   }
 
   returnQuery(): { returnTo?: string } {
