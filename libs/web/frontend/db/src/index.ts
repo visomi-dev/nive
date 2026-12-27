@@ -12,6 +12,7 @@ export {
   type ReplicaPin,
   type PendingWrite,
   type ReplicaStorage,
+  type ReplicaStateCheck,
   type ReplicaTransport,
 } from './lib/sync/replica';
 export { exportEncryptedBackup, restoreEncryptedBackup } from './lib/vault/backup';

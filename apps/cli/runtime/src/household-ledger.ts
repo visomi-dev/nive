@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
   householdCapacity,
+  householdBlockNoticeAt,
   householdCapacityNoticeAt,
   planHouseholdLedger,
   dueRecurring,
   householdEntriesForMonth,
-  householdLedgerSchema,
+  requireWritableHousehold,
   householdMonth,
   householdParticipantsBody,
   householdParticipantsSchema,
@@ -24,6 +25,7 @@ import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { ZodError } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
+import { runHouseholdImport } from './household-import';
 import { householdReply, type HouseholdOperation, type HouseholdQuery } from './household-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, type VaultHttp } from './vault-http';
@@ -31,25 +33,19 @@ import type { VaultLedger } from './vault-ledger';
 import type { Approve, HouseholdLedgerCommand } from './vault-protocol';
 
 type Entry = HouseholdExpense | HouseholdContribution;
-type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
+export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
 
 export async function loadHousehold(
-  replica: Pick<VaultLedger, 'readObject' | 'writeObject'>,
+  replica: Pick<VaultLedger, 'readHousehold' | 'writeObject'>,
   head: MembershipHead,
   api: VaultHttp,
   custody: RuntimeCustody,
   signal: AbortSignal,
 ) {
-  const saved = await replica.readObject();
+  const saved = await replica.readHousehold();
 
   if (!saved) {
     throw new Error('household_ledger_missing');
-  }
-
-  const stored = householdLedgerSchema.safeParse(saved.value);
-
-  if (!stored.success) {
-    throw new Error('household_ledger_unreadable');
   }
 
   const { key, pin } = head;
@@ -61,7 +57,7 @@ export async function loadHousehold(
   );
   const response = await api.request(`${vaultPath(key)}/devices/household/participants`, signal, { authorization });
   const participants = householdParticipantsSchema.parse(response);
-  const ledger = mergeHouseholdParticipants(stored.data, participants);
+  const ledger = mergeHouseholdParticipants(saved.value, participants);
 
   return {
     ...workspaceTarget(key),
@@ -69,8 +65,13 @@ export async function loadHousehold(
     generation: key.generation,
     epoch: pin.epoch,
     ledger,
+    ...(saved.blocksEnabled && { blocksEnabled: saved.blocksEnabled }),
     active: new Set([ledger.members[0].id, ...participants.map(({ id }) => id)]),
-    save: (updated: HouseholdLedger) => replica.writeObject(head, updated, saved.revision),
+    save: async (updated: HouseholdLedger) => {
+      requireWritableHousehold(ledger, saved.blocksEnabled);
+
+      await replica.writeObject(head, updated, saved.revision);
+    },
   };
 }
 
@@ -226,7 +227,13 @@ function resolveRecurringPost(
   return { id: operation.expenseId, template, change: operation, reviewed: true };
 }
 
-function prepare({ ledger, active }: HouseholdSnapshot, operations: HouseholdOperation[], today: string) {
+function prepare(
+  { ledger, active, blocksEnabled }: HouseholdSnapshot,
+  operations: HouseholdOperation[],
+  today: string,
+) {
+  requireWritableHousehold(ledger, blocksEnabled);
+
   let current = ledger;
   let reviewed = operations.length > 1;
   const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template'> & {
@@ -275,6 +282,10 @@ export async function runHouseholdLedger(
     const current = await load();
 
     return queryHousehold(current, value.read);
+  }
+
+  if (value.kind === 'household-import') {
+    return runHouseholdImport(value, load, signal, approve);
   }
 
   return writeHousehold(load, value.operations, signal, approve, { requireApproval: value.requireApproval });
@@ -361,7 +372,8 @@ export async function writeHousehold(
 }
 
 function capacityNotices(ledger: HouseholdLedger) {
-  const capacity = householdCapacity(ledger).filter(({ used }) => used >= householdCapacityNoticeAt);
+  const threshold = ledger.version === 3 ? householdBlockNoticeAt : householdCapacityNoticeAt;
+  const capacity = householdCapacity(ledger).filter(({ used }) => used >= threshold);
 
   return capacity.length ? { capacity } : {};
 }

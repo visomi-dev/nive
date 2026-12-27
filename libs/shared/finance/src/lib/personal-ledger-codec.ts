@@ -164,6 +164,10 @@ function padBlock(json: string, bytes = textBytes(json)) {
     throw new LedgerStorageLimit('movement');
   }
 
+  return padLedgerBlock(json, bytes);
+}
+
+export function padLedgerBlock(json: string, bytes = textBytes(json)): string {
   const padded = Math.min(maxSingletonBytes, Math.ceil(bytes / ledgerBlockPadding) * ledgerBlockPadding);
 
   return json.padEnd(json.length + padded - bytes);
@@ -418,12 +422,19 @@ export async function loadPersonalLedgerBlocks(
   for (const reference of index.blocks) {
     const { text, revision } = await read(reference.objectId, reference.revision);
 
-    if (text === null || revision !== reference.revision) {
-      throw new LedgerBlockRevisionConflict();
-    }
-
-    blocks.push(readPersonalLedgerBlock(reference, text));
+    blocks.push(readPersonalLedgerBlock(reference, requireLedgerBlockRevision(reference.revision, { text, revision })));
   }
 
   return { index, blocks };
+}
+
+export function requireLedgerBlockRevision(
+  expectedRevision: number,
+  unit: { text: string | null; revision: number } | undefined,
+): string {
+  if (unit?.text == null || unit.revision !== expectedRevision) {
+    throw new LedgerBlockRevisionConflict();
+  }
+
+  return unit.text;
 }

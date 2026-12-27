@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import {
+  HouseholdReadOnly,
+  requireWritableHousehold,
   householdCreatedInviteSchema,
   householdInviteOriginSchema,
   householdLabelSchema,
@@ -138,6 +140,8 @@ export class HouseholdMembers {
 
     await this.run(async () => {
       const target = this.requiredTarget();
+
+      requireWritableHousehold(this.store.ledger(), this.store.blocksEnabled());
       const name = householdLabelSchema.parse(data.get('label'));
       const raw = await this.api.request(target, '/invites', {
         body: { email: data.get('email') },
@@ -244,6 +248,8 @@ export class HouseholdMembers {
     try {
       await this.run(async () => {
         const target = this.requiredTarget();
+
+        requireWritableHousehold(this.store.ledger(), this.store.blocksEnabled());
         const ownerId = this.session.user()?.id;
 
         if (!ownerId || !this.view || (pin && !isVaultPin(pin))) {
@@ -269,7 +275,11 @@ export class HouseholdMembers {
               takePin: () => pin,
               prf,
               submit: async (record) => {
-                const pending = this.store.ledger()?.inviteLabels?.[review.id];
+                const ledger = this.store.ledger();
+
+                requireWritableHousehold(ledger, this.store.blocksEnabled());
+
+                const pending = ledger?.inviteLabels?.[review.id];
 
                 if (!pending || (pending.memberId ?? review.id) !== review.memberId) {
                   await this.store.saveInviteLabel(review.id, review.label, review.memberId);
@@ -369,7 +379,7 @@ export class HouseholdMembers {
         const committed = await this.workspace.changeMembership(
           { ...decision, householdMemberId: member.id, retrySignal: abortSignal },
           this.rotated(),
-          undefined,
+          stillReviewing,
           (error) => {
             failure = error;
           },
@@ -458,7 +468,11 @@ export class HouseholdMembers {
       await work();
     } catch (error) {
       if (!this.lifetime.signal.aborted) {
-        this.error.set(vaultWorkspaceNotice(error, true, false, this.workspace.unlockMethod() ?? undefined));
+        this.error.set(
+          error instanceof HouseholdReadOnly
+            ? $localize`:@@householdReadOnly:Update Nive to save changes to your Household.`
+            : vaultWorkspaceNotice(error, true, false, this.workspace.unlockMethod() ?? undefined),
+        );
       }
     } finally {
       this.busy.set(false);

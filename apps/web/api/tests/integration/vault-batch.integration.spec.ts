@@ -383,6 +383,30 @@ it('requires delete access and enforces the Household rule on every batch member
   await expect(persisted(room.target.scopeId)).resolves.toEqual([[], [], []]);
 });
 
+it('refuses Household block saves, including index-only writes, while the switch is off', async () => {
+  const { owner, path, target, signer, first } = await household();
+  const value = batch(signer, first, [{ id: householdLedgerObjectId }]);
+  const { authorization: _authorization, ...single } = value;
+  const body = { ...single, householdBlocks: true as const };
+  const authorization = authorize(signer, first.key, 1, 'sync', {
+    body: syncBatchBody(body),
+    operationId: body.operationId,
+  });
+
+  await expect(owner.call(`${path}/sync/push`, 'POST', { ...body, authorization })).resolves.toMatchObject({
+    status: 403,
+    body: { error: 'scope_access_denied' },
+  });
+
+  for (const id of [householdLedgerObjectId, crypto.randomUUID()]) {
+    const tombstone = batch(signer, first, [{ id, kind: 'tombstone' }]);
+
+    await expect(owner.call(`${path}/sync/push`, 'POST', tombstone)).resolves.toMatchObject({ status: 403 });
+  }
+
+  await expect(persisted(target.scopeId)).resolves.toEqual([[], [], []]);
+});
+
 it('keeps partially uploaded batches private and reclaims all expired reservations', async () => {
   const f = await fixture();
   const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});

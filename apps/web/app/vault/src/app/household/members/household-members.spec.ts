@@ -51,7 +51,7 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
       provideRouter([{ path: 'away', children: [] }]),
       HouseholdApi,
       VaultNavigation,
-      { provide: HouseholdStore, useValue: { ledger: () => null } },
+      { provide: HouseholdStore, useValue: { ledger: () => null, blocksEnabled: () => false } },
       { provide: Session, useValue: { user: () => ({ id: ownerId }), cancellation: () => session.signal } },
       { provide: DatabaseHttp, useValue: { vault: api } },
       { provide: ClientDatabase, useValue: {} },
@@ -156,7 +156,7 @@ it('discloses retained copies before removal and passes the scoped server decisi
       retrySignal: expect.any(AbortSignal),
     },
     expect.any(String),
-    undefined,
+    expect.any(Function),
     expect.any(Function),
   );
 
@@ -172,7 +172,11 @@ it('keeps a rejected removal open and fetches a new decision on the next click',
     .mockResolvedValueOnce({ ids: [memberId], checkpoint: 'first-checkpoint' })
     .mockResolvedValueOnce({ ids: [memberId], checkpoint: 'current-checkpoint' });
 
-  changeMembership.mockResolvedValueOnce(false);
+  changeMembership.mockImplementationOnce(async (_decision, _success, _start, onFailure) => {
+    onFailure!(new HttpErrorResponse({ status: 409, error: { error: 'device_state_conflict' } }));
+
+    return false;
+  });
 
   button('Remove member')!.click();
 
@@ -217,6 +221,26 @@ it('keeps a rejected removal open and fetches a new decision on the next click',
   expect(refresh).toHaveBeenCalledOnce();
   expect(host.querySelector('#household-remove-heading')).toBeNull();
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('shows the retry message and keeps the review open when the workspace cannot start', async () => {
+  const { fixture, api, changeMembership, refresh, host, button } = await render('owner');
+
+  api.mockResolvedValue({ ids: [memberId], checkpoint: 'synthetic-checkpoint' });
+  changeMembership.mockResolvedValueOnce(false);
+
+  button('Remove member')!.click();
+
+  await fixture.whenStable();
+
+  button('Remove member and rotate key')!.click();
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('#household-remove-heading')).not.toBeNull();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t remove this member. Try again.');
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
 });
 
 it('asks the user to check the list when the removal outcome is unknown', async () => {

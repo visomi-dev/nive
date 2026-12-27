@@ -57,6 +57,8 @@ export type ReplicaTransport = {
   pull: (head: SyncHead, signal: AbortSignal, capacity?: SyncCapacity) => Promise<unknown>;
   push: (value: PendingWrite, signal: AbortSignal) => Promise<unknown>;
 };
+export type ReplicaStateCheck = (unit: (objectId: string) => Promise<DataEnvelope | undefined>) => Promise<void>;
+
 type ReplicaCheckpoints = {
   crypto: MembershipCrypto;
   membership: () => SyncStateMembership | undefined;
@@ -70,6 +72,7 @@ export class SyncReplica {
   private readonly transport: ReplicaTransport;
   private readonly digest: SyncCheckpointDigest;
   private readonly authenticate: (envelope: DataEnvelope) => Promise<void>;
+  private readonly verifyState?: ReplicaStateCheck;
   private readonly minimumEpoch: number;
   private readonly reconcileWriter?: (accepted: number) => Promise<void>;
   private readonly checkpoints?: ReplicaCheckpoints;
@@ -89,6 +92,7 @@ export class SyncReplica {
       transport: ReplicaTransport;
       digest: SyncCheckpointDigest;
       authenticate: (envelope: DataEnvelope) => Promise<void>;
+      verifyState?: ReplicaStateCheck;
       minimumEpoch?: number;
       reconcileWriter?: (accepted: number) => Promise<void>;
       checkpoints?: ReplicaCheckpoints;
@@ -98,6 +102,7 @@ export class SyncReplica {
     this.transport = options.transport;
     this.digest = options.digest;
     this.authenticate = options.authenticate;
+    this.verifyState = options.verifyState;
     this.minimumEpoch = options.minimumEpoch ?? 1;
     this.reconcileWriter = options.reconcileWriter;
     this.checkpoints = options.checkpoints;
@@ -108,10 +113,20 @@ export class SyncReplica {
     const signal = this.controller.signal;
     const pin = await this.store.pin(this.id);
     const { raw, base, replacement } = await this.pullStart(pin, epoch, signal);
-    const { page, next, events } = await this.verifyPages(raw, base, complete, epoch, signal);
+    const { page, next, events } = await this.verifyPages(
+      raw,
+      base,
+      complete || Boolean(this.verifyState),
+      epoch,
+      signal,
+    );
 
     if (replacement && (page.generation !== base.generation || page.epoch !== base.epoch)) {
       throw new CryptoContractError('context-mismatch');
+    }
+
+    if (this.verifyState) {
+      await this.verifyCandidate(this.verifyState, events, replacement?.units);
     }
 
     this.current(epoch);
@@ -339,6 +354,31 @@ export class SyncReplica {
     const continuation = await this.pullFrom(base, epoch, signal);
 
     return { raw: continuation, base, replacement: { units: state.units, signal } };
+  }
+
+  private async verifyCandidate(
+    verify: ReplicaStateCheck,
+    events: readonly SyncEvent[],
+    replacement?: readonly SyncStateUnit[],
+  ) {
+    if (!replacement && !events.length) {
+      return;
+    }
+
+    // Validate cross-object invariants on the candidate state before replacing the cached state.
+    const candidate = new Map(replacement?.map(({ objectId, envelope }) => [objectId, envelope]));
+
+    for (const { envelope } of events) {
+      candidate.set(envelope.context.objectId, envelope);
+    }
+
+    await verify(async (objectId) => {
+      if (candidate.has(objectId) || replacement) {
+        return candidate.get(objectId) ?? undefined;
+      }
+
+      return this.store.unit(this.id, objectId);
+    });
   }
 
   private async verifyPages(raw: unknown, base: ReplicaPin, complete: boolean, epoch: number, signal: AbortSignal) {

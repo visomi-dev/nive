@@ -259,3 +259,28 @@ it('retains separate 400-entry storage limits and counts voided rows', () => {
     }).success,
   ).toBe(false);
 });
+
+it('counts voided entries against the combined cap while allowing edits and voids', () => {
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    version: 3 as const,
+    expenses: [expense, ...Array.from({ length: 2499 }, () => ({ ...expense, id: crypto.randomUUID(), voided: true }))],
+    contributions: Array.from({ length: 2500 }, () => ({
+      ...contribution,
+      id: crypto.randomUUID(),
+      memberId: owner.id,
+      voided: true,
+    })),
+  };
+
+  expect(householdCapacity(ledger)).toEqual([{ kind: 'combined', used: 5000, limit: 5000, remaining: 0 }]);
+  expect(() =>
+    changeHouseholdLedger(ledger, { kind: 'add-expense', value: { ...expense, id: crypto.randomUUID() } }),
+  ).toThrow('household_capacity_full');
+
+  const edited = changeHouseholdLedger(ledger, { kind: 'edit-expense', value: { ...expense, amountMinor: '10' } });
+  const voided = changeHouseholdLedger(edited, { kind: 'void-expense', id: expense.id });
+
+  expect(voided.expenses[0]).toMatchObject({ amountMinor: '10', voided: true });
+  expect(householdCapacity(voided)).toEqual(householdCapacity(ledger));
+});

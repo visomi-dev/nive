@@ -39,6 +39,9 @@
         {
           "env": "SINGLE_PASSKEY_SIGNUP"
         },
+        {
+          "env": "E2E_HOUSEHOLD_BLOCKS"
+        },
         "{workspaceRoot}/tools/development/ports.mjs",
         {
           "env": "TEST_COMPOSE_CLI"

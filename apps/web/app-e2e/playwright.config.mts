@@ -100,6 +100,7 @@ export default defineConfig(
             env: {
               TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
               E2E_TELEMETRY_DIR: process.env['E2E_TELEMETRY_DIR']!,
+              HOUSEHOLD_BLOCKS: process.env['E2E_HOUSEHOLD_BLOCKS'] ?? 'off',
               ...composeEnvironment,
             },
           },

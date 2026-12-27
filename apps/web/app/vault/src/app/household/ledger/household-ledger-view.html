@@ -135,6 +135,13 @@
       Add expense
     </a>
 
+    @if (ledger().version === 3 && canSave) {
+      <ng-container
+        [ngTemplateOutlet]="capacityFeedback"
+        [ngTemplateOutletContext]="{ $implicit: capacityNotice('expense', actionNoticeAt) }"
+      />
+    }
+
     <section aria-labelledby="household-paid-heading">
       <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
 

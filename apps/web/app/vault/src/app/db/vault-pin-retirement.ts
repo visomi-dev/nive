@@ -32,7 +32,7 @@ type RetirementOptions = {
   synchronize: () => Promise<void>;
   flush: () => Promise<void>;
   openEnvelope: (envelope: ReturnType<typeof syncWriteMembers>[number]['envelope']) => Promise<string>;
-  prepare: (objects: readonly SyncObjectWrite[]) => Promise<PendingWrite>;
+  prepare: (objects: readonly SyncObjectWrite[], householdBlocks: boolean) => Promise<PendingWrite>;
   replace: (operationId: string, write: PendingWrite) => Promise<void>;
   onConflict: (conflict: VaultWriteConflict) => void;
   changeAccess: (decision: AccessDecision) => Promise<CheckedMembership>;
@@ -345,7 +345,7 @@ async function repreparePending(options: RetirementOptions, value: PendingWrite)
     objects.push({ objectId, kind: kind === 'tombstone' ? kind : undefined, text, expectedRevision });
   }
 
-  const prepared = await options.prepare(objects);
+  const prepared = await options.prepare(objects, value.protocol === 2 && value.householdBlocks === true);
 
   await options.replace(value.operationId, prepared);
 }

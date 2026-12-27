@@ -27,6 +27,7 @@ import {
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
+import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
 
 export { createAuthentication } from './auth/runtime';
@@ -49,6 +50,7 @@ export type AppOptions = {
 };
 
 export function createApp(options: AppOptions = {}) {
+  const householdBlocks = householdBlocksEnabled();
   const app = express();
   const vaultContracts = surfaceContracts(options);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
@@ -71,7 +73,7 @@ export function createApp(options: AppOptions = {}) {
     app.use(securityHeaders());
   }
 
-  registerSurface(app, options, observability);
+  registerSurface(app, options, householdBlocks, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -88,7 +90,12 @@ export function createApp(options: AppOptions = {}) {
   return app;
 }
 
-function registerSurface(app: ReturnType<typeof express>, options: AppOptions, observability?: Observability): void {
+function registerSurface(
+  app: ReturnType<typeof express>,
+  options: AppOptions,
+  householdBlocks: boolean,
+  observability?: Observability,
+): void {
   const accountSurface = options.surface === undefined || options.surface === 'app';
   const vaultSurface = options.surface === undefined || options.surface === 'vault';
 
@@ -117,7 +124,7 @@ function registerSurface(app: ReturnType<typeof express>, options: AppOptions, o
         app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
       }
 
-      app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects));
+      app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
     }
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));

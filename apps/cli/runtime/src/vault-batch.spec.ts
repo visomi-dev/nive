@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { createHouseholdLedger } from '@nive/household';
 import {
   dataEnvelopeSchema,
   deviceActionSchema,
@@ -106,6 +107,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     previouslyEnrolled: new Set(),
     rotating: false,
   };
+  const household = (name: string) => createHouseholdLedger('MXN', { id: head.ownerId, name: 'Synthetic owner' }, name);
   const signal = new AbortController().signal;
   const events: SyncEvent[] = [];
   const requests: PendingWrite[] = [];
@@ -277,7 +279,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     pushFailure = new VaultHttpError(503, 'vault_backup_unavailable');
     interruptPush = () => controller.abort();
 
-    await expect(writer.writeObject(head, { synthetic: 'interrupted' }, 2)).rejects.toMatchObject({
+    await expect(writer.writeObject(head, household('interrupted'), 2)).rejects.toMatchObject({
       name: 'AbortError',
     });
 
@@ -333,7 +335,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await ledger.sync();
 
-      await expect(ledger.writeObject(head, { synthetic: true }, 0)).rejects.toThrow('synthetic_offline');
+      await expect(ledger.writeObject(head, household('Synthetic initial ledger'), 0)).rejects.toThrow(
+        'synthetic_offline',
+      );
     } finally {
       custody.close();
     }
@@ -481,7 +485,10 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
         const queued = await reopened.pending(id);
 
-        await expect(ledger.readObject()).resolves.toMatchObject({ revision: 1, value: { synthetic: true } });
+        await expect(ledger.readObject()).resolves.toMatchObject({
+          revision: 1,
+          value: household('Synthetic initial ledger'),
+        });
 
         await expect(reopened.pending(id)).resolves.toEqual(queued);
 
@@ -555,7 +562,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       const concurrent = await resumedCustody.vault.encrypt(
         { ...context, previousCheckpoint: position().checkpoint, revision: 2 },
-        new TextEncoder().encode(JSON.stringify({ synthetic: 'another device' })),
+        new TextEncoder().encode(JSON.stringify(household('another device'))),
       );
 
       remoteWrite = concurrent;
@@ -567,7 +574,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(resumed.readObject()).resolves.toMatchObject({
         revision: 2,
-        value: { synthetic: 'another device' },
+        value: household('another device'),
       });
 
       const [discard] = afterInterruption.batchNotices;
@@ -588,9 +595,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
-      await resumed.writeObject(head, { synthetic: 'updated' }, 2);
+      await resumed.writeObject(head, household('updated'), 2);
 
-      await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: { synthetic: 'updated' } });
+      await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: household('updated') });
 
       protocol = 2;
 
@@ -610,7 +617,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(resumed.readObject()).resolves.toMatchObject({
         revision: 3,
-        value: { synthetic: 'updated' },
+        value: household('updated'),
       });
 
       await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
@@ -625,14 +632,14 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3 });
 
-      await expect(resumed.writeObject(head, { synthetic: 'blocked' }, 3)).rejects.toThrow('sync_batch_pending');
+      await expect(resumed.writeObject(head, household('blocked'), 3)).rejects.toThrow('sync_batch_pending');
 
       expect(requests).toHaveLength(attempts);
       expect(afterInterruption.batchNotices).toEqual([]);
 
       const later = await resumedCustody.vault.encrypt(
         { ...context, previousCheckpoint: position().checkpoint, revision: 4 },
-        new TextEncoder().encode(JSON.stringify({ synthetic: 'another verified update' })),
+        new TextEncoder().encode(JSON.stringify(household('another verified update'))),
       );
 
       append(later);
@@ -641,7 +648,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await expect(resumed.readObject()).resolves.toMatchObject({
         revision: 4,
-        value: { synthetic: 'another verified update' },
+        value: household('another verified update'),
       });
 
       await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
@@ -652,7 +659,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       pushFailure = undefined;
 
-      await expect(resumed.writeObject(head, { synthetic: 'after discarding' }, 4)).resolves.toBeUndefined();
+      await expect(resumed.writeObject(head, household('after discarding'), 4)).resolves.toBeUndefined();
 
       await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
