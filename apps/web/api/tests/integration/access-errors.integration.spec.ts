@@ -13,22 +13,22 @@ const f = authenticationFixture();
 describe('authentication failures and method lifecycle', () => {
   it('requires email before passkey signup and denies entry until its session verifies email', async () => {
     const browser = await f.client();
-    const missing = await browser.call('POST', '/passkeys/registration/options', {});
+    const missing = await browser.call('POST', '/passkeys/combined/registration/options', {});
 
     expect(missing.status).toBe(400);
     const email = `${randomUUID()}@example.test`;
-    const options = await browser.call('POST', '/passkeys/registration/options', { email });
+    const options = await browser.call('POST', '/passkeys/combined/registration/options', { email });
     const device = authenticator();
-    const registered = await browser.call('POST', '/passkeys/registration/verify', {
+    const registered = await browser.call('POST', '/passkeys/combined/registration/verify', {
       challengeId: options.data.challengeId,
       response: device.register(options.data.options.challenge, f.origin, '127.0.0.1'),
     });
 
     expect(registered.data.access).toBe('unverified');
-    const result1 = await browser.call('GET', '/passkeys');
+    const result1 = await browser.call('GET', '/vault/unlock-passkeys');
 
     expect(result1.status).toBe(403);
-    const result2 = await browser.call('POST', '/passkeys/registration/options', {});
+    const result2 = await browser.call('POST', '/passkeys/combined/registration/options', { email });
 
     expect(result2.status).toBe(403);
     const verified = await browser.call('POST', '/email/verify', {
@@ -49,11 +49,13 @@ describe('authentication failures and method lifecycle', () => {
     const result6 = await browser.call('POST', '/password/remove', {});
 
     expect(result6.status).toBe(200);
-    const listed = await browser.call('GET', '/passkeys');
-    const result7 = await browser.call('PATCH', `/passkeys/${listed.data.credentials[0].id}`, { label: 'New label' });
+    const listed = await browser.call('GET', '/vault/unlock-passkeys');
+    const result7 = await browser.call('PATCH', `/vault/unlock-passkeys/${listed.data.credentials[0].id}`, {
+      label: 'New label',
+    });
 
     expect(result7.status).toBe(204);
-    const result8 = await browser.call('DELETE', `/passkeys/${listed.data.credentials[0].id}`);
+    const result8 = await browser.call('DELETE', `/vault/unlock-passkeys/${listed.data.credentials[0].id}`);
 
     expect(result8.status).toBe(409);
     const result9 = await browser.call('POST', '/email/request', {});

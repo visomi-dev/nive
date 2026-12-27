@@ -10,7 +10,6 @@ export const AUTH_CONFIG = new InjectionToken<AuthConfig>('authentication config
 
 export function authConfig(input: {
   origin: string;
-  rpId: string;
   authOrigin?: string;
   appOrigin?: string;
   siteOrigin?: string;
@@ -18,14 +17,16 @@ export function authConfig(input: {
   secret: string;
   googleClientId?: string;
   totpKey?: string;
-  singlePasskeySignup?: string;
 }) {
-  const singlePasskeySignup = singlePasskeySignupMode(input.singlePasskeySignup);
-
   const origin = parseOrigin(input.origin);
   const surfaces = [input.origin, input.authOrigin, input.appOrigin].filter((value): value is string => Boolean(value));
 
-  validateOrigins(surfaces, input.rpId);
+  validateOrigins(surfaces);
+
+  if (process.env.NODE_ENV === 'production' && origin.origin !== 'https://vault.gonive.com') {
+    throw new Error('auth_configuration_invalid');
+  }
+
   validateTotpKey(input.totpKey);
 
   if (typeof input.secret !== 'string' || Buffer.byteLength(input.secret) < 32) {
@@ -34,7 +35,6 @@ export function authConfig(input: {
 
   return Object.freeze({
     ...input,
-    singlePasskeySignup,
     vaultRpId: origin.hostname,
     appCookieName: origin.protocol === 'https:' ? '__Host-visomi.app' : 'visomi.app',
     authCookieName: origin.protocol === 'https:' ? '__Host-visomi.auth' : 'visomi.auth',
@@ -47,18 +47,6 @@ export function authConfig(input: {
   });
 }
 
-export const invalidSinglePasskeySignup = 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on';
-
-export function singlePasskeySignupMode(value = process.env['SINGLE_PASSKEY_SIGNUP']) {
-  const mode = value ?? 'off';
-
-  if (mode !== 'off' && mode !== 'preview' && mode !== 'on') {
-    throw new Error(invalidSinglePasskeySignup);
-  }
-
-  return mode;
-}
-
 function parseOrigin(value: string): URL {
   try {
     return new URL(value);
@@ -67,8 +55,8 @@ function parseOrigin(value: string): URL {
   }
 }
 
-function validateOrigins(surfaces: string[], rpId: string): void {
-  const invalid = surfaces.some((value) => !validOrigin(parseOrigin(value), value, rpId));
+function validateOrigins(surfaces: string[]): void {
+  const invalid = surfaces.some((value) => !validOrigin(parseOrigin(value), value));
 
   if (new Set(surfaces).size !== surfaces.length || invalid) {
     throw new Error('auth_configuration_invalid');
@@ -81,7 +69,7 @@ function validateTotpKey(key?: string): void {
   }
 }
 
-function validOrigin(origin: URL, configured: string, rpId: string): boolean {
+function validOrigin(origin: URL, configured: string): boolean {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) || origin.hostname.endsWith('.localhost');
 
   const protocolAllowed = origin.protocol === 'https:' || (local && origin.protocol === 'http:');
@@ -91,9 +79,7 @@ function validOrigin(origin: URL, configured: string, rpId: string): boolean {
     !origin.username &&
     !origin.password &&
     protocolAllowed &&
-    Boolean(rpId) &&
-    (local || rpId.includes('.')) &&
-    (origin.hostname === rpId || origin.hostname.endsWith(`.${rpId}`))
+    (local || origin.hostname.includes('.'))
   );
 }
 

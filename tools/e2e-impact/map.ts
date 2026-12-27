@@ -442,6 +442,7 @@ export const sourceTags = {
 // These entry points can affect execution outside the reverse spec import graph.
 const testEntrypoints = [
   'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host,network-gate}.ts',
+  'libs/backend/shared/tests/support/mail-double.ts',
   'apps/web/{api,gateway,site}/e2e/support/{serve,teardown,telemetry-preload}.*',
   '**/playwright.config.*',
 ] as const;

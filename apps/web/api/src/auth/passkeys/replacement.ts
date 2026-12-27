@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { generateRegistrationOptions } from '@simplewebauthn/server';
+import { generateAuthenticationOptions, generateRegistrationOptions } from '@simplewebauthn/server';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
@@ -25,7 +25,7 @@ import {
   requireBackupEligibility,
   requireTopLevel,
   requireUserHandle,
-  vaultAssertionOptions,
+  credentialWriteFailed,
   verifyPasskeyAssertion,
   verifyPasskeyRegistration,
 } from './combined-ceremony';
@@ -276,13 +276,15 @@ export class PasskeyReplacement {
           id: randomUUID(),
           userId: user.id,
           purpose: 'combined',
+          labelIsCustom: false,
           rpId: this.config.vaultRpId,
           counter: info.newCounter,
           backupState: info.credentialBackedUp,
           lastUsedAt: now,
         })
         .onConflictDoNothing({ target: credentials.credentialId })
-        .returning({ id: credentials.id });
+        .returning({ id: credentials.id })
+        .catch(credentialWriteFailed);
 
       if (!inserted) {
         throw new HttpError(400, 'passkey_invalid');
@@ -381,7 +383,7 @@ export class PasskeyReplacement {
       return;
     }
 
-    if (this.config.singlePasskeySignup === 'off' || current.methodId !== operationId) {
+    if (current.methodId !== operationId) {
       throw unavailable();
     }
   }
@@ -401,7 +403,11 @@ export class PasskeyReplacement {
   }
 
   private async options(tx: Transaction, sid: string, flow: Flow, key: AssertionKey, step: 'proof' | 'commit') {
-    const { options } = await vaultAssertionOptions(this.config.vaultRpId, [{ ...key, purpose: 'combined' }]);
+    const options = await generateAuthenticationOptions({
+      rpID: this.config.vaultRpId,
+      userVerification: 'required',
+      allowCredentials: [{ id: key.credentialId }],
+    });
     const expiresAt = new Date(Math.min(flow.expiresAt.getTime(), Date.now() + this.config.challengeMaxAge));
     const challengeId = await this.writeChallenge(tx, sid, flow, { step, value: options.challenge, expiresAt });
 

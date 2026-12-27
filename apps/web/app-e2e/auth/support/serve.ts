@@ -9,7 +9,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
 import { workspaceRoot } from '@nx/devkit';
-import { SMTPServer } from 'smtp-server';
 import { syntheticJaegerTrace } from '@visomi-stack/dev-testing';
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
@@ -59,7 +58,6 @@ async function serve(): Promise<void> {
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
   let childClosed: Promise<boolean> | undefined;
-  let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
   const captures: FileHandle[] = [];
   const temporaryCaptures: string[] = [];
@@ -104,49 +102,12 @@ async function serve(): Promise<void> {
 
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
-    const mailbox = await open(join(directory, 'mailbox.jsonl'), 'a', 0o600);
-
-    captures.push(mailbox);
+    await writeFile(join(directory, 'mailbox.jsonl'), '', { mode: 0o600 });
 
     const gatewayLog = await openGatewayCapture(gatewayCaptureFiles.stdout);
     const gatewayErrors = await openGatewayCapture(gatewayCaptureFiles.stderr);
     const traceCapture = await openGatewayCapture(gatewayCaptureFiles.traces);
 
-    smtp = new SMTPServer({
-      logger: false,
-      disabledCommands: ['AUTH', 'STARTTLS'],
-      onData(stream, session, callback) {
-        let raw = '';
-
-        stream.on('data', (chunk) => {
-          raw += String(chunk);
-        });
-        stream.on('end', () => {
-          const entry = `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`;
-
-          try {
-            // Publish the message before acknowledging SMTP. The pre-opened fixture file avoids a separate async open.
-            appendFileSync(mailbox.fd, entry);
-          } catch {
-            callback(new Error('synthetic_mail_unavailable'));
-
-            return;
-          }
-
-          callback();
-        });
-      },
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      smtp!.once('error', reject);
-      smtp!.listen(0, '127.0.0.1', () => {
-        smtp!.off('error', reject);
-        resolve();
-      });
-    });
-
-    const smtpPort = ((smtp as unknown as { server: Server }).server.address() as { port: number }).port;
     const authorization = `Basic ${Buffer.from('gateway:synthetic-auth-ui-receiver').toString('base64')}`;
     let recorded = false;
 
@@ -225,6 +186,8 @@ async function serve(): Promise<void> {
       './apps/web/app-e2e/auth/support/network-gate.ts',
       '--import',
       './apps/web/app-e2e/auth/support/google-double.ts',
+      '--import',
+      './libs/backend/shared/tests/support/mail-double.ts',
       'dist/apps/web/gateway/main.js',
     ];
 
@@ -246,13 +209,13 @@ async function serve(): Promise<void> {
         AUTH_ORIGIN: `http://auth.nive.localhost:${ports.e2eAuth}`,
         APEX_ORIGIN: `http://nive.localhost:${ports.e2eAuth}`,
         VAULT_ORIGIN: `http://vault.nive.localhost:${ports.e2eAuth}`,
-        AUTH_RP_ID: 'nive.localhost',
         SESSION_SECRET: authFixtureSessionSecret,
         AUTH_TRUST_PROXY: '127.0.0.1',
         GOOGLE_AUTH_CLIENT_ID: 'nive-e2e-synthetic.apps.googleusercontent.com',
         AUTH_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
         SMTP_HOST: '127.0.0.1',
-        SMTP_PORT: String(smtpPort),
+        SMTP_PORT: '2525',
+        TEST_MAILBOX_PATH: join(directory, 'mailbox.jsonl'),
         SMTP_FROM: 'auth@example.test',
         SMTP_ALLOW_INSECURE_LOCAL: 'true',
         SMTP_SECURE: 'false',
@@ -313,7 +276,6 @@ async function serve(): Promise<void> {
       const gatewayStopped = await (child && childClosed ? stopGateway(child, childClosed).catch(() => false) : true);
       const composeCleanup = Promise.allSettled([postgres?.stop()]);
       const receivers = await Promise.allSettled([
-        smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
         otlp &&
           new Promise<void>((resolve) => {
             otlp!.close(() => resolve());

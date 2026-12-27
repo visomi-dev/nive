@@ -19,9 +19,7 @@ export const config = authConfig({
   origin,
   authOrigin,
   appOrigin,
-  rpId: 'nive.localhost',
   secret: 'synthetic-session-secret-for-recovery-tests',
-  singlePasskeySignup: 'on',
   googleClientId: 'synthetic-client',
   totpKey: Buffer.alloc(32, 7).toString('base64url'),
 });
@@ -33,14 +31,13 @@ let fixture: Awaited<ReturnType<typeof testPostgres>>;
 export let resource: ReturnType<typeof createDatabase>;
 let server: Server;
 
-export let offServer: Server;
 let nextAddress = 2;
 
-export async function serve(mode: 'on' | 'off', surface?: AppOptions['surface'], googleEnabled = true) {
+export async function serve(surface?: AppOptions['surface'], googleEnabled = true) {
   const auth = createAuthentication({
     database: resource.db,
     pool: resource.pool,
-    config: { ...config, singlePasskeySignup: mode, googleClientId: googleEnabled ? config.googleClientId : undefined },
+    config: { ...config, googleClientId: googleEnabled ? config.googleClientId : undefined },
     mail: {
       async send(message) {
         if (mailState.fail) {
@@ -66,18 +63,14 @@ beforeAll(async () => {
 
   fixture = postgres;
   resource = createDatabase(postgres.url);
-  const enabled = await serve('on');
-  const disabled = await serve('off');
+  const instance = await serve();
 
-  server = enabled;
-  offServer = disabled;
+  server = instance;
 }, 120_000);
 
 afterAll(async () => {
-  for (const host of [server, offServer]) {
-    if (host) {
-      await new Promise<void>((resolve) => host.close(() => resolve()));
-    }
+  if (server) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
   await resource?.close();

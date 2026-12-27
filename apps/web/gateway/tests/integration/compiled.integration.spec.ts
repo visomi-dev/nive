@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, request as nodeRequest } from 'node:http';
-import type { AddressInfo, Server } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -12,7 +12,6 @@ import { promisify } from 'node:util';
 import { createDatabase } from '@visomi-stack/backend-db';
 import { authenticator, startHttpChild } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
-import { SMTPServer } from 'smtp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { loadApi } from '../../src/api-module';
@@ -24,9 +23,6 @@ const output = join(root, 'dist/apps/web/gateway');
 let directory: string;
 let postgres: Awaited<ReturnType<typeof testPostgres>>;
 let probe: ReturnType<typeof createDatabase>;
-let smtp: SMTPServer;
-let smtpPort: number;
-const messages: string[] = [];
 
 beforeAll(async () => {
   await mkdir(join(root, 'tmp/api-e2e'), { recursive: true });
@@ -37,32 +33,9 @@ beforeAll(async () => {
   directory = temporary;
   postgres = cluster;
   probe = createDatabase(postgres.url);
-  smtp = new SMTPServer({
-    disabledCommands: ['AUTH', 'STARTTLS'],
-    logger: false,
-    onData(stream, _session, callback) {
-      let raw = '';
-
-      stream.on('data', (chunk) => {
-        raw += String(chunk);
-      });
-      stream.on('end', () => {
-        messages.push(raw);
-        callback();
-      });
-    },
-  });
-
-  await new Promise<void>((ready) => smtp.listen(0, '127.0.0.1', ready));
-
-  smtpPort = ((smtp as unknown as { server: Server }).server.address() as AddressInfo).port;
 }, 120000);
 
 afterAll(async () => {
-  if (smtp) {
-    await new Promise<void>((ready) => smtp.close(ready));
-  }
-
   await probe?.close();
 
   await postgres?.stop();
@@ -85,7 +58,9 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
   const authOrigin = `${protocol}://auth.nive.localhost:${port}`;
   const vaultOrigin = `${protocol}://vault.nive.localhost:${port}`;
   const mainOrigin = `${protocol}://www.nive.localhost:${port}`;
-  const gateway = await startHttpChild([join(output, 'main.js')], {
+  const mailbox = join(directory, `mailbox-${port}.jsonl`);
+  const args = databaseUrl ? ['--import', join(root, 'libs/backend/shared/tests/support/mail-double.ts')] : [];
+  const gateway = await startHttpChild([...args, join(output, 'main.js')], {
     cwd: directory,
     env: {
       NODE_ENV: 'test',
@@ -98,11 +73,11 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
       ...(databaseUrl
         ? {
             SMTP_HOST: '127.0.0.1',
-            SMTP_PORT: String(smtpPort),
+            SMTP_PORT: '2525',
+            TEST_MAILBOX_PATH: mailbox,
             SMTP_FROM: 'auth@example.test',
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
-            AUTH_RP_ID: 'nive.localhost',
             SESSION_SECRET: randomBytes(32).toString('base64url'),
           }
         : {}),
@@ -115,6 +90,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
     appUrl: `http://app.nive.localhost:${port}`,
     appOrigin: `${protocol}://app.nive.localhost:${port}`,
     siteUrl: `http://www.nive.localhost:${port}`,
+    mailbox,
     authOrigin,
     vaultOrigin,
     mainOrigin,
@@ -506,7 +482,9 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(registered.status).toBe(201);
         expect(clients.vault.cookie).not.toBe(originalCookie);
         clients.vault.token = registered.body.csrfToken;
-        const sent = messages.at(-1);
+        const mailLog = await readFile(gateway.mailbox, 'utf8');
+        const messages = mailLog.trimEnd().split('\n');
+        const { raw: sent } = JSON.parse(messages.at(-1)!) as { raw: string };
         const code = sent?.match(/\b\d{6}\b/)?.[0];
 
         if (!sent || !code) {

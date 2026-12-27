@@ -109,9 +109,7 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects, ho
   );
   router.use(json({ limit: '32kb' }));
 
-  if (auth.config?.appOrigin) {
-    router.use('/unlock-passkeys', createVaultPasskeyRouter(auth.controllers.passkeys, auth.authenticated));
-  }
+  router.use('/unlock-passkeys', createVaultPasskeyRouter(auth.controllers.passkeys, auth.authenticated));
 
   routes.register(router, [
     {

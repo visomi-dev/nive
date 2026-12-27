@@ -98,7 +98,7 @@ async function wrapLocalPair(
 ): Promise<void> {
   if (primary.method === 'pin-argon2id') {
     const credentials = await vaultPasskeyDirectory(view, signal);
-    const combined = credentials.find((credential) => credential.combined);
+    const combined = credentials[0];
 
     if (!combined) {
       throw new VaultError('passkey-required');
@@ -111,7 +111,7 @@ async function wrapLocalPair(
     try {
       const active = await vaultPasskeyDirectory(view, signal);
 
-      if (active.every((item) => !(item.combined && item.credentialId === binding.methodId))) {
+      if (active.every((item) => item.credentialId !== binding.methodId)) {
         throw new VaultError('passkey-not-registered');
       }
 

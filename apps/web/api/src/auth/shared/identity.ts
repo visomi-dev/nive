@@ -1,6 +1,6 @@
 import { authSchema, type Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 
 const { users, credentials, sessions, federatedIdentities, flows } = authSchema;
 
@@ -153,16 +153,9 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
       const [key] = await tx
         .select()
         .from(credentials)
-        .where(
-          and(
-            eq(credentials.id, user.methodId!),
-            eq(credentials.userId, user.id),
-            inArray(credentials.purpose, ['sign-in', 'combined']),
-            isNull(credentials.revokedAt),
-          ),
-        );
+        .where(and(eq(credentials.id, user.methodId!), eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
 
-      return Boolean(key && (!key.pendingGrantId || key.pendingGrantId === user.grantId));
+      return Boolean(key);
     }
     case 'google': {
       const [provider] = await tx
@@ -283,14 +276,7 @@ export async function lastMethod(
   const keys = await tx
     .select()
     .from(credentials)
-    .where(
-      and(
-        eq(credentials.userId, user.id),
-        inArray(credentials.purpose, ['sign-in', 'combined']),
-        isNull(credentials.revokedAt),
-        isNull(credentials.pendingGrantId),
-      ),
-    );
+    .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
   const providers = await tx
     .select()
     .from(federatedIdentities)

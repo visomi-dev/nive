@@ -13,26 +13,24 @@ The gateway serves the Vault API at `/api/vault`. The standalone API serves it a
 
 ## Browser origins
 
-The public site is at `https://www.gonive.com`. Sign in at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
+The public site is at `https://www.gonive.com`. Sign in with a passkey at `https://vault.gonive.com` or with Google or a password at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
 Passkey sign-in opens the vault unlock step by default.
 Each of the three hosts has its own host-only cookie for the same revocable
 server session. A one-use handoff code lasts 60 seconds and requires the
 browser’s verifier and a CSRF token from the receiving origin.
 
-Sign-in passkeys use the `gonive.com` relying party. Vault passkeys use
-`vault.gonive.com` and protect the keys that open your vault. Passkey sign-up offers to create the vault passkey after email verification. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
+Each account can have one active passkey. The Vault origin uses `vault.gonive.com` as the relying party. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
 
 The vault host serves the vault Angular app, vault API, and realtime. The CSP
 limits connections to the vault origin. It authorizes local scripts and styles
 with nonces, and allows WebAssembly for Argon2id. Google’s script runs on the
 auth host. Browser telemetry runs on the public site.
 
-### One passkey for new accounts
+### One passkey for sign-in and unlock
 
 Combined passkeys sign in and can unlock local vault custody. The browser runs
 both ceremonies on the top-level vault origin using its exact hostname as the
-RP ID. From sign-in or account settings, select **Use your sign-in and vault
-passkey** to go there. Account-only requests use the same credential without asking for vault keys and hand the
+RP ID. Account-only requests use the same credential without asking for vault keys and hand the
 session back to the requested origin.
 
 A new signup uses one system prompt if creation returns a 32-byte PRF result.
@@ -57,8 +55,7 @@ sessions authenticated with that credential. A device that is offline can still
 use previously authorized local custody until its existing offline eligibility
 ends or reconnects.
 
-The original sign-in and vault passkey flows are available with combined signup
-off. The combined release requires an account and local data reset. See the
+The single-passkey release requires an account and local data reset. See the
 [real-device checklist](single-passkey-checklist.md).
 
 ## Storage availability
@@ -96,7 +93,7 @@ Review shows the request time and available device, browser, system and location
 
 Device, browser and operating system families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
 
-Initial setup offers to enroll a vault passkey or use a local PIN. Setup
+Initial setup offers the account passkey or a local PIN. Setup
 obtains the active vault credential IDs for the verified account from
 `GET /api/auth/passkeys/vault-credentials` with `Cache-Control: no-store`.
 The browser requests user verification for the vault RP ID, checks the
@@ -198,8 +195,8 @@ expense before setting up recovery. If you lose your last linked device before s
 the words, you can lose your plan and transactions. The browser prompts you to
 save the words after the first expense. After seven days or ten distinct saved
 expenses, save the words before making another change in the browser. You can
-still sign in, unlock, read, export, link a device, recover and sync. Existing
-accounts and Household backups keep their existing recovery setup. You can opt into the same words from Household backup settings. A pending Personal backup leaves Household setup and joining available. The Home reminder offers to finish linked Household backups after saving Personal. Unlock each Household when prompted and finish any remaining backup from its Household page. A browser
+still sign in, unlock, read, export, link a device, recover and sync. Household
+backups keep their existing recovery setup. You can opt into the same words from Household backup settings. A pending Personal backup leaves Household setup and joining available. The Home reminder offers to finish linked Household backups after saving Personal. Unlock each Household when prompted and finish any remaining backup from its Household page. A browser
 with an open vault and unknown enrollment status can keep writing offline and
 checks the rule as soon as it can reach the server. If a confirmed backup is retired or revoked and no other copy remains, the browser asks for new words. The completed
 signup deadline does not reopen.

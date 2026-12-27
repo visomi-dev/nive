@@ -16,11 +16,8 @@ import { httpConnectionDrainer, initializeObservability, proxyConfiguration } fr
 import packageJson from '../package.json' with { type: 'json' };
 
 import { authConfig, createApp, createAuthentication } from './app';
-import { invalidSinglePasskeySignup, singlePasskeySignupMode } from './auth/shared/config';
 import type { AuthRuntime } from './auth/runtime';
 import { createBackupObjects } from './db/s3-backup';
-
-const standaloneSignupError = 'SINGLE_PASSKEY_SIGNUP must be off for the standalone API';
 
 const observability = initializeObservability({
   service: 'web-api',
@@ -36,15 +33,10 @@ let application: ReturnType<typeof createApp> | undefined;
 let backupObjects: BackupObjects | undefined;
 
 try {
-  if (singlePasskeySignupMode() !== 'off') {
-    throw new Error(standaloneSignupError);
-  }
-
   if (process.env.DATABASE_URL) {
     const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
     const config = authConfig({
-      origin: process.env.AUTH_ORIGIN!,
-      rpId: process.env.AUTH_RP_ID!,
+      origin: process.env.VAULT_ORIGIN!,
       secret: process.env.SESSION_SECRET!,
       googleClientId: googleClientId?.length ? googleClientId : undefined,
       totpKey: totpKey?.length ? totpKey : undefined,
@@ -78,11 +70,7 @@ try {
     ...(auth ? { auth } : {}),
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),
   });
-} catch (error) {
-  if (error instanceof Error && [invalidSinglePasskeySignup, standaloneSignupError].includes(error.message)) {
-    console.error(error.message);
-  }
-
+} catch {
   startupFailed = true;
 }
 

@@ -32,8 +32,8 @@ port from `pnpm --silent ports dev`.
 | `vault.nive.localhost` | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
 
 Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `APP_ORIGIN` and `VAULT_ORIGIN`
-with the correct port when overriding the defaults. Use `AUTH_RP_ID=nive.localhost`
-for local sign-in passkeys. Vault unlock passkeys use `vault.nive.localhost`.
+with the correct port when overriding the defaults. Passkeys use the configured Vault hostname as their RP ID. The default is
+`vault.nive.localhost`.
 
 ## Database migrations
 
@@ -187,9 +187,9 @@ pnpm nx e2e web-app-e2e --configuration=auth --skip-nx-cache
 ```
 
 Hosted CI sets `DEV_PORT_BASE=legacy` explicitly. That preserves the
-existing application E2E ports (4202–4204, 3307, 3317 and 3320) and browser port 9300. Per-run fixtures such as test PostgreSQL, SeaweedFS, SMTP and OTLP use
-dynamically assigned loopback ports. In auth E2E, keep the browser origin and
-RP ID on `localhost` for passkeys.
+existing application E2E ports (4202–4204, 3307, 3317 and 3320) and browser port 9300. Test PostgreSQL, SeaweedFS and the OTLP observer use dynamically assigned loopback ports.
+Chromium captures synthetic mail in the Gateway process. Compiled API E2E exercises SMTP inside its Compose project.
+In auth E2E, use the Vault hostname as the RP ID for passkeys.
 
 On viserver, use `pnpm dev:compose` for rootless Podman Compose. Its project
 name is derived from the checkout path independently of the base. Each checkout
@@ -419,7 +419,7 @@ provider independently of the Podman engine; it does not upgrade the engine or
 restart unrelated containers.
 
 The Compose launcher defaults to the local hostnames above with the
-resolved `dev` port and `AUTH_RP_ID` defaults to `nive.localhost`. Compose passes the
+resolved `dev` port. Compose passes the
 declared settings to the API.
 
 Migration generation stays a development action through `backend-db:db-generate`;

@@ -52,7 +52,7 @@ export class Reauthenticate {
 
   readonly methods = signal<MethodsView | null>(null);
 
-  protected readonly hasPasskey = computed(() => this.methods()?.passkeys.some((key) => key.combined));
+  protected readonly hasPasskey = computed(() => Boolean(this.methods()?.passkeys.length));
 
   readonly session = inject(Session);
   protected readonly otherMethods = computed(

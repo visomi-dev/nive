@@ -9,20 +9,20 @@ and gateway each own their database pool, SMTP transport, listener and shutdown.
 Supply configuration to the owning executable; imports do not load environment
 files, connect resources, migrate schemas or create seeds.
 
-| Variable                     | Purpose                                                                                         |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | PostgreSQL connection. Without it, public routes remain available and `/auth` returns 503.      |
-| `AUTH_ORIGIN`                | Exact browser origin, without a trailing slash; HTTPS except loopback development.              |
-| `AUTH_RP_ID`                 | WebAuthn relying party host or permitted parent domain.                                         |
-| `SESSION_SECRET`             | Shared high-entropy session/HMAC secret, at least 32 bytes.                                     |
-| `AUTH_TRUST_PROXY`           | Verified proxy CIDRs/addresses or explicit reviewed `1-hop`; unset/blank disables trust.        |
-| `SMTP_HOST`, `SMTP_PORT`     | SMTP server; port defaults to 587.                                                              |
-| `SMTP_SECURE`                | `true` for implicit TLS, usually port 465; otherwise STARTTLS is required.                      |
-| `SMTP_FROM`                  | Sender address.                                                                                 |
-| `SMTP_USER`, `SMTP_PASSWORD` | Optional paired SMTP credentials.                                                               |
-| `SMTP_ALLOW_INSECURE_LOCAL`  | Test/development exception for loopback hosts only.                                             |
-| `GOOGLE_AUTH_CLIENT_ID`      | Optional Google Identity Services client ID.                                                    |
-| `AUTH_TOTP_ENCRYPTION_KEY`   | Optional dedicated 32-byte key encoded as 43 base64url characters. Required to enroll/use TOTP. |
+| Variable                     | Purpose                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | PostgreSQL connection. Without it, public routes remain available and `/auth` returns 503.              |
+| `AUTH_ORIGIN`                | Password and Google sign-in origin in the gateway.                                                      |
+| `VAULT_ORIGIN`               | Exact Vault origin. Production requires `https://vault.gonive.com`. Its hostname is the WebAuthn RP ID. |
+| `SESSION_SECRET`             | Shared high-entropy session/HMAC secret, at least 32 bytes.                                             |
+| `AUTH_TRUST_PROXY`           | Verified proxy CIDRs/addresses or explicit reviewed `1-hop`; unset/blank disables trust.                |
+| `SMTP_HOST`, `SMTP_PORT`     | SMTP server; port defaults to 587.                                                                      |
+| `SMTP_SECURE`                | `true` for implicit TLS, usually port 465; otherwise STARTTLS is required.                              |
+| `SMTP_FROM`                  | Sender address.                                                                                         |
+| `SMTP_USER`, `SMTP_PASSWORD` | Optional paired SMTP credentials.                                                                       |
+| `SMTP_ALLOW_INSECURE_LOCAL`  | Test/development exception for loopback hosts only.                                                     |
+| `GOOGLE_AUTH_CLIENT_ID`      | Optional Google Identity Services client ID.                                                            |
+| `AUTH_TOTP_ENCRYPTION_KEY`   | Optional dedicated 32-byte key encoded as 43 base64url characters. Required to enroll/use TOTP.         |
 
 Keep the TOTP key stable while enrollments exist. It is independent of the session
 secret; replacing it requires an explicit re-enrollment/key migration procedure.
@@ -45,15 +45,15 @@ Only configured proxy addresses may influence forwarded-protocol handling.
 ### Railway deployment
 
 `.railway/railway.ts` declares PostgreSQL and Redis with their volumes, the gateway's
-private database reference, authentication origin, relying party, ingress proxy
+private database reference, authentication and Vault origins, ingress proxy
 allowlist and pre-deploy migration command. `preserve()` retains the session secret
 and SMTP configuration already held by Railway. Redis provides the private
 realtime transport; authentication sessions remain in PostgreSQL. Revalidate the proxy allowlist when ingress networking
 changes; it is a deployment setting rather than a platform-wide guarantee.
 
 Provision PostgreSQL in the same project and environment as `web-gateway` and
-reference its private `DATABASE_URL`. Set `AUTH_ORIGIN` to the public HTTPS origin,
-`AUTH_RP_ID` to its hostname, and generate a high-entropy `SESSION_SECRET` directly
+reference its private `DATABASE_URL`. Set `AUTH_ORIGIN` and `VAULT_ORIGIN` to their public HTTPS origins and generate a
+high-entropy `SESSION_SECRET` directly
 through a secure variable workflow. Keep SMTP, Google and TOTP configuration
 independent; do not enable optional providers to work around missing persistence.
 
@@ -101,9 +101,11 @@ Registration asks for email before creating the initial passkey or password.
 A completed credential registration establishes an `unverified` session. It can
 inspect its state, request verification, verify its email and log out, but cannot
 enter protected account routes. Email verification enables a `full` session.
-Existing reboot users retain their passkeys and must add/verify an email. Sessions
-serialized in the previous format require a new login. Legacy reference databases
-are not imported.
+The release starts with cleared account data. The Vault origin owns passkey
+signup, sign-in, step-up, enrollment, replacement, and recovery. PostgreSQL
+enforces one active credential per account. Attempts to add another return
+`409 active_passkey_exists`. A duplicate WebAuthn credential ID returns
+`400 passkey_invalid`.
 
 `GET /auth/session` retains `authenticated`, `user` and `csrfToken`, and adds
 `access`, `method` and `nextStep`. A non-anonymous session is not necessarily
@@ -155,13 +157,14 @@ Removing the last usable primary method is rejected transactionally. Password,
 email and factor changes invalidate stale proofs and other sessions. Credential
 revocation immediately invalidates sessions authenticated with that credential.
 
-Recovery proves the verified email and creates only a restricted enrollment
+Password recovery proves the verified email and creates a restricted enrollment
 session. When TOTP is active, also prove TOTP/a backup, or use an authenticated
 primary method or approved device. Losing every factor, backup and authenticated
 device does not permit email-only bypass of TOTP. Recovery does not decrypt data.
-A replacement password must be proved with its second factor; a replacement
-passkey must sign an authentication assertion before activation. Completing
-recovery invalidates previous sessions and pending permissions.
+A replacement password must be proved with its second factor. Vault passkey
+recovery uses its own restricted grant and requires proof with the candidate
+passkey before activation. Completing recovery invalidates previous sessions
+and pending permissions.
 
 New-device requests are browser-bound and paired with a six-digit code. A different
 full session reviews and approves with fresh authentication. Approval is one-use,
@@ -176,42 +179,49 @@ First fetch `/session`, retain its cookie and send its `csrfToken` as
 the CSRF token after session rotation. Responses disable caching. JSON is bounded
 to 32 KiB and rejects unexpected fields.
 
-| Method         | Path                                                                            | Input / result                                                                       |
-| -------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| GET            | `/session`, `/providers`                                                        | Session state / public provider capabilities.                                        |
-| POST           | `/passkeys/registration/options`                                                | `{email}` anonymously; `{}` for enrollment.                                          |
-| POST           | `/passkeys/registration/verify`                                                 | `{challengeId,response,label?}`; session plus email challenge when unverified.       |
-| POST           | `/passkeys/authentication/options`                                              | `{}`; discoverable WebAuthn options.                                                 |
-| POST           | `/passkeys/authentication/verify`                                               | `{challengeId,response}`; rotated session. Also passkey reauthentication.            |
-| GET            | `/passkeys`, `/methods`                                                         | Owned active public method metadata.                                                 |
-| PATCH / DELETE | `/passkeys/:id`                                                                 | Rename with `{label}` / revoke.                                                      |
-| POST           | `/password/sign-up`                                                             | `{email,password}`; unverified session and email challenge.                          |
-| POST           | `/password/sign-in`                                                             | `{email,password}`; pending `{flowId,factor,expiresAt}`.                             |
-| POST           | `/password/verify`                                                              | `{flowId,factor:{kind,code}}`; full session after proof.                             |
-| POST           | `/email/request`, `/email/verify`                                               | `{email?}` / `{flowId,code}`. Existing passkey users can supply their missing email. |
-| POST           | `/email/change/request`, `/email/change/verify`                                 | `{email}` / `{flowId,code}`. Notify the previous address.                            |
-| POST           | `/challenges/resend`                                                            | `{flowId}`; replaces code without resetting attempt budget.                          |
-| POST           | `/reauth/password/start`, `/reauth/password/complete`                           | `{password}` / `{flowId,factor:{kind,code}}`.                                        |
-| POST           | `/password/add`, `/password/change`, `/password/remove`                         | `{password}` / `{password}` / `{}`.                                                  |
-| POST           | `/google/start`                                                                 | `{intent?: 'login' \| 'link' \| 'reauth'}`; public client ID and nonce.              |
-| POST           | `/google/complete`, `/google/email/verify`                                      | `{flowId,idToken}` / `{flowId,code}` for external email.                             |
-| DELETE         | `/google/:id`                                                                   | Unlink owned provider identity.                                                      |
-| POST           | `/totp/setup`, `/totp/confirm`                                                  | `{}` / `{enrollmentId,code}`; confirmation returns one-time backup codes.            |
-| DELETE         | `/totp`                                                                         | Remove TOTP and invalidate backups.                                                  |
-| POST           | `/recovery-codes/regenerate`                                                    | `{}`; replace backup set.                                                            |
-| POST           | `/password/reset/request`, `/password/reset/complete`                           | `{email}` / `{flowId,code,password,factor?}`; reset does not sign in.                |
-| POST           | `/recovery/request`, `/recovery/verify`                                         | `{email}` / `{flowId,code,factor?}`; restricted session.                             |
-| POST           | `/recovery/password`, `/recovery/password/complete`                             | `{password}` / `{flowId,password,factor}`; stage then prove replacement.             |
-| POST           | `/device-approval/request`                                                      | `{email}`; `{requestId,userCode,expiresAt}`.                                         |
-| POST           | `/device-approval/status`, `/device-approval/review`                            | `{requestId}`; requester / authenticated owner.                                      |
-| POST           | `/device-approval/approve`, `/device-approval/deny`, `/device-approval/consume` | `{requestId,userCode}`.                                                              |
-| POST           | `/device-approval/cancel`                                                       | `{requestId}` from the requester.                                                    |
-| GET / DELETE   | `/sessions`, `/sessions/:id`                                                    | Minimal sessions with opaque public handles / revoke selected session.               |
-| POST           | `/sessions/revoke-others`, `/logout`                                            | `{}`.                                                                                |
+| Method       | Path                                                                            | Input / result                                                                  |
+| ------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| GET          | `/session`, `/providers`                                                        | Session state / public provider capabilities.                                   |
+| POST         | `/passkeys/combined/registration/options`                                       | `{email}` for anonymous signup.                                                 |
+| POST         | `/passkeys/combined/registration/verify`                                        | `{challengeId,response,resume?}`; session plus email challenge when unverified. |
+| POST         | `/passkeys/combined/authentication/options`                                     | `{credentialId?}`; discoverable or session-constrained WebAuthn options.        |
+| POST         | `/passkeys/combined/authentication/verify`                                      | `{challengeId,response}`; rotated session.                                      |
+| GET          | `/methods`, `/passkeys/vault-credentials`                                       | Active account methods and owned WebAuthn credential IDs.                       |
+| POST         | `/passkeys/combined/step-up/{options,verify}`                                   | Signed intent for recent account proof.                                         |
+| POST         | `/passkeys/change/{start,registration/options,registration/verify}`             | Independent proof and first passkey for a verified account.                     |
+| POST         | `/passkeys/change/replace/*`, `/passkeys/recovery/*`                            | Scoped replacement and passkey recovery.                                        |
+| POST         | `/password/sign-up`                                                             | `{email,password}`; unverified session and email challenge.                     |
+| POST         | `/password/sign-in`                                                             | `{email,password}`; pending `{flowId,factor,expiresAt}`.                        |
+| POST         | `/password/verify`                                                              | `{flowId,factor:{kind,code}}`; full session after proof.                        |
+| POST         | `/email/request`, `/email/verify`                                               | `{email?}` / `{flowId,code}`. Start or complete email verification.             |
+| POST         | `/email/change/request`, `/email/change/verify`                                 | `{email}` / `{flowId,code}`. Notify the previous address.                       |
+| POST         | `/challenges/resend`                                                            | `{flowId}`; replaces code without resetting attempt budget.                     |
+| POST         | `/reauth/password/start`, `/reauth/password/complete`                           | `{password}` / `{flowId,factor:{kind,code}}`.                                   |
+| POST         | `/password/add`, `/password/change`, `/password/remove`                         | `{password}` / `{password}` / `{}`.                                             |
+| POST         | `/google/start`                                                                 | `{intent?: 'login' \| 'link' \| 'reauth'}`; public client ID and nonce.         |
+| POST         | `/google/complete`, `/google/email/verify`                                      | `{flowId,idToken}` / `{flowId,code}` for external email.                        |
+| DELETE       | `/google/:id`                                                                   | Unlink owned provider identity.                                                 |
+| POST         | `/totp/setup`, `/totp/confirm`                                                  | `{}` / `{enrollmentId,code}`; confirmation returns one-time backup codes.       |
+| DELETE       | `/totp`                                                                         | Remove TOTP and invalidate backups.                                             |
+| POST         | `/recovery-codes/regenerate`                                                    | `{}`; replace backup set.                                                       |
+| POST         | `/password/reset/request`, `/password/reset/complete`                           | `{email}` / `{flowId,code,password,factor?}`; reset does not sign in.           |
+| POST         | `/recovery/request`, `/recovery/verify`                                         | `{email}` / `{flowId,code,factor?}`; restricted session.                        |
+| POST         | `/recovery/password`, `/recovery/password/complete`                             | `{password}` / `{flowId,password,factor}`; stage then prove replacement.        |
+| POST         | `/device-approval/request`                                                      | `{email}`; `{requestId,userCode,expiresAt}`.                                    |
+| POST         | `/device-approval/status`, `/device-approval/review`                            | `{requestId}`; requester / authenticated owner.                                 |
+| POST         | `/device-approval/approve`, `/device-approval/deny`, `/device-approval/consume` | `{requestId,userCode}`.                                                         |
+| POST         | `/device-approval/cancel`                                                       | `{requestId}` from the requester.                                               |
+| GET / DELETE | `/sessions`, `/sessions/:id`                                                    | Minimal sessions with opaque public handles / revoke selected session.          |
+| POST         | `/sessions/revoke-others`, `/logout`                                            | `{}`.                                                                           |
 
 Factor kinds are `email`, `totp`, and `recovery_code`. Public session handles are
 not SIDs and cannot be used as cookies. No IP address or user agent is retained as
 session metadata. Password/Google removal may end the current session.
+
+Vault unlock and passkey management are under `/vault/unlock-passkeys`
+(`/api/vault/unlock-passkeys` in the gateway). The directory returns the owned
+credential and public metadata. Rename and revoke use `/:id`. The independent
+unlock assertion uses `/authentication/options` and `/authentication/verify`.
 
 ## Service composition
 
@@ -350,8 +360,9 @@ validated-data bag or second parse is needed. Request bodies remain strict at
 operation boundaries; parsed parameters/query/header values are passed separately
 without mutating Express's query getter. Domain authorization, proof lifetimes,
 password policy and cryptographic verification remain enforced by the services.
-WebAuthn request schemas preserve extension fields and use `satisfies` to check
-compatibility with SimpleWebAuthn's types; the SDK verifies signatures and claims.
+WebAuthn requests allowlist signed credential fields. Strict schemas reject
+client extension results and unknown fields. SimpleWebAuthn verifies signatures
+and claims.
 
 The shared adapter maps only explicitly allowlisted validation codes to public
 HTTP errors. It never returns or logs raw Zod issues, paths or input values.
@@ -359,8 +370,8 @@ Origin/CSRF checks and shared request limits run before operation validation;
 route guards preserve anonymous and passkey authorization boundaries.
 
 `GET /openapi.json` is available without database, SMTP or Google configuration.
-The gateway serves the same compiled API at `/api/openapi.json`, with a server
-base of `/api` and unchanged `/auth/...` operation paths. The document includes
+Composed API instances can set an OpenAPI server base while keeping the same
+operation paths. The document includes
 cookie/CSRF schemes, provider capabilities, account access levels, payloads,
 responses, proof restrictions and controlled errors. Document composition is
 local to each application instance and does not inspect Express internals or
@@ -438,7 +449,7 @@ pnpm nx run-many -t test -p web-api web-gateway backend-db backend-shared dev-te
 pnpm nx run-many -t build e2e -p web-api web-gateway
 ```
 
-Integration uses isolated Compose PostgreSQL and loopback SMTP, real Argon2id,
+Integration uses isolated Compose PostgreSQL, a synthetic mail transport, real Argon2id,
 real ES256 assertions and Google tokens signed with synthetic RSA keys. Only the
 Google certificate retrieval boundary is replaced; token verification is real.
 Container E2E uses a test-only loopback SMTP mailbox loaded by its preload; it is

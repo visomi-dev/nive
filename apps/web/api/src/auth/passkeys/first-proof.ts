@@ -10,17 +10,11 @@ import { Factors, type Factor } from '../totp/service';
 const { challenges, credentials, flows } = authSchema;
 const purpose = 'first_passkey';
 
-export async function requireNoActivePasskey(tx: Transaction, userId: string, credentialPurpose?: 'combined') {
+async function requireNoActivePasskey(tx: Transaction, userId: string) {
   const [active] = await tx
     .select({ id: credentials.id })
     .from(credentials)
-    .where(
-      and(
-        eq(credentials.userId, userId),
-        isNull(credentials.revokedAt),
-        credentialPurpose ? eq(credentials.purpose, credentialPurpose) : undefined,
-      ),
-    )
+    .where(and(eq(credentials.userId, userId), isNull(credentials.revokedAt)))
     .limit(1);
 
   if (active) {

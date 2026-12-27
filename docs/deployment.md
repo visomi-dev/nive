@@ -299,15 +299,14 @@ Attach the public hosts to the existing `web-gateway` service on port 8080.
 Use `/healthz` as the Railway startup probe. Apply the gateway's values together
 when rolling out the image.
 
-| Gateway setting    | Value                                             | Purpose                                                           |
-| ------------------ | ------------------------------------------------- | ----------------------------------------------------------------- |
-| `SITE_ORIGIN`      | `https://www.gonive.com`                          | Astro and public site telemetry                                   |
-| `AUTH_ORIGIN`      | `https://auth.gonive.com`                         | Sign-in pages and same-origin `/auth` endpoints                   |
-| `APP_ORIGIN`       | `https://app.gonive.com`                          | Account, security, devices and admin                              |
-| `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Angular, reserved `/api`, and Socket.IO                           |
-| `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site when the apex reaches the gateway        |
-| `AUTH_RP_ID`       | `gonive.com`                                      | WebAuthn RP ID for sign-in. Vault unlock uses the vault hostname. |
-| `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                             |
+| Gateway setting    | Value                                             | Purpose                                                    |
+| ------------------ | ------------------------------------------------- | ---------------------------------------------------------- |
+| `SITE_ORIGIN`      | `https://www.gonive.com`                          | Astro and public site telemetry                            |
+| `AUTH_ORIGIN`      | `https://auth.gonive.com`                         | Sign-in pages and same-origin `/auth` endpoints            |
+| `APP_ORIGIN`       | `https://app.gonive.com`                          | Account, security, devices and admin                       |
+| `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Angular, reserved `/api`, and Socket.IO                    |
+| `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site when the apex reaches the gateway |
+| `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                      |
 
 The Railway profile lists the public site, auth, account and vault hostnames on
 this one service. Set Railway's reported CNAME and verification TXT
@@ -407,17 +406,31 @@ the same command with `--apply --confirm 'EXACT TOKEN FROM DRY RUN'` and the sam
 connection settings. The script checks the targets again before connecting and
 stops on mixed test and production settings. Its output contains names and counts.
 
+### Single-passkey release order
+
+For the approved cutover, disable gateway autodeploy, close signup and writes,
+and drain the previous replicas. Review the reset dry run and get the owner's
+confirmation before clearing the database, sessions, and vault objects. Apply
+the forward migration to the cleared database, then bring up the new image and
+matching browser assets. Verify on a synthetic account before reopening.
+
+The migration rejects multiple active credentials for one account. It also
+rejects retired credential or challenge purposes and pre-cohort NULL values.
+An early migration failure rolls back, and Railway's pre-deploy command blocks
+the new deployment. Perform the approved reset before retrying. The new image
+requires `VAULT_ORIGIN=https://vault.gonive.com` in production.
+
 ### What the reset clears
 
-| Store                            | Data                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL authentication        | `auth_users`, `auth_credentials` for both passkey purposes, `auth_sessions`, `auth_challenges`, `auth_flows` including email, handoff and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                          |
-| PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                            |
-| PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
-| PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                   |
-| Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                                                      |
-| Private S3 bucket                | Every object under `vault-backups/`, the app's user-data prefix. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                                         |
-| Jaeger                           | All stored traces after the operator replaces the Badger volume as described below.                                                                                                                                                                                                                                                                                                                              |
+| Store                            | Data                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, handoff and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                             |
+| PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                                                         |
+| PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_sync_publish_proofs`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
+| PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                                                |
+| Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                                                                                   |
+| Private S3 bucket                | Every object under `vault-backups/`, the app's user-data prefix. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                                                                      |
+| Jaeger                           | All stored traces after the operator replaces the Badger volume as described below.                                                                                                                                                                                                                                                                                                                                                           |
 
 Railway's managed buckets have no object versioning. [Railway bucket compatibility](https://docs.railway.com/storage-buckets#s3-compatibility)
 

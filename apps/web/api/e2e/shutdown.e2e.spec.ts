@@ -27,8 +27,7 @@ async function startStandalone(directory: string, runDirectory: string) {
       env: {
         NODE_ENV: 'test',
         DATABASE_URL: databaseUrl.toString(),
-        AUTH_ORIGIN: `http://127.0.0.1:${resolvePorts().ports.e2eApi}`,
-        AUTH_RP_ID: '127.0.0.1',
+        VAULT_ORIGIN: `http://127.0.0.1:${resolvePorts().ports.e2eApi}`,
         SESSION_SECRET: 'synthetic-e2e-only-session-secret-32-bytes',
         E2E_TELEMETRY_DIR: directory,
         E2E_HOLD_SPANS: 'true',

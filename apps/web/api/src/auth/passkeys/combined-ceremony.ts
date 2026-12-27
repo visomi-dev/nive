@@ -1,12 +1,7 @@
-import {
-  generateAuthenticationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticatorTransport,
-} from '@simplewebauthn/server';
+import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { authSchema, type Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { authenticationResponseSchema, registrationResponseSchema } from './contract';
@@ -41,92 +36,15 @@ export function requireBackupEligibility(deviceType: string, backupEligible: boo
   }
 }
 
-export async function vaultAssertionOptions(
-  rpID: string,
-  rows: Pick<typeof authSchema.credentials.$inferSelect, 'credentialId' | 'purpose'>[],
-) {
-  const options = await generateAuthenticationOptions({
-    rpID,
-    userVerification: 'required',
-    allowCredentials: rows.map(({ credentialId }) => ({ id: credentialId })),
-  });
-  const combinedCredentialIds = rows
-    .filter(({ purpose }) => purpose === 'combined')
-    .map(({ credentialId }) => credentialId);
-
-  return { options, ...(combinedCredentialIds.length && { combinedCredentialIds }) };
-}
-
-export async function hasCombinedRegistration(database: Database, credentialId: string, userId: string) {
-  const [key] = await database
-    .select({ id: credentials.id })
-    .from(credentials)
-    .where(
-      and(
-        eq(credentials.credentialId, credentialId),
-        eq(credentials.userId, userId),
-        eq(credentials.purpose, 'combined'),
-      ),
-    )
-    .limit(1);
-
-  return Boolean(key);
-}
-
-export async function registrationExclusions(
-  database: Database,
-  userId: string | undefined,
-  purpose: typeof credentials.$inferSelect.purpose,
-  rpId: string,
-) {
-  if (!userId) {
-    return [];
-  }
-
-  const owned = await database
-    .select()
-    .from(credentials)
-    .where(
-      and(
-        eq(credentials.userId, userId),
-        isNull(credentials.revokedAt),
-        or(eq(credentials.purpose, 'combined'), and(eq(credentials.purpose, purpose), eq(credentials.rpId, rpId))),
-      ),
-    );
-
-  if (owned.some((credential) => credential.purpose === 'combined')) {
-    throw new HttpError(409, 'active_passkey_exists');
-  }
-
-  return owned.map(({ credentialId, transports }) => ({
-    id: credentialId,
-    transports: transports as AuthenticatorTransport[],
-  }));
-}
-
-export async function requireAssertionCandidate(
-  database: Database,
-  credentialId: string,
-  purpose: 'sign-in' | 'combined',
-  subjectId: string | null,
-  enrollment?: Express.User,
-) {
+export async function requireAssertionCandidate(database: Database, credentialId: string, subjectId: string | null) {
   const [candidate] = await database.select().from(credentials).where(eq(credentials.credentialId, credentialId));
 
-  if (candidate?.purpose !== purpose) {
+  if (!candidate) {
     throw new HttpError(400, 'passkey_invalid');
   }
 
   if (subjectId && subjectId !== candidate.userId) {
     throw new AuthHttpError(403, 'identity_mismatch');
-  }
-
-  const pendingGrant = candidate.pendingGrantId;
-  const enrollmentMismatch =
-    pendingGrant && (enrollment?.grantId !== pendingGrant || enrollment.methodId !== candidate.id);
-
-  if (enrollmentMismatch) {
-    throw new HttpError(400, 'passkey_invalid');
   }
 
   return candidate;
@@ -142,10 +60,8 @@ export async function combinedAuthenticationCredentials(
     .from(credentials)
     .where(
       and(
-        eq(credentials.purpose, 'combined'),
         eq(credentials.rpId, rpId),
         isNull(credentials.revokedAt),
-        isNull(credentials.pendingGrantId),
         credentialId ? eq(credentials.credentialId, credentialId) : undefined,
         subjectId ? eq(credentials.userId, subjectId) : undefined,
       ),
@@ -213,4 +129,19 @@ export async function verifyPasskeyAssertion(
   }
 
   return result.authenticationInfo;
+}
+
+export function credentialWriteFailed(error: unknown): never {
+  // Drizzle wraps the PostgreSQL error in a query error.
+  const cause = error instanceof Error ? error.cause : undefined;
+  const conflict = z.object({
+    code: z.literal('23505'),
+    constraint: z.literal('auth_credentials_one_active_per_user_idx'),
+  });
+
+  if (conflict.safeParse(cause).success) {
+    throw new HttpError(409, 'active_passkey_exists');
+  }
+
+  throw error;
 }

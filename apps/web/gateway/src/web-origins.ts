@@ -40,7 +40,8 @@ export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOri
   if (
     new Set(urls.map((url) => url.hostname)).size !== urls.length ||
     auth.protocol !== vault.protocol ||
-    app.protocol !== auth.protocol
+    app.protocol !== auth.protocol ||
+    (environment['NODE_ENV'] === 'production' && vault.origin !== 'https://vault.gonive.com')
   ) {
     throw new Error('gateway_configuration_invalid');
   }

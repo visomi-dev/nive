@@ -29,7 +29,6 @@ const challenge = createHash('sha256').update(verifier).digest('base64url');
 function fixture(split: boolean, combined?: ReturnType<typeof vi.fn>, hasApp = split) {
   const config = authConfig({
     origin,
-    rpId: 'nive.example.test',
     authOrigin: split ? mainOrigin : undefined,
     appOrigin: hasApp ? appOrigin : undefined,
     secret: 'synthetic-session-secret-with-32-bytes',

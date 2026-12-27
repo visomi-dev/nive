@@ -116,7 +116,6 @@ export class EmailIdentity {
           and(
             eq(credentials.id, methodId),
             eq(credentials.userId, user.id),
-            eq(credentials.purpose, 'combined'),
             eq(credentials.rpId, this.config.vaultRpId),
             isNull(credentials.revokedAt),
           ),
@@ -193,16 +192,7 @@ export class EmailIdentity {
 
       const updated = await invalidate(tx, user.id, sid);
 
-      let keepAuthTime = change;
-
-      if (!change && current.method === 'passkey' && current.methodId) {
-        const [combined] = await tx
-          .select({ id: credentials.id })
-          .from(credentials)
-          .where(and(eq(credentials.id, current.methodId), eq(credentials.purpose, 'combined')));
-
-        keepAuthTime = Boolean(combined);
-      }
+      const keepAuthTime = change || current.method === 'passkey';
 
       return {
         user: keepAuthTime ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),

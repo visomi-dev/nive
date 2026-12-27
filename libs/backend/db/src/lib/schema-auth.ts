@@ -21,7 +21,7 @@ export const users = pgTable(
     email: text('email'),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
-    deferredRecoveryEligible: boolean('deferred_recovery_eligible').default(true),
+    deferredRecoveryEligible: boolean('deferred_recovery_eligible').notNull().default(true),
     authVersion: integer('auth_version').notNull().default(1),
     role: text('role', { enum: ['user', 'admin'] })
       .notNull()
@@ -54,18 +54,20 @@ export const credentials = pgTable(
     backupEligible: boolean('backup_eligible').notNull(),
     backupState: boolean('backup_state').notNull(),
     rpId: text('rp_id').notNull(),
-    purpose: text('purpose').$type<'sign-in' | 'vault-unlock' | 'combined'>().notNull().default('sign-in'),
+    purpose: text('purpose').$type<'combined'>().notNull(),
     label: varchar('label', { length: 64 }).notNull().default('Passkey'),
     labelIsCustom: boolean('label_is_custom'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
-    pendingGrantId: uuid('pending_grant_id'),
   },
   (t) => [
     index('auth_credentials_owner_idx').on(t.userId, t.revokedAt),
-    check('auth_credentials_purpose_check', sql`${t.purpose} IN ('sign-in', 'vault-unlock', 'combined')`),
+    uniqueIndex('auth_credentials_one_active_per_user_idx')
+      .on(t.userId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    check('auth_credentials_purpose_check', sql`${t.purpose} = 'combined'`),
     check('auth_credentials_counter_check', sql`${t.counter} >= 0 AND ${t.counter} <= 9007199254740991`),
     check('auth_credentials_backup_check', sql`NOT ${t.backupState} OR ${t.backupEligible}`),
     check(
@@ -111,10 +113,6 @@ export const challenges = pgTable(
       .references(() => sessions.sid, { onDelete: 'cascade' }),
     purpose: text('purpose')
       .$type<
-        | 'signup'
-        | 'enrollment'
-        | 'authentication'
-        | 'vault-enrollment'
         | 'vault-authentication'
         | 'combined-signup'
         | 'combined-authentication'
@@ -136,12 +134,9 @@ export const challenges = pgTable(
     index('auth_challenges_expiry_idx').on(t.expiresAt),
     check(
       'auth_challenges_purpose_check',
-      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement')`,
+      sql`${t.purpose} IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement')`,
     ),
-    check(
-      'auth_challenges_subject_check',
-      sql`${t.purpose} = 'combined-authentication' OR ((${t.purpose} = 'authentication') = (${t.subjectId} IS NULL))`,
-    ),
+    check('auth_challenges_subject_check', sql`${t.purpose} = 'combined-authentication' OR ${t.subjectId} IS NOT NULL`),
     check('auth_challenges_hash_check', sql`${t.challengeHash} ~ '^[a-f0-9]{64}$'`),
     check('auth_challenges_expiration_check', sql`${t.expiresAt} > ${t.createdAt}`),
   ],

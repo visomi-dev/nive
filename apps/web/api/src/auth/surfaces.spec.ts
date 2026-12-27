@@ -11,7 +11,6 @@ const config = authConfig({
   origin,
   authOrigin,
   appOrigin,
-  rpId: 'example.test',
   secret: 'synthetic-session-secret-with-32-bytes',
 });
 
@@ -35,7 +34,7 @@ describe('split API surfaces', () => {
 
     await expect(vault.dispatch('GET', unlockPath, undefined, { user })).resolves.toMatchObject({ status: 200 });
 
-    expect(vault.passkeys.list).toHaveBeenCalledExactlyOnceWith(user, 'vault-unlock');
+    expect(vault.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
 
     await expect(app.dispatch('GET', observabilityPath, undefined, { origin: appOrigin, user })).resolves.toMatchObject(
       {
@@ -51,18 +50,21 @@ describe('split API surfaces', () => {
     });
   });
 
-  it('requires an app session to enroll a sign-in passkey and reserves sign-in for auth', async () => {
+  it('reserves passkey ceremonies for Vault and password sign-in for Auth', async () => {
     const app = routerFixture(config, 'app');
     const vault = routerFixture(config, 'vault');
-    const registration = '/auth/passkeys/registration/options';
+    const registration = '/auth/passkeys/combined/registration/options';
+    const body = { email: user.email };
 
-    await expect(app.dispatch('POST', registration, {}, { origin: appOrigin })).resolves.toMatchObject({ status: 403 });
-
-    await expect(app.dispatch('POST', registration, {}, { origin: appOrigin, user })).resolves.toMatchObject({
-      status: 200,
+    await expect(app.dispatch('POST', registration, body, { origin: appOrigin })).resolves.toMatchObject({
+      status: 403,
     });
 
-    await expect(vault.dispatch('POST', registration, {}, { user })).resolves.toMatchObject({ status: 403 });
+    await expect(app.dispatch('POST', registration, body, { origin: appOrigin, user })).resolves.toMatchObject({
+      status: 403,
+    });
+
+    await expect(vault.dispatch('POST', registration, body)).resolves.toMatchObject({ status: 200 });
 
     await expect(
       app.dispatch('POST', '/auth/password/sign-in', {}, { origin: appOrigin, user }),

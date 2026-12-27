@@ -12,7 +12,6 @@ const passkey = {
   lastUsedAt,
   backupEligible: true,
   backupState: false,
-  combined: true,
 };
 
 for (const [locale, label, kind, never] of [

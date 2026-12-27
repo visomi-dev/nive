@@ -14,7 +14,13 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
-import { replacementContracts } from './auth/passkeys/contract';
+import {
+  combinedPasskeyContracts,
+  firstPasskeyContracts,
+  passkeysContracts,
+  replacementContracts,
+  vaultPasskeyContracts,
+} from './auth/passkeys/contract';
 import { passkeyRecoveryContracts } from './auth/passkeys/recovery-contract';
 import { authErrorHandler, createAuthRouter, localAgentRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
@@ -33,7 +39,7 @@ import { createRuntimeIntake } from './observability/runtime-intake';
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
-export { authConfig, singlePasskeySignupMode } from './auth/shared/config';
+export { authConfig } from './auth/shared/config';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 
@@ -73,6 +79,7 @@ export function createApp(options: AppOptions = {}) {
     app.use(securityHeaders());
   }
 
+  app.use(passkeyRoutes());
   registerSurface(app, options, householdBlocks, observability);
 
   routes.register(app, [
@@ -88,6 +95,31 @@ export function createApp(options: AppOptions = {}) {
   }
 
   return app;
+}
+
+function passkeyRoutes() {
+  const router = Router();
+  const auth = [
+    ...Object.values(combinedPasskeyContracts),
+    ...Object.values(firstPasskeyContracts),
+    ...Object.values(passkeysContracts),
+    ...Object.values(replacementContracts),
+    ...Object.values(passkeyRecoveryContracts),
+  ];
+  const unlockPath = '/vault/unlock-passkeys';
+  const supported = [
+    ...auth.map(({ path }) => `/auth${path}`),
+    ...Object.values(vaultPasskeyContracts).map(({ path }) => `${unlockPath}${path === '/' ? '' : path}`),
+  ];
+
+  // Give unknown passkey paths a 404 before session and CSRF guards run.
+  router.all(supported, (_request, _response, next) => next('router'));
+
+  router.use(['/auth/passkeys', unlockPath], (_request, response) => {
+    response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+  });
+
+  return router;
 }
 
 function registerSurface(
@@ -186,8 +218,9 @@ function operationRoutes(contracts: readonly RouteContract[]) {
 }
 
 function surfaceContracts({ auth, surface }: AppOptions) {
-  const mode = auth?.config?.singlePasskeySignup;
-  const enabled = mode !== undefined && mode !== 'off' && (surface === undefined || surface === 'vault');
+  if (!auth || (surface !== undefined && surface !== 'vault')) {
+    return [];
+  }
 
-  return auth ? [...vaultApiContracts, ...(enabled ? passkeyRecoveryApiContracts : [])] : [];
+  return [...vaultApiContracts, ...passkeyRecoveryApiContracts];
 }

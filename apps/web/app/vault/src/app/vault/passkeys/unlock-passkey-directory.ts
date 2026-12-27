@@ -75,9 +75,9 @@ export class UnlockPasskeyDirectory {
   async get(): Promise<UnlockPasskey | null> {
     const result = await this.http.vault('/unlock-passkeys');
 
-    const { credentials } = result as { credentials: (UnlockPasskey & { combined?: true })[] };
+    const { credentials } = result as { credentials: UnlockPasskey[] };
 
-    return credentials.find((credential) => credential.combined) ?? null;
+    return credentials[0] ?? null;
   }
 
   async rename(id: string, label: string): Promise<void> {

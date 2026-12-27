@@ -127,7 +127,7 @@ export async function browserServer(observability?: Observability) {
     const auth = createAuthentication({
       database: resource.db,
       pool: resource.pool,
-      config: authConfig({ origin, rpId: 'localhost', secret: syntheticPersistenceSecret }),
+      config: authConfig({ origin, secret: syntheticPersistenceSecret }),
     });
 
     api.use('/api', createApp({ auth, observability, basePath: '/api' }));

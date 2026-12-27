@@ -245,9 +245,7 @@ export class SessionHandoff {
           methodId ? eq(credentials.id, methodId) : undefined,
           eq(credentials.userId, userId),
           eq(credentials.rpId, this.config.vaultRpId),
-          eq(credentials.purpose, 'combined'),
           isNull(credentials.revokedAt),
-          isNull(credentials.pendingGrantId),
         ),
       )
       .limit(1);

@@ -22,15 +22,9 @@ import {
 import { requireFresh } from '../shared/security';
 import { Factors, type Factor } from '../totp/service';
 
-const { users, flows, credentials } = authSchema;
+const { users, flows } = authSchema;
 
-export async function completeEnrollment(
-  tx: Transaction,
-  user: User,
-  grant: Flow,
-  sid: string,
-  { method, methodId, config }: { method: 'passkey' | 'password'; methodId?: string; config: AuthConfig },
-) {
+export async function completeEnrollment(tx: Transaction, user: User, grant: Flow, sid: string, config: AuthConfig) {
   if (
     grant.userId !== user.id ||
     grant.authVersion !== user.authVersion ||
@@ -46,20 +40,11 @@ export async function completeEnrollment(
     await requireLegacyRecovery(tx, user, config);
   }
 
-  if (method === 'passkey') {
-    await tx
-      .update(credentials)
-      .set({ pendingGrantId: null })
-      .where(
-        and(eq(credentials.id, methodId!), eq(credentials.pendingGrantId, grant.id), eq(credentials.userId, user.id)),
-      );
-  } else {
-    await tx.update(users).set({ passwordHash: grant.data.passwordHash! }).where(eq(users.id, user.id));
-  }
+  await tx.update(users).set({ passwordHash: grant.data.passwordHash! }).where(eq(users.id, user.id));
 
   const updated = await invalidate(tx, user.id, sid);
 
-  return principal(updated, method, methodId);
+  return principal(updated, 'password');
 }
 
 export class Recovery {
@@ -80,7 +65,7 @@ export class Recovery {
         .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
     let user: User | undefined;
 
-    if (reset || this.config.singlePasskeySignup === 'off') {
+    if (reset) {
       const [matched] = await lookup(this.database);
 
       user = matched;
@@ -350,13 +335,13 @@ export class Recovery {
 
       await this.proofs.consume(tx, proof);
 
-      return completeEnrollment(tx, user, grant, sid, { method: 'password', config: this.config });
+      return completeEnrollment(tx, user, grant, sid, this.config);
     });
   }
 }
 
 async function requireLegacyRecovery(tx: Transaction, user: User, config: AuthConfig, recovery = true) {
-  if (!recovery || config.singlePasskeySignup === 'off') {
+  if (!recovery) {
     return;
   }
 

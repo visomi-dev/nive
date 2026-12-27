@@ -7,14 +7,13 @@ import type { Transaction, User } from '../shared/identity';
 const { credentials, federatedIdentities } = authSchema;
 
 export async function combinedPasskey(tx: Transaction, userId: string, rpId: string) {
-  const rows = await tx
+  const [row] = await tx
     .select()
     .from(credentials)
     .where(and(eq(credentials.userId, userId), isNull(credentials.revokedAt)))
-    .limit(2);
-  const [row] = rows;
+    .limit(1);
 
-  return rows.length === 1 && row.purpose === 'combined' && !row.pendingGrantId && row.rpId === rpId ? row : undefined;
+  return row?.rpId === rpId ? row : undefined;
 }
 
 export async function linkedGoogle(tx: Transaction, userId: string) {
@@ -27,7 +26,6 @@ export async function linkedGoogle(tx: Transaction, userId: string) {
   return Boolean(linked);
 }
 
-// Pending enrollments and vault-only credentials cannot sign in.
 export async function blocksLegacyRecovery(tx: Transaction, user: User, googleEnabled: boolean) {
   const google = googleEnabled ? linkedGoogle(tx, user.id) : false;
   const linked = await google;
@@ -36,12 +34,13 @@ export async function blocksLegacyRecovery(tx: Transaction, user: User, googleEn
     return false;
   }
 
-  const keys = await tx
-    .select({ purpose: credentials.purpose })
+  const [key] = await tx
+    .select({ id: credentials.id })
     .from(credentials)
-    .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt), isNull(credentials.pendingGrantId)));
+    .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt)))
+    .limit(1);
 
-  return keys.some(({ purpose }) => purpose === 'combined') && keys.every(({ purpose }) => purpose !== 'sign-in');
+  return Boolean(key);
 }
 
 export async function requireEmailRecoveryEligibility(tx: Transaction, user: User) {

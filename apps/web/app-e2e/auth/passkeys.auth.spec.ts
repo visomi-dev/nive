@@ -8,6 +8,7 @@ import {
   logout,
   expireAuthentication,
   virtualPasskey,
+  waitForRequestWindow,
   saveRecoveryWords,
   openVaultSecurity,
   createAccountPasskey,
@@ -57,6 +58,8 @@ async function signInWithoutRename(page: Page) {
 }
 
 test('registers, renames and removes the one account passkey', area, async ({ page, context }) => {
+  test.slow();
+
   const verifyNoPrfLeaks = await watchSyntheticPrfLeaks(page);
 
   await context.credentials.install();
@@ -169,6 +172,8 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
   await button(page, 'Save password').click();
 
   await expect(page.getByRole('heading', { name: 'Password saved', exact: true })).toBeFocused();
+
+  await waitForRequestWindow();
 
   await signIn(page, '/vault/passkeys');
 

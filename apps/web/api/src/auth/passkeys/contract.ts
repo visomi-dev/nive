@@ -103,9 +103,6 @@ export const authenticationOptionsDto = z.object({
   challengeId: identifierSchema,
   options: authenticationOptionsSchema,
 });
-export const vaultAuthenticationOptionsDto = authenticationOptionsDto.extend({
-  combinedCredentialIds: z.array(credentialIdSchema).max(64).optional(),
-});
 
 export function passkeyRequest<const Shape extends z.ZodRawShape>(shape: Shape) {
   return z.object({ body: emptyBody.optional(), params: emptyBody, query: emptyBody }).extend(shape);
@@ -115,8 +112,7 @@ const identityParams = z.strictObject({ id: identifierSchema });
 
 const credentialSchema = z.object({
   id: identifierSchema,
-  credentialId: credentialIdSchema.optional(),
-  combined: z.literal(true).optional(),
+  credentialId: credentialIdSchema,
   label: z.string(),
   labelIsCustom: z.boolean().nullable(),
   providerName: z.string().nullable(),
@@ -129,117 +125,78 @@ const credentialSchema = z.object({
 export const credentialListDto = z.object({ credentials: z.array(credentialSchema) });
 export const credentialIdsDto = z.object({ credentialIds: z.array(credentialIdSchema) });
 
+const combinedRegistrationBody = z.strictObject({
+  challengeId: identifierSchema,
+  resume: z.literal(true).optional(),
+  response: registrationResponseSchema,
+});
+const authenticationBody = z.strictObject({
+  challengeId: identifierSchema,
+  response: authenticationResponseSchema,
+});
+const stepUpIntent = z.string().min(1).max(1024);
+
+export const passkeyMutation = {
+  validationErrors,
+  method: 'post' as const,
+  tags: ['passkeys'],
+  description: mutationDescription,
+  security: csrfSecurity,
+};
+
+const registrationOptions = {
+  ...passkeyMutation,
+  summary: 'Start passkey registration',
+  responses: {
+    ...commonErrors,
+    200: {
+      description: 'Three-minute passkey registration ceremony.',
+      content: { 'application/json': { schema: registrationOptionsDto } },
+    },
+  },
+};
+
+const registerPasskey = {
+  ...passkeyMutation,
+  summary: 'Verify passkey registration',
+  responses: {
+    ...commonErrors,
+    201: {
+      description: 'Unverified signup with email proof.',
+      content: {
+        'application/json': {
+          schema: sessionSchema.extend({ flowId: identifierSchema.optional(), expiresAt: expirySchema.optional() }),
+        },
+      },
+    },
+  },
+};
+
+const authenticationOptions = {
+  ...passkeyMutation,
+  summary: 'Start passkey authentication',
+  responses: {
+    ...commonErrors,
+    200: {
+      description: 'Three-minute passkey assertion ceremony.',
+      content: { 'application/json': { schema: authenticationOptionsDto } },
+    },
+  },
+};
+
+const authenticatePasskey = {
+  ...passkeyMutation,
+  summary: 'Verify passkey authentication',
+  responses: {
+    ...commonErrors,
+    200: {
+      description: 'Cryptographically verified passkey session. An unverified email still limits access.',
+      content: { 'application/json': { schema: sessionSchema } },
+    },
+  },
+};
+
 export const passkeysContracts = {
-  registrationOptions: defineRoute({
-    validationErrors,
-    method: 'post',
-    path: '/passkeys/registration/options',
-    operationId: 'passkeys_registrationOptions',
-    summary: 'Start passkey registration',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({ body: z.union([z.strictObject({ email: emailSchema }), emptyBody]) }),
-    responses: {
-      ...commonErrors,
-      200: {
-        description: 'Three-minute passkey registration ceremony.',
-        content: {
-          'application/json': {
-            schema: registrationOptionsDto,
-          },
-        },
-      },
-    },
-  }),
-  registerPasskey: defineRoute({
-    validationErrors,
-    method: 'post',
-    path: '/passkeys/registration/verify',
-    operationId: 'passkeys_registerPasskey',
-    summary: 'Verify passkey registration',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({
-      body: z.strictObject({
-        challengeId: identifierSchema,
-        response: registrationResponseSchema,
-        label: labelSchema.optional(),
-      }),
-    }),
-    responses: {
-      ...commonErrors,
-      201: {
-        description: 'Unverified signup or enrolled passkey. Signup includes an email proof.',
-        content: {
-          'application/json': {
-            schema: sessionSchema.extend({ flowId: identifierSchema.optional(), expiresAt: expirySchema.optional() }),
-          },
-        },
-      },
-    },
-  }),
-  authenticationOptions: defineRoute({
-    validationErrors,
-    method: 'post',
-    path: '/passkeys/authentication/options',
-    operationId: 'passkeys_authenticationOptions',
-    summary: 'Start passkey authentication',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({ body: emptyBody }),
-    responses: {
-      ...commonErrors,
-      200: {
-        description: 'Three-minute passkey assertion ceremony.',
-        content: {
-          'application/json': {
-            schema: authenticationOptionsDto,
-          },
-        },
-      },
-    },
-  }),
-  authenticatePasskey: defineRoute({
-    validationErrors,
-    method: 'post',
-    path: '/passkeys/authentication/verify',
-    operationId: 'passkeys_authenticatePasskey',
-    summary: 'Verify passkey authentication',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({
-      body: z.strictObject({ challengeId: identifierSchema, response: authenticationResponseSchema }),
-    }),
-    responses: {
-      ...commonErrors,
-      200: {
-        description: 'Cryptographically verified passkey session. An unverified email still limits access.',
-        content: { 'application/json': { schema: sessionSchema } },
-      },
-    },
-  }),
-  listPasskeys: defineRoute({
-    validationErrors,
-    method: 'get',
-    path: '/passkeys',
-    operationId: 'passkeys_listPasskeys',
-    summary: 'List passkeys',
-    tags: ['passkeys'],
-    description: 'Requires a full verified session where documented; recent proof is required for management changes.',
-    security: cookieSecurity,
-    request: passkeyRequest({}),
-    responses: {
-      ...commonErrors,
-      200: {
-        description: 'Owned active credentials in a full verified session.',
-        content: { 'application/json': { schema: credentialListDto } },
-      },
-    },
-  }),
   vaultCredentialIds: defineRoute({
     method: 'get',
     path: '/passkeys/vault-credentials',
@@ -256,67 +213,23 @@ export const passkeysContracts = {
       },
     },
   }),
-  renamePasskey: defineRoute({
-    validationErrors,
-    method: 'patch',
-    path: '/passkeys/:id',
-    operationId: 'passkeys_renamePasskey',
-    summary: 'Rename a passkey',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({ body: z.strictObject({ label: labelSchema }), params: identityParams }),
-    responses: { ...commonErrors, 204: { description: 'Passkey renamed after recent authentication.' } },
-  }),
-  revokePasskey: defineRoute({
-    validationErrors,
-    method: 'delete',
-    path: '/passkeys/:id',
-    operationId: 'passkeys_revokePasskey',
-    summary: 'Revoke a passkey',
-    tags: ['passkeys'],
-    description: mutationDescription,
-    security: csrfSecurity,
-    request: passkeyRequest({ params: identityParams }),
-    responses: {
-      ...commonErrors,
-      204: { description: 'Passkey and affected sessions revoked; a primary method must remain.' },
-    },
-  }),
 };
-
-export type RegistrationOptionsInput = z.output<typeof passkeysContracts.registrationOptions.request>;
-export type RegisterPasskeyInput = z.output<typeof passkeysContracts.registerPasskey.request>;
-export type AuthenticatePasskeyInput = z.output<typeof passkeysContracts.authenticatePasskey.request>;
-export type RenamePasskeyInput = z.output<typeof passkeysContracts.renamePasskey.request>;
-export type RevokePasskeyInput = z.output<typeof passkeysContracts.revokePasskey.request>;
-
-const combinedRegistrationBody = z.strictObject({
-  challengeId: identifierSchema,
-  resume: z.literal(true).optional(),
-  response: registrationResponseSchema,
-});
-const authenticationBody = z.strictObject({
-  challengeId: identifierSchema,
-  response: authenticationResponseSchema,
-});
-const stepUpIntent = z.string().min(1).max(1024);
 
 export const combinedPasskeyContracts = {
   registrationOptions: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...registrationOptions,
     path: '/passkeys/combined/registration/options',
     operationId: 'passkeys_combinedRegistrationOptions',
-    request: passkeyRequest({ body: z.strictObject({ email: emailSchema, preview: z.literal(true).optional() }) }),
+    request: passkeyRequest({ body: z.strictObject({ email: emailSchema }) }),
   }),
   register: defineRoute({
-    ...passkeysContracts.registerPasskey,
+    ...registerPasskey,
     path: '/passkeys/combined/registration/verify',
     operationId: 'passkeys_registerCombined',
     request: passkeyRequest({ body: combinedRegistrationBody }),
   }),
   authenticationOptions: defineRoute({
-    ...passkeysContracts.authenticationOptions,
+    ...authenticationOptions,
     path: '/passkeys/combined/authentication/options',
     operationId: 'passkeys_combinedAuthenticationOptions',
     request: passkeyRequest({
@@ -324,19 +237,19 @@ export const combinedPasskeyContracts = {
     }),
   }),
   authenticate: defineRoute({
-    ...passkeysContracts.authenticatePasskey,
+    ...authenticatePasskey,
     path: '/passkeys/combined/authentication/verify',
     operationId: 'passkeys_authenticateCombined',
     request: passkeyRequest({ body: authenticationBody }),
   }),
   stepUpOptions: defineRoute({
-    ...passkeysContracts.authenticationOptions,
+    ...authenticationOptions,
     path: '/passkeys/combined/step-up/options',
     operationId: 'passkeys_stepUpOptions',
     request: passkeyRequest({ body: z.strictObject({ intent: stepUpIntent }) }),
   }),
   stepUpVerify: defineRoute({
-    ...passkeysContracts.authenticatePasskey,
+    ...authenticatePasskey,
     path: '/passkeys/combined/step-up/verify',
     operationId: 'passkeys_stepUpVerify',
     request: passkeyRequest({ body: authenticationBody.extend({ intent: stepUpIntent }) }),
@@ -355,7 +268,7 @@ export type StepUpVerifyInput = z.output<typeof combinedPasskeyContracts.stepUpV
 
 export const firstPasskeyContracts = {
   start: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...registrationOptions,
     path: '/passkeys/change/start',
     operationId: 'passkeys_firstStart',
     summary: 'Start first-passkey proof',
@@ -369,7 +282,7 @@ export const firstPasskeyContracts = {
     },
   }),
   options: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...registrationOptions,
     path: '/passkeys/change/registration/options',
     operationId: 'passkeys_firstOptions',
     summary: 'Verify proof and start first-passkey registration',
@@ -381,7 +294,7 @@ export const firstPasskeyContracts = {
     }),
   }),
   verify: defineRoute({
-    ...passkeysContracts.registerPasskey,
+    ...registerPasskey,
     path: '/passkeys/change/registration/verify',
     operationId: 'passkeys_firstVerify',
     summary: 'Register the first passkey',
@@ -427,7 +340,7 @@ export const replacementStartDto = z.object({
 
 function replacementRoute<const S extends z.ZodRawShape>(path: string, summary: string, body: S, output?: z.ZodType) {
   return defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...registrationOptions,
     path: `/passkeys/change/replace/${path}`,
     operationId: `passkeys_replace_${path.replaceAll('/', '_')}`,
     summary,
@@ -503,24 +416,65 @@ export type ReplacementBody<K extends keyof typeof replacementContracts> = z.out
 
 export const vaultPasskeyContracts = {
   authenticationOptions: defineRoute({
-    ...passkeysContracts.authenticationOptions,
+    ...authenticationOptions,
     path: '/authentication/options',
     operationId: 'vaultPasskeys_authenticationOptions',
+    request: passkeyRequest({ body: emptyBody }),
     responses: {
       ...commonErrors,
       200: {
         description: 'Vault credential assertion options.',
-        content: { 'application/json': { schema: vaultAuthenticationOptionsDto } },
+        content: { 'application/json': { schema: authenticationOptionsDto } },
       },
     },
   }),
   verify: defineRoute({
-    ...passkeysContracts.authenticatePasskey,
+    ...authenticatePasskey,
     path: '/authentication/verify',
     operationId: 'vaultPasskeys_verify',
+    request: passkeyRequest({ body: authenticationBody }),
     responses: { ...commonErrors, 204: { description: 'Vault credential verified.' } },
   }),
-  list: defineRoute({ ...passkeysContracts.listPasskeys, path: '/', operationId: 'vaultPasskeys_list' }),
-  rename: defineRoute({ ...passkeysContracts.renamePasskey, path: '/:id', operationId: 'vaultPasskeys_rename' }),
-  revoke: defineRoute({ ...passkeysContracts.revokePasskey, path: '/:id', operationId: 'vaultPasskeys_revoke' }),
+  list: defineRoute({
+    validationErrors,
+    method: 'get',
+    path: '/',
+    operationId: 'vaultPasskeys_list',
+    summary: 'List passkeys',
+    tags: ['passkeys'],
+    security: cookieSecurity,
+    request: passkeyRequest({}),
+    responses: {
+      ...commonErrors,
+      200: {
+        description: 'Owned active credentials in a full verified session.',
+        content: { 'application/json': { schema: credentialListDto } },
+      },
+    },
+  }),
+  rename: defineRoute({
+    ...passkeyMutation,
+    method: 'patch',
+    path: '/:id',
+    operationId: 'vaultPasskeys_rename',
+    summary: 'Rename a passkey',
+    request: passkeyRequest({ body: z.strictObject({ label: labelSchema }), params: identityParams }),
+    responses: { ...commonErrors, 204: { description: 'Passkey renamed after recent authentication.' } },
+  }),
+  revoke: defineRoute({
+    ...passkeyMutation,
+    method: 'delete',
+    path: '/:id',
+    operationId: 'vaultPasskeys_revoke',
+    summary: 'Revoke a passkey',
+    request: passkeyRequest({ params: identityParams }),
+    responses: {
+      ...commonErrors,
+      204: { description: 'Passkey and affected sessions revoked; a primary method must remain.' },
+    },
+  }),
 };
+
+export type VaultPasskeyVerifyInput = z.output<typeof vaultPasskeyContracts.verify.request>;
+export type RenamePasskeyInput = z.output<typeof vaultPasskeyContracts.rename.request>;
+export type RevokePasskeyInput = z.output<typeof vaultPasskeyContracts.revoke.request>;

@@ -142,9 +142,13 @@ it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey
       }
       default: {
         const device = authenticator();
-        const options = await browser.call('POST', '/passkeys/registration/options', {});
+        const enrollment = await browser.call('POST', '/passkeys/change/start', {});
+        const options = await browser.call('POST', '/passkeys/change/registration/options', {
+          flowId: enrollment.data.flowId,
+          factor: { kind: 'recovery_code', code: confirmed.data.recoveryCodes[1] },
+        });
 
-        const changed = await browser.call('POST', '/passkeys/registration/verify', {
+        const changed = await browser.call('POST', '/passkeys/change/registration/verify', {
           challengeId: options.data.challengeId,
           response: device.register(options.data.options.challenge, f.origin, '127.0.0.1'),
         });

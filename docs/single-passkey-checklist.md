@@ -1,11 +1,7 @@
-# Combined passkey device checklist
+# Single-passkey device checklist
 
-Use a synthetic account and synthetic ledger on a deployment with
-`SINGLE_PASSKEY_SIGNUP=preview`. Open
-`https://vault.gonive.com/es/passkey/sign-up?preview=1` or use the corresponding
-English page and configured vault host. The preview URL enables new signup only
-when the server runs in preview or on. In preview, the ordinary auth signup
-continues to offer the original flow. Preview is public by link. Anyone with the link can enroll.
+Use a synthetic account and ledger. Open the configured Vault origin at
+`/es/passkey/sign-up` or `/en/passkey/sign-up`.
 
 | Device         | Use and record                                                                                                                                  |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +13,7 @@ continues to offer the original flow. Preview is public by link. Anyone with the
 
 For each device:
 
-1. Open the preview page in Spanish and English. Check the short line above
+1. Open the Vault signup page in Spanish and English. Check the short line above
    the signup button and the origin named by the system prompt. Cancel once,
    retry, verify the email and save a small synthetic plan. Save the 12 words
    and confirm the backup during vault setup. Confirm that Home opens and count prompts.
@@ -27,7 +23,7 @@ For each device:
 2. Repeat with a reload during email verification. Confirm the original
    passkey can finish setup and the provider shows one new credential. If the
    browser dropped the first evaluation, expect another prompt.
-3. Sign out and return on the linked browser. Use the combined sign-in link.
+3. Sign out and return on the linked browser. Use the Vault sign-in link.
    A compatible provider should open the vault with one system prompt. Confirm
    account-only sign-in takes one prompt and returns to account settings.
 4. Use the synced passkey in a fresh browser profile. Sign in, then confirm
@@ -37,24 +33,10 @@ For each device:
    the passkey, and verify the alternate sign-in and vault recovery paths. Use
    a synthetic existing vault without a backup to check that removal requires
    saving the 12 words first.
-6. Repeat sign-in and unlock after switching new signup off. Try a
-   two-passkey account and a password plus PIN account on the same deployment.
+6. Verify password sign-in with a PIN vault. Add its first passkey with independent proof
+   and confirm that the same credential can sign in and unlock.
 
-## Switch and rollback
-
-- `off` is the default. New signup uses the original flow.
-- `preview` enables combined signup through the explicit vault link above.
-- `on` uses combined signup for new passkey accounts from the normal auth page.
-
-1. Apply the additive migration and deploy this version everywhere with the switch
-   set to `off`. Deploy the compatible browser assets and drain all old replicas.
-2. Set `preview` after every replica can read and verify combined credentials.
-   Run the device checklist.
-3. Set `on` when ready to offer combined signup from the ordinary auth page.
-
-Roll back by setting `off` while serving a compatible version of the server and
-browser assets. Keep the migration and combined readers and verifiers available
-for credentials already issued.
+Follow the [release order](deployment.md#single-passkey-release-order) for the production cutover.
 
 ## Vault authority and removal
 
