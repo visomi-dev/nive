@@ -22,6 +22,7 @@ const base = process.env['NX_BASE'] ?? 'origin/main';
 const head = process.env['NX_HEAD'] ?? 'HEAD';
 const maxBuffer = 10 * 1024 * 1024;
 const authSuite = suites.find(({ auth }) => auth)!;
+const authTestDir = `${authSuite.root}/${authSuite.testDir}`;
 
 type ReportSuite = {
   suites?: ReportSuite[];
@@ -224,7 +225,7 @@ function prAuthChanges(prBase: string | undefined, prHead: string | undefined): 
     '--end-of-options',
     `${prBase}...${prHead}`,
     '--',
-    `${authSuite.root}/${authSuite.testDir}`,
+    authTestDir,
   )
     .split('\0')
     .filter(Boolean);
@@ -275,7 +276,11 @@ async function main(): Promise<void> {
           e2e: jobs.filter(({ browser }) => !browser),
           auth: [
             ...authCiShards(jobs.filter(({ browser }) => browser)),
-            ...stress.map((job) => ({ ...job, repeatEach: 3 })),
+            ...stress.map((job) => ({
+              ...job,
+              repeatEach: 3,
+              label: `stress ${job.specs[0].slice(authTestDir.length + 1, -'.auth.spec.ts'.length)}`,
+            })),
           ],
         }),
       );

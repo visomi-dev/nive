@@ -303,7 +303,7 @@ export function authStressJobs(
   mode: string | undefined,
   changedFiles: () => readonly string[],
   authInventory: () => Inventory,
-): Selection[] {
+): (Selection & { specs: [string] })[] {
   if (mode !== 'pull_request') {
     return [];
   }
@@ -317,7 +317,13 @@ export function authStressJobs(
   const inventory = authInventory();
   const files = [...new Set(inventory.specs.map(({ file }) => file).filter((file) => changed.has(file)))];
 
-  return select(files.sort().slice(0, maxAuthStressSpecs), [inventory]).filter(({ specs }) => Array.isArray(specs));
+  return select(files.sort().slice(0, maxAuthStressSpecs), [inventory]).flatMap((job) => {
+    if (!Array.isArray(job.specs)) {
+      return [];
+    }
+
+    return job.specs.map((file) => ({ ...job, specs: [file] }));
+  });
 }
 
 function exceedsTagLimit(file: string, tags: ReadonlySet<string>): boolean {

@@ -165,7 +165,7 @@ jobs:
         run: docker rm --force "$BROWSER_CONTAINER"
 
   auth-e2e:
-    name: Auth E2E (${{ matrix.browser }}, ${{ matrix.shard || 'stress' }})
+    name: Auth E2E (${{ matrix.browser }}, ${{ matrix.shard || matrix.label }})
     needs: verify
     if: needs.verify.outputs.has-auth-e2e == 'true'
     runs-on: ubuntu-latest
