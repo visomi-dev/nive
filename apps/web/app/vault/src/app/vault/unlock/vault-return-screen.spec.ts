@@ -220,6 +220,23 @@ it('sends an enrolled browser without a local binding to the existing recovery a
   expect(link.pathname).toBe('/vault/pairing');
 });
 
+it('offers words or linking after email recovery even with an older local binding', async () => {
+  const { workspace, root, render } = await screen({ pin: true });
+
+  await TestBed.inject(Router).navigateByUrl('/other', { info: 'passkey-recovery' });
+
+  workspace.bindingLoaded.set(true);
+
+  await render();
+
+  expect(workspace.unlock).not.toHaveBeenCalled();
+  expect(root.querySelector('input')).toBeNull();
+  expect([...root.querySelectorAll('a')].map((link) => link.textContent?.trim())).toEqual([
+    'Use your 12 words',
+    'Connect with another device',
+  ]);
+});
+
 it('aborts an automatic passkey request when the screen is destroyed', async () => {
   const { fixture, workspace, render } = await screen();
 

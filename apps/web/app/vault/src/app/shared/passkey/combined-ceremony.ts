@@ -84,11 +84,15 @@ export class CombinedCeremony {
   protected readonly restartAvailable = signal(false);
   protected readonly confirming = signal(false);
 
-  protected readonly entryLinks = computed(() => ({
-    other: this.navigation.authEntryLink('/auth/sign-in/other'),
-    recovery: this.navigation.authEntryLink('/auth/recovery'),
-    signup: this.navigation.authEntryLink('/auth/sign-up'),
-  }));
+  protected readonly entryLinks = computed(() => {
+    const query = new URLSearchParams(this.navigation.returnQuery());
+
+    return {
+      other: this.navigation.authEntryLink('/auth/sign-in/other'),
+      recovery: this.links.href('vault', `/passkey/recovery${query.size ? `?${query}` : ''}`),
+      signup: this.navigation.authEntryLink('/auth/sign-up'),
+    };
+  });
   protected readonly access = computed(() => this.session.snapshot().access);
 
   protected readonly signup = this.route.snapshot.data['signup'] === true;

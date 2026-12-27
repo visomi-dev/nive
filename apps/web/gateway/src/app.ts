@@ -455,6 +455,7 @@ const vaultAuthWrites = new Set([
   '/auth/passkeys/change/registration/options',
   '/auth/passkeys/change/registration/verify',
   '/auth/passkeys/recovery/request',
+  '/auth/passkeys/recovery/resume',
   '/auth/passkeys/recovery/verify',
   '/auth/passkeys/change/replace/checklist',
   '/auth/passkeys/change/replace/start',

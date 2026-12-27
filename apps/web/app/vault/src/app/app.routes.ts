@@ -1,6 +1,8 @@
 import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 
 import { loadHome, loadHomeLayout } from './home/opening/home-loaders';
 import { householdMatcher } from './household/household-route';
@@ -19,6 +21,11 @@ export const appRoutes: Routes = [
   {
     path: 'passkey/sign-in',
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
+  },
+  {
+    path: 'passkey/recovery',
+    canMatch: [() => inject(SurfaceLinks).passkeyEntry()],
+    loadComponent: () => import('./shared/passkey/recovery/recovery-screen').then((m) => m.RecoveryScreen),
   },
   {
     path: '',

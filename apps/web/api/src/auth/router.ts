@@ -1,4 +1,4 @@
-import { AuthHttpError } from '@visomi-stack/web-backend-shared';
+import { AuthHttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
@@ -26,6 +26,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   if (auth.config.singlePasskeySignup === 'off') {
     router.all(
       [
+        passkeyRecoveryContracts.resume.path,
         passkeyRecoveryContracts.request.path,
         passkeyRecoveryContracts.verify.path,
         replacementContracts.checklist.path,
@@ -37,6 +38,19 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   router.use(auth.requireInitialized);
   router.use(restrictLocalAgent);
   router.use(rateLimit(auth.requestLimits, auth.config));
+  const recovery = auth.controllers.passkeys.recovery;
+
+  routes.register(
+    router,
+    [
+      {
+        contract: passkeyRecoveryContracts.resume,
+        handler: recovery.resume,
+        beforeValidation: [json({ limit: '32kb' })],
+      },
+    ],
+    recovery,
+  );
   router.use(csrf(auth.config));
   router.use(json({ limit: '32kb' }));
 

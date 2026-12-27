@@ -164,7 +164,7 @@ export async function requestPairingWithPin(page: Page): Promise<void> {
   expect(response.ok(), `Pairing code exchange returned HTTP ${response.status()}`).toBe(true);
 }
 
-async function isolatedPool(): Promise<Pool> {
+export async function isolatedPool(): Promise<Pool> {
   const directory = process.env['E2E_TELEMETRY_DIR']!;
   const result1 = await readFile(join(directory, 'database.json'), 'utf8');
   const value = JSON.parse(result1) as { url: string };

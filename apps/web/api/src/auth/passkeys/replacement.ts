@@ -173,6 +173,21 @@ export class PasskeyReplacement {
     });
   }
 
+  async resume(sid: string, current: Express.User, id: string) {
+    return this.database.transaction(async (tx) => {
+      const { flow, state } = await this.operation(tx, sid, current, id, 'proven', 'registering', 'staged');
+      const expiresAt = flow.expiresAt.toISOString();
+
+      if (!state.candidate) {
+        return { expiresAt };
+      }
+
+      const assertion = await this.options(tx, sid, flow, state.candidate, 'commit');
+
+      return { expiresAt, assertion };
+    });
+  }
+
   async registrationOptions(sid: string, current: Express.User, id: string, pinScopes: ReplacementPinScope[]) {
     return this.database.transaction(async (tx) => {
       const { flow, state, user, old } = await this.operation(tx, sid, current, id, 'proven', 'registering');

@@ -2,16 +2,30 @@ import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
 import { emailSchema } from '../email/schema';
-import { commonErrors, expirySchema, identifierSchema, pendingSchema } from '../shared/contracts';
+import { commonErrors, cookieSecurity, expirySchema, identifierSchema, pendingSchema } from '../shared/contracts';
 
-import { passkeyRequest, passkeysContracts } from './contract';
+import { passkeyRequest, passkeysContracts, replacementAssertionDto } from './contract';
 
 const operation = { operationId: identifierSchema };
 const recoveryCode = z.string().regex(/^[0-9]{6}$/);
 
 export const recoveredPasskeyDto = z.strictObject({ ...operation, csrfToken: z.string(), expiresAt: expirySchema });
+export const resumedPasskeyDto = recoveredPasskeyDto.extend({ assertion: replacementAssertionDto.optional() });
 
 export const passkeyRecoveryContracts = {
+  resume: defineRoute({
+    ...passkeysContracts.registrationOptions,
+    path: '/passkeys/recovery/resume',
+    operationId: 'passkeys_recovery_resume',
+    summary: 'Resume the replacement bound to the restricted Vault cookie',
+    security: cookieSecurity,
+    request: passkeyRequest({}),
+    responses: {
+      ...commonErrors,
+      200: { description: 'Restricted replacement.', content: { 'application/json': { schema: resumedPasskeyDto } } },
+      204: { description: 'No restricted replacement.' },
+    },
+  }),
   request: defineRoute({
     ...passkeysContracts.registrationOptions,
     path: '/passkeys/recovery/request',

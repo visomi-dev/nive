@@ -95,7 +95,11 @@ export class VaultReturnScreen {
   protected readonly recovery = computed(() => {
     const workspace = this.workspace();
 
-    return !workspace.hasBinding() || (workspace.missingPasskey() && !workspace.showPin());
+    return (
+      this.router.lastSuccessfulNavigation()?.extras.info === 'passkey-recovery' ||
+      !workspace.hasBinding() ||
+      (workspace.missingPasskey() && !workspace.showPin())
+    );
   });
   protected readonly pairingFrom = computed(() =>
     personalPath.test(this.returnAddress().split(/[?#]/, 1)[0]) ? 'personal' : 'home',
