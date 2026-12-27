@@ -4,6 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { confirmationCopy, confirmChange } from './support/change-confirmation';
 import {
   expect,
   expectOneTimeCode,
@@ -11,6 +12,7 @@ import {
   address,
   password,
   signup,
+  submitEmailEntry,
   logout,
   passwordStart,
   completeAuthRequest,
@@ -204,22 +206,25 @@ for (const locale of ['en', 'es']) {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: theme === 'light' ? 'reduce' : 'no-preference' });
       });
 
-      for (const [path, endpoint, area] of [
-        ['sign-up', 'passkeys/registration/options', { tag: '@sign-up' }],
-        ['sign-up/password', 'password/sign-up', { tag: '@sign-up' }],
-        ['forgot-password', 'password/reset/request', { tag: '@pwd-reset' }],
-        ['recovery', 'recovery/request', { tag: '@recovery-codes' }],
-        ['device-approval', 'device-approval/request', { tag: '@devices' }],
+      for (const [surface, path, endpoint, area] of [
+        ['vault', 'passkey/sign-up', 'passkeys/combined/registration/options', { tag: '@sign-up' }],
+        ['auth', 'auth/sign-up/password', 'password/sign-up', { tag: '@sign-up' }],
+        ['auth', 'auth/forgot-password', 'password/reset/request', { tag: '@pwd-reset' }],
+        ['auth', 'auth/recovery', 'recovery/request', { tag: '@recovery-codes' }],
+        ['auth', 'auth/device-approval', 'device-approval/request', { tag: '@devices' }],
       ] as const) {
         test(`${path} keeps progress in its initiating button`, area, async ({ page, browserName }) => {
           // eslint-disable-next-line playwright/no-skipped-test -- WebAuthn coverage uses Chromium.
-          test.skip(path === 'sign-up' && browserName !== 'chromium', 'Passkey browser coverage uses Chromium.');
+          test.skip(
+            path === 'passkey/sign-up' && browserName !== 'chromium',
+            'Passkey browser coverage uses Chromium.',
+          );
 
-          await page.goto(surfacePath('auth', `/${locale}/auth/${path}`));
+          await page.goto(surfacePath(surface, `/${locale}/${path}`));
 
           await page.locator('input[type="email"]').fill(address());
 
-          await fillSignupPassword(page, path);
+          await fillSignupPassword(page, path.replace(/^auth\//, ''));
 
           await checkBusy(
             page,
@@ -248,15 +253,13 @@ for (const locale of ['en', 'es']) {
             });
           });
 
-          await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
+          await page.goto(surfacePath('vault', `/${locale}/passkey/sign-up`));
 
           await page.locator('input[type="email"]').fill(address());
 
           const button = page.locator('button[type="submit"]');
 
-          await expect(button).toHaveText(
-            locale === 'es' ? 'Crear con huella o rostro' : 'Create with fingerprint or face',
-          );
+          await expect(button).toHaveText(locale === 'es' ? 'Crear mi llave de acceso' : 'Create my passkey');
 
           const before = await button.boundingBox();
 
@@ -289,9 +292,7 @@ for (const locale of ['en', 'es']) {
           expect(after?.width).toBe(before?.width);
           expect(after?.height).toBe(before?.height);
 
-          await expect(page).toHaveURL(
-            (url) => url.hostname === 'auth.nive.localhost' && url.pathname === `/${locale}/auth/sign-up`,
-          );
+          await expect(page).toHaveURL(surfacePath('vault', `/${locale}/passkey/sign-up`));
         },
       );
 
@@ -376,23 +377,41 @@ for (const locale of ['en', 'es']) {
       });
 
       test('password changes keep progress in the save button', { tag: '@pwd-auth' }, async ({ page }) => {
-        await signup(page);
+        const email = await signup(page);
 
         await page.goto(surfacePath('app', `/${locale}/security/password`));
+
+        await page
+          .getByRole('button', { name: locale === 'es' ? 'Cambiar contraseña' : 'Change password', exact: true })
+          .click();
+
+        await confirmChange(page, { email }, locale);
 
         await page.locator('#manage-password').fill(password);
 
         await checkBusy(page, page.locator('button[type="submit"]'), 'password/change', 'password-change-busy.png');
       });
 
-      test('account email change keeps progress in the email form', { tag: '@otp' }, async ({ page }) => {
-        await signup(page);
+      test('account email confirmation keeps progress in its submit button', { tag: '@otp' }, async ({ page }) => {
+        const email = await signup(page);
+        const copy = confirmationCopy(locale);
 
         await page.goto(surfacePath('app', `/${locale}/account`));
 
-        await page.locator('input[type="email"]').fill(address());
+        await submitEmailEntry(page, address());
 
-        await checkBusy(page, page.locator('app-email-entry button'), 'email/change/request', 'change-email-busy.png');
+        await expect(page.getByLabel(copy.code, { exact: true })).toBeEditable();
+
+        const code = await readMailCode(email);
+
+        await page.getByLabel(copy.code, { exact: true }).fill(code);
+
+        await checkBusy(
+          page,
+          page.getByRole('button', { name: copy.confirm, exact: true }),
+          'change-proof/verify',
+          'change-email-busy.png',
+        );
       });
 
       test(

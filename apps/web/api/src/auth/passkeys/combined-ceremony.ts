@@ -1,43 +1,14 @@
-import {
-  generateAuthenticationOptions,
-  verifyAuthenticationResponse,
-  type AuthenticationResponseJSON,
-} from '@simplewebauthn/server';
+import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { authSchema, type Database } from '@visomi-stack/backend-db';
-import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { AuthConfig } from '../shared/config';
+import type { authenticationResponseSchema, registrationResponseSchema } from './contract';
 
-import { combinedVaultAssertionSchema } from './contract';
-
-const { challenges, credentials } = authSchema;
-
-type Challenge = typeof challenges.$inferSelect;
-type Purpose = Challenge['purpose'];
+const { credentials } = authSchema;
 
 const topLevel = z.looseObject({ crossOrigin: z.literal(false).optional(), topOrigin: z.undefined().optional() });
-
-export function authenticationPurpose(purpose: 'sign-in' | 'combined'): Purpose {
-  return purpose === 'combined' ? 'combined-authentication' : 'authentication';
-}
-
-export function isCombinedCeremony(purpose: Purpose): boolean {
-  return purpose === 'combined-signup' || purpose === 'combined-authentication';
-}
-
-export function boundChallenge(config: AuthConfig, sid: string, id: string, purpose: Purpose) {
-  return and(
-    eq(challenges.id, id),
-    eq(challenges.sessionId, sid),
-    eq(challenges.purpose, purpose),
-    gt(challenges.expiresAt, new Date()),
-    ...(isCombinedCeremony(purpose)
-      ? [eq(challenges.rpId, config.vaultRpId), eq(challenges.origin, config.origin)]
-      : []),
-  );
-}
 
 export function requireTopLevel(encoded: string): void {
   try {
@@ -65,48 +36,18 @@ export function requireBackupEligibility(deviceType: string, backupEligible: boo
   }
 }
 
-export function requireCombinedVaultAssertion(response: unknown): void {
-  const parsed = combinedVaultAssertionSchema.safeParse(response);
+export async function requireAssertionCandidate(database: Database, credentialId: string, subjectId: string | null) {
+  const [candidate] = await database.select().from(credentials).where(eq(credentials.credentialId, credentialId));
 
-  if (!parsed.success) {
+  if (!candidate) {
     throw new HttpError(400, 'passkey_invalid');
   }
 
-  requireTopLevel(parsed.data.response.clientDataJSON);
-}
-
-export function requireChallenge(pending: Challenge | undefined): Challenge {
-  if (!pending) {
-    throw new HttpError(400, 'challenge_invalid');
+  if (subjectId && subjectId !== candidate.userId) {
+    throw new AuthHttpError(403, 'identity_mismatch');
   }
 
-  return pending;
-}
-
-export async function vaultAssertionOptions(
-  rpID: string,
-  rows: Pick<typeof authSchema.credentials.$inferSelect, 'credentialId' | 'purpose'>[],
-) {
-  const options = await generateAuthenticationOptions({
-    rpID,
-    userVerification: 'required',
-    allowCredentials: rows.map(({ credentialId }) => ({ id: credentialId })),
-  });
-  const combinedCredentialIds = rows
-    .filter(({ purpose }) => purpose === 'combined')
-    .map(({ credentialId }) => credentialId);
-
-  return { options, ...(combinedCredentialIds.length && { combinedCredentialIds }) };
-}
-
-export async function hasCombinedRegistration(database: Database, credentialId: string) {
-  const [key] = await database
-    .select({ id: credentials.id })
-    .from(credentials)
-    .where(and(eq(credentials.credentialId, credentialId), eq(credentials.purpose, 'combined')))
-    .limit(1);
-
-  return Boolean(key);
+  return candidate;
 }
 
 export async function combinedAuthenticationCredentials(
@@ -119,7 +60,6 @@ export async function combinedAuthenticationCredentials(
     .from(credentials)
     .where(
       and(
-        eq(credentials.purpose, 'combined'),
         eq(credentials.rpId, rpId),
         isNull(credentials.revokedAt),
         credentialId ? eq(credentials.credentialId, credentialId) : undefined,
@@ -134,15 +74,42 @@ export async function combinedAuthenticationCredentials(
   return allowed;
 }
 
+export async function verifyPasskeyRegistration(
+  response: z.output<typeof registrationResponseSchema>,
+  expectedOrigin: string,
+  expectedRPID: string,
+  expectedChallenge: (value: string) => boolean,
+) {
+  const result = await verifyRegistrationResponse({
+    response: { ...response, clientExtensionResults: {} },
+    expectedChallenge,
+    expectedOrigin,
+    expectedRPID,
+    requireUserPresence: true,
+    requireUserVerification: true,
+  }).catch(() => {
+    throw new HttpError(400, 'passkey_invalid');
+  });
+
+  if (!result.verified || result.registrationInfo.credential.id !== response.id) {
+    throw new HttpError(400, 'passkey_invalid');
+  }
+
+  return result.registrationInfo;
+}
+
 export async function verifyPasskeyAssertion(
-  response: AuthenticationResponseJSON,
-  credential: typeof credentials.$inferSelect,
+  response: z.output<typeof authenticationResponseSchema>,
+  credential: Pick<
+    typeof credentials.$inferSelect,
+    'credentialId' | 'publicKey' | 'counter' | 'transports' | 'backupEligible'
+  >,
   expectedOrigin: string,
   expectedRPID: string,
   expectedChallenge: (value: string) => boolean,
 ) {
   const result = await verifyAuthenticationResponse({
-    response,
+    response: { ...response, clientExtensionResults: {} },
     credential: {
       id: credential.credentialId,
       publicKey: Buffer.from(credential.publicKey, 'base64url'),
@@ -162,4 +129,19 @@ export async function verifyPasskeyAssertion(
   }
 
   return result.authenticationInfo;
+}
+
+export function credentialWriteFailed(error: unknown): never {
+  // Drizzle wraps the PostgreSQL error in a query error.
+  const cause = error instanceof Error ? error.cause : undefined;
+  const conflict = z.object({
+    code: z.literal('23505'),
+    constraint: z.literal('auth_credentials_one_active_per_user_idx'),
+  });
+
+  if (conflict.safeParse(cause).success) {
+    throw new HttpError(409, 'active_passkey_exists');
+  }
+
+  throw error;
 }

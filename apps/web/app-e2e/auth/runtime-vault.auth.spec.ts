@@ -1,9 +1,11 @@
 /* eslint-disable max-lines -- Keep runtime browser ceremonies together in one auth shard. */
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import type { ImportRow } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
+import { workspaceRoot } from '@nx/devkit';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 import type { Page } from '@playwright/test';
@@ -30,8 +32,10 @@ import {
   approveRuntimeAccount,
   expectEncryptedRuntimeRecovery,
   joinRuntimeVault,
+  type RuntimeFactory,
   type RuntimeFixture,
 } from './support/runtime';
+import { interruptRuntimePushFile } from './support/interrupt-runtime-push';
 import { expectPairedImportReplay, writeRuntimeCsv } from './support/import';
 import {
   addExpense,
@@ -53,6 +57,25 @@ const publishedActivityBundle = process.env['ACTIVITY_RUNTIME_BUNDLE'];
 const pin = '208146';
 const pinOnlyWarning =
   'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
+
+async function runtimeWithPushInterruption(runtime: RuntimeFactory, origin: string) {
+  const previous = process.env['NODE_OPTIONS'];
+  const preload = pathToFileURL(join(workspaceRoot, 'apps/web/app-e2e/auth/support/interrupt-runtime-push.ts'));
+
+  process.env['NODE_OPTIONS'] = [previous, `--import=${preload.href}`].filter(Boolean).join(' ');
+
+  try {
+    const local = await runtime(origin, { publishedBundle: publishedHouseholdBundle });
+
+    return local;
+  } finally {
+    if (previous === undefined) {
+      delete process.env['NODE_OPTIONS'];
+    } else {
+      process.env['NODE_OPTIONS'] = previous;
+    }
+  }
+}
 
 async function capturePersonalActivity(page: Page, movement: string) {
   const directory = process.env['ACTIVITY_SCREENSHOT_DIR'];
@@ -638,7 +661,7 @@ test(
   async ({ page: owner, browser, baseURL, runtime }) => {
     // Setup, enrollment and rotation can consume separate gateway request windows.
     test.setTimeout(360_000);
-    const local = await runtime(baseURL!, { publishedBundle: publishedHouseholdBundle });
+    const local = await runtimeWithPushInterruption(runtime, baseURL!);
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
@@ -854,12 +877,33 @@ test(
         '--description',
         entry,
       ];
+      const interruption = join(local.directory, interruptRuntimePushFile);
 
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const { stdout } = await household(...args);
+      await writeFile(interruption, '', { mode: 0o600 });
 
-        expect(JSON.parse(stdout)).toEqual({ status: 'applied', data: { entryIds: [expenseId] } });
-      }
+      await expect(household(...args)).rejects.toMatchObject({
+        stdout: expect.not.stringContaining('"status":"applied"'),
+      });
+
+      const interrupted = await readFile(snapshot, 'utf8');
+
+      expect(JSON.parse(interrupted)).toMatchObject({ outbox: { write: { protocol: 2 }, seen: false } });
+
+      await expect(readMonth()).resolves.toMatchObject({
+        data: { expenses: expect.arrayContaining([expect.objectContaining({ id: expenseId, description: entry })]) },
+      });
+
+      const reconciled = await readFile(snapshot, 'utf8');
+
+      expect(JSON.parse(reconciled)).not.toHaveProperty('outbox');
+
+      const { stdout } = await household(...args);
+
+      expect(JSON.parse(stdout)).toEqual({ status: 'applied', data: { entryIds: [expenseId] } });
+
+      await expect(readFile(interruption, 'utf8')).resolves.toBe('lost\nretried and accepted once\n');
+
+      await unlink(interruption);
 
       const row = owner.getByRole('listitem').filter({ hasText: entry });
       const viewAll = owner.getByRole('link', { name: 'View all', exact: true });

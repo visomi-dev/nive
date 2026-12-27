@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const fixture = (name) => new URL(`../../../../shared/db/fixtures/${name}-v1.json`, import.meta.url);
 const read = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
 const devices = read('devices');
-const sync = read('sync');
+const sync = JSON.parse(readFileSync(new URL('../../../../shared/db/fixtures/sync-v2.json', import.meta.url), 'utf8'));
 const { key, ownerId, deviceId, keys } = devices.challenge;
 const tuple = ({ kind, tenantId, groupId = null, resourceId = null }) => [kind, tenantId, groupId, resourceId];
 const hash = (message) => createHash('sha256').update(message).digest('base64url');
@@ -97,7 +97,7 @@ if (process.argv.includes('--generate')) {
     };
 
     return {
-      protocol: 1,
+      protocol: 2,
       floor: head,
       proof: {
         ...proof,

@@ -17,7 +17,6 @@ import { csrf, rateLimit, requireFresh, requireRecoveryAuthentication } from './
 
 const config = authConfig({
   origin: 'http://localhost',
-  rpId: 'localhost',
   secret: 'synthetic-session-secret-with-32-bytes',
 });
 

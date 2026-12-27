@@ -1,16 +1,13 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test, password } from './support/fixtures';
+import { expect, test, password, surfacePath } from './support/fixtures';
 
 for (const locale of ['en', 'es'] as const) {
   for (const method of ['passkey', 'password'] as const) {
-    const suffix = method === 'password' ? '/password' : '';
-    const endpoint = method === 'passkey' ? 'passkeys/authentication/options' : 'password/sign-in';
-    const labels = {
-      en: { passkey: 'Sign in with a passkey', password: 'Sign in' },
-      es: { passkey: 'Entrar con llave de acceso', password: 'Entrar' },
-    } as const;
-    const name = labels[locale][method];
+    const passkey = method === 'passkey';
+    const endpoint = passkey ? 'passkeys/combined/authentication/options' : 'password/sign-in';
+    const signInPath = passkey ? '/passkey/sign-in' : '/auth/sign-in/password';
+    const name = locale === 'en' ? 'Sign in' : 'Entrar';
     const emailLabel = locale === 'en' ? 'Email address' : 'Correo electrónico';
     const prepare =
       method === 'password'
@@ -67,7 +64,7 @@ for (const locale of ['en', 'es'] as const) {
         const button = page.getByRole('button', { name, exact: true });
 
         try {
-          await page.goto(`/${locale}/auth/sign-in${suffix}`, { waitUntil: 'commit' });
+          await page.goto(surfacePath(passkey ? 'vault' : 'auth', `/${locale}${signInPath}`), { waitUntil: 'commit' });
 
           await expect(button).toBeDisabled();
 

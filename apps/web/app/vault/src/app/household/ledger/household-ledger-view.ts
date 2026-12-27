@@ -186,9 +186,7 @@ export class HouseholdLedgerView {
   protected readonly selected = computed(() => {
     const fragment = this.fragment();
 
-    return this.rows().find(
-      (row) => fragment === this.entryFragment(row) || fragment === `household-row-${row.kind}${row.entry.id}`,
-    );
+    return this.rows().find((row) => fragment === this.entryFragment(row));
   });
   protected readonly monthName = computed(() =>
     new Intl.DateTimeFormat(this.locale === 'es' ? 'es-MX' : this.locale, {

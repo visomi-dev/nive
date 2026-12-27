@@ -2,27 +2,44 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { EmailIdentity } from '../email/service';
-import { Passkeys } from '../passkeys/service';
 import { SessionHandoff } from '../sessions/handoff';
 import { SessionResponses } from '../sessions/response';
 import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
+import { requireVaultOrigin } from '../shared/security';
 import { SecurityNotifications } from '../shared/notifications';
 
-import type {
-  AuthenticatePasskeyInput,
-  CombinedAuthenticationInput,
-  CombinedAuthenticationOptionsInput,
-  CombinedRegistrationInput,
-  CombinedRegistrationOptionsInput,
-  RegisterPasskeyInput,
-  RegistrationOptionsInput,
-  RenamePasskeyInput,
-  RevokePasskeyInput,
+import {
+  registrationOptionsDto,
+  replacementStartDto,
+  replacementAssertionDto,
+  replacementInventoryDto,
+  type ReplacementBody,
+  authenticationOptionsDto,
+  credentialListDto,
+  credentialIdsDto,
+  type VaultPasskeyVerifyInput,
+  type CombinedAuthenticationInput,
+  type CombinedAuthenticationOptionsInput,
+  type CombinedRegistrationInput,
+  type CombinedRegistrationOptionsInput,
+  type RenamePasskeyInput,
+  type RevokePasskeyInput,
+  type StepUpOptionsInput,
+  type StepUpVerifyInput,
+  type FirstPasskeyOptionsInput,
+  type FirstPasskeyVerifyInput,
 } from './contract';
+import { FirstPasskeyProof } from './first-proof';
+import { Passkeys } from './service';
+import { PasskeyRecoveryController } from './recovery-controller';
+import { PasskeyReplacement } from './replacement';
 
 export class PasskeysController {
+  private readonly replacement = inject(PasskeyReplacement);
+  private readonly firstProof = inject(FirstPasskeyProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly passkeys = inject(Passkeys);
   private readonly email = inject(EmailIdentity);
@@ -30,106 +47,21 @@ export class PasskeysController {
   private readonly handoff = inject(SessionHandoff);
   private readonly responses = inject(SessionResponses);
 
-  async registrationOptions(request: Request, response: Response, input: RegistrationOptionsInput) {
-    if (request.user && Object.keys(input.body).length) {
-      throw new HttpError(400, 'request_invalid');
-    }
-
-    const email = 'email' in input.body ? input.body.email : undefined;
-
-    if (!request.user && this.config.singlePasskeySignup === 'on') {
-      throw new HttpError(409, 'combined_signup_required');
-    }
-
-    if (!request.user && !email) {
-      throw new HttpError(400, 'email_invalid');
-    }
-
-    const result = await this.passkeys.registrationOptions(request.sessionID, request.user, email);
-
-    response.json(result);
-  }
-
-  async registerPasskey(request: Request, response: Response, input: RegisterPasskeyInput) {
-    const result = await this.passkeys.register(
-      request.sessionID,
-      input.body.challengeId,
-      input.body.response,
-      input.body.label,
-      { user: request.user, origin: this.origin(request) },
-    );
-
-    await this.responses.establish(request, result);
-
-    let verification = {};
-
-    if (result.level === 'unverified' && result.email) {
-      const result1 = await this.email.emailStart(request.sessionID, result, resolveMailLocale(request));
-
-      verification = result1;
-    }
-
-    response.status(201).json({ ...sessionView(request), ...verification });
-  }
-
-  async authenticationOptions(request: Request, response: Response) {
-    const result = await this.passkeys.authenticationOptions(request.sessionID);
-
-    response.json(result);
-  }
-
-  async authenticatePasskey(request: Request, response: Response, input: AuthenticatePasskeyInput) {
-    const result = await this.passkeys.authenticate(request.sessionID, input.body.challengeId, input.body.response, {
-      enrollment: request.user?.grantId ? request.user : undefined,
-      origin: this.origin(request),
-    });
-
-    if (request.user && request.user.id !== result.id) {
-      throw new AuthHttpError(403, 'identity_mismatch');
-    }
-
-    const recovering = Boolean(request.user?.grantId);
-
-    await this.responses.establish(request, result);
-
-    if (recovering && result.level === 'full') {
-      await this.notifications.notify(result.email, 'passkey_recovered', resolveMailLocale(request));
-    }
-
-    response.json(sessionView(request));
-  }
+  readonly recovery = inject(PasskeyRecoveryController);
 
   async combinedRegistrationOptions(request: Request, response: Response, { body }: CombinedRegistrationOptionsInput) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
 
-    if (this.config.singlePasskeySignup !== 'on' && !(this.config.singlePasskeySignup === 'preview' && body.preview)) {
-      throw new AuthHttpError(403, 'permission_denied');
-    }
+    const options = await this.passkeys.registrationOptions(request.sessionID, request.user, body.email);
 
-    const options = await this.passkeys.registrationOptions(request.sessionID, request.user, body.email, 'combined');
-
-    response.json(options);
+    response.json(registrationOptionsDto.parse(options));
   }
 
   async registerCombined(request: Request, response: Response, { body }: CombinedRegistrationInput) {
-    this.requireVaultOrigin(request);
-    const result = await this.passkeys
-      .register(request.sessionID, body.challengeId, { ...body.response, clientExtensionResults: {} }, undefined, {
-        user: request.user,
-        origin: this.config.origin,
-        purpose: 'combined',
-      })
-      .catch(async (error: unknown) => {
-        if (body.resume && HttpError.is(error) && error.code === 'challenge_invalid') {
-          const committed = await this.passkeys.hasCombinedRegistration(body.response.id);
-
-          if (!committed) {
-            throw new HttpError(400, 'registration_uncommitted');
-          }
-        }
-
-        throw error;
-      });
+    requireVaultOrigin(request, this.config);
+    const result = await this.passkeys.register(request.sessionID, body.challengeId, body.response, {
+      user: request.user,
+    });
 
     await this.responses.establish(request, result);
 
@@ -141,91 +73,183 @@ export class PasskeysController {
   async combinedAuthenticationOptions(
     request: Request,
     response: Response,
-    { body }: CombinedAuthenticationOptionsInput,
+    { body }: CombinedAuthenticationOptionsInput | StepUpOptionsInput,
   ) {
-    this.requireVaultOrigin(request);
-    const intent = body.intent ? this.handoff.readStepUp(body.intent) : undefined;
-    const constraint =
-      body.credentialId || intent ? { credentialId: body.credentialId, subjectId: intent?.subjectId } : undefined;
-    const options = await this.passkeys.authenticationOptions(request.sessionID, 'combined', constraint);
+    requireVaultOrigin(request, this.config);
+    const intent = 'intent' in body ? body.intent : undefined;
+    const credentialId = 'credentialId' in body ? body.credentialId : undefined;
 
-    response.json(options);
+    if (credentialId && !request.user) {
+      throw new HttpError(400, 'request_invalid');
+    }
+
+    const subjectId = intent ? this.handoff.readStepUp(intent).subjectId : request.user?.id;
+    const constraint = credentialId || intent ? { credentialId, intent, subjectId } : undefined;
+    const options = await this.passkeys.authenticationOptions(request.sessionID, constraint);
+
+    response.json(authenticationOptionsDto.parse(options));
   }
 
-  async authenticateCombined(request: Request, response: Response, { body }: CombinedAuthenticationInput) {
-    this.requireVaultOrigin(request);
-    const result = await this.passkeys.authenticate(
-      request.sessionID,
-      body.challengeId,
-      { ...body.response, clientExtensionResults: {} },
-      { origin: this.config.origin, purpose: 'combined' },
-    );
+  async authenticateCombined(
+    request: Request,
+    response: Response,
+    { body }: CombinedAuthenticationInput | StepUpVerifyInput,
+  ) {
+    requireVaultOrigin(request, this.config);
+    const intent = 'intent' in body ? body.intent : undefined;
+    const result = await this.passkeys.authenticate(request.sessionID, body.challengeId, body.response, {
+      intent,
+    });
 
-    if (body.intent) {
-      this.handoff.requireStepUp(body.intent, result);
+    if (intent) {
+      this.handoff.requireStepUp(intent, result);
     }
 
     if (request.user && request.user.id !== result.id) {
       throw new AuthHttpError(403, 'identity_mismatch');
     }
 
-    await this.responses.establish(request, result);
+    await this.responses.establish(request, result, intent);
 
     response.json(sessionView(request));
   }
 
-  async listPasskeys(request: Request, response: Response) {
-    const result = await this.passkeys.list(requirePrincipal(request));
-
-    response.json({ credentials: result });
-  }
-
-  async vaultCredentialIds(request: Request, response: Response) {
-    const credentialIds = await this.passkeys.vaultCredentialIds(requirePrincipal(request));
-
-    response.json({ credentialIds });
-  }
-
-  async renamePasskey(request: Request, response: Response, input: RenamePasskeyInput) {
-    await this.passkeys.rename(request.sessionID, requirePrincipal(request), input.params.id, input.body.label);
-
-    response.status(204).end();
-  }
-
-  async revokePasskey(request: Request, response: Response, input: RevokePasskeyInput) {
-    await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id);
-
-    response.status(204).end();
-  }
-
-  async vaultRegistrationOptions(request: Request, response: Response) {
-    const result = await this.passkeys.registrationOptions(
+  async startFirstPasskey(request: Request, response: Response) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.firstProof.start(
       request.sessionID,
       requirePrincipal(request),
-      undefined,
-      'vault-unlock',
+      resolveMailLocale(request),
     );
 
     response.json(result);
   }
 
-  async registerVaultPasskey(request: Request, response: Response, input: RegisterPasskeyInput) {
-    await this.passkeys.register(request.sessionID, input.body.challengeId, input.body.response, input.body.label, {
+  async firstPasskeyOptions(request: Request, response: Response, { body }: FirstPasskeyOptionsInput) {
+    requireVaultOrigin(request, this.config);
+    const options = await this.passkeys.registrationOptions(
+      request.sessionID,
+      requirePrincipal(request),
+      undefined,
+      body,
+    );
+
+    response.json(registrationOptionsDto.parse(options));
+  }
+
+  async verifyFirstPasskey(request: Request, response: Response, { body }: FirstPasskeyVerifyInput) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.passkeys.register(request.sessionID, body.challengeId, body.response, {
       user: requirePrincipal(request),
-      origin: this.config.origin,
-      purpose: 'vault-unlock',
+      first: true,
     });
 
-    response.status(201).end();
+    await this.responses.establish(request, result);
+
+    response.status(201).json(sessionView(request));
+  }
+
+  async startReplacement(request: Request, response: Response, { body }: ReplacementBody<'start'>) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.replacement.start(
+      request.sessionID,
+      requirePrincipal(request),
+      body.proof,
+      resolveMailLocale(request),
+      request.session.totpEnrolled,
+    );
+
+    response.json(replacementStartDto.parse(result));
+  }
+
+  async proveReplacement(request: Request, response: Response, { body }: ReplacementBody<'proof'>) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.replacement.prove(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.proof,
+    );
+
+    response.json(replacementInventoryDto.parse(result));
+  }
+
+  async replacementOptions(request: Request, response: Response, { body }: ReplacementBody<'options'>) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.replacement.registrationOptions(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.pinScopes,
+    );
+
+    response.json(registrationOptionsDto.parse(result));
+  }
+
+  async stageReplacement(request: Request, response: Response, { body }: ReplacementBody<'verify'>) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.replacement.register(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.challengeId,
+      body.response,
+    );
+
+    response.json(replacementAssertionDto.parse(result));
+  }
+
+  async commitReplacement(request: Request, response: Response, { body }: ReplacementBody<'commit'>) {
+    requireVaultOrigin(request, this.config);
+    const result = await this.replacement.commit(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      body.challengeId,
+      body.response,
+    );
+
+    try {
+      await this.responses.establish(request, result);
+    } finally {
+      await this.notifications.notify(result.email, 'passkey_replaced', resolveMailLocale(request));
+    }
+
+    response.json(sessionView(request));
+  }
+
+  async cancelReplacement(request: Request, response: Response, { body }: ReplacementBody<'cancel'>) {
+    requireVaultOrigin(request, this.config);
+
+    const user = requirePrincipal(request);
+
+    await this.replacement.cancel(request.sessionID, user, body.operationId);
+
+    if (user.level === 'passkey-recovery') {
+      await this.responses.send(request, response, null);
+
+      return;
+    }
+
+    response.status(204).end();
+  }
+
+  async vaultCredentialIds(request: Request, response: Response) {
+    const credentialIds = await this.passkeys.vaultCredentialIds(requirePrincipal(request));
+
+    response.json(credentialIdsDto.parse({ credentialIds }));
   }
 
   async vaultAuthenticationOptions(request: Request, response: Response) {
+    requireVaultOrigin(request, this.config);
     const result = await this.passkeys.vaultAuthenticationOptions(request.sessionID, requirePrincipal(request));
 
-    response.json(result);
+    response.json(authenticationOptionsDto.parse(result));
   }
 
-  async verifyVaultPasskey(request: Request, response: Response, input: AuthenticatePasskeyInput) {
+  async verifyVaultPasskey(request: Request, response: Response, input: VaultPasskeyVerifyInput) {
+    requireVaultOrigin(request, this.config);
+
     await this.passkeys.verifyVaultAuthentication(
       request.sessionID,
       requirePrincipal(request),
@@ -237,38 +261,25 @@ export class PasskeysController {
   }
 
   async listVaultPasskeys(request: Request, response: Response) {
-    const credentials = await this.passkeys.list(requirePrincipal(request), 'vault-unlock');
+    const credentials = await this.passkeys.list(requirePrincipal(request));
 
-    response.json({ credentials });
+    response.json(credentialListDto.parse({ credentials }));
   }
 
   async renameVaultPasskey(request: Request, response: Response, input: RenamePasskeyInput) {
-    await this.passkeys.rename(
-      request.sessionID,
-      requirePrincipal(request),
-      input.params.id,
-      input.body.label,
-      'vault-unlock',
-    );
+    await this.passkeys.rename(request.sessionID, requirePrincipal(request), input.params.id, input.body.label);
 
     response.status(204).end();
   }
 
   async revokeVaultPasskey(request: Request, response: Response, input: RevokePasskeyInput) {
-    await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id, 'vault-unlock');
+    await this.passkeys.revoke(
+      request.sessionID,
+      requirePrincipal(request),
+      input.params.id,
+      changeAuthorization(request, input.body.proof),
+    );
 
     response.status(204).end();
-  }
-
-  private requireVaultOrigin(request: Request) {
-    if (request.get('origin') !== this.config.origin || request.get('host') !== new URL(this.config.origin).host) {
-      throw new AuthHttpError(403, 'permission_denied');
-    }
-  }
-
-  private origin(request: Request): string {
-    const origin = request.get('origin');
-
-    return [this.config.authOrigin, this.config.appOrigin].find((allowed) => allowed === origin) ?? this.config.origin;
   }
 }

@@ -14,7 +14,7 @@ import {
 import {
   syncCheckpointMessage,
   syncReadSchema,
-  syncWriteSchema,
+  syncBatchSchema,
   vaultLocalKey,
   type MembershipHead,
   type SyncEvent,
@@ -32,7 +32,7 @@ import { VaultLedger } from './vault-ledger';
 import { FileVaultStorage } from './vault-storage';
 
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
-const member = { id: crypto.randomUUID(), label: 'Synthetic new participant' };
+const member = { id: crypto.randomUUID(), name: 'Synthetic new participant' };
 const former = { id: crypto.randomUUID(), name: 'Synthetic former participant' };
 const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 const expense = {
@@ -54,10 +54,12 @@ const signal = new AbortController().signal;
 const today = '2026-12-21';
 
 function exampleLedger() {
-  let ledger = createHouseholdLedger('MXN', owner);
+  let ledger: HouseholdLedger = createHouseholdLedger('MXN', owner);
 
   ledger = {
     ...ledger,
+    version: 2,
+    inviteLabels: { [member.id]: { name: member.name } },
     members: [...ledger.members, former, { id: crypto.randomUUID(), name: 'Synthetic unused former participant' }],
   };
   ledger = changeHouseholdLedger(ledger, { kind: 'add-expense', value: expense });
@@ -128,7 +130,7 @@ it('reads active and historical participants, monthly totals and due recurring d
         spentMinor: '0',
         members: [
           { ...owner, active: true },
-          { id: member.id, name: member.label, active: true },
+          { id: member.id, name: member.name, active: true },
           { ...former, active: false, contributedMinor: '1050' },
         ],
       },
@@ -253,7 +255,7 @@ it('does not add a second copy when an expense add is retried with the same ID',
 });
 
 // Argon2id derivation is CPU-bound and can be slow on shared CI runners.
-it('retries exact legacy writes and atomically opens a read-only Household index', async () => {
+it('retries exact v2 writes and atomically opens a read-only Household index', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-household-outbox-'));
   const head: MembershipHead = {
     ownerId: owner.id,
@@ -283,7 +285,7 @@ it('retries exact legacy writes and atomically opens a read-only Household index
     csrf: 'synthetic-csrf',
     async request(path: string, _signal: AbortSignal, body: unknown) {
       if (path.endsWith('/participants')) {
-        return [member];
+        return [{ id: member.id, label: null }];
       }
 
       if (path.endsWith('/sync/pull')) {
@@ -291,7 +293,7 @@ it('retries exact legacy writes and atomically opens a read-only Household index
         const last = events.at(-1);
 
         return {
-          protocol: 1,
+          protocol: 2,
           generation: 1,
           epoch: 1,
           phase: 'ready',
@@ -303,7 +305,8 @@ it('retries exact legacy writes and atomically opens a read-only Household index
       }
 
       expect(path).toMatch(/\/sync\/push$/);
-      const write = syncWriteSchema.parse(body);
+      const { protocols: _protocols, ...payload } = body as Record<string, unknown>;
+      const write = syncBatchSchema.parse(payload);
 
       pushes.push(write);
 
@@ -313,10 +316,12 @@ it('retries exact legacy writes and atomically opens a read-only Household index
         throw new Error('unavailable');
       }
 
-      expect(write.expectedRevision).toEqual(events.length);
-      expect(write.envelope.context.objectId).toBe(householdLedgerObjectId);
+      expect(write.writes[0].expectedRevision).toEqual(events.length);
+      expect(write.writes[0].envelope.context.objectId).toBe(householdLedgerObjectId);
 
-      return append(write.envelope);
+      const receipt = append(write.writes[0].envelope);
+
+      return { protocol: 2, ...receipt };
     },
   } as unknown as VaultHttp;
 
@@ -346,12 +351,11 @@ it('retries exact legacy writes and atomically opens a read-only Household index
 
       const first = pushes[0];
 
-      if (first.protocol !== 1) {
-        throw new Error('expected legacy write');
-      }
+      const [{ envelope }] = first.writes;
+      const encoded = await custody.vault.decrypt(envelope.context, envelope);
 
-      const encoded = await custody.vault.decrypt(first.envelope.context, first.envelope);
-
+      expect(first.writes).toHaveLength(1);
+      expect(original.version).toBe(2);
       expect(new TextDecoder().decode(encoded)).toBe(JSON.stringify(original));
       encoded.fill(0);
 
@@ -406,9 +410,9 @@ it('retries exact legacy writes and atomically opens a read-only Household index
       append(nextRoot);
 
       for (const { objectId, revision, text } of units) {
-        const envelope = await seal(objectId, revision, text);
+        const block = await seal(objectId, revision, text);
 
-        append(envelope);
+        append(block);
       }
 
       // Expose the new root without its blocks to simulate an incomplete stream.

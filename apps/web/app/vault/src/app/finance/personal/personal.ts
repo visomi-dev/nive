@@ -21,7 +21,6 @@ import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
-import { legacyDestinationFragment, legacyTopic } from './personal-route';
 import { PersonalState } from './personal-state';
 
 @Component({
@@ -43,7 +42,7 @@ import { PersonalState } from './personal-state';
     RouterOutlet,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, LedgerChanges, PersonalState, PersonalActivityState],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {
@@ -194,35 +193,6 @@ export class PersonalFinance {
 
     this.initialDetectionStarted = true;
     untracked(() => void this.detectVault());
-  });
-
-  private readonly redirectOldLinks = effect(() => {
-    const fragment = this.fragment();
-    const ledger = this.store.ledger();
-
-    if (!fragment || this.webSetup() || this.requested() || this.router.currentNavigation()) {
-      return;
-    }
-
-    const url = this.router.parseUrl(this.router.url);
-    const segments = url.root.children['primary']?.segments;
-
-    if (segments?.length !== 1 || segments[0].path !== 'personal') {
-      return;
-    }
-
-    const topic = legacyTopic(fragment, ledger);
-
-    if (topic) {
-      untracked(
-        () =>
-          void this.router.navigate(['/personal', ...topic], {
-            replaceUrl: true,
-            queryParamsHandling: 'preserve',
-            fragment: legacyDestinationFragment(topic, fragment),
-          }),
-      );
-    }
   });
 
   private readonly finishWebSetup = effect(() => {

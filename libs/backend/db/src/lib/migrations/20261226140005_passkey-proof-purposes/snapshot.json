@@ -1,0 +1,75 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "84568c12-9d87-4409-927a-393057eebf4b",
+  "prevIds": ["0303bf2b-c9f2-4619-8273-b819db5bd91d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_challenges", "binding"],
+      "writes": [
+        "s|col|public.auth_challenges.binding",
+        "n|col|public.auth_challenges.binding",
+        "e|col|public.auth_challenges.binding"
+      ],
+      "reads": ["n|tbl|public.auth_challenges", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.purpose"
+      ],
+      "sqlHash": "ffc10ff8b1d490f3"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_flows"],
+      "writes": ["s|ck|public.auth_flows.auth_flows_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_flows",
+        "n|sch|public",
+        "n|col|public.auth_flows.purpose",
+        "e|col|public.auth_flows.purpose"
+      ],
+      "sqlHash": "7690f9a9f5c8d4f2"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_challenges",
+        "name": "binding",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_flows\",\"auth_flows_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey')"
+      }
+    }
+  ]
+}

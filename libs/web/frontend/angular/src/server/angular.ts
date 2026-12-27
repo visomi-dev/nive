@@ -54,8 +54,7 @@ function splitDocument(
   html: string,
   locale: string,
   nonce: string,
-  origins: Origins,
-  surface: 'auth' | 'app' | 'vault',
+  { origins, surface }: { origins: Origins; surface: 'auth' | 'app' | 'vault' },
 ): string {
   // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
   const base = `/${locale}/`;
@@ -107,6 +106,38 @@ function protectedRedirect(request: Request, auth: AuthRenderContext, options: S
   return signIn.href;
 }
 
+function vaultSignInRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
+  if (
+    !options.origins ||
+    (auth.session && auth.session.access !== 'anonymous') ||
+    !/^\/(en|es)\/auth\/sign-in\/?$/.test(request.path)
+  ) {
+    return undefined;
+  }
+
+  const locale = request.path.split('/')[1];
+  const target = new URL(`/${locale}/passkey/sign-in`, options.origins.vault);
+  const requested = request.query['returnTo'];
+  const returnTo = safeReturnTo(typeof requested === 'string' ? requested : null, `/${locale}/`);
+
+  if (returnTo) {
+    target.searchParams.set('returnTo', returnTo);
+  }
+
+  return target.href;
+}
+
+function documentRedirect(
+  request: Request,
+  auth: AuthRenderContext,
+  options: ServerOptions,
+  surface: NonNullable<ServerOptions['surface']>,
+): string | undefined {
+  const signIn = surface === 'auth' ? vaultSignInRedirect(request, auth, options) : undefined;
+
+  return signIn ?? protectedRedirect(request, auth, options);
+}
+
 export function createAngularApp(
   clientDirectory: string,
   defaultSurface: 'auth' | 'app' | 'vault',
@@ -124,7 +155,10 @@ export function createAngularApp(
   const splitShell = async (locale: string) => {
     const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');
 
-    return splitDocument(shell, locale, shellNonce!, options.origins!, surface);
+    return splitDocument(shell, locale, shellNonce!, {
+      origins: options.origins!,
+      surface,
+    });
   };
   let engine: AngularNodeAppEngine | undefined;
 
@@ -307,7 +341,8 @@ export function createAngularApp(
     const configuredOrigin = options.origins?.[surface];
     const host = configuredOrigin && new URL(configuredOrigin).hostname;
     const auth = options.authContext?.(request) ?? { available: false, session: null };
-    const redirect = protectedRedirect(request, auth, options);
+
+    const redirect = documentRedirect(request, auth, options, surface);
 
     if (redirect) {
       const [, locale, ...segments] = request.path.split('/');
@@ -382,7 +417,10 @@ export function createAngularApp(
           headers.delete('content-length');
           const locale = request.path.split('/')[1];
           const document = options.origins
-            ? splitDocument(html, locale, nonce, options.origins, surface)
+            ? splitDocument(html, locale, nonce, {
+                origins: options.origins,
+                surface,
+              })
             : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
 
           rendered = new Response(document, {

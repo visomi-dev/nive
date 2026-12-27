@@ -1,5 +1,6 @@
 import {
   BrowserVault,
+  type BrowserVaultUnlock,
   DeviceCustody,
   isVaultPin,
   PinUnlock,
@@ -13,10 +14,9 @@ import {
   type VaultState,
   type WrappingContext,
   type KeyDomain,
-  type VaultUnlock,
 } from '@visomi-stack/shared-db';
 
-import { combinedPrfInput, takeCombinedPrf } from '../passkey/combined-prf';
+import { clearCombinedPrf, takeCombinedPrf } from '../passkey/combined-prf';
 import type { ClientDatabase } from '../db/database';
 
 import { vaultLockChannel } from './vault-auto-lock';
@@ -32,7 +32,7 @@ export function browserPrfUnlock(
 ): PrfUnlock {
   const { location, navigator, crypto } = view;
 
-  if (location.hostname !== rpId) {
+  if (!view.isSecureContext || view.top !== view || location.hostname !== rpId) {
     throw new VaultError('origin-mismatch');
   }
 
@@ -42,7 +42,8 @@ export function browserPrfUnlock(
     rpId,
     credentials: navigator.credentials,
     crypto,
-    combinedInput: combinedPrfInput,
+    requireOfflineOwner: true,
+    onCancel: () => clearCombinedPrf(view),
     ...options,
   });
 }
@@ -101,7 +102,7 @@ export async function openVaultDevice(
     provision?: boolean | 'resume';
     pin?: Uint8Array;
     combinePrf?: boolean;
-    evaluated?: VaultUnlock;
+    evaluated?: BrowserVaultUnlock;
     credentials?: CredentialsContainer;
     prf?: PrfUnlock;
     signal: AbortSignal;
@@ -168,6 +169,7 @@ export async function openLocalVault(options: {
   ownerId: string;
   signal: AbortSignal;
   current: () => void;
+  accepted?: () => void;
 }) {
   const { vault, database, key, rpId, pin, allowPasskey, method, ownerId, signal, current } = options;
   const binding = await vault.localLatestBinding(key);
@@ -192,6 +194,7 @@ export async function openLocalVault(options: {
       explicit: requested !== undefined,
       pin,
       allowPasskey,
+      credentials: acceptedCredentials(options.view, options.accepted),
       signal,
       current,
     });
@@ -225,6 +228,33 @@ export async function openLocalVault(options: {
 
     throw error;
   }
+}
+
+function acceptedCredentials(view: Window | null | undefined, accepted?: () => void): CredentialsContainer | undefined {
+  if (!accepted) {
+    return undefined;
+  }
+
+  const credentials = view?.navigator?.credentials;
+
+  if (!credentials) {
+    return undefined;
+  }
+
+  return {
+    async get(options) {
+      const result = await credentials.get(options);
+
+      if (result?.type === 'public-key' && !options?.signal?.aborted) {
+        accepted();
+      }
+
+      return result;
+    },
+    create: (options) => credentials.create(options),
+    preventSilentAccess: () => credentials.preventSilentAccess(),
+    store: (value) => credentials.store(value),
+  };
 }
 
 async function completeLocalAlternate(
@@ -269,7 +299,9 @@ async function openLocalDevice(
   },
 ) {
   if (alternate) {
-    return vault.openAlternate(binding, alternate, rpId, signal, { pin, credentials });
+    const evaluated = pin ? undefined : takeCombinedPrf(view ?? null, alternate, signal);
+
+    return vault.openAlternate(binding, alternate, rpId, signal, { pin, credentials, ...(evaluated && { evaluated }) });
   }
 
   if (!explicit && !allowPasskey && vault.canResume(binding)) {
@@ -371,7 +403,8 @@ export async function openBrowserScope({
   return scope;
 }
 
-type DeviceUnlock = VaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock };
+type DeviceUnlock =
+  BrowserVaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: BrowserVaultUnlock };
 
 export async function openDeviceCustody({
   devices,

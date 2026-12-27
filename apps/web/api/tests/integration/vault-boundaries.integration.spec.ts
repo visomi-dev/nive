@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
-  syncHeadSchema,
+  syncBatchBody,
   syncWatchBody,
   syntheticHybridPolicy,
   type CryptoScope,
@@ -20,6 +20,7 @@ import { createVaultWatch } from '../../src/db/vault-watch';
 
 import { base, fixture, grant, resource } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   bootstrapBody,
@@ -42,7 +43,7 @@ const resign = (device: Identity, value: ReturnType<typeof push>) => {
   return {
     ...body,
     authorization: authorize(device, authorization.key, authorization.epoch, authorization.action, {
-      body,
+      body: syncBatchBody(body),
       target: authorization.target,
       operationId: body.operationId,
     }),
@@ -98,7 +99,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
     await expect(sync.write(f.owner.actor, target, domain, write)).resolves.toMatchObject({ cursor: 1 });
 
     await expect(sync.read(f.owner.actor, target, domain, read, session.csrf)).resolves.toMatchObject({
-      events: [{ envelope: write.envelope }],
+      events: [{ envelope: write.writes[0].envelope }],
     });
 
     const history = await access.withScope(f.owner.actor, keyTarget, 'read', (context) =>
@@ -193,8 +194,8 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const writers = [first, second];
     const rebased = push(writers[loser], proof, {
       epoch: 2,
-      head: committed.value,
-      id: contenders[loser].envelope.context.objectId,
+      head: pushHead(committed.value),
+      id: contenders[loser].writes[0].envelope.context.objectId,
     });
     const receipt = await write(rebased);
 
@@ -202,12 +203,18 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
     await expect(write(rebased)).resolves.toEqual(receipt);
 
-    await expect(write(push(first, proof, { epoch: 2, head: receipt }))).rejects.toMatchObject({
+    await expect(write(push(first, proof, { epoch: 2, head: pushHead(receipt) }))).rejects.toMatchObject({
       code: 'nonce_budget_exhausted',
     });
 
     const csrf = f.owner.browserAuth.csrf;
-    const pull = signedPull(csrf, first, proof.key, { protocols: [1], head: receipt, writerState: true }, { epoch: 2 });
+    const pull = signedPull(
+      csrf,
+      first,
+      proof.key,
+      { protocols: [2], head: pushHead(receipt), writerState: true },
+      { epoch: 2 },
+    );
 
     await expect(sync.read(f.owner.actor, f.target, domain, pull, csrf)).resolves.toMatchObject({
       writerAccepted: 1,
@@ -220,7 +227,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
     });
 
     await expect(
-      write(push(first, proof, { epoch: 3, generation: 2, head: receipt, rawDataKey: nextKey })),
+      write(push(first, proof, { epoch: 3, generation: 2, head: pushHead(receipt), rawDataKey: nextKey })),
     ).resolves.toMatchObject({
       cursor: 3,
     });
@@ -438,37 +445,37 @@ describe('ciphertext API authorization and bounded failure states', () => {
     expect(badAction.status).toBe(409);
     const badRevision = structuredClone(value);
 
-    badRevision.envelope.context.revision = 2;
+    badRevision.writes[0].envelope.context.revision = 2;
     const revision = await f.owner.call(path, 'POST', resign(first, badRevision));
 
     expect(revision.status).toBe(409);
     const written = await f.owner.call(path, 'POST', value);
 
     expect(written.status).toBe(200);
-    const changed = { ...value, expectedRevision: 1 };
+    const changed = { ...value, writes: [{ ...value.writes[0], expectedRevision: 1 }] };
     const duplicate = await f.owner.call(path, 'POST', resign(first, changed));
 
     expect(duplicate.status).toBe(409);
-    const head = syncHeadSchema.parse(written.body);
-    const overwrite = push(first, key, { head, epoch: 1, revision: 1, id: value.envelope.context.objectId });
+    const head = pushHead(written.body);
+    const overwrite = push(first, key, { head, epoch: 1, revision: 1, id: value.writes[0].envelope.context.objectId });
     const conflict = await f.owner.call(path, 'POST', overwrite);
 
     expect(conflict.status).toBe(409);
     const wrongScope = await f.owner.call(`${base(f.tenant)}/domains/${domain}/sync/pull`, 'POST', {
-      protocol: 1,
+      protocol: 2,
       head: { cursor: 0, checkpoint: null },
     });
 
     expect(wrongScope.status).toBe(403);
     const ownContext = push(first, key, { head });
 
-    ownContext.envelope.context.target = {
+    ownContext.writes[0].envelope.context.target = {
       kind: 'resource',
       tenantId: f.target.tenantId,
       groupId: null,
       resourceId: randomUUID(),
     };
-    ownContext.envelope.context.key.scope = ownContext.envelope.context.target;
+    ownContext.writes[0].envelope.context.key.scope = ownContext.writes[0].envelope.context.target;
     const context = await f.owner.call(path, 'POST', resign(first, ownContext));
 
     expect(context.status).toBe(409);
@@ -493,12 +500,12 @@ describe('ciphertext API authorization and bounded failure states', () => {
       id: randomUUID(),
       kind: 'record',
       generation: 1,
-      plaintext: Buffer.alloc(1_048_576, 1),
+      plaintext: Buffer.alloc(1_048_572, 1),
     });
     const initial = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', firstValue);
 
     expect(initial.status).toBe(200);
-    const head = syncHeadSchema.parse(initial.body);
+    const head = pushHead(initial.body);
     const next = await f.owner.call(
       `${vaultBase(f.target)}/sync/push`,
       'POST',
@@ -509,13 +516,13 @@ describe('ciphertext API authorization and bounded failure states', () => {
         id: randomUUID(),
         kind: 'snapshot',
         generation: 1,
-        plaintext: Buffer.alloc(1_048_576, 2),
+        plaintext: Buffer.alloc(1_048_572, 2),
       }),
     );
 
     expect(next.status).toBe(200);
     const read = signedPull(f.owner.browserAuth.csrf, first, key.key, {
-      protocol: 1,
+      protocol: 2,
       head: { cursor: 0, checkpoint: null },
       limit: 100,
     });
@@ -528,7 +535,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const f = await fixture();
     const policy: ProductPolicy = structuredClone(syntheticHybridPolicy);
 
-    policy.domains[1].quotas = { maxUnitBytes: 128, maxUnits: 1, maxScopeBytes: 4096 };
+    policy.domains[1].quotas = { maxUnitBytes: 4096, maxUnits: 1, maxScopeBytes: 16_384 };
     const access = new Access(resource.db, policy);
     const tenant = await access.createTenant(f.owner.actor);
     const target = await access.createScope(f.owner.actor, tenant, { kind: 'resource' });
@@ -548,7 +555,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
       id: randomUUID(),
       kind: 'record',
       generation: 1,
-      plaintext: Buffer.alloc(129),
+      plaintext: Buffer.alloc(4093),
     });
 
     await expect(sync.write(f.owner.actor, target, domain, oversized)).rejects.toMatchObject({
@@ -556,7 +563,8 @@ describe('ciphertext API authorization and bounded failure states', () => {
     });
 
     const value = push(first, key);
-    const head = await sync.write(f.owner.actor, target, domain, value);
+    const receipt = await sync.write(f.owner.actor, target, domain, value);
+    const head = pushHead(receipt);
 
     await expect(sync.write(f.owner.actor, target, domain, push(first, key, { head }))).rejects.toMatchObject({
       code: 'quota_exceeded',
@@ -564,7 +572,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
     await resource.db
       .update(vaultSchema.opaqueEvents)
-      .set({ bytes: 4096 })
+      .set({ bytes: 16_384 })
       .where(
         and(
           eq(vaultSchema.opaqueEvents.tenantId, target.tenantId),
@@ -577,7 +585,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
         f.owner.actor,
         target,
         domain,
-        push(first, key, { head, epoch: 1, revision: 2, id: value.envelope.context.objectId }),
+        push(first, key, { head, epoch: 1, revision: 2, id: value.writes[0].envelope.context.objectId }),
       ),
     ).rejects.toMatchObject({ code: 'quota_exceeded' });
   });

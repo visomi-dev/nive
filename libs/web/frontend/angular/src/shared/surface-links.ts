@@ -26,6 +26,19 @@ export class SurfaceLinks {
     return (this.origin(surface) ?? '') + this.location.prepareExternalUrl(path);
   }
 
+  signIn(returnTo?: string | null, signedOut = false): string {
+    const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+    // The auth entry can resume an auth session that the other hosts cannot read yet.
+    if (signedOut) {
+      query.set('signedOut', '1');
+
+      return this.href('vault', `/passkey/sign-in?${query}`);
+    }
+
+    return this.href('auth', `/auth/sign-in${query.size ? `?${query}` : ''}`);
+  }
+
   reauthenticate(returnTo: string): string {
     return this.href('auth', `/auth/reauthenticate?${new URLSearchParams({ returnTo })}`);
   }

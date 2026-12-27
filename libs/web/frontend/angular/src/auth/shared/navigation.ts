@@ -2,6 +2,7 @@ import { DOCUMENT, Location } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
 import { Session } from '../session/session';
@@ -13,6 +14,7 @@ import type { Journey } from './journey';
 @Service()
 export class AuthNavigation {
   private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -27,25 +29,22 @@ export class AuthNavigation {
   }
 
   returnPath(): string | null {
-    const { fragment, queryParams } = this.router.parseUrl(this.router.url);
+    const { queryParams } = this.router.parseUrl(this.router.url);
     const value = queryParams['returnTo'];
-    const target = safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
 
-    // A document redirect can carry the old public anchor into the sign-in URL.
-    if (
-      (target === '/vault' || target?.startsWith('/vault?')) &&
-      (fragment === 'vault-access-heading' || fragment === 'vault-backup')
-    ) {
-      return safeReturnTo(`${target}#${fragment}`, '/');
-    }
-
-    return target;
+    return safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
   }
 
   returnQuery(): { returnTo?: string } {
     const value = this.returnPath();
 
     return value ? { returnTo: value } : {};
+  }
+
+  authEntryLink(path: string): string {
+    const query = new URLSearchParams(this.returnQuery());
+
+    return this.links.href('auth', `${path}${query.size ? `?${query}` : ''}`);
   }
 
   combinedPasskeyLink(action: 'sign-up' | 'sign-in', fallback?: string): string {
@@ -62,7 +61,7 @@ export class AuthNavigation {
     return this.links.href(vault ? 'vault' : 'app', target);
   }
 
-  async complete(result?: Notified, newPersonalAccount?: string, passkeySignIn = false): Promise<boolean> {
+  async complete(result?: Notified, newPersonalAccount?: string): Promise<boolean> {
     this.failedNotification.set(result?.notificationSent === false);
 
     const full = this.session.full();
@@ -70,9 +69,8 @@ export class AuthNavigation {
 
     const welcome = full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount;
 
-    const target = full
-      ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn)
-      : destination(this.session.snapshot());
+    const signedInDestination = welcome ? '/welcome' : (returnTo ?? '/home');
+    const target = full ? signedInDestination : this.pendingDestination();
 
     if (this.redirectToAuth(target)) {
       return true;
@@ -82,9 +80,7 @@ export class AuthNavigation {
       const localized = this.location.prepareExternalUrl(target);
       const query = new URLSearchParams({ lang: localized.split('/')[1], returnTo: localized });
 
-      this.document.defaultView?.location.replace(`/handoff/send?${query}`);
-
-      return true;
+      return this.documentNavigation.start(`/handoff/send?${query}`, { replace: true });
     }
 
     return this.router.navigateByUrl(target, { replaceUrl: Boolean(welcome) });
@@ -107,16 +103,16 @@ export class AuthNavigation {
     }
   }
 
-  private fullDestination(returnTo: string | null, welcome: boolean, passkeySignIn: boolean): string {
-    if (welcome) {
-      return this.session.snapshot().method === 'passkey' ? '/vault/onboarding' : '/welcome';
+  private pendingDestination(): string {
+    const target = destination(this.session.snapshot());
+
+    if (!target.startsWith('/auth/')) {
+      return target;
     }
 
-    if (passkeySignIn && (!returnTo || returnTo === '/vault')) {
-      return '/vault?open=personal';
-    }
+    const query = new URLSearchParams(this.returnQuery());
 
-    return returnTo ?? '/home';
+    return query.size ? `${target}?${query}` : target;
   }
 
   private redirectToAuth(target: string): boolean {
@@ -124,9 +120,7 @@ export class AuthNavigation {
     const origin = this.links.origin('auth');
 
     if (view && origin && origin !== view.location.origin && target.startsWith('/auth/')) {
-      view.location.replace(this.links.href('auth', target));
-
-      return true;
+      return this.documentNavigation.start(this.links.href('auth', target), { replace: true });
     }
 
     return false;

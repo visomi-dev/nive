@@ -1,80 +1,89 @@
-// Match the Nive canvas, card and primary action without loading an Angular application.
+// The auth browser tests compare the canvas with the Angular startup shell in both themes.
 export const handoffStyles = `
+  @font-face {
+    font-family: Manrope;
+    src: url('/static/fonts/manrope-latin-600-normal.woff2') format('woff2');
+    font-weight: 600;
+    font-display: swap;
+  }
   :root {
     color-scheme: light;
-    --canvas: #edf2ef;
-    --surface: #fff;
-    --ink: #14201b;
-    --border: #dce5df;
-    --brand: #176448;
+    --canvas-light: #edf2ef;
+    --canvas-dark: #0c1311;
+    --ink-light: #14201b;
+    --ink-dark: #f1f6f3;
+    --focus-light: #176448;
+    --focus-dark: #73dba1;
+    --canvas: var(--canvas-light);
+    --ink: var(--ink-light);
+    --focus: var(--focus-light);
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-color-scheme='light']) {
       color-scheme: dark;
-      --canvas: #0c1311;
-      --surface: #192220;
-      --ink: #f1f6f3;
-      --border: #24312c;
+      --canvas: var(--canvas-dark);
+      --ink: var(--ink-dark);
+      --focus: var(--focus-dark);
     }
-    progress { --brand: #8ee6b1; }
+  }
+  :root[data-color-scheme='dark'] {
+    color-scheme: dark;
+    --canvas: var(--canvas-dark);
+    --ink: var(--ink-dark);
+    --focus: var(--focus-dark);
   }
   body {
-    display: grid;
-    min-height: 100dvh;
     margin: 0;
-    padding: 1rem;
-    box-sizing: border-box;
-    place-items: start center;
+    min-height: 100dvh;
     background: var(--canvas);
     color: var(--ink);
-    font-family: system-ui, sans-serif;
   }
-  main {
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .restart {
     display: grid;
+    justify-items: start;
     gap: 1rem;
     box-sizing: border-box;
-    width: min(100%, 28rem);
-    margin-block-start: 4rem;
-    padding: 1.5rem;
-    border: 1px solid var(--border);
-    border-radius: 1.5rem;
-    background: var(--surface);
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+    padding: calc(max(0.75rem, env(safe-area-inset-top)) + 2.75rem + 1.5rem)
+      max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
+    font-family: Manrope, ui-sans-serif, system-ui, sans-serif;
   }
-  h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
-  progress {
-    /* The failure link takes over this element's place after the heading. */
-    order: -1;
-    appearance: none;
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 0;
-    background: var(--brand);
-    mask: url('/static/brand/nive-loader-smil.svg') center / contain no-repeat;
-    mask-mode: alpha;
-  }
-  progress::-webkit-progress-bar { background: transparent; }
-  progress::-moz-progress-bar { background: transparent; }
-  @media (prefers-reduced-motion: reduce) {
-    progress { mask-image: url('/static/brand/nive-loader-still.svg'); }
-  }
+  .restart h1 { margin: 0; font-size: 1.875rem; font-weight: 600; line-height: 1.25; }
+  .restart h1[tabindex="-1"]:focus { outline: none; }
   a {
     display: grid;
     min-height: 2.75rem;
     padding-inline: 1rem;
     place-items: center;
-    border-radius: 0.5rem;
-    background: var(--brand);
+    border-radius: 0.875rem;
+    background: #176448;
     color: white;
     font-weight: 600;
     text-decoration: none;
   }
-  a.continue {
-    justify-self: start;
-    background: transparent;
-    color: var(--ink);
-    font-weight: inherit;
-    text-decoration: underline;
+  a:hover { background: #14523c; }
+  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+`;
+
+export const handoffEntryButtonStyles = `
+  html { scrollbar-gutter: stable; }
+  .restart a {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.5rem;
+    font-weight: 500;
   }
-  a:not(.continue):hover { background: #14523c; }
-  a:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 `;

@@ -6,6 +6,8 @@ import { BrowserVault, DeviceCustody, PinUnlock, PrfUnlock, WebCryptoCipher } fr
 import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
+import { clearCombinedPrf, pendingCombinedCredential, retainCombinedPrf } from '../passkey/combined-prf';
+
 import { VaultSession } from './vault-session';
 
 const binding: WrappingContext = {
@@ -18,6 +20,7 @@ const binding: WrappingContext = {
   ownerId: '22222222-2222-4222-8222-222222222222',
   deviceId: '33333333-3333-4333-8333-333333333333',
   method: 'passkey-prf',
+  use: 'personal' as const,
   methodId: 'AQ',
   origin: 'https://synthetic.example.test',
 };
@@ -52,6 +55,21 @@ function fixture(browser = true, crypto?: Crypto) {
   const version = signal(0);
   const cancellation = new AbortController();
 
+  const view = {
+    setTimeout: window.setTimeout.bind(window),
+    clearTimeout: window.clearTimeout.bind(window),
+    addEventListener: window.addEventListener.bind(window),
+    removeEventListener: window.removeEventListener.bind(window),
+    location: { origin: binding.origin, hostname: 'synthetic.example.test' },
+    indexedDB: {},
+    isSecureContext: true,
+    navigator: { credentials: {} },
+    crypto: crypto ?? { subtle: {}, getRandomValues: vi.fn() },
+    get top() {
+      return this;
+    },
+  };
+
   TestBed.configureTestingModule({
     providers: [
       {
@@ -62,19 +80,7 @@ function fixture(browser = true, crypto?: Crypto) {
         provide: DOCUMENT,
         useValue: {
           addEventListener: document.addEventListener.bind(document),
-          defaultView: browser
-            ? {
-                setTimeout: window.setTimeout.bind(window),
-                clearTimeout: window.clearTimeout.bind(window),
-                addEventListener: window.addEventListener.bind(window),
-                removeEventListener: window.removeEventListener.bind(window),
-                location: { origin: binding.origin, hostname: 'synthetic.example.test' },
-                indexedDB: {},
-                isSecureContext: true,
-                navigator: { credentials: {} },
-                crypto: crypto ?? { subtle: {}, getRandomValues: vi.fn() },
-              }
-            : null,
+          defaultView: browser ? view : null,
         },
       },
     ],
@@ -83,11 +89,44 @@ function fixture(browser = true, crypto?: Crypto) {
 
   TestBed.tick();
 
-  return { vault, user, full, version, cancellation, openCipher, close, openStorage, currentKey };
+  return { vault, user, full, version, cancellation, openCipher, close, openStorage, currentKey, view };
 }
 
 describe('vault account lifecycle', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    { action: 'explicit lock', remaining: undefined },
+    { action: 'vault disposal', remaining: 'AQ' },
+  ])('distinguishes $action with only a retained sign-in key', ({ action, remaining }) => {
+    const { view: environment, vault, cancellation } = fixture();
+    const view = environment as unknown as Window;
+    const keys = { household: {} as CryptoKey };
+    const evaluation = {
+      keys,
+      discard: () => Reflect.deleteProperty(keys, 'household'),
+      expiresAt: Date.now() + 60_000,
+      personalUnavailable: false,
+      householdUnavailable: false,
+    };
+
+    retainCombinedPrf(view, binding.ownerId, binding.methodId, evaluation, cancellation.signal);
+
+    try {
+      expect(pendingCombinedCredential(view, binding.ownerId, 'household')).toBe(binding.methodId);
+
+      if (action === 'explicit lock') {
+        vault.lockExplicitly();
+      } else {
+        TestBed.resetTestingModule();
+      }
+
+      expect(pendingCombinedCredential(view, binding.ownerId, 'household')).toBe(remaining);
+    } finally {
+      clearCombinedPrf(view);
+    }
+  });
+
   it('selects active local bindings through the current-generation guard and preserves rollback rejection', async () => {
     const f = fixture();
     const current = await f.vault.localBinding(binding.key);
@@ -317,7 +356,7 @@ const noop = () => undefined;
 
 it('keeps the primary binding and gates sensitive work after both alternate wrappers open', async () => {
   const f = fixture();
-  const alternate = { ...binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+  const alternate = { ...binding, method: 'pin-argon2id' as const, use: undefined, methodId: 'A'.repeat(43) };
   const cancellation = new AbortController().signal;
 
   vi.spyOn(PinUnlock.prototype, 'secret').mockResolvedValue(new Uint8Array(32));

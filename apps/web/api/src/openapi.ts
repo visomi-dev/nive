@@ -1,11 +1,18 @@
 import { createApiDocument, defineRoute, type RouteContract } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { changeProofContracts } from './auth/change-proof/contract';
 import { devicesContracts } from './auth/devices/contract';
 import { emailContracts } from './auth/email/contract';
 import { googleContracts } from './auth/google/contract';
 import { methodsContracts } from './auth/methods/contract';
-import { combinedPasskeyContracts, passkeysContracts } from './auth/passkeys/contract';
+import {
+  combinedPasskeyContracts,
+  firstPasskeyContracts,
+  passkeysContracts,
+  replacementContracts,
+} from './auth/passkeys/contract';
+import { passkeyRecoveryContracts } from './auth/passkeys/recovery-contract';
 import { passwordContracts } from './auth/password/contract';
 import { recoveryContracts } from './auth/recovery/contract';
 import { sessionsContracts } from './auth/sessions/contract';
@@ -58,11 +65,22 @@ export const authContracts = [
   ...Object.values(googleContracts),
   ...Object.values(totpContracts),
   ...Object.values(recoveryContracts),
+  ...Object.values(changeProofContracts),
   ...Object.values(devicesContracts),
   ...Object.values(methodsContracts),
   ...Object.values(sessionsContracts),
   ...Object.values(passkeysContracts),
   ...Object.values(combinedPasskeyContracts),
+  ...Object.values(firstPasskeyContracts),
+].map((contract) => ({ ...contract, path: `/auth${contract.path}` }));
+
+export const passkeyRecoveryApiContracts = [
+  ...Object.values(passkeyRecoveryContracts),
+  replacementContracts.checklist,
+  replacementContracts.options,
+  replacementContracts.verify,
+  replacementContracts.commit,
+  replacementContracts.cancel,
 ].map((contract) => ({ ...contract, path: `/auth${contract.path}` }));
 
 export function createOpenApiDocument(basePath = '/', vault: readonly RouteContract[] = []) {

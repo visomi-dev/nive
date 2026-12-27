@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, afterNextRender, computed, Injector, inject, signal, PLATFORM_ID } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { webSurface } from '../../shared/web-surface';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
@@ -19,6 +20,7 @@ type ActionOptions = {
 @Service({ autoProvided: false })
 export class Action {
   private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -33,14 +35,15 @@ export class Action {
   private readonly noticeState = signal('');
   private readonly vaultBackupState = signal<string | null>(null);
   private readonly pendingState = signal<string | null>(null);
+  private readonly leavingAction = signal<string | null>(null);
 
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private queuedWork: (() => void) | undefined;
 
-  readonly busy = computed(() => !this.ready() || this.busyState());
-
-  readonly pending = this.pendingState.asReadonly();
+  readonly departing = this.documentNavigation.pending;
+  readonly busy = computed(() => !this.ready() || this.busyState() || this.departing());
+  readonly pending = computed(() => this.pendingState() ?? (this.departing() ? this.leavingAction() : null));
   readonly loading = computed(() => !this.ready() || this.pending() === 'load');
 
   readonly error = this.errorState.asReadonly();
@@ -57,9 +60,15 @@ export class Action {
     this.pendingState.set(active ? 'google-button' : null);
   }
 
-  setError(message: string): void {
-    if (!this.destroyRef.destroyed) {
-      this.errorState.set(message);
+  setError(message: string, focus = false): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
+
+    this.errorState.set(message);
+
+    if (focus) {
+      this.errorFocusState.update((value) => value + 1);
     }
   }
 
@@ -112,10 +121,15 @@ export class Action {
       await this.handleError(error);
     } finally {
       if (!this.destroyRef.destroyed && !abortSignal?.aborted) {
-        this.busyState.set(false);
-        this.pendingState.set(null);
+        this.finish(name);
       }
     }
+  }
+
+  private finish(name?: string): void {
+    this.leavingAction.set(this.departing() ? (name ?? null) : null);
+    this.busyState.set(false);
+    this.pendingState.set(null);
   }
 
   private async queueUntilReady(work: () => Promise<void>, options: ActionOptions): Promise<void> {
@@ -142,18 +156,10 @@ export class Action {
     switch (code) {
       case 'vault_backup_required': {
         const target = (error as HttpErrorResponse).error.body as { tenantId: string; scopeId: string };
-        const { tenantId, scopeId } = target;
+        const tenantId = encodeURIComponent(target.tenantId);
+        const scopeId = encodeURIComponent(target.scopeId);
 
-        this.vaultBackupState.set(
-          this.links.href(
-            'vault',
-            `/vault?${new URLSearchParams({
-              tenantId,
-              scopeId,
-              objectId: scopeId,
-            })}#vault-backup`,
-          ),
-        );
+        this.vaultBackupState.set(this.links.href('vault', `/vault/words#vault=${tenantId}/${scopeId}/${scopeId}`));
 
         this.errorState.set(
           $localize`:@@vaultRemovePasskeyBackupFirst:Save your 12 words before removing this passkey.`,
@@ -163,6 +169,14 @@ export class Action {
 
         break;
       }
+      case 'last_access_method':
+        this.setError($localize`:@@changeLastMethod:Add another way to sign in before removing this one.`, true);
+
+        break;
+      case 'change_proof_required':
+        this.setError($localize`:@@changeProofExpired:Confirmation expired. Confirm again.`, true);
+
+        break;
       case 'reauthentication_required': {
         if (this.session.full()) {
           const returnTo = safeReturnTo(this.router.url, this.location.prepareExternalUrl('/'));
@@ -225,7 +239,7 @@ export class Action {
     const origin = this.links.origin('auth');
 
     if (view && origin && origin !== view.location.origin && path.startsWith('/auth/')) {
-      view.location.assign(this.links.href('auth', path));
+      this.documentNavigation.start(this.links.href('auth', path));
 
       return;
     }

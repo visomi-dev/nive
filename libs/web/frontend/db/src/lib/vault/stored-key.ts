@@ -8,12 +8,11 @@ import {
   wrappingAad,
   type KeyDomain,
   type VaultStorage,
-  type VaultUnlock,
   type WrappedKey,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
-import type { PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
+import type { BrowserVaultUnlock, VaultWrappingSecret, PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 
 export function historicalBinding(current: WrappingContext, key: KeyDomain): WrappingContext {
   const parsed = keyDomainSchema.safeParse(key);
@@ -33,7 +32,7 @@ export function historicalBinding(current: WrappingContext, key: KeyDomain): Wra
 /** Transient unwrap only. No historical raw key or plaintext survives an operation or lock. */
 export async function withStoredKey<T>(
   storage: VaultStorage,
-  unlock: VaultUnlock,
+  unlock: BrowserVaultUnlock,
   crypto: WebCryptoCipher,
   { binding, current, work }: { binding: WrappingContext; current: () => void; work: (raw: Uint8Array) => Promise<T> },
 ): Promise<T> {
@@ -49,7 +48,7 @@ export async function withStoredKey<T>(
 }
 
 export async function withUnwrappedKey<T>(
-  unlock: VaultUnlock,
+  unlock: BrowserVaultUnlock,
   crypto: WebCryptoCipher,
   binding: WrappingContext,
   {
@@ -59,7 +58,7 @@ export async function withUnwrappedKey<T>(
     pinAttempt = false,
   }: { envelope: WrappedKey; current: () => void; work: (raw: Uint8Array) => Promise<T>; pinAttempt?: boolean },
 ): Promise<T> {
-  let secret: Uint8Array | undefined;
+  let secret: VaultWrappingSecret | undefined;
   let raw: Uint8Array | undefined;
 
   try {
@@ -84,19 +83,22 @@ export async function withUnwrappedKey<T>(
 
     return result;
   } finally {
-    secret?.fill(0);
+    if (secret instanceof Uint8Array) {
+      secret.fill(0);
+    }
+
     raw?.fill(0);
   }
 }
 
 export async function storeHistoricalKey(
   storage: VaultStorage,
-  unlock: VaultUnlock,
+  unlock: BrowserVaultUnlock,
   crypto: WebCryptoCipher,
   { binding, supplied, current }: { binding: WrappingContext; supplied: Uint8Array; current: () => void },
 ): Promise<void> {
   const raw = Uint8Array.from(supplied);
-  let secret: Uint8Array | undefined;
+  let secret: VaultWrappingSecret | undefined;
 
   try {
     if (raw.length !== 32) {
@@ -116,7 +118,10 @@ export async function storeHistoricalKey(
 
     current();
   } finally {
-    secret?.fill(0);
+    if (secret instanceof Uint8Array) {
+      secret.fill(0);
+    }
+
     raw.fill(0);
   }
 }
@@ -132,7 +137,7 @@ export function requireNextGeneration(current: WrappingContext, next: WrappingCo
 
 export async function storeGenerationKey(
   storage: VaultStorage,
-  unlock: VaultUnlock,
+  unlock: BrowserVaultUnlock,
   crypto: WebCryptoCipher,
   {
     binding,
@@ -149,7 +154,7 @@ export async function storeGenerationKey(
   },
 ) {
   const id = keyDomainId(binding.ownerId, binding.key);
-  let secret: Uint8Array | undefined;
+  let secret: VaultWrappingSecret | undefined;
   let raw = supplied && Uint8Array.from(supplied);
 
   try {
@@ -188,7 +193,10 @@ export async function storeGenerationKey(
 
     return { key, wrapped };
   } finally {
-    secret?.fill(0);
+    if (secret instanceof Uint8Array) {
+      secret.fill(0);
+    }
+
     raw?.fill(0);
   }
 }

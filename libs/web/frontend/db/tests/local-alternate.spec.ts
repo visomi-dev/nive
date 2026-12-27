@@ -12,8 +12,18 @@ it('opens a passkey vault with a paired PIN without changing its note, encryptio
       async ({ vector }) => {
         const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
         const name = crypto.randomUUID();
-        const primary = { ...vector.wrapped.context, method: 'passkey-prf' as const, methodId: 'AQ' };
-        const alternate = { ...primary, method: api.pinMethod, methodId: api.createPinMethodId(crypto) };
+        const primary = {
+          ...vector.wrapped.context,
+          method: 'passkey-prf' as const,
+          use: 'personal' as const,
+          methodId: 'AQ',
+        };
+        const alternate = {
+          ...primary,
+          method: api.pinMethod,
+          use: undefined,
+          methodId: api.createPinMethodId(crypto),
+        };
         const context = { ...vector.data.context, key: primary.key, target: primary.key.scope };
         const id = contracts.keyDomainId(primary.ownerId, primary.key);
         const custodyId = contracts.keyDomainId(primary.ownerId, api.deviceCustodyContext(primary).key);

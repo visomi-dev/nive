@@ -15,6 +15,7 @@ it('finishes an interrupted identity only when its existing wrapper can be unloc
           ...vector.wrapped.context,
           origin: location.origin,
           method: api.pinMethod,
+          use: undefined,
           methodId: api.createPinMethodId(crypto),
         };
         const pin = () => new api.PinUnlock(async () => new TextEncoder().encode('048261'));
@@ -214,7 +215,7 @@ it('rejects a delayed previous identity unlock without replacing a newer unlocke
     const result = await page.evaluate(
       async ({ vector }) => {
         const { api } = (globalThis as FixtureWindow).fixtureModules;
-        const binding = { ...vector.wrapped.context, method: 'passkey-prf' as const };
+        const binding = { ...vector.wrapped.context, method: 'passkey-prf' as const, use: 'personal' as const };
         const storage = await api.IndexedDbVaultStorage.open(indexedDB, binding.ownerId);
         const custody = new api.DeviceCustody(
           storage,

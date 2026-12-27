@@ -28,6 +28,22 @@ describe('public authentication parsing and session projection', () => {
       nextStep: 'add_email',
     });
   });
+  it('hides the recovery identity from ordinary session views', () => {
+    const request = {
+      user: { id: 'synthetic', level: 'passkey-recovery', method: 'recovery' },
+      session: { csrf: 'synthetic' },
+      isAuthenticated: () => true,
+    } as unknown as Request;
+
+    expect(sessionView(request)).toMatchObject({
+      access: 'anonymous',
+      authenticated: false,
+      user: null,
+      method: null,
+      nextStep: null,
+    });
+  });
+
   it('sanitizes failed destruction and invalid field shapes', async () => {
     const destroy = vi.fn((callback: (error: Error) => void) => callback(new Error('SYNTHETIC_PRIVATE_SQL')));
 

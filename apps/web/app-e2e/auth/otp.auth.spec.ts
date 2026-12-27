@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test';
 
+import { confirmChange } from './support/change-confirmation';
 import { expect, expectOneTimeCode, test, address, signup, submitEmailEntry, surfacePath } from './support/fixtures';
 import { expectCenteredDigits } from './support/pin-layout';
 
@@ -53,11 +54,17 @@ for (const locale of ['en', 'es']) {
 
       await page.emulateMedia({ colorScheme: spanish ? 'dark' : 'light' });
 
-      await signup(page);
+      const email = await signup(page);
 
       await page.goto(surfacePath('app', `/${locale}/account`));
 
       await submitEmailEntry(page, address());
+
+      await confirmChange(page, { email }, locale);
+
+      await expect(
+        page.getByRole('heading', { name: spanish ? 'Revisa tu correo nuevo' : 'Check your new email', exact: true }),
+      ).toBeFocused();
 
       const code = page.getByRole('textbox', { name: spanish ? 'Código de verificación' : 'Verification code' });
       const verify = page.getByRole('button', { name: spanish ? 'Verificar' : 'Verify', exact: true });

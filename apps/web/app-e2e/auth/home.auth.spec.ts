@@ -213,7 +213,7 @@ for (const locale of ['en', 'es'] as const) {
       await capture('expense-empty', true);
 
       const pendingKeys = await page.evaluate(() =>
-        Object.keys(sessionStorage).filter((key) => key.startsWith('nive:quick-expense:')),
+        Object.keys(sessionStorage).filter((key) => key.startsWith('nive:g1:nive:quick-expense:')),
       );
 
       expect(pendingKeys).toEqual([]);
@@ -259,7 +259,7 @@ for (const locale of ['en', 'es'] as const) {
       expect(draftIsStored).toBe(false);
 
       const sessionKey = await page.evaluate(() =>
-        Object.keys(sessionStorage).find((key) => key.startsWith('nive:quick-expense:'))!,
+        Object.keys(sessionStorage).find((key) => key.startsWith('nive:g1:nive:quick-expense:'))!,
       );
       const requestId = await page.evaluate((key) => sessionStorage.getItem(key), sessionKey);
 
@@ -363,8 +363,8 @@ for (const locale of ['en', 'es'] as const) {
       const goPersonal = () => page.getByRole('link', { name: 'Personal', exact: true }).click();
       const goHome = () => page.getByRole('link', { name: copy.home, exact: true }).first().click();
       const resume = page.getByRole('link', { name: labels.resume, exact: true });
-      const owner = sessionKey.slice('nive:quick-expense:'.length);
-      const checkpoint = `nive:welcome:${owner}`;
+      const owner = sessionKey.slice('nive:g1:nive:quick-expense:'.length);
+      const checkpoint = `nive:g1:nive:welcome:${owner}`;
 
       await page.evaluate((key) => {
         localStorage.setItem(

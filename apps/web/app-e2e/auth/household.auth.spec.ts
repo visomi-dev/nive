@@ -3,11 +3,42 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
-import { householdSync } from './support/household';
-import { beginMovement, createLedgerAccount, personalTopic, setLedgerDay, vaultSync } from './support/ledger';
+import { addExpense as addHouseholdExpense, createHousehold, householdHome, householdSync } from './support/household';
+import {
+  beginMovement,
+  createLedgerAccount,
+  personalTopic,
+  setLedgerDay,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
+import { verifyPushRetry } from './support/sync-retry';
 import { button, completeGuidedPinSetup, heading, householdQuestion, radio, startHandoff } from './support/welcome';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+test('retries an unanswered Household expense push and saves it once', { tag: ['@household'] }, async ({ page }) => {
+  test.setTimeout(120_000);
+  const description = 'Synthetic Household expense with a lost receipt';
+
+  await signup(page);
+
+  await page.goto('/en/personal');
+
+  await setupPersonalVault(page, 'pin');
+
+  await householdHome(page);
+
+  await createHousehold(page);
+
+  await verifyPushRetry(page, () => addHouseholdExpense(page, description));
+
+  await page.getByRole('link', { name: 'View all', exact: true }).click();
+
+  await expect(
+    page.getByRole('region', { name: 'Expenses and contributions' }).getByText(description, { exact: true }),
+  ).toHaveCount(1);
+});
 
 async function screenshot(page: Page, name: string): Promise<void> {
   const directory = process.env['HOUSEHOLD_SCREENSHOT_DIR'];

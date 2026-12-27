@@ -400,7 +400,7 @@ export class AgentSetup {
 @Component({
   selector: 'app-agent-setup-page',
   imports: [AgentSetup],
-  providers: vaultWorkspaceProviders,
+  providers: vaultWorkspaceProviders('personal'),
   template: '<app-agent-setup />',
 })
 export class AgentSetupPage {

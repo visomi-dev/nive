@@ -131,13 +131,13 @@ it('keeps a retirement rate limit out of normal sync and defers another retireme
 
   await expect(api.vault(path, {}, undefined, 'POST', { retirement: true })).rejects.toMatchObject({ status: 429 });
 
-  const push = api.vault('/synthetic/sync/push', { protocol: 1 });
+  const push = api.vault('/synthetic/sync/push', { protocol: 2 });
 
   await Promise.resolve();
 
-  control.expectOne('/api/vault/synthetic/sync/push').flush({ protocol: 1 });
+  control.expectOne('/api/vault/synthetic/sync/push').flush({ protocol: 2 });
 
-  await expect(push).resolves.toEqual({ protocol: 1 });
+  await expect(push).resolves.toEqual({ protocol: 2 });
 
   control.verify();
 });

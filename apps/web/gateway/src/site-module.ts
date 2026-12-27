@@ -6,7 +6,7 @@ type SiteHandler = (
   request: Request,
   response: Response,
   next: NextFunction,
-  locals?: { authOrigin?: string; siteOrigin?: string },
+  locals?: { authOrigin?: string; siteOrigin?: string; vaultOrigin?: string },
 ) => ReturnType<RequestHandler>;
 
 export type SiteModule = { handler: SiteHandler; clientDirectory: string };

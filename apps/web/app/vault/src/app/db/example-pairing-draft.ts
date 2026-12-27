@@ -8,11 +8,13 @@ import {
   signingPinSchema,
   wrappingContextSchema,
   type WrappingContext,
+  type VaultPasskeyUse,
   type DeviceProof,
 } from '@visomi-stack/shared-db';
 import {
   WebCryptoCipher,
   WebCryptoDevices,
+  type BrowserVaultUnlock,
   type PreparedKeyWrap,
   type PrfUnlock,
   createPinMethodId,
@@ -27,8 +29,9 @@ import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
-import { enrollVaultPasskey, ensureVaultPasskeys } from '../shared/vault/unlock-passkeys';
+import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import type { DatabaseHttp } from '../shared/db/http';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import type { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import type { ExamplePairingPasskey } from './example-pairing-passkey';
@@ -61,7 +64,7 @@ export class ExamplePairingDraft {
     private readonly view: Window,
     private readonly router: Router,
     private readonly location: Location,
-    private readonly apiOptions: { api: DatabaseHttp; inviteId?: string },
+    private readonly apiOptions: { api: DatabaseHttp; use: VaultPasskeyUse; inviteId?: string },
   ) {}
 
   prepare(ownerId: string, roster: VaultRoster, credentialIds?: readonly string[]): void {
@@ -77,13 +80,13 @@ export class ExamplePairingDraft {
     backed: boolean;
     ownerId: string;
     usePin: boolean;
-    createNew: boolean;
     supplied?: Uint8Array;
     recovery: File | string | null;
     passphrase?: string;
     words?: string;
     signal: AbortSignal;
     preparing: () => void;
+    evaluate?: PairingDeviceOptions['evaluate'];
   }) {
     const { enrollment, passkey, ownerId, backed, usePin, recovery, signal: abortSignal } = options;
     const authority = await this.recoveryAuthority(ownerId, options);
@@ -101,6 +104,7 @@ export class ExamplePairingDraft {
       view: this.view,
       drafts: this,
       key: registry.key,
+      use: this.apiOptions.use,
       draft,
       prf:
         gesture &&
@@ -108,7 +112,6 @@ export class ExamplePairingDraft {
           cancellation: abortSignal,
           beforeAssertion: gesture,
         }),
-      beforeCreate: gesture,
       credentialIds: cached?.credentialIds,
       confirmBinding:
         cached &&
@@ -149,7 +152,7 @@ export class ExamplePairingDraft {
   }
 
   draftKey(owner: string) {
-    const key = `visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`;
+    const key = vaultStorageKey(`visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`);
 
     return this.apiOptions.inviteId ? `${key}:${this.apiOptions.inviteId}` : key;
   }
@@ -179,21 +182,12 @@ export class ExamplePairingDraft {
       })
       .safeParse(value);
 
-    if (!draft.success) {
+    if (!draft.success || !this.matchesDraftContext(draft.data.context, ownerId, key)) {
       return;
     }
 
     const { context, proof, verifiedPairing } = draft.data;
     const contextDomain = keyDomainId(ownerId, context.key);
-
-    if (
-      context.ownerId !== ownerId ||
-      context.origin !== this.view.location.origin ||
-      context.key.generation > key.generation ||
-      contextDomain !== keyDomainId(ownerId, { ...key, generation: context.key.generation })
-    ) {
-      return;
-    }
 
     const staleRequest = verifiedPairing && verifiedPairing.requestId !== proof?.requestId;
     const proofMismatch =
@@ -295,22 +289,30 @@ export class ExamplePairingDraft {
     this.save(context, { proof, published: true });
   }
 
+  private matchesDraftContext(context: WrappingContext, ownerId: string, key: KeyDomain): boolean {
+    return (
+      context.ownerId === ownerId &&
+      (context.method !== 'passkey-prf' || context.use === this.apiOptions.use) &&
+      context.origin === this.view.location.origin &&
+      context.key.generation <= key.generation &&
+      keyDomainId(ownerId, context.key) === keyDomainId(ownerId, { ...key, generation: context.key.generation })
+    );
+  }
+
   private preparedForRequest({
     ownerId,
     recovery,
     usePin,
-    createNew,
   }: {
     ownerId: string;
     recovery: File | string | null;
     usePin: boolean;
-    createNew: boolean;
   }) {
     const prepared = this.preparedRequest;
 
     this.preparedRequest = undefined;
 
-    return !recovery && !usePin && !createNew && prepared?.ownerId === ownerId ? prepared : undefined;
+    return !recovery && !usePin && prepared?.ownerId === ownerId ? prepared : undefined;
   }
 
   private async freshRoster(enrollment: ExamplePairingEnrollment, ownerId: string, abortSignal: AbortSignal) {
@@ -402,86 +404,103 @@ type PairingDeviceOptions = {
   backed: boolean;
   ownerId: string;
   key: KeyDomain;
+  use: VaultPasskeyUse;
   draft: ReturnType<ExamplePairingDraft['readDraft']>;
   usePin: boolean;
-  createNew: boolean;
   supplied?: Uint8Array;
   signal: AbortSignal;
   prf?: PrfUnlock;
   credentials?: CredentialsContainer;
   credentialIds?: readonly string[];
-  beforeCreate?: (signal: AbortSignal) => void | Promise<void>;
+  evaluate?: (
+    context: Omit<WrappingContext, 'methodId'>,
+    retained?: WrappingContext,
+  ) => Promise<{
+    binding: WrappingContext;
+    unlock: BrowserVaultUnlock;
+  }>;
   confirmBinding?: () => Promise<void>;
 };
 
-async function selectPairingBinding(options: PairingDeviceOptions, base: Omit<WrappingContext, 'methodId'>) {
-  const { draft, usePin, createNew, backed, view, rpId, auth, signal: abortSignal } = options;
+function pairingContext({ key, ownerId, view, usePin, use }: PairingDeviceOptions): Omit<WrappingContext, 'methodId'> {
+  return {
+    key,
+    ownerId,
+    deviceId: view.crypto.randomUUID(),
+    method: usePin ? 'pin-argon2id' : 'passkey-prf',
+    ...(usePin ? {} : { use }),
+    origin: view.location.origin,
+  };
+}
 
-  if (draft?.context.method === base.method && (!createNew || draft.dedicated)) {
-    return { context: draft.context };
-  }
+async function selectPairingBinding(options: PairingDeviceOptions) {
+  const { draft, usePin, view } = options;
+  const base = pairingContext(options);
+  const retained = draft?.context.method === base.method && draft.context.use === base.use ? draft.context : undefined;
 
   if (usePin) {
-    return { context: { ...base, methodId: createPinMethodId(view.crypto) } };
+    return { context: retained ?? { ...base, methodId: createPinMethodId(view.crypto) } };
   }
 
-  if (backed && !createNew) {
-    let prepared: PreparedKeyWrap | undefined;
+  if (options.evaluate) {
+    const { binding, unlock } = await options.evaluate(base, retained);
+    const cipher = new WebCryptoCipher(view.crypto);
 
     try {
-      const prf =
-        options.prf ?? browserPrfUnlock(view, rpId, options.credentials && { credentials: options.credentials });
-      const credentialIds = await ensureVaultPasskeys(view, auth, abortSignal, options.credentialIds);
-      const selected = await registeredVaultMethod(prf, base, auth, abortSignal, {
-        credentialIds,
-        consumeResource: async (binding, secret) => {
-          const wrap = await new WebCryptoCipher(view.crypto).prepareWrap(secret, binding, abortSignal);
+      const secret = await unlock.secret(binding);
+      const prepared = await cipher.prepareWrap(secret, binding, options.signal);
 
-          prepared = wrap;
-        },
-      });
-
-      return { context: selected.binding, unlock: selected.unlock, prepared };
+      return { context: binding, unlock, prepared };
     } catch (error) {
-      prepared?.discard();
+      unlock.cancel();
 
       throw error;
     }
   }
 
-  const gesture = options.beforeCreate?.(abortSignal);
+  return selectRegisteredPairing(options, base, retained);
+}
 
-  if (gesture) {
-    await gesture;
+async function selectRegisteredPairing(
+  options: PairingDeviceOptions,
+  base: Omit<WrappingContext, 'methodId'>,
+  retained: WrappingContext | undefined,
+) {
+  const { view, rpId, auth, signal: cancellation } = options;
+  let credentialIds = options.credentialIds;
+
+  if (!credentialIds?.length) {
+    const directory = await listVaultPasskeyIds(auth, cancellation);
+
+    credentialIds = directory.credentialIds;
   }
 
-  const methodId = await enrollVaultPasskey(view, abortSignal);
+  const context = retained && credentialIds.includes(retained.methodId) ? retained : base;
+  let prepared: PreparedKeyWrap | undefined;
 
-  return { context: { ...base, methodId } };
+  try {
+    const prf =
+      options.prf ?? browserPrfUnlock(view, rpId, options.credentials && { credentials: options.credentials });
+    const selected = await registeredVaultMethod(prf, context, auth, cancellation, {
+      credentialIds,
+      consumeResource: async (binding, secret) => {
+        const wrap = await new WebCryptoCipher(view.crypto).prepareWrap(secret, binding, cancellation);
+
+        prepared = wrap;
+      },
+    });
+
+    return { context: selected.binding, unlock: selected.unlock, prepared };
+  } catch (error) {
+    prepared?.discard();
+
+    throw error;
+  }
 }
 
 export async function openPairingDevice(options: PairingDeviceOptions) {
-  const {
-    view,
-    rpId,
-    vault,
-    drafts,
-    backed,
-    ownerId,
-    key,
-    draft,
-    usePin,
-    createNew,
-    supplied,
-    signal: abortSignal,
-  } = options;
-  const { context, unlock, prepared } = await selectPairingBinding(options, {
-    key,
-    ownerId,
-    deviceId: view.crypto.randomUUID(),
-    method: usePin ? 'pin-argon2id' : 'passkey-prf',
-    origin: view.location.origin,
-  });
+  const { rpId, vault, drafts, backed, draft, supplied, signal: abortSignal } = options;
+  const { context, unlock, prepared } = await selectPairingBinding(options);
 
   try {
     await options.confirmBinding?.();
@@ -489,14 +508,11 @@ export async function openPairingDevice(options: PairingDeviceOptions) {
     abortSignal.throwIfAborted();
 
     if (backed && context.deviceId !== draft?.context.deviceId) {
-      drafts.save(context, { dedicated: createNew });
+      drafts.save(context);
     }
 
     const previous = await vault.localBinding(deviceCustodyContext(context).key);
-    const prf =
-      options.prf ??
-      (!usePin && options.credentials ? browserPrfUnlock(view, rpId, { credentials: options.credentials }) : undefined);
-    const custody = await vault.device(context, rpId, previous ? 'resume' : true, supplied, unlock ?? prf);
+    const custody = await vault.device(context, rpId, previous ? 'resume' : true, supplied, unlock);
 
     abortSignal.throwIfAborted();
 

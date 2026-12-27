@@ -2,6 +2,7 @@ import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { Google } from '../google/service';
@@ -21,7 +22,13 @@ export class GoogleController {
 
     this.requireAuthOrigin(request);
 
-    const pending = await this.google.start(request.sessionID, intent, request.user, input.body.requireEmail);
+    const pending = await this.google.start(
+      request.sessionID,
+      intent,
+      request.user,
+      input.body.requireEmail,
+      changeAuthorization(request, input.body.proof),
+    );
 
     response.status(201).json(pending);
   }
@@ -52,7 +59,12 @@ export class GoogleController {
 
   async unlinkGoogle(request: Request, response: Response, input: UnlinkGoogleInput) {
     const user = requirePrincipal(request);
-    const updated = await this.google.unlink(request.sessionID, user, input.params.id);
+    const updated = await this.google.unlink(
+      request.sessionID,
+      user,
+      input.params.id,
+      changeAuthorization(request, input.body.proof),
+    );
     const notificationSent = await this.notifications.notify(user.email, 'google_unlinked', resolveMailLocale(request));
 
     await this.responses.send(request, response, updated, { notificationSent });

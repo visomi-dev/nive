@@ -257,10 +257,11 @@ keep their own results and next steps.
 
 ### Combined passkey ceremonies
 
-The server issues combined credentials only for new passkey signups enabled by
-`SINGLE_PASSKEY_SIGNUP`. The API stores a distinct credential purpose and binds
-the registration and sign-in challenges to the session, ceremony, vault RP ID
-and exact vault origin. It enforces user verification and uses the existing
+The server issues one active passkey per account and PostgreSQL enforces that
+limit. The API binds every WebAuthn challenge to the session, ceremony, Vault RP
+ID and exact configured Vault origin. In production the Gateway requires
+`vault.<parent>` alongside the corresponding Auth and App origins. The API
+enforces user verification and uses the existing
 one-use challenge and authenticator counter controls. An anonymous combined
 registration consumes its challenge in the transaction that stores the account
 and credential. The browser can retry the pending registration while the same
@@ -275,9 +276,8 @@ input or output. Vault CSP continues to constrain scripts, connections and
 embedding. The vault hostname must remain free of delegated child origins.
 [WebAuthn RP IDs and origin verification](https://www.w3.org/TR/webauthn-3/#relying-party-identifier).
 
-The browser generates a random, versioned PRF input before creation and stores
-it locally by credential ID. It passes the 32-byte evaluation into the existing
-HKDF and authenticated wrapping at the point of enrollment or unlock. Resource
+The browser uses separate Personal and Household PRF inputs. It passes each
+32-byte evaluation into HKDF and authenticated wrapping at enrollment or unlock. Resource
 and device wrappers retain separate context and authenticate their origin,
 account, credential, device and key scope. Account-only authentication does not
 request PRF. A verified vault-origin combined session can use the existing
@@ -287,9 +287,8 @@ the session and its allowed return path.
 The Runtime device approval and signed vault membership protocols retain their
 wire formats. Account sign-in and vault unlock share revocation of the combined
 credential. Vault settings apply the existing local backup-first check and the
-server transaction applies the existing last-sign-in-method check. Startup
-validates the signup setting. The combined verifiers and readers run in every
-mode after the additive database migration.
+server transaction applies the existing last-sign-in-method check. Replacement revokes the old passkey and inserts its successor in one
+transaction.
 
 ## Personal finance vault
 

@@ -11,6 +11,7 @@ import {
   signup,
   test,
 } from './support/fixtures';
+import { openSignInMethods } from './support/sign-in-providers';
 import { beginMovement, lockPersonalVault, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 async function addAccount(page: Page, name: string, opening: string) {
@@ -513,6 +514,8 @@ test(
     signInDetail.search = '?schedule=monthly&day=2026-12-24';
 
     await page.goto(signInDetail.href);
+
+    await openSignInMethods(page);
 
     await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 

@@ -1,0 +1,83 @@
+@if (intent(); as change) {
+  <section class="flex max-w-lg min-w-0 flex-col gap-4">
+    <header class="space-y-3">
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" [class]="headingClass()" i18n="@@authReauthTitle">
+        Confirm it’s you
+      </h1>
+
+      <p appUI tone="muted" class="[overflow-wrap:anywhere]">{{ context() }}</p>
+    </header>
+
+    @if (codeProof() && !choosing()) {
+      @if (selected() === 'totp') {
+        <p appUI i18n="@@changeAuthenticatorPrompt">Enter the code from your app.</p>
+      } @else {
+        <p appUI role="status" i18n="@@changeCurrentEmailPrompt">Enter the code we sent to your current email.</p>
+      }
+
+      <app-code-entry
+        [busy]="action.busy()"
+        [loading]="action.pending() === 'verify'"
+        [submit-label]="confirmLabel"
+        (confirmed)="verify($event)"
+      />
+    } @else if (choosing()) {
+      @for (method of available()?.methods; track method) {
+        <button appUI type="button" [disabled]="action.busy()" (click)="pick(method)">{{ labels[method] }}</button>
+      }
+    } @else if (selected(); as method) {
+      <button
+        appUI
+        type="button"
+        [disabled]="action.busy() && action.pending() !== 'start'"
+        [uiBusy]="action.pending() === 'start'"
+        (click)="pick(method)"
+      >
+        {{ labels[method] }}
+      </button>
+    } @else if (available()?.waitingForAuthenticator) {
+      <p appUI i18n="@@changeWaitForAuthenticator">Use your app after 24 hours, from a new sign-in.</p>
+    } @else if (available()?.passkeyUnavailable) {
+      <p appUI i18n="@@changePasskeyDevice">Use a device that can use your passkey.</p>
+    } @else if (available()) {
+      <p appUI i18n="@@changeMethodsUnavailable">
+        You can’t confirm this change right now. Check your sign-in methods in Security.
+      </p>
+    } @else if (action.error()) {
+      <button appUI type="button" (click)="load(change)" i18n="@@changeTryAgain">Try again</button>
+    }
+
+    <app-auth-feedback [action]="action" />
+
+    @if ((available()?.methods?.length ?? 0) > 1 && !choosing()) {
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        [disabled]="action.busy()"
+        (click)="choosing.set(true)"
+        i18n="@@changeAnotherMethod"
+      >
+        Use another method
+      </button>
+    }
+
+    @if (available()?.recoverPasskey && !available()?.passkeyUnavailable) {
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center"
+        [href]="recovery"
+        (click)="cancel()"
+        i18n="@@changeRecoverPasskey"
+      >
+        Recover my passkey
+      </a>
+    }
+
+    <button appUI type="button" variant="secondary" [disabled]="action.busy()" (click)="cancel()" i18n="@@authCancel">
+      Cancel
+    </button>
+  </section>
+} @else {
+  <app-auth-feedback [action]="action" />
+}

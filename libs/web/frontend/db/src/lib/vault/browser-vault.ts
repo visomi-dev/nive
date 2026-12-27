@@ -13,6 +13,7 @@ import {
   type VaultPort,
   type VaultState,
   type VaultStorage,
+  type VaultPasskeyUse,
   type VaultUnlock,
   type WrappingContext,
   type DeliveryBinding,
@@ -22,7 +23,7 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import type { PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
+import type { BrowserVaultUnlock, PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
 
 import {
@@ -47,11 +48,11 @@ import {
   withUnwrappedKey,
 } from './stored-key';
 
-type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlock; prepared?: PreparedKeyWrap };
+type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: BrowserVaultUnlock; prepared?: PreparedKeyWrap };
 
 /** One independently locked key scope; records are loaded/decrypted individually. */
 export class BrowserVault implements VaultPort {
-  private readonly recoveryOperations = new Set<VaultUnlock>();
+  private readonly recoveryOperations = new Set<BrowserVaultUnlock>();
   private readonly localEnrollment = new LocalPasskeyEnrollment();
   private readonly changed: (state: VaultState) => void;
   private readonly channel?: BroadcastChannel;
@@ -68,7 +69,7 @@ export class BrowserVault implements VaultPort {
   constructor(
     private readonly ownerId: string,
     private readonly storage: VaultStorage & { readonly localPasskeys?: LocalPasskeyStorage },
-    private readonly unlocker: VaultUnlock,
+    private readonly unlocker: BrowserVaultUnlock,
     private readonly crypto: WebCryptoCipher,
     options: { changed?: (state: VaultState) => void; channel?: BroadcastChannel } = {},
   ) {
@@ -95,7 +96,7 @@ export class BrowserVault implements VaultPort {
   async install(
     context: WrappingContext,
     supplied: Uint8Array,
-    unlock: VaultUnlock | PreparedKeyWrap = this.unlocker,
+    unlock: BrowserVaultUnlock | PreparedKeyWrap = this.unlocker,
   ): Promise<void> {
     if (supplied.length !== 32) {
       throw new VaultError('corrupt');
@@ -169,7 +170,12 @@ export class BrowserVault implements VaultPort {
   }
 
   /** Add a wrapper for the currently unlocked PIN key without exporting or sealing any data. */
-  async addLocalPasskey(methodId: string, unlock: VaultUnlock, signal: AbortSignal): Promise<WrappingContext> {
+  async addLocalPasskey(
+    methodId: string,
+    unlock: BrowserVaultUnlock,
+    signal: AbortSignal,
+    use: VaultPasskeyUse,
+  ): Promise<WrappingContext> {
     const local = this.storage.localPasskeys;
     const original = this.primaryEnvelope;
 
@@ -177,7 +183,7 @@ export class BrowserVault implements VaultPort {
       throw new VaultError('locked');
     }
 
-    const context = this.context({ ...original.context, method: 'passkey-prf', methodId });
+    const context = this.context({ ...original.context, method: 'passkey-prf', methodId, use });
     const epoch = this.epoch;
 
     return this.localEnrollment.add({
@@ -195,7 +201,7 @@ export class BrowserVault implements VaultPort {
   /** Install both wrappers for the current resource generation and its independent device identity. */
   async addLocalAlternate(
     context: WrappingContext,
-    alternate: VaultUnlock,
+    alternate: BrowserVaultUnlock,
     signal: AbortSignal,
     primary = this.unlocker,
   ): Promise<void> {
@@ -231,7 +237,7 @@ export class BrowserVault implements VaultPort {
   unlockLocalAlternate(
     primary: WrappingContext,
     context: WrappingContext,
-    unlock: VaultUnlock,
+    unlock: BrowserVaultUnlock,
     custody = false,
   ): Promise<void> {
     return this.unlockKey(

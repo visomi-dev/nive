@@ -52,7 +52,7 @@ it.each([false, true])('adds the creation and invite steps, with expenses availa
   ]);
 });
 
-it('resumes a migrated household draft with the personal branch complete', () => {
+it('resumes a saved Household draft with the personal branch complete', () => {
   const steps = welcomeFlow({ goal: 'spend', method: 'web', entry: 'household', household: 'yes' });
 
   expect(steps).toEqual(['create', 'household-question', 'household', 'household-invite', 'done']);

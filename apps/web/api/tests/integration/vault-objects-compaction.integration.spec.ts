@@ -8,7 +8,6 @@ import {
   membershipLogSchema,
   retentionDayMs,
   serializeDataEnvelope,
-  syncHeadSchema,
   syncRecoverySchema,
   syncStateUnit,
   verifyMembershipLog,
@@ -26,6 +25,7 @@ import { membershipCrypto } from '../../src/db/device-proof';
 import { household } from './support/household';
 import { base, backupObjects, enableBackupObjects, fixture, resource, s3Endpoint } from './support/persistence';
 import {
+  pushHead,
   boot,
   deliver,
   identity,
@@ -53,7 +53,7 @@ async function objectScope(f: Awaited<ReturnType<typeof fixture>>) {
 
     expect(result.status).toBe(200);
 
-    return syncHeadSchema.parse(result.body);
+    return pushHead(result.body);
   };
 
   return { target, path, device, proof, publish };
@@ -72,13 +72,13 @@ it('keeps the Household ledger available at the signed floor', async () => {
 
     expect(result.status).toBe(200);
 
-    return syncHeadSchema.parse(result.body);
+    return pushHead(result.body);
   };
   const firstHead = await publish(push(signer, first, { id }));
   const second = push(signer, first, { id, head: firstHead, revision: 2 });
   const head = await publish(second);
   const membership = await membershipHead(owner, target);
-  const state = await signedState(signer, membership, head, [second.envelope]);
+  const state = await signedState(signer, membership, head, [second.writes[0].envelope]);
   const scope = eq(opaqueEvents.scopeId, target.scopeId);
   const [old, latest] = await resource.db.select().from(opaqueEvents).where(scope).orderBy(asc(opaqueEvents.cursor));
 
@@ -101,14 +101,17 @@ it('keeps the Household ledger available at the signed floor', async () => {
     `${path}/sync/pull`,
     'POST',
     signedPull(owner.browserAuth.csrf, signer, first.key, {
-      protocol: 1,
+      protocol: 2,
       head: { cursor: 0, checkpoint: null },
       signedState: true,
     }),
   );
 
   expect(pulled.status).toBe(200);
-  expect(syncRecoverySchema.parse(pulled.body)).toMatchObject({ floor: head, units: [syncStateUnit(second.envelope)] });
+  expect(syncRecoverySchema.parse(pulled.body)).toMatchObject({
+    floor: head,
+    units: [syncStateUnit(second.writes[0].envelope)],
+  });
 }, 30_000);
 
 it('compacts published objects through a signed checkpoint and retries S3 deletion after the floor commits', async () => {
@@ -128,7 +131,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
     f.owner.call(
       `${path}/sync/pull`,
       'POST',
-      signedPull(f.owner.browserAuth.csrf, reader, proof.key, { protocol: 1, head, signedState: true }, { epoch }),
+      signedPull(f.owner.browserAuth.csrf, reader, proof.key, { protocol: 2, head, signedState: true }, { epoch }),
     );
   const s3 = backupS3Client(s3Endpoint);
   const readObject = async (key: string) => {
@@ -138,7 +141,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
   };
   const first = push(device, proof);
   const firstHead = await publish(first);
-  const id = first.envelope.context.objectId;
+  const id = first.writes[0].envelope.context.objectId;
   const second = push(device, proof, { head: firstHead, revision: 2, id });
   const secondHead = await publish(second);
   const [firstEvent, secondEvent] = await history();
@@ -151,12 +154,12 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
 
   await expect(floor()).resolves.toMatchObject({ floorCursor: 0 });
 
-  await expect(readObject(firstKey)).resolves.toBe(serializeDataEnvelope(first.envelope));
+  await expect(readObject(firstKey)).resolves.toBe(serializeDataEnvelope(first.writes[0].envelope));
 
   await expect(read(secondHead)).resolves.toMatchObject({ body: { checkpointRequested: true } });
 
   const membership = await membershipHead(f.owner, target);
-  const certificate = await signedState(device, membership, secondHead, [second.envelope]);
+  const certificate = await signedState(device, membership, secondHead, [second.writes[0].envelope]);
 
   await expect(checkpoint(certificate)).resolves.toMatchObject({ status: 200, body: secondHead });
 
@@ -193,7 +196,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
 
   await expect(history()).resolves.toMatchObject([{ cursor: 2 }]);
 
-  await expect(readObject(firstKey)).resolves.toBe(serializeDataEnvelope(first.envelope));
+  await expect(readObject(firstKey)).resolves.toBe(serializeDataEnvelope(first.writes[0].envelope));
 
   const foreign = await fixture();
   const other = await objectScope(foreign);
@@ -260,11 +263,11 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
 
   await expect(s3('GET', firstKey)).rejects.toThrow('isolated_s3_request_failed');
 
-  await expect(readObject(secondKey)).resolves.toBe(serializeDataEnvelope(second.envelope));
+  await expect(readObject(secondKey)).resolves.toBe(serializeDataEnvelope(second.writes[0].envelope));
 
-  await expect(readObject(thirdKey)).resolves.toBe(serializeDataEnvelope(third.envelope));
+  await expect(readObject(thirdKey)).resolves.toBe(serializeDataEnvelope(third.writes[0].envelope));
 
-  await expect(readObject(foreignKey)).resolves.toBe(serializeDataEnvelope(foreignWrite.envelope));
+  await expect(readObject(foreignKey)).resolves.toBe(serializeDataEnvelope(foreignWrite.writes[0].envelope));
 
   const reader = identity(device.encryption);
   const readerProof = await request(f.owner, target, reader);
@@ -294,7 +297,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
     store: {
       pin: async () => pin,
       commit,
-      snapshot: async () => [syncStateUnit(third.envelope)],
+      snapshot: async () => [syncStateUnit(third.writes[0].envelope)],
       unit: vi.fn(),
       revision: vi.fn(),
       enqueue: vi.fn(),
@@ -331,12 +334,12 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
     'synthetic-object-replica',
     pin,
     { cursor: 3, checkpoint: thirdEvent.checkpoint, epoch: 2, generation: 1 },
-    [expect.objectContaining({ cursor: 3, envelope: third.envelope })],
-    expect.objectContaining({ units: [syncStateUnit(second.envelope)] }),
+    [expect.objectContaining({ cursor: 3, envelope: third.writes[0].envelope })],
+    expect.objectContaining({ units: [syncStateUnit(second.writes[0].envelope)] }),
   );
 
   const thirdHead = { cursor: 3, checkpoint: thirdEvent.checkpoint };
-  const refreshed = await signedState(device, current, thirdHead, [third.envelope]);
+  const refreshed = await signedState(device, current, thirdHead, [third.writes[0].envelope]);
   const get = objects.get.bind(objects);
   const replacesCheckpoint = vi.spyOn(objects, 'get').mockImplementationOnce(async (key, bytes) => {
     const wire = await get(key, bytes);
@@ -369,7 +372,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
 
   await expect(maintain(1)).resolves.toMatchObject({ status: 200, body: { events: 0, publishedObjects: 1 } });
 
-  await expect(readObject(thirdKey)).resolves.toBe(serializeDataEnvelope(third.envelope));
+  await expect(readObject(thirdKey)).resolves.toBe(serializeDataEnvelope(third.writes[0].envelope));
 
   await resource.db.update(opaqueEvents).set({ createdAt: aged() }).where(scope);
 
@@ -385,7 +388,7 @@ it('compacts published objects through a signed checkpoint and retries S3 deleti
 
   await expect(s3('GET', thirdKey)).rejects.toThrow('isolated_s3_request_failed');
 
-  await expect(readObject(foreignKey)).resolves.toBe(serializeDataEnvelope(foreignWrite.envelope));
+  await expect(readObject(foreignKey)).resolves.toBe(serializeDataEnvelope(foreignWrite.writes[0].envelope));
 }, 30_000);
 
 it('rejects a checkpoint for different ciphertext and bounds reads of malformed object snapshots', async () => {
@@ -394,9 +397,9 @@ it('rejects a checkpoint for different ciphertext and bounds reads of malformed 
   const written = push(device, proof);
   const head = await publish(written);
   const membership = await membershipHead(f.owner, target);
-  const different = push(device, proof, { id: written.envelope.context.objectId });
-  const wrong = await signedState(device, membership, head, [different.envelope]);
-  const signed = await signedState(device, membership, head, [written.envelope]);
+  const different = push(device, proof, { id: written.writes[0].envelope.context.objectId });
+  const wrong = await signedState(device, membership, head, [different.writes[0].envelope]);
+  const signed = await signedState(device, membership, head, [written.writes[0].envelope]);
   const checkpoint = (certificate: typeof signed) => f.owner.call(`${path}/sync/checkpoint`, 'POST', certificate);
   const conflict = { status: 409, body: { error: 'sync_checkpoint_conflict' } };
 
@@ -430,12 +433,12 @@ it('retains an object-backed tombstone until the fence is eligible for scrubbing
   const { target, path, device, proof, publish } = await objectScope(f);
   const first = push(device, proof);
   const firstHead = await publish(first);
-  const id = first.envelope.context.objectId;
+  const id = first.writes[0].envelope.context.objectId;
   const deletion = push(device, proof, { head: firstHead, revision: 2, id, kind: 'tombstone' });
   const head = await publish(deletion);
   const maintain = () => f.owner.call(`${path}/maintenance`, 'POST', { limit: 2 });
   const membership = await membershipHead(f.owner, target);
-  const proofState = await signedState(device, membership, head, [deletion.envelope]);
+  const proofState = await signedState(device, membership, head, [deletion.writes[0].envelope]);
 
   await expect(f.owner.call(`${path}/sync/checkpoint`, 'POST', proofState)).resolves.toMatchObject({ status: 200 });
 
@@ -454,7 +457,7 @@ it('retains an object-backed tombstone until the fence is eligible for scrubbing
 
   const retained = await s3('GET', key);
 
-  await expect(retained.text()).resolves.toBe(serializeDataEnvelope(deletion.envelope));
+  await expect(retained.text()).resolves.toBe(serializeDataEnvelope(deletion.writes[0].envelope));
 
   await resource.db.update(opaqueUnits).set({ updatedAt: aged() }).where(unitScope);
 
@@ -475,9 +478,9 @@ it('retains an object-backed tombstone until the fence is eligible for scrubbing
   const recovered = await f.owner.call(
     `${path}/sync/pull`,
     'POST',
-    signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 1, head: genesis, signedState: true }),
+    signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 2, head: genesis, signedState: true }),
   );
 
   expect(recovered.status).toBe(200);
-  expect(syncRecoverySchema.parse(recovered.body).units).toEqual([syncStateUnit(deletion.envelope)]);
+  expect(syncRecoverySchema.parse(recovered.body).units).toEqual([syncStateUnit(deletion.writes[0].envelope)]);
 }, 30_000);

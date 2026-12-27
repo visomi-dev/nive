@@ -3,7 +3,6 @@ import { vaultSchema, type BackupObjects } from '@visomi-stack/backend-db';
 import type { RealtimePublisher } from '@visomi-stack/backend-shared';
 import {
   dataAad,
-  selectSyncProtocol,
   serializeDataEnvelope,
   syncNonceBudgetExhausted,
   syncProtocol,
@@ -12,7 +11,6 @@ import {
   syncReadBody,
   syncCheckpointMessage,
   syncBatchBody,
-  syncWriteBody,
   syncWriteMembers,
   type SyncWriteMember,
   type SyncHead,
@@ -33,19 +31,6 @@ import { readSyncActivity, storeSyncPublishProof } from './sync-activity';
 
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 const generationInvocationLimit = 2 ** 30;
-
-function negotiateSyncProtocol(
-  offered: readonly number[],
-  supported: readonly (typeof syncProtocol.supported)[number][] = syncProtocol.supported,
-) {
-  const protocol = selectSyncProtocol(offered, { ...syncProtocol, supported });
-
-  if (protocol === undefined) {
-    throw new HttpError(400, 'sync_protocol_unsupported');
-  }
-
-  return protocol;
-}
 
 /** Bounded ciphertext transport with append-only cursors and scope-selected private storage. */
 export class OpaqueSync {
@@ -74,7 +59,12 @@ export class OpaqueSync {
 
   async read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
     const value = input(syncReadSchema, raw);
-    const protocol = negotiateSyncProtocol('protocols' in value ? value.protocols : [value.protocol]);
+
+    if ('protocols' in value && !value.protocols.includes(syncProtocol)) {
+      throw new HttpError(400, 'sync_protocol_unsupported');
+    }
+
+    const protocol = syncProtocol;
     const policy = this.vault.policy(domain);
 
     const authorize = (context: ScopeAccess) =>
@@ -200,12 +190,6 @@ export class OpaqueSync {
 
   async write(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
     const value = input(syncPushRequestSchema, raw);
-    const protocol = negotiateSyncProtocol(value.protocols ?? [value.protocol], 'writes' in value ? [2] : [1]);
-
-    if (protocol !== value.protocol) {
-      throw new HttpError(400, 'sync_protocol_mismatch');
-    }
-
     const policy = this.vault.policy(domain);
     const members = syncWriteMembers(value).map((member) => {
       if (Buffer.from(member.envelope.ciphertext, 'base64url').byteLength > policy.quotas.maxUnitBytes + 16) {
@@ -218,9 +202,9 @@ export class OpaqueSync {
     });
     const totalBytes = members.reduce((total, member) => total + member.bytes, 0);
     const action = members.some(({ envelope }) => envelope.context.kind === 'tombstone') ? 'delete' : 'write';
-    const body = 'writes' in value ? syncBatchBody(value) : syncWriteBody(value);
+    const body = syncBatchBody(value);
     const fingerprint = publicHash(JSON.stringify(body));
-    const householdBatch = 'writes' in value && value.householdBlocks === true;
+    const householdBatch = value.householdBlocks === true;
     const write = (uploaded?: { reservationId: string; references: BackupReference[] }) =>
       this.access.withScope(actor, target, action, async (context) => {
         const {
@@ -348,7 +332,7 @@ export class OpaqueSync {
 
         await storeSyncPublishProof(context, stream, cursor, {
           ...authorization,
-          protocol,
+          protocol: syncProtocol,
           count: members.length,
           localAgent: actor.principal.method === 'local-agent',
         });
@@ -408,9 +392,7 @@ export class OpaqueSync {
       void this.notifyVault?.(result.publishedScope, domain, result.cursor).catch(() => undefined);
     }
 
-    const receipt = { cursor: result.cursor, checkpoint: result.checkpoint };
-
-    return value.protocols || protocol === 2 ? { ...receipt, protocol } : receipt;
+    return { cursor: result.cursor, checkpoint: result.checkpoint, protocol: syncProtocol };
   }
 
   private async writePositions(

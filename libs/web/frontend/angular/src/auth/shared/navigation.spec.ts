@@ -16,23 +16,16 @@ const verified: SessionSnapshot = {
 };
 
 it.each([
-  { label: 'verified account passkey signup', welcome: account.id, target: '/vault/onboarding' },
+  { label: 'verified account passkey signup', welcome: account.id, target: '/welcome' },
   { label: 'verified password signup', method: 'password', welcome: account.id, target: '/welcome' },
-  { label: 'passkey sign-in', chained: true, target: '/vault?open=personal' },
-  { label: 'passkey sign-in from the vault', chained: true, returnTo: '/vault', target: '/vault?open=personal' },
-  {
-    label: 'legacy backup link from a document redirect',
-    returnTo: '/vault',
-    fragment: 'vault-backup',
-    target: '/vault/words',
-  },
-  { label: 'explicit menu return', chained: true, returnTo: '/menu/security', target: '/menu/security' },
-  { label: 'explicit account return', chained: true, returnTo: '/security', target: '/security' },
+  { label: 'explicit words return', returnTo: '/vault/words', target: '/vault/words' },
+  { label: 'explicit menu return', returnTo: '/menu/security', target: '/menu/security' },
+  { label: 'explicit account return', returnTo: '/security', target: '/security' },
   { label: 'account page return', returnTo: '/account', target: '/account' },
   { label: 'default sign-in', target: '/home' },
   { label: 'default password sign-in', method: 'password', target: '/home' },
   { label: 'default Google sign-in', method: 'google', target: '/home' },
-  { label: 'unverified session', access: 'unverified', chained: true, target: '/auth/verify-email' },
+  { label: 'unverified session', access: 'unverified', target: '/auth/verify-email' },
 ] as const)('routes $label', async (entry) => {
   const snapshot = {
     ...verified,
@@ -54,17 +47,13 @@ it.each([
 
   if (entry.returnTo) {
     vi.spyOn(router, 'url', 'get').mockReturnValue(
-      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}${'fragment' in entry ? `#${entry.fragment}` : ''}`,
+      `/auth/sign-in?${new URLSearchParams({ returnTo: entry.returnTo })}`,
     );
   }
 
   const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-  await TestBed.inject(AuthNavigation).complete(
-    undefined,
-    'welcome' in entry ? entry.welcome : undefined,
-    'chained' in entry,
-  );
+  await TestBed.inject(AuthNavigation).complete(undefined, 'welcome' in entry ? entry.welcome : undefined);
 
   expect(navigate).toHaveBeenCalledExactlyOnceWith(entry.target, { replaceUrl: 'welcome' in entry });
 });

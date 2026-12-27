@@ -9,7 +9,6 @@ import { applyGoalContributions, goalContributionReview } from './goal-contribut
 import { debtPlanCancellation, debtPlanProposal } from './debt-plan-schema';
 import { applyDebtPlan, cancelDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
-import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
   ledgerSchema,
@@ -111,10 +110,7 @@ export const changePlanSchema = z.strictObject({
   operations: z.array(financeOperation).min(1).max(2300),
 });
 export type ChangePlan = z.infer<typeof changePlanSchema>;
-export type ReviewPlan =
-  | { kind: 'bootstrap'; plan: BootstrapPlan }
-  | { kind: 'changes'; plan: ChangePlan }
-  | { kind: 'import'; plan: ImportPlan };
+export type ReviewPlan = { kind: 'bootstrap'; plan: BootstrapPlan } | { kind: 'changes'; plan: ChangePlan };
 
 export function serializeChangePlan(plan: ChangePlan): string {
   return canonicalFinanceInput(changePlanSchema.parse(plan));
@@ -212,16 +208,6 @@ export async function reviewDetails(review: ReviewPlan) {
       digest,
       summary: bootstrapSummary(review.plan),
       listing: bootstrapListing(review.plan),
-    };
-  }
-
-  if (review.kind === 'import') {
-    const digest = await importPlanDigest(review.plan);
-
-    return {
-      digest,
-      summary: importPlanSummary(review.plan),
-      listing: importPlanListing(review.plan),
     };
   }
 

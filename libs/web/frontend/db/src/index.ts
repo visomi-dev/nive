@@ -3,6 +3,7 @@ export { webCryptoDigest } from './lib/crypto/digest';
 export { validateVaultEnvelope } from './lib/vault/validate-envelope';
 export { BrowserVault } from './lib/vault/browser-vault';
 export { PrfUnlock } from './lib/vault/prf';
+export { takeVaultPrfResults, vaultPrfInputs, type VaultPrfUses } from './lib/vault/prf-results';
 export { membershipCrypto, WebCryptoDevices, type DeviceIdentity } from './lib/crypto/devices';
 export { provisionDeviceIdentity, restoreDeviceIdentity } from './lib/vault/identity-custody';
 export {

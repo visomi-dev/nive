@@ -1,20 +1,13 @@
-/* eslint-disable playwright/no-skipped-test -- Requires Chromium CDP and an enabled combined cohort. */
+/* eslint-disable playwright/no-skipped-test -- Requires Chromium CDP. */
 
 import type { Locator, Page } from '@playwright/test';
 
-import {
-  button,
-  enterEmail,
-  enterSignup,
-  finishPrfSignup,
-  mode,
-  signIn,
-  verifyEmail,
-} from './support/combined-passkey';
+import { button, enterEmail, enterSignup, finishPrfSignup, signIn, verifyEmail } from './support/combined-passkey';
 import {
   address,
   authClientHeaders,
   expect,
+  expectLockedHome,
   logout,
   surfacePath,
   test,
@@ -29,16 +22,80 @@ import {
   householdSync,
   openHousehold,
 } from './support/household';
-import { openPersonal, vaultSync } from './support/ledger';
+import { vaultSync } from './support/ledger';
 import { completeShortPin, confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
 
 const ledger = (page: Page) => page.locator('#household-view');
 const pin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
+const personalPrf = 'nive.vault.prf.personal.v1';
+const householdPrf = 'nive.vault.prf.household.v1';
 const tags = { tag: ['@household', '@passkeys', '@vault-unlock'] };
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== 'chromium', 'Uses Chromium virtual passkeys');
+  // Leave room for one full request-limit window.
+  test.setTimeout(150_000);
 });
+
+async function observePrfRequests(page: Page, omit?: 'personal' | 'household') {
+  const requests: string[][] = [];
+
+  await page.exposeFunction('recordVaultPrfInputs', (inputs: string[]) => requests.push(inputs));
+
+  await page.addInitScript(
+    ({ omittedUse }) => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
+      const decoder = new TextDecoder();
+
+      navigator.credentials.get = async (options) => {
+        const evaluation = options?.publicKey?.extensions?.prf?.eval;
+        const record = (window as unknown as Window & { recordVaultPrfInputs: (inputs: string[]) => Promise<void> })
+          .recordVaultPrfInputs;
+
+        if (options?.publicKey) {
+          await record(
+            [evaluation?.first, evaluation?.second].flatMap((input) => (input ? [decoder.decode(input)] : [])),
+          );
+        }
+
+        const candidate = await get(options);
+        const credential = candidate as PublicKeyCredential | null;
+
+        if (omittedUse && credential && evaluation?.second) {
+          const read = credential.getClientExtensionResults.bind(credential);
+
+          credential.getClientExtensionResults = () => {
+            const extensions = read();
+            const results = extensions.prf?.results;
+
+            const output = omittedUse === 'personal' ? results?.first : results?.second;
+
+            if (output && results) {
+              if (ArrayBuffer.isView(output)) {
+                new Uint8Array(output.buffer, output.byteOffset, output.byteLength).fill(0);
+              } else {
+                new Uint8Array(output).fill(0);
+              }
+
+              if (omittedUse === 'personal') {
+                results.first = new ArrayBuffer(0);
+              } else {
+                delete results.second;
+              }
+            }
+
+            return extensions;
+          };
+        }
+
+        return credential;
+      };
+    },
+    { omittedUse: omit },
+  );
+
+  return requests;
+}
 
 async function signup(page: Page, email: string, prf: 'normal' | 'assertion-only' | 'none' = 'normal') {
   await enterSignup(page);
@@ -92,14 +149,14 @@ async function signup(page: Page, email: string, prf: 'normal' | 'assertion-only
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible(householdSync);
 }
 
-async function createPasskeyHousehold(page: Page) {
+async function createPasskeyHousehold(page: Page, name = 'Synthetic owner') {
   await householdHome(page);
 
   await button(page, 'Create Household').click();
 
   await button(page, 'Use fingerprint or face').click();
 
-  await page.getByLabel('Display name', { exact: true }).fill('Synthetic owner');
+  await page.getByLabel('Display name', { exact: true }).fill(name);
 
   await page.getByLabel('Household currency').selectOption('MXN');
 
@@ -111,7 +168,8 @@ async function createPasskeyHousehold(page: Page) {
 async function expectHousehold(page: Page) {
   await expect(ledger(page)).toBeVisible(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+  // Repeated visits can reach the account's per-minute request limit. Sync resumes when that minute ends.
+  await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 75_000 });
 }
 
 async function signOut(page: Page) {
@@ -125,11 +183,17 @@ async function returnToPersonal(page: Page, reload = false) {
 
   await signIn(page);
 
-  await expect(openPersonal(page)).toBeVisible(householdSync);
+  await expect(page).toHaveURL('/en/home');
 
-  if (reload) {
-    await page.reload();
+  await expect(button(page, 'Add expense')).toBeVisible(householdSync);
+
+  if (!reload) {
+    return;
   }
+
+  await page.reload();
+
+  await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 }
 
 async function continueIfPrompted(page: Page, ready: Locator) {
@@ -144,6 +208,80 @@ async function continueIfPrompted(page: Page, ready: Locator) {
   }
 }
 
+async function openPairingWithKind(page: Page, kind: 'personal' | null) {
+  const href = await page.getByRole('link', { name: 'Link a device', exact: true }).getAttribute('href');
+  const url = new URL(href!, page.url());
+
+  url.searchParams.delete('kind');
+
+  if (kind) {
+    url.searchParams.set('kind', kind);
+  }
+
+  await navigateWithinVault(page, url.href);
+
+  await expect(page).toHaveURL(url.href);
+}
+
+function navigateWithinVault(page: Page, url: string) {
+  return page.evaluate((target) => {
+    history.pushState(null, '', target);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, url);
+}
+
+async function storedHouseholdUses(page: Page, scopeId: string) {
+  return page.evaluate(async (resourceId) => {
+    const databases = await indexedDB.databases();
+    const vaults = databases.filter(({ name }) => name?.startsWith('visomi-vault:'));
+    const readKeys = async (name: string) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        const keys = await new Promise<
+          {
+            envelope: {
+              context: {
+                method: string;
+                use?: string;
+                deviceId: string;
+                key: { domain: string; scope: { resourceId: string } };
+              };
+            };
+          }[]
+        >((resolve, reject) => {
+          const request = database.transaction('keys').objectStore('keys').getAll();
+
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+
+        return keys;
+      } finally {
+        database.close();
+      }
+    };
+    const keys = await Promise.all(vaults.map(({ name }) => readKeys(name!)));
+    const contexts = keys
+      .flat()
+      .map(({ envelope }) => envelope.context)
+      .filter(({ method }) => method === 'passkey-prf');
+    const resource = contexts.find(
+      ({ key }) => key.domain === 'private-resources' && key.scope.resourceId === resourceId,
+    );
+    const custody = contexts.find(
+      ({ deviceId, key }) => deviceId === resource?.deviceId && key.domain === 'device-custody',
+    );
+
+    return { resource: resource?.use, custody: custody?.use };
+  }, scopeId);
+}
+
 test(
   'opens Household after ordinary passkey sign-in and offers a retry when membership verification fails',
   tags,
@@ -156,11 +294,7 @@ test(
 
     await signOut(page);
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-    await button(page, 'Sign in with a passkey').click();
-
-    await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible(householdSync);
+    await signIn(page, '/vault');
 
     await householdHome(page);
 
@@ -203,13 +337,20 @@ test(
 );
 
 test.describe('combined sign-up', () => {
-  test.beforeEach(() => {
-    test.skip(mode === 'off', 'Requires SINGLE_PASSKEY_SIGNUP=preview or on');
-  });
+  const followUpRequests = {
+    return: [],
+    reload: [[personalPrf], [householdPrf]],
+    'one output': [[householdPrf]],
+    'creation without PRF': [],
+  };
 
-  for (const scenario of ['return', 'reload', 'creation without PRF'] as const) {
+  for (const [scenario, followUp] of Object.entries(followUpRequests)) {
     test(`opens Household with the combined passkey on ${scenario}`, tags, async ({ page }) => {
-      const { credentialIds } = await virtualPasskey(page);
+      const { cdp, credentialIds } = await virtualPasskey(page);
+      const requests = await observePrfRequests(page, scenario === 'one output' ? 'household' : undefined);
+      const asserted: string[] = [];
+
+      cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
 
       await signup(page, address(), scenario === 'creation without PRF' ? 'assertion-only' : 'normal');
 
@@ -218,6 +359,9 @@ test.describe('combined sign-up', () => {
       expect(registered).toHaveLength(1);
 
       await createPasskeyHousehold(page);
+
+      requests.length = 0;
+      asserted.length = 0;
 
       await returnToPersonal(page, scenario === 'reload');
 
@@ -228,106 +372,306 @@ test.describe('combined sign-up', () => {
       const remaining = await credentialIds();
 
       expect(remaining).toEqual(registered);
+
+      const expectedRequests = [[personalPrf, householdPrf], ...followUp];
+
+      expect(requests).toEqual(expectedRequests);
+      expect(asserted).toEqual(expectedRequests.flatMap(() => registered));
     });
   }
 
-  test(
-    'opens an invited Household after joining and after returning',
-    tags,
-    async ({ page: owner, browser, baseURL }) => {
-      test.setTimeout(90_000);
+  test('opens Household by URL when Personal has no usable PRF output', tags, async ({ page }) => {
+    await virtualPasskey(page);
 
-      await virtualPasskey(owner);
+    const requests = await observePrfRequests(page, 'personal');
 
-      await signup(owner, address());
+    await signup(page, address());
 
-      await householdHome(owner);
+    await createPasskeyHousehold(page);
 
-      await createHousehold(owner);
+    requests.length = 0;
 
-      const context = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+    await signOut(page);
 
-      try {
-        const member = await context.newPage();
-        const { credentialIds } = await virtualPasskey(member);
-        const email = address();
-        const name = 'Synthetic invited member';
+    await signIn(page);
 
-        await signup(member, email);
+    await expectLockedHome(page);
 
-        const registered = await credentialIds();
+    await expect(button(page, 'Unlock')).toBeEnabled(householdSync);
 
-        expect(registered).toHaveLength(1);
+    expect(requests).toEqual([[personalPrf, householdPrf]]);
 
-        await householdSettings(owner, 'Invitations');
+    await page.goto('/en/household');
 
-        await waitForRequestWindow(25);
+    await expectHousehold(page);
 
-        await owner.getByLabel('Invitee email address').fill(email);
+    expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+  });
 
-        await owner.getByLabel('Invitee display name').fill(name);
+  test('honors another tab’s lock before opening either vault', tags, async ({ page }) => {
+    await virtualPasskey(page);
 
-        await button(owner, 'Create invitation').click();
+    const requests = await observePrfRequests(page, 'personal');
 
-        const url = await owner.getByLabel('Invitation link').inputValue();
+    await signup(page, address());
 
-        await button(owner, 'Close invitation link').click();
+    await createPasskeyHousehold(page);
 
-        await member.goto(url);
+    await signOut(page);
 
-        await button(member, 'Accept invitation').click();
+    requests.length = 0;
 
-        await button(member, 'Use fingerprint or face').click();
+    await signIn(page);
 
-        const code = member.getByTestId('household-pairing-code');
+    await expectLockedHome(page);
 
-        await continueIfPrompted(member, code);
+    await expect(button(page, 'Unlock')).toBeEnabled(householdSync);
 
-        await expect(code).toHaveText(/^\d{4} \d{4}$/, householdSync);
+    expect(requests).toEqual([[personalPrf, householdPrf]]);
 
-        await button(owner, 'Refresh members and invitations').click();
+    const lockChannelName = await page.evaluate(async () => {
+      const session = await fetch('/api/auth/session');
+      const body = await session.json();
+      const { user } = body as { user: { id: string } };
+      const name = `visomi-vault-lock:${user.id}`;
+      const channel = new BroadcastChannel(name);
+      const received = new Promise<void>((resolve) => {
+        channel.addEventListener(
+          'message',
+          () => {
+            channel.close();
+            resolve();
+          },
+          { once: true },
+        );
+      });
 
-        await owner
-          .getByRole('listitem')
-          .filter({ hasText: name })
-          .getByRole('button', { name: 'Review enrollment' })
-          .click();
+      Object.defineProperty(window, 'syntheticLockReceived', { value: received });
 
-        const pairingCode = await code.innerText();
+      return name;
+    });
+    const other = await page.context().newPage();
 
-        await owner.getByLabel('Pairing code').fill(pairingCode);
+    try {
+      await other.goto(surfacePath('vault', '/en/home'));
 
-        await owner
-          .getByRole('region', { name: `Approve ${name}’s device` })
-          .getByLabel('Household PIN')
-          .fill(householdPin);
+      await other.evaluate((topic) => {
+        const channel = new BroadcastChannel(topic);
 
-        await button(owner, 'Approve device').click();
+        channel.postMessage('lock');
+        channel.close();
+      }, lockChannelName);
 
-        await expect(
-          owner.getByText('You approved the device. Ask the invitee to finish linking it.', { exact: true }),
-        ).toBeVisible(householdSync);
+      await page.evaluate(
+        () => (window as unknown as Window & { syntheticLockReceived: Promise<void> }).syntheticLockReceived,
+      );
 
-        await button(member, 'Finish joining').click();
+      await navigateWithinVault(page, '/en/household');
 
-        await continueIfPrompted(member, ledger(member));
+      await expectHousehold(page);
 
-        await expectHousehold(member);
+      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+    } finally {
+      await other.close();
+    }
+  });
 
-        await returnToPersonal(member);
+  for (const kind of [null, 'personal'] as const) {
+    test(
+      `adds the sign-in passkey to a PIN-first Household with ${kind ? 'the wrong' : 'no'} route kind`,
+      tags,
+      async ({ page }) => {
+        const { credentialIds } = await virtualPasskey(page);
+        const requests = await observePrfRequests(page);
 
-        await householdHome(member);
+        await signup(page, address());
 
-        await expectHousehold(member);
+        const original = await credentialIds();
 
-        const remaining = await credentialIds();
+        expect(original).toHaveLength(1);
 
-        expect(remaining).toEqual(registered);
-      } finally {
-        await context.close();
-      }
-    },
-  );
+        await householdHome(page);
+
+        await createHousehold(page);
+
+        await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+        await householdSettings(page, 'Household backup');
+
+        await page.getByRole('link', { name: 'Manage your devices' }).click();
+
+        await expect(page.getByText('Household vault', { exact: true })).toBeVisible();
+
+        await openPairingWithKind(page, kind);
+
+        const methods = page.getByRole('region', { name: 'Ways to unlock your vault', exact: true });
+
+        await expect(methods.getByText('PIN (primary)', { exact: true })).toBeVisible();
+
+        requests.length = 0;
+
+        await methods.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+        await expect(methods.getByRole('status')).toHaveText(
+          'You can now open your vault with this method in this browser.',
+          householdSync,
+        );
+
+        const afterEnrollment = await credentialIds();
+
+        expect(afterEnrollment).toEqual(original);
+        expect(requests).toEqual([[householdPrf]]);
+
+        await returnToPersonal(page);
+
+        await householdHome(page);
+
+        await expectHousehold(page);
+
+        const afterReturn = await credentialIds();
+
+        expect(afterReturn).toEqual(original);
+      },
+    );
+  }
+
+  test('opens an owned and an invited Household after returning', tags, async ({ page: owner, browser, baseURL }) => {
+    test.setTimeout(180_000);
+
+    await virtualPasskey(owner);
+
+    await signup(owner, address());
+
+    await householdHome(owner);
+
+    await createHousehold(owner);
+
+    const context = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+
+    try {
+      const member = await context.newPage();
+      const { cdp, credentialIds } = await virtualPasskey(member);
+      const requests = await observePrfRequests(member, 'household');
+      const assertions: string[] = [];
+
+      cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
+      const email = address();
+      const name = 'Synthetic invited member';
+
+      await signup(member, email);
+
+      await createPasskeyHousehold(member, 'Synthetic member home');
+
+      const registered = await credentialIds();
+
+      expect(registered).toHaveLength(1);
+
+      await householdSettings(owner, 'Invitations');
+
+      await waitForRequestWindow(25);
+
+      await owner.getByLabel('Invitee email address').fill(email);
+
+      await owner.getByLabel('Invitee display name').fill(name);
+
+      await button(owner, 'Create invitation').click();
+
+      const url = await owner.getByLabel('Invitation link').inputValue();
+
+      await button(owner, 'Close invitation link').click();
+
+      await member.goto(url);
+
+      await button(member, 'Accept invitation').click();
+
+      requests.length = 0;
+
+      await button(member, 'Use fingerprint or face').click();
+
+      const code = member.getByTestId('household-pairing-code');
+
+      await continueIfPrompted(member, code);
+
+      await expect(code).toHaveText(/^\d{4} \d{4}$/, householdSync);
+
+      await button(owner, 'Refresh members and invitations').click();
+
+      await owner
+        .getByRole('listitem')
+        .filter({ hasText: name })
+        .getByRole('button', { name: 'Review enrollment' })
+        .click();
+
+      const pairingCode = await code.innerText();
+
+      await owner.getByLabel('Pairing code').fill(pairingCode);
+
+      await owner
+        .getByRole('region', { name: `Approve ${name}’s device` })
+        .getByLabel('Household PIN')
+        .fill(householdPin);
+
+      await button(owner, 'Approve device').click();
+
+      await expect(
+        owner.getByText('You approved the device. Ask the invitee to finish linking it.', { exact: true }),
+      ).toBeVisible(householdSync);
+
+      await button(member, 'Finish joining').click();
+
+      await continueIfPrompted(member, ledger(member));
+
+      await expectHousehold(member);
+
+      const invitedHousehold = new URL(member.url());
+
+      expect(invitedHousehold.searchParams.has('scopeId')).toBe(true);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(requests).toEqual(requests.map(() => [householdPrf]));
+
+      await expect
+        .poll(() => storedHouseholdUses(member, invitedHousehold.searchParams.get('scopeId')!))
+        .toEqual({
+          resource: 'household',
+          custody: 'household',
+        });
+
+      await waitForRequestWindow();
+
+      await signOut(member);
+
+      assertions.length = 0;
+      requests.length = 0;
+
+      const returnTo = invitedHousehold.pathname.replace(/^\/en/, '') + invitedHousehold.search;
+
+      await signIn(member, returnTo);
+
+      await expectHousehold(member);
+
+      await expect(member).toHaveURL(invitedHousehold.href);
+
+      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+      expect(assertions).toEqual([...registered, ...registered]);
+
+      await waitForRequestWindow();
+
+      await member.goto('/en/household');
+
+      await expectHousehold(member);
+
+      await expect(member).toHaveURL('/en/household');
+
+      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf], [householdPrf]]);
+      expect(assertions).toEqual([...registered, ...registered, ...registered]);
+
+      const remaining = await credentialIds();
+
+      expect(remaining).toEqual(registered);
+    } finally {
+      await context.close();
+    }
+  });
 
   test('uses the sign-in passkey and a Household PIN without PRF', tags, async ({ page }) => {
     const { credentialIds } = await virtualPasskey(page, false);
@@ -346,9 +690,11 @@ test.describe('combined sign-up', () => {
 
     await signIn(page);
 
+    await expect(page).toHaveURL('/en/home');
+
     await pin(page).fill(householdPin);
 
-    await expect(openPersonal(page)).toBeVisible(householdSync);
+    await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 
     await householdHome(page);
 

@@ -48,7 +48,7 @@ it('marks only expressly deferred primary-only browser bootstraps and protects t
   });
 });
 
-it('preserves primary-only legacy bootstraps and exempts preexisting accounts', async () => {
+it('preserves primary-only bootstraps for accounts outside the deferral cohort', async () => {
   const owner = await client();
   const setup = await owner.call('/vault/workspaces/setup', 'POST', { kind: 'personal' });
   const target = setup.body as Parameters<typeof vaultBase>[0];
@@ -56,7 +56,7 @@ it('preserves primary-only legacy bootstraps and exempts preexisting accounts', 
 
   await resource.db
     .update(authSchema.users)
-    .set({ deferredRecoveryEligible: null })
+    .set({ deferredRecoveryEligible: false })
     .where(eq(authSchema.users.id, owner.actor.principal.id));
 
   const device = identity();

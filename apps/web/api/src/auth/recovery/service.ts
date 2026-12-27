@@ -6,6 +6,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import { validateApproval } from '../devices/service';
 import { normalizeEmail } from '../email/normalization';
+import { blocksLegacyRecovery } from '../passkeys/recovery-eligibility';
 import { hashPassword, verifyPassword } from '../password/crypto';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { Flows, unavailable, type Flow } from '../shared/flows';
@@ -18,18 +19,11 @@ import {
   type Transaction,
   type User,
 } from '../shared/identity';
-import { requireFresh } from '../shared/security';
 import { Factors, type Factor } from '../totp/service';
 
-const { users, flows, credentials } = authSchema;
+const { users, flows } = authSchema;
 
-export async function completeEnrollment(
-  tx: Transaction,
-  user: User,
-  grant: Flow,
-  sid: string,
-  { method, methodId }: { method: 'passkey' | 'password'; methodId?: string },
-) {
+export async function completeEnrollment(tx: Transaction, user: User, grant: Flow, sid: string, config: AuthConfig) {
   if (
     grant.userId !== user.id ||
     grant.authVersion !== user.authVersion ||
@@ -41,22 +35,15 @@ export async function completeEnrollment(
 
   if (grant.data.sourceApprovalId) {
     await validateApproval(tx, grant.data.sourceApprovalId, user.id, user.authVersion);
+  } else {
+    await requireLegacyRecovery(tx, user, config);
   }
 
-  if (method === 'passkey') {
-    await tx
-      .update(credentials)
-      .set({ pendingGrantId: null })
-      .where(
-        and(eq(credentials.id, methodId!), eq(credentials.pendingGrantId, grant.id), eq(credentials.userId, user.id)),
-      );
-  } else {
-    await tx.update(users).set({ passwordHash: grant.data.passwordHash! }).where(eq(users.id, user.id));
-  }
+  await tx.update(users).set({ passwordHash: grant.data.passwordHash! }).where(eq(users.id, user.id));
 
   const updated = await invalidate(tx, user.id, sid);
 
-  return principal(updated, method, methodId);
+  return principal(updated, 'password');
 }
 
 export class Recovery {
@@ -65,20 +52,36 @@ export class Recovery {
   private readonly proofs = inject(Flows);
   private readonly factors = inject(Factors);
 
-  async request(sid: string, input: string, locale: MailLocale, reset = false, current?: Express.User) {
+  async request(sid: string, input: string, locale: MailLocale, reset = false) {
     const email = normalizeEmail(input);
 
     await this.proofs.limit(reset ? 'password-reset' : 'recovery', email, 5);
 
-    const [user] = await this.database
-      .select()
-      .from(users)
-      .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
-    let factorProven = false;
+    const lookup = (database: Database | Transaction) =>
+      database
+        .select()
+        .from(users)
+        .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
+    let user: User | undefined;
 
-    if (current?.id === user?.id && current?.level === 'full') {
-      requireFresh(current, this.config);
-      factorProven = true;
+    if (reset) {
+      const [matched] = await lookup(this.database);
+
+      user = matched;
+    } else {
+      const eligible = await this.database.transaction(async (tx) => {
+        const [locked] = await lookup(tx).for('update');
+
+        if (!locked) {
+          return undefined;
+        }
+
+        const blocked = await blocksLegacyRecovery(tx, locked, Boolean(this.config.googleClientId));
+
+        return blocked ? undefined : locked;
+      });
+
+      user = eligible;
     }
 
     let factor: Awaited<ReturnType<Factors['active']>>;
@@ -99,7 +102,7 @@ export class Recovery {
           userId: user?.id,
           authVersion: user?.authVersion,
           email,
-          data: { requiredFactor: factor ? 'totp' : 'email', factorId: factor?.id, factorProven },
+          data: { requiredFactor: factor ? 'totp' : 'email', factorId: factor?.id },
         },
         true,
       ),
@@ -130,7 +133,7 @@ export class Recovery {
     sid: string,
     id: string,
     code: string,
-    { factor, resetPassword, current }: { factor?: Factor; resetPassword?: string; current?: Express.User } = {},
+    { factor, resetPassword }: { factor?: Factor; resetPassword?: string } = {},
   ) {
     const reserved = await this.proofs.reserve(sid, id, resetPassword === undefined ? 'recovery' : 'password_reset');
     let passwordHash: string | undefined;
@@ -153,19 +156,12 @@ export class Recovery {
         throw unavailable();
       }
 
+      await requireLegacyRecovery(tx, user, this.config, resetPassword === undefined);
+
       this.proofs.code(flow, code);
       const active = await this.factors.active(tx, user.id);
-      let proven = false;
 
-      if (current?.id === user.id && current.level === 'full') {
-        requireFresh(current, this.config);
-
-        await lockIdentity(tx, sid, current);
-
-        proven = true;
-      }
-
-      if (active && !proven) {
+      if (active) {
         if (flow.data.factorId !== active.id || flow.data.requiredFactor !== 'totp') {
           throw unavailable();
         }
@@ -182,7 +178,8 @@ export class Recovery {
 
         await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
 
-        await invalidate(tx, user.id);
+        // The response clears the requesting session after the reset commits.
+        await invalidate(tx, user.id, sid);
 
         return { user: null, email: user.email };
       }
@@ -205,7 +202,9 @@ export class Recovery {
   }
 
   async bindGrant(previousSid: string, newSid: string, current: Principal) {
-    if (!current.grantId) {
+    const id = current.level === 'passkey-recovery' ? current.methodId : current.grantId;
+
+    if (!id) {
       return;
     }
 
@@ -217,7 +216,8 @@ export class Recovery {
         .set({ sessionId: newSid })
         .where(
           and(
-            eq(flows.id, current.grantId!),
+            eq(flows.id, id),
+            eq(flows.purpose, current.level === 'passkey-recovery' ? 'replace_passkey' : 'enrollment'),
             eq(flows.sessionId, previousSid),
             eq(flows.userId, current.id),
             eq(flows.authVersion, current.version),
@@ -245,6 +245,10 @@ export class Recovery {
 
       if (grant.userId !== user.id || grant.authVersion !== user.authVersion) {
         throw unavailable();
+      }
+
+      if (!grant.data.sourceApprovalId) {
+        await requireLegacyRecovery(tx, user, this.config);
       }
 
       await tx
@@ -315,7 +319,19 @@ export class Recovery {
 
       await this.proofs.consume(tx, proof);
 
-      return completeEnrollment(tx, user, grant, sid, { method: 'password' });
+      return completeEnrollment(tx, user, grant, sid, this.config);
     });
+  }
+}
+
+async function requireLegacyRecovery(tx: Transaction, user: User, config: AuthConfig, recovery = true) {
+  if (!recovery) {
+    return;
+  }
+
+  const blocked = await blocksLegacyRecovery(tx, user, Boolean(config.googleClientId));
+
+  if (blocked) {
+    throw unavailable();
   }
 }

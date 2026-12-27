@@ -21,6 +21,15 @@ export function sitePath(locale: SiteLocale, page: SitePage): string {
 }
 
 export function applicationPath(locale: SiteLocale, locals: object, action: 'sign-in' | 'sign-up' = 'sign-in'): string {
+  if (action === 'sign-in') {
+    const origin =
+      'vaultOrigin' in locals && typeof locals.vaultOrigin === 'string'
+        ? locals.vaultOrigin
+        : (import.meta.env.VAULT_ORIGIN ?? process.env.VAULT_ORIGIN ?? 'http://vault.nive.localhost:8080');
+
+    return new URL(`/${locale}/passkey/sign-in`, origin).href;
+  }
+
   const origin =
     'authOrigin' in locals && typeof locals.authOrigin === 'string'
       ? locals.authOrigin

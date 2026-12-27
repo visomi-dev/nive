@@ -140,7 +140,6 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
     authOrigin: origins.auth,
     appOrigin: origins.app,
     siteOrigin: origins.site,
-    rpId: process.env.AUTH_RP_ID!,
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
     totpKey: totpKey?.length ? totpKey : undefined,
@@ -256,8 +255,6 @@ async function bootstrap() {
     return;
   }
 
-  api.singlePasskeySignupMode?.();
-
   if (process.env.DATABASE_URL) {
     await configureAuthentication(api, process.env.DATABASE_URL, origins);
   }
@@ -302,11 +299,7 @@ async function bootstrap() {
   });
 }
 
-void bootstrap().catch((error: unknown) => {
-  if (error instanceof Error && error.message === 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on') {
-    console.error('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
-  }
-
+void bootstrap().catch(() => {
   if (!stopping) {
     void stop(1);
   }

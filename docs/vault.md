@@ -13,40 +13,40 @@ The gateway serves the Vault API at `/api/vault`. The standalone API serves it a
 
 ## Browser origins
 
-The public site is at `https://www.gonive.com`. Sign in at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
+The public site is at `https://www.gonive.com`. Sign in with a passkey at `https://vault.gonive.com` or with Google or a password at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
 Passkey sign-in opens the vault unlock step by default.
 Each of the three hosts has its own host-only cookie for the same revocable
 server session. A one-use handoff code lasts 60 seconds and requires the
 browser’s verifier and a CSRF token from the receiving origin.
 
-Sign-in passkeys use the `gonive.com` relying party. Vault passkeys use
-`vault.gonive.com` and protect the keys that open your vault. Passkey sign-up offers to create the vault passkey after email verification. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
+Each account can have one active passkey. The Vault origin uses `vault.gonive.com` as the relying party. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
 
 The vault host serves the vault Angular app, vault API, and realtime. The CSP
 limits connections to the vault origin. It authorizes local scripts and styles
 with nonces, and allows WebAssembly for Argon2id. Google’s script runs on the
 auth host. Browser telemetry runs on the public site.
 
-### One passkey for new accounts
+### One passkey for sign-in and unlock
 
 Combined passkeys sign in and can unlock local vault custody. The browser runs
 both ceremonies on the top-level vault origin using its exact hostname as the
-RP ID. From sign-in or account settings, select **Use your sign-in and vault
-passkey** to go there. Account-only requests use the same credential and hand
-the session back to the requested origin.
+RP ID. Account-only requests use the same credential without asking for vault keys and hand the
+session back to the requested origin.
 
 A new signup uses one system prompt if creation returns a 32-byte PRF result.
 Otherwise **Use the same passkey** starts one more prompt after email
-verification. If that evaluation returns no result, set a local PIN. Canceling a
-prompt leaves the step available to retry. Reloading during email verification
-keeps the pending account and can require a prompt to evaluate the PRF again.
-The PRF value lives in browser memory and is cleared after use, expiry or page
-exit. The browser stores the input needed to repeat the evaluation with that
-credential. It verifies your account before using the result to open enrolled
-custody.
+verification. If that evaluation returns no result, choose a PIN for the vault.
+Canceling a prompt leaves the step available to retry. Reloading during email
+verification keeps the pending account and can require a prompt again.
 
-On a browser already linked to the vault, one assertion can sign in and unlock
-the vault. A new browser still needs device approval or the 12 words. Syncing a
+On a linked browser, a vault sign-in asks for separate Personal and Household
+outputs in the same prompt. Personal opens first. The browser keeps the
+Household key in memory for up to five minutes. Opening Household, locking,
+signing out, changing accounts, canceling, or leaving the page clears it. If
+your passkey only supplies the Personal output, or the retained key has been
+cleared, Household asks for the same passkey again.
+
+A new browser still needs device approval or the 12 words. Syncing a
 passkey between browsers does not transfer encrypted local wrappers or linked
 device custody. A combined passkey can be removed from **Vault → Passkeys**.
 Save a backup if the passkey is the only local vault unlock method. Keep another
@@ -55,9 +55,8 @@ sessions authenticated with that credential. A device that is offline can still
 use previously authorized local custody until its existing offline eligibility
 ends or reconnects.
 
-The original sign-in and vault passkeys, password plus PIN and recovery words
-remain available. Combining credentials on existing accounts is a follow-up.
-See the [real-device checklist and rollback](single-passkey-checklist.md).
+The single-passkey release requires an account and local data reset. See the
+[real-device checklist](single-passkey-checklist.md).
 
 ## Storage availability
 
@@ -94,7 +93,7 @@ Review shows the request time and available device, browser, system and location
 
 Device, browser and operating system families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
 
-Initial setup offers to enroll a vault passkey or use a local PIN. Setup
+Initial setup offers the account passkey or a local PIN. Setup
 obtains the active vault credential IDs for the verified account from
 `GET /api/auth/passkeys/vault-credentials` with `Cache-Control: no-store`.
 The browser requests user verification for the vault RP ID, checks the
@@ -196,8 +195,8 @@ expense before setting up recovery. If you lose your last linked device before s
 the words, you can lose your plan and transactions. The browser prompts you to
 save the words after the first expense. After seven days or ten distinct saved
 expenses, save the words before making another change in the browser. You can
-still sign in, unlock, read, export, link a device, recover and sync. Existing
-accounts and Household backups keep their existing recovery setup. You can opt into the same words from Household backup settings. A pending Personal backup leaves Household setup and joining available. The Home reminder offers to finish linked Household backups after saving Personal. Unlock each Household when prompted and finish any remaining backup from its Household page. A browser
+still sign in, unlock, read, export, link a device, recover and sync. Household
+backups keep their existing recovery setup. You can opt into the same words from Household backup settings. A pending Personal backup leaves Household setup and joining available. The Home reminder offers to finish linked Household backups after saving Personal. Unlock each Household when prompted and finish any remaining backup from its Household page. A browser
 with an open vault and unknown enrollment status can keep writing offline and
 checks the rule as soon as it can reach the server. If a confirmed backup is retired or revoked and no other copy remains, the browser asks for new words. The completed
 signup deadline does not reopen.
@@ -212,7 +211,7 @@ Unsubmitted recovery words, the selected file, pasted file contents and typed PI
 
 The words and recovery controls use `translate="no"` so translators that honor the attribute leave them alone. Surrounding text can still be translated. Text typed in a textarea lives in the control’s current value, which scripts and extensions with page access can read and transmit. The attribute cannot prevent that access or guarantee what a translation service receives.
 
-**I have a recovery file** still accepts TXT v4 with its six words and plaintext TXT v3. TXT v2, old JSON and files headed `# Visomi Vault recovery key` are unsupported. With TXT v4, a person with the words also needed the file. With words-only recovery, someone with the words needs recently verified account access or a copy of the encrypted record from a stolen database. Database backups can retain a deleted record until the backups expire.
+**I have a recovery file** still accepts TXT v4 with its six words. Earlier TXT formats, old JSON and files headed `# Visomi Vault recovery key` are unsupported. With TXT v4, a person with the words also needed the file. With words-only recovery, someone with the words needs recently verified account access or a copy of the encrypted record from a stolen database. Database backups can retain a deleted record until the backups expire.
 
 From **Vault access**, select **Replace this backup** for the backup you want to retire. The client verifies the new backup, then sends a signed revocation for the selected identity and a signed rotation for the remaining identities. The server commits both records together. The client reads the signed log to confirm the outcome, including when the write response is lost.
 
@@ -272,12 +271,12 @@ enrolled in that Household. Approval grants the current key and every retained h
 Removing the member also revokes their linked runtimes. See the [runtime guide](runtime.md#link-a-household-vault).
 
 The runtime uses the same encrypted ledger as the web app. A signed participant read returns
-active invitees’ Household IDs and any legacy labels that are pending migration. The runtime reads current names from the encrypted ledger.
+active invitees’ Household IDs. The runtime reads names from the encrypted ledger.
 The ledger keeps former participants who are referenced by existing entries or recurring templates.
 Reviewed runtime changes require approval against the current Household revision. See the
 [Household ledger commands](runtime.md#work-with-the-household-ledger).
 
-All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers. When an owner unlocks, the client copies legacy member and pending invite names into the encrypted ledger, syncs the revision, and asks the server to clear those rows. The server checks the owner role and the committed ledger revision. The nullable `persistence_memberships.household_label` and `vault_household_invites.label` columns preserve names for households awaiting migration. Drop both columns in a follow-up after those households have migrated. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
+All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
 
 Removing a member denies their Household access, cancels their pending enrollments and signs removal of their devices and active recovery identities under the tenant lock. Writes pause while rotation installs a fresh key for surviving devices. An owner or co-admin can select **Finish securing this household** after an interruption. Surviving accounts keep their Household recovery identities and receive the fresh key in the same rotation. A member can set up and recover their own Household backup after recent account verification. Household permits two active recovery identities per account, including a replacement. Older identities above that limit keep working. After setting up a replacement, ask an owner or co-admin to select the older backup by date and time. Admin retirement requires recent account verification and a newer stored copy from the same account. The presence of that copy does not attest that the person has opened it. Keep both backups until the old one is removed. Ask an owner or co-admin to remove you if you want to leave. Rejoining needs a new invitation and recovery identity. A returning browser verifies the signed revocation before replacing the old device’s local key wrappers. It retains its signed replica pins and encrypted outbox. Removed accounts lose access to new writes. Data and keys already copied remain usable for the history they cover. The browser test checks access denial after removal. The API integration test also checks that the retained old key fails to open a new ciphertext.
 

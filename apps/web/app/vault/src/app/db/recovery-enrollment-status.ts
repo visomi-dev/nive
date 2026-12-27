@@ -2,6 +2,8 @@ import { signal } from '@angular/core';
 import { z } from 'zod';
 import { membershipPinSchema, type MembershipRecord } from '@visomi-stack/shared-db';
 
+import { vaultStorageKey } from '../shared/storage/local-data';
+
 import type { CheckedMembership } from './example-membership';
 
 const attemptSchema = membershipPinSchema.extend({ deviceId: z.uuid(), submitted: z.boolean() });
@@ -132,6 +134,6 @@ export class RecoveryEnrollmentStatus {
   }
 
   private key(path: string, ownerId: string): string {
-    return `vault-recovery-enrollment:${ownerId}:${path}`;
+    return vaultStorageKey(`vault-recovery-enrollment:${ownerId}:${path}`);
   }
 }

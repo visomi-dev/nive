@@ -28,10 +28,6 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./auth/session/security/security').then((m) => m.Security),
       },
       {
-        path: 'security/passkeys',
-        loadComponent: () => import('./auth/passkeys/manage/manage').then((m) => m.ManagePasskeys),
-      },
-      {
         path: 'security/password',
         loadComponent: () => import('./auth/password/manage/manage').then((m) => m.ManagePassword),
       },

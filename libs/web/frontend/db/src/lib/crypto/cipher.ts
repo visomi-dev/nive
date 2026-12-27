@@ -8,6 +8,7 @@ import {
   parseDataEnvelope,
   wrappedKeySchema,
   wrappingAad,
+  type VaultUnlock,
   wrappingContextSchema,
   type DataContext,
   type DataEnvelope,
@@ -15,6 +16,9 @@ import {
   type WrappedKey,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
+
+export type VaultWrappingSecret = Uint8Array | CryptoKey;
+export type BrowserVaultUnlock = VaultUnlock<CryptoKey>;
 
 export function encodeBytes(data: Uint8Array): string {
   let binary = '';
@@ -116,7 +120,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
 
     try {
       const result = await this.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data, 2)), tagLength: 128 },
+        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data)), tagLength: 128 },
         key,
         copy,
       );
@@ -145,9 +149,9 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       throw new CryptoContractError('malformed');
     }
 
-    const aad = dataAad(parsed.data, envelope.version);
+    const aad = dataAad(parsed.data);
 
-    if (aad !== dataAad(envelope.context, envelope.version)) {
+    if (aad !== dataAad(envelope.context)) {
       throw new CryptoContractError('context-mismatch');
     }
 
@@ -162,10 +166,6 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
         key,
         decodeBytes(envelope.ciphertext, Math.floor((envelope.ciphertext.length * 6) / 8)),
       );
-
-      if (envelope.version === 1) {
-        return new Uint8Array(result);
-      }
 
       const padded = new Uint8Array(result);
 
@@ -186,22 +186,36 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
   }
 
   async deriveWrappingKey(
-    secret: Uint8Array,
+    secret: VaultWrappingSecret,
     context: WrappingContext,
     salt: string,
     usages: KeyUsage[] = ['encrypt', 'decrypt'],
   ): Promise<CryptoKey> {
     const parsed = wrappingContextSchema.safeParse(context);
 
-    if (!parsed.success || secret.length !== 32) {
+    if (!parsed.success || (secret instanceof Uint8Array && secret.length !== 32)) {
       throw new CryptoContractError('key-invalid');
     }
 
     const saltBytes = decodeBytes(salt, 32);
-    const copy = bytes(secret);
 
     try {
-      const root = await this.crypto.subtle.importKey('raw', copy, 'HKDF', false, ['deriveKey']);
+      let root: CryptoKey;
+
+      if (secret instanceof Uint8Array) {
+        const copy = bytes(secret);
+
+        try {
+          const imported = await this.crypto.subtle.importKey('raw', copy, 'HKDF', false, ['deriveKey']);
+
+          root = imported;
+        } finally {
+          copy.fill(0);
+        }
+      } else {
+        root = secret;
+      }
+
       const key = await this.crypto.subtle.deriveKey(
         { name: 'HKDF', hash: 'SHA-256', salt: saltBytes, info: this.encoder.encode(wrappingAad(parsed.data)) },
         root,
@@ -213,12 +227,14 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       return key;
     } catch {
       throw new CryptoContractError('crypto-unavailable');
-    } finally {
-      copy.fill(0);
     }
   }
 
-  async prepareWrap(secret: Uint8Array, context: WrappingContext, signal: AbortSignal): Promise<PreparedKeyWrap> {
+  async prepareWrap(
+    secret: VaultWrappingSecret,
+    context: WrappingContext,
+    signal: AbortSignal,
+  ): Promise<PreparedKeyWrap> {
     let salt: string;
     let aad: string;
     let key: CryptoKey | undefined;
@@ -235,7 +251,9 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       key = derived;
       signal.throwIfAborted();
     } finally {
-      secret.fill(0);
+      if (secret instanceof Uint8Array) {
+        secret.fill(0);
+      }
     }
 
     const discard = () => {
@@ -299,7 +317,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
     };
   }
 
-  async wrap(secret: Uint8Array, rawDataKey: Uint8Array, context: WrappingContext): Promise<WrappedKey> {
+  async wrap(secret: VaultWrappingSecret, rawDataKey: Uint8Array, context: WrappingContext): Promise<WrappedKey> {
     if (rawDataKey.length !== 32) {
       throw new CryptoContractError('key-invalid');
     }
@@ -325,7 +343,11 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
   }
 
   /** Caller owns the returned transient DEK bytes and must erase them after import/wrapping. */
-  async unwrap(secret: Uint8Array, expected: WrappingContext, input: unknown): Promise<Uint8Array<ArrayBuffer>> {
+  async unwrap(
+    secret: VaultWrappingSecret,
+    expected: WrappingContext,
+    input: unknown,
+  ): Promise<Uint8Array<ArrayBuffer>> {
     const envelope = wrappedKeySchema.safeParse(input);
     const binding = wrappingContextSchema.safeParse(expected);
 

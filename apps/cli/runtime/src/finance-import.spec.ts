@@ -10,7 +10,6 @@ import {
   budgetViewForPeriod,
   editMovement,
   importDigest,
-  importPlanSchema,
   proposeDebtPlan,
   sha256,
   voidMovement,
@@ -19,7 +18,7 @@ import { expect, it, vi } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
 import { readFinancePlan } from './finance-cli';
-import { financeFailure, financeInput } from './finance-errors';
+import { financeInput } from './finance-errors';
 import {
   accountId,
   addMatchingMovement,
@@ -383,11 +382,8 @@ it('rejects substituted draft values, selections, and an independently finalized
   expect(write).not.toHaveBeenCalled();
 });
 
-it('rejects a legacy export with instructions to prepare its embedded batch again', () => {
-  const legacy = importPlanSchema.parse({ batch, baseDigest: 'b'.repeat(64), skipped: [[2]], receiptOnly: false });
-
-  expect(() => readFinancePlan(legacy)).toThrow('import_plan_legacy');
-  expect(financeFailure(new Error('import_plan_legacy')).message).toContain('embedded batch');
+it('rejects a retired whole-batch import plan', () => {
+  expect(() => readFinancePlan({ batch, baseDigest: 'b'.repeat(64), skipped: [[2]], receiptOnly: false })).toThrow();
 });
 
 it('reports a missing account, allows incomplete rows to be skipped and rejects model-supplied approval', async () => {

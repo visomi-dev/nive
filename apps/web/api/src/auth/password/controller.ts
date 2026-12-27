@@ -1,6 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { EmailIdentity } from '../email/service';
 import { Passwords } from '../password/service';
 import { SessionResponses } from '../sessions/response';
@@ -75,7 +76,13 @@ export class PasswordController {
 
   async addPassword(request: Request, response: Response, input: AddPasswordInput) {
     const user = requirePrincipal(request);
-    const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, true);
+    const updated = await this.password.passwordChange(
+      request.sessionID,
+      user,
+      input.body.password,
+      true,
+      changeAuthorization(request, input.body.proof),
+    );
     const notificationSent = await this.notifications.notify(
       user.email,
       'password_changed',
@@ -87,7 +94,13 @@ export class PasswordController {
 
   async changePassword(request: Request, response: Response, input: ChangePasswordInput) {
     const user = requirePrincipal(request);
-    const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, false);
+    const updated = await this.password.passwordChange(
+      request.sessionID,
+      user,
+      input.body.password,
+      false,
+      changeAuthorization(request, input.body.proof),
+    );
     const notificationSent = await this.notifications.notify(
       user.email,
       'password_changed',
@@ -97,9 +110,15 @@ export class PasswordController {
     await this.responses.send(request, response, updated, { notificationSent });
   }
 
-  async removePassword(request: Request, response: Response, _input: RemovePasswordInput) {
+  async removePassword(request: Request, response: Response, input: RemovePasswordInput) {
     const user = requirePrincipal(request);
-    const updated = await this.password.passwordChange(request.sessionID, user, null, false);
+    const updated = await this.password.passwordChange(
+      request.sessionID,
+      user,
+      null,
+      false,
+      changeAuthorization(request, input.body.proof),
+    );
     const notificationSent = await this.notifications.notify(
       user.email,
       'password_changed',

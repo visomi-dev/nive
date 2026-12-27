@@ -6,8 +6,9 @@ import { commonErrors, cookieSecurity, identifierSchema, validationErrors } from
 const methodOverviewSchema = z.object({
   password: z.boolean(),
   google: z.array(z.object({ id: identifierSchema })),
-  passkeys: z.array(z.object({ id: identifierSchema, label: z.string(), combined: z.literal(true).optional() })),
+  passkeys: z.array(z.object({ id: identifierSchema, label: z.string() })),
   totp: z.boolean(),
+  replacementProofs: z.object({ totp: z.boolean(), email: z.boolean() }),
 });
 
 export const methodsContracts = {
@@ -28,8 +29,6 @@ export const methodsContracts = {
           'application/json': {
             schema: z.object({
               passkey: z.literal(true),
-              combinedPasskeySignIn: z.literal(true).optional(),
-              singlePasskeySignup: z.literal(true).optional(),
               password: z.literal(true),
               google: z.object({ enabled: z.boolean(), clientId: z.string().nullable() }),
               totp: z.boolean(),

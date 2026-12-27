@@ -29,13 +29,14 @@ const wrapping = {
   method: 'passkey-prf',
   methodId: 'AQ',
   origin: 'https://synthetic.example.test',
+  use: 'personal',
 };
 const scopeTuple = (value) => [value.kind, value.tenantId, value.groupId ?? null, value.resourceId ?? null];
 
 function dataAad(context) {
   return JSON.stringify([
     'visomi.data',
-    1,
+    2,
     'A256GCM',
     context.key.product,
     context.key.domain,
@@ -51,22 +52,6 @@ function dataAad(context) {
 }
 
 const referenceAad = dataAad(referenceContext);
-const wrapAad = JSON.stringify([
-  'visomi.wrap',
-  1,
-  'A256GCM',
-  'HKDF-SHA-256',
-  domain.product,
-  domain.domain,
-  scopeTuple(scope),
-  1,
-  wrapping.ownerId,
-  wrapping.deviceId,
-  'passkey-prf',
-  'AQ',
-  wrapping.origin,
-]);
-const wrappingKey = Buffer.from(hkdfSync('sha256', secret, salt, Buffer.from(wrapAad), 32));
 const referencePlaintext = Buffer.from('Synthetic public vector ☃', 'utf8');
 
 function encrypt(keyBytes, aadText, value, iv) {
@@ -77,6 +62,64 @@ function encrypt(keyBytes, aadText, value, iv) {
   return Buffer.concat([cipher.update(value), cipher.final(), cipher.getAuthTag()]).toString('base64url');
 }
 
+function padData(value) {
+  const padded = Buffer.alloc(Math.max(4096, 2 ** Math.ceil(Math.log2(value.length + 4))));
+
+  padded.writeUInt32BE(value.length);
+  value.copy(padded, 4);
+
+  return padded;
+}
+
+function wrappingVector(context, wrappingSalt, nonce) {
+  const { key } = context;
+  const aad = JSON.stringify([
+    'visomi.wrap',
+    1,
+    'A256GCM',
+    'HKDF-SHA-256',
+    key.product,
+    key.domain,
+    scopeTuple(key.scope),
+    key.generation,
+    context.ownerId,
+    context.deviceId,
+    context.method,
+    context.methodId,
+    context.origin,
+    context.use,
+  ]);
+  const derived = Buffer.from(hkdfSync('sha256', secret, wrappingSalt, Buffer.from(aad), 32));
+
+  return {
+    wrappingAad: aad,
+    derivedWrappingKeyHex: derived.toString('hex'),
+    wrapped: {
+      format: 'visomi.wrap',
+      version: 1,
+      algorithm: 'A256GCM',
+      kdf: 'HKDF-SHA-256',
+      context,
+      salt: wrappingSalt.toString('base64url'),
+      nonce: nonce.toString('base64url'),
+      ciphertext: encrypt(derived, aad, referenceKey, nonce),
+    },
+  };
+}
+
+const personal = wrappingVector(wrapping, salt, referenceNonce);
+const householdContext = { ...wrapping, use: 'household' };
+const household = wrappingVector(householdContext, Buffer.alloc(32, 4), Buffer.alloc(12, 6));
+const custody = wrappingVector(
+  {
+    ...householdContext,
+    key: { ...domain, domain: 'device-custody', scope: { ...scope, resourceId: wrapping.deviceId } },
+  },
+  Buffer.alloc(32, 5),
+  Buffer.alloc(12, 7),
+);
+const { use: _householdUse, ...missingUse } = householdContext;
+
 const fixture = {
   status: 'synthetic-reference-not-security-approval',
   reference: 'Node crypto createCipheriv and hkdfSync; native clients not yet executed',
@@ -84,26 +127,21 @@ const fixture = {
   secretHex: secret.toString('hex'),
   plaintextHex: referencePlaintext.toString('hex'),
   dataAad: referenceAad,
-  wrappingAad: wrapAad,
-  derivedWrappingKeyHex: wrappingKey.toString('hex'),
+  wrappingAad: personal.wrappingAad,
+  derivedWrappingKeyHex: personal.derivedWrappingKeyHex,
   data: {
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     context: referenceContext,
     nonce: referenceNonce.toString('base64url'),
-    ciphertext: encrypt(referenceKey, referenceAad, referencePlaintext, referenceNonce),
+    ciphertext: encrypt(referenceKey, referenceAad, padData(referencePlaintext), referenceNonce),
   },
-  wrapped: {
-    format: 'visomi.wrap',
-    version: 1,
-    algorithm: 'A256GCM',
-    kdf: 'HKDF-SHA-256',
-    context: wrapping,
-    salt: salt.toString('base64url'),
-    nonce: referenceNonce.toString('base64url'),
-    ciphertext: encrypt(wrappingKey, wrapAad, referenceKey, referenceNonce),
-  },
+  wrapped: personal.wrapped,
+  household,
+  custody,
+  missingUse: { ...household.wrapped, context: missingUse },
+  wrongUse: { ...household.wrapped, context: { ...householdContext, use: 'personal' } },
 };
 
 const tenant = { kind: 'tenant', tenantId: scope.tenantId };
@@ -136,11 +174,11 @@ const matrix = [
   const nonce = Buffer.alloc(12, index + 16);
   const serialized = JSON.stringify({
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     context,
     nonce: nonce.toString('base64url'),
-    ciphertext: encrypt(key, aad, plaintext, nonce),
+    ciphertext: encrypt(key, aad, padData(plaintext), nonce),
   });
 
   return { id, dataKeyHex: key.toString('hex'), plaintextHex: plaintext.toString('hex'), aad, serialized };
@@ -148,7 +186,7 @@ const matrix = [
 
 for (const [name, value] of [
   ['crypto-v1.json', fixture],
-  ['data-matrix-v1.json', matrix],
+  ['data-matrix-v2.json', matrix],
 ]) {
   const path = new URL(`../../../../shared/db/fixtures/${name}`, import.meta.url);
   const serialized = `${JSON.stringify(value, null, 2)}\n`;

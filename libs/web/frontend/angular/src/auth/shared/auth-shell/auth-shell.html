@@ -11,6 +11,12 @@
     id="auth-main"
     class="w-full min-w-0 flex-1 py-6 wrap-anywhere [&_app-auth-feedback:empty]:hidden [&_h1]:text-3xl [&_h1]:leading-tight [&_h1]:text-wrap [&_h1]:text-ink"
   >
+    <span role="status" class="sr-only">
+      @if (departing()) {
+        <ng-container i18n="@@authOpeningNive">Opening Nive…</ng-container>
+      }
+    </span>
+
     <section class="w-full min-w-0">
       <ng-content />
     </section>

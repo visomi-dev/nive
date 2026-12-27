@@ -1,4 +1,4 @@
-import { expect, signup, surfacePath, test } from './support/fixtures';
+import { expect, signInDestination, signup, surfacePath, test } from './support/fixtures';
 
 test(
   'serves signed-in auth entry routes without a blank 404',
@@ -10,14 +10,11 @@ test(
       for (const path of [
         'sign-up',
         'sign-in',
+        'sign-in/other',
         'sign-up/password',
         'sign-in/password',
         'sign-in/verify',
-        'forgot-password',
-        'reset-password',
         'verify-email',
-        'recovery',
-        'recovery/verify',
         'recovery/enroll',
         'device-approval',
       ]) {
@@ -30,7 +27,15 @@ test(
         expect(target.searchParams.get('returnTo')).toBe(`/${locale}/home`);
       }
 
-      for (const path of ['google/link', 'passkeys/enroll', 'reauthenticate']) {
+      // Password reset and recovery stay available to a signed-in person; the server asks for the authenticator.
+      for (const path of [
+        'forgot-password',
+        'reset-password',
+        'recovery',
+        'recovery/verify',
+        'google/link',
+        'reauthenticate',
+      ]) {
         const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 0 });
         const html = await response.text();
 
@@ -68,7 +73,7 @@ test(
     ] as const) {
       const response = await context.request.get(surfacePath(surface, path), { maxRedirects: 0 });
       const body = await response.body();
-      const target = `${surfacePath('auth', '/en/auth/sign-in')}?returnTo=${encodeURIComponent(returnTo)}`;
+      const target = surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo })}`);
 
       expect.soft(response.status(), `${surface} returned ${body.length} body bytes`).toBe(302);
       expect.soft(response.headers()['location']).toBe(target);
@@ -135,7 +140,7 @@ test(
 
     await accountNav.getByRole('button', { name: 'Sign out', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-in'));
+    await expect(page).toHaveURL(signInDestination());
 
     const signedOut = await sessions();
 
@@ -195,7 +200,7 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
 
   await expect.poll(() => requests, { message: 'POST /logout after the render completes' }).toBe(1);
 
-  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-in'));
+  await expect(page).toHaveURL(signInDestination());
 
   expect(requests).toBe(1);
 });

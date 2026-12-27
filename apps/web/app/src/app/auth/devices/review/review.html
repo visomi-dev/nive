@@ -1,75 +1,118 @@
-<section class="flex max-w-lg min-w-0 flex-col gap-3 sm:gap-6">
-  <header class="space-y-3">
-    @if (!inline()) {
-      @if (kind() === 'local-agent') {
-        <p appUI tone="muted" class="flex items-center gap-2 font-medium">
-          <svg
-            class="size-5 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
-          >
-            <path d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4 17h2" />
-          </svg>
+<app-change-confirmation [actions]="['approve-device']" (restored)="restore($event)" (confirmed)="confirmed($event)" />
 
-          <span class="sm:hidden" i18n="@@agentOnPhone">On this phone</span>
+@if (!proof.intent()) {
+  <section class="flex max-w-lg min-w-0 flex-col gap-3 sm:gap-6">
+    <header class="space-y-3">
+      @if (!inline()) {
+        @if (kind() === 'local-agent') {
+          <p appUI tone="muted" class="flex items-center gap-2 font-medium">
+            <svg
+              class="size-5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4 17h2" />
+            </svg>
 
-          <span class="hidden sm:inline" i18n="@@agentOnDevice">On this device</span>
-        </p>
+            <span class="sm:hidden" i18n="@@agentOnPhone">On this phone</span>
+
+            <span class="hidden sm:inline" i18n="@@agentOnDevice">On this device</span>
+          </p>
+        }
+
+        <h1 appUI appNavigationHeading [appHeadingFocus]="!authorized() && !denying()">
+          @if (kind() === 'local-agent') {
+            <ng-container i18n="@@agentAccountReviewTitle">Approve account access</ng-container>
+          } @else {
+            <ng-container i18n="@@authReviewDeviceTitle">Review a device request</ng-container>
+          }
+        </h1>
       }
 
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true">
-        @if (kind() === 'local-agent') {
-          <ng-container i18n="@@agentAccountReviewTitle">Approve account access</ng-container>
-        } @else {
-          <ng-container i18n="@@authReviewDeviceTitle">Review a device request</ng-container>
-        }
-      </h1>
-    }
+      @if (kind() === 'local-agent' && status() === 'pending') {
+        <p appUI tone="muted" i18n="@@agentAccountApprovalMeaning">
+          This lets your AI assistant sign in to your Nive account.
+        </p>
 
-    @if (kind() === 'local-agent' && status() === 'pending') {
-      <p appUI tone="muted" i18n="@@agentAccountApprovalMeaning">
-        This lets your AI assistant sign in to your Nive account.
-      </p>
+        <div appUI="alert" tone="warning" i18n="@@agentAccountApprovalWarning">
+          Approve only if you just started this request.
+        </div>
+      } @else if (kind() === 'browser') {
+        <p appUI tone="muted" i18n="@@authReviewDeviceWarning">
+          Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.
+        </p>
+      }
+    </header>
 
-      <div appUI="alert" tone="warning" i18n="@@agentAccountApprovalWarning">
-        Approve only if you just started this request.
-      </div>
-    } @else if (kind() === 'browser') {
-      <p appUI tone="muted" i18n="@@authReviewDeviceWarning">
-        Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.
-      </p>
-    }
-  </header>
+    @if (status() === 'pending' && (authorized() || denying())) {
+      <h2 appUI appNavigationHeading [appHeadingFocus]="focusCode()" i18n="@@changeOtherDeviceCode">
+        Enter the code from the other device
+      </h2>
 
-  @if (status() === 'pending') {
-    <form
-      novalidate
-      class="space-y-3 sm:space-y-5"
-      [attr.data-submitted]="attempted() ? '' : null"
-      (submit)="decide($event, true)"
-    >
-      <app-field
-        control-id="device-pairing-code"
-        [label]="codeLabel"
-        [description]="codeLength"
-        data-show-error
-        [invalid]="attempted() && fields.code().invalid()"
-        [error]="attempted() ? (fields.code().errors()[0]?.message ?? '') : ''"
+      <form
+        novalidate
+        class="space-y-3 sm:space-y-5"
+        [attr.data-submitted]="attempted() ? '' : null"
+        (submit)="decide($event, !denying())"
       >
-        <app-pin-input [formField]="fields.code" type="text" autocomplete="one-time-code" />
-      </app-field>
-
-      <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <button
-          appUI
-          type="submit"
-          [disabled]="action.busy() && !(action.pending() === 'approve')"
-          i18n="@@authApproveDevice"
-          [uiBusy]="action.pending() === 'approve'"
+        <app-field
+          control-id="device-pairing-code"
+          [label]="codeLabel"
+          [description]="codeLength"
+          data-show-error
+          [invalid]="attempted() && fields.code().invalid()"
+          [error]="attempted() ? (fields.code().errors()[0]?.message ?? '') : ''"
         >
+          <app-pin-input [formField]="fields.code" type="text" autocomplete="one-time-code" />
+        </app-field>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          @if (denying()) {
+            <button
+              appUI
+              type="submit"
+              variant="danger"
+              [disabled]="action.busy() && action.pending() !== 'deny'"
+              [uiBusy]="action.pending() === 'deny'"
+              i18n="@@authDenyDevice"
+            >
+              Deny request
+            </button>
+          } @else {
+            <button
+              appUI
+              type="submit"
+              [disabled]="action.busy() && action.pending() !== 'approve'"
+              [uiBusy]="action.pending() === 'approve'"
+              i18n="@@authApproveDevice"
+            >
+              Approve request
+            </button>
+          }
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="action.busy()"
+            (click)="
+              proof.cancel(authorized() ?? undefined);
+              authorized.set(null);
+              denying.set(false);
+              fields().reset({ code: '' })
+            "
+            i18n="@@authCancel"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    } @else if (status() === 'pending') {
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <button appUI type="button" [disabled]="action.busy()" (click)="approve()" i18n="@@authApproveDevice">
           Approve request
         </button>
 
@@ -77,59 +120,58 @@
           appUI
           type="button"
           variant="danger"
-          [disabled]="action.busy() && !(action.pending() === 'deny')"
-          (click)="decide($event, false)"
+          [disabled]="action.busy()"
+          (click)="denying.set(true); focusCode.set(true)"
           i18n="@@authDenyDevice"
-          [uiBusy]="action.pending() === 'deny'"
         >
           Deny request
         </button>
       </div>
-    </form>
-  } @else if (accountApproved()) {
-    <p role="status" i18n="@@agentAccountAlreadyApproved">Your account request is already approved.</p>
-  } @else if (status()) {
-    <p role="status">
-      @switch (status()) {
-        @case ('approved') {
-          <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
+    } @else if (accountApproved()) {
+      <p role="status" i18n="@@agentAccountAlreadyApproved">Your account request is already approved.</p>
+    } @else if (status()) {
+      <p role="status">
+        @switch (status()) {
+          @case ('approved') {
+            <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
+          }
+          @case ('consumed') {
+            <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
+          }
+          @case ('denied') {
+            <ng-container i18n="@@authDeviceReviewDenied">Request denied.</ng-container>
+          }
+          @case ('expired') {
+            <ng-container i18n="@@authDeviceReviewExpired">This request expired.</ng-container>
+          }
+          @case ('cancelled') {
+            <ng-container i18n="@@authDeviceReviewCancelled">This request was cancelled.</ng-container>
+          }
         }
-        @case ('consumed') {
-          <ng-container i18n="@@authDeviceReviewApproved">Request approved.</ng-container>
-        }
-        @case ('denied') {
-          <ng-container i18n="@@authDeviceReviewDenied">Request denied.</ng-container>
-        }
-        @case ('expired') {
-          <ng-container i18n="@@authDeviceReviewExpired">This request expired.</ng-container>
-        }
-        @case ('cancelled') {
-          <ng-container i18n="@@authDeviceReviewCancelled">This request was cancelled.</ng-container>
-        }
-      }
-    </p>
-  } @else if (!requestId()) {
-    <p role="status" i18n="@@authDeviceLinkInvalid">Open the link shown on the device that requested access.</p>
-  }
+      </p>
+    } @else if (!requestId()) {
+      <p role="status" i18n="@@authDeviceLinkInvalid">Open the link shown on the device that requested access.</p>
+    }
 
-  @if (needsNewCode()) {
-    <p appUI i18n="@@agentAccountNewCode">To try again, get a new code on your computer.</p>
-  }
+    @if (needsNewCode()) {
+      <p appUI i18n="@@agentAccountNewCode">To try again, get a new code on your computer.</p>
+    }
 
-  <app-auth-feedback [action]="action" />
+    <app-auth-feedback [action]="action" />
 
-  @if (kind() === 'local-agent') {
-    <a
-      appUI
-      [href]="links.href('vault', '/welcome/agent?signIn=1')"
-      i18n="@@agentBackToGuide"
-      class="inline-flex min-h-11 items-center"
-    >
-      Back to your AI assistant
-    </a>
-  } @else if (!inline()) {
-    <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
-      Back to security
-    </a>
-  }
-</section>
+    @if (kind() === 'local-agent') {
+      <a
+        appUI
+        [href]="links.href('vault', '/welcome/agent?signIn=1')"
+        i18n="@@agentBackToGuide"
+        class="inline-flex min-h-11 items-center"
+      >
+        Back to your AI assistant
+      </a>
+    } @else if (!inline()) {
+      <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
+        Back to security
+      </a>
+    }
+  </section>
+}

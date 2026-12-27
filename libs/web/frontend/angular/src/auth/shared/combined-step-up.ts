@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
 
@@ -11,6 +12,7 @@ export class CombinedStepUp {
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
   private readonly view = inject(DOCUMENT).defaultView;
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
 
   async start(returnTo: string, target: 'vault' | 'app'): Promise<boolean> {
@@ -32,8 +34,6 @@ export class CombinedStepUp {
 
     const query = new URLSearchParams({ returnTo, to: target });
 
-    view.location.assign(this.links.href('vault', `/passkey/sign-in?${query}#${intent}`));
-
-    return true;
+    return this.documentNavigation.start(this.links.href('vault', `/passkey/sign-in?${query}#${intent}`));
   }
 }

@@ -1,0 +1,93 @@
+<section class="grid min-w-0 gap-4">
+  <header class="grid gap-2">
+    <h1 appUI appNavigationHeading i18n="@@passkeyEntryTitle">Sign in to Nive</h1>
+
+    <p appUI tone="muted" i18n="@@passkeyEntryDescription">Use your fingerprint, face or phone PIN.</p>
+  </header>
+
+  <button
+    appUI
+    class="passkey-entry-button min-h-12 w-full"
+    [disabled]="!ready() || locked()"
+    [uiBusy]="busy()"
+    (click)="submitted.emit()"
+  >
+    @if (entering()) {
+      <ng-container i18n="@@passkeyEntryEntering">Signing in…</ng-container>
+    } @else {
+      <ng-container i18n="@@passkeyEntryAction">Sign in</ng-container>
+    }
+  </button>
+
+  @if (feedback(); as action) {
+    <app-auth-feedback [action]="action" />
+  }
+
+  <ul>
+    <li>
+      <a class="workspace-row ui-focus-ring" [href]="links().other" (click)="leaving.emit()">
+        <span class="menu-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+
+            <path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v1" />
+          </svg>
+        </span>
+
+        <span i18n="@@passkeyEntryOtherMethods">Google or password</span>
+
+        <ng-container [ngTemplateOutlet]="entryChevron" />
+      </a>
+    </li>
+
+    <li>
+      <a class="workspace-row ui-focus-ring" [href]="links().recovery" (click)="leaving.emit()">
+        <span class="menu-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+
+            <path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.2-1.7 2.7m0 3h.01" />
+          </svg>
+        </span>
+
+        <span i18n="@@passkeyEntryRecovery">I can’t get into my account</span>
+
+        <ng-container [ngTemplateOutlet]="entryChevron" />
+      </a>
+    </li>
+  </ul>
+
+  <div class="grid justify-items-start gap-2">
+    <p appUI tone="muted" i18n="@@passkeyEntryFirstVisit">New to Nive?</p>
+
+    <a
+      appUI
+      class="inline-flex min-h-11 items-center"
+      [href]="links().signup"
+      (click)="leaving.emit()"
+      i18n="@@passkeyEntryCreate"
+    >
+      Create an account
+    </a>
+  </div>
+</section>
+
+<ng-template #entryChevron>
+  <svg class="menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+</ng-template>

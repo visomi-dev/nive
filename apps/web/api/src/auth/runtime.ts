@@ -16,6 +16,7 @@ import type { Pool } from 'pg';
 
 import { createVaultWatch } from '../db/vault-watch';
 
+import { ChangeProof } from './change-proof/service';
 import { DevicesController } from './devices/controller';
 import { Devices } from './devices/service';
 import { EmailController } from './email/controller';
@@ -26,6 +27,11 @@ import { Google } from './google/service';
 import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
 import { PasskeysController } from './passkeys/controller';
+import { PasskeyChallenges } from './passkeys/challenges';
+import { PasskeyRecoveryController } from './passkeys/recovery-controller';
+import { PasskeyRecovery } from './passkeys/recovery';
+import { PasskeyReplacement } from './passkeys/replacement';
+import { FirstPasskeyProof } from './passkeys/first-proof';
 import { Passkeys } from './passkeys/service';
 import { PasswordController } from './password/controller';
 import { Passwords } from './password/service';
@@ -78,6 +84,7 @@ export function createAuthentication(options: {
     AuthMail,
     SessionStore,
     Flows,
+    ChangeProof,
     Factors,
     Passwords,
     EmailIdentity,
@@ -85,6 +92,11 @@ export function createAuthentication(options: {
     Methods,
     SecurityNotifications,
     Passkeys,
+    FirstPasskeyProof,
+    PasskeyReplacement,
+    PasskeyRecovery,
+    PasskeyRecoveryController,
+    PasskeyChallenges,
     Google,
     SessionHandoff,
     Recovery,
@@ -174,6 +186,7 @@ export function createAuthentication(options: {
   };
 
   return {
+    changeProof: injector.get<ChangeProof>(ChangeProof),
     handoff: injector.get<SessionHandoff>(SessionHandoff),
     controllers: {
       devices: injector.get<DevicesController>(DevicesController),

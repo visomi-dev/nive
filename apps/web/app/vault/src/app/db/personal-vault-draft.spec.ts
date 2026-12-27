@@ -18,6 +18,7 @@ async function fixture() {
     deviceId: crypto.randomUUID(),
     origin: 'https://synthetic.example.test',
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
   };
   const keys = new Map<string, WrappedKey>();
@@ -149,14 +150,14 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
   }
 });
 
-it('normalizes an unsigned v1 draft only for promotion and keeps its original base revision', async () => {
+it('normalizes an unsigned v2 draft only for promotion and keeps its original base revision', async () => {
   const f = await fixture();
 
   try {
     const store = f.create();
     const account = { id: crypto.randomUUID(), name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' };
-    const v1 = { version: 1, accounts: [account], movements: [] };
-    const draft = await store.save(JSON.stringify(v1), 7);
+    const v2 = { version: 2, accounts: [account], movements: [] };
+    const draft = await store.save(JSON.stringify(v2), 7);
     const requireWriter = vi.fn().mockResolvedValue({ cursor: 0, checkpoint: null, generation: 1, epoch: 1 });
     const write = {} as PendingWrite;
     let revision = 8;
@@ -182,7 +183,7 @@ it('normalizes an unsigned v1 draft only for promotion and keeps its original ba
 
     expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
       ...draft,
-      text: { ...v1, budgets: [], imports: [] },
+      text: { ...v2, budgets: [], imports: [] },
     });
 
     expect(f.enqueue).toHaveBeenCalledOnce();

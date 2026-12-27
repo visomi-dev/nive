@@ -1,8 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text, LinkButton, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
+import { Button, Heading, Text, Link, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -21,7 +21,7 @@ import { Recovery } from '../recovery';
     Button,
     Heading,
     Text,
-    LinkButton,
+    Link,
     Alert,
     Field,
     Input,
@@ -37,12 +37,14 @@ import { Recovery } from '../recovery';
 })
 export class RecoveryVerify {
   private readonly api = inject(Recovery);
-  private readonly navigation = inject(AuthNavigation);
+
+  protected readonly navigation = inject(AuthNavigation);
 
   readonly journey = inject(Journey);
   readonly action = inject(Action);
 
-  readonly model = signal({ code: '', kind: 'none', factor: '' });
+  private readonly initialFactor = () => (this.authenticatorRequired() ? 'totp' : 'none');
+  readonly model = linkedSignal(() => ({ code: '', kind: this.initialFactor(), factor: '' }));
   readonly attempted = signal(false);
 
   readonly fields = form(
@@ -84,9 +86,11 @@ export class RecoveryVerify {
                 value.kind === 'none' ? undefined : { kind: value.kind as Factor['kind'], code: value.factor },
               );
 
-              this.journey.clear();
-
-              await this.navigation.complete(result);
+              try {
+                await this.navigation.complete(result);
+              } finally {
+                this.journey.clearAfterNavigation();
+              }
             } finally {
               this.fields().reset({ ...this.model(), code: '', factor: '' });
               this.attempted.set(false);
@@ -97,6 +101,8 @@ export class RecoveryVerify {
       onInvalid: focusInvalid,
     });
   }
+
+  protected readonly authenticatorRequired = () => this.journey.challenge()?.factor === 'totp';
 
   protected changeFactor(): void {
     this.fields.factor().reset('');

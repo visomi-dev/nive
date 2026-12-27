@@ -17,6 +17,7 @@ import { PersistenceMaintenance } from '../../src/db/maintenance';
 
 import { browserSession, fixture, policy, resource } from './support/persistence';
 import {
+  pushHead,
   bootstrapBody,
   deliver,
   domain,
@@ -83,10 +84,11 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
     return { head, records: membership.records };
   };
   const write = push(lost, lostProof, { epoch: 2 });
-  const head = await sync.write(actor, target, domain, write);
+  const receipt = await sync.write(actor, target, domain, write);
+  const head = pushHead(receipt);
   const beforeCompaction = await verified();
-  const certificate = await signedState(lost, beforeCompaction.head, head, [write.envelope]);
-  const recoveryCertificate = await signedState(recovery, beforeCompaction.head, head, [write.envelope]);
+  const certificate = await signedState(lost, beforeCompaction.head, head, [write.writes[0].envelope]);
+  const recoveryCertificate = await signedState(recovery, beforeCompaction.head, head, [write.writes[0].envelope]);
 
   await expect(sync.checkpoints.publish(actor, target, domain, recoveryCertificate)).rejects.toMatchObject({
     code: 'device_proof_invalid',
@@ -138,7 +140,7 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
   await devices.changeMembership(actor, target, domain, revoke, 'revoke');
 
   const beforeRotate = await verified();
-  const duringRotation = await signedState(replacement, beforeRotate.head, head, [write.envelope]);
+  const duringRotation = await signedState(replacement, beforeRotate.head, head, [write.writes[0].envelope]);
 
   await expect(sync.checkpoints.publish(actor, target, domain, duringRotation)).rejects.toMatchObject({
     code: 'sync_checkpoint_conflict',
@@ -176,7 +178,7 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
       actor,
       target,
       domain,
-      signedPull(csrf, replacement, key, { protocol: 1, head: requested, signedState: true }, { epoch: pin.epoch }),
+      signedPull(csrf, replacement, key, { protocol: 2, head: requested, signedState: true }, { epoch: pin.epoch }),
       csrf,
     );
   const initialHead = { cursor: 0, checkpoint: null };
@@ -196,7 +198,7 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
   await expect(verifySyncRecovery(checkpoint, { ...options, recoveryDeviceId: replacement.id })).resolves.toMatchObject(
     {
       proof: certificate,
-      units: [{ envelope: write.envelope }],
+      units: [{ envelope: write.writes[0].envelope }],
     },
   );
 

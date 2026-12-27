@@ -1,6 +1,6 @@
 import { authSchema, type Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 
 const { users, credentials, sessions, federatedIdentities, flows } = authSchema;
 
@@ -13,7 +13,7 @@ export type Principal = {
   credentialId?: string;
   authenticatedAt: number;
   version: number;
-  level: 'unverified' | 'full' | 'recovery' | 'enrollment';
+  level: 'unverified' | 'full' | 'recovery' | 'enrollment' | 'passkey-recovery';
   email: string | null;
   emailVerified: boolean;
   role?: User['role'];
@@ -80,7 +80,7 @@ export function validPrincipal(value: unknown): value is Principal {
     Number.isFinite(user.authenticatedAt) &&
     user.authenticatedAt <= Date.now() &&
     ['passkey', 'password', 'google', 'recovery', 'device', 'local-agent'].includes(method) &&
-    ['unverified', 'full', 'recovery', 'enrollment'].includes(user.level ?? '') &&
+    ['unverified', 'full', 'recovery', 'enrollment', 'passkey-recovery'].includes(user.level ?? '') &&
     (['password', 'local-agent'].includes(method) || typeof user.methodId === 'string')
   );
 }
@@ -137,13 +137,13 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
           eq(flows.id, user.grantId ?? user.methodId!),
           eq(flows.userId, user.id),
           eq(flows.authVersion, user.version),
-          eq(flows.purpose, 'enrollment'),
+          eq(flows.purpose, user.level === 'passkey-recovery' ? 'replace_passkey' : 'enrollment'),
           isNull(flows.consumedAt),
           gt(flows.expiresAt, new Date()),
         ),
       );
 
-    if (!grant || (user.level !== 'recovery' && user.level !== 'enrollment')) {
+    if (!grant || !['recovery', 'enrollment', 'passkey-recovery'].includes(user.level)) {
       return false;
     }
   }
@@ -153,16 +153,9 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
       const [key] = await tx
         .select()
         .from(credentials)
-        .where(
-          and(
-            eq(credentials.id, user.methodId!),
-            eq(credentials.userId, user.id),
-            inArray(credentials.purpose, ['sign-in', 'combined']),
-            isNull(credentials.revokedAt),
-          ),
-        );
+        .where(and(eq(credentials.id, user.methodId!), eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
 
-      return Boolean(key && (!key.pendingGrantId || key.pendingGrantId === user.grantId));
+      return Boolean(key);
     }
     case 'google': {
       const [provider] = await tx
@@ -283,14 +276,7 @@ export async function lastMethod(
   const keys = await tx
     .select()
     .from(credentials)
-    .where(
-      and(
-        eq(credentials.userId, user.id),
-        inArray(credentials.purpose, ['sign-in', 'combined']),
-        isNull(credentials.revokedAt),
-        isNull(credentials.pendingGrantId),
-      ),
-    );
+    .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
   const providers = await tx
     .select()
     .from(federatedIdentities)

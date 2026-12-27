@@ -1,6 +1,6 @@
 import type { Page, Request } from '@playwright/test';
-import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { confirmChange } from './support/change-confirmation';
 import {
   expect,
   test,
@@ -8,17 +8,26 @@ import {
   password,
   logout,
   expireAuthentication,
-  passkeySignup,
   virtualPasskey,
-  continueAfterSignup,
+  waitForRequestWindow,
   saveRecoveryWords,
   openVaultSecurity,
-  surfaceURL,
+  createAccountPasskey,
+  signup,
   surfacePath,
 } from './support/fixtures';
 import { finishColdHouseholdBackup } from './support/household';
 import { openPersonal } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
+import {
+  button,
+  enterEmail,
+  enterSignup,
+  finishPrfSignup,
+  signIn,
+  verifyEmail,
+  watchSyntheticPrfLeaks,
+} from './support/combined-passkey';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -31,56 +40,46 @@ async function signInWithoutRename(page: Page) {
     calls++;
   });
 
-  await page.evaluate(() => {
-    const original = PublicKeyCredential.signalCurrentUserDetails.bind(PublicKeyCredential);
+  await page.addInitScript(() => {
+    const original = PublicKeyCredential.signalCurrentUserDetails?.bind(PublicKeyCredential);
     const view = window as unknown as { recordPasskeyRename: () => Promise<void> };
 
     PublicKeyCredential.signalCurrentUserDetails = async (details) => {
       await view.recordPasskeyRename();
 
-      return original(details);
+      return original?.(details);
     };
   });
 
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  await signIn(page, '/security');
 
-  await expect(page.getByRole('heading', { name: /^(Vaults|Personal vault)$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
 
   expect(calls).toBe(0);
 }
 
-test('registers and authenticates a real virtual passkey through the browser', area, async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
+test('registers, renames and removes the one account passkey', area, async ({ page, context }) => {
+  test.slow();
 
-  await cdp.send('WebAuthn.enable');
+  const verifyNoPrfLeaks = await watchSyntheticPrfLeaks(page);
 
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+  await context.credentials.install();
 
   const email = address();
 
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await page.getByLabel('Email address', { exact: true }).fill(email);
+  await enterSignup(page);
 
   let complete!: (value: RegistrationOptions) => void;
   const registration = new Promise<RegistrationOptions>((resolve) => {
     complete = resolve;
   });
 
-  // Retain the real response before automatic credential presence can navigate and evict its CDP body.
+  // Retain the response before automatic credential presence can navigate and evict its CDP body.
   await page.route(
-    '**/auth/passkeys/registration/options',
+    '**/auth/passkeys/combined/registration/options',
     async (route) => {
       const response = await route.fetch();
+
       const body = await response.json();
 
       complete(body);
@@ -90,92 +89,108 @@ test('registers and authenticates a real virtual passkey through the browser', a
     { times: 1 },
   );
 
-  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
+  await enterEmail(page, email);
 
   const options = await registration;
 
   expect(options.options.user).toMatchObject({ name: email, displayName: email });
   expect(Buffer.from(options.options.user.id, 'base64url').toString()).toMatch(/^[a-f0-9-]{36}$/);
 
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
+  await verifyEmail(page, email);
 
-  const code = await readMailCode(email);
+  await button(page, 'Use a PIN').click();
 
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
+  await expect(page).toHaveURL('/en/welcome');
 
-  await page.getByRole('button', { name: 'Not now', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeVisible();
 
-  await continueAfterSignup(page);
+  await button(page, 'Sign out').click();
 
-  await logout(page);
+  await expect(page).toHaveURL(/\/passkey\/sign-in\?/);
 
   await signInWithoutRename(page);
 
-  await page.goto(surfacePath('app', '/en/security/passkeys'));
+  await page.getByRole('link', { name: 'Manage passkey', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Device-bound passkey', exact: true })).toBeVisible();
+  await expect(page.locator('app-unlock-passkeys time')).toHaveCount(2);
 
-  await expect(page.locator('app-manage-passkeys time')).toHaveCount(2);
+  const name = page.getByLabel('Name', { exact: true });
 
-  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  await name.fill('Primary synthetic key');
 
-  await page.getByLabel('Passkey name', { exact: true }).fill('Primary synthetic key');
-
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await button(page, 'Rename passkey').click();
 
   await expect(page.getByRole('heading', { name: 'Primary synthetic key', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Rename', exact: true }).click();
-
-  await page.getByLabel('Passkey name', { exact: true }).fill('Cancelled synthetic name');
-
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await name.fill('Unsaved synthetic name');
 
   await page.reload();
 
-  await expect(page.getByRole('heading', { name: 'Primary synthetic key', exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Primary synthetic key');
 
-  await expect(page.getByLabel('Passkey name', { exact: true })).toHaveCount(0);
+  await button(page, 'Remove passkey').click();
 
-  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await button(page, 'Cancel').click();
 
-  await page.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await expect(name).toHaveValue('Primary synthetic key');
 
-  await expect(page.getByRole('alert')).toContainText('Keep a working sign-in method');
+  await button(page, 'Remove passkey').click();
 
-  await expireAuthentication(email);
+  await button(page, 'Remove passkey').last().click();
+
+  await confirmChange(page, { passkey: true, vault: true });
+
+  await expect(page.getByRole('alert')).toContainText('Add another way to sign in before removing this one.');
+
+  await page.goto('/en/passkey/sign-in?to=auth&signedOut=1');
+
+  await button(page, 'Sign in').click();
+
+  await expect(page).toHaveURL('/en/welcome');
 
   await page.goto(surfacePath('app', '/en/security/password'));
 
-  await page.getByLabel('New password', { exact: true }).fill(password);
+  const newPassword = page.getByLabel('New password', { exact: true });
 
-  await page.getByRole('button', { name: 'Save password', exact: true }).click();
+  await expireAuthentication(email);
 
-  await expect(page.getByRole('heading', { name: 'Confirm your identity', exact: true })).toBeFocused();
+  await button(page, 'Add a password').click();
 
-  await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Confirm it’s you', exact: true })).toBeFocused();
 
-  await page.getByRole('link', { name: 'Confirm it’s you', exact: true }).click();
+  await expect(newPassword).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Confirm with a passkey', exact: true }).click();
+  await confirmChange(page, { passkey: true });
 
-  await page.getByLabel('New password', { exact: true }).fill(password);
+  await expect(page).toHaveURL(surfacePath('app', '/en/security/password'));
 
-  await page.getByRole('button', { name: 'Save password', exact: true }).click();
+  await expect(newPassword).toHaveValue('');
+
+  await newPassword.fill(password);
+
+  await button(page, 'Save password').click();
 
   await expect(page.getByRole('heading', { name: 'Password saved', exact: true })).toBeFocused();
 
-  await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await waitForRequestWindow();
 
-  await page.goto(surfacePath('app', '/en/security/passkeys'));
+  await signIn(page, '/vault/passkeys');
 
-  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await button(page, 'Remove passkey').click();
 
-  await page.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  const revoked = page.waitForResponse(
+    (response) => response.request().method() === 'DELETE' && response.url().includes('/vault/unlock-passkeys/'),
+  );
 
-  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+  await button(page, 'Remove passkey').last().click();
 
-  await cdp.detach();
+  await confirmChange(page, { passkey: true, vault: true });
+
+  const removal = await revoked;
+
+  expect(removal.status()).toBe(204);
+
+  await verifyNoPrfLeaks();
 });
 
 test('sign-in preserves an existing passkey with a historical display name', area, async ({ page }) => {
@@ -184,7 +199,7 @@ test('sign-in preserves an existing passkey with a historical display name', are
 
   // Model an older registration's display metadata while keeping the issued user handle and challenge.
   await page.route(
-    '**/auth/passkeys/registration/options',
+    '**/auth/passkeys/combined/registration/options',
     async (route) => {
       const response = await route.fetch();
       const body = await response.json();
@@ -197,9 +212,19 @@ test('sign-in preserves an existing passkey with a historical display name', are
     { times: 1 },
   );
 
-  await passkeySignup(page);
+  await enterSignup(page);
+
+  const email = address();
+
+  await enterEmail(page, email);
+
+  await verifyEmail(page, email);
+
+  await finishPrfSignup(page);
 
   const ids = await credentialIds();
+
+  await page.goto('/en/vault/passkeys');
 
   await logout(page);
 
@@ -224,14 +249,12 @@ test('sign-in preserves an existing passkey with a historical display name', are
   await cdp.detach();
 });
 
-test('uses separate virtual sign-in and vault unlock credentials', area, async ({ page, baseURL }) => {
+test('uses one virtual credential and rejects a mismatched assertion', area, async ({ page, baseURL }) => {
   const { cdp, authenticatorId } = await virtualPasskey(page);
 
-  await passkeySignup(page);
+  const email = await signup(page);
 
-  const signIn = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-
-  expect(signIn.credentials.map(({ rpId }) => rpId)).toEqual(['nive.localhost']);
+  await createAccountPasskey(page, email, '/vault');
 
   const scripts: Request[] = [];
   const vaultOrigin = new URL(baseURL!).origin;
@@ -253,15 +276,15 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
   const unlock = result.credentials.find(({ rpId }) => rpId === 'vault.nive.localhost');
 
   expect(unlock).toBeDefined();
-  expect(result.credentials).toHaveLength(2);
+  expect(result.credentials).toHaveLength(1);
 
   const account = await openVaultSecurity(page);
 
   await account.getByRole('button', { name: 'Lock now', exact: true }).click();
 
-  const signInId = Buffer.from(signIn.credentials[0].credentialId, 'base64').toString('base64url');
+  const mismatchedId = Buffer.alloc(32, 42).toString('base64url');
 
-  await substituteCredential(page, '**/unlock-passkeys/authentication/verify', signInId);
+  await substituteCredential(page, '**/unlock-passkeys/authentication/verify', mismatchedId);
 
   const rejectedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
 
@@ -282,7 +305,7 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   await page.goto('/en/vault/passkeys');
 
-  await expect(page.getByRole('heading', { name: 'Vault passkey', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Passkey', level: 1, exact: true })).toBeVisible();
 
   await page.getByLabel('Name', { exact: true }).fill('Synthetic vault key');
 
@@ -299,23 +322,25 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   await logout(page);
 
-  await page.goto(surfaceURL(baseURL!, 'auth', '/en/auth/sign-in'));
+  await substituteCredential(page, '**/auth/passkeys/combined/authentication/verify', mismatchedId);
 
-  await substituteCredential(
-    page,
-    '**/auth/passkeys/authentication/verify',
-    Buffer.from(unlock!.credentialId, 'base64').toString('base64url'),
-  );
+  const rejectedSignIn = page.waitForResponse('**/auth/passkeys/combined/authentication/verify');
 
-  const rejectedSignIn = page.waitForResponse('**/auth/passkeys/authentication/verify');
+  await signIn(page, '/vault');
 
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  const rejection = await rejectedSignIn;
 
-  const rejectedSignInResponse = await rejectedSignIn;
+  expect(rejection.status()).toBe(400);
 
-  expect(rejectedSignInResponse.status()).toBe(400);
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
 
-  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  await expect(openPersonal(page)).toBeVisible();
+
+  const afterSignIn = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+
+  expect(afterSignIn.credentials.map(({ credentialId }) => credentialId)).toEqual([unlock!.credentialId]);
 });
 
 async function substituteCredential(page: Page, path: string, id: string): Promise<void> {
@@ -343,7 +368,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await saveShortPlan(page, journey);
 
-      expect(assertions).toHaveLength(1);
+      expect(assertions).toHaveLength(0);
 
       await saveShortExpense(page, journey);
 

@@ -1,8 +1,15 @@
-import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { LoadingSkeleton, Button, Heading, Text, Link, Card, Code } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { ChangeConfirmation } from '@nive/web-angular/auth/shared/change-proof/confirmation';
+import {
+  ChangeProof,
+  changeProofError,
+  confirmationExpired,
+  type ConfirmedChange,
+} from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
@@ -29,8 +36,9 @@ import { QrCode } from '../qr-code/qr-code';
     BackupDisplay,
     Card,
     Code,
+    ChangeConfirmation,
   ],
-  providers: [Action, AuthHttp, Totp, Methods],
+  providers: [Action, AuthHttp, Totp, Methods, ChangeProof],
   templateUrl: './manage.html',
 })
 export class ManageTotp {
@@ -46,21 +54,31 @@ export class ManageTotp {
     this.codes.set([]);
   });
 
+  protected readonly proof = inject(ChangeProof);
+
+  protected readonly focusStep = signal(false);
+
+  readonly enabled = signal(false);
+  protected readonly setupLabel = computed(() =>
+    this.enabled()
+      ? $localize`:@@changeReplaceAuthenticator:Replace authenticator app`
+      : $localize`:@@changeSetUpAuthenticator:Set up an authenticator app`,
+  );
+
   readonly session = inject(Session);
   readonly action = inject(Action);
 
-  readonly enabled = signal(false);
   readonly removing = signal(false);
 
   start(): void {
-    void this.action.run(
-      async () => {
-        const setup = await this.api.setup();
+    this.action.reset();
+    this.proof.begin({ action: 'setup-totp' });
+  }
 
-        this.setup.set(setup);
-      },
-      { name: 'start' },
-    );
+  remove(): void {
+    this.action.reset();
+    this.removing.set(false);
+    this.proof.begin({ action: 'remove-totp' });
   }
 
   confirmCode(code: string): void {
@@ -72,35 +90,41 @@ export class ManageTotp {
 
     void this.action.run(
       async () => {
-        const result = await this.api.confirm(pending.enrollmentId, code);
+        try {
+          const result = await this.api.confirm(pending.enrollmentId, code);
 
-        this.setup.set(null);
-        this.codes.set(result.recoveryCodes);
-        this.enabled.set(true);
+          this.setup.set(null);
+          this.codes.set(result.recoveryCodes);
+          this.enabled.set(true);
 
-        if (result.notificationSent === false) {
-          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
+          if (result.notificationSent === false) {
+            this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
+          }
+        } catch (error) {
+          if (changeProofError(error, 'change_proof_required')) {
+            this.setup.set(null);
+            this.action.setError(confirmationExpired, true);
+
+            return;
+          }
+
+          throw error;
         }
       },
       { name: 'confirmCode' },
     );
   }
 
-  remove(): void {
-    void this.action.run(
-      async () => {
-        const result = await this.api.remove();
+  protected confirmed(change: ConfirmedChange): void {
+    this.focusStep.set(true);
 
-        this.enabled.set(false);
-        this.removing.set(false);
-        this.codes.set([]);
+    if (change.intent.action === 'remove-totp') {
+      this.disable(change);
 
-        if (result.notificationSent === false) {
-          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
-        }
-      },
-      { name: 'remove' },
-    );
+      return;
+    }
+
+    this.setupConfirmed(change);
   }
 
   protected cancelRemoval(trigger: HTMLButtonElement): void {
@@ -114,6 +138,34 @@ export class ManageTotp {
 
   protected toggleRemovalConfirmation(): void {
     this.removing.update((value) => !value);
+  }
+
+  private setupConfirmed({ proof }: ConfirmedChange): void {
+    void this.action.run(
+      async () => {
+        const setup = await this.api.setup(proof);
+
+        this.setup.set(setup);
+      },
+      { name: 'start' },
+    );
+  }
+
+  private disable({ proof }: ConfirmedChange): void {
+    void this.action.run(
+      async () => {
+        const result = await this.api.remove(proof);
+
+        this.enabled.set(false);
+        this.removing.set(false);
+        this.codes.set([]);
+
+        if (result.notificationSent === false) {
+          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
+        }
+      },
+      { name: 'remove' },
+    );
   }
 
   private readonly initialize = afterNextRender(

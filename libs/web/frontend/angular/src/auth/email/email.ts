@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
 
+import type { ChangeProofRef } from '../shared/change-proof/change-proof';
 import { AuthHttp } from '../shared/http';
 import { Pending, SessionView, SessionResult } from '../session/models';
 
@@ -19,8 +20,8 @@ export class Email {
     return this.http.request('POST', '/challenges/resend', { flowId });
   }
 
-  change(email: string): Promise<Pending> {
-    return this.http.request('POST', '/email/change/request', { email });
+  change(email: string, proof: ChangeProofRef): Promise<Pending> {
+    return this.http.request('POST', '/email/change/request', { email, proof });
   }
 
   completeChange(flowId: string, code: string): Promise<SessionResult> {

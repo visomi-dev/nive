@@ -68,6 +68,7 @@ it.each(['rotating', 'surviving', 'recovered'] as const)(
       deviceId: crypto.randomUUID(),
       origin: 'https://synthetic.example.test',
       method: 'pin-argon2id',
+      use: undefined,
       methodId: createPinMethodId(crypto),
       key: {
         product: 'synthetic-example',
@@ -167,6 +168,7 @@ it('defers passkey wrapping to an explicit unlock and preserves in-flight work o
     deviceId: crypto.randomUUID(),
     origin: 'https://synthetic.example.test',
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
     key: {
       product: 'synthetic-example',
@@ -277,8 +279,8 @@ it.each(['pin-argon2id', 'passkey-prf'] as const)(
         generation: 2,
       },
     };
-    const pin = { ...common, method: 'pin-argon2id' as const, methodId: createPinMethodId(crypto) };
-    const passkey = { ...common, method: 'passkey-prf' as const, methodId: 'AQ' };
+    const pin = { ...common, method: 'pin-argon2id' as const, use: undefined, methodId: createPinMethodId(crypto) };
+    const passkey = { ...common, method: 'passkey-prf' as const, use: 'personal' as const, methodId: 'AQ' };
     const pinPrimary = method === 'pin-argon2id';
     const primary = pinPrimary ? pin : passkey;
     const alternate = pinPrimary ? passkey : pin;
@@ -355,6 +357,7 @@ it('distinguishes a rejected PIN from a decryption failure after unlocking', asy
     deviceId: crypto.randomUUID(),
     origin: 'https://synthetic.example.test',
     method: 'pin-argon2id',
+    use: undefined,
     methodId: createPinMethodId(crypto),
     key: {
       product: 'synthetic-example',

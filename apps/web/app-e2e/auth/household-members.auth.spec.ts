@@ -306,7 +306,20 @@ test(
 
       await member.context().setExtraHTTPHeaders(authClientHeaders());
 
-      await joinHousehold(owner, member, memberEmail, 'Synthetic invited member');
+      const invitedName = 'Synthetic invited member';
+      let sentLabel = false;
+
+      for (const context of [owner.context(), memberContext]) {
+        context.on('request', (request) => {
+          const query = new URL(request.url()).searchParams;
+          const body = request.postData();
+
+          sentLabel ||= [...query.values()].some((value) => value.includes(invitedName));
+          sentLabel ||= Boolean(body?.includes(invitedName));
+        });
+      }
+
+      await joinHousehold(owner, member, memberEmail, invitedName);
 
       await owner.context().setExtraHTTPHeaders(authClientHeaders());
 
@@ -410,7 +423,15 @@ test(
 
       await waitForRequestWindow(22);
 
-      await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
+      await addExpense(member, 'Synthetic shared expense', invitedName);
+
+      await householdSettings(owner, 'Household members');
+
+      await expect(owner.getByText(invitedName, { exact: true })).toBeVisible(householdSync);
+
+      expect(sentLabel).toBe(false);
+
+      await householdHome(owner);
 
       await Promise.all([
         expect(owner.getByText('Synthetic shared expense')).toBeVisible(householdSync),

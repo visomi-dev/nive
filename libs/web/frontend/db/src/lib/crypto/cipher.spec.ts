@@ -15,7 +15,11 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
+import { deviceCustodyContext } from '../vault/device-custody';
+
 import { decodeBytes, encodeBytes, WebCryptoCipher } from './cipher';
+
+type WrappingVector = { wrappingAad: string; derivedWrappingKeyHex: string; wrapped: WrappedKey };
 
 const vectors = JSON.parse(
   readFileSync(new URL('../../../../../../shared/db/fixtures/crypto-v1.json', import.meta.url), 'utf8'),
@@ -28,6 +32,10 @@ const vectors = JSON.parse(
   derivedWrappingKeyHex: string;
   data: DataEnvelope;
   wrapped: WrappedKey;
+  household: WrappingVector;
+  custody: WrappingVector;
+  missingUse: unknown;
+  wrongUse: WrappedKey;
 };
 const cipher = new WebCryptoCipher(webcrypto as unknown as Crypto);
 const data = dataEnvelopeSchema.parse(vectors.data);
@@ -37,7 +45,7 @@ const secret = Uint8Array.from(Buffer.from(vectors.secretHex, 'hex'));
 const plaintext = Uint8Array.from(Buffer.from(vectors.plaintextHex, 'hex'));
 
 const matrix = JSON.parse(
-  readFileSync(new URL('../../../../../../shared/db/fixtures/data-matrix-v1.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../../../shared/db/fixtures/data-matrix-v2.json', import.meta.url), 'utf8'),
 ) as { id: string; dataKeyHex: string; plaintextHex: string; aad: string; serialized: string }[];
 const matrixById = Object.fromEntries(matrix.map((vector) => [vector.id, vector]));
 
@@ -64,13 +72,47 @@ function decryptWithNode(
 }
 
 describe('WebCrypto protocol reference against independent public vectors', () => {
+  it.each([vectors.household, vectors.custody])(
+    'opens the independent $wrapped.context.key.domain Household vector',
+    async (vector) => {
+      const envelope = wrappedKeySchema.parse(vector.wrapped);
+      const derived = Buffer.from(hkdfSync('sha256', secret, decodeBytes(envelope.salt, 32), vector.wrappingAad, 32));
+
+      expect(wrappingAad(envelope.context)).toBe(vector.wrappingAad);
+      expect(derived.toString('hex')).toBe(vector.derivedWrappingKeyHex);
+      expect(decryptWithNode(derived, vector.wrappingAad, envelope)).toEqual(Buffer.from(rawKey));
+
+      await expect(cipher.unwrap(secret, envelope.context, envelope)).resolves.toEqual(rawKey);
+    },
+  );
+
+  it('binds Household resource and device custody separately and rejects missing or changed use', async () => {
+    const { household, custody, missingUse, wrongUse } = vectors;
+    const binding = household.wrapped.context;
+
+    expect(deviceCustodyContext(binding)).toEqual(custody.wrapped.context);
+    expect(custody.derivedWrappingKeyHex).not.toBe(household.derivedWrappingKeyHex);
+    expect(wrappedKeySchema.safeParse(missingUse).success).toBe(false);
+
+    await expect(cipher.unwrap(secret, binding, missingUse)).rejects.toMatchObject({ code: 'malformed' });
+
+    await expect(cipher.unwrap(secret, binding, wrongUse)).rejects.toMatchObject({ code: 'context-mismatch' });
+
+    await expect(cipher.unwrap(secret, wrongUse.context, wrongUse)).rejects.toMatchObject({
+      code: 'integrity-failure',
+    });
+  });
+
   it.each(matrix)('matches canonical data framing and opens $id in both APIs', async (vector) => {
     const envelope = deserializeDataEnvelope(vector.serialized);
     const key = Buffer.from(vector.dataKeyHex, 'hex');
 
     expect(serializeDataEnvelope(envelope)).toBe(vector.serialized);
     expect(dataAad(envelope.context)).toBe(vector.aad);
-    expect(decryptWithNode(key, vector.aad, envelope).toString('hex')).toBe(vector.plaintextHex);
+    const padded = decryptWithNode(key, vector.aad, envelope);
+
+    expect(padded.readUInt32BE()).toBe(vector.plaintextHex.length / 2);
+    expect(padded.subarray(4, 4 + padded.readUInt32BE()).toString('hex')).toBe(vector.plaintextHex);
 
     const operational = await cipher.importDataKey(key);
     const opened = await cipher.open(operational, envelope.context, envelope);
@@ -235,14 +277,14 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     expect(first.nonce).not.toBe(second.nonce);
     expect(first.version).toBe(2);
-    const padded = decryptWithNode(rawKey, dataAad(first.context, first.version), first);
+    const padded = decryptWithNode(rawKey, dataAad(first.context), first);
 
     expect(padded.length).toBe(4096);
     expect(padded.readUInt32BE()).toBe(plaintext.length);
     expect(padded.subarray(4, 4 + plaintext.length)).toEqual(Buffer.from(plaintext));
 
     await expect(cipher.open(key, data.context, { ...first, version: 1 })).rejects.toMatchObject({
-      code: 'integrity-failure',
+      code: 'unsupported-version',
     });
 
     expect(rawKey).toEqual(new Uint8Array(32).fill(7));
@@ -254,7 +296,7 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     expect(deserializeDataEnvelope(wire)).toEqual(data);
     expect(() => deserializeDataEnvelope(` ${wire}`)).toThrow();
-    expect(() => deserializeDataEnvelope(wire.replace('"version":1', '"version":1,"version":1'))).toThrow();
+    expect(() => deserializeDataEnvelope(wire.replace('"version":2', '"version":2,"version":2'))).toThrow();
     expect(() => deserializeDataEnvelope('{synthetic-private-marker')).toThrow('malformed');
     expect(() => deserializeDataEnvelope('x'.repeat(1_410_001))).toThrow('quota-exceeded');
     expect(wire).not.toContain(Buffer.from(plaintext).toString('utf8'));

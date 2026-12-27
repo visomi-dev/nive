@@ -13,7 +13,6 @@ import {
   syncHeadSchema,
   syncPageSchema,
   syncPushReceiptSchema,
-  syncWriteBody,
   verifySyncPublish,
   type SyncBatch,
   type SyncHead,
@@ -104,7 +103,7 @@ type ActivityFixture = Awaited<ReturnType<typeof setupActivity>>;
 function batch({ runtime, member }: ActivityFixture, head: SyncHead): SyncBatch {
   const first = push(runtime, member, { head, epoch: 2 });
   const cursor = head.cursor + 1;
-  const checkpoint = digest(syncCheckpointMessage(cursor, head.checkpoint, first.envelope));
+  const checkpoint = digest(syncCheckpointMessage(cursor, head.checkpoint, first.writes[0].envelope));
   const last = push(runtime, member, {
     head: { cursor, checkpoint },
     epoch: 2,
@@ -114,7 +113,7 @@ function batch({ runtime, member }: ActivityFixture, head: SyncHead): SyncBatch 
     protocol: 2 as const,
     operationId: createOperationId(crypto),
     head,
-    writes: [first, last].map(({ envelope, expectedRevision }) => ({ envelope, expectedRevision })),
+    writes: [...first.writes, ...last.writes],
   };
   const authorization = authorize(runtime, member.key, 2, 'sync', {
     body: syncBatchBody(body),
@@ -124,15 +123,15 @@ function batch({ runtime, member }: ActivityFixture, head: SyncHead): SyncBatch 
   return { ...body, authorization };
 }
 
-it('preserves the strict 0.3.0 sync contract and verifies a historical runtime proof after revocation', async () => {
+it('verifies one-object and batched v2 receipts and verifies a historical runtime proof after revocation', async () => {
   const f = await setupActivity();
   const stage = push(f.runtime, f.member, { epoch: 2 });
-  const staged = await f.runtimePush({ ...stage, protocols: [1] });
+  const staged = await f.runtimePush({ ...stage, protocols: [2] });
 
   expect(staged.status).toBe(200);
   const stagedReceipt = syncPushReceiptSchema.parse(staged.body);
 
-  expect(stagedReceipt).toMatchObject({ cursor: 1, protocol: 1 });
+  expect(stagedReceipt).toMatchObject({ cursor: 1, protocol: 2 });
 
   const written = batch(
     f,
@@ -178,7 +177,7 @@ it('preserves the strict 0.3.0 sync contract and verifies a historical runtime p
     f.browser,
     f.primary.key,
     {
-      protocols: [1, 2],
+      protocols: [2],
       head: empty,
       writerState: true,
       signedState: true,
@@ -225,10 +224,10 @@ it('preserves the strict 0.3.0 sync contract and verifies a historical runtime p
   await expect(verifySyncPublish(forgedProof, publish, membership, membershipCrypto)).resolves.toBe(false);
 });
 
-it.each([1, 2] as const)('replays an identical protocol %i push without another event or proof', async (version) => {
+it.each([1, 2] as const)('replays an identical %i-object v2 push without another event or proof', async (count) => {
   const f = await setupActivity();
-  const write = version === 1 ? push(f.runtime, f.member, { epoch: 2 }) : batch(f, empty);
-  const body = { ...write, protocols: [version] };
+  const write = count === 1 ? push(f.runtime, f.member, { epoch: 2 }) : batch(f, empty);
+  const body = { ...write, protocols: [2] };
   const response = await f.runtimePush(body);
 
   expect(response.status).toBe(200);
@@ -236,8 +235,8 @@ it.each([1, 2] as const)('replays an identical protocol %i push without another 
   const { cursor, checkpoint } = syncPushReceiptSchema.parse(response.body);
   const proofRows = await f.proofs();
 
-  expect(cursor).toBe(version);
-  expect(proofRows).toMatchObject([{ cursor, count: version }]);
+  expect(cursor).toBe(count);
+  expect(proofRows).toMatchObject([{ cursor, count }]);
 
   await expect(f.runtimePush(body)).resolves.toMatchObject({ status: 200, body: response.body });
 
@@ -245,7 +244,7 @@ it.each([1, 2] as const)('replays an identical protocol %i push without another 
 
   const events = await resource.db.select().from(opaqueEvents).where(eq(opaqueEvents.scopeId, f.target.scopeId));
 
-  expect(events).toHaveLength(version);
+  expect(events).toHaveLength(count);
 
   const since = await f.activity({ cursor, checkpoint }, f.browser, 2, cursor);
 
@@ -333,7 +332,7 @@ it('pages inline ciphertext and restricts the activity read to Personal', async 
 it('returns a browser baseline and an empty continuation at the same verified head', async () => {
   const f = await setupActivity();
   const write = push(f.browser, f.primary, { epoch: 2, id: ledgerObject });
-  const result = await f.owner.call(`${f.path}/sync/push`, 'POST', { ...write, protocols: [1] });
+  const result = await f.owner.call(`${f.path}/sync/push`, 'POST', { ...write, protocols: [2] });
 
   expect(result.status).toBe(200);
   const { cursor, checkpoint } = syncPushReceiptSchema.parse(result.body);
@@ -430,7 +429,7 @@ it.each(['account', 'vault'] as const)('purges proofs on %s deletion', async (ki
   const f = await setupActivity();
   const write = push(f.runtime, f.member, { epoch: 2, id: ledgerObject });
 
-  expect(syncWriteBody(write).protocol).toBe(1);
+  expect(write.writes).toHaveLength(1);
 
   await expect(f.runtimePush(write)).resolves.toMatchObject({ status: 200 });
 

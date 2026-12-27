@@ -82,9 +82,9 @@ test(
 
     await pg.query(
       `
-    INSERT INTO auth_credentials (id, user_id, credential_id, public_key, backup_eligible, backup_state, rp_id, purpose)
-    VALUES ($1, $3, 'synthetic_account', $4, false, false, 'nive.localhost', 'sign-in'),
-           ($2, $3, 'synthetic_vault', $4, false, false, 'vault.nive.localhost', 'vault-unlock')
+    INSERT INTO auth_credentials (id, user_id, credential_id, public_key, backup_eligible, backup_state, rp_id, purpose, revoked_at)
+    VALUES ($1, $3, 'synthetic_active', $4, false, false, 'vault.nive.localhost', 'combined', NULL),
+           ($2, $3, 'synthetic_previous', $4, false, false, 'vault.nive.localhost', 'combined', now())
   `,
       [randomUUID(), randomUUID(), owner, name],
     );
@@ -120,6 +120,7 @@ test(
 
     match(dry.stdout, /"public.auth_users": 1 rows/);
     match(dry.stdout, /"public.auth_credentials": 2 rows/);
+    match(dry.stdout, /"public.vault_sync_publish_proofs": 0 rows/);
     match(dry.stdout, /Redis DB 0: 1 keys/);
     match(dry.stdout, /Backup prefix vault-backups\/: 101 objects/);
     equal(dry.stdout.includes(name), false);

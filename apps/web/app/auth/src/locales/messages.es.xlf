@@ -234,38 +234,6 @@
           <context context-type="linenumber">30,33</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authAddPasskey" datatype="html">
-        <source>Add a passkey</source>
-      <target>Agregar llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/enroll/enroll-passkey.html</context>
-          <context context-type="linenumber">2,4</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/enroll/enroll-passkey.html</context>
-          <context context-type="linenumber">7,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSignInHeading" datatype="html">
-        <source>Sign-in options</source>
-      <target>Opciones para entrar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">5,7</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSignInDescription" datatype="html">
-        <source>Sign in with your face, fingerprint or phone PIN.</source>
-      <target>Entra con tu rostro, tu huella o el PIN de tu teléfono.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">7,10</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">99,102</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authNoConnection" datatype="html">
         <source> No connection. Go online to sign in. </source>
       <target>No hay conexión. Conéctate para entrar.</target>
@@ -316,14 +284,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
           <context context-type="linenumber">11,13</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSignInPasskey" datatype="html">
-        <source> Sign in with a passkey </source>
-      <target>Entrar con llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">46,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignInWithPassword" datatype="html">
@@ -404,14 +364,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
           <context context-type="linenumber">100,103</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasswordSignUpTitle" datatype="html">
-        <source>Create your account</source>
-      <target>Crea tu cuenta</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">51</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSignInTitle" datatype="html">
@@ -710,38 +662,6 @@
           <context context-type="linenumber">41,42</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authReplacementPasskeyHint" datatype="html">
-        <source> Sign in with the new passkey to finish recovering your account. </source>
-      <target>Entra con tu nueva llave de acceso para terminar de recuperar tu cuenta.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
-          <context context-type="linenumber">53,58</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authVerifyPasskey" datatype="html">
-        <source> Verify new passkey </source>
-      <target>Verificar la nueva llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
-          <context context-type="linenumber">64,67</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authCreateReplacementPasskey" datatype="html">
-        <source> Create a new passkey </source>
-      <target>Crear una llave de acceso nueva</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
-          <context context-type="linenumber">75,79</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authUsePassword" datatype="html">
-        <source>Use a password</source>
-      <target>Usar contraseña</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
-          <context context-type="linenumber">79,81</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authSavePassword" datatype="html">
         <source> Save password </source>
       <target>Guardar contraseña</target>
@@ -800,14 +720,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
           <context context-type="linenumber">46,49</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authConfirmPasskey" datatype="html">
-        <source> Confirm with a passkey </source>
-      <target>Confirmar con una llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
-          <context context-type="linenumber">54,56</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUseCurrentPassword" datatype="html">
@@ -924,7 +836,7 @@
       </trans-unit>
       <trans-unit id="authLinkGoogle" datatype="html">
         <source>Link Google</source>
-      <target>Vincula Google</target>
+      <target>Vincular Google</target>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
           <context context-type="linenumber">21,22</context>
@@ -1166,14 +1078,6 @@
           <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="shortCreatePasskeyAccount" datatype="html">
-        <source>Create with fingerprint or face</source>
-        <target state="translated">Crear con huella o rostro</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.ts</context>
-          <context context-type="linenumber">43</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shortSignupPassword" datatype="html">
         <source> Use a password </source>
         <target state="translated">Usar contraseña</target>
@@ -1206,36 +1110,12 @@
           <context context-type="linenumber">5,6</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="combinedSignInLink" datatype="html">
-        <source> Use your sign-in and vault passkey </source>
-        <target>Usar mi llave de acceso de la bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">51,54</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="combinedCreatePasskey" datatype="html">
         <source> Create my passkey </source>
         <target>Crear mi llave de acceso</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">18,21</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="combinedConfirm" datatype="html">
-        <source> Confirm with your sign-in and vault passkey </source>
-        <target>Confirmar con la llave de acceso de mi bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
-          <context context-type="linenumber">47,49</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="signInOnlyPasskey" datatype="html">
-        <source>Use a sign-in-only passkey</source>
-        <target>Usa una llave solo para entrar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">49,50</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRemovePasskeyBackupFirst" datatype="html">
@@ -1278,14 +1158,6 @@
           <context context-type="linenumber">47,49</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authRecoveryLink" datatype="html">
-        <source>I can&apos;t get into my account</source>
-        <target>No puedo entrar a mi cuenta</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">117,119</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authSignedOut" datatype="html">
         <source>You signed out</source>
       <target>Cerraste sesión</target>
@@ -1309,6 +1181,142 @@
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
           <context context-type="linenumber">23,25</context>
         </context-group>
+      </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
+      <trans-unit id="authOtherSignInHeading" datatype="html">
+        <source>Other ways to sign in</source>
+        <target>Otras formas de entrar</target>
+      </trans-unit>
+      <trans-unit id="authPhoneSignIn" datatype="html">
+        <source>Use fingerprint, face or PIN</source>
+        <target>Usar huella, rostro o PIN</target>
+      </trans-unit>
+      <trans-unit id="authPasswordEntryHint" datatype="html">
+        <source>Use your email address and password.</source>
+        <target>Usa tu correo y tu contraseña.</target>
+      </trans-unit>
+      <trans-unit id="authCreateEntryHint" datatype="html">
+        <source>Use your email address to create your account.</source>
+        <target>Usa tu correo para crear tu cuenta.</target>
+      </trans-unit>
+      <trans-unit id="authChoosePasswordHint" datatype="html">
+        <source>Enter your email and choose a password.</source>
+        <target>Escribe tu correo y elige una contraseña.</target>
+      </trans-unit>
+      <trans-unit id="combinedConfirmShort" datatype="html">
+        <source>Confirm with your passkey</source>
+        <target>Confirma con tu llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeAddPassword" datatype="html">
+        <source>Add a password</source>
+        <target>Agregar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changePassword" datatype="html">
+        <source>Change password</source>
+        <target>Cambiar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changeManageAuthenticator" datatype="html">
+        <source>Manage authenticator app</source>
+        <target>Administrar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authDisableTotp" datatype="html">
+        <source>Disable authenticator app</source>
+        <target>Desactivar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authReplaceCodes" datatype="html">
+        <source>Replace backup codes</source>
+        <target>Reemplazar códigos de respaldo</target>
+      </trans-unit>
+      <trans-unit id="changeRemovePasskey" datatype="html">
+        <source>Remove passkey</source>
+        <target>Quitar llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeApproveAssistant" datatype="html">
+        <source>Approve your AI assistant</source>
+        <target>Aprobar a tu asistente de IA</target>
+      </trans-unit>
+      <trans-unit id="changeApproveDevice" datatype="html">
+        <source>Approve device</source>
+        <target>Aprobar dispositivo</target>
+      </trans-unit>
+      <trans-unit id="changeEmailContext" datatype="html">
+        <source>Confirm the change to <x id="email" equiv-text="intent.target"/>.</source>
+        <target>Confirma el cambio a <x id="email" equiv-text="intent.target"/>.</target>
+      </trans-unit>
+      <trans-unit id="changeProofExpired" datatype="html">
+        <source>Confirmation expired. Confirm again.</source>
+        <target>La confirmación venció. Vuelve a confirmar.</target>
+      </trans-unit>
+      <trans-unit id="changeConfirm" datatype="html">
+        <source>Confirm change</source>
+        <target>Confirmar cambio</target>
+      </trans-unit>
+      <trans-unit id="changeConfirmPasskey" datatype="html">
+        <source>Confirm with a passkey</source>
+        <target>Confirmar con llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeUseAuthenticator" datatype="html">
+        <source>Use my authenticator app</source>
+        <target>Usar mi app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="changeSendCurrentEmail" datatype="html">
+        <source>Send a code to my current email</source>
+        <target>Enviar código a mi correo actual</target>
+      </trans-unit>
+      <trans-unit id="changeCheckCode" datatype="html">
+        <source>Check the code and try again.</source>
+        <target>Revisa el código e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="changeAuthenticatorPrompt" datatype="html">
+        <source>Enter the code from your app.</source>
+        <target>Escribe el código de tu app.</target>
+      </trans-unit>
+      <trans-unit id="changeCurrentEmailPrompt" datatype="html">
+        <source>Enter the code we sent to your current email.</source>
+        <target>Escribe el código que enviamos a tu correo actual.</target>
+      </trans-unit>
+      <trans-unit id="changeWaitForAuthenticator" datatype="html">
+        <source>Use your app after 24 hours, from a new sign-in.</source>
+        <target>Vuelve a entrar 24 horas después de configurar tu app para usarla aquí.</target>
+      </trans-unit>
+      <trans-unit id="changeMethodsUnavailable" datatype="html">
+        <source>You can’t confirm this change right now. Check your sign-in methods in Security.</source>
+        <target>Por ahora no puedes confirmar este cambio. Revisa tus métodos para entrar en Seguridad.</target>
+      </trans-unit>
+      <trans-unit id="changeTryAgain" datatype="html">
+        <source>Try again</source>
+        <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="changeAnotherMethod" datatype="html">
+        <source>Use another method</source>
+        <target>Usar otro método</target>
+      </trans-unit>
+      <trans-unit id="changeRecoverPasskey" datatype="html">
+        <source>Recover my passkey</source>
+        <target>Recuperar mi llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeLastMethod" datatype="html">
+        <source>Add another way to sign in before removing this one.</source>
+        <target>Agrega otro método para entrar antes de quitar este.</target>
+      </trans-unit>
+      <trans-unit id="changeGoogleEmailCode" datatype="html">
+        <source>Check your Google email</source>
+        <target>Revisa tu correo de Google</target>
+      </trans-unit>
+      <trans-unit id="authRemovePassword" datatype="html">
+        <source>Remove password</source>
+        <target>Eliminar contraseña</target>
+      </trans-unit>
+      <trans-unit id="authChangeEmail" datatype="html">
+        <source>Change email</source>
+        <target>Cambiar correo</target>
+      </trans-unit>
+      <trans-unit id="changePasskeyDevice" datatype="html">
+        <source>Use a device that can use your passkey.</source>
+        <target>Usa un dispositivo que acepte tu llave de acceso.</target>
       </trans-unit>
     </body>
   </file>

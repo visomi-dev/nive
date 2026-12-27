@@ -36,6 +36,7 @@ export const binding: WrappingContext = {
   deviceId: crypto.randomUUID(),
   origin: 'https://synthetic.example.test',
   method: 'passkey-prf',
+  use: 'personal',
   methodId: 'AQ',
 };
 
@@ -244,7 +245,7 @@ export async function environment(
     pin: async () => ({ cursor: 0, checkpoint: null, generation: 2, epoch: 3 }),
     membershipPin: async () => state.pin,
     localDraft: async () => {
-      const envelope = fixture.pending.protocol === 1 ? fixture.pending.envelope : fixture.pending.writes[0].envelope;
+      const envelope = fixture.pending.writes[0].envelope;
 
       return state.draft ? { ...envelope, context: { ...envelope.context, revision: state.draftRevision } } : undefined;
     },

@@ -8,6 +8,10 @@ import { importReviewCopy } from './import-review-copy';
 
 const copy = importReviewCopy();
 
+export const vaultRelinkMessage =
+  'Nive cannot open this local vault. Use a new runtime directory and link your vault again.';
+export const ledgerUpgradeMessage = 'Update the Nive runtime to open your accounts.';
+
 export const financeErrors = new Map([
   ['file_path_invalid', 'Use an absolute path to a local file.'],
   ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
@@ -29,6 +33,7 @@ export const financeErrors = new Map([
   ['file_reference_limit', copy.referenceLimit],
   ['file_mapping_invalid', 'Preview the statement and check the column mapping.'],
   ['file_sheet_required', 'Choose one worksheet per file entry.'],
+  ['vault_relink_required', vaultRelinkMessage],
   ['locked', 'Vault locked. Run nive unlock in a terminal.'],
   ['login_required', 'Signed out. Run nive login.'],
   ['not_enrolled', 'Run nive init or nive join first.'],
@@ -38,7 +43,7 @@ export const financeErrors = new Map([
     'ledger_movement_limit',
     `This change would exceed your limit of ${maxLedgerMovements.toLocaleString('en-US')} transactions. Add fewer transactions or edit existing ones.`,
   ],
-  ['ledger_upgrade_required', 'Update the Nive runtime to open your accounts.'],
+  ['ledger_upgrade_required', ledgerUpgradeMessage],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
   ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
   ['busy', 'The vault runtime is handling another request. Retry shortly.'],
@@ -88,10 +93,6 @@ export const financeErrors = new Map([
     'This requestId was used for a different import plan. Retry with the original approved plan or use a new UUID.',
   ],
   ['import_plan_invalid', 'Prepare a fresh import plan from the original batch.'],
-  [
-    'import_plan_legacy',
-    'This export predates reconciliation. Save its embedded batch to a JSON file and run nive import --batch <file.json> to prepare it again.',
-  ],
   [
     'cfdi_payment_selection_invalid',
     'Select the matching invoices and keep selected payments within each invoice balance.',
@@ -162,6 +163,7 @@ const householdErrors = new Map([
   ['household_ledger_unreadable', 'The Household ledger could not be verified.'],
   ['household_scope_required', 'Several Household vaults match. Specify a Household scope ID.'],
   ['device_approval_required', 'This device needs Household approval. Check its membership in the web app.'],
+  ['vault_relink_required', vaultRelinkMessage],
   ['locked', 'Household vault locked. Run nive household unlock in a terminal.'],
   ['not_enrolled', 'Run nive household link in a terminal first.'],
   ['revoked', 'This runtime no longer has access to the Household vault.'],

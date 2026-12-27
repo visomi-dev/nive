@@ -3,10 +3,11 @@ import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, desc, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm';
 
+import type { ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
-import { Flows, unavailable } from '../shared/flows';
+import { Flows, unavailable, type Flow } from '../shared/flows';
 import { invalidate, lockEmail, lockIdentity, principal, requireFull, updatedPrincipal } from '../shared/identity';
-import { requireFresh } from '../shared/security';
 
 import { normalizeEmail } from './normalization';
 
@@ -14,14 +15,20 @@ const { users, flows, credentials } = authSchema;
 
 export class EmailIdentity {
   private readonly database = inject<Database>(DATABASE);
+  private readonly changeProof = inject(ChangeProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
 
   readonly flows = inject(Flows);
 
-  async emailStart(sid: string, current: Express.User, locale: MailLocale, input?: string, change = false) {
+  async emailStart(
+    sid: string,
+    current: Express.User,
+    locale: MailLocale,
+    input?: string,
+    change?: ChangeAuthorization,
+  ) {
     if (change) {
       requireFull(current);
-      requireFresh(current, this.config);
     }
 
     if (current.level !== 'unverified' && !change) {
@@ -34,6 +41,20 @@ export class EmailIdentity {
 
     const issued = await this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
+
+      let proof: Flow | undefined;
+
+      if (change) {
+        const authorized = await this.changeProof.consumeFor(
+          tx,
+          sid,
+          current,
+          { action: 'change-email', target: email },
+          change,
+        );
+
+        proof = authorized;
+      }
 
       if (!change && user.email && user.email !== email) {
         throw new HttpError(409, 'email_change_required');
@@ -83,6 +104,12 @@ export class EmailIdentity {
           authVersion: user.authVersion,
           email,
           ...(previous ? { attempts: previous.attempts, expiresAt: previous.expiresAt } : {}),
+          ...(proof
+            ? {
+                data: { changeProofId: proof.id },
+                expiresAt: new Date(Math.min(proof.expiresAt.getTime(), previous?.expiresAt.getTime() ?? Infinity)),
+              }
+            : {}),
         },
         true,
       );
@@ -116,7 +143,6 @@ export class EmailIdentity {
           and(
             eq(credentials.id, methodId),
             eq(credentials.userId, user.id),
-            eq(credentials.purpose, 'combined'),
             eq(credentials.rpId, this.config.vaultRpId),
             isNull(credentials.revokedAt),
           ),
@@ -162,10 +188,9 @@ export class EmailIdentity {
   async emailComplete(sid: string, current: Express.User, id: string, code: string, change = false) {
     if (change) {
       requireFull(current);
-      requireFresh(current, this.config);
     }
 
-    const reserved = await this.flows.reserve(sid, id, change ? 'email_change' : 'email_verify');
+    const reserved = await this.flows.reserveContinuation(sid, id, change ? 'email_change' : 'email_verify');
 
     return this.database.transaction(async (tx) => {
       await lockEmail(tx, reserved.email!);
@@ -175,6 +200,16 @@ export class EmailIdentity {
 
       if (flow.userId !== user.id || flow.authVersion !== user.authVersion || (!change && user.email !== flow.email)) {
         throw unavailable();
+      }
+
+      if (change) {
+        await this.changeProof.continuation(
+          tx,
+          sid,
+          current,
+          { action: 'change-email', target: flow.email! },
+          flow.data.changeProofId!,
+        );
       }
 
       this.flows.code(flow, code);
@@ -193,16 +228,7 @@ export class EmailIdentity {
 
       const updated = await invalidate(tx, user.id, sid);
 
-      let keepAuthTime = change;
-
-      if (!change && current.method === 'passkey' && current.methodId) {
-        const [combined] = await tx
-          .select({ id: credentials.id })
-          .from(credentials)
-          .where(and(eq(credentials.id, current.methodId), eq(credentials.purpose, 'combined')));
-
-        keepAuthTime = Boolean(combined);
-      }
+      const keepAuthTime = change || current.method === 'passkey';
 
       return {
         user: keepAuthTime ? updatedPrincipal(updated, current) : principal(updated, current.method!, current.methodId),

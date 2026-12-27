@@ -11,6 +11,7 @@ import {
   saveRecoveryWords,
   surfacePath,
   virtualPasskey,
+  createAccountPasskey,
   waitForRequestWindow,
 } from './fixtures';
 import { vaultSync } from './ledger';
@@ -312,7 +313,11 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
 
   await expect(page).toHaveURL(surfacePath('vault', '/en/home'));
 
-  await householdAuthenticator(page, method);
+  const keys = await householdAuthenticator(page, method);
+
+  if (keys) {
+    await createAccountPasskey(page, journey.email, '/home');
+  }
 
   await page.goto(surfacePath('vault', '/en/household'));
 
@@ -356,6 +361,10 @@ export async function finishColdHouseholdBackup(page: Page, method: 'pin' | 'pas
   await expect(page.getByText('Your Personal and Household backups are ready.', { exact: true })).toBeVisible(
     householdSync,
   );
+
+  if (keys) {
+    await expect(keys.credentialIds()).resolves.toHaveLength(1);
+  }
 }
 
 async function unlockHouseholdForBackup(page: Page, method: 'pin' | 'passkey') {

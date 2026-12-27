@@ -2,7 +2,7 @@
   <h1 appUI appNavigationHeading i18n="@@authRecoveryVerifyTitle">Verify recovery</h1>
 
   @if (journey.challenge()?.purpose === 'recovery') {
-    <p appUI tone="muted" i18n="@@authRecoveryProofHint">
+    <p appUI tone="muted" class="-mt-2" i18n="@@authRecoveryProofHint">
       Enter the code from your email. If you set up an authenticator app, enter its code or a backup code too.
     </p>
 
@@ -20,7 +20,9 @@
 
       <app-field control-id="recovery-factor-kind" [label]="factorLabel">
         <select appUI id="recovery-factor-kind" [formField]="fields.kind" (change)="changeFactor()">
-          <option value="none" i18n="@@authNoExtraFactor">No additional code</option>
+          @if (!authenticatorRequired()) {
+            <option value="none" i18n="@@authNoExtraFactor">No additional code</option>
+          }
 
           <option value="totp" i18n="@@authAuthenticator">Authenticator app</option>
 
@@ -80,13 +82,11 @@
   <app-auth-feedback [action]="action" />
 
   <a
-    appUI="button"
-    [variant]="journey.challenge()?.purpose === 'recovery' ? 'ghost' : 'primary'"
+    appUI
     routerLink="/auth/recovery"
-    [class.self-start]="journey.challenge()?.purpose === 'recovery'"
-    [class.ui-quiet-action]="journey.challenge()?.purpose === 'recovery'"
+    [queryParams]="navigation.returnQuery()"
+    class="inline-flex min-h-11 items-center self-start"
     i18n="@@authStartAgain"
-    class="inline-flex min-h-11 items-center"
   >
     Start again
   </a>

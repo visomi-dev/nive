@@ -3,12 +3,14 @@ import { inject, REQUEST, RESPONSE_INIT } from '@angular/core';
 import {
   RedirectCommand,
   Router,
+  type ActivatedRouteSnapshot,
   type CanActivateFn,
   type CanMatchFn,
   type RouterStateSnapshot,
   type UrlTree,
 } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 
 import { isAdminSession, Session } from './session';
@@ -74,7 +76,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   if (
-    !/^\/(?:home|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
+    !/^\/(?:home|menu(?:\/(?:security|account|preferences|help))?|household|welcome|account|admin\/observability|vault\/pairing|vault\/passkeys(?:\/create)?|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,
     )
   ) {
@@ -82,6 +84,19 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   return accountReturn(path, pathname);
+}
+
+export function firstPasskeyReturnTo(value: string | null): string | null {
+  const direct = safeReturnTo(value, '/');
+
+  if (direct || !value || !/^\/(?:welcome|vault)\?returnTo=/.test(value)) {
+    return direct;
+  }
+
+  const { pathname, hash, searchParams } = new URL(value, 'https://internal.invalid');
+  const target = safeReturnTo(searchParams.get('returnTo'), '/');
+
+  return !hash && searchParams.size === 1 && target ? `${pathname}?${new URLSearchParams({ returnTo: target })}` : null;
 }
 
 function personalReturn(path: string): string | null {
@@ -123,11 +138,6 @@ function agentReturn(path: string, pathname: string): string | null {
 function vaultReturn(path: string, pathname: string): string | null {
   const { hash, searchParams } = new URL(path, 'https://internal.invalid');
   const base = pathname.replace(/\/unlock$/, '');
-  const legacySection = new Map([
-    ['#vault-backup', 'words'],
-    ['#vault-access-heading', 'devices'],
-  ]).get(hash);
-  const returnPath = base === '/vault' && legacySection ? `/vault/${legacySection}` : base;
   const open = searchParams.get('open');
 
   if (open === 'personal' || open === 'combined') {
@@ -140,19 +150,15 @@ function vaultReturn(path: string, pathname: string): string | null {
     objectId: searchParams.get('objectId') ?? '',
   };
 
-  if (
-    (!hash || legacySection) &&
-    searchParams.size === 3 &&
-    Object.values(target).every((id) => vaultReturnUuid.test(id))
-  ) {
-    return `${returnPath}?${new URLSearchParams(target)}`;
+  if (!hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))) {
+    return `${base}?${new URLSearchParams(target)}`;
   }
 
-  if (searchParams.size || (pathname === '/vault/unlock' && !legacySection)) {
+  if (searchParams.size || pathname === '/vault/unlock') {
     return null;
   }
 
-  return returnPath;
+  return base;
 }
 
 function householdReturn(path: string, pathname: string): string | null {
@@ -166,7 +172,7 @@ function householdReturn(path: string, pathname: string): string | null {
   const tenantId = searchParams.get('tenantId') ?? '';
   const scopeId = searchParams.get('scopeId') ?? '';
   const backup = searchParams.get('backup');
-  const backupRoute = pathname === '/household' || pathname === '/household/settings/backup';
+  const backupRoute = pathname === '/household/settings/backup';
   const invalidBackup = backup !== null && backup !== 'new' && !vaultReturnUuid.test(backup);
 
   if (
@@ -252,6 +258,7 @@ function pinResetReturn(url: URL): string | null {
 }
 
 export const anonymousGuard: CanActivateFn = async (route, state) => {
+  const documentNavigation = inject(DocumentNavigation);
   const session = inject(Session);
   const router = inject(Router);
   const document = inject(DOCUMENT);
@@ -269,19 +276,42 @@ export const anonymousGuard: CanActivateFn = async (route, state) => {
   const auth = links.surface() === 'vault' && links.origin('auth');
 
   if (!request && auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
-    document.defaultView.location.replace(new URL(location.prepareExternalUrl(state.url), auth));
+    documentNavigation.start(new URL(location.prepareExternalUrl(state.url), auth).href, { replace: true });
 
     return false;
   }
 
   if (links.surface() === 'auth' && session.full()) {
     // The gateway resumes full sessions from the canonical sign-in URL.
-    return !request || route.routeConfig?.path === 'sign-in' || redirect(state, '/auth/sign-in');
+    return canRenderFullAuthRoute(route, request) || redirect(state, '/auth/sign-in');
   }
 
   return session.status() !== 'ready' || session.snapshot().access === 'anonymous'
     ? true
     : redirect(state, destination(session.snapshot()));
+};
+
+function canRenderFullAuthRoute(route: ActivatedRouteSnapshot, request: Request | null): boolean {
+  return !request || route.routeConfig?.path === 'sign-in' || route.data['allowFull'] === true;
+}
+
+export const vaultSignInRedirect: CanActivateFn = (route) => {
+  const request = inject(REQUEST, { optional: true });
+  const links = inject(SurfaceLinks);
+  const session = inject(Session);
+  const location = inject(Location);
+  const navigation = inject(DocumentNavigation);
+
+  if (request || session.status() !== 'ready' || session.snapshot().access !== 'anonymous') {
+    return true;
+  }
+
+  const returnTo = safeReturnTo(route.queryParamMap.get('returnTo'), location.prepareExternalUrl('/'));
+  const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+  navigation.start(links.href('vault', `/passkey/sign-in${query.size ? `?${query}` : ''}`), { replace: true });
+
+  return false;
 };
 
 function sessionRedirect() {
@@ -350,6 +380,7 @@ export const fullGuard: CanActivateFn = async (route, state) => {
 };
 
 function authRedirect() {
+  const documentNavigation = inject(DocumentNavigation);
   const document = inject(DOCUMENT);
   const request = inject(REQUEST, { optional: true });
   const router = inject(Router);
@@ -371,7 +402,7 @@ function authRedirect() {
     const target = links.href('auth', path);
 
     if (document.defaultView?.navigator.onLine) {
-      document.defaultView.location.replace(target);
+      documentNavigation.start(target, { replace: true });
 
       return false;
     }

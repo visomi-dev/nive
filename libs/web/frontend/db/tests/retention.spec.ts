@@ -8,8 +8,8 @@ import type { PendingWrite } from '../src/lib/sync/replica';
 import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 const fixture = (file: string) =>
-  JSON.parse(readFileSync(new URL(`../../../../shared/db/fixtures/${file}-v1.json`, import.meta.url), 'utf8'));
-const vectors = fixture('checkpoint') as {
+  JSON.parse(readFileSync(new URL(`../../../../shared/db/fixtures/${file}.json`, import.meta.url), 'utf8'));
+const vectors = fixture('checkpoint-v1') as {
   key: KeyDomain;
   membership: { ownerId: string };
   membershipPin: MembershipPin;
@@ -18,7 +18,7 @@ const vectors = fixture('checkpoint') as {
   deleted: SyncRecovery;
   negative: { id: string; response: SyncRecovery; pin?: SyncPin; expected: string }[];
 };
-const initialEvent = (fixture('sync') as { events: { first: SyncEvent } }).events.first;
+const initialEvent = (fixture('sync-v2') as { events: { first: SyncEvent } }).events.first;
 
 describe('actual Chromium expired synchronization horizon', () => {
   it('verifies public checkpoint vectors and installs a snapshot and tail atomically on two replicas', async () => {
@@ -96,11 +96,10 @@ describe('actual Chromium expired synchronization horizon', () => {
             new TextEncoder().encode('Synthetic offline edit'),
           );
           const pending: PendingWrite = {
-            protocol: 1,
+            protocol: 2,
             operationId,
-            expectedRevision: 1,
+            writes: [{ expectedRevision: 1, envelope: pendingEnvelope }],
             head: { cursor: prior.cursor, checkpoint: prior.checkpoint },
-            envelope: pendingEnvelope,
             authorization: {
               key: v.key,
               target,
@@ -126,7 +125,7 @@ describe('actual Chromium expired synchronization horizon', () => {
             );
 
             return {
-              protocol: 1,
+              protocol: 2,
               generation: 1,
               epoch: 1,
               phase: 'ready',
@@ -220,8 +219,7 @@ describe('actual Chromium expired synchronization horizon', () => {
             ...pending,
             operationId: rebasedId,
             head: continuation.head,
-            expectedRevision: 2,
-            envelope: rebasedEnvelope,
+            writes: [{ expectedRevision: 2, envelope: rebasedEnvelope }],
             authorization: { ...pending.authorization, operationId: rebasedId },
           };
           const automatic = await failure(() => recovering.resolve(operationId, rebased, true));
@@ -330,11 +328,10 @@ describe('actual Chromium expired synchronization horizon', () => {
           );
           const operationId = contracts.createOperationId(crypto, Date.now() - 31 * contracts.retentionDayMs);
           const pending: PendingWrite = {
-            protocol: 1,
+            protocol: 2,
             operationId,
-            expectedRevision: 1,
+            writes: [{ expectedRevision: 1, envelope: pendingEnvelope }],
             head: { cursor: 1, checkpoint },
-            envelope: pendingEnvelope,
             authorization: {
               key: envelope.context.key,
               target: envelope.context.target,
@@ -388,9 +385,9 @@ describe('actual Chromium expired synchronization horizon', () => {
           return {
             failures,
             pinPreserved: JSON.stringify(pin) === JSON.stringify(afterPin),
-            pendingPreserved: JSON.stringify(pending) === JSON.stringify(afterPending),
+            pendingPreserved: JSON.stringify(contracts.syncBatchSchema.parse(pending)) === JSON.stringify(afterPending),
             requestedHead: pullHead,
-            exactRequest: JSON.stringify(pushBody) === JSON.stringify(pending),
+            exactRequest: JSON.stringify(pushBody) === JSON.stringify(contracts.syncBatchSchema.parse(pending)),
             checkpoint,
           };
         },

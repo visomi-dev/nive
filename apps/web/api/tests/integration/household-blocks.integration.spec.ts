@@ -49,7 +49,7 @@ function batch(
 ) {
   let position = head;
   const writes = inputs.map((options) => {
-    const { envelope, expectedRevision } = push(signer, proof, { ...options, head: position });
+    const { envelope, expectedRevision } = push(signer, proof, { ...options, head: position }).writes[0];
     const cursor = position.cursor + 1;
 
     position = { cursor, checkpoint: digest(syncCheckpointMessage(cursor, position.checkpoint, envelope)) };

@@ -3,7 +3,6 @@ import { parseArgs } from 'node:util';
 import {
   changePlanSchema,
   changePlanSummary,
-  importPlanSchema,
   period,
   safeTerminalText,
   serializeChangePlan,
@@ -425,10 +424,6 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
 export function readFinancePlan(input: unknown) {
   const value = unwrapExportedPlan(input);
 
-  if (importPlanSchema.safeParse(value).success) {
-    throw new Error('import_plan_legacy');
-  }
-
   return financeInput(financePlan, value);
 }
 
@@ -492,7 +487,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
   }
 
   if ('path' in parsed) {
-    const file = await readPlanForApply(parsed.path, directory);
+    const file = await readPlanForApply(parsed.path);
     const plan = readFinancePlan(file.value);
     const result = await applyPlan(directory, plan, signal, parsed.json);
 

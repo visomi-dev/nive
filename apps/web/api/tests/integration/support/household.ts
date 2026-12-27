@@ -10,7 +10,6 @@ import { browserSession, fixture, pairingNotice, resource, vaultNotice } from '.
 import { boot, deliver, identity, membershipHead, prove, transition, vaultBase } from './vault';
 
 export const inviteEmail = 'synthetic-unregistered@example.test';
-export const label = 'Synthetic member';
 export const denied = { status: 403, body: { error: 'scope_access_denied' } };
 export const unavailable = { status: 404, body: { error: 'household_invite_unavailable' } };
 
@@ -125,7 +124,6 @@ export async function joinHousehold(
       userId: recipient.actor.principal.id,
       householdRole: 'member',
       householdId,
-      householdLabel: label,
     });
 
     await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject(unavailable);

@@ -9,6 +9,15 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Alert, Button, Heading, Text, Link, Field, PinInput } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { ChangeConfirmation } from '@nive/web-angular/auth/shared/change-proof/confirmation';
+import {
+  ChangeProof,
+  changeProofError,
+  confirmationExpired,
+  type ChangeIntent,
+  type ChangeProofRef,
+  type ConfirmedChange,
+} from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { codeLength, codeMessage, requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
@@ -32,8 +41,9 @@ function validRequestId(value: string | null): string | null {
     FormField,
     RouterLink,
     AuthFeedback,
+    ChangeConfirmation,
   ],
-  providers: [Action, AuthHttp, Devices],
+  providers: [Action, AuthHttp, Devices, ChangeProof],
   templateUrl: './review.html',
 })
 export class DeviceReview {
@@ -44,10 +54,16 @@ export class DeviceReview {
   private readonly expiresAt = signal<number | null>(null);
   private readonly rendered = signal(false);
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly returnedRequest = signal<string | null>(null);
 
   private review: { requestId: string | null; signal: AbortSignal } | undefined;
 
   protected readonly links = inject(SurfaceLinks);
+  protected readonly proof = inject(ChangeProof);
+
+  protected readonly authorized = signal<ChangeProofRef | null>(null);
+  protected readonly denying = signal(false);
+  protected readonly focusCode = signal(false);
 
   readonly action = inject(Action);
 
@@ -82,7 +98,7 @@ export class DeviceReview {
 
     return status === 'denied' || status === 'cancelled' || status === 'expired';
   });
-  readonly requestId = computed(() => validRequestId(this.query().get('requestId')));
+  readonly requestId = computed(() => validRequestId(this.query().get('requestId')) ?? this.returnedRequest());
 
   readonly codeLength = codeLength;
   readonly codeLabel = $localize`:@@authPairingCode:Pairing code`;
@@ -91,8 +107,15 @@ export class DeviceReview {
     event.preventDefault();
     const requestId = this.requestId();
     const review = this.review;
+    const proof = this.authorized();
 
-    if (!requestId || review?.requestId !== requestId || review.signal.aborted || this.status() !== 'pending') {
+    if (
+      (approve && !proof) ||
+      !requestId ||
+      review?.requestId !== requestId ||
+      review.signal.aborted ||
+      this.status() !== 'pending'
+    ) {
       return;
     }
 
@@ -115,12 +138,20 @@ export class DeviceReview {
             }
 
             try {
-              await this.api.decide(requestId, this.model().code, approve, abortSignal);
+              await this.api.decide(requestId, this.model().code, approve, abortSignal, proof ?? undefined);
 
               if (isCurrent()) {
+                this.authorized.set(null);
                 this.status.set(approve ? 'approved' : 'denied');
               }
             } catch (error) {
+              if (approve && changeProofError(error, 'change_proof_required')) {
+                this.authorized.set(null);
+                this.action.setError(confirmationExpired, true);
+
+                return;
+              }
+
               if (
                 this.kind() !== 'local-agent' ||
                 !(error instanceof HttpErrorResponse) ||
@@ -153,7 +184,44 @@ export class DeviceReview {
     });
   }
 
+  protected approve(): void {
+    const requestId = this.requestId();
+    const kind = this.kind();
+
+    if (!(requestId && kind && this.status() === 'pending' && !this.expired())) {
+      return;
+    }
+
+    this.action.reset();
+    this.proof.begin({ action: 'approve-device', target: { requestId, kind } });
+  }
+
+  protected restore(intent: ChangeIntent): void {
+    if (!(intent.action === 'approve-device')) {
+      return;
+    }
+
+    this.returnedRequest.set(intent.target.requestId);
+    this.focusCode.set(true);
+  }
+
+  protected confirmed({ intent, proof }: ConfirmedChange): void {
+    if (!(intent.action === 'approve-device' && intent.target.requestId === this.requestId())) {
+      return;
+    }
+
+    this.fields().reset({ code: '' });
+    this.authorized.set(proof);
+    this.focusCode.set(true);
+  }
+
   private loadReview(requestId: string | null, abortSignal: AbortSignal): void {
+    if (this.review?.requestId && this.review.requestId !== requestId) {
+      this.proof.cancel(this.authorized() ?? undefined);
+      this.authorized.set(null);
+      this.denying.set(false);
+    }
+
     this.review = { requestId, signal: abortSignal };
     this.status.set(null);
     this.expiresAt.set(null);

@@ -4,7 +4,6 @@ import {
   joinPersonalLedger,
   LedgerBlockRevisionConflict,
   loadPersonalLedgerBlocks,
-  parseLedger,
   parsePersonalLedgerIndex,
   personalLedgerObjectId,
   type Ledger,
@@ -353,10 +352,6 @@ class ActivityProjection {
     try {
       const text = await open(envelope);
       const index = parsePersonalLedgerIndex(text);
-
-      if (!index) {
-        return parseLedger(JSON.parse(text));
-      }
 
       const layout = await loadPersonalLedgerBlocks(index, async (id, revision) => {
         const block = this.blocks.get(id);

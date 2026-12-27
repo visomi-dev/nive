@@ -2,6 +2,7 @@ import { DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db
 import { AuthMail, createInjector, type Provider, type Type } from '@visomi-stack/backend-shared';
 import type { Pool } from 'pg';
 
+import { ChangeProof } from '../../src/auth/change-proof/service';
 import { DevicesController } from '../../src/auth/devices/controller';
 import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
@@ -12,6 +13,11 @@ import { Google } from '../../src/auth/google/service';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { Methods } from '../../src/auth/methods/service';
 import { PasskeysController } from '../../src/auth/passkeys/controller';
+import { PasskeyChallenges } from '../../src/auth/passkeys/challenges';
+import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
+import { PasskeyRecoveryController } from '../../src/auth/passkeys/recovery-controller';
+import { PasskeyRecovery } from '../../src/auth/passkeys/recovery';
+import { PasskeyReplacement } from '../../src/auth/passkeys/replacement';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { PasswordController } from '../../src/auth/password/controller';
 import { Passwords } from '../../src/auth/password/service';
@@ -43,12 +49,18 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     SecurityNotifications,
     Factors,
     Flows,
+    ChangeProof,
     Google,
     SessionHandoff,
     { provide: DATABASE_POOL, useValue: {} },
     Recovery,
     Devices,
     Passkeys,
+    PasskeyReplacement,
+    PasskeyRecovery,
+    PasskeyRecoveryController,
+    FirstPasskeyProof,
+    PasskeyChallenges,
     RequestLimitStore,
     SessionResponses,
     DevicesController,

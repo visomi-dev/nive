@@ -1,7 +1,13 @@
 /* eslint-disable max-lines -- Open scopes, custody, and cancellation share the same account lifecycle. */
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
-import { type BrowserVault, type DeviceCustody, PinUnlock, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
+import {
+  type BrowserVaultUnlock,
+  type BrowserVault,
+  type DeviceCustody,
+  PinUnlock,
+  WebCryptoDevices,
+} from '@visomi-stack/web-frontend-db';
 import {
   VaultError,
   keyDomainId,
@@ -10,12 +16,13 @@ import {
   type DataEnvelope,
   type DeliveryBinding,
   type VaultState,
-  type VaultUnlock,
+  type VaultPasskeyUse,
   type WrappingContext,
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
+import { clearCombinedPrf, clearCombinedPrfForOtherOwner } from '../passkey/combined-prf';
 import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
@@ -28,7 +35,7 @@ import {
 } from './local-unlock';
 import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice } from './local-alternate';
 import { assertVaultCurrent, openVaultStorage, readVaultBinding, type ReadVaultBinding } from './vault-session-io';
-import { watchVaultActivity } from './vault-auto-lock';
+import { broadcastVaultLock, watchVaultActivity } from './vault-auto-lock';
 import { consumeVaultBytes, decodeVaultText, encryptVaultText } from './vault-text';
 
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
@@ -199,7 +206,7 @@ export class VaultSession {
     context: WrappingContext,
     rpId: string,
     initialize = false,
-    { pin, unlock, initialKey }: { pin?: Uint8Array; unlock?: VaultUnlock; initialKey?: Uint8Array } = {},
+    { pin, unlock, initialKey }: { pin?: Uint8Array; unlock?: BrowserVaultUnlock; initialKey?: Uint8Array } = {},
   ): Promise<void> {
     if (initialize && initialKey) {
       return this.install(context, rpId, initialKey, pin, unlock);
@@ -215,7 +222,7 @@ export class VaultSession {
     binding: WrappingContext,
     rpId: string,
     abortSignal: AbortSignal,
-    options: { pin?: Uint8Array; credentials?: CredentialsContainer } = {},
+    options: { pin?: Uint8Array; credentials?: CredentialsContainer; evaluated?: BrowserVaultUnlock } = {},
   ): Promise<DeviceCustody> {
     return openAlternateDevice(this, {
       primary,
@@ -226,7 +233,7 @@ export class VaultSession {
     });
   }
 
-  connectAlternate(primary: WrappingContext, binding: WrappingContext, rpId: string, unlock: VaultUnlock) {
+  connectAlternate(primary: WrappingContext, binding: WrappingContext, rpId: string, unlock: BrowserVaultUnlock) {
     this.devices.get(custodyId(primary))?.lock();
 
     return this.openBinding(primary, rpId, { alternate: binding }, (vault) =>
@@ -234,7 +241,13 @@ export class VaultSession {
     );
   }
 
-  async enrollAlternate(primary: WrappingContext, rpId: string, abortSignal: AbortSignal, pin?: Uint8Array) {
+  async enrollAlternate(
+    primary: WrappingContext,
+    rpId: string,
+    use: VaultPasskeyUse,
+    abortSignal: AbortSignal,
+    pin?: Uint8Array,
+  ) {
     this.requirePrimary(primary);
     const session = this.identity(primary.ownerId);
     const vault = this.scopes.get(keyDomainId(primary.ownerId, primary.key))!.vault;
@@ -243,6 +256,7 @@ export class VaultSession {
       view: this.document.defaultView,
       rpId,
       pin,
+      use,
       signal: AbortSignal.any([session.signal, this.locked.signal, abortSignal]),
       current: () => session.isCurrent() && this.openedWithPrimary(primary),
     });
@@ -366,7 +380,7 @@ export class VaultSession {
     rpId: string,
     provision: boolean | 'resume' = false,
     pin?: Uint8Array,
-    unlock?: VaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+    unlock?: BrowserVaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: BrowserVaultUnlock },
   ): Promise<DeviceCustody> {
     const session = this.identity(binding.ownerId);
     const view = requireVaultView(this.document.defaultView, binding.origin);
@@ -420,6 +434,18 @@ export class VaultSession {
   }
 
   lock(broadcast = true): void {
+    clearCombinedPrf(this.document.defaultView);
+
+    const owner = localVaultOwner(this.session);
+
+    if (broadcast && !this.scopes.size && owner) {
+      broadcastVaultLock(owner);
+    }
+
+    this.lockScopes(broadcast);
+  }
+
+  private lockScopes(broadcast: boolean): void {
     this.activity?.stop();
     this.activity = undefined;
     this.invalidate();
@@ -599,9 +625,9 @@ export class VaultSession {
   }
 
   private dispose(): void {
-    this.lock();
+    this.lockScopes(false);
     for (const { vault } of this.scopes.values()) {
-      vault.close();
+      vault.close(false);
     }
     this.scopes.clear();
     this.bindings.clear();
@@ -633,6 +659,8 @@ export class VaultSession {
   private readonly sessionChanged = effect(() => {
     const version = this.session.operationVersion();
     const owner = localVaultOwner(this.session);
+
+    clearCombinedPrfForOtherOwner(this.document.defaultView, owner);
 
     if (version === this.observedVersion && owner) {
       return;

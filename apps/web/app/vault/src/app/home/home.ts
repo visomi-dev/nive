@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   type ElementRef,
+  ViewContainerRef,
   afterNextRender,
   afterRenderEffect,
   computed,
@@ -32,8 +33,11 @@ import { welcomeExpenseDefaults } from '../onboarding/welcome/welcome-budget';
 import { saveWelcomePlan, welcomeSaveReceipt } from '../onboarding/welcome/welcome-save';
 import { RecoveryReminder } from '../vault/ceremony/recovery-reminder';
 import { needsVaultReturn } from '../vault/unlock/vault-return-screen';
+import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { homeBalance, recentExpenses } from './home-summary';
+import { HomeOpening, type HomeHeader } from './opening/home-opening';
 
 @Component({
   selector: 'app-home',
@@ -51,7 +55,7 @@ import { homeBalance, recentExpenses } from './home-summary';
     RouterLink,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, WelcomeEntry],
+  providers: [...vaultWorkspaceProviders('personal'), LedgerStore, WelcomeEntry],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -64,6 +68,7 @@ export class Home {
   private readonly session = inject(Session);
   private readonly view = inject(DOCUMENT).defaultView;
 
+  private readonly dock = viewChild('homeDock', { read: ViewContainerRef });
   private readonly backupReminder = viewChild(RecoveryReminder);
 
   private readonly restoreExpenseFocus = signal(false);
@@ -72,13 +77,17 @@ export class Home {
   private readonly checkedVault = signal(false);
   private readonly focusHomeHeading = signal(false);
 
+  private readonly field = viewChild<ElementRef<HTMLElement>>('homeField');
+  private readonly mark = viewChild<ElementRef<HTMLElement>>('homeMark');
   private readonly addExpense = viewChild<ElementRef<HTMLButtonElement>>('addExpense');
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amount');
 
+  private mountedHeader?: HomeHeader;
   private initialDetectionStarted = false;
   private expenseResumeChecked = false;
   private expenseStorageKey: string | null = null;
 
+  protected readonly opening = inject(HomeOpening);
   protected readonly today = inject(LedgerDay).today;
 
   protected readonly openingExpense = signal(false);
@@ -150,10 +159,10 @@ export class Home {
   protected readonly justSetUp = computed(
     () => this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] === true,
   );
+  protected readonly focusTitle = computed(() => this.focusHomeHeading() && !this.opening.pending());
 
   protected readonly canSaveExpense = this.workspace.canWriteObject;
   protected readonly expenseName = movementName('expense');
-  protected readonly focusTitle = this.focusHomeHeading.asReadonly();
 
   readonly returnVault = computed(() => this.workspace);
   readonly returnPending = computed(() => !this.checkedVault());
@@ -188,7 +197,7 @@ export class Home {
     this.showExpenseSaved.set(false);
     this.expenseError.set('');
 
-    const key = `nive:quick-expense:${user}`;
+    const key = vaultStorageKey(`nive:quick-expense:${user}`);
 
     try {
       const pendingId = await this.pendingExpenseId(this.view, key);
@@ -326,6 +335,72 @@ export class Home {
     );
   }
 
+  private updateOpeningHeader(): void {
+    const field = this.field()?.nativeElement;
+    const mark = this.mark()?.nativeElement;
+    const container = this.dock();
+    const ready = this.workspace.vaultReady();
+
+    if (this.opening.pending() && !ready) {
+      this.checkPendingOpening();
+
+      return;
+    }
+
+    if (!ready || !field || !mark || !container || this.dataUnavailable() || this.quickEntry()) {
+      this.clearOpeningHeader();
+
+      return;
+    }
+
+    if (this.mountedHeader?.container === container && !this.opening.pending()) {
+      return;
+    }
+
+    this.mountedHeader = { field, mark, container };
+
+    if (this.opening.pending()) {
+      this.opening.complete(this.mountedHeader);
+      this.focusHomeHeading.set(true);
+    } else {
+      this.opening.header.set(this.mountedHeader);
+    }
+  }
+
+  private clearOpeningHeader(): void {
+    if (this.opening.header() === this.mountedHeader) {
+      this.opening.header.set(null);
+      this.opening.arriving.set(false);
+    }
+
+    this.mountedHeader = undefined;
+  }
+
+  private checkPendingOpening(): void {
+    const owner = this.session.user()?.id;
+    const skipAutomatic = this.workspace.hasBinding() && this.workspace.skipAutomaticPasskey();
+    const chained =
+      this.view &&
+      owner &&
+      this.workspace.hasBinding() &&
+      this.workspace.canUnlockPasskey() &&
+      !this.workspace.missingPasskey() &&
+      !skipAutomatic &&
+      pendingCombinedCredential(this.view, owner, 'personal');
+
+    if (this.opening.carried()) {
+      this.opening.onCancel(() => this.workspace.vault.lock(false));
+    }
+
+    if (this.checkedVault() && !this.workspace.busy() && !chained) {
+      if (skipAutomatic && this.state() === 'locked') {
+        this.opening.finishAtUnlock();
+      } else {
+        this.opening.cancel();
+      }
+    }
+  }
+
   private readonly focusAmount = afterRenderEffect({
     write: () => this.amountInput()?.nativeElement.focus(),
   });
@@ -347,11 +422,19 @@ export class Home {
     this.rendered.set(true);
 
     this.destroy.onDestroy(() => {
+      this.clearOpeningHeader();
+
       // A save may already be committing. Let the next visit reconcile its receipt.
       if (!this.savingExpense()) {
         this.clearExpenseRequest();
       }
     });
+  });
+
+  private readonly publishHeader = afterRenderEffect({
+    write: () => {
+      this.updateOpeningHeader();
+    },
   });
 
   private readonly detectOnEntry = effect(() => {

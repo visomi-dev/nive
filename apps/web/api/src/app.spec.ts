@@ -39,6 +39,8 @@ vi.mock('./auth/router', async (importOriginal) => {
   return { ...actual, createAuthRouter: vi.fn(() => Router()) };
 });
 
+vi.mock('./auth/passkeys/router', () => ({ createVaultPasskeyRouter: () => Router() }));
+
 function dispatch(
   app: ReturnType<typeof createApp>,
   url: string,
@@ -117,6 +119,7 @@ describe('API composition', () => {
         requireInitialized,
         requireVerifiedSession: requireInitialized,
         config: {},
+        controllers: { passkeys: {} },
         passkeys: {},
         database: {},
       } as unknown as AuthRuntime;
@@ -127,6 +130,16 @@ describe('API composition', () => {
       expect(installed).toHaveBeenCalledTimes(authMode === 'inherited' ? 0 : 1);
     },
   );
+
+  it.each([
+    '/auth/passkeys/registration/options',
+    '/auth/passkeys/authentication/verify',
+    '/vault/unlock-passkeys/registration/options',
+  ])('returns a 404 before authentication for %s', async (path) => {
+    const reply = await dispatch(createApp(), path, undefined, 'POST');
+
+    expect(reply).toMatchObject({ status: 404, body: { error: 'not_found' } });
+  });
 
   it('fails closed for unconfigured authentication without constructing a database', async () => {
     const result = await dispatch(createApp(), '/auth/session');
@@ -190,6 +203,7 @@ it('sets reviewed operations for matched methods and templates before authentica
   const auth = {
     middleware: [(_req: Request, res: Response) => res.status(401).json({ error: 'authentication_required' })],
     config: {},
+    controllers: { passkeys: {} },
     database: {},
     requireInitialized: vi.fn(),
     requireVerifiedSession: vi.fn(),
@@ -198,7 +212,7 @@ it('sets reviewed operations for matched methods and templates before authentica
 
   for (const [method, path, operation] of [
     ['HEAD', '/auth/session', 'auth.session.read'],
-    ['PATCH', `/auth/passkeys/${marker}?value=${marker}`, 'auth.passkeys.rename'],
+    ['PATCH', `/vault/unlock-passkeys/${marker}?value=${marker}`, 'vault.passkeys.rename'],
     ['GET', `/admin/observability/example?value=${marker}`, 'observability.example'],
     ['POST', `/vault/tenants/${marker}/scopes/${marker}/domains/${marker}/sync/push`, 'vault.sync.push'],
   ]) {

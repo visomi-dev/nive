@@ -10,13 +10,27 @@ import {
   type Observability,
   type RouteContract,
 } from '@visomi-stack/web-backend-shared';
-import express, { Router } from 'express';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
+import {
+  combinedPasskeyContracts,
+  firstPasskeyContracts,
+  passkeysContracts,
+  replacementContracts,
+  vaultPasskeyContracts,
+} from './auth/passkeys/contract';
+import { passkeyRecoveryContracts } from './auth/passkeys/recovery-contract';
 import { authErrorHandler, createAuthRouter, localAgentRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
-import { apiOperationContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
+import {
+  apiOperationContracts,
+  createOpenApiDocument,
+  documentationContract,
+  homeContract,
+  passkeyRecoveryApiContracts,
+} from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
 import { householdBlocksEnabled } from './household/blocks-switch';
@@ -25,7 +39,7 @@ import { createRuntimeIntake } from './observability/runtime-intake';
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
-export { authConfig, singlePasskeySignupMode } from './auth/shared/config';
+export { authConfig } from './auth/shared/config';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 
@@ -44,7 +58,7 @@ export type AppOptions = {
 export function createApp(options: AppOptions = {}) {
   const householdBlocks = householdBlocksEnabled();
   const app = express();
-  const vaultContracts = options.auth ? vaultApiContracts : [];
+  const vaultContracts = surfaceContracts(options);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
   const observability = options.observability ?? currentObservability();
 
@@ -65,6 +79,7 @@ export function createApp(options: AppOptions = {}) {
     app.use(securityHeaders());
   }
 
+  app.use(passkeyRoutes());
   registerSurface(app, options, householdBlocks, observability);
 
   routes.register(app, [
@@ -80,6 +95,31 @@ export function createApp(options: AppOptions = {}) {
   }
 
   return app;
+}
+
+function passkeyRoutes() {
+  const router = Router();
+  const auth = [
+    ...Object.values(combinedPasskeyContracts),
+    ...Object.values(firstPasskeyContracts),
+    ...Object.values(passkeysContracts),
+    ...Object.values(replacementContracts),
+    ...Object.values(passkeyRecoveryContracts),
+  ];
+  const unlockPath = '/vault/unlock-passkeys';
+  const supported = [
+    ...auth.map(({ path }) => `/auth${path}`),
+    ...Object.values(vaultPasskeyContracts).map(({ path }) => `${unlockPath}${path === '/' ? '' : path}`),
+  ];
+
+  // Give unknown passkey paths a 404 before session and CSRF guards run.
+  router.all(supported, (_request, _response, next) => next('router'));
+
+  router.use(['/auth/passkeys', unlockPath], (_request, response) => {
+    response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+  });
+
+  return router;
 }
 
 function registerSurface(
@@ -104,6 +144,7 @@ function registerSurface(
       app.use(options.auth.middleware);
     }
 
+    app.use(restrictPasskeyRecovery);
     app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
 
     if (accountSurface) {
@@ -120,6 +161,25 @@ function registerSurface(
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }
+}
+
+const recoveryContinuationPaths = new Set(
+  [
+    passkeyRecoveryContracts.resume,
+    replacementContracts.checklist,
+    replacementContracts.options,
+    replacementContracts.verify,
+    replacementContracts.commit,
+    replacementContracts.cancel,
+  ].map(({ path }) => `/auth${path}`),
+);
+
+function restrictPasskeyRecovery(request: Request, _response: Response, next: NextFunction): void {
+  // Keep the allowlist in force even when Passport can no longer restore an expired grant.
+  const stored = request.session?.passport?.user;
+  const allowed = request.method === 'POST' && recoveryContinuationPaths.has(request.path);
+
+  next(stored?.level === 'passkey-recovery' && !allowed ? new HttpError(403, 'permission_denied') : undefined);
 }
 
 // Match static API templates before authentication and request validation can reject them.
@@ -155,4 +215,12 @@ function operationRoutes(contracts: readonly RouteContract[]) {
   }
 
   return router;
+}
+
+function surfaceContracts({ auth, surface }: AppOptions) {
+  if (!auth || (surface !== undefined && surface !== 'vault')) {
+    return [];
+  }
+
+  return [...vaultApiContracts, ...passkeyRecoveryApiContracts];
 }

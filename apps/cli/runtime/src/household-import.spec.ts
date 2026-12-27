@@ -38,7 +38,7 @@ const contribution = (): HouseholdImportRow => ({
 });
 const file = (...rows: HouseholdImportRow[]) => ({ scopeId, rows });
 
-function snapshot(version: 1 | 3 = 3) {
+function snapshot(version: 2 | 3 = 3) {
   const ledger: HouseholdLedger = { ...createHouseholdLedger('MXN', owner, 'Synthetic Household'), version };
 
   return {
@@ -243,8 +243,8 @@ it.each([
   },
 );
 
-it('counts only additions toward the separate legacy limits and preserves the format', async () => {
-  const current = snapshot(1);
+it('counts only additions toward the separate v2 limits and preserves the format', async () => {
+  const current = snapshot(2);
 
   current.ledger.expenses = Array.from({ length: 399 }, () => expense().value);
   const last = expense();
@@ -263,7 +263,7 @@ it('counts only additions toward the separate legacy limits and preserves the fo
 
   const [saved] = current.save.mock.calls[0];
 
-  expect(saved.version).toBe(1);
+  expect(saved.version).toBe(2);
   expect(saved.expenses).toHaveLength(400);
   expect(saved.contributions).toHaveLength(1);
 

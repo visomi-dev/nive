@@ -26,9 +26,27 @@
 
   <body class="min-h-dvh">
     <app-root ngCspNonce="__VISOMI_CSP_NONCE__">
-      <span class="grid min-h-dvh place-items-center" aria-hidden="true">
-        <span class="inline-block size-12 ui-loader text-blue-600 dark:text-blue-400"></span>
+      <span class="document-startup-loader grid min-h-dvh place-items-center" aria-hidden="true">
+        <span class="inline-block size-12 ui-loader"></span>
       </span>
+      <script nonce="__VISOMI_CSP_NONCE__">
+        {
+          const loader = document.currentScript.previousElementSibling;
+          const [reveal] = loader.getAnimations();
+          if (reveal) {
+            reveal.currentTime = performance.now();
+          }
+
+          try {
+            const scheme = localStorage.getItem('nive.theme');
+            if (scheme === 'dark' || scheme === 'light') {
+              loader.dataset.colorScheme = scheme;
+            }
+          } catch {
+            // Use the system scheme when storage is unavailable.
+          }
+        }
+      </script>
     </app-root>
   </body>
 </html>

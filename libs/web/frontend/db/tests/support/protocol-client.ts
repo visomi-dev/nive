@@ -8,7 +8,7 @@ async function signFixturePull(
   head: contracts.SyncHead,
   epoch: number,
 ) {
-  const body = { protocol: 1, head, limit: 25 };
+  const body = { protocol: 2, head, limit: 25 };
   const bodyHash = await runtime.webCryptoDigest(crypto)(JSON.stringify(contracts.syncReadBody(body, csrf)));
   const authorization = await custody.sign({
     key: binding.key,

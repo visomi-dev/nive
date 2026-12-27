@@ -52,6 +52,18 @@ export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: st
   return surfaceURL(test.info().project.use.baseURL!, surface, path);
 }
 
+export function signInDestination(locale = 'en', returnTo?: string, signedOut = false): string {
+  const query = new URLSearchParams(returnTo ? { returnTo } : {});
+
+  if (signedOut) {
+    query.set('signedOut', '1');
+  }
+
+  const location = `/${locale}/passkey/sign-in`;
+
+  return surfacePath('vault', `${location}${query.size ? `?${query}` : ''}`);
+}
+
 export async function expectNoVaultFrame(page: Page): Promise<void> {
   await expect(page.locator('app-sidebar, nav[appUI="navbar"], app-vault-sync-indicator')).toHaveCount(0);
 }
@@ -151,7 +163,7 @@ export async function requestPairingWithPin(page: Page): Promise<void> {
   expect(response.ok(), `Pairing code exchange returned HTTP ${response.status()}`).toBe(true);
 }
 
-async function isolatedPool(): Promise<Pool> {
+export async function isolatedPool(): Promise<Pool> {
   const directory = process.env['E2E_TELEMETRY_DIR']!;
   const result1 = await readFile(join(directory, 'database.json'), 'utf8');
   const value = JSON.parse(result1) as { url: string };
@@ -307,104 +319,64 @@ export async function expireSession(email: string): Promise<void> {
   }
 }
 
-export async function passkeySignup(page: Page, email = address()): Promise<string> {
-  await verifyPasskeySignup(page, email);
+export async function createAccountPasskey(
+  page: Page,
+  email: string,
+  returnTo = '/vault/passkeys',
+  locale: 'en' | 'es' = 'en',
+): Promise<void> {
+  const query = new URLSearchParams({ returnTo });
 
-  await page.getByRole('button', { name: 'Not now', exact: true }).click();
+  const start = surfacePath('vault', `/${locale}/vault/passkeys/create?${query}`);
 
-  await continueAfterSignup(page);
+  if (page.url() !== start) {
+    await page.goto(start);
+  }
 
-  return email;
-}
+  await page.getByRole('button', { name: /^(Confirm it’s you|Confirma que eres tú)$/, exact: true }).click();
 
-export async function verifyPasskeySignup(page: Page, email = address()): Promise<string> {
-  rememberAccount(email);
+  const field = page.getByLabel(/^(Verification code|Código de verificación)$/, { exact: true });
 
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await page.getByLabel('Email address', { exact: true }).fill(email);
-
-  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
-
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(field).toBeVisible();
 
   const code = await readMailCode(email);
 
-  await completeAuthRequest(page, 'email/verify', () =>
-    page.getByLabel('Verification code', { exact: true }).fill(code),
-  );
+  await field.fill(code);
 
-  await expect(page).toHaveURL(surfacePath('vault', '/en/vault/onboarding'));
+  const registered = page.waitForResponse('**/auth/passkeys/change/registration/verify');
 
-  return email;
+  await page.getByRole('button', { name: /^(Verify|Verificar)$/, exact: true }).click();
+
+  const result = await registered;
+
+  expect(result.status()).toBe(201);
+
+  await expect(page).toHaveURL(surfacePath('vault', `/${locale}${returnTo}`));
 }
 
-export async function addSignInPasskey(page: Page): Promise<void> {
-  const manage = surfacePath('app', '/en/security/passkeys');
+export async function copyAccountPasskey(
+  source: Awaited<ReturnType<typeof virtualPasskey>>,
+  destination: Awaited<ReturnType<typeof virtualPasskey>>,
+): Promise<void> {
+  const { credentials } = await source.cdp.send('WebAuthn.getCredentials', { authenticatorId: source.authenticatorId });
 
-  await page.goto(manage);
+  expect(credentials).toHaveLength(1);
 
-  await page.getByRole('link', { name: 'Add a passkey', exact: true }).click();
+  const existing = await destination.credentialIds();
 
-  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
+  if (existing.length) {
+    expect(existing).toEqual([credentials[0].credentialId]);
 
-  const [registration] = await Promise.all([
-    page.waitForResponse('**/auth/passkeys/registration/verify'),
-    page.getByRole('button', { name: 'Add a passkey', exact: true }).click(),
-  ]);
-
-  expect(registration.status()).toBe(201);
-
-  await expect(page).toHaveURL(manage);
-
-  await expect(page.getByRole('button', { name: 'Rename', exact: true }).first()).toBeVisible();
-}
-
-export async function enrollVaultPasskey(page: Page, url: string): Promise<void> {
-  // Seed an existing device passkey for journeys that exercise reusing one during pairing or recovery.
-  await page.goto(url);
-
-  await page.waitForURL(surfacePath('vault', url));
-
-  const result = await page.evaluate(async () => {
-    const session = await fetch('/api/auth/session');
-    const state: { csrfToken: string } = await session.json();
-    const { csrfToken } = state;
-    const endpoint = '/api/vault/unlock-passkeys/registration';
-    const post = (path: string, body: unknown) =>
-      fetch(`${endpoint}/${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
-        body: JSON.stringify(body),
-      });
-    const pending = await post('options', {});
-
-    if (!pending.ok) {
-      throw new Error(`Vault registration options failed with ${pending.status}`);
-    }
-
-    const registration: {
-      challengeId: string;
-      options: Parameters<typeof PublicKeyCredential.parseCreationOptionsFromJSON>[0];
-    } = await pending.json();
-    const { challengeId, options } = registration;
-    const credential = await navigator.credentials.create({
-      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+    await destination.cdp.send('WebAuthn.removeCredential', {
+      authenticatorId: destination.authenticatorId,
+      credentialId: credentials[0].credentialId,
     });
+  }
 
-    if (!(credential instanceof PublicKeyCredential) || credential.getClientExtensionResults().prf?.enabled !== true) {
-      throw new Error('The virtual authenticator must create a PRF-enabled credential');
-    }
-
-    const verified = await post('verify', {
-      challengeId,
-      response: { ...credential.toJSON(), clientExtensionResults: {} },
-    });
-
-    return { status: verified.status, rpId: options.rp.id };
+  await destination.cdp.send('WebAuthn.addCredential', {
+    authenticatorId: destination.authenticatorId,
+    credential: credentials[0],
   });
-
-  expect(result).toEqual({ status: 201, rpId: 'vault.nive.localhost' });
 }
 
 export async function virtualPasskey(page: Page, hasPrf = true) {
@@ -558,8 +530,10 @@ export async function openAccount(page: Page): Promise<Locator> {
   return page.getByRole('main');
 }
 
-export async function logout(page: Page): Promise<void> {
-  const existing = page.getByRole('button', { name: 'Sign out', exact: true });
+export async function logout(page: Page, locale: 'en' | 'es' = 'en'): Promise<void> {
+  const name = locale === 'es' ? 'Cerrar sesión' : 'Sign out';
+  const heading = locale === 'es' ? 'Entra a Nive' : 'Sign in to Nive';
+  const existing = page.getByRole('button', { name, exact: true });
   const onAccountSurface = new URL(page.url()).hostname === 'app.nive.localhost';
 
   const directlyReachable = await existing.isVisible();
@@ -570,7 +544,7 @@ export async function logout(page: Page): Promise<void> {
 
   await existing.click();
 
-  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 }
 
 export async function requestRecoveryCode(

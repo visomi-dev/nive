@@ -6,13 +6,12 @@ import {
   householdParticipantsBody,
   householdRemovalSchema,
 } from '@nive/household/access';
-import { authSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
   dataAad,
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
-  syncHeadSchema,
   syncReadBody,
   syncWatchBody,
 } from '@visomi-stack/shared-db';
@@ -23,6 +22,7 @@ import { recoveryCopyFixture } from './support/recovery';
 import { denied, household, invite, inviteEmail, unavailable, joinHousehold, fresh } from './support/household';
 import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   bootstrapBody,
@@ -57,10 +57,10 @@ it('conceals whether an email exists and denies wrong, expired, revoked and pend
 
   await expect(unknown.enroll(member, { step: 'preview' })).resolves.toMatchObject(unavailable);
 
-  await expect(known.enroll(member, { step: 'preview' })).resolves.toMatchObject({
-    status: 200,
-    body: { label: null },
-  });
+  const preview = await known.enroll(member, { step: 'preview' });
+
+  expect(preview.status).toBe(200);
+  expect(preview.body).toEqual({ key: expect.any(Object), expiresAt: expect.any(String) });
 
   await expect(member.call(`${path}/devices`)).resolves.toMatchObject(denied);
 
@@ -229,9 +229,9 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const committed = await member.call(`${path}/sync/push`, 'POST', written);
 
   expect(committed.status).toBe(200);
-  const dataHead = syncHeadSchema.parse(committed.body);
+  const dataHead = pushHead(committed.body);
 
-  const readBody = { protocol: 1 as const, head: pin, limit: 10 };
+  const readBody = { protocol: 2 as const, head: pin, limit: 10 };
   const session = { id: member.actor.sessionId, user: member.actor.principal, csrf: member.browserAuth.csrf };
   const watch = authorize(added.device, head.key, head.pin.epoch, 'sync', {
     body: syncWatchBody(session.csrf),
@@ -431,14 +431,14 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   await expect(outsider.call(`${path}/sync/pull`, 'POST', { ...readBody, authorization: read })).resolves.toMatchObject(
     {
       status: 200,
-      body: { events: [{ cursor: 1 }, { cursor: 2, envelope: next.envelope }] },
+      body: { events: [{ cursor: 1 }, { cursor: 2, envelope: next.writes[0].envelope }] },
     },
   );
 
-  const ciphertext = Buffer.from(next.envelope.ciphertext, 'base64url');
-  const old = createDecipheriv('aes-256-gcm', oldKey, Buffer.from(next.envelope.nonce, 'base64url'));
+  const ciphertext = Buffer.from(next.writes[0].envelope.ciphertext, 'base64url');
+  const old = createDecipheriv('aes-256-gcm', oldKey, Buffer.from(next.writes[0].envelope.nonce, 'base64url'));
 
-  old.setAAD(Buffer.from(dataAad(next.envelope.context, next.envelope.version)));
+  old.setAAD(Buffer.from(dataAad(next.writes[0].envelope.context)));
   old.setAuthTag(ciphertext.subarray(-16));
   old.update(ciphertext.subarray(0, -16));
   expect(() => old.final()).toThrow();
@@ -539,7 +539,7 @@ it('binds the challenge and relay slots to the invited device and reviewing admi
 
   await expect(owner.call(`${invitation}/review`)).resolves.toMatchObject(unavailable);
 
-  await expect(member.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: pin, limit: 10 })).resolves.toMatchObject(
+  await expect(member.call(`${path}/sync/pull`, 'POST', { protocol: 2, head: pin, limit: 10 })).resolves.toMatchObject(
     denied,
   );
 
@@ -590,68 +590,26 @@ it('rejects removal when the signed roster is missing', async () => {
   });
 });
 
-it('clears legacy labels for the owner only at the committed ledger revision', async () => {
+it('returns member and invite IDs without plaintext labels and retires the clear endpoint', async () => {
   const room = await household();
-  const { owner, member, outsider, access, path, signer, target, first } = room;
+  const { owner, member, access } = room;
 
   await joinHousehold(room, member);
 
   const pending = await invite(room);
-  const roster = await owner.call(access);
-  const { members } = householdDirectorySchema.parse(roster.body);
-  const memberId = members.find(({ role }) => role === 'member')!.id;
 
-  await resource.db
-    .update(persistenceSchema.memberships)
-    .set({ householdLabel: 'Synthetic legacy member' })
-    .where(eq(persistenceSchema.memberships.householdId, memberId));
+  const directory = await owner.call(access);
 
-  await resource.db
-    .update(vaultSchema.householdInvites)
-    .set({ label: 'Synthetic legacy invite' })
-    .where(eq(vaultSchema.householdInvites.id, pending.id));
-
-  const retiredId = crypto.randomUUID();
-
-  await resource.db.insert(persistenceSchema.memberships).values({
-    tenantId: target.tenantId,
-    userId: outsider.actor.principal.id,
-    householdRole: 'member',
-    householdId: retiredId,
-    householdLabel: 'Synthetic retired member',
-    revokedAt: new Date(),
+  expect(directory.status).toBe(200);
+  expect(directory.body).toEqual({
+    role: 'owner',
+    self: expect.any(String),
+    members: expect.arrayContaining([
+      { id: expect.any(String), role: 'owner' },
+      { id: expect.any(String), role: 'member' },
+    ]),
+    invites: [{ id: pending.id, expiresAt: expect.any(String), enrollmentReady: false }],
   });
 
-  await expect(owner.call(access)).resolves.toMatchObject({
-    body: { retiredLabels: [{ id: retiredId, label: 'Synthetic retired member' }] },
-  });
-
-  const body = { revision: 1, members: [memberId, retiredId], invites: [pending.id] };
-
-  await expect(member.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject(denied);
-
-  await expect(owner.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject({
-    status: 409,
-    body: { error: 'revision_conflict' },
-  });
-
-  const head = await membershipHead(owner, target);
-  const write = push(signer, first, { id: householdLedgerObjectId, epoch: head.pin.epoch });
-
-  await expect(owner.call(`${path}/sync/push`, 'POST', write)).resolves.toMatchObject({ status: 200 });
-
-  await expect(owner.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject({ status: 200 });
-
-  await expect(
-    owner.call(`${access}/labels/clear`, 'POST', { ...body, members: [], invites: [] }),
-  ).resolves.toMatchObject({
-    status: 200,
-  });
-
-  await expect(owner.call(access)).resolves.toMatchObject({
-    body: {
-      members: expect.arrayContaining([{ id: memberId, role: 'member', label: null }]),
-      invites: [expect.objectContaining({ id: pending.id, label: null })],
-    },
-  });
+  await expect(owner.call(`${access}/labels/clear`, 'POST', {})).resolves.toMatchObject({ status: 404 });
 });

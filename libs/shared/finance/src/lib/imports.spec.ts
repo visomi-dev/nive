@@ -2,18 +2,41 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { importInput, importMatches, type ImportBatch, type ImportRow } from './imports';
 import {
-  importDigest,
-  importInput,
-  importMatches,
-  reviewImport,
-  reviewGroup,
-  type ImportBatch,
-  type ImportRow,
-  type ReviewedGroup,
-} from './imports';
-import { addAccount, emptyLedger, ledgerSchema, postMovement } from './ledger';
+  classifyImportReconciliation,
+  validateImportReconciliation,
+  type ImportReconciliationDecision,
+} from './import-reconciliation';
+import { applyImportReconciliation } from './import-reconciliation-apply';
+import { addAccount, emptyLedger, ledgerSchema, postMovement, type Ledger } from './ledger';
 import { categorySpending, summarize } from './ledger-queries';
+
+type ReviewedGroup = {
+  accountId: string;
+  account: { name: string; currency: 'MXN'; openingMinor: string } | null;
+  budgets: ImportBatch['groups'][number]['budgets'];
+  rows: { id: string; row: ImportRow; decision: ImportReconciliationDecision }[];
+};
+
+async function applyReviewed(ledger: Ledger, input: ImportBatch, groups: ReviewedGroup[]) {
+  const batch = importInput.parse(input);
+  const options = groups.flatMap(({ rows }, group) =>
+    rows.map(({ id }, row) => ({ position: { group: group + 1, row: row + 1 }, movementId: id })),
+  );
+  const draft = await classifyImportReconciliation(ledger, batch, options);
+  const rows = draft.rows.map((row) => ({
+    ...row,
+    decision: row.recordedOutcome ? undefined : groups[row.position.group - 1].rows[row.position.row - 1].decision,
+  }));
+  const plan = await validateImportReconciliation(ledger, { ...draft, rows });
+
+  return applyImportReconciliation(
+    ledger,
+    plan,
+    groups.map(({ accountId }) => accountId),
+  );
+}
 
 function fixture() {
   const account = { name: 'Test account', currency: 'MXN' as const, openingMinor: '0' };
@@ -31,8 +54,8 @@ function fixture() {
     ...bank,
     source: { format: 'cfdi', reference: randomUUID() },
     cfdi: { type: 'standalone' },
-    kind: null,
-    needsReview: true,
+    kind: 'expense',
+    needsReview: false,
   };
   const budgets = ['2026-11', '2026-12'].map((month) => ({
     month,
@@ -65,8 +88,7 @@ describe('reviewed import plans', () => {
       periodStart,
     }));
     const updated = importInput.parse({ ...batch, groups: [{ ...batch.groups[0], budgets }] });
-    const digest = await importDigest(updated);
-    const saved = reviewImport(emptyLedger(), updated, digest, [{ ...review, budgets }]);
+    const saved = await applyReviewed(emptyLedger(), updated, [{ ...review, budgets }]);
 
     expect(saved.budgets.map(({ periodStart }) => periodStart)).toEqual(['2026-11-01', '2026-11-16']);
     expect(saved.movements).toHaveLength(1);
@@ -75,8 +97,7 @@ describe('reviewed import plans', () => {
   it('links an earlier invoice to its charge, retains evidence and budgets against settled spending', async () => {
     const { batch, review, bank } = fixture();
     const before = emptyLedger();
-    const digest = await importDigest(batch);
-    const saved = reviewImport(before, batch, digest, [review]);
+    const saved = await applyReviewed(before, batch, [review]);
 
     expect(before.movements).toHaveLength(0);
     expect(saved.accounts).toHaveLength(1);
@@ -87,22 +108,24 @@ describe('reviewed import plans', () => {
     expect(summarize(saved, '2026-10').totals[0].expenseMinor).toBe('851');
     const reopened = ledgerSchema.parse(JSON.parse(JSON.stringify(saved)));
 
-    expect(reviewImport(reopened, batch, digest, [review])).toBe(reopened);
-    expect(() => reviewImport(reopened, batch, '1'.repeat(64), [review])).toThrow('import_conflict');
-    expect(importMatches(reopened, review.accountId, bank)).toHaveLength(1);
-    expect(reviewImport(reopened, { ...batch, requestId: randomUUID() }, digest, [review])).toBe(reopened);
-    // A different batch which overlaps a settled reference still needs reconciliation.
-    const partial = { ...batch, requestId: randomUUID(), groups: [{ ...batch.groups[0], rows: [bank], budgets: [] }] };
-    const partialDigest = await importDigest(partial);
+    await expect(applyReviewed(reopened, batch, [review])).rejects.toThrow('import_account_already_created');
 
-    expect(() =>
-      reviewImport(reopened, partial, partialDigest, [
-        { ...review, rows: [review.rows[1]], budgets: [], account: null },
+    expect(importMatches(reopened, review.accountId, bank)).toHaveLength(1);
+    // A different batch which overlaps a settled reference still needs reconciliation.
+    const partial = {
+      ...batch,
+      requestId: randomUUID(),
+      groups: [{ account: { id: review.accountId }, rows: [bank], budgets: [] }],
+    };
+
+    await expect(
+      applyReviewed(reopened, partial, [
+        { ...review, rows: [{ ...review.rows[1], id: randomUUID() }], budgets: [], account: null },
       ]),
-    ).toThrow('duplicate_reference');
+    ).rejects.toThrow('import_decision_invalid');
   });
 
-  it('offers a compatible saved charge for an invoice issued on another date', () => {
+  it('offers a compatible saved charge for an invoice issued on another date', async () => {
     const { review, bank } = fixture();
     const accountId = review.accountId;
     const chargeId = review.rows[1].id;
@@ -121,15 +144,17 @@ describe('reviewed import plans', () => {
     expect(importMatches(withRefund, accountId, { ...invoice, kind: null })).toEqual([]);
     expect(importMatches(withRefund, accountId, { ...invoice, currency: 'USD' })).toEqual([]);
     expect(importMatches(withRefund, accountId, { ...invoice, amountMinor: '300' })).toEqual([]);
-    const linked = reviewGroup(
+    const linked = await applyReviewed(
       withRefund,
-      { account: { id: accountId }, rows: [invoice], budgets: [] },
-      {
-        ...review,
-        account: null,
-        rows: [{ ...review.rows[0], row: invoice }],
-        budgets: [],
-      },
+      { requestId: randomUUID(), groups: [{ account: { id: accountId }, rows: [invoice], budgets: [] }] },
+      [
+        {
+          ...review,
+          account: null,
+          rows: [{ ...review.rows[0], row: invoice }],
+          budgets: [],
+        },
+      ],
     );
 
     expect(linked.movements).toHaveLength(2);
@@ -140,7 +165,6 @@ describe('reviewed import plans', () => {
   it('rejects unknown currency, missing values, unmatched evidence and unsupported budget lines atomically', async () => {
     const { batch, review } = fixture();
     const ledger = emptyLedger();
-    const digest = await importDigest(batch);
 
     for (const row of [
       { currency: null },
@@ -148,28 +172,34 @@ describe('reviewed import plans', () => {
       { amountMinor: null },
       { date: '2026-02-30' },
     ]) {
-      const rows = review.rows.map((item) => ({ ...item, row: { ...item.row, ...row } }));
+      const rows = batch.groups[0].rows.map((item) => ({ ...item, ...row }));
 
-      expect(() => reviewImport(ledger, batch, digest, [{ ...review, rows }])).toThrow();
+      await expect(
+        applyReviewed(ledger, { ...batch, groups: [{ ...batch.groups[0], rows }] }, [review]),
+      ).rejects.toThrow();
     }
-    expect(() =>
-      reviewImport(ledger, batch, digest, [{ ...review, budgets: [{ ...review.budgets[0], category: 'Unobserved' }] }]),
-    ).toThrow();
-    expect(() =>
-      reviewImport(ledger, batch, digest, [
+    const budgets = [{ ...review.budgets[0], category: 'Unobserved' }];
+
+    await expect(
+      applyReviewed(ledger, { ...batch, groups: [{ ...batch.groups[0], budgets }] }, [review]),
+    ).rejects.toThrow();
+
+    await expect(
+      applyReviewed(ledger, batch, [
         {
           ...review,
           rows: [{ ...review.rows[0], decision: { action: 'link', targetId: randomUUID() } }, review.rows[1]],
         },
       ]),
-    ).toThrow();
+    ).rejects.toThrow();
+
     expect(ledger).toEqual(emptyLedger());
   });
 
-  it('requires bounded structured payloads and reads existing version-one vaults', () => {
+  it('requires bounded structured payloads and rejects retired ledger payloads', () => {
     const { batch, bank } = fixture();
 
-    expect(ledgerSchema.parse({ version: 1, accounts: [], movements: [] })).toEqual({ ...emptyLedger(), version: 1 });
+    expect(ledgerSchema.safeParse({ version: 1, accounts: [], movements: [] }).success).toBe(false);
     for (const field of ['path', 'url', 'file', 'apiKey', 'ownerId', 'approved']) {
       expect(importInput.safeParse({ ...batch, [field]: 'synthetic' }).success).toBe(false);
       expect(
@@ -193,8 +223,7 @@ describe('reviewed import plans', () => {
     const second = fixture();
 
     batch.groups.push({ ...second.batch.groups[0], budgets: [] });
-    const digest = await importDigest(batch);
-    const saved = reviewImport(emptyLedger(), batch, digest, [review, { ...second.review, budgets: [] }]);
+    const saved = await applyReviewed(emptyLedger(), batch, [review, { ...second.review, budgets: [] }]);
 
     expect(saved.accounts).toHaveLength(2);
     expect(saved.movements).toHaveLength(2);

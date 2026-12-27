@@ -90,8 +90,8 @@ describe('shopping lists', () => {
     expect(shoppingListsView(completed, today)[0].estimateDifferenceMinor).toBe('1000');
   });
 
-  it('reads a version 1 ledger without shopping lists', () => {
-    const ledger = ledgerSchema.parse({ version: 1, accounts: [], movements: [] });
+  it('reads a version 2 ledger without shopping lists', () => {
+    const ledger = ledgerSchema.parse({ version: 2, accounts: [], movements: [] });
 
     expect(ledger.shoppingLists).toBeUndefined();
     expect(shoppingListsView(ledger, today)).toEqual([]);

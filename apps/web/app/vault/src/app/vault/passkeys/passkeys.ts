@@ -1,16 +1,25 @@
-import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { ChangeConfirmation } from '@nive/web-angular/auth/shared/change-proof/confirmation';
+import {
+  ChangeProof,
+  localPasskeyConfirmation,
+  type ConfirmedChange,
+} from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { vaultSelectionFragment } from '../vault-selection';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
+import { VaultChangeProof } from '../change-proof/passkey-confirmation';
 
+import { ReplacementScreen } from './replacement-screen';
 import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-directory';
 
 @Component({
@@ -26,24 +35,52 @@ import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-dir
     RouterLink,
     NavigationHeading,
     WorkspaceBackLink,
+    ReplacementScreen,
+    DatePipe,
+    ChangeConfirmation,
   ],
-  providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
+  providers: [
+    Action,
+    AuthHttp,
+    ChangeProof,
+    DatabaseHttp,
+    UnlockPasskeyDirectory,
+    VaultWorkspaces,
+    VaultChangeProof,
+    {
+      provide: localPasskeyConfirmation,
+      useFactory: () => {
+        const proof = inject(VaultChangeProof);
+
+        return (launchRef: string) => proof.confirm(launchRef);
+      },
+    },
+  ],
   templateUrl: './passkeys.html',
 })
 export class UnlockPasskeys {
   private readonly directory = inject(UnlockPasskeyDirectory);
 
-  protected readonly action = inject(Action);
-  protected readonly links = inject(SurfaceLinks);
+  private readonly replacement = viewChild(ReplacementScreen);
 
-  protected readonly passkeys = signal<UnlockPasskey[]>([]);
+  protected readonly action = inject(Action);
+  protected readonly proof = inject(ChangeProof);
+
+  protected readonly passkey = signal<UnlockPasskey | null>(null);
   protected readonly confirm = signal<string | null>(null);
   protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
+  protected readonly focusStep = signal(false);
 
   protected readonly backupFragment = computed(() => vaultSelectionFragment(this.backupTarget()));
-  protected readonly hasCombined = computed(() => this.passkeys().some(({ combined }) => combined));
+  protected readonly replacing = computed(() => this.replacement()?.replacing() ?? false);
 
-  protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;
+  protected readonly name = $localize`:@@accountPasskey:Passkey`;
+  protected readonly syncedLabel = $localize`:@@authPasskeySynced:Saved to your Apple or Google account`;
+  protected readonly deviceBoundLabel = $localize`:@@authPasskeyDeviceBound:Device-bound passkey`;
+
+  protected kind(passkey: UnlockPasskey): string {
+    return passkey.backupEligible || passkey.backupState ? this.syncedLabel : this.deviceBoundLabel;
+  }
 
   protected reviewRemoval(id: string): void {
     this.backupTarget.set(null);
@@ -70,6 +107,18 @@ export class UnlockPasskeys {
   }
 
   protected revoke(id: string): void {
+    this.action.reset();
+    this.proof.begin({ action: 'remove-passkey', target: id });
+  }
+
+  protected confirmed({ intent, proof }: ConfirmedChange): void {
+    if (intent.action !== 'remove-passkey') {
+      return;
+    }
+
+    const id = intent.target;
+
+    this.confirm.set(null);
     void this.action.run(
       async () => {
         const allowed = await this.checkRemoval(id);
@@ -78,7 +127,7 @@ export class UnlockPasskeys {
           return;
         }
 
-        await this.directory.revoke(id);
+        await this.directory.revoke(id, proof);
 
         this.confirm.set(null);
 
@@ -86,6 +135,10 @@ export class UnlockPasskeys {
       },
       { name: 'revoke' },
     );
+  }
+
+  protected refresh(): void {
+    void this.action.run(() => this.load(), { name: 'load' });
   }
 
   private async checkRemoval(id: string) {
@@ -97,9 +150,9 @@ export class UnlockPasskeys {
   }
 
   private async load(): Promise<void> {
-    const entries = await this.directory.list();
+    const passkey = await this.directory.get();
 
-    this.passkeys.set(entries);
+    this.passkey.set(passkey);
   }
 
   private readonly initialize = afterNextRender(() => void this.action.run(() => this.load(), { name: 'load' }));

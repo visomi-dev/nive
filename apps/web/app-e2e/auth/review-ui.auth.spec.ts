@@ -176,7 +176,6 @@ test(
     for (const [name, path] of [
       ['Email', '/account'],
       ['Password', '/security/password'],
-      ['Passkeys', '/security/passkeys'],
       ['Google', '/security/google'],
       ['Two-step verification', '/security/totp'],
     ]) {
@@ -185,6 +184,11 @@ test(
         surfacePath('app', `/en${path}`),
       );
     }
+
+    await expect(main.getByRole('link', { name: 'Passkey', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('vault', '/en/vault/passkeys'),
+    );
 
     const sessions = main.getByRole('link', { name: 'Sessions', exact: true });
 

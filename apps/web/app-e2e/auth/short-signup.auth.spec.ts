@@ -249,7 +249,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await page.evaluate(() => {
         for (const key of Object.keys(localStorage)) {
-          if (key.startsWith('nive:recovery-deferral:')) {
+          if (key.startsWith('nive:g1:nive:recovery-deferral:')) {
             localStorage.removeItem(key);
           }
         }
@@ -304,7 +304,7 @@ test(
     await amount.fill('30');
 
     const storageKey = await page.evaluate(() =>
-      Object.keys(sessionStorage).find((key) => key.startsWith('nive:quick-expense:'))!,
+      Object.keys(sessionStorage).find((key) => key.startsWith('nive:g1:nive:quick-expense:'))!,
     );
     const pendingId = () => page.evaluate((key) => sessionStorage.getItem(key), storageKey);
 

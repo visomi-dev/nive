@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ChangeProof } from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Devices, type DeviceReview as Review } from '@nive/web-angular/auth/devices/devices';
 
 import { DeviceReview } from './review';
 
+const proof = { operationId: 'synthetic-operation', verifier: 'synthetic-tab-verifier' };
 const firstId = '9aef148d-8d52-4e4d-aace-18eabaeec543';
 const secondId = '6bdc2d63-7da7-4ac9-856f-4732a60ea10a';
 const reviews: { id: string; signal: AbortSignal; resolve: (status: Review) => void }[] = [];
@@ -30,7 +32,13 @@ beforeEach(() => {
   });
 
   TestBed.overrideComponent(DeviceReview, {
-    set: { providers: [Action, { provide: Devices, useValue: { review, decide } }] },
+    set: {
+      providers: [
+        Action,
+        { provide: Devices, useValue: { review, decide } },
+        { provide: ChangeProof, useValue: { intent: () => null, restore: () => ({ fragment: '' }), cancel: vi.fn() } },
+      ],
+    },
   });
 });
 
@@ -70,6 +78,7 @@ it('cancels stale reviews and clears pairing codes when Angular reuses the page 
 
   await harness.fixture.whenStable();
 
+  page['authorized'].set(proof);
   page.model.set({ code: '001234' });
 
   await harness.fixture.whenStable();
@@ -78,7 +87,7 @@ it('cancels stale reviews and clears pairing codes when Angular reuses the page 
 
   await harness.fixture.whenStable();
 
-  expect(decide).toHaveBeenCalledExactlyOnceWith(secondId, '001234', true, reviews[1].signal);
+  expect(decide).toHaveBeenCalledExactlyOnceWith(secondId, '001234', true, reviews[1].signal, proof);
   expect(page.status()).toBe('approved');
 });
 
@@ -99,6 +108,7 @@ it('ignores an approval result after the review link changes and cancels on dest
 
   await harness.fixture.whenStable();
 
+  page['authorized'].set(proof);
   page.model.set({ code: '001234' });
 
   await harness.fixture.whenStable();
@@ -126,6 +136,25 @@ it('rejects an invalid request ID without reviewing or submitting', async () => 
   expect(review).not.toHaveBeenCalled();
   expect(decide).not.toHaveBeenCalled();
   expect(harness.routeNativeElement?.textContent).toContain('Open the link shown on the device that requested access.');
+});
+
+it('preserves confirmation when a Vault return restores the request without a query', async () => {
+  const harness = await RouterTestingHarness.create();
+  const page = await harness.navigateByUrl('/security/devices/review', DeviceReview);
+  const intent = { action: 'approve-device', target: { requestId: firstId, kind: 'browser' } } as const;
+
+  page['restore'](intent);
+  page['confirmed']({ intent, proof });
+
+  await harness.fixture.whenStable();
+
+  reviews[0].resolve({ requestId: firstId, kind: 'browser', status: 'pending', expiresAt: '2099-01-01T00:00:00Z' });
+
+  await harness.fixture.whenStable();
+
+  expect(page['authorized']()).toBe(proof);
+  expect(page.requestId()).toBe(firstId);
+  expect(page.status()).toBe('pending');
 });
 
 const noop = () => undefined;

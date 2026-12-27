@@ -65,7 +65,7 @@ async function writeImportFixture(info: TestInfo, name: string, contents: string
 
 function welcomeRequestIds(page: Page): Promise<{ saveId: string; importId: string }> {
   return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith('nive:welcome:'))!;
+    const key = Object.keys(localStorage).find((name) => name.startsWith('nive:g1:nive:welcome:'))!;
     const { saveId, importId } = JSON.parse(localStorage.getItem(key)!);
 
     return { saveId, importId };

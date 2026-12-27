@@ -1,5 +1,7 @@
 import { expect, test, surfacePath } from './support/fixtures';
 
+const signIn = '/en/auth/sign-in/other';
+
 test(
   'signs in on the public host and exchanges the proof once on the vault host',
   { tag: '@google' },
@@ -29,8 +31,6 @@ test(
       } } };`,
       });
     });
-
-    const signIn = '/en/auth/sign-in';
 
     await page.goto(surfacePath('auth', signIn));
 
@@ -88,3 +88,41 @@ test(
     expect(wrongOrigin.status()).toBe(403);
   },
 );
+
+test('keeps the sign-up links in place while Google draws its button', { tag: '@google' }, async ({ page }) => {
+  let draw!: () => void;
+  const measured = new Promise<void>((resolve) => {
+    draw = resolve;
+  });
+
+  await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, async (route) => {
+    await measured;
+
+    // Google fills its button some time after renderButton returns, so it stays empty here.
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: 'window.google = { accounts: { id: { initialize() {}, renderButton() {}, cancel() {} } } };',
+    });
+  });
+
+  const script = page.waitForRequest(/^https:\/\/accounts\.google\.com\/gsi\/client/);
+
+  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
+
+  await script;
+
+  const password = page.getByRole('link', { name: 'Use a password', exact: true });
+  const before = await password.boundingBox();
+
+  draw();
+
+  await expect(page.locator('[data-google-skeleton]')).toHaveCount(0);
+
+  const after = await password.boundingBox();
+
+  expect(after).toEqual(before);
+
+  await password.click();
+
+  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-up/password'));
+});

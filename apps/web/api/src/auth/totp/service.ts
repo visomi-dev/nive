@@ -5,6 +5,8 @@ import { inject } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNull } from 'drizzle-orm';
 
+import { changeProofRequired, type ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { unavailable } from '../shared/flows';
 import {
@@ -16,26 +18,22 @@ import {
   type User,
 } from '../shared/identity';
 import { digest, matches, token } from '../shared/secrets';
-import { requireFresh } from '../shared/security';
 
+import { activeTotp, verifyTotp } from './factor';
 import { decryptSecret, encryptSecret, totpSetup, totpStep } from './secrets';
 
-const { totpEnrollments, recoveryCodes } = authSchema;
+const { flows, totpEnrollments, recoveryCodes } = authSchema;
 
 export type Factor = { kind: 'email' | 'totp' | 'recovery_code'; code: string };
 
+export { establishedReplacementFactor } from './factor';
+
 export class Factors {
   private readonly database = inject<Database>(DATABASE);
+  private readonly changeProof = inject(ChangeProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
 
-  async active(tx: Transaction | Database, userId: string) {
-    const [factor] = await tx
-      .select()
-      .from(totpEnrollments)
-      .where(and(eq(totpEnrollments.userId, userId), eq(totpEnrollments.status, 'active')));
-
-    return factor;
-  }
+  readonly active = activeTotp;
 
   async verify(tx: Transaction, user: User, factor?: Factor) {
     if (!factor) {
@@ -54,13 +52,7 @@ export class Factors {
           throw new HttpError(503, 'totp_unavailable');
         }
 
-        const step = await totpStep(decryptSecret(enrollment.encryptedSecret, this.config.totpKey), factor.code);
-
-        if (step <= enrollment.lastStep) {
-          throw unavailable();
-        }
-
-        await tx.update(totpEnrollments).set({ lastStep: step }).where(eq(totpEnrollments.id, enrollment.id));
+        await verifyTotp(tx, enrollment, this.config.totpKey, factor.code);
 
         return;
       }
@@ -93,19 +85,23 @@ export class Factors {
     }
   }
 
-  async setup(sid: string, current: Express.User) {
+  async setup(sid: string, current: Express.User, authorization?: ChangeAuthorization) {
     requireFull(current);
-    requireFresh(current, this.config);
 
     if (!this.config.totpKey) {
       throw new HttpError(503, 'totp_unavailable');
     }
 
     const setup = totpSetup(current.email!);
-    const enrollmentId = randomUUID();
-
-    await this.database.transaction(async (tx) => {
+    const enrollmentId = await this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
+      const proof = await this.changeProof.consumeFor(tx, sid, current, { action: 'setup-totp' }, authorization);
+      const active = await this.active(tx, user.id);
+
+      await tx
+        .update(flows)
+        .set({ data: { ...proof.data, factorId: active?.id } })
+        .where(eq(flows.id, proof.id));
 
       await tx
         .update(totpEnrollments)
@@ -113,13 +109,16 @@ export class Factors {
         .where(and(eq(totpEnrollments.userId, user.id), eq(totpEnrollments.status, 'pending')));
 
       await tx.insert(totpEnrollments).values({
-        id: enrollmentId,
+        // The pending enrollment shares its ID with the proof that authorized it.
+        id: proof.id,
         userId: user.id,
         sessionId: sid,
         authVersion: user.authVersion,
         encryptedSecret: encryptSecret(setup.secret, this.config.totpKey!),
-        expiresAt: new Date(Date.now() + this.config.flowMaxAge),
+        expiresAt: proof.expiresAt,
       });
+
+      return proof.id;
     });
 
     return { enrollmentId, ...setup };
@@ -127,7 +126,6 @@ export class Factors {
 
   async confirm(sid: string, current: Express.User, id: string, code: string) {
     requireFull(current);
-    requireFresh(current, this.config);
 
     return this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
@@ -148,6 +146,13 @@ export class Factors {
         throw unavailable();
       }
 
+      const proof = await this.changeProof.continuation(tx, sid, current, { action: 'setup-totp' }, id);
+      const active = await this.active(tx, user.id);
+
+      if (proof.data.factorId !== active?.id) {
+        throw changeProofRequired();
+      }
+
       const step = await totpStep(decryptSecret(pending.encryptedSecret, this.config.totpKey), code);
 
       if (step < 0) {
@@ -159,7 +164,10 @@ export class Factors {
         .set({ status: 'revoked' })
         .where(and(eq(totpEnrollments.userId, user.id), eq(totpEnrollments.status, 'active')));
 
-      await tx.update(totpEnrollments).set({ status: 'active', lastStep: step }).where(eq(totpEnrollments.id, id));
+      await tx
+        .update(totpEnrollments)
+        .set({ status: 'active', lastStep: step, activatedAt: new Date() })
+        .where(eq(totpEnrollments.id, id));
 
       const codes = await this.replaceCodes(tx, user.id);
       const updated = await invalidate(tx, user.id, sid);
@@ -168,12 +176,13 @@ export class Factors {
     });
   }
 
-  async remove(sid: string, current: Express.User) {
+  async remove(sid: string, current: Express.User, authorization?: ChangeAuthorization) {
     requireFull(current);
-    requireFresh(current, this.config);
 
     return this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
+
+      await this.changeProof.consumeFor(tx, sid, current, { action: 'remove-totp' }, authorization);
 
       await tx.update(totpEnrollments).set({ status: 'revoked' }).where(eq(totpEnrollments.userId, user.id));
 
@@ -201,9 +210,8 @@ export class Factors {
     return codes;
   }
 
-  async regenerate(sid: string, current: Express.User) {
+  async regenerate(sid: string, current: Express.User, authorization?: ChangeAuthorization) {
     requireFull(current);
-    requireFresh(current, this.config);
 
     return this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
@@ -212,6 +220,8 @@ export class Factors {
       if (!active) {
         throw unavailable();
       }
+
+      await this.changeProof.consumeFor(tx, sid, current, { action: 'regenerate-recovery-codes' }, authorization);
 
       const codes = await this.replaceCodes(tx, user.id);
       const updated = await invalidate(tx, user.id, sid);

@@ -11,8 +11,8 @@
     scrollbar-gutter: stable;
   }
 
-  /* Shells scroll their own content, so the document does not need a scrollbar gutter. */
-  html:has(app-shell, #mobile-navigation:modal) {
+  /* The shell and carried entry cover manage their own scroll space. */
+  html:has(app-shell, #mobile-navigation:modal, [data-home-entry-cover]) {
     scrollbar-gutter: auto;
   }
 

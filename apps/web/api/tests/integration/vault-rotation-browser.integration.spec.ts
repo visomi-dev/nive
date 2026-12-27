@@ -1,11 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, it } from 'vitest';
-import { syncHeadSchema, type KeyDomain } from '@visomi-stack/shared-db';
+import { type KeyDomain } from '@visomi-stack/shared-db';
 
 import { fixture } from './support/persistence';
 import { browserServer, type FixtureHost } from './support/browser-server';
-import { boot, deliver, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
+import {
+  pushHead,
+  boot,
+  deliver,
+  identity,
+  membershipHead,
+  push,
+  request,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 it('replays pre-rotation history on a newly approved device without resetting its checkpoint', async () => {
   const f = await fixture();
@@ -19,7 +29,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
   );
 
   expect(created.status).toBe(200);
-  const firstHead = syncHeadSchema.parse(created.body);
+  const firstHead = pushHead(created.body);
   const deletedId = randomUUID();
   const obsolete = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
@@ -32,7 +42,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
     `${vaultBase(f.target)}/sync/push`,
     'POST',
     push(signer, first, {
-      head: syncHeadSchema.parse(obsolete.body),
+      head: pushHead(obsolete.body),
       epoch: 1,
       revision: 2,
       id: deletedId,
@@ -80,7 +90,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
     `${vaultBase(f.target)}/sync/push`,
     'POST',
     push(signer, first, {
-      head: syncHeadSchema.parse(tombstone.body),
+      head: pushHead(tombstone.body),
       epoch: rotated.pin.epoch,
       revision: 1,
       id: currentId,
@@ -92,7 +102,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
   );
 
   expect(current.status).toBe(200);
-  const currentHead = syncHeadSchema.parse(current.body);
+  const currentHead = pushHead(current.body);
   const server = await browserServer();
 
   try {
@@ -113,6 +123,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
           ownerId,
           deviceId: crypto.randomUUID(),
           method: 'passkey-prf' as const,
+          use: 'personal' as const,
           methodId,
           origin: location.origin,
         };
@@ -311,13 +322,15 @@ it('replays pre-rotation history on a newly approved device without resetting it
 
           const operationId = contracts.createOperationId(crypto);
           const body = {
-            protocol: 1 as const,
+            protocol: 2 as const,
             operationId,
-            expectedRevision: revision - 1,
+            writes: [{ expectedRevision: revision - 1, envelope }],
             head: { cursor: head.cursor, checkpoint: head.checkpoint ?? null },
-            envelope,
           };
-          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(JSON.stringify(contracts.syncBatchBody(body))),
+          );
           const authorization = await client.custody.sign({
             key: client.binding.key,
             target: envelope.context.target,
@@ -328,7 +341,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
             bodyHash: api.encodeBytes(new Uint8Array(digest)),
           });
 
-          return contracts.syncWriteSchema.parse({ ...body, authorization });
+          return contracts.syncBatchSchema.parse({ ...body, authorization });
         };
         const pending = await makeWrite(
           crypto.randomUUID(),
@@ -336,6 +349,11 @@ it('replays pre-rotation history on a newly approved device without resetting it
           { cursor: 0, checkpoint: null },
           'Synthetic pending recipient edit',
         );
+
+        await client.storage.advanceControl(id, {
+          generation: client.binding.key.generation,
+          epoch: approved.payload.epoch,
+        });
 
         await replica.enqueue(pending);
 
@@ -435,7 +453,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
     expect(result.text).toBe('Synthetic secret payload');
     expect(result.changedText).toBe('Synthetic new recipient write');
     expect(result.missingKey).toBe('recovery-required');
-    expect(result.before).toEqual({ cursor: 0, checkpoint: null, generation: 1, epoch: 1 });
+    expect(result.before).toEqual({ cursor: 0, checkpoint: null, generation: 2, epoch: approval.payload.epoch });
     expect(result.rollback).toEqual(['context-mismatch', 'context-mismatch']);
     expect(result.afterRollback).toEqual(result.before);
     expect(result.deleted).toBe('tombstone');

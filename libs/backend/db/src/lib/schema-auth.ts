@@ -21,7 +21,7 @@ export const users = pgTable(
     email: text('email'),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
-    deferredRecoveryEligible: boolean('deferred_recovery_eligible').default(true),
+    deferredRecoveryEligible: boolean('deferred_recovery_eligible').notNull().default(true),
     authVersion: integer('auth_version').notNull().default(1),
     role: text('role', { enum: ['user', 'admin'] })
       .notNull()
@@ -54,18 +54,20 @@ export const credentials = pgTable(
     backupEligible: boolean('backup_eligible').notNull(),
     backupState: boolean('backup_state').notNull(),
     rpId: text('rp_id').notNull(),
-    purpose: text('purpose').$type<'sign-in' | 'vault-unlock' | 'combined'>().notNull().default('sign-in'),
+    purpose: text('purpose').$type<'combined'>().notNull(),
     label: varchar('label', { length: 64 }).notNull().default('Passkey'),
     labelIsCustom: boolean('label_is_custom'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
-    pendingGrantId: uuid('pending_grant_id'),
   },
   (t) => [
     index('auth_credentials_owner_idx').on(t.userId, t.revokedAt),
-    check('auth_credentials_purpose_check', sql`${t.purpose} IN ('sign-in', 'vault-unlock', 'combined')`),
+    uniqueIndex('auth_credentials_one_active_per_user_idx')
+      .on(t.userId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    check('auth_credentials_purpose_check', sql`${t.purpose} = 'combined'`),
     check('auth_credentials_counter_check', sql`${t.counter} >= 0 AND ${t.counter} <= 9007199254740991`),
     check('auth_credentials_backup_check', sql`NOT ${t.backupState} OR ${t.backupEligible}`),
     check(
@@ -107,22 +109,22 @@ export const challenges = pgTable(
     id: uuid('id').primaryKey(),
     sessionId: varchar('session_id', { length: 128 })
       .notNull()
-      .unique()
       .references(() => sessions.sid, { onDelete: 'cascade' }),
     purpose: text('purpose')
       .$type<
-        | 'signup'
-        | 'enrollment'
-        | 'authentication'
-        | 'vault-enrollment'
         | 'vault-authentication'
         | 'combined-signup'
         | 'combined-authentication'
+        | 'combined-enrollment'
+        | 'combined-step-up'
+        | 'combined-replacement'
+        | 'account-change'
       >()
       .notNull(),
     subjectId: uuid('subject_id'),
     email: text('email'),
     challengeHash: text('challenge_hash').notNull(),
+    binding: text('binding'),
     rpId: text('rp_id'),
     origin: text('origin'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -130,14 +132,17 @@ export const challenges = pgTable(
   },
   (t) => [
     index('auth_challenges_expiry_idx').on(t.expiresAt),
+    uniqueIndex('auth_challenges_session_regular_idx')
+      .on(t.sessionId)
+      .where(sql`${t.purpose} <> 'account-change'`),
+    uniqueIndex('auth_challenges_account_change_idx')
+      .on(t.sessionId, t.binding)
+      .where(sql`${t.purpose} = 'account-change'`),
     check(
       'auth_challenges_purpose_check',
-      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication', 'combined-signup', 'combined-authentication')`,
+      sql`${t.purpose} IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement', 'account-change')`,
     ),
-    check(
-      'auth_challenges_subject_check',
-      sql`${t.purpose} = 'combined-authentication' OR ((${t.purpose} = 'authentication') = (${t.subjectId} IS NULL))`,
-    ),
+    check('auth_challenges_subject_check', sql`${t.purpose} = 'combined-authentication' OR ${t.subjectId} IS NOT NULL`),
     check('auth_challenges_hash_check', sql`${t.challengeHash} ~ '^[a-f0-9]{64}$'`),
     check('auth_challenges_expiration_check', sql`${t.expiresAt} > ${t.createdAt}`),
   ],
@@ -169,6 +174,32 @@ export type AuthFlowData = {
   method?: 'passkey' | 'password' | 'google';
   methodId?: string;
   sourceApprovalId?: string;
+  changeProofId?: string;
+  recoveryCredentialId?: string;
+  changeProof?: {
+    origin: string;
+    action: string;
+    target: string;
+    locale: 'en' | 'es';
+    verifierHash: string;
+    method: 'passkey' | 'totp' | 'email';
+    source: string;
+    proven?: true;
+    launch?: { digest: string; expiresAt: number };
+    completion?: { digest: string; expiresAt: number };
+    vaultSid?: string;
+  };
+  replacement?: {
+    oldId: string;
+    proof: 'passkey' | 'email' | 'totp' | 'recovery';
+    factorId?: string;
+    state: 'started' | 'proven' | 'registering' | 'staged';
+    pinScopes?: { tenantId: string; scopeId: string; generation: number }[];
+    candidate?: Pick<
+      typeof credentials.$inferSelect,
+      'credentialId' | 'publicKey' | 'counter' | 'transports' | 'aaguid' | 'backupEligible' | 'backupState'
+    >;
+  };
 };
 
 export const flows = pgTable(
@@ -192,6 +223,10 @@ export const flows = pgTable(
         | 'google_reauth'
         | 'enrollment'
         | 'reauth'
+        | 'first_passkey'
+        | 'replace_passkey'
+        | 'passkey_recovery'
+        | 'account_change'
       >()
       .notNull(),
     email: text('email'),
@@ -210,7 +245,7 @@ export const flows = pgTable(
     check('auth_flows_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
     check(
       'auth_flows_purpose_check',
-      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth')`,
+      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery','account_change')`,
     ),
   ],
 );
@@ -242,6 +277,7 @@ export const totpEnrollments = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     encryptedSecret: text('encrypted_secret').notNull(),
     status: text('status').$type<'pending' | 'active' | 'revoked'>().notNull().default('pending'),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
     lastStep: bigint('last_step', { mode: 'number' }).notNull().default(-1),
     sessionId: varchar('session_id', { length: 128 })
       .notNull()
@@ -287,6 +323,7 @@ export const deviceApprovals = pgTable(
       methodId?: string;
       authenticatedAt: number;
       version: number;
+      changeProofId?: string;
     }>(),
     status: text('status')
       .$type<'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed'>()

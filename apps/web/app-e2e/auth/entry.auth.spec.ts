@@ -7,8 +7,17 @@ import {
   password,
   expireEmailVerification,
   continueAfterSignup,
+  signInDestination,
   surfacePath,
 } from './support/fixtures';
+import { openSignInMethods } from './support/sign-in-providers';
+
+const entryCopy = {
+  heading: 'Entra a Nive',
+  primary: 'Entrar',
+  alternate: 'Google o contraseña',
+  englishPrimary: 'Sign in',
+};
 
 test(
   'keeps the device review destination when changing the sign-in language',
@@ -20,11 +29,9 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(
-      (url) => url.pathname === '/es/auth/sign-in' && url.searchParams.get('returnTo') === destination,
-    );
+    await expect(page).toHaveURL(signInDestination('es', destination));
 
-    await expect(page.getByRole('link', { name: 'Entrar con contraseña', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: entryCopy.alternate, exact: true })).toBeVisible();
   },
 );
 
@@ -36,11 +43,11 @@ test(
 
     await page.goto(surfacePath('auth', '/es/auth/sign-in'));
 
-    await expect(page.getByRole('heading', { name: 'Opciones para entrar', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: entryCopy.heading, exact: true })).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'Entrar con llave de acceso', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: entryCopy.primary, exact: true })).toBeVisible();
 
-    await expect(page.getByRole('link', { name: 'Entrar con contraseña', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: entryCopy.alternate, exact: true })).toBeVisible();
 
     const switcher = page.getByRole('button', { name: 'Tema oscuro', exact: true });
 
@@ -61,6 +68,8 @@ test(
     await page.evaluate(() => document.fonts.ready);
 
     await page.screenshot({ path: info.outputPath('sign-in-es-mobile-dark.png'), animations: 'disabled' });
+
+    await openSignInMethods(page, 'es');
 
     await page.getByRole('link', { name: 'Entrar con contraseña', exact: true }).click();
 
@@ -127,7 +136,7 @@ test(
 
     expect(overflow).toBe(false);
 
-    await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: entryCopy.englishPrimary, exact: true })).toBeVisible();
   },
 );
 

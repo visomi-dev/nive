@@ -10,7 +10,6 @@ import {
   VaultError,
   type KeyDomain,
   type SyncBatch,
-  type SyncWrite,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -121,7 +120,7 @@ export class VaultHttp {
     let primary: Workspace | undefined;
 
     for await (const item of this.workspaces(signal)) {
-      if (item.owner && item.kind !== 'family' && (!primary || item.createdAt < primary.createdAt)) {
+      if (item.owner && item.kind === 'personal' && (!primary || item.createdAt < primary.createdAt)) {
         primary = item;
       }
     }
@@ -288,37 +287,27 @@ export function signedOut(error: unknown) {
 // These statuses explicitly reject a vault push. Other failures leave its outcome open.
 const terminalPushStatuses = new Set([400, 403, 409, 413]);
 
-export async function pushRuntimeWrite(
-  api: VaultHttp,
-  path: string,
-  signal: AbortSignal,
-  value: SyncWrite | SyncBatch,
-) {
-  const request =
-    value.protocol === 1
-      ? api.request(`${path}/sync/push`, signal, value)
-      : api.request(`${path}/sync/push`, signal, { ...value, protocols: [2] }, 'POST', syncBatchPushTimeoutMs);
+export async function pushRuntimeWrite(api: VaultHttp, path: string, signal: AbortSignal, value: SyncBatch) {
+  const request = api.request(
+    `${path}/sync/push`,
+    signal,
+    { ...value, protocols: [2] },
+    'POST',
+    syncBatchPushTimeoutMs,
+  );
   const response = await request.catch((error: unknown) => {
     signal.throwIfAborted();
 
     if (error instanceof VaultHttpError && terminalPushStatuses.has(error.status)) {
-      if (value.protocol === 2) {
-        throw new SyncBatchRejected(error);
-      }
-
-      throw error;
+      throw new SyncBatchRejected(error);
     }
 
     throw new RetryablePushError(error);
   });
 
-  if (value.protocol === 1) {
-    return response;
-  }
-
   const receipt = syncPushReceiptSchema.safeParse(response);
 
-  if (!receipt.success || receipt.data.protocol !== 2) {
+  if (!receipt.success) {
     throw new RetryablePushError(new VaultError('unsupported-version'));
   }
 

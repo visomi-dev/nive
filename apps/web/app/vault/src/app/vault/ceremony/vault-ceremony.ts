@@ -16,11 +16,13 @@ import { Alert, Button, CenteredLoader, Checkbox, Divider, Field, Heading, PinIn
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultSyncStatus } from '../../shared/vault/vault-sync-status';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
+import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 
 @Component({
   selector: 'app-vault-ceremony',
   host: { '(window:pagehide)': 'hideRecoveryWords()' },
   imports: [
+    CreatePasskeyLink,
     Alert,
     Button,
     CenteredLoader,

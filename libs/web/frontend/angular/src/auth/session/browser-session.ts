@@ -1,6 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, TransferState, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  InjectionToken,
+  Service,
+  TransferState,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -8,12 +18,15 @@ import { firstValueFrom } from 'rxjs';
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
+import { clearChangeProofStorage } from '../shared/change-proof/storage';
 
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
 import { SESSION_NOTICES } from './session-notices';
-import { OfflineEligibility, offlineEligibilityKey } from './offline-eligibility';
+import { OfflineEligibility } from './offline-eligibility';
 import { type Session, anonymousSession, initialSessionState, isFullSession } from './session';
+
+export const OFFLINE_ELIGIBILITY_KEY = new InjectionToken<string>('OfflineEligibilityKey');
 
 @Service({ autoProvided: false })
 export class BrowserSession implements Session {
@@ -42,7 +55,10 @@ export class BrowserSession implements Session {
     this.realtime && this.rendered() && this.full() ? this.realtimeGeneration() : null,
   );
 
-  private readonly eligibility = new OfflineEligibility(this.document.defaultView);
+  private readonly eligibility = new OfflineEligibility(
+    this.document.defaultView,
+    inject(OFFLINE_ELIGIBILITY_KEY, { optional: true }) ?? undefined,
+  );
   private readonly available = this.restoreInitialSession();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.dispose());
 
@@ -169,7 +185,7 @@ export class BrowserSession implements Session {
     const fullOwner = isFullSession('ready', result) ? user?.id : undefined;
     const leavingOfflineVault = offlineOwner !== undefined && fullOwner !== offlineOwner;
 
-    this.observeSessionEnd(authenticated, Boolean(offlineOwner));
+    this.observeSessionEnd(authenticated, Boolean(offlineOwner), user);
     this.acceptTransition(result, broadcast, fullOwner);
 
     this.revision++;
@@ -245,6 +261,7 @@ export class BrowserSession implements Session {
   }
 
   private clearSession(): void {
+    clearChangeProofStorage(this.document.defaultView);
     this.cancelOperations();
     this.revision++;
     this.csrfToken = null;
@@ -258,10 +275,16 @@ export class BrowserSession implements Session {
     }
   }
 
-  private observeSessionEnd(authenticated: boolean, wasOffline: boolean): void {
+  private observeSessionEnd(authenticated: boolean, wasOffline: boolean, user: SessionView['user']): void {
+    const previous = this.value();
+
+    if (previous.user && previous.user.id !== user?.id) {
+      clearChangeProofStorage(this.document.defaultView);
+    }
+
     if (authenticated) {
       this.endReason.set(null);
-    } else if (this.value().authenticated || wasOffline) {
+    } else if (previous.authenticated || wasOffline) {
       this.endReason.update((reason) => reason ?? 'unknown');
     }
   }
@@ -432,7 +455,7 @@ export class BrowserSession implements Session {
       }
 
       if (this.links.origin('auth')) {
-        this.document.defaultView?.location.replace(this.links.href('auth', '/auth/sign-in?returnTo=%2Fpersonal'));
+        this.document.defaultView?.location.replace(this.links.signIn('/personal'));
 
         return;
       }
@@ -493,7 +516,7 @@ export class BrowserSession implements Session {
       this.enterOffline();
     };
     const storage = (event: StorageEvent) => {
-      if (this.offlineOwner() && (event.key === offlineEligibilityKey || event.key === null)) {
+      if (this.offlineOwner() && (event.key === this.eligibility.key || event.key === null)) {
         this.enterOffline();
       }
     };

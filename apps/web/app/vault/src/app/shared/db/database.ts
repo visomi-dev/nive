@@ -4,6 +4,8 @@ import { DestroyRef, InjectionToken, Service, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
+import { localDataGeneration } from '../storage/local-data';
+
 export const VAULT_DATABASE_NAMESPACE = new InjectionToken<string>('VaultDatabaseNamespace');
 const databaseOpenTimeoutMs = 15_000;
 
@@ -17,11 +19,12 @@ export class ClientDatabase {
 
   vault(ownerId: string, signal?: AbortSignal) {
     const namespace = this.namespace;
+    const owner = `g${localDataGeneration}:${ownerId}`;
 
     return this.open(
       ownerId,
       (sdk, factory) =>
-        sdk.IndexedDbVaultStorage.open(factory, namespace ? `${namespace}:${ownerId}` : ownerId, {
+        sdk.IndexedDbVaultStorage.open(factory, namespace ? `${owner}:${namespace}` : owner, {
           localPasskeys: true,
         }),
       signal,
@@ -29,7 +32,11 @@ export class ClientDatabase {
   }
 
   replica(ownerId: string, signal?: AbortSignal) {
-    return this.open(ownerId, (sdk, factory) => sdk.IndexedDbReplicaStorage.open(factory, ownerId), signal);
+    return this.open(
+      ownerId,
+      (sdk, factory) => sdk.IndexedDbReplicaStorage.open(factory, `g${localDataGeneration}:${ownerId}`),
+      signal,
+    );
   }
 
   private async open<T extends { close: () => void }>(

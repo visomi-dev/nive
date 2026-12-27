@@ -13,8 +13,12 @@ export class NavigationHeading {
   private readonly navigation = inject(Navigation);
   private readonly element = inject(ElementRef<HTMLHeadingElement>);
 
+  readonly appHeadingFocusOnRoute = input(true);
+
   private readonly routeHeading = computed(() =>
-    this.element.nativeElement.tagName === 'H1' ? this.navigation.headingFocus() : null,
+    this.appHeadingFocusOnRoute() && this.element.nativeElement.tagName === 'H1'
+      ? this.navigation.headingFocus()
+      : null,
   );
 
   readonly appHeadingFocusOnDocumentEntry = input(false);
@@ -52,7 +56,9 @@ export class NavigationHeading {
         requested ||
         (this.documentHeading() && heading.ownerDocument.activeElement === heading.ownerDocument.body)
       ) {
-        untracked(() => heading.focus());
+        if (heading.ownerDocument.activeElement !== heading) {
+          untracked(() => heading.focus());
+        }
       }
     },
   });

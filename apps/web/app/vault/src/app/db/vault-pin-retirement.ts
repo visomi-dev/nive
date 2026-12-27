@@ -345,7 +345,7 @@ async function repreparePending(options: RetirementOptions, value: PendingWrite)
     objects.push({ objectId, kind: kind === 'tombstone' ? kind : undefined, text, expectedRevision });
   }
 
-  const prepared = await options.prepare(objects, value.protocol === 2 && value.householdBlocks === true);
+  const prepared = await options.prepare(objects, value.householdBlocks === true);
 
   await options.replace(value.operationId, prepared);
 }

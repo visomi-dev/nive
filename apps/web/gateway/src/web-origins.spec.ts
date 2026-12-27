@@ -231,6 +231,11 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, authHost, '/auth/session'],
       [404, authHost, '/api/auth/session'],
       [404, authHost, '/auth/passkeys'],
+      [404, authHost, '/auth/passkeys/registration/options', 'POST'],
+      [404, authHost, '/auth/passkeys/authentication/options', 'POST'],
+      [404, authHost, '/en/auth/passkeys/enroll'],
+      [404, vaultHost, '/api/vault/unlock-passkeys/registration/options', 'POST'],
+      [302, appHost, '/en/security/passkeys'],
       [200, appHost, '/en/account'],
       [200, appHost, '/en/admin/observability'],
       [404, appHost, '/en/home'],
@@ -242,14 +247,19 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, appHost, '/api/auth/sessions'],
       [200, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.app],
       [403, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.vault],
-      [200, appHost, '/api/auth/passkeys/11111111-1111-4111-8111-111111111111', 'PATCH'],
-      [404, appHost, '/api/auth/passkeys/invalid', 'PATCH'],
+      [404, appHost, '/api/auth/passkeys/11111111-1111-4111-8111-111111111111', 'PATCH'],
       [200, appHost, '/api/auth/google/11111111-1111-4111-8111-111111111111', 'DELETE'],
       [200, appHost, '/api/auth/totp', 'DELETE'],
       [200, appHost, '/api/auth/sessions/synthetic-session', 'DELETE'],
       [404, appHost, '/api/auth/sessions/synthetic-session', 'PUT'],
       [404, vaultHost, '/api/auth/device-approval/approve', 'POST'],
       [404, vaultHost, '/api/auth/recovery/password/complete', 'POST'],
+      [200, vaultHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.vault],
+      [200, vaultHost, '/api/auth/passkeys/recovery/verify', 'POST', undefined, origins.vault],
+      [200, vaultHost, '/api/auth/passkeys/change/replace/checklist', 'POST', undefined, origins.vault],
+      [403, vaultHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.auth],
+      [404, appHost, '/api/auth/passkeys/recovery/request', 'POST', undefined, origins.app],
+      [404, authHost, '/auth/passkeys/recovery/verify', 'POST', undefined, origins.auth],
       [404, siteHost, '/api/vault'],
     ];
     const actual = await Promise.all(
@@ -273,7 +283,7 @@ it('allows each API only on its configured host and keeps Google on auth', async
 
     for (const [path, allowed] of [
       ['/auth/providers', 'auth'],
-      ['/api/auth/passkeys', 'app'],
+      ['/api/auth/sessions', 'app'],
       ['/api/vault/policy', 'vault'],
       ['/api/admin/observability', 'app'],
     ] as const) {
@@ -332,7 +342,7 @@ it('applies the appropriate session policy to documents and keeps assets outside
     for (const [surface, path, requiresSession] of [
       ['auth', '/en/auth/sign-in', false],
       ['app', '/es', true],
-      ['app', '/en/security/passkeys', true],
+      ['app', '/en/security/password', true],
       ['app', '/en/unknown', false],
       ['vault', '/es/vault/unlock', true],
       ['vault', '/en/household/invite', false],
@@ -394,7 +404,7 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
 
     for (const [query, destination] of [
       ['?returnTo=/es/vault/unlock&to=app', 'vault'],
-      ['?returnTo=/es/vault/onboarding&to=app', 'vault'],
+      ['?returnTo=/es/vault/passkeys&to=app', 'vault'],
       ['?returnTo=/es/household/settings/delete&to=app', 'vault'],
       ['?returnTo=/es/household/settings/people/private-id&to=app', 'app'],
       ['?returnTo=/es/security/passkeys&to=vault', 'app'],
@@ -525,7 +535,7 @@ it('returns vault-origin handoffs only to their named account surface', async ()
 it.each([
   ['en', 'One moment…'],
   ['es', 'Un momento…'],
-])('serves branded handoff progress in %s with local assets and no storage or referrer', async (lang, heading) => {
+])('serves a localized handoff canvas in %s with no storage or referrer', async (lang, heading) => {
   const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
 
   await once(server, 'listening');
@@ -542,19 +552,22 @@ it.each([
     expect(page.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-/);
     expect(page.body).toContain(`<html lang="${lang}">`);
     expect(page.body).toContain(`<title>${heading} · Nive</title>`);
-    expect(page.body).toContain(`<h1>${heading}</h1>`);
-    expect(page.body).toContain(`<progress aria-label="${heading}"></progress>`);
-    expect(page.body).not.toMatch(/<(?:picture|img)\b/);
+    expect(page.body).toContain(`<p class="sr-only" role="status">${heading}</p>`);
+    expect(page.body).toContain(`<meta name="auth-origin" content="${origins.auth}">`);
+    expect(page.body).not.toMatch(/<(?:a|h1|progress|picture|img|svg)\b/);
     expect(page.body).toContain('href="/handoff/entry.css"');
+    const nonce = String(page.headers['content-security-policy']).match(/'nonce-([^']+)'/)?.[1];
+
+    expect(nonce).toBeDefined();
+    expect(page.body).toContain(`<script nonce="${nonce}">`);
     expect(page.body).not.toMatch(/<style|\son\w+=/);
 
     const css = await hostRequest(port, vaultHost, '/handoff/entry.css');
 
     expect(css.status).toBe(200);
     expect(css.headers['content-type']).toContain('text/css');
-    expect(css.body).toContain("mask: url('/static/brand/nive-loader-smil.svg')");
-    expect(css.body).toContain('@media (prefers-reduced-motion: reduce)');
-    expect(css.body).toContain("mask-image: url('/static/brand/nive-loader-still.svg')");
+    expect(css.body).toContain('@media (prefers-color-scheme: dark)');
+    expect(css.body).toContain('background: var(--canvas)');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }

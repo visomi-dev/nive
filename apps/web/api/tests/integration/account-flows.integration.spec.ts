@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { authSchema } from '@visomi-stack/backend-db';
-import { authenticator } from '@visomi-stack/dev-testing';
 import { eq, sql } from 'drizzle-orm';
 import { generate } from 'otplib';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +13,7 @@ import { authenticationFixture, password } from './support/auth';
 
 const f = authenticationFixture();
 
-describe('account access through real SMTP and PostgreSQL', () => {
+describe('account access through HTTP and PostgreSQL', () => {
   it('creates a restricted signup, verifies email, rotates the session and rejects replay', async () => {
     const browser = await f.client();
     const email = `${randomUUID()}@example.test`;
@@ -51,7 +50,13 @@ describe('account access through real SMTP and PostgreSQL', () => {
     expect(
       methodsContracts.getMethods.responses[200].content['application/json'].schema.safeParse(methods.data).success,
     ).toBe(true);
-    expect(methods.data).toEqual({ password: true, google: [], passkeys: [], totp: false });
+    expect(methods.data).toEqual({
+      password: true,
+      google: [],
+      passkeys: [],
+      totp: false,
+      replacementProofs: { email: true, totp: false },
+    });
     const result4 = await browser.call('POST', '/password/remove', {});
 
     expect(result4.status).toBe(409);
@@ -113,7 +118,11 @@ describe('account access through real SMTP and PostgreSQL', () => {
 
   it('enforces TOTP, rejects email bypass and reuse, and consumes backups only once', async () => {
     const { browser, email } = await f.signup();
-    const setup = await browser.call('POST', '/totp/setup', {});
+    const setupProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+    const setup = await browser.call('POST', '/totp/setup', {
+      proof: setupProof,
+    });
 
     expect(setup.status).toBe(201);
     const code = await generate({ secret: setup.data.secret });
@@ -198,7 +207,7 @@ describe('account access through real SMTP and PostgreSQL', () => {
     expect(result14.data.authenticated).toBe(false);
   });
 
-  it('approves a new browser without giving full access, then proves its pending passkey', async () => {
+  it('approves a new browser without giving full access, then proves its replacement password', async () => {
     const { browser: owner, email, userId } = await f.signup();
     const browser = await f.client();
     const request = await browser.call('POST', '/device-approval/request', { email });
@@ -208,7 +217,17 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const result15 = await owner.call('POST', '/device-approval/review', { requestId });
 
     expect(result15.status).toBe(200);
-    const result16 = await owner.call('POST', '/device-approval/approve', { requestId, userCode });
+    const actionProof = await f.prove(
+      owner,
+      { action: 'approve-device', target: { requestId, kind: 'browser' } },
+      email,
+    );
+
+    const result16 = await owner.call('POST', '/device-approval/approve', {
+      requestId,
+      userCode,
+      proof: actionProof,
+    });
 
     expect(result16.status).toBe(204);
     const result17 = await browser.call('POST', '/device-approval/status', { requestId });
@@ -217,29 +236,22 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const consumed = await browser.call('POST', '/device-approval/consume', { requestId, userCode });
 
     expect(consumed.data.access).toBe('enrollment');
-    const device = authenticator();
-    const registration = await browser.call('POST', '/passkeys/registration/options', {});
-    const created = await browser.call('POST', '/passkeys/registration/verify', {
-      challengeId: registration.data.challengeId,
-      response: device.register(registration.data.options.challenge, f.origin, '127.0.0.1'),
-    });
+    const replacement = 'Synthetic approved password 42!';
+    const staged = await browser.call('POST', '/recovery/password', { password: replacement });
 
-    expect(created.status).toBe(201);
-    expect(created.data.access).toBe('enrollment');
+    expect(staged.status).toBe(202);
     const outsider = await f.client();
-    const otherOptions = await outsider.call('POST', '/passkeys/authentication/options', {});
-    const unauthorized = await outsider.call('POST', '/passkeys/authentication/verify', {
-      challengeId: otherOptions.data.challengeId,
-      response: device.authenticate(otherOptions.data.options.challenge, f.origin, '127.0.0.1', { userId }),
-    });
+    const proof = {
+      flowId: staged.data.flowId,
+      password: replacement,
+      factor: { kind: 'email', code: f.lastCode(email) },
+    };
 
-    expect(unauthorized.status).toBe(400);
-    const options = await browser.call('POST', '/passkeys/authentication/options', {});
-    const verified = await browser.call('POST', '/passkeys/authentication/verify', {
-      challengeId: options.data.challengeId,
-      response: device.authenticate(options.data.options.challenge, f.origin, '127.0.0.1', { userId }),
-    });
+    await expect(outsider.call('POST', '/recovery/password/complete', proof)).resolves.toMatchObject({ status: 401 });
 
+    const verified = await browser.call('POST', '/recovery/password/complete', proof);
+
+    expect(verified.data.user.id).toBe(userId);
     expect(verified.status).toBe(200);
     expect(verified.data.access).toBe('full');
     const result18 = await owner.call('GET', '/session');
@@ -247,7 +259,7 @@ describe('account access through real SMTP and PostgreSQL', () => {
     expect(result18.data.authenticated).toBe(false);
   });
 
-  it('requires fresh browser approval, confines the runtime session, and revokes it by its public handle', async () => {
+  it('requires action proof for browser approval, confines the runtime session, and revokes it by its public handle', async () => {
     const { browser: owner, email, userId } = await f.signup();
     const agent = await f.client();
     const approval = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
@@ -271,12 +283,19 @@ describe('account access through real SMTP and PostgreSQL', () => {
 
     const stale = await owner.call('POST', '/device-approval/approve', proof);
 
-    expect(stale.status).toBe(401);
-    expect(stale.data.error).toBe('reauthentication_required');
+    expect(stale.status).toBe(400);
+    expect(stale.data.error).toBe('change_proof_required');
 
-    await setAuthenticationTime(Date.now());
+    const approvedProof = await f.prove(
+      owner,
+      { action: 'approve-device', target: { requestId, kind: 'local-agent' } },
+      email,
+    );
 
-    const approved = await owner.call('POST', '/device-approval/approve', proof);
+    const approved = await owner.call('POST', '/device-approval/approve', {
+      ...proof,
+      proof: approvedProof,
+    });
 
     expect(approved.status).toBe(204);
 
@@ -292,8 +311,12 @@ describe('account access through real SMTP and PostgreSQL', () => {
 
     for (const [method, path] of [
       ['POST', '/password/change'],
-      ['POST', '/passkeys/registration/options'],
-      ['DELETE', `/passkeys/${randomUUID()}`],
+      ['POST', '/passkeys/combined/registration/options'],
+      ['GET', '/vault/unlock-passkeys'],
+      ['POST', '/vault/unlock-passkeys/authentication/options'],
+      ['POST', '/vault/unlock-passkeys/authentication/verify'],
+      ['PATCH', `/vault/unlock-passkeys/${randomUUID()}`],
+      ['DELETE', `/vault/unlock-passkeys/${randomUUID()}`],
       ['POST', '/totp/setup'],
       ['POST', '/recovery-codes/regenerate'],
       ['POST', '/email/change/request'],
@@ -304,7 +327,7 @@ describe('account access through real SMTP and PostgreSQL', () => {
       ['POST', '/device-approval/review'],
       ['POST', '/device-approval/approve'],
     ]) {
-      const blocked = await agent.call(method, path, {});
+      const blocked = await agent.call(method, path, method === 'GET' ? undefined : {});
 
       expect(blocked.status).toBe(403);
       expect(blocked.data.error).toBe('permission_denied');
@@ -322,6 +345,14 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const listed = sessions.data.sessions.find((entry: { method: string }) => entry.method === 'local-agent');
 
     expect(listed).toMatchObject({ current: false, createdAt: expect.any(String) });
+
+    await expect(owner.call('DELETE', `/sessions/${listed.id}`)).resolves.toMatchObject({
+      status: 401,
+      data: { error: 'reauthentication_required' },
+    });
+
+    await setAuthenticationTime(Date.now());
+
     const revoked = await owner.call('DELETE', `/sessions/${listed.id}`);
 
     expect(revoked.status).toBe(204);
@@ -342,7 +373,19 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const { data } = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
     const proof = { requestId: data.requestId, userCode: data.userCode };
 
-    const approved = await owner.call('POST', '/device-approval/approve', proof);
+    const approvedProof = await f.prove(
+      owner,
+      {
+        action: 'approve-device',
+        target: { requestId: data.requestId, kind: 'local-agent' },
+      },
+      email,
+    );
+
+    const approved = await owner.call('POST', '/device-approval/approve', {
+      ...proof,
+      proof: approvedProof,
+    });
 
     expect(approved.status).toBe(204);
     const consumed = await agent.call('POST', '/device-approval/consume', proof);
@@ -364,7 +407,12 @@ describe('account access through real SMTP and PostgreSQL', () => {
   it('changes email and password, hides real SIDs and closes selected sessions', async () => {
     const { browser, email } = await f.signup();
     const nextEmail = `${randomUUID()}@example.test`;
-    const change = await browser.call('POST', '/email/change/request', { email: nextEmail });
+    const changeProof = await f.prove(browser, { action: 'change-email', target: nextEmail }, email);
+
+    const change = await browser.call('POST', '/email/change/request', {
+      email: nextEmail,
+      proof: changeProof,
+    });
 
     expect(change.status).toBe(202);
     const updated = await browser.call('POST', '/email/change/verify', {
@@ -374,21 +422,24 @@ describe('account access through real SMTP and PostgreSQL', () => {
 
     expect(updated.data).toMatchObject({ user: { email: nextEmail }, notificationSent: true });
     expect(
-      f.messages.some((message) => message.to === email && message.raw.includes('El correo de tu cuenta de Nive')),
+      f.messages.some((message) => message.to === email && message.text.includes('El correo de tu cuenta de Nive')),
     ).toBe(true);
+    const actionProof = await f.prove(browser, { action: 'change-password' }, nextEmail);
+
     const result19 = await browser.call(
       'POST',
       '/password/change',
-      { password: 'New synthetic password 56!' },
+      {
+        password: 'New synthetic password 56!',
+        proof: actionProof,
+      },
       { 'x-auth-locale': 'en', 'accept-language': 'es-MX' },
     );
 
     expect(result19.status).toBe(200);
     expect(result19.data.notificationSent).toBe(true);
     expect(
-      f.messages.some(
-        (message) => message.to === nextEmail && message.raw.includes('Subject: Your password settings changed'),
-      ),
+      f.messages.some((message) => message.to === nextEmail && message.subject === 'Your password settings changed'),
     ).toBe(true);
     const listed = await browser.call('GET', '/sessions');
 

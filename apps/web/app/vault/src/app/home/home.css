@@ -13,12 +13,73 @@
 }
 
 .home-field {
+  --home-field-top: var(--home-gutter);
+  --home-field-start: var(--home-gutter);
   display: grid;
   gap: 0.5rem;
   padding: var(--home-gutter);
   border-radius: 1.25rem;
   background: var(--color-feature);
   color: var(--color-blue-50);
+}
+
+.home-field-branded {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+.home-title:has(.home-mark-slot) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.home-title:has(.home-mark-slot) h1 {
+  margin-block-end: 0;
+}
+
+.home-mark-slot {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-field-arriving {
+    /* Keep the moving forest above the body until it reaches the header. */
+    z-index: 1;
+  }
+
+  .home-field-arriving :is(.home-balance, .home-days, .home-count) {
+    animation: home-balance-enter 480ms ease-out 520ms both;
+  }
+
+  .home-body-arriving {
+    animation: home-list-enter 650ms ease-out 300ms both;
+  }
+}
+
+@keyframes home-balance-enter {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes home-list-enter {
+  from {
+    transform: translateY(46px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
 }
 
 .home-field.home-field-unavailable {
@@ -162,7 +223,9 @@
   }
 
   .home-field {
-    padding-block-start: calc(var(--home-gutter) + env(safe-area-inset-top));
+    --home-field-top: calc(var(--home-gutter) + env(safe-area-inset-top));
+    --home-field-start: max(var(--home-gutter), env(safe-area-inset-left));
+    padding-block-start: var(--home-field-top);
     border-radius: 0;
   }
 

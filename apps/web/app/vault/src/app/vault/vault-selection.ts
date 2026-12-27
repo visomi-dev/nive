@@ -24,15 +24,3 @@ export function vaultFragmentTarget(fragment: string | null): VaultTarget | null
 
   return result.success ? result.data : null;
 }
-
-export function legacyVaultSection(fragment: string | null): 'words' | 'devices' | undefined {
-  if (fragment === 'vault-backup') {
-    return 'words';
-  }
-
-  if (fragment === 'vault-access-heading') {
-    return 'devices';
-  }
-
-  return undefined;
-}

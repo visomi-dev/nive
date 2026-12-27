@@ -102,10 +102,6 @@ export async function openPersonalLedgerBlocks(
   try {
     const index = parsePersonalLedgerIndex(object.text);
 
-    if (!index) {
-      return { object };
-    }
-
     const staged = await stagedPersonalBlocks(access, indexEnvelope);
     const verified = new Map<string, VerifiedPersonalBlock>();
     const blocks: PersonalLedgerBlock[] = [];

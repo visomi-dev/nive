@@ -1,13 +1,16 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { authSchema, createDatabase } from '@visomi-stack/backend-db';
-import { createSmtp } from '@visomi-stack/backend-shared';
+import type { authenticator } from '@visomi-stack/dev-testing';
+import { eq } from 'drizzle-orm';
+import { generate } from 'otplib';
+import type { MailTransport } from '@visomi-stack/backend-shared';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
-import { SMTPServer } from 'smtp-server';
 import { beforeAll, afterAll, beforeEach, expect } from 'vitest';
 
+import type { ChangeIntent } from '../../../src/auth/change-proof/contract';
 import { createApp, createAuthentication, authConfig } from '../../../src/app';
 
 export const password = 'Synthetic password 42!';
@@ -16,11 +19,9 @@ export function authenticationFixture() {
   let postgres: Awaited<ReturnType<typeof testPostgres>>;
   let resource: ReturnType<typeof createDatabase>;
   let server: Server;
-  let smtp: SMTPServer;
-  let transport: ReturnType<typeof createSmtp>;
   let runtime: ReturnType<typeof createAuthentication>;
   let origin: string;
-  const messages: { to: string; raw: string }[] = [];
+  const messages: Parameters<MailTransport['send']>[0][] = [];
   let failMail = false;
 
   beforeAll(async () => {
@@ -28,39 +29,6 @@ export function authenticationFixture() {
 
     postgres = result1;
     resource = createDatabase(postgres.url);
-    smtp = new SMTPServer({
-      disabledCommands: ['AUTH', 'STARTTLS'],
-      logger: false,
-      onData(stream, session, callback) {
-        let raw = '';
-
-        stream.on('data', (chunk) => {
-          raw += String(chunk);
-        });
-        stream.on('end', () => {
-          if (failMail) {
-            callback(new Error('synthetic_delivery_failure'));
-
-            return;
-          }
-
-          messages.push({ to: session.envelope.rcptTo[0].address, raw });
-          callback();
-        });
-      },
-    });
-
-    await new Promise<void>((resolve) => smtp.listen(0, '127.0.0.1', resolve));
-
-    const port = ((smtp as unknown as { server: Server }).server.address() as AddressInfo).port;
-
-    transport = createSmtp({
-      host: '127.0.0.1',
-      port,
-      secure: false,
-      allowInsecureLocal: true,
-      from: 'Visomi <auth@example.test>',
-    });
     server = createServer();
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -68,13 +36,23 @@ export function authenticationFixture() {
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const config = authConfig({
       origin,
-      rpId: '127.0.0.1',
       secret: 'synthetic-session-secret-more-than-32-bytes',
       googleClientId: 'synthetic-client.apps.googleusercontent.com',
       totpKey: Buffer.alloc(32, 7).toString('base64url'),
     });
 
-    runtime = createAuthentication({ database: resource.db, pool: resource.pool, config, mail: transport });
+    const mail: MailTransport = {
+      async send(message) {
+        if (failMail) {
+          throw new Error('synthetic_delivery_failure');
+        }
+
+        messages.push(message);
+      },
+      close: () => undefined,
+    };
+
+    runtime = createAuthentication({ database: resource.db, pool: resource.pool, config, mail });
     server.on('request', createApp({ auth: runtime }));
   }, 120000);
   beforeEach(async () => {
@@ -87,21 +65,15 @@ export function authenticationFixture() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
 
-    transport?.close();
-
-    if (smtp) {
-      await new Promise<void>((resolve) => smtp.close(resolve));
-    }
-
     await resource?.close();
 
     await postgres?.stop();
   }, 120000);
   const lastCode = (email: string) => {
     const sent = messages.filter((message) => message.to === email).at(-1);
-    const code = sent?.raw.match(/\b\d{6}\b/)?.[0];
+    const code = sent?.text.match(/\b\d{6}\b/)?.[0];
 
-    expect(code, 'a synthetic SMTP message must contain the expected code').toBeDefined();
+    expect(code, 'a synthetic email must contain the expected code').toBeDefined();
 
     return code!;
   };
@@ -109,7 +81,7 @@ export function authenticationFixture() {
     let cookie = '';
     let csrf = '';
     const call = async (method: string, path: string, input?: unknown, headers?: Record<string, string>) => {
-      const response = await fetch(`${origin}/auth${path}`, {
+      const response = await fetch(`${origin}${path.startsWith('/vault/') ? '' : '/auth'}${path}`, {
         method,
         headers: {
           cookie,
@@ -171,10 +143,87 @@ export function authenticationFixture() {
     return { browser, email, userId: verified.data.user.id as string };
   };
 
+  async function prove(
+    browser: Awaited<ReturnType<typeof client>>,
+    intent: ChangeIntent,
+    factor: string | { totp: string; offset?: number } | { device: ReturnType<typeof authenticator>; userId: string },
+  ) {
+    let method: 'email' | 'totp' | 'passkey' = 'email';
+
+    if (typeof factor !== 'string') {
+      method = 'totp' in factor ? 'totp' : 'passkey';
+    }
+
+    const verifier = randomBytes(32).toString('base64url');
+    const started = await browser.call('POST', '/change-proof/start', { verifier, method, intent });
+
+    expect(started).toMatchObject({ status: 200 });
+    const ref = { operationId: started.data.operationId, verifier };
+
+    if (typeof factor === 'string') {
+      const proved = await browser.call('POST', '/change-proof/verify', { ...ref, code: lastCode(factor) });
+
+      expect(proved.status).toBe(200);
+    } else if ('totp' in factor) {
+      const code = await generate({ secret: factor.totp, epoch: Math.floor(Date.now() / 1000) + (factor.offset ?? 0) });
+      const proved = await browser.call('POST', '/change-proof/verify', { ...ref, code });
+
+      expect(proved.status).toBe(200);
+    } else {
+      const options = await browser.call('POST', '/change-proof/vault/options', { launchRef: started.data.launchRef });
+
+      expect(options.status).toBe(200);
+      const assertion = factor.device.authenticate(options.data.options.challenge, origin, runtime.config.vaultRpId, {
+        userId: factor.userId,
+      });
+      const proved = await browser.call('POST', '/change-proof/vault/verify', {
+        operationId: ref.operationId,
+        challengeId: options.data.challengeId,
+        response: assertion,
+      });
+
+      expect(proved.status).toBe(200);
+    }
+
+    return ref;
+  }
+
+  async function establishTotp(browser: Awaited<ReturnType<typeof client>>, enrollmentId: string) {
+    await resource.db
+      .update(authSchema.totpEnrollments)
+      .set({ activatedAt: new Date(Date.now() - 25 * 3600_000), lastStep: -1 })
+      .where(eq(authSchema.totpEnrollments.id, enrollmentId));
+
+    await resource.pool.query("update auth_sessions set sess = sess - 'totpEnrolled' where sess->>'csrf' = $1", [
+      browser.csrf,
+    ]);
+  }
+
+  async function forceRollback(event: 'insert' | 'update' | 'delete', table: string, call: () => Promise<unknown>) {
+    await resource.pool.query(
+      "create function synthetic_rollback() returns trigger language plpgsql as $$ begin raise exception 'synthetic rollback'; end $$",
+    );
+
+    await resource.pool.query(
+      `create trigger synthetic_rollback before ${event} on ${table} for each row execute function synthetic_rollback()`,
+    );
+
+    try {
+      await expect(call()).resolves.toMatchObject({ status: 503 });
+    } finally {
+      await resource.pool.query(`drop trigger synthetic_rollback on ${table}`);
+
+      await resource.pool.query('drop function synthetic_rollback()');
+    }
+  }
+
   return {
     client,
     signup,
     lastCode,
+    prove,
+    establishTotp,
+    forceRollback,
     messages,
     get runtime() {
       return runtime;

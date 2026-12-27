@@ -14,7 +14,12 @@ const loadVector = JSON.parse(
 const loadPinVector = JSON.parse(
   readFileSync(new URL('../../../../shared/db/fixtures/pin-v1.json', import.meta.url), 'utf8'),
 ) as { pin: string; methodId: string };
-const derivationBinding = { ...loadVector.wrapped.context, method: pinMethod, methodId: loadPinVector.methodId };
+const derivationBinding = {
+  ...loadVector.wrapped.context,
+  method: pinMethod,
+  use: undefined,
+  methodId: loadPinVector.methodId,
+};
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

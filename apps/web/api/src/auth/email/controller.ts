@@ -1,6 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { EmailIdentity } from '../email/service';
@@ -65,7 +66,7 @@ export class EmailController {
       requirePrincipal(request),
       resolveMailLocale(request),
       input.body.email,
-      true,
+      changeAuthorization(request, input.body.proof),
     );
 
     response.status(202).json(pending);

@@ -82,6 +82,7 @@ function fixture(
         ownerId: owner.id,
         deviceId: '88888888-8888-4888-8888-888888888888',
         method,
+        ...(method === 'passkey-prf' && { use: 'personal' as const }),
         methodId: 'AQ',
         origin: document.location.origin,
       }
@@ -1147,8 +1148,8 @@ async function openHouseholdMembershipSettings(section: 'people' | 'backup') {
     role: 'owner',
     self: a.tenantId,
     members: [
-      { id: a.tenantId, label: 'Synthetic owner', role: 'owner' },
-      { id: memberId, label: 'Synthetic member', role: 'member' },
+      { id: a.tenantId, role: 'owner' },
+      { id: memberId, role: 'member' },
     ],
     invites: [],
   });
@@ -2174,6 +2175,7 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
       ownerId: '77777777-7777-4777-8777-777777777777',
       deviceId: a.objectId,
       method,
+      ...(method === 'passkey-prf' && { use: 'personal' as const }),
       methodId: method === 'pin-argon2id' ? 'A'.repeat(43) : 'AQ',
       origin: document.location.origin,
     };

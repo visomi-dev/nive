@@ -1,4 +1,3 @@
-import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Text } from '@nive/web-angular/ui';
@@ -16,17 +15,18 @@ import { Email } from '@nive/web-angular/auth/email/email';
 
 @Component({
   selector: 'app-email-verify',
-  imports: [NavigationHeading, WelcomeArt, Button, Heading, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
+  imports: [NavigationHeading, Button, Heading, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
   providers: [Action, AuthHttp, Email, Logout],
   templateUrl: './verify.html',
 })
 export class EmailVerify {
   private readonly email = inject(Email);
-  private readonly navigation = inject(AuthNavigation);
   private readonly signOut = inject(Logout);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly clock = signal(0);
+
+  protected readonly navigation = inject(AuthNavigation);
 
   readonly session = inject(Session);
   readonly journey = inject(Journey);
@@ -63,9 +63,11 @@ export class EmailVerify {
         const verified = await this.email.verify(pending.flowId, code);
         const newPersonalAccount = this.journey.verifiedSignupAccount(verified);
 
-        this.journey.clear();
-
-        await this.navigation.complete(undefined, newPersonalAccount);
+        try {
+          await this.navigation.complete(undefined, newPersonalAccount);
+        } finally {
+          this.journey.clearAfterNavigation();
+        }
       },
       { name: 'verify' },
     );

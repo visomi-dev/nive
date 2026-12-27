@@ -10,7 +10,7 @@ import { VaultNavigation } from './vault-navigation';
 @Component({
   selector: 'app-vault-shell',
   imports: [RouterOutlet],
-  providers: vaultWorkspaceProviders,
+  providers: vaultWorkspaceProviders('personal'),
   templateUrl: './vault-shell.html',
 })
 export class VaultShell {

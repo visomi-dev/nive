@@ -1,6 +1,12 @@
 import { type Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
-import { anonymousGuard, enrollmentGuard, fullGuard, unverifiedGuard } from '@nive/web-angular/auth/session/navigation';
+import {
+  anonymousGuard,
+  enrollmentGuard,
+  fullGuard,
+  vaultSignInRedirect,
+  unverifiedGuard,
+} from '@nive/web-angular/auth/session/navigation';
 
 export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'auth/sign-in' },
@@ -11,6 +17,11 @@ export const appRoutes: Routes = [
       {
         path: 'sign-in',
         pathMatch: 'full',
+        canActivate: [anonymousGuard, vaultSignInRedirect],
+        loadComponent: () => import('./auth/passkeys/sign-in/sign-in').then((m) => m.SignIn),
+      },
+      {
+        path: 'sign-in/other',
         canActivate: [anonymousGuard],
         loadComponent: () => import('./auth/passkeys/sign-in/sign-in').then((m) => m.SignIn),
       },
@@ -45,11 +56,13 @@ export const appRoutes: Routes = [
       {
         path: 'forgot-password',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/password/reset-request/reset-request').then((m) => m.ResetRequest),
       },
       {
         path: 'reset-password',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/password/reset/reset').then((m) => m.PasswordReset),
       },
       {
@@ -63,12 +76,6 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./auth/google/link/link').then((m) => m.ManageGoogle),
       },
       {
-        path: 'passkeys/enroll',
-        canActivate: [fullGuard],
-        data: { sessionBound: true },
-        loadComponent: () => import('./auth/passkeys/enroll/enroll-passkey').then((m) => m.EnrollPasskey),
-      },
-      {
         path: 'reauthenticate',
         canActivate: [fullGuard],
         data: { sessionBound: true },
@@ -78,11 +85,13 @@ export const appRoutes: Routes = [
         path: 'recovery',
         pathMatch: 'full',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/recovery/request/request').then((m) => m.RecoveryRequest),
       },
       {
         path: 'recovery/verify',
         canActivate: [anonymousGuard],
+        data: { allowFull: true },
         loadComponent: () => import('./auth/recovery/verify/verify').then((m) => m.RecoveryVerify),
       },
       {

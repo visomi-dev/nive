@@ -24,6 +24,7 @@ export type VaultFailure =
   | 'stale-operation'
   | 'revision-conflict'
   | 'unsupported-version'
+  | 'passkey-required'
   | 'passkey-not-registered'
   | 'device-approval-required'
   | 'unlock-to-update'
@@ -59,9 +60,9 @@ export type VaultStorage = {
   close: () => void;
 };
 
-/** A credential ceremony returns a transient secret, never a server unwrap capability. */
-export type VaultUnlock = {
-  secret: (context: WrappingContext) => Promise<Uint8Array>;
+/** A credential ceremony returns local key material. */
+export type VaultUnlock<Key = never> = {
+  secret: (context: WrappingContext) => Promise<Uint8Array | Key>;
   cancel: () => void;
 };
 

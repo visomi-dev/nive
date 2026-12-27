@@ -1,12 +1,8 @@
-import {
-  bufferToBase64URLString,
-  startRegistration,
-  type PublicKeyCredentialCreationOptionsJSON,
-  WebAuthnError,
-} from '@simplewebauthn/browser';
+import type { VaultPrfUses } from '@visomi-stack/web-frontend-db';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
+import { assertionFields, getCombinedCredential } from '../passkey/combined-webauthn';
 import { VaultUnlockPaused, retryAfter } from '../db/vault-retry';
 
 const endpoint = '/api/vault/unlock-passkeys';
@@ -15,69 +11,54 @@ export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promis
   return http.request('GET', '/passkeys/vault-credentials', undefined, signal);
 }
 
-export async function ensureVaultPasskeys(
-  view: Window,
-  auth: AuthHttp,
-  signal: AbortSignal,
-  known?: readonly string[],
-) {
-  if (known?.length) {
-    return known;
+export async function vaultPasskeyDirectory(view: Window, signal: AbortSignal) {
+  const lookup = await view.fetch(endpoint, { signal, cache: 'no-store' });
+
+  if (!lookup.ok) {
+    throw new VaultError('passkey-not-registered');
   }
 
-  const { credentialIds } = await listVaultPasskeyIds(auth, signal);
+  const { credentials }: { credentials: { credentialId: string }[] } = await lookup.json();
 
-  if (credentialIds.length) {
-    return credentialIds;
-  }
-
-  const registered = await enrollVaultPasskey(view, signal);
-
-  return [registered];
+  return credentials;
 }
 
-export async function enrollVaultPasskey(view: Window, signal: AbortSignal): Promise<string> {
-  const data = await vaultRequest(view, '/registration/options', {}, signal);
-  const options = data as {
+export async function evaluateVaultPasskey(
+  view: Window,
+  credentialId: string,
+  uses: VaultPrfUses,
+  signal: AbortSignal,
+  gesture: (signal: AbortSignal) => void | Promise<void>,
+) {
+  const data = await vaultRequest(view, '/authentication/options', {}, signal);
+  const { challengeId, options } = data as {
     challengeId: string;
-    options: PublicKeyCredentialCreationOptionsJSON;
+    options: PublicKeyCredentialRequestOptionsJSON;
   };
-  const rpId = options.options.rp.id;
 
-  if (rpId !== view.location.hostname) {
-    throw new VaultError('origin-mismatch');
-  }
+  await gesture(signal);
 
-  const response = await startRegistration({ optionsJSON: options.options }).catch((error: unknown) => {
-    const cause = error instanceof WebAuthnError ? error.cause : undefined;
-    const aborted = error instanceof WebAuthnError && error.code === 'ERROR_CEREMONY_ABORTED';
-    const dismissed = cause instanceof DOMException && cause.name === 'NotAllowedError';
-
-    if (aborted || dismissed) {
+  const result = await getCombinedCredential(view, { ...options, allowCredentials: [] }, signal, uses, {
+    only: credentialId,
+  }).catch((error: unknown) => {
+    if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)) {
       throw new VaultError('cancelled');
     }
 
     throw error;
   });
 
-  signal.throwIfAborted();
+  try {
+    await vaultRequest(view, '/authentication/verify', { challengeId, response: result.response }, signal);
 
-  if (response.clientExtensionResults.prf?.enabled !== true) {
-    throw new VaultError('unsupported-prf');
+    signal.throwIfAborted();
+
+    return result.evaluation;
+  } catch (error) {
+    result.evaluation.discard();
+
+    throw error;
   }
-
-  // PRF output is key material and is never serialized to the server.
-  await vaultRequest(
-    view,
-    '/registration/verify',
-    {
-      challengeId: options.challengeId,
-      response: { ...response, clientExtensionResults: {} },
-    },
-    signal,
-  );
-
-  return response.id;
 }
 
 export function verifyVaultPasskey(view: Window) {
@@ -89,7 +70,6 @@ export function verifyVaultPasskey(view: Window) {
     let options: {
       challengeId: string;
       options: { challenge: string; rpId: string };
-      combinedCredentialIds?: string[];
     };
 
     try {
@@ -111,27 +91,13 @@ export function verifyVaultPasskey(view: Window) {
 
     return {
       challenge: options.options.challenge,
-      combinedCredentialIds: options.combinedCredentialIds,
       verify: async (key: PublicKeyCredential) => {
-        const assertion = key.response as AuthenticatorAssertionResponse;
-
         await vaultRequest(
           view,
           '/authentication/verify',
           {
             challengeId: options.challengeId,
-            response: {
-              id: key.id,
-              rawId: bufferToBase64URLString(key.rawId),
-              type: key.type,
-              clientExtensionResults: {},
-              response: {
-                clientDataJSON: bufferToBase64URLString(assertion.clientDataJSON),
-                authenticatorData: bufferToBase64URLString(assertion.authenticatorData),
-                signature: bufferToBase64URLString(assertion.signature),
-                ...(assertion.userHandle && { userHandle: bufferToBase64URLString(assertion.userHandle) }),
-              },
-            },
+            response: assertionFields(key),
           },
           signal,
         );

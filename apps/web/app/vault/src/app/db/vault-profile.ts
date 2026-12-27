@@ -5,10 +5,11 @@ import { VaultError } from '@visomi-stack/shared-db';
 
 import { DatabaseHttp } from '../shared/db/http';
 import { retryVaultRequest } from '../shared/db/vault-retry';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { readVaultProfile } from './vault-contracts';
 
-const rpIdKey = 'nive:vault-rp-id';
+const rpIdKey = vaultStorageKey('nive:vault-rp-id');
 
 type Profile = ReturnType<typeof readVaultProfile>;
 

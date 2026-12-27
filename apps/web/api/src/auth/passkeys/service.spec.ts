@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { Database } from '@visomi-stack/backend-db';
-import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authService } from '../../../tests/support/injection';
@@ -20,7 +19,6 @@ vi.mock('@simplewebauthn/server', () => ({
 
 const config = authConfig({
   origin: 'http://localhost',
-  rpId: 'localhost',
   secret: 'synthetic-session-secret-with-32-bytes',
 });
 const challenge = 'synthetic_options_challenge';
@@ -56,22 +54,25 @@ function optionsFixture(options = config) {
 }
 
 describe('passkey capability authorization', () => {
-  it('requires fresh passkey authentication before offering enrollment or changing credentials', async () => {
+  it.each(['password', 'google'] as const)('requires independent Vault enrollment for a %s session', async (method) => {
+    const fixture = optionsFixture();
+    const user = { id: randomUUID(), method, authenticatedAt: Date.now() };
+
+    await expect(fixture.passkeys.registrationOptions('synthetic-session', user)).rejects.toMatchObject({
+      status: 403,
+      code: 'permission_denied',
+    });
+
+    expect(webAuthn.registration).not.toHaveBeenCalled();
+    expect(fixture.database.transaction).not.toHaveBeenCalled();
+  });
+
+  it('requires fresh authentication before renaming a credential', async () => {
     const database = { transaction: vi.fn(), select: vi.fn(), update: vi.fn() } as unknown as Database;
     const passkeys = authService(Passkeys, database, config);
     const stale = { id: 'synthetic-user', credentialId: 'synthetic-credential', authenticatedAt: Date.now() - 600000 };
 
-    await expect(passkeys.registrationOptions('synthetic-session', stale)).rejects.toMatchObject({
-      code: 'reauthentication_required',
-    });
-
-    await expect(passkeys.registrationOptions('synthetic-session', stale)).rejects.toBeInstanceOf(AuthHttpError);
-
     await expect(passkeys.rename('synthetic-session', stale, 'credential', 'label')).rejects.toMatchObject({
-      code: 'reauthentication_required',
-    });
-
-    await expect(passkeys.revoke('synthetic-session', stale, 'credential')).rejects.toMatchObject({
       code: 'reauthentication_required',
     });
 
@@ -91,16 +92,15 @@ describe('passkey capability authorization', () => {
     expect(options.userDisplayName).toBe('Nive account');
     expect(options.userID.toString()).toMatch(/^[a-f0-9-]{36}$/);
     expect(options).toMatchObject({
-      rpID: config.rpId,
+      rpID: config.vaultRpId,
       attestationType: 'none',
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-      excludeCredentials: [],
     });
     expect(options.extensions).toBeUndefined();
     expect(stored).toMatchObject({
       id: result.challengeId,
       sessionId: 'synthetic-session',
-      purpose: 'signup',
+      purpose: 'combined-signup',
       subjectId: options.userID.toString(),
       challengeHash: createHash('sha256').update(challenge).digest('hex'),
     });
@@ -108,27 +108,6 @@ describe('passkey capability authorization', () => {
     expect(stored.expiresAt.getTime()).toBeGreaterThanOrEqual(before + config.challengeMaxAge);
     expect(stored.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + config.challengeMaxAge);
     expect(result.options).toEqual({ challenge });
-  });
-
-  it('binds fresh enrollment to the authenticated user and delegates credential exclusion', async () => {
-    const fixture = optionsFixture();
-    const user = { id: randomUUID(), credentialId: randomUUID(), authenticatedAt: Date.now() };
-
-    fixture.owned.mockResolvedValue([{ credentialId: 'synthetic_existing_key', transports: ['internal'] }]);
-
-    await fixture.passkeys.registrationOptions('synthetic-session', user);
-
-    expect(webAuthn.registration).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userName: 'Nive account',
-        userDisplayName: 'Nive account',
-        userID: Buffer.from(user.id),
-        excludeCredentials: [{ id: 'synthetic_existing_key', transports: ['internal'] }],
-      }),
-    );
-    expect(fixture.persist).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: 'enrollment', subjectId: user.id }),
-    );
   });
 
   it('uses the account email as a readable name without changing the opaque user handle', async () => {
@@ -140,13 +119,6 @@ describe('passkey capability authorization', () => {
     expect(webAuthn.registration).toHaveBeenLastCalledWith(
       expect.objectContaining({ userName: email, userDisplayName: email, userID: expect.any(Buffer) }),
     );
-    const user = { id: randomUUID(), email, authenticatedAt: Date.now() };
-
-    await fixture.passkeys.registrationOptions('synthetic-session', user);
-
-    expect(webAuthn.registration).toHaveBeenLastCalledWith(
-      expect.objectContaining({ userName: email, userDisplayName: email, userID: Buffer.from(user.id) }),
-    );
   });
 
   it('delegates discoverable login options and binds the challenge to its session without an identity', async () => {
@@ -154,13 +126,13 @@ describe('passkey capability authorization', () => {
     const result = await fixture.passkeys.authenticationOptions('synthetic-session');
 
     expect(webAuthn.authentication).toHaveBeenCalledExactlyOnceWith({
-      rpID: config.rpId,
+      rpID: config.vaultRpId,
       userVerification: 'required',
     });
     expect(fixture.persist).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: 'synthetic-session',
-        purpose: 'authentication',
+        purpose: 'combined-authentication',
         subjectId: undefined,
         id: result.challengeId,
       }),
@@ -194,62 +166,16 @@ describe('passkey capability authorization', () => {
   });
 });
 
-it('rejects an enrollment grant revoked after assertion verification starts', async () => {
-  const { storage, config: trusted, user, session, flow } = await import('../../../tests/support/auth-state');
-  const { verifyAuthenticationResponse } = await import('@simplewebauthn/server');
-
-  vi.mocked(verifyAuthenticationResponse).mockResolvedValue({
-    verified: true,
-    authenticationInfo: { credentialDeviceType: 'singleDevice', newCounter: 1, credentialBackedUp: false },
-  } as never);
-  const candidate = {
-    id: 'synthetic-key',
-    userId: user.id,
-    credentialId: 'synthetic-key',
-    rpId: trusted.rpId,
-    purpose: 'sign-in',
-    publicKey: 'synthetic',
-    counter: 0,
-    backupEligible: false,
-    pendingGrantId: flow.id,
-  };
-  const pending = { ...flow, subjectId: user.id, purpose: 'authentication', challengeHash: 'synthetic' };
-  const f = storage([[session], [pending], [candidate], [user], [session], [candidate], [], []]);
-  const enrollment = {
-    ...user,
-    id: user.id,
-    method: 'passkey' as const,
-    methodId: candidate.id,
-    credentialId: candidate.id,
-    authenticatedAt: Date.now(),
-    version: 1,
-    level: 'enrollment' as const,
-    emailVerified: true,
-    grantId: flow.id,
-  };
-
-  await expect(
-    authService(Passkeys, f.db, trusted).authenticate(
-      session.sid,
-      flow.id,
-      { id: candidate.credentialId, response: {} } as never,
-      { enrollment },
-    ),
-  ).rejects.toMatchObject({ code: 'challenge_invalid' });
-});
-
 it('binds combined enrollment to the vault RP and origin', async () => {
   const trusted = authConfig({
     origin: 'https://vault.example.test',
     authOrigin: 'https://auth.example.test',
     appOrigin: 'https://app.example.test',
-    rpId: 'example.test',
     secret: config.secret,
-    singlePasskeySignup: 'preview',
   });
   const fixture = optionsFixture(trusted);
 
-  await fixture.passkeys.registrationOptions('synthetic-session', undefined, 'synthetic@example.test', 'combined');
+  await fixture.passkeys.registrationOptions('synthetic-session', undefined, 'synthetic@example.test');
 
   expect(webAuthn.registration).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -263,24 +189,6 @@ it('binds combined enrollment to the vault RP and origin', async () => {
       sessionId: 'synthetic-session',
       origin: 'https://vault.example.test',
       rpId: 'vault.example.test',
-    }),
-  );
-});
-
-it('continues issuing combined sign-in challenges with signup off', async () => {
-  const fixture = optionsFixture({ ...config, singlePasskeySignup: 'off' });
-
-  await expect(
-    fixture.passkeys.registrationOptions('synthetic-session', undefined, 'synthetic@example.test', 'combined'),
-  ).rejects.toMatchObject({ code: 'permission_denied' });
-
-  await fixture.passkeys.authenticationOptions('synthetic-session', 'combined');
-
-  expect(fixture.persist).toHaveBeenCalledWith(
-    expect.objectContaining({
-      purpose: 'combined-authentication',
-      origin: config.origin,
-      rpId: config.vaultRpId,
     }),
   );
 });

@@ -158,10 +158,6 @@ export class RuntimeCustody {
     if (!item) {
       signal.throwIfAborted();
 
-      if (this.storage.pinWrapping === undefined) {
-        await this.storage.setPinWrapping('pin-only-v1');
-      }
-
       return;
     }
 

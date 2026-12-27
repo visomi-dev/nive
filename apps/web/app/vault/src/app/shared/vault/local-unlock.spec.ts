@@ -122,7 +122,7 @@ describe('local PIN connection ownership and rollback boundary', () => {
   it('does not reinterpret a PRF binding as PIN fallback', async () => {
     const f = fixture();
 
-    f.vault.localLatestBinding.mockResolvedValueOnce({ ...binding, method: 'passkey-prf' });
+    f.vault.localLatestBinding.mockResolvedValueOnce({ ...binding, method: 'passkey-prf', use: 'personal' as const });
 
     await expect(openLocalVault(f.options)).rejects.toMatchObject({ code: 'recovery-required' });
 
@@ -150,7 +150,7 @@ it('does not lock retained custody used by a newer view when an obsolete local c
 
 it('opens both alternate wrappers while retaining the primary for replica selection and resume', async () => {
   const f = fixture();
-  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+  const alternate = { ...binding, method: 'passkey-prf' as const, use: 'personal' as const, methodId: 'AQ' };
 
   f.vault.localAlternate.mockResolvedValue(alternate);
 
@@ -169,7 +169,7 @@ it('opens both alternate wrappers while retaining the primary for replica select
 
 it('requires the primary if the replica generation advances during an alternate unlock', async () => {
   const f = fixture();
-  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+  const alternate = { ...binding, method: 'passkey-prf' as const, use: 'personal' as const, methodId: 'AQ' };
 
   f.vault.localAlternate.mockResolvedValue(alternate);
   f.storage.pin.mockResolvedValueOnce({ cursor: 8, checkpoint: 'synthetic-checkpoint', generation: 3, epoch: 3 });
@@ -184,7 +184,7 @@ it('requires the primary if the replica generation advances during an alternate 
 
 it('rejects an alternate retired while its custody opened and leaves primary unlock available', async () => {
   const f = fixture();
-  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+  const alternate = { ...binding, method: 'passkey-prf' as const, use: 'personal' as const, methodId: 'AQ' };
 
   f.vault.localAlternate.mockResolvedValueOnce(alternate).mockResolvedValueOnce(undefined);
 
@@ -207,15 +207,19 @@ it('keeps the passkey wait through the PRF error boundary without prompting the 
   const view = {
     crypto,
     fetch,
+    isSecureContext: true,
     location: new URL(binding.origin),
     navigator: { onLine: true, credentials: { get } },
   } as unknown as Window;
+
+  Object.defineProperty(view, 'top', { value: view });
+
   const prf = browserPrfUnlock(view, 'synthetic.example.test');
   const signal = new AbortController().signal;
 
-  await expect(prf.forDevice({ ...binding, method: 'passkey-prf', methodId: 'AQ' }, signal)).rejects.toBeInstanceOf(
-    VaultUnlockPaused,
-  );
+  await expect(
+    prf.forDevice({ ...binding, method: 'passkey-prf', use: 'personal' as const, methodId: 'AQ' }, signal),
+  ).rejects.toBeInstanceOf(VaultUnlockPaused);
 
   expect(get).not.toHaveBeenCalled();
 });

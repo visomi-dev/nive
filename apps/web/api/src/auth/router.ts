@@ -1,11 +1,13 @@
-import { AuthHttpError } from '@visomi-stack/web-backend-shared';
+import { AuthHttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
+import { createChangeProofRouter } from './change-proof/router';
 import { createAgentApprovalRouter, createDeviceRouter } from './devices/router';
 import { createEmailRouter } from './email/router';
 import { createGoogleRouter } from './google/router';
 import { createMethodRouter } from './methods/router';
+import { passkeyRecoveryContracts } from './passkeys/recovery-contract';
 import { createPasskeyRouter } from './passkeys/router';
 import { createPasswordRouter } from './password/router';
 import { createRecoveryRouter } from './recovery/router';
@@ -20,9 +22,23 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   const router = Router();
 
   router.use(disableCaching);
+
   router.use(auth.requireInitialized);
   router.use(restrictLocalAgent);
   router.use(rateLimit(auth.requestLimits, auth.config));
+  const recovery = auth.controllers.passkeys.recovery;
+
+  routes.register(
+    router,
+    [
+      {
+        contract: passkeyRecoveryContracts.resume,
+        handler: recovery.resume,
+        beforeValidation: [json({ limit: '32kb' })],
+      },
+    ],
+    recovery,
+  );
   router.use(csrf(auth.config));
   router.use(json({ limit: '32kb' }));
 
@@ -31,15 +47,12 @@ export function createAuthRouter(auth: AuthRuntime): Router {
       const host = request.get('host');
       const vaultHost = new URL(auth.config.origin).host;
       const appHost = auth.config.appOrigin && new URL(auth.config.appOrigin).host;
-      const registration = /^\/passkeys\/registration\//.test(request.path);
-      const signInOnly = publicSignInOnly.has(request.path) || /^\/passkeys\/authentication\//.test(request.path);
+      const signInOnly = publicSignInOnly.has(request.path);
       const onVault = host === vaultHost;
       const onApp = host === appHost;
-      const anonymousApp = onApp && !request.user;
-      const registrationDenied = registration && (onVault || anonymousApp);
       const loginDenied = signInOnly && (onApp || onVault);
 
-      if (registrationDenied || loginDenied) {
+      if (loginDenied) {
         next(new AuthHttpError(403, 'permission_denied'));
 
         return;
@@ -52,6 +65,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
     router.post('/handoff/exchange', (request, response) => auth.handoff.exchangeRequest(request, response));
   }
 
+  router.use(createChangeProofRouter(auth.changeProof, auth.config));
   router.use(createPasswordRouter(auth.controllers.password, auth.authenticated));
   router.use(createEmailRouter(auth.controllers.email, auth.authenticated));
   router.use(createGoogleRouter(auth.controllers.google, auth.authenticated));

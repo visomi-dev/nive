@@ -16,13 +16,14 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
-import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { clearCombinedPrf, combinedPrfUnavailable, pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
+import { HomeOpening } from '../home/opening/home-opening';
 
 import type { RetirementDraftConsent } from './vault-pin-retirement';
 import { PendingUploadError, VaultResource, householdVaultScope } from './vault-resource';
@@ -67,6 +68,7 @@ export class VaultWorkspace {
   private readonly syncStatus = inject(VaultSyncStatus);
   private readonly vaultView = inject(VaultNavigation);
   private readonly policy = inject(VaultProfile);
+  private readonly homeOpening = inject(HomeOpening);
 
   private readonly rendered = signal(false);
   private readonly householdDiscovery = signal(true);
@@ -185,6 +187,7 @@ export class VaultWorkspace {
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
   readonly missingPasskey = signal(false);
+  readonly needsFirstPasskey = signal(false);
 
   readonly available = computed(() => !this.navigation.active() && this.authorized());
   readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
@@ -297,14 +300,13 @@ export class VaultWorkspace {
     await this.run(
       async (abortSignal) => {
         const localOnly = this.offlinePersonal && !this.session.full();
-        const policy = localOnly || verifyDirectory ? undefined : this.policy.hydrate();
+        const policy = this.prefetchPersonalPolicy(localOnly, verifyDirectory);
         const discovery = verifyDirectory
           ? this.discoverPersonal(abortSignal)
           : this.workspaceDirectory.personalTarget(abortSignal, localOnly);
         const target = await discovery;
         // Guided onboarding checks backup availability before provisioning. A setup redirect checks it on entry.
-        const checkPolicy = target !== null || this.route.snapshot.data['requiresVault'] === true;
-        const existingPolicy = verifyDirectory && checkPolicy ? this.policy.hydrate() : undefined;
+        const existingPolicy = this.discoveredPersonalPolicy(verifyDirectory, target, policy);
 
         if (existingPolicy) {
           await existingPolicy;
@@ -455,7 +457,7 @@ export class VaultWorkspace {
         try {
           const personal = this.requiredTarget();
           const targets = await this.workspaceDirectory.recoveryTargets(abortSignal);
-          const households = targets.filter(({ objectId }) => objectId !== personalLedgerObjectId);
+          const households = targets.filter(({ use }) => use === 'household').map(({ target }) => target);
 
           if (!households.length) {
             setUncovered(null);
@@ -534,14 +536,24 @@ export class VaultWorkspace {
   }
 
   canUseCombinedPasskey(): boolean {
-    const binding = this.binding();
+    const primary = this.binding();
+    const binding = primary?.method === 'passkey-prf' ? primary : this.alternate();
     const view = this.document.defaultView;
 
     return Boolean(
       view &&
       binding?.method === 'passkey-prf' &&
-      pendingCombinedCredential(view, binding.ownerId) === binding.methodId,
+      binding.use &&
+      pendingCombinedCredential(view, binding.ownerId, binding.use) === binding.methodId,
     );
+  }
+
+  skipAutomaticPasskey(): boolean {
+    const primary = this.binding();
+    const binding = primary?.method === 'passkey-prf' ? primary : this.alternate();
+    const view = this.document.defaultView;
+
+    return Boolean(view && binding && combinedPrfUnavailable(view, binding));
   }
 
   async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal): Promise<void> {
@@ -562,6 +574,10 @@ export class VaultWorkspace {
       } catch (error) {
         if (error instanceof VaultUnlockPaused) {
           throw error;
+        }
+
+        if (vaultErrorCode(error) === 'passkey-required') {
+          this.needsFirstPasskey.set(initialize);
         }
 
         if (returnRequest) {
@@ -640,6 +656,7 @@ export class VaultWorkspace {
   }
 
   lock(): void {
+    clearCombinedPrf(this.document.defaultView);
     this.unlockRetryAt.set(null);
     this.clearPinInputs();
 
@@ -653,6 +670,43 @@ export class VaultWorkspace {
 
   releaseView(): void {
     this.reset();
+  }
+
+  async hasAccountPasskey(cancellation: AbortSignal): Promise<boolean> {
+    if (!this.auth) {
+      return false;
+    }
+
+    const keys = await listVaultPasskeyIds(this.auth, cancellation).catch(() => undefined);
+
+    return Boolean(keys?.credentialIds.length);
+  }
+
+  private prefetchPersonalPolicy(localOnly: boolean, verifyDirectory: boolean) {
+    const home = this.route.snapshot.routeConfig?.path === 'home';
+
+    if (localOnly || (verifyDirectory && !home)) {
+      return undefined;
+    }
+
+    // Policy and directory reads share a session and neither consumes the other's result.
+    const policy = this.policy.hydrate();
+
+    void policy.catch(() => undefined);
+
+    return policy;
+  }
+
+  private discoveredPersonalPolicy(
+    verifyDirectory: boolean,
+    target: VaultTarget | null,
+    policy: ReturnType<VaultProfile['hydrate']> | undefined,
+  ) {
+    if (verifyDirectory && (target !== null || this.route.snapshot.data['requiresVault'] === true)) {
+      return policy ?? this.policy.hydrate();
+    }
+
+    return undefined;
   }
 
   private async boundPasskeyRemoved(cancellation: AbortSignal): Promise<boolean> {
@@ -830,6 +884,8 @@ export class VaultWorkspace {
         deferServer,
         pin,
         returnRequest,
+        accepted:
+          !initialize && this.route.snapshot.routeConfig?.path === 'home' ? () => this.beginHomeUnlock() : undefined,
         refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),
         current: () => {
           returnRequest?.throwIfAborted();
@@ -844,6 +900,12 @@ export class VaultWorkspace {
 
     try {
       await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
+    } catch (error) {
+      if (this.route.snapshot.routeConfig?.path === 'home') {
+        this.homeOpening.cancel();
+      }
+
+      throw error;
     } finally {
       if (initialize) {
         this.preparingVault.set(false);
@@ -853,6 +915,17 @@ export class VaultWorkspace {
     if (deferServer) {
       this.checkBackup();
     }
+  }
+
+  private beginHomeUnlock(): void {
+    if (this.homeOpening.pending()) {
+      return;
+    }
+
+    this.homeOpening.begin();
+    this.homeOpening.watch(AbortSignal.any([this.session.cancellation(), this.vault.cancellation()]));
+    this.homeOpening.watchLock(this.session.user()?.id);
+    this.homeOpening.onCancel(() => this.vault.lock(false));
   }
 
   private runSync(operation: (target: VaultTarget) => Promise<void>, background = false): Promise<void> {
@@ -1003,6 +1076,7 @@ export class VaultWorkspace {
     this.recoveryWords.set(undefined);
     this.alternate.set(undefined);
     this.missingPasskey.set(false);
+    this.needsFirstPasskey.set(false);
     this.methodLoaded.set(false);
     this.backedScope.set('unknown');
     this.workspaceDirectory.reset();

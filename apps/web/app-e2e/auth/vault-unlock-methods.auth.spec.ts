@@ -6,7 +6,7 @@ import {
   expect,
   expireAuthentication,
   openVaultSecurity,
-  passkeySignup,
+  createAccountPasskey,
   saveRecoveryWords,
   signup,
   test,
@@ -77,7 +77,11 @@ async function unlock(page: Page, usePin: boolean) {
 }
 
 async function setUpVault(page: Page, pinPrimary: boolean) {
-  const email = await (pinPrimary ? signup(page) : passkeySignup(page));
+  const email = await signup(page);
+
+  if (!pinPrimary) {
+    await createAccountPasskey(page, email);
+  }
 
   await page.goto('/en/vault');
 
@@ -100,10 +104,42 @@ async function setUpVault(page: Page, pinPrimary: boolean) {
   return { email, words };
 }
 
-async function addAlternate(page: Page, pinPrimary: boolean) {
+async function addAlternate(page: Page, pinPrimary: boolean, email?: string) {
   const methods = page.getByRole('region', { name: sectionTitle, exact: true });
 
   if (pinPrimary) {
+    if (email) {
+      await methods.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+      const create = methods.getByRole('link', { name: 'Create my passkey', exact: true });
+
+      await expect(create).toBeVisible();
+
+      const workspace = new URL(page.url());
+      const target = workspace.pathname.replace(/^\/en/, '') + workspace.search + workspace.hash;
+
+      await create.click();
+
+      await expect(page).toHaveURL((url) => url.searchParams.get('returnTo') === target);
+
+      await createAccountPasskey(page, email, target);
+
+      const addPasskey = methods.getByRole('button', { name: 'Add a passkey', exact: true });
+      const unlockLink = page.getByRole('link', { name: 'Unlock your vault', exact: true });
+
+      await expect(addPasskey.or(unlockLink).first()).toBeVisible();
+
+      const locked = await unlockLink.isVisible();
+
+      if (locked) {
+        await unlockLink.click();
+
+        await unlock(page, true);
+
+        await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+      }
+    }
+
     await methods.getByRole('button', { name: 'Add a passkey', exact: true }).click();
   } else {
     await methods.getByText('Add a PIN', { exact: true }).click();
@@ -300,24 +336,35 @@ for (const primary of ['PIN', 'passkey']) {
       test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
       test.slow();
 
-      await virtualPasskey(page);
+      const { credentialIds } = await virtualPasskey(page);
 
       const pinPrimary = primary === 'PIN';
 
-      await setUpVault(page, pinPrimary);
+      const { email } = await setUpVault(page, pinPrimary);
 
       const workspace = page.url();
       const original = 'Synthetic note before enrollment';
       const alternateEdit = 'Synthetic edit with the alternate';
       const primaryEdit = 'Synthetic edit with the primary';
 
+      // The address can change between phases. Each phase also shares the account's vault window.
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(20);
+
       await publishLedgerAccount(page, original);
+
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(30);
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
       const methods = page.getByRole('region', { name: sectionTitle, exact: true });
 
-      await addAlternate(page, pinPrimary);
+      await addAlternate(page, pinPrimary, email);
+
+      await expect(credentialIds()).resolves.toHaveLength(1);
 
       await expect(methods.getByRole('status')).toHaveText(
         'You can now open your vault with this method in this browser.',
@@ -327,10 +374,11 @@ for (const primary of ['PIN', 'passkey']) {
 
       await expectLedgerAccount(page, original);
 
-      await lockAndReload(page);
-
-      // Keep each phase within the gateway's per-address budget.
       await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(24);
+
+      await lockAndReload(page);
 
       await verifyAlternateRetry(page, pinPrimary);
 
@@ -341,6 +389,8 @@ for (const primary of ['PIN', 'passkey']) {
       await publishLedgerAccount(page, alternateEdit);
 
       await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(20);
 
       await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
@@ -370,6 +420,10 @@ for (const primary of ['PIN', 'passkey']) {
 
       await expectLedgerAccount(page, alternateEdit);
 
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(24);
+
       await lockAndReload(page);
 
       await unlock(page, pinPrimary);
@@ -377,6 +431,8 @@ for (const primary of ['PIN', 'passkey']) {
       await expectLedgerAccount(page, alternateEdit);
 
       await publishLedgerAccount(page, primaryEdit);
+
+      await waitForRequestWindow(12);
 
       const storageState = await page.context().storageState();
       const peer = await browser.newContext({ extraHTTPHeaders: authClientHeaders(), storageState });
@@ -429,7 +485,7 @@ for (const primary of ['PIN', 'passkey']) {
       test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
       test.slow();
 
-      await virtualPasskey(page);
+      const { credentialIds } = await virtualPasskey(page);
 
       const pinPrimary = primary === 'PIN';
       const { words, email } = await setUpVault(page, pinPrimary);
@@ -437,7 +493,9 @@ for (const primary of ['PIN', 'passkey']) {
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await addAlternate(page, pinPrimary);
+      await addAlternate(page, pinPrimary, email);
+
+      await expect(credentialIds()).resolves.toHaveLength(1);
 
       await expect(page.getByText('You can now open your vault with this method in this browser.')).toBeVisible();
 
@@ -462,6 +520,8 @@ for (const primary of ['PIN', 'passkey']) {
       await submitResetWords(page, words, email);
 
       await enterResetPin(page, '372658');
+
+      await expect(credentialIds()).resolves.toHaveLength(1);
 
       await expect(page.getByText('You’ll need to add your passkey to this vault again in this browser.')).toBeVisible({
         timeout: 20_000,

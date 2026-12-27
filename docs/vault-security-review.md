@@ -65,8 +65,8 @@ Sign-in passkeys use the `gonive.com` relying party. Vault unlock passkeys use
 `vault.gonive.com` as the RP ID. Vault PRF output is bound to that RP ID, so
 scripts on other `gonive.com` subdomains cannot request it. The vault API
 verifies registrations and online assertions for the vault purpose, RP ID, and
-origin. Offline unlock uses a previously enrolled local wrapper and requires
-WebAuthn user verification.
+origin. Offline unlock requires WebAuthn user verification and a user handle and
+credential ID that match the authorized account and its local wrapper.
 
 Pre-split credentials remain usable for sign-in. Create a vault passkey after
 opening existing vault data with a PIN or recovering it with the 12 words and recent account verification. Nive stores the recovery identity encrypted. Someone with the words needs account access that passes recovery verification or access to the database copy. Previously the v4 words required the separately held file. Revocation deletes the database row. Database backups can keep it until their retention period ends.

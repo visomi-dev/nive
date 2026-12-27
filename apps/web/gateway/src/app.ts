@@ -198,6 +198,14 @@ export function createGatewayApp(options: GatewayOptions) {
   );
   vault.use('/socket.io', (_request, response) => response.sendStatus(404));
 
+  if (origins) {
+    account.get(/^\/(en|es)\/security\/passkeys\/?$/, (request, response) =>
+      response
+        .set('cache-control', 'no-store')
+        .redirect(302, `${origins.vault}/${request.path.split('/')[1]}/vault/passkeys`),
+    );
+  }
+
   registerAngular(auth, account, vault, options);
 
   site.get('/download/nive.mcpb', markHttpOperation('site.asset'), (_request, response) =>
@@ -214,7 +222,11 @@ export function createGatewayApp(options: GatewayOptions) {
     const { handler } = options.site;
 
     site.use(markHttpOperation('site.page'), (request, response, next) =>
-      handler(request, response, next, { authOrigin: origins?.auth, siteOrigin: origins?.site }),
+      handler(request, response, next, {
+        authOrigin: origins?.auth,
+        siteOrigin: origins?.site,
+        vaultOrigin: origins?.vault,
+      }),
     );
   }
 
@@ -249,10 +261,11 @@ function registerHostPolicies({ site, auth, account, vault }: HostRouters, optio
   vault.use(rejectForeignOrigin(origins.vault));
 
   account.use(rejectForeignOrigin(origins.app));
-  handoffRoutes(account, origins, 'app', options.entryDirectory);
+  const handoff = { directory: options.entryDirectory };
 
-  handoffRoutes(auth, origins, 'auth', options.entryDirectory);
-  handoffRoutes(vault, origins, 'vault', options.entryDirectory);
+  handoffRoutes(account, origins, 'app', handoff);
+  handoffRoutes(auth, origins, 'auth', handoff);
+  handoffRoutes(vault, origins, 'vault', handoff);
 }
 
 function registerAngular(auth: Router, account: Router, vault: Router, options: GatewayOptions): void {
@@ -283,7 +296,9 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
         }
 
         // The invite view saves its secret fragment locally before navigating to auth.
-        return surface === 'app' ? accountDocument(path) : vaultDocument(path) && !/\/household\/invite\/?$/.test(path);
+        return surface === 'app'
+          ? accountDocument(path)
+          : vaultDocument(path) && !/\/(?:household\/invite|vault\/change-proof)\/?$/.test(path);
       },
       authContext: (request) => ({
         available: Boolean(options.auth?.snapshot),
@@ -297,7 +312,9 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
     }
 
     if (surface === 'auth') {
-      documents.get(/^\/(en|es)\/auth\/sign-in(?:\/password)?$/, (request, response, next) => {
+      const signInPaths = /^\/(en|es)\/auth\/sign-in(?:\/(?:password|other))?\/?$/;
+
+      documents.get(signInPaths, (request, response, next) => {
         if (options.auth?.snapshot?.(request)?.access !== 'full') {
           return next();
         }
@@ -393,8 +410,12 @@ function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOri
   };
 }
 
-const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions', '/auth/passkeys']);
+const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions']);
 const accountWrites = new Set([
+  '/auth/change-proof/methods',
+  '/auth/change-proof/start',
+  '/auth/change-proof/verify',
+  '/auth/change-proof/cancel',
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/step-up',
@@ -419,12 +440,10 @@ function isAccountApi(method: string, path: string): boolean {
       return accountReads.has(path);
     case 'POST':
       return accountWrites.has(path);
-    case 'PATCH':
-      return /^\/auth\/passkeys\/[a-f0-9-]{36}$/.test(path);
     case 'DELETE':
       return (
         path === '/auth/totp' ||
-        /^\/auth\/(?:passkeys|google)\/[a-f0-9-]{36}$/.test(path) ||
+        /^\/auth\/google\/[a-f0-9-]{36}$/.test(path) ||
         /^\/auth\/sessions\/[\w-]{1,64}$/.test(path)
       );
     default:
@@ -433,6 +452,13 @@ function isAccountApi(method: string, path: string): boolean {
 }
 
 const vaultAuthWrites = new Set([
+  '/auth/change-proof/methods',
+  '/auth/change-proof/start',
+  '/auth/change-proof/verify',
+  '/auth/change-proof/cancel',
+  '/auth/change-proof/vault/launch',
+  '/auth/change-proof/vault/options',
+  '/auth/change-proof/vault/verify',
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/issue',
@@ -440,9 +466,34 @@ const vaultAuthWrites = new Set([
   '/auth/email/request',
   '/auth/email/verify',
   '/auth/challenges/resend',
+  '/auth/passkeys/change/start',
+  '/auth/passkeys/change/registration/options',
+  '/auth/passkeys/change/registration/verify',
+  '/auth/passkeys/recovery/request',
+  '/auth/passkeys/recovery/resume',
+  '/auth/passkeys/recovery/verify',
+  '/auth/passkeys/change/replace/checklist',
+  '/auth/passkeys/change/replace/start',
+  '/auth/passkeys/change/replace/proof',
+  '/auth/passkeys/change/replace/registration/options',
+  '/auth/passkeys/change/replace/registration/verify',
+  '/auth/passkeys/change/replace/commit',
+  '/auth/passkeys/change/replace/cancel',
 ]);
 
 function isVaultApi(method: string, path: string): boolean {
+  if (path === '/vault/unlock-passkeys' || path.startsWith('/vault/unlock-passkeys/')) {
+    if (method === 'POST') {
+      return /^\/vault\/unlock-passkeys\/authentication\/(?:options|verify)\/?$/.test(path);
+    }
+
+    if (method === 'PATCH' || method === 'DELETE') {
+      return /^\/vault\/unlock-passkeys\/[^/]+\/?$/.test(path);
+    }
+
+    return (method === 'GET' || method === 'HEAD') && /^\/vault\/unlock-passkeys\/?$/.test(path);
+  }
+
   if (path.startsWith('/vault/') || path === '/vault' || (method === 'POST' && path === '/telemetry/runtime')) {
     return true;
   }
@@ -450,11 +501,14 @@ function isVaultApi(method: string, path: string): boolean {
   if (method === 'POST') {
     return (
       vaultAuthWrites.has(path) ||
-      /^\/auth\/passkeys\/combined\/(?:registration|authentication)\/(?:options|verify)$/.test(path)
+      /^\/auth\/passkeys\/combined\/(?:registration|authentication|step-up)\/(?:options|verify)$/.test(path)
     );
   }
 
-  return method === 'GET' && ['/auth/session', '/auth/providers', '/auth/passkeys/vault-credentials'].includes(path);
+  return (
+    method === 'GET' &&
+    ['/auth/session', '/auth/providers', '/auth/methods', '/auth/passkeys/vault-credentials'].includes(path)
+  );
 }
 
 function registerTelemetry(app: Router, options: GatewayOptions): void {

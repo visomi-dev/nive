@@ -450,6 +450,42 @@ export class IndexedDbVaultStorage implements VaultStorage {
     this.database.close();
   }
 
+  /** Install a new passkey while retaining the exact PIN and both nonce budgets. */
+  async replaceLocalPasskey(previous: AlternatePair, next: AlternatePair, signal: AbortSignal): Promise<void> {
+    const id = wrapperId(previous.resource.primary);
+    const pinPrimary = previous.resource.primary.context.method === 'pin-argon2id';
+    const alternateId = pinPrimary ? localPasskeyId(id) : localPinId(id);
+    const before = storedPair(alternateId, previous);
+    const after = storedPair(alternateId, next);
+
+    if (
+      !validatePair(previous) ||
+      !validatePair(next) ||
+      JSON.stringify(before.pin) !== JSON.stringify(after.pin) ||
+      JSON.stringify(before.custody.pin) !== JSON.stringify(after.custody.pin)
+    ) {
+      throw new VaultError('corrupt');
+    }
+
+    await this.commitAlternate(signal, async (entries) => {
+      const row = await entries.get(alternateId);
+      const existing = alternatePairSchema.safeParse(row);
+      const matches = await this.matchesCurrentPair(previous);
+
+      if (!existing.success || JSON.stringify(existing.data) !== JSON.stringify(before) || !matches) {
+        throw new VaultError('revision-conflict');
+      }
+
+      if (!pinPrimary) {
+        for (const { primary } of [next.resource, next.custody]) {
+          await this.database.keys.update(wrapperId(primary), { envelope: primary });
+        }
+      }
+
+      await entries.put(after);
+    });
+  }
+
   private async retireOlderAlternates({ ownerId, key }: WrappingContext): Promise<void> {
     if (key.generation <= 1) {
       return;

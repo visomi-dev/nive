@@ -926,38 +926,6 @@
           <context context-type="linenumber">59,60</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultNewCredentialOptions" datatype="html">
-        <source>Other passkey options</source>
-        <target>Otras opciones de llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">942,944</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPairingPhoneHelp" datatype="html">
-        <source> To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices. </source>
-        <target>Sigue las instrucciones del navegador para escanear el código QR con tu teléfono. Activa Bluetooth en ambos dispositivos.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">946,949</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultResumeLocalCredential" datatype="html">
-        <source>Use this device’s passkey</source>
-        <target>Usar la llave de acceso de este dispositivo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">964,966</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultCreateLocalCredential" datatype="html">
-        <source>Create a new passkey for this device</source>
-        <target>Crear una llave de acceso nueva para este dispositivo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
-          <context context-type="linenumber">966,968</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPairingSpokenCode" datatype="html">
         <source>Pairing code, <x id="digits" equiv-text="digits"/></source>
         <target>Código de vinculación, <x id="digits" equiv-text="digits" />
@@ -1037,14 +1005,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pin-reset/pin-reset.ts</context>
           <context context-type="linenumber">161</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultLegacyRecoveryWarning" datatype="html">
-        <source>This older file opens your vault without the six words. Open your vault to replace the backup.</source>
-        <target>Este archivo anterior abre tu bóveda sin las seis palabras. Desbloquéala para reemplazar el respaldo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
-          <context context-type="linenumber">416</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultFileRecoveryComplete" datatype="html">
@@ -6430,15 +6390,6 @@
           <context context-type="linenumber">77,80</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdInvitedAs" datatype="html">
-        <source>You’re invited to join as <x id="INTERPOLATION" equiv-text="{{ invite.label }}"/></source>
-        <target>Te invitaron a unirte como <x id="INTERPOLATION" equiv-text="{{ invite.label }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">88,89</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdInvited" datatype="html">
         <source>You’re invited to join a household</source>
         <target>Te invitaron a unirte a un hogar</target>
@@ -7875,14 +7826,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/menu/menu.ts</context>
           <context context-type="linenumber">76</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeys" datatype="html">
-        <source>Passkeys</source>
-        <target>Llaves de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/menu/menu.ts</context>
-          <context context-type="linenumber">77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="menuTwoStep" datatype="html">
@@ -9642,14 +9585,6 @@
           <context context-type="linenumber">113,114</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSignInPasskey" datatype="html">
-        <source>Sign in with a passkey</source>
-        <target>Entrar con llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">115,117</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="combinedOtherSignIn" datatype="html">
         <source> See other sign-in options </source>
         <target>Ver otras formas de entrar</target>
@@ -9875,16 +9810,32 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultNoPrf" datatype="html">
-        <source>This browser can’t open your vault with that passkey. Try a compatible device.</source>
-        <target>No puedes abrir la bóveda con esta llave de acceso en este navegador. Prueba en otro dispositivo compatible.</target>
+        <source>This passkey can’t unlock your vault here. Use a PIN if you have one.</source>
+        <target>Esta llave de acceso no desbloquea tu bóveda aquí. Usa un PIN si tienes uno.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">35</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultPasskeyRequired" datatype="html">
+        <source>Create a passkey or use a PIN.</source>
+        <target>Crea una llave de acceso o usa un PIN.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">120</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="firstPasskeyBackToVault" datatype="html">
+        <source> Back to your vault </source>
+        <target>Volver a tu bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
+          <context context-type="linenumber">65,68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyNotRegistered" datatype="html">
-        <source>Use a vault passkey. You can manage your keys in Vault passkeys.</source>
-        <target>Usa una llave de acceso de tu bóveda. Puedes administrarlas dentro de tu bóveda.</target>
+        <source>Use your Nive passkey. You can check it in Passkey settings.</source>
+        <target>Usa tu llave de acceso de Nive. Puedes revisarla en Llave de acceso.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">37</context>
@@ -10478,60 +10429,20 @@
           <context context-type="linenumber">36,37</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultUnlockPasskeys" datatype="html">
-        <source> Vault passkeys </source>
-        <target>Llaves de acceso de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pairing/pairing.html</context>
-          <context context-type="linenumber">58,60</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">3,6</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-shell.html</context>
-          <context context-type="linenumber">4,6</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPasskeyStepHeading" datatype="html">
-        <source>One more step: your vault</source>
-        <target>Un paso más: tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">4,6</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPasskeyStepCreate" datatype="html">
-        <source> Create my passkey </source>
+        <source>Create my passkey</source>
         <target>Crear mi llave de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">23,26</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/create-passkey-link.ts</context>
+          <context context-type="linenumber">16,20</context>
         </context-group>
-      </trans-unit>
-      <trans-unit id="vaultPasskeyStepSkip" datatype="html">
-        <source> Not now </source>
-        <target>Ahora no</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkey-step/passkey-step.html</context>
-          <context context-type="linenumber">35,38</context>
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
+          <context context-type="linenumber">3,5</context>
         </context-group>
-      </trans-unit>
-      <trans-unit id="vaultUnlockPasskeysDescription" datatype="html">
-        <source> Manage the passkeys you use to unlock your vault. </source>
-        <target>Administra las llaves de acceso que usas para desbloquear tu bóveda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">7,11</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultSignInPasskeys" datatype="html">
-        <source>Manage sign-in passkeys</source>
-        <target>Administra tus llaves para iniciar sesión</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">11,14</context>
+          <context context-type="linenumber">36,39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpenPasskeySetup" datatype="html">
@@ -10578,14 +10489,6 @@
           <context context-type="linenumber">53,55</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultRemoveUnlockPasskeyDescription" datatype="html">
-        <source> Keep another way to unlock your vault or save your 12 words. </source>
-        <target>Conserva otra forma de desbloquear tu bóveda o guarda tus 12 palabras.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">56,60</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authRemovePasskey" datatype="html">
         <source> Remove passkey </source>
         <target>Quita la llave de acceso</target>
@@ -10604,14 +10507,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">71,72</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultUnlockPasskeyName" datatype="html">
-        <source>Vault passkey</source>
-        <target>Llave de acceso de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.ts</context>
-          <context context-type="linenumber">32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinRecoveryHideChanges" datatype="html">
@@ -12493,9 +12388,461 @@
           <context context-type="linenumber">12</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="firstPasskeyEnterBackup" datatype="html">
+        <source>Enter a backup code.</source>
+        <target>Escribe un código de respaldo.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyEnterTotp" datatype="html">
+        <source>Enter a code from your authenticator app.</source>
+        <target>Escribe un código de tu app de autenticación.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseTotp" datatype="html">
+        <source>Use your authenticator app</source>
+        <target>Usar mi app de autenticación</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyUseBackup" datatype="html">
+        <source>Use a backup code</source>
+        <target>Usar un código de respaldo</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyBack" datatype="html">
+        <source> Back to passkeys </source>
+        <target>Volver a llaves de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
+          <context context-type="linenumber">74,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="firstPasskeyCancelled" datatype="html">
+        <source>Passkey setup stopped. Try again.</source>
+        <target>Se detuvo la creación de tu llave de acceso. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyExists" datatype="html">
+        <source>You already have a passkey.</source>
+        <target>Ya tienes una llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="firstPasskeyProof" datatype="html">
+        <source>Use a code to confirm it’s you.</source>
+        <target>Usa un código para confirmar que eres tú.</target>
+      </trans-unit>
+      <trans-unit id="replaceHousehold" datatype="html">
+        <source>Household vault</source>
+        <target>Bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="replacePersonal" datatype="html">
+        <source>Personal vault</source>
+        <target>Bóveda personal</target>
+      </trans-unit>
+      <trans-unit id="replaceRecentFactor" datatype="html">
+        <source>Use your current passkey or a code by email.</source>
+        <target>Usa tu llave de acceso actual o un código por correo.</target>
+      </trans-unit>
+      <trans-unit id="replaceUseTotp" datatype="html">
+        <source>Use your authenticator app or current passkey.</source>
+        <target>Usa tu app de autenticación o tu llave de acceso actual.</target>
+      </trans-unit>
+      <trans-unit id="replaceEmailNeedsPassword" datatype="html">
+        <source>Email codes need an account password. Use your current passkey or authenticator app.</source>
+        <target>Necesitas una contraseña para usar códigos por correo. Usa tu llave de acceso actual o tu app de autenticación.</target>
+      </trans-unit>
+      <trans-unit id="replacePinInvalid" datatype="html">
+        <source>That PIN didn’t open your vault. Try again.</source>
+        <target>No pudimos desbloquear tu bóveda con ese PIN. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="replaceOtherProvider" datatype="html">
+        <source>Choose another device or passkey provider.</source>
+        <target>Elige otro dispositivo u otro proveedor de llaves de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replacePromptDismissed" datatype="html">
+        <source>Passkey prompt closed. Try again.</source>
+        <target>Se cerró la solicitud de llave de acceso. Inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="replaceExpired" datatype="html">
+        <source>This request expired. Start again.</source>
+        <target>Esta solicitud venció. Vuelve a empezar.</target>
+      </trans-unit>
+      <trans-unit id="replaceRestartCode" datatype="html">
+        <source>Start the passkey replacement again.</source>
+        <target>Vuelve a empezar el cambio de tu llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replacePinStillWorks" datatype="html">
+        <source>Use your PIN or 12 words to unlock this vault.</source>
+        <target>Usa tu PIN o tus 12 palabras para desbloquear esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="replacePasskey" datatype="html">
+        <source>Replace passkey</source>
+        <target>Cambiar llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceDone" datatype="html">
+        <source>You replaced your passkey.</source>
+        <target>Cambiaste tu llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirmIdentity" datatype="html">
+        <source>Choose how to confirm it’s you.</source>
+        <target>Elige cómo confirmar que eres tú.</target>
+      </trans-unit>
+      <trans-unit id="replaceUseCurrent" datatype="html">
+        <source>Use your current passkey</source>
+        <target>Usar mi llave de acceso actual</target>
+      </trans-unit>
+      <trans-unit id="replaceEmailCode" datatype="html">
+        <source>Send a code by email</source>
+        <target>Enviar un código por correo</target>
+      </trans-unit>
+      <trans-unit id="replaceBackupCheck" datatype="html">
+        <source>Each vault needs a PIN on this device or your 12 words.</source>
+        <target>Cada bóveda necesita un PIN en este dispositivo o tus 12 palabras.</target>
+      </trans-unit>
+      <trans-unit id="replacePinChecked" datatype="html">
+        <source>PIN confirmed.</source>
+        <target>Confirmaste tu PIN.</target>
+      </trans-unit>
+      <trans-unit id="replaceWordsSaved" datatype="html">
+        <source>Your 12 words are set up.</source>
+        <target>Ya configuraste tus 12 palabras.</target>
+      </trans-unit>
+      <trans-unit id="replaceReview" datatype="html">
+        <source>Check vaults</source>
+        <target>Revisar mis bóvedas</target>
+      </trans-unit>
+      <trans-unit id="replaceCreateHint" datatype="html">
+        <source>Create your new passkey on another device or with a different passkey provider.</source>
+        <target>Crea tu nueva llave de acceso en otro dispositivo o con otro proveedor.</target>
+      </trans-unit>
+      <trans-unit id="replaceCreate" datatype="html">
+        <source>Create new passkey</source>
+        <target>Crear mi nueva llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirmHint" datatype="html">
+        <source>Use your new passkey to finish replacing it.</source>
+        <target>Usa tu nueva llave de acceso para confirmar el cambio.</target>
+      </trans-unit>
+      <trans-unit id="replaceConfirm" datatype="html">
+        <source>Confirm new passkey</source>
+        <target>Confirmar mi nueva llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="replaceOpenBackup" datatype="html">
+        <source>Open backup settings</source>
+        <target>Abrir opciones de respaldo</target>
+      </trans-unit>
+      <trans-unit id="replaceOpenDevices" datatype="html">
+        <source>Open device settings</source>
+        <target>Abrir opciones de dispositivos</target>
+      </trans-unit>
+      <trans-unit id="replaceFinish" datatype="html">
+        <source>Finish updating this device</source>
+        <target>Termina de actualizar este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="replaceUsePin" datatype="html">
+        <source>Enter your PIN to use the new passkey here.</source>
+        <target>Escribe tu PIN para usar aquí tu nueva llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="replaceRecoverWords" datatype="html">
+        <source>Restore with 12 words</source>
+        <target>Restaurar con mis 12 palabras</target>
+      </trans-unit>
+      <trans-unit id="replaceBackupMissing" datatype="html">
+        <source>Set up a PIN or 12 words for <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</source>
+        <target>Configura un PIN o tus 12 palabras en <x id="INTERPOLATION" equiv-text="{{ name(target) }}" />.</target>
+      </trans-unit>
       <trans-unit id="householdAccessFailed" datatype="html">
         <source>We couldn’t check your household access.</source>
       <target>No pudimos confirmar tu acceso al hogar.</target>
+      </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryTitle" datatype="html">
+        <source>Sign in to Nive</source>
+        <target>Entra a Nive</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryDescription" datatype="html">
+        <source>Use your fingerprint, face or phone PIN.</source>
+        <target>Usa tu huella, tu rostro o el PIN de tu teléfono.</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryAction" datatype="html">
+        <source>Sign in</source>
+        <target>Entrar</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryOtherMethods" datatype="html">
+        <source>Google or password</source>
+        <target>Google o contraseña</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryRecovery" datatype="html">
+        <source>I can’t get into my account</source>
+        <target>No puedo entrar a mi cuenta</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryFirstVisit" datatype="html">
+        <source>New to Nive?</source>
+        <target>¿Primera vez en Nive?</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryCreate" datatype="html">
+        <source>Create an account</source>
+        <target>Crear una cuenta</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryFailed" datatype="html">
+        <source>We couldn’t sign you in. Try again or choose Google or password.</source>
+        <target>No pudimos iniciar tu sesión. Intenta de nuevo o entra con Google o contraseña.</target>
+      </trans-unit>
+      <trans-unit id="passkeyEntryEntering" datatype="html">
+        <source>Signing in…</source>
+        <target>Entrando…</target>
+      </trans-unit>
+      <trans-unit id="authRecoverTitle" datatype="html">
+        <source>Recover your account</source>
+        <target>Recupera tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackSignIn" datatype="html">
+        <source> Back to sign in </source>
+        <target>Volver a entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">247,249</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">262,264</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUnavailable" datatype="html">
+        <source>Use another browser that supports passkeys.</source>
+        <target>Usa otro navegador que admita llaves de acceso.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOffline" datatype="html">
+        <source>Check your connection and try again.</source>
+        <target>Revisa tu conexión y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExpired" datatype="html">
+        <source>This request expired. Ask for a new code.</source>
+        <target>Venció la solicitud. Pide otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeFailed" datatype="html">
+        <source>Check your email code or add your authenticator code.</source>
+        <target>Revisa el código del correo o agrega el de tu app de autenticación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExhausted" datatype="html">
+        <source>Too many attempts. Ask for a new code.</source>
+        <target>Ya usaste tus intentos. Pide otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorFailed" datatype="html">
+        <source>Check both codes and try again.</source>
+        <target>Revisa los dos códigos y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">329</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEmailCode" datatype="html">
+        <source>Check your email</source>
+        <target>Revisa tu correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupTitle" datatype="html">
+        <source>Your account recovery code</source>
+        <target>Tu código de recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorTitle" datatype="html">
+        <source>Your authenticator code</source>
+        <target>Tu código de autenticación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResumeTitle" datatype="html">
+        <source>Finish recovering your account</source>
+        <target>Termina de recuperar tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">17,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckTitle" datatype="html">
+        <source>Did you save your words?</source>
+        <target>¿Guardaste tus 12 palabras?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyRetry" datatype="html">
+        <source> Try again </source>
+        <target>Volver a intentar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">50,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyWordsFirst" datatype="html">
+        <source> To see your data again, you’ll need your 12 words or a linked device. </source>
+        <target>Para volver a ver tus datos, necesitas tus 12 palabras o un dispositivo vinculado.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckMail" datatype="html">
+        <source>If a code arrives, enter it here.</source>
+        <target>Si te llega un código, escríbelo aquí.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">74,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResendIn" datatype="html">
+        <source>You can resend the code in <x id="INTERPOLATION" equiv-text="{{ resendIn() }}"/> s.</source>
+        <target>Puedes pedir otro código en <x id="INTERPOLATION" equiv-text="{{ resendIn() }}"/> s.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">98,99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResend" datatype="html">
+        <source> Send another code </source>
+        <target>Pedir otro código</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">109,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupHint" datatype="html">
+        <source> Use one of the codes you saved for your account. </source>
+        <target>Usa uno de los códigos que guardaste para tu cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">119,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorHint" datatype="html">
+        <source> If you use an authenticator app, enter its code. </source>
+        <target>Si usas una app de autenticación, escribe su código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">123,125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUseBackup" datatype="html">
+        <source>Use an account recovery code</source>
+        <target>Usar un código de recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">145,147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEditCode" datatype="html">
+        <source> Back to the email code </source>
+        <target>Volver al código del correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">159,161</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResume" datatype="html">
+        <source> Continue recovery </source>
+        <target>Continuar la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyMissingWords" datatype="html">
+        <source>Your 12 words are missing.</source>
+        <target>Faltan tus 12 palabras.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">185,187</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyLinkedDevice" datatype="html">
+        <source>Use a linked device to save your 12 words, then try again.</source>
+        <target>Guarda tus 12 palabras en un dispositivo vinculado y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyNext" datatype="html">
+        <source> Continue </source>
+        <target>Continuar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCreateHint" datatype="html">
+        <source>Use your fingerprint, face or phone PIN.</source>
+        <target>Usa tu huella, tu rostro o el PIN de tu teléfono.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">208,211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOther" datatype="html">
+        <source> Google or password help </source>
+        <target>Ayuda con Google o contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">252,255</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyChangeEmail" datatype="html">
+        <source> Change email address </source>
+        <target>Cambiar correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">275,278</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeExpired" datatype="html">
+        <source>Your code expired. Ask for a new one.</source>
+        <target>Venció tu código. Pide otro.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">68,69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">115,117</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="householdUploadPending" datatype="html">
         <source>A Household upload is waiting to sync.</source>
@@ -12508,6 +12855,166 @@
       <trans-unit id="householdSaveConflict" datatype="html">
         <source>Your Household changed. Review the synced entries before saving again.</source>
         <target state="translated">El Hogar cambió. Revisa los movimientos sincronizados antes de volver a guardar.</target>
+      </trans-unit>
+      <trans-unit id="accountPasskey" datatype="html">
+        <source>Passkey</source>
+        <target>Llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="accountPasskeyDescription" datatype="html">
+        <source>Use the same passkey to sign in and unlock your vault.</source>
+        <target>Entra y desbloquea tu bóveda con la misma llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyCreatedWith" datatype="html">
+        <source>Created with</source>
+      <target>Creada con</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyType" datatype="html">
+        <source>Type</source>
+      <target>Tipo</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyCreated" datatype="html">
+        <source>Created</source>
+      <target>Creada</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyLastUsed" datatype="html">
+        <source>Last used</source>
+      <target>Último uso</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyNotUsed" datatype="html">
+        <source>Not used yet</source>
+      <target>Aún no se ha usado</target>
+      </trans-unit>
+      <trans-unit id="authPasskeySynced" datatype="html">
+        <source>Saved to your Apple or Google account</source>
+      <target>Guardada en tu cuenta de Apple o Google</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyDeviceBound" datatype="html">
+        <source>Device-bound passkey</source>
+      <target>Llave de acceso vinculada a un dispositivo</target>
+      </trans-unit>
+      <trans-unit id="changeAddPassword" datatype="html">
+        <source>Add a password</source>
+        <target>Agregar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changePassword" datatype="html">
+        <source>Change password</source>
+        <target>Cambiar contraseña</target>
+      </trans-unit>
+      <trans-unit id="changeManageAuthenticator" datatype="html">
+        <source>Manage authenticator app</source>
+        <target>Administrar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authDisableTotp" datatype="html">
+        <source>Disable authenticator app</source>
+        <target>Desactivar app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="authReplaceCodes" datatype="html">
+        <source>Replace backup codes</source>
+        <target>Reemplazar códigos de respaldo</target>
+      </trans-unit>
+      <trans-unit id="changeRemovePasskey" datatype="html">
+        <source>Remove passkey</source>
+        <target>Quitar llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeApproveAssistant" datatype="html">
+        <source>Approve your AI assistant</source>
+        <target>Aprobar a tu asistente de IA</target>
+      </trans-unit>
+      <trans-unit id="changeApproveDevice" datatype="html">
+        <source>Approve device</source>
+        <target>Aprobar dispositivo</target>
+      </trans-unit>
+      <trans-unit id="changeEmailContext" datatype="html">
+        <source>Confirm the change to <x id="email" equiv-text="intent.target"/>.</source>
+        <target>Confirma el cambio a <x id="email" equiv-text="intent.target"/>.</target>
+      </trans-unit>
+      <trans-unit id="changeProofExpired" datatype="html">
+        <source>Confirmation expired. Confirm again.</source>
+        <target>La confirmación venció. Vuelve a confirmar.</target>
+      </trans-unit>
+      <trans-unit id="changeConfirm" datatype="html">
+        <source>Confirm change</source>
+        <target>Confirmar cambio</target>
+      </trans-unit>
+      <trans-unit id="changeConfirmPasskey" datatype="html">
+        <source>Confirm with a passkey</source>
+        <target>Confirmar con llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeUseAuthenticator" datatype="html">
+        <source>Use my authenticator app</source>
+        <target>Usar mi app autenticadora</target>
+      </trans-unit>
+      <trans-unit id="changeSendCurrentEmail" datatype="html">
+        <source>Send a code to my current email</source>
+        <target>Enviar código a mi correo actual</target>
+      </trans-unit>
+      <trans-unit id="changeCheckCode" datatype="html">
+        <source>Check the code and try again.</source>
+        <target>Revisa el código e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="changeAuthenticatorPrompt" datatype="html">
+        <source>Enter the code from your app.</source>
+        <target>Escribe el código de tu app.</target>
+      </trans-unit>
+      <trans-unit id="changeCurrentEmailPrompt" datatype="html">
+        <source>Enter the code we sent to your current email.</source>
+        <target>Escribe el código que enviamos a tu correo actual.</target>
+      </trans-unit>
+      <trans-unit id="changeWaitForAuthenticator" datatype="html">
+        <source>Use your app after 24 hours, from a new sign-in.</source>
+        <target>Vuelve a entrar 24 horas después de configurar tu app para usarla aquí.</target>
+      </trans-unit>
+      <trans-unit id="changeMethodsUnavailable" datatype="html">
+        <source>You can’t confirm this change right now. Check your sign-in methods in Security.</source>
+        <target>Por ahora no puedes confirmar este cambio. Revisa tus métodos para entrar en Seguridad.</target>
+      </trans-unit>
+      <trans-unit id="changeTryAgain" datatype="html">
+        <source>Try again</source>
+        <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="changeAnotherMethod" datatype="html">
+        <source>Use another method</source>
+        <target>Usar otro método</target>
+      </trans-unit>
+      <trans-unit id="changeRecoverPasskey" datatype="html">
+        <source>Recover my passkey</source>
+        <target>Recuperar mi llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="changeLastMethod" datatype="html">
+        <source>Add another way to sign in before removing this one.</source>
+        <target>Agrega otro método para entrar antes de quitar este.</target>
+      </trans-unit>
+      <trans-unit id="changePasskeyFailed" datatype="html">
+        <source>We couldn’t confirm with your passkey. Try again.</source>
+        <target>No pudimos confirmar con tu llave de acceso. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="changeGoBack" datatype="html">
+        <source>Go back</source>
+        <target>Volver</target>
+      </trans-unit>
+      <trans-unit id="authRemovePassword" datatype="html">
+        <source>Remove password</source>
+        <target>Eliminar contraseña</target>
+      </trans-unit>
+      <trans-unit id="authChangeEmail" datatype="html">
+        <source>Change email</source>
+        <target>Cambiar correo</target>
+      </trans-unit>
+      <trans-unit id="authLinkGoogle" datatype="html">
+        <source>Link Google</source>
+        <target>Vincular Google</target>
+      </trans-unit>
+      <trans-unit id="authUnlinkGoogle" datatype="html">
+        <source>Unlink Google</source>
+        <target>Desvincular Google</target>
+      </trans-unit>
+      <trans-unit id="changeDifferentAccount" datatype="html">
+        <source>This change belongs to another account. Go back.</source>
+        <target>Este cambio es de otra cuenta. Regresa.</target>
+      </trans-unit>
+      <trans-unit id="changePasskeyDevice" datatype="html">
+        <source>Use a device that can use your passkey.</source>
+        <target>Usa un dispositivo que acepte tu llave de acceso.</target>
       </trans-unit>
     </body>
   </file>

@@ -14,10 +14,12 @@ import {
   password,
   completeAuthRequest,
   continueAfterSignup,
+  signInDestination,
   verifyPasswordSignup,
   surfacePath,
 } from './support/fixtures';
 import { completeShortPin } from './support/short-signup';
+import { openSignInMethods } from './support/sign-in-providers';
 
 test(
   'registers with a password, protects unverified access and restores SSR sessions',
@@ -36,7 +38,7 @@ test(
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
     for (const locale of ['en', 'es']) {
-      for (const path of ['sign-in', 'sign-up', 'recovery/enroll', 'passkeys/enroll']) {
+      for (const path of ['sign-in', 'sign-up', 'recovery/enroll']) {
         const restricted = await context.request.get(
           surfacePath('auth', `/${locale}/auth/${path}?returnTo=%2Fsecurity`),
           { maxRedirects: 2 },
@@ -116,7 +118,7 @@ test(
 
     const blocked = await context.request.get(surfacePath('app', '/en/security'));
 
-    expect(blocked.url()).toContain('/auth/sign-in');
+    expect(blocked.url()).toBe(signInDestination('en', '/security'));
   },
 );
 
@@ -176,6 +178,8 @@ for (const [label, query, surface, path, name] of [
     await logout(page);
 
     await page.goto(surfacePath('auth', `/en/auth/sign-in${query}`));
+
+    await openSignInMethods(page);
 
     await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 
@@ -344,6 +348,9 @@ const publicAuthResumeCases = [
   },
 ];
 
+const resumeEntry = 'sign-in/other';
+const resumeTitle = 'Other ways to sign in';
+
 for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
   test(
     `${label} can resume public auth without a passkey ceremony`,
@@ -352,16 +359,16 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
       let ceremonies = 0;
 
       context.on('request', (request) => {
-        if (new URL(request.url()).pathname.startsWith('/auth/passkeys/authentication/')) {
+        if (new URL(request.url()).pathname.includes('/passkeys/combined/authentication/')) {
           ceremonies++;
         }
       });
 
       await prepare?.(page);
 
-      await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fwelcome'));
+      await page.goto(surfacePath('auth', `/en/auth/${resumeEntry}?returnTo=%2Fwelcome`));
 
-      await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: resumeTitle, exact: true })).toBeVisible();
 
       const account = await context.newPage();
 

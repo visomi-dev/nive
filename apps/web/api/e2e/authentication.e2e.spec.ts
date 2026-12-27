@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import type { APIRequestContext } from '@playwright/test';
 import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
+import { escapeIdentifier, escapeLiteral } from 'pg';
 
 import { expect, authTest as test } from './fixtures/http';
 
@@ -21,19 +22,18 @@ async function session(request: APIRequestContext) {
 
 async function enroll(request: APIRequestContext, token: string, device = authenticator()) {
   const headers = { origin, 'x-csrf-token': token };
-  const state = await session(request);
   const email = `${randomUUID()}@example.test`;
-  const begin = await request.post('/auth/passkeys/registration/options', {
+  const begin = await request.post('/auth/passkeys/combined/registration/options', {
     headers,
-    data: state.authenticated ? {} : { email },
+    data: { email },
   });
   const options = await begin.json();
 
   expect(begin.status()).toBe(200);
   const response = device.register(options.options.challenge, origin, rpId);
-  const verify = await request.post('/auth/passkeys/registration/verify', {
+  const verify = await request.post('/auth/passkeys/combined/registration/verify', {
     headers,
-    data: { challengeId: options.challengeId, response, label: marker },
+    data: { challengeId: options.challengeId, response },
   });
   let result = await verify.json();
 
@@ -67,7 +67,7 @@ test(
     expect(enrolled.result.user.id).toMatch(/^[a-f0-9-]{36}$/);
     expect(after.cookies[0].value).not.toBe(before.cookies[0].value);
     expect(after.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', secure: false, path: '/' });
-    const protectedResponse = await request.get('/auth/passkeys');
+    const protectedResponse = await request.get('/vault/unlock-passkeys');
     const body = await protectedResponse.json();
 
     expect(protectedResponse.status()).toBe(200);
@@ -81,13 +81,13 @@ test(
     expect(logout.status()).toBe(204);
     expect(logout.headers()['set-cookie']).toContain('Expires=Thu, 01 Jan 1970');
     expect(logout.headers()['set-cookie']).toContain('SameSite=Lax');
-    const revoked = await request.get('/auth/passkeys', {
+    const revoked = await request.get('/vault/unlock-passkeys', {
       headers: { cookie: `${authenticatedCookie.name}=${authenticatedCookie.value}` },
     });
 
     expect(revoked.status()).toBe(401);
     const nextSession = await session(request);
-    const begin = await request.post('/auth/passkeys/authentication/options', {
+    const begin = await request.post('/auth/passkeys/combined/authentication/options', {
       headers: { origin, 'x-csrf-token': nextSession.csrfToken },
       data: {},
     });
@@ -95,7 +95,7 @@ test(
     const assertion = enrolled.device.authenticate(pending.options.challenge, origin, rpId, {
       userId: enrolled.result.user.id,
     });
-    const login = await request.post('/auth/passkeys/authentication/verify', {
+    const login = await request.post('/auth/passkeys/combined/authentication/verify', {
       headers: { origin, 'x-csrf-token': nextSession.csrfToken },
       data: { challengeId: pending.challengeId, response: assertion },
     });
@@ -103,7 +103,7 @@ test(
 
     expect(login.status()).toBe(200);
     expect(loggedIn.user.id).toBe(enrolled.result.user.id);
-    const replay = await request.post('/auth/passkeys/authentication/verify', {
+    const replay = await request.post('/auth/passkeys/combined/authentication/verify', {
       headers: { origin, 'x-csrf-token': loggedIn.csrfToken },
       data: { challengeId: pending.challengeId, response: assertion },
     });
@@ -116,13 +116,13 @@ test(
   'rejects anonymous access, CSRF, identity injection and invalid WebAuthn origins',
   { tag: ['@api', '@passkeys'] },
   async ({ request, telemetry: telemetryFiles }) => {
-    const protectedResponse = await request.get('/auth/passkeys');
+    const protectedResponse = await request.get('/vault/unlock-passkeys');
     const state = await session(request);
-    const missingOrigin = await request.post('/auth/passkeys/registration/options', {
+    const missingOrigin = await request.post('/auth/passkeys/combined/registration/options', {
       headers: { 'x-csrf-token': state.csrfToken },
       data: {},
     });
-    const injected = await request.post('/auth/passkeys/registration/options', {
+    const injected = await request.post('/auth/passkeys/combined/registration/options', {
       headers: { origin, 'x-csrf-token': state.csrfToken },
       data: { userId: 'existing-user', email: `${marker}@example.invalid` },
     });
@@ -130,13 +130,13 @@ test(
     expect(protectedResponse.status()).toBe(401);
     expect(missingOrigin.status()).toBe(403);
     expect(injected.status()).toBe(400);
-    const begin = await request.post('/auth/passkeys/registration/options', {
+    const begin = await request.post('/auth/passkeys/combined/registration/options', {
       headers: { origin, 'x-csrf-token': state.csrfToken },
       data: { email: `${randomUUID()}@example.test` },
     });
     const pending = await begin.json();
     const response = authenticator().register(pending.options.challenge, `https://${marker}.invalid`, rpId);
-    const verify = await request.post('/auth/passkeys/registration/verify', {
+    const verify = await request.post('/auth/passkeys/combined/registration/verify', {
       headers: { origin, 'x-csrf-token': state.csrfToken },
       data: { challengeId: pending.challengeId, response },
     });
@@ -154,11 +154,11 @@ test(
   async ({ request, playwright }) => {
     const state = await session(request);
     const enrolled = await enroll(request, state.csrfToken);
-    const initial = await request.get('/auth/passkeys');
+    const initial = await request.get('/vault/unlock-passkeys');
     const first = await initial.json();
     const firstId = first.credentials[0].id;
     const headers = { origin, 'x-csrf-token': enrolled.result.csrfToken };
-    const last = await request.delete(`/auth/passkeys/${firstId}`, { headers });
+    const last = await request.delete(`/vault/unlock-passkeys/${firstId}`, { headers });
     const foreign = await playwright.request.newContext({ baseURL: origin });
 
     expect(last.status()).toBe(409);
@@ -166,7 +166,7 @@ test(
     try {
       const foreignState = await session(foreign);
       const foreignUser = await enroll(foreign, foreignState.csrfToken);
-      const denied = await foreign.patch(`/auth/passkeys/${firstId}`, {
+      const denied = await foreign.patch(`/vault/unlock-passkeys/${firstId}`, {
         headers: { origin, 'x-csrf-token': foreignUser.result.csrfToken },
         data: { label: 'Denied' },
       });
@@ -176,20 +176,13 @@ test(
       await foreign.dispose();
     }
 
-    const second = await enroll(request, enrolled.result.csrfToken);
-    const all = await request.get('/auth/passkeys');
-    const listed = await all.json();
-    const secondId = listed.credentials.find((credential: { id: string }) => credential.id !== firstId).id;
-    const secondHeaders = { origin, 'x-csrf-token': second.result.csrfToken };
-    const renamed = await request.patch(`/auth/passkeys/${secondId}`, {
-      headers: secondHeaders,
+    const renamed = await request.patch(`/vault/unlock-passkeys/${firstId}`, {
+      headers,
       data: { label: 'Synthetic device' },
     });
-    const removed = await request.delete(`/auth/passkeys/${firstId}`, { headers: secondHeaders });
 
     expect(renamed.status()).toBe(204);
-    expect(removed.status()).toBe(204);
-    const remaining = await request.get('/auth/passkeys');
+    const remaining = await request.get('/vault/unlock-passkeys');
     const remainingBody = await remaining.json();
 
     expect(remainingBody.credentials).toHaveLength(1);
@@ -203,7 +196,7 @@ test(
   async ({ request, playwright, database }) => {
     const state = await session(request);
     const headers = { origin, 'x-csrf-token': state.csrfToken };
-    const begin = await request.post('/auth/passkeys/registration/options', {
+    const begin = await request.post('/auth/passkeys/combined/registration/options', {
       headers,
       data: { email: `${randomUUID()}@example.test` },
     });
@@ -214,7 +207,7 @@ test(
 
     try {
       const foreign = await session(other);
-      const denied = await other.post('/auth/passkeys/registration/verify', {
+      const denied = await other.post('/auth/passkeys/combined/registration/verify', {
         headers: { origin, 'x-csrf-token': foreign.csrfToken },
         data: { challengeId: pending.challengeId, response },
       });
@@ -229,7 +222,7 @@ test(
       [pending.challengeId],
     );
 
-    const expired = await request.post('/auth/passkeys/registration/verify', {
+    const expired = await request.post('/auth/passkeys/combined/registration/verify', {
       headers,
       data: { challengeId: pending.challengeId, response },
     });
@@ -241,23 +234,65 @@ test(
 test(
   'exports no credential, session, identity or SQL material after success and a database rejection',
   { tag: '@telemetry' },
-  async ({ request, telemetry: telemetryFiles }) => {
+  async ({ request, telemetry: telemetryFiles, database, playwright }) => {
     const state = await session(request);
     const enrolled = await enroll(request, state.csrfToken);
     const cookies = await request.storageState();
-    const headers = { origin, 'x-csrf-token': enrolled.result.csrfToken };
-    const begin = await request.post('/auth/passkeys/registration/options', { headers, data: {} });
-    const pending = await begin.json();
-    const invalid = enrolled.device.register(pending.options.challenge, origin, rpId);
-    const rejected = await request.post('/auth/passkeys/registration/verify', {
+    const attempt = await playwright.request.newContext({ baseURL: origin });
+    const anonymous = await session(attempt);
+    const headers = { origin, 'x-csrf-token': anonymous.csrfToken };
+    const begin = await attempt.post('/auth/passkeys/combined/registration/options', {
       headers,
-      data: { challengeId: pending.challengeId, response: invalid, label: marker },
+      data: { email: `${marker}@example.test` },
     });
-    const rejectedBody = await rejected.json();
-    const requestId = rejected.headers()['x-request-id'];
 
-    expect(rejected.status()).toBe(503);
-    expect(rejectedBody).toEqual({ error: 'authentication_unavailable' });
+    expect(begin.status()).toBe(200);
+    const pending = await begin.json();
+    const device = authenticator();
+    const rejectedResponse = device.register(pending.options.challenge, origin, rpId);
+    const suffix = randomUUID().replaceAll('-', '').slice(0, 24);
+    const rejectedId = rejectedResponse.id;
+    const constraintName = `telemetry_reject_${suffix}`;
+    const constraint = escapeIdentifier(constraintName);
+
+    await database.query(
+      `ALTER TABLE auth_credentials ADD CONSTRAINT ${constraint} CHECK (credential_id <> ${escapeLiteral(rejectedId)}) NOT VALID`,
+    );
+
+    let requestId: string;
+
+    try {
+      const rejected = await attempt.post('/auth/passkeys/combined/registration/verify', {
+        headers,
+        data: { challengeId: pending.challengeId, response: rejectedResponse },
+      });
+      const rejectedBody = await rejected.json();
+
+      expect(rejected.status()).toBe(503);
+      expect(rejectedBody).toEqual({ error: 'authentication_unavailable' });
+      requestId = rejected.headers()['x-request-id'];
+    } finally {
+      await database.query(`ALTER TABLE auth_credentials DROP CONSTRAINT ${constraint}`);
+    }
+
+    const duplicateBegin = await attempt.post('/auth/passkeys/combined/registration/options', {
+      headers,
+      data: { email: `${randomUUID()}@example.test` },
+    });
+
+    expect(duplicateBegin.status()).toBe(200);
+    const duplicatePending = await duplicateBegin.json();
+    const duplicateResponse = enrolled.device.register(duplicatePending.options.challenge, origin, rpId);
+    const duplicate = await attempt.post('/auth/passkeys/combined/registration/verify', {
+      headers,
+      data: { challengeId: duplicatePending.challengeId, response: duplicateResponse },
+    });
+    const duplicateBody = await duplicate.json();
+
+    await attempt.dispose();
+
+    expect(duplicate.status()).toBe(400);
+    expect(duplicateBody).toEqual({ error: 'passkey_invalid' });
 
     await expect
       .poll(async () => {
@@ -273,12 +308,15 @@ test(
 
     for (const sensitive of [
       marker,
+      constraintName,
       state.csrfToken,
       enrolled.result.csrfToken,
       enrolled.result.user.id,
       enrolled.device.id,
+      device.id,
       enrolled.response.response.attestationObject,
-      invalid.response.attestationObject,
+      rejectedResponse.response.attestationObject,
+      duplicateResponse.response.attestationObject,
       cookies.cookies[0].value,
     ]) {
       expect(serialized).not.toContain(sensitive);

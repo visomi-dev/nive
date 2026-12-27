@@ -8,8 +8,8 @@ import {
   encodeBytes,
   generateRecoveryPassphrase,
   membershipCrypto,
-  readRecoveryText,
   readRecoveryCopy,
+  readRecoveryText,
   writeRecoveryText,
   WebCryptoDevices,
   type DeviceCustody,
@@ -25,6 +25,7 @@ const binding: WrappingContext = {
   ownerId: crypto.randomUUID(),
   deviceId: crypto.randomUUID(),
   method: 'passkey-prf',
+  use: 'personal' as const,
   methodId: 'AQ',
   key: {
     product: 'synthetic',
@@ -183,38 +184,22 @@ describe('user-held recovery text', () => {
     });
   }, 30_000);
 
-  it('restores the generation and checkpoint from a v3 recovery file after rotation', async () => {
-    const checkpoint = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
-    const { ownerId, origin, key } = binding;
-    const { bytes } = await readRecoveryText(
-      new File([fixture.file], 'synthetic.txt', { type: 'text/plain' }),
-      key,
+  it('keeps the file’s generation and membership pin after a vault rotation', async () => {
+    const { key, ownerId, origin } = binding;
+    const restored = await readRecovery(
+      fixture.text,
+      { ...key, generation: key.generation + 1 },
       ownerId,
       origin,
       fixture.passphrase,
     );
-    const text = fixture.text
-      .replace('recovery.v4', 'recovery.v3')
-      .replace(/^Salt: .+\nNonce: .+\n/m, '')
-      .replace(/^Identity: .+$/m, `Identity: ${encodeBytes(bytes)}`)
-      .replace('Generation: 1', 'Generation: 2')
-      .replace(/^Checkpoint: .+$/m, `Checkpoint: ${checkpoint}`)
-      .replace(/^Epoch: .+$/m, 'Epoch: 5');
-    const file = new File([text], 'synthetic-v3.txt', { type: 'text/plain' });
 
-    bytes.fill(0);
+    expect(restored.recipient.key).toEqual(key);
+    expect(restored.pin).toEqual(fixture.pin);
+  });
 
-    const restored = await readRecovery(file, { ...key, generation: 2 }, ownerId, origin);
-
-    expect(restored.legacy).toBe(true);
-    expect(restored.pin).toEqual({ checkpoint, epoch: 5 });
-    expect(restored.recipient.key).toEqual({ ...key, generation: 2 });
-
-    await expect(readRecovery(file, key, ownerId, origin)).rejects.toMatchObject({ code: 'recovery-required' });
-  }, 30_000);
-
-  it('accepts the same signed recovery approval from a v3 file', async () => {
-    const { ownerId, origin, key } = binding;
+  it('rejects an obsolete recovery file before using its identity', async () => {
+    const { key, ownerId, origin } = binding;
     const { bytes } = await readRecoveryText(
       new File([fixture.file], 'synthetic.txt', { type: 'text/plain' }),
       key,
@@ -229,17 +214,8 @@ describe('user-held recovery text', () => {
 
     bytes.fill(0);
 
-    const restored = await readRecovery(text, key, ownerId, origin);
-
-    await expect(
-      recoverCheckpointApproval({} as DatabaseHttp, '/synthetic', restored, fixture.approval.proof, {
-        membership: fixture.membership,
-        enrolled: true,
-        signal: new AbortController().signal,
-        generations: [],
-      }),
-    ).resolves.toMatchObject({ deviceId: restored.recipient.deviceId });
-  }, 30_000);
+    await expect(importFile(text)).rejects.toMatchObject({ code: 'recovery-required' });
+  });
 
   it('restores pasted recovery text with the same identity and pins as a file', async () => {
     const { approval, dataKey, devices, text } = fixture;

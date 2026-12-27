@@ -97,7 +97,6 @@ services:
       - VAULT_ORIGIN
       - APP_ORIGIN
       - AUTH_ORIGIN=${AUTH_ORIGIN:?Set AUTH_ORIGIN to the published auth origin}
-      - AUTH_RP_ID=${AUTH_RP_ID:-nive.localhost}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}

@@ -3,12 +3,11 @@ import {
   keyDomainId,
   type VaultStorage,
   wrappingAad,
-  type VaultUnlock,
   type WrappedKey,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
-import type { WebCryptoCipher } from '../crypto/cipher';
+import type { BrowserVaultUnlock, VaultWrappingSecret, WebCryptoCipher } from '../crypto/cipher';
 
 import { withUnwrappedKey } from './stored-key';
 import { deviceCustodyContext } from './device-custody';
@@ -31,7 +30,8 @@ export function isLocalPasskeyOf(pin: WrappingContext, passkey: WrappingContext)
   return (
     pin.method === 'pin-argon2id' &&
     passkey.method === 'passkey-prf' &&
-    wrappingAad({ ...pin, method: passkey.method, methodId: passkey.methodId }) === wrappingAad(passkey)
+    wrappingAad({ ...pin, method: passkey.method, methodId: passkey.methodId, use: passkey.use }) ===
+      wrappingAad(passkey)
   );
 }
 
@@ -43,8 +43,8 @@ export class LocalPasskeyEnrollment {
     storage: LocalPasskeyStorage;
     original: WrappedKey;
     context: WrappingContext;
-    pin: VaultUnlock;
-    passkey: VaultUnlock;
+    pin: BrowserVaultUnlock;
+    passkey: BrowserVaultUnlock;
     crypto: WebCryptoCipher;
     signal: AbortSignal;
     current: () => void;
@@ -71,8 +71,8 @@ export class LocalPasskeyEnrollment {
     pairs: LocalPasskeyStorage;
     original: WrappedKey;
     context: WrappingContext;
-    primary: VaultUnlock;
-    alternate: VaultUnlock;
+    primary: BrowserVaultUnlock;
+    alternate: BrowserVaultUnlock;
     crypto: WebCryptoCipher;
     signal: AbortSignal;
     current: () => void;
@@ -151,12 +151,12 @@ export class LocalPasskeyEnrollment {
 async function wrapAlternateKey(
   original: WrappedKey,
   context: WrappingContext,
-  primary: VaultUnlock,
-  alternate: VaultUnlock,
+  primary: BrowserVaultUnlock,
+  alternate: BrowserVaultUnlock,
   { crypto, signal, current }: { crypto: WebCryptoCipher; signal: AbortSignal; current: () => void },
 ): Promise<WrappedKey> {
   const cancel = () => alternate.cancel();
-  let secret: Uint8Array | undefined;
+  let secret: VaultWrappingSecret | undefined;
 
   signal.addEventListener('abort', cancel, { once: true });
 
@@ -175,7 +175,10 @@ async function wrapAlternateKey(
 
     return wrapped;
   } finally {
-    secret?.fill(0);
+    if (secret instanceof Uint8Array) {
+      secret.fill(0);
+    }
+
     signal.removeEventListener('abort', cancel);
   }
 }

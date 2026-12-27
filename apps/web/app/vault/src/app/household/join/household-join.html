@@ -20,13 +20,7 @@
       } @else {
         <p i18n="@@householdInviteSignIn">Sign in with the verified email address that received this invitation.</p>
 
-        <a
-          appUI="button"
-          [href]="links.href('auth', '/auth/sign-in?returnTo=' + returnTo)"
-          i18n="@@householdInviteSignInAction"
-        >
-          Sign in
-        </a>
+        <a appUI="button" [href]="links.signIn(returnTo)" i18n="@@householdInviteSignInAction">Sign in</a>
       }
     } @else if (pending(); as request) {
       @if (approval() === 'approved') {
@@ -88,13 +82,9 @@
           <app-loading-skeleton shape="rows" />
         }
       }
-    } @else if (preview(); as invite) {
+    } @else if (preview()) {
       @if (!accepted()) {
-        @if (invite.label) {
-          <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
-        } @else {
-          <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
-        }
+        <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
 
         <button
           appUI
@@ -144,24 +134,28 @@
             Set PIN and request approval
           </button>
         } @else {
-          @if (!passkeyAction()) {
-            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-              Your device will ask for your fingerprint, face or PIN.
-            </p>
-          }
+          @if (needsFirstPasskey()) {
+            <app-create-passkey-link />
+          } @else {
+            @if (!passkeyAction()) {
+              <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+                Your device will ask for your fingerprint, face or PIN.
+              </p>
+            }
 
-          <button
-            appUI
-            #requestPasskey="appButton"
-            uiBusyDelay="300"
-            type="button"
-            class="w-fit"
-            [disabled]="!requestPasskey.pending() && busy()"
-            (click)="requestPasskey.track(request(false))"
-            i18n="@@householdUsePasskey"
-          >
-            Use fingerprint or face
-          </button>
+            <button
+              appUI
+              #requestPasskey="appButton"
+              uiBusyDelay="300"
+              type="button"
+              class="w-fit"
+              [disabled]="!requestPasskey.pending() && busy()"
+              (click)="requestPasskey.track(request(false))"
+              i18n="@@householdUsePasskey"
+            >
+              Use fingerprint or face
+            </button>
+          }
 
           <button
             appUI

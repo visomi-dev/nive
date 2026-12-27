@@ -2,17 +2,31 @@ import type { Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
 
+import { loadHome, loadHomeLayout } from './home/opening/home-loaders';
 import { householdMatcher } from './household/household-route';
 
 export const appRoutes: Routes = [
+  {
+    path: 'vault/change-proof',
+    loadComponent: () => import('./vault/change-proof/confirm-change').then((m) => m.ConfirmChange),
+  },
   {
     path: 'passkey/sign-up',
     data: { signup: true },
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
   },
   {
+    path: 'vault/passkeys/create',
+    canActivate: [fullGuard],
+    loadComponent: () => import('./shared/passkey/first-passkey/first-passkey').then((m) => m.FirstPasskey),
+  },
+  {
     path: 'passkey/sign-in',
     loadComponent: () => import('./shared/passkey/combined-ceremony').then((m) => m.CombinedCeremony),
+  },
+  {
+    path: 'passkey/recovery',
+    loadComponent: () => import('./shared/passkey/recovery/recovery-screen').then((m) => m.RecoveryScreen),
   },
   {
     path: '',
@@ -25,24 +39,18 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./vault/offline/offline').then((feature) => feature.VaultOffline),
   },
   {
-    path: 'vault/onboarding',
-    canActivate: [fullGuard],
-    loadComponent: () => import('./vault/passkey-step/passkey-step').then((m) => m.VaultPasskeyStep),
-  },
-  {
     path: 'household/invite',
     loadComponent: () => import('./household/join/household-join').then((m) => m.HouseholdJoin),
   },
   {
     path: '',
     canActivateChild: [fullGuard],
-    loadComponent: () =>
-      import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
+    loadComponent: loadHomeLayout,
     children: [
       {
         path: 'home',
         data: { personalVault: true, requiresVault: true },
-        loadComponent: () => import('./home/home').then((m) => m.Home),
+        loadComponent: loadHome,
       },
       {
         path: 'personal',

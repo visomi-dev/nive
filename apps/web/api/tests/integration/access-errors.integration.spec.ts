@@ -4,7 +4,9 @@ import { authSchema } from '@visomi-stack/backend-db';
 import { authenticator } from '@visomi-stack/dev-testing';
 import { eq } from 'drizzle-orm';
 import { generate } from 'otplib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { SessionStore } from '../../src/auth/sessions/store';
 
 import { authenticationFixture, password } from './support/auth';
 
@@ -13,22 +15,22 @@ const f = authenticationFixture();
 describe('authentication failures and method lifecycle', () => {
   it('requires email before passkey signup and denies entry until its session verifies email', async () => {
     const browser = await f.client();
-    const missing = await browser.call('POST', '/passkeys/registration/options', {});
+    const missing = await browser.call('POST', '/passkeys/combined/registration/options', {});
 
     expect(missing.status).toBe(400);
     const email = `${randomUUID()}@example.test`;
-    const options = await browser.call('POST', '/passkeys/registration/options', { email });
+    const options = await browser.call('POST', '/passkeys/combined/registration/options', { email });
     const device = authenticator();
-    const registered = await browser.call('POST', '/passkeys/registration/verify', {
+    const registered = await browser.call('POST', '/passkeys/combined/registration/verify', {
       challengeId: options.data.challengeId,
       response: device.register(options.data.options.challenge, f.origin, '127.0.0.1'),
     });
 
     expect(registered.data.access).toBe('unverified');
-    const result1 = await browser.call('GET', '/passkeys');
+    const result1 = await browser.call('GET', '/vault/unlock-passkeys');
 
     expect(result1.status).toBe(403);
-    const result2 = await browser.call('POST', '/passkeys/registration/options', {});
+    const result2 = await browser.call('POST', '/passkeys/combined/registration/options', { email });
 
     expect(result2.status).toBe(403);
     const verified = await browser.call('POST', '/email/verify', {
@@ -40,20 +42,31 @@ describe('authentication failures and method lifecycle', () => {
     const result3 = await browser.call('POST', '/password/change', { password });
 
     expect(result3.status).toBe(409);
-    const result4 = await browser.call('POST', '/password/add', { password });
+    const actionProof = await f.prove(browser, { action: 'add-password' }, { device, userId: verified.data.user.id });
+
+    const result4 = await browser.call('POST', '/password/add', {
+      password,
+      proof: actionProof,
+    });
 
     expect(result4.status).toBe(200);
     const result5 = await browser.call('POST', '/password/add', { password });
 
     expect(result5.status).toBe(409);
-    const result6 = await browser.call('POST', '/password/remove', {});
+    const removalProof = await f.prove(browser, { action: 'remove-password' }, email);
+
+    const result6 = await browser.call('POST', '/password/remove', {
+      proof: removalProof,
+    });
 
     expect(result6.status).toBe(200);
-    const listed = await browser.call('GET', '/passkeys');
-    const result7 = await browser.call('PATCH', `/passkeys/${listed.data.credentials[0].id}`, { label: 'New label' });
+    const listed = await browser.call('GET', '/vault/unlock-passkeys');
+    const result7 = await browser.call('PATCH', `/vault/unlock-passkeys/${listed.data.credentials[0].id}`, {
+      label: 'New label',
+    });
 
     expect(result7.status).toBe(204);
-    const result8 = await browser.call('DELETE', `/passkeys/${listed.data.credentials[0].id}`);
+    const result8 = await browser.call('DELETE', `/vault/unlock-passkeys/${listed.data.credentials[0].id}`);
 
     expect(result8.status).toBe(409);
     const result9 = await browser.call('POST', '/email/request', {});
@@ -103,11 +116,22 @@ describe('authentication failures and method lifecycle', () => {
     const { browser, email } = await f.signup();
     const pending = await browser.call('POST', '/password/reset/request', { email });
     const replacement = 'New synthetic password 42!';
-    const reset = await browser.call('POST', '/password/reset/complete', {
-      flowId: pending.data.flowId,
-      code: f.lastCode(email),
-      password: replacement,
+    const destroy = SessionStore.prototype.destroy;
+    const repeated = vi.spyOn(SessionStore.prototype, 'destroy').mockImplementationOnce(function (
+      this: SessionStore,
+      sid,
+      callback,
+    ) {
+      destroy.call(this, sid, () => destroy.call(this, sid, callback));
     });
+
+    const reset = await browser
+      .call('POST', '/password/reset/complete', {
+        flowId: pending.data.flowId,
+        code: f.lastCode(email),
+        password: replacement,
+      })
+      .finally(() => repeated.mockRestore());
 
     // The store rejects destroying an already-revoked SID; that cleanup failure must never restore access.
     expect(reset.status).toBe(503);
@@ -201,6 +225,8 @@ describe('authentication failures and method lifecycle', () => {
   it('never grants access when SMTP rejects delivery, including recovery and notices', async () => {
     const { email, browser } = await f.signup();
 
+    const proof = await f.prove(browser, { action: 'change-password' }, email);
+
     f.failDelivery();
     const pending = await f.client();
     const result23 = await pending.call('POST', '/password/sign-in', { email, password });
@@ -212,7 +238,7 @@ describe('authentication failures and method lifecycle', () => {
     const result24 = await pending.call('POST', '/recovery/verify', { flowId: hidden.data.flowId, code: '000000' });
 
     expect(result24.status).toBe(400);
-    const changed = await browser.call('POST', '/password/change', { password: 'Synthetic updated password!' });
+    const changed = await browser.call('POST', '/password/change', { password: 'Synthetic updated password!', proof });
 
     expect(changed.status).toBe(200);
     expect(changed.data.notificationSent).toBe(false);
@@ -221,7 +247,12 @@ describe('authentication failures and method lifecycle', () => {
   it('rejects conflicting email claims without changing the original address', async () => {
     const owner = await f.signup();
     const other = await f.signup();
-    const pending = await other.browser.call('POST', '/email/change/request', { email: owner.email });
+    const pendingProof = await f.prove(other.browser, { action: 'change-email', target: owner.email }, other.email);
+
+    const pending = await other.browser.call('POST', '/email/change/request', {
+      email: owner.email,
+      proof: pendingProof,
+    });
     const result25 = await other.browser.call('POST', '/email/change/verify', {
       flowId: pending.data.flowId,
       code: f.lastCode(owner.email),
@@ -238,7 +269,11 @@ describe('authentication failures and method lifecycle', () => {
     const result27 = await browser.call('POST', '/recovery-codes/regenerate', {});
 
     expect(result27.status).toBe(400);
-    const setup = await browser.call('POST', '/totp/setup', {});
+    const setupProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+    const setup = await browser.call('POST', '/totp/setup', {
+      proof: setupProof,
+    });
     const result28 = await browser.call('POST', '/totp/confirm', {
       enrollmentId: setup.data.enrollmentId,
       code: 'invalid',
@@ -247,7 +282,14 @@ describe('authentication failures and method lifecycle', () => {
     expect(result28.status).toBe(400);
     const code = await generate({ secret: setup.data.secret });
     const confirmed = await browser.call('POST', '/totp/confirm', { enrollmentId: setup.data.enrollmentId, code });
-    const newCodes = await browser.call('POST', '/recovery-codes/regenerate', {});
+
+    await f.establishTotp(browser, setup.data.enrollmentId);
+
+    const newCodesProof = await f.prove(browser, { action: 'regenerate-recovery-codes' }, { totp: setup.data.secret });
+
+    const newCodes = await browser.call('POST', '/recovery-codes/regenerate', {
+      proof: newCodesProof,
+    });
 
     expect(newCodes.status).toBe(200);
     const outsider = await f.client();
@@ -258,7 +300,11 @@ describe('authentication failures and method lifecycle', () => {
     });
 
     expect(result29.status).toBe(400);
-    const result30 = await browser.call('DELETE', '/totp');
+    const actionProof = await f.prove(browser, { action: 'remove-totp' }, email);
+
+    const result30 = await browser.call('DELETE', '/totp', {
+      proof: actionProof,
+    });
 
     expect(result30.status).toBe(200);
     const result31 = await browser.call('GET', '/methods');

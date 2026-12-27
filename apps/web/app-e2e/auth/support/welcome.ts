@@ -32,7 +32,7 @@ export async function resumeLegacyWelcome(page: Page): Promise<void> {
     }
 
     localStorage.setItem(
-      `nive:welcome:${session.user.id}`,
+      `nive:g1:nive:welcome:${session.user.id}`,
       JSON.stringify({
         version: 2,
         step: 'goal',

@@ -14,7 +14,7 @@ it('accepts fixed Personal document paths and keeps private selectors out of han
     `${detail}?day=2026-12-24&schedule=monthly`,
   );
   expect(vaultDocumentReturn(`${detail}?day=${id}&schedule=${id}&setup=web#${id}`)).toBe(detail);
-  expect(vaultDocumentReturn(`/es/personal/movements/${id}`)).toBe('/es/personal');
+  expect(vaultDocumentReturn(`/es/personal/movements/${id}#${id}`)).toBe('');
   expect(vaultDocumentReturn('/es/personal?setup=local&entry=welcome')).toBe('/es/personal?setup=local&entry=welcome');
   expect(vaultDocumentReturn(`/es/personal/?setup=local&entry=${id}`)).toBe('/es/personal/?setup=local');
   expect(vaultDocumentReturn('/es/personal?setup=web')).toBe('/es/personal?setup=web');
@@ -45,10 +45,12 @@ it('carries only the existing scoped Household backup parameters through handoff
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=new`)).toBe(`${backup}?${scope}&backup=new`);
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=${id}`)).toBe(`${backup}?${scope}&backup=${id}`);
   expect(vaultDocumentReturn(`${backup}?${scope}&backup=other`)).toBe(`${backup}?${scope}`);
+  expect(vaultDocumentReturn(`/es/household?${scope}&backup=new`)).toBe(`/es/household?${scope}`);
 });
 
 it('keeps public vault settings in the handoff and strips private selection fragments', () => {
   for (const path of [
+    '/es/vault/passkeys/create',
     '/es/vault/devices',
     '/en/vault/words/unlock',
     '/es/vault/delete',

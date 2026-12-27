@@ -1,11 +1,15 @@
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding|delete|(?:devices|words)(?:\/unlock)?))?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?|menu(?:\/(?:security|account|preferences|help))?|household(?:\/(?:invite|expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|change-proof|passkeys(?:\/create)?|delete|(?:devices|words)(?:\/unlock)?))?)\/?$/.test(
     path,
   );
 }
 
 export function vaultDocumentReturn(value: string): string {
   const [path] = value.split(/[?#]/, 1);
+
+  if (/^\/(?:en|es)\/vault\/passkeys\/create\/?$/.test(path)) {
+    return path;
+  }
 
   if (/^\/(?:en|es)\/household(?=\/|$)/.test(path) && vaultDocument(path)) {
     return householdDocumentReturn(value, path);
@@ -37,7 +41,7 @@ function personalDocumentReturn(value: string, path: string): string {
   }
 
   if (!vaultDocument(path)) {
-    return index;
+    return '';
   }
 
   const { searchParams } = new URL(value, 'https://internal.invalid');
@@ -78,7 +82,7 @@ function householdDocumentReturn(value: string, path: string): string {
 
   const query = new URLSearchParams({ tenantId, scopeId });
 
-  if (/\/household(?:\/settings\/backup)?\/?$/.test(path) && (backup === 'new' || identifier.test(backup))) {
+  if (/\/household\/settings\/backup\/?$/.test(path) && (backup === 'new' || identifier.test(backup))) {
     query.set('backup', backup);
   }
 

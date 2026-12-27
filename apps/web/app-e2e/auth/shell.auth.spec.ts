@@ -217,7 +217,7 @@ for (const locale of ['en', 'es'] as const) {
 
     await main.getByRole('button', { name: copy.signOut, exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('auth', `/${locale}/auth/sign-in`));
+    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/passkey/sign-in`));
   });
 
   test(`scrolls the ${locale} password sign-up page at short heights`, area, async ({ page }) => {
@@ -329,7 +329,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await expect(methods.getByRole('heading')).toBeFocused();
 
-  const passkeys = methods.getByRole('link', { name: 'Vault passkeys', exact: true });
+  const passkeys = methods.getByRole('link', { name: 'Passkey', exact: true });
 
   await expect(passkeys).toBeInViewport();
 
@@ -337,7 +337,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await expect(page).toHaveURL('/en/vault/passkeys');
 
-  await expect(heading(page, 'Vault passkeys')).toBeFocused();
+  await expect(heading(page, 'Passkey')).toBeFocused();
 });
 
 test('keeps setup and deep-link redirects outside the app frame', area, async ({ page }) => {

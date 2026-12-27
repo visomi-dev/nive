@@ -34,6 +34,8 @@ import { type ExamplePairingDraft } from '../../db/example-pairing-draft';
 import { type ExamplePairingEnrollment, withPairingPin } from '../../db/example-pairing-enrollment';
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
+import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
+import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
@@ -41,9 +43,10 @@ import { DatabaseHttp } from '../../shared/db/http';
 import { vaultMessage, vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { HouseholdApi } from '../household-api';
+import { vaultStorageKey } from '../../shared/storage/local-data';
 
 const route = '/household/invite';
-const storageKey = 'nive:household-invite';
+const storageKey = vaultStorageKey('nive:household-invite');
 const disconnected = () => false;
 
 type Pending = {
@@ -61,7 +64,7 @@ function expiredInvite(error: unknown) {
 
 @Component({
   selector: 'app-household-join',
-  imports: [VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
+  imports: [CreatePasskeyLink, VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
   providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
   templateUrl: './household-join.html',
 })
@@ -114,6 +117,7 @@ export class HouseholdJoin {
   protected readonly accepted = stateSignal(false);
   protected readonly preview = stateSignal<Preview | null>(null);
   protected readonly error = stateSignal('');
+  protected readonly needsFirstPasskey = stateSignal(false);
   protected readonly pinSelected = stateSignal(false);
   protected readonly pin = stateSignal('');
   protected readonly confirmation = stateSignal('');
@@ -160,9 +164,9 @@ export class HouseholdJoin {
             backed: true,
             ownerId: session.id,
             key: preview.key,
+            use: 'household',
             draft: localDraft,
             usePin,
-            createNew: false,
             supplied: code,
             signal,
             prf,
@@ -277,6 +281,8 @@ export class HouseholdJoin {
     const pending = this.pending();
 
     if (pending) {
+      clearCombinedPrf(this.view);
+
       await this.call({ step: 'cancel', requestId: pending.proof.requestId }).catch(() => undefined);
 
       this.exchange.clearRecipient();
@@ -310,9 +316,7 @@ export class HouseholdJoin {
       }
 
       if (this.link && this.session.status() === 'ready' && this.links.origin('auth')) {
-        const query = new URLSearchParams({ returnTo: route });
-
-        this.view?.location.replace(this.links.href('auth', `/auth/sign-in?${query}`));
+        this.view?.location.replace(this.links.signIn(route));
       }
     } catch (error) {
       this.error.set(vaultWorkspaceNotice(error, true, false));
@@ -363,6 +367,7 @@ export class HouseholdJoin {
       const passkeys = await this.api.credentials(signal).catch(() => undefined);
 
       this.credentialIds = passkeys?.credentialIds;
+      this.needsFirstPasskey.set(this.credentialIds?.length === 0);
     } catch (error) {
       if (!expiredInvite(error)) {
         throw error;
@@ -446,6 +451,10 @@ export class HouseholdJoin {
       await work(signal);
     } catch (error) {
       if (!this.lifetime.signal.aborted) {
+        if (error instanceof VaultError && error.code === 'passkey-required') {
+          this.needsFirstPasskey.set(true);
+        }
+
         this.error.set(vaultWorkspaceNotice(error, true, false));
       }
     } finally {

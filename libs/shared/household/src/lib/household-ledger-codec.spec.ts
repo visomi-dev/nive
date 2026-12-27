@@ -20,6 +20,17 @@ const recurring = {
 const fixtureMonth = (index: number) => ['2026-12', '2026-01', '2025-09'][index % 3];
 const base = createHouseholdLedger('MXN', owner);
 
+it('creates a monolithic v2 Household and publishes a v3 index when using blocks', async () => {
+  expect(base.version).toBe(2);
+
+  await expect(readHouseholdLedger(JSON.stringify(base), async () => undefined)).resolves.toEqual(base);
+
+  const { publish } = diffHouseholdLedger(undefined, base, 0, id);
+
+  expect(publish).toHaveLength(1);
+  expect(JSON.parse(publish[0].text)).toMatchObject({ version: 3, blocks: [] });
+});
+
 function ledger(count: number, version: HouseholdLedger['version'] = 3): HouseholdLedger {
   const countExpenses = Math.ceil(count / 2);
   const entry = (index: number) => ({
@@ -47,17 +58,21 @@ function ledger(count: number, version: HouseholdLedger['version'] = 3): Househo
   };
 }
 
-it.each([1, 2] as const)('reads legacy v%s without changing the records or loading blocks', async (version) => {
-  const entries = ledger(8, version);
+it('reads monolithic v2 without changing the records or loading blocks and rejects v1', async () => {
+  const entries = ledger(8, 2);
   const input = JSON.stringify({
     ...entries,
-    ...(version === 2 && { inviteLabels: { [id()]: { name: 'Synthetic invitation' } } }),
+    inviteLabels: { [id()]: { name: 'Synthetic invitation' } },
   });
   const output = await readHouseholdLedger(input, () => Promise.reject(new Error('unexpected block')));
 
   expect(output).toEqual(JSON.parse(input));
 
-  await expect(readHouseholdLedger(JSON.stringify(ledger(801, version)), async () => undefined)).rejects.toThrow();
+  await expect(
+    readHouseholdLedger(JSON.stringify({ ...entries, version: 1 }), async () => undefined),
+  ).rejects.toThrow();
+
+  await expect(readHouseholdLedger(JSON.stringify(ledger(801, 2)), async () => undefined)).rejects.toThrow();
 });
 
 it('restores the order, flags and recurring links of 5,000 maximum-width entries', async () => {

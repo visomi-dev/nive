@@ -1,9 +1,7 @@
 import { Service, inject } from '@angular/core';
-import { Router } from '@angular/router';
-import { DOCUMENT } from '@angular/common';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
-import { webSurface } from '../../shared/web-surface';
 import { Action } from '../shared/action';
 import { AuthHttp } from '../shared/http';
 
@@ -19,8 +17,7 @@ type LogoutOptions = {
 export class Logout {
   private readonly action = inject(Action);
   private readonly http = inject(AuthHttp);
-  private readonly router = inject(Router);
-  private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly session = inject(Session);
 
@@ -46,15 +43,7 @@ export class Logout {
           }
         }
 
-        const view = this.document.defaultView;
-
-        if (view && webSurface(this.document) !== 'auth' && this.links.origin('auth')) {
-          view.location.replace(this.links.href('auth', '/auth/sign-in'));
-
-          return;
-        }
-
-        await this.router.navigate(['/auth/sign-in']);
+        this.documentNavigation.start(this.links.signIn(null, true), { replace: true });
       },
       { name: 'logout', queueBeforeReady },
     );

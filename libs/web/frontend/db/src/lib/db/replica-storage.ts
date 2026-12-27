@@ -20,6 +20,7 @@ import {
 
 import {
   observePendingWrite,
+  recoverPendingWrite,
   outboxVersion,
   requirePendingWriteHead,
   requireSameWriteTargets,
@@ -32,9 +33,7 @@ import {
   draftKey,
   localDraftSchema,
   outboxSchema,
-  putOutbox,
   readLocalDraft,
-  recoverBrowserOutbox,
   removeOutbox,
   requireEditableDraft,
   sameDraft,
@@ -260,14 +259,14 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     return result.data;
   }
 
-  async claimPending(id: string): Promise<PendingWrite | undefined> {
+  async claimPending(id: string, operationId?: string): Promise<PendingWrite | undefined> {
     let value: PendingWrite | undefined;
 
     await this.writeOutbox(async () => {
       const pending = await this.pendingEntry(id);
 
-      if (pending?.draft) {
-        await putOutbox(this.database, id, { ...pending, draft: false });
+      if (pending?.draft && (operationId === undefined || pending.value.operationId === operationId)) {
+        await this.database.outbox.put({ ...pending, draft: false }, id);
       }
 
       value = pending?.value;
@@ -289,7 +288,11 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     const value = await this.read('outbox', id);
     const result = outboxSchema.safeParse(value);
 
-    return result.success && result.data.value.operationId === operationId && result.data.needsRebase === true;
+    if (!result.success || result.data.value.operationId !== operationId) {
+      return false;
+    }
+
+    return result.data.needsRebase === true;
   }
 
   async localDraft(key: string): Promise<StoredDraft | undefined> {
@@ -336,11 +339,13 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       replaceDraft,
       localDraft,
       localDraftId,
+      editable,
     }: {
       current?: () => void;
       replaceDraft?: string;
       localDraft?: { key: string; envelope: StoredDraft };
       localDraftId?: string;
+      editable?: true;
     } = {},
   ): Promise<void> {
     if (localDraft && !expected) {
@@ -378,23 +383,21 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         throw new VaultError('revision-conflict');
       }
 
-      if (authorize || replaceDraft !== undefined || value.protocol === 2) {
-        const pin = await this.pin(id);
+      const pin = await this.pin(id);
 
-        authorize?.();
-        requirePendingWriteHead(value, pin);
+      authorize?.();
+      requirePendingWriteHead(value, pin);
 
-        await this.requireRevisions(id, value);
-      }
+      await this.requireRevisions(id, value);
 
       if (localDraft) {
         await consumeLocalDraft(this.database, localDraft, raw, authorize);
       }
 
       if (current.success && replaceDraft === undefined) {
-        await putOutbox(this.database, id, current.data);
+        await this.database.outbox.put(current.data, id);
       } else {
-        await putOutbox(this.database, id, { version: outboxVersion, value, seen: false, draft: value.protocol === 1 });
+        await this.database.outbox.put({ version: outboxVersion, value, seen: false, draft: editable === true }, id);
 
         await setOutboxDraft(this.database, id, value.operationId, localDraftId);
       }
@@ -468,7 +471,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
       await this.requireRevisions(id, value);
 
-      await putOutbox(this.database, id, { version: outboxVersion, value, seen: false });
+      await this.database.outbox.put({ version: outboxVersion, value, seen: false }, id);
 
       await setOutboxDraft(this.database, id, operationId);
 
@@ -534,20 +537,19 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.installSnapshot(id, replacement.units);
 
         if (pending.success) {
-          const progress = recoverBrowserOutbox(pending.data, replacement.units, events);
+          const progress = recoverPendingWrite(pending.data.value, pending.data, replacement.units, events);
 
-          await putOutbox(this.database, id, { ...pending.data, ...progress });
+          await this.database.outbox.put({ ...pending.data, ...progress }, id);
         }
       } else if (pending.success && !pending.data.seen) {
         const { needsRebase, ...entry } = pending.data;
         const progress = observePendingWrite(entry.value, events, entry.observed);
 
         if (progress.observed > 0) {
-          await putOutbox(this.database, id, {
-            ...entry,
-            ...progress,
-            needsRebase: progress.seen ? undefined : needsRebase,
-          });
+          await this.database.outbox.put(
+            { ...entry, ...progress, needsRebase: progress.seen ? undefined : needsRebase },
+            id,
+          );
         }
       }
 

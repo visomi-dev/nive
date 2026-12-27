@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, request as nodeRequest } from 'node:http';
-import type { AddressInfo, Server } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -12,7 +12,6 @@ import { promisify } from 'node:util';
 import { createDatabase } from '@visomi-stack/backend-db';
 import { authenticator, startHttpChild } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
-import { SMTPServer } from 'smtp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { loadApi } from '../../src/api-module';
@@ -24,9 +23,6 @@ const output = join(root, 'dist/apps/web/gateway');
 let directory: string;
 let postgres: Awaited<ReturnType<typeof testPostgres>>;
 let probe: ReturnType<typeof createDatabase>;
-let smtp: SMTPServer;
-let smtpPort: number;
-const messages: string[] = [];
 
 beforeAll(async () => {
   await mkdir(join(root, 'tmp/api-e2e'), { recursive: true });
@@ -37,32 +33,9 @@ beforeAll(async () => {
   directory = temporary;
   postgres = cluster;
   probe = createDatabase(postgres.url);
-  smtp = new SMTPServer({
-    disabledCommands: ['AUTH', 'STARTTLS'],
-    logger: false,
-    onData(stream, _session, callback) {
-      let raw = '';
-
-      stream.on('data', (chunk) => {
-        raw += String(chunk);
-      });
-      stream.on('end', () => {
-        messages.push(raw);
-        callback();
-      });
-    },
-  });
-
-  await new Promise<void>((ready) => smtp.listen(0, '127.0.0.1', ready));
-
-  smtpPort = ((smtp as unknown as { server: Server }).server.address() as AddressInfo).port;
 }, 120000);
 
 afterAll(async () => {
-  if (smtp) {
-    await new Promise<void>((ready) => smtp.close(ready));
-  }
-
   await probe?.close();
 
   await postgres?.stop();
@@ -85,7 +58,9 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
   const authOrigin = `${protocol}://auth.nive.localhost:${port}`;
   const vaultOrigin = `${protocol}://vault.nive.localhost:${port}`;
   const mainOrigin = `${protocol}://www.nive.localhost:${port}`;
-  const gateway = await startHttpChild([join(output, 'main.js')], {
+  const mailbox = join(directory, `mailbox-${port}.jsonl`);
+  const args = databaseUrl ? ['--import', join(root, 'libs/backend/shared/tests/support/mail-double.ts')] : [];
+  const gateway = await startHttpChild([...args, join(output, 'main.js')], {
     cwd: directory,
     env: {
       NODE_ENV: 'test',
@@ -98,11 +73,11 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
       ...(databaseUrl
         ? {
             SMTP_HOST: '127.0.0.1',
-            SMTP_PORT: String(smtpPort),
+            SMTP_PORT: '2525',
+            TEST_MAILBOX_PATH: mailbox,
             SMTP_FROM: 'auth@example.test',
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
-            AUTH_RP_ID: 'nive.localhost',
             SESSION_SECRET: randomBytes(32).toString('base64url'),
           }
         : {}),
@@ -115,6 +90,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
     appUrl: `http://app.nive.localhost:${port}`,
     appOrigin: `${protocol}://app.nive.localhost:${port}`,
     siteUrl: `http://www.nive.localhost:${port}`,
+    mailbox,
     authOrigin,
     vaultOrigin,
     mainOrigin,
@@ -421,7 +397,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
       connection.searchParams.set('application_name', name);
       const gateway = await launch(connection.toString(), trustProxy, secure);
-      const { authOrigin } = gateway;
+      const { authOrigin, vaultOrigin } = gateway;
       const device = authenticator();
       const clients = {
         auth: { cookie: '', token: '' },
@@ -433,7 +409,7 @@ describe('compiled ESM gateway and embedded API', () => {
         method: string,
         path: string,
         body?: unknown,
-        surface: 'auth' | 'app' | 'vault' = 'auth',
+        surface: 'auth' | 'app' | 'vault' = 'vault',
       ) => {
         const origin = { auth: authOrigin, app: gateway.appOrigin, vault: gateway.vaultOrigin }[surface];
         const client = clients[surface];
@@ -479,34 +455,36 @@ describe('compiled ESM gateway and embedded API', () => {
       try {
         const anonymous = await request('GET', '/session');
 
-        clients.auth.token = anonymous.body.csrfToken;
+        clients.vault.token = anonymous.body.csrfToken;
         expect(anonymous.status).toBe(200);
         expect(anonymous.body.authenticated).toBe(false);
-        const denied = await request('GET', '/passkeys', undefined, 'vault');
+        const denied = await request('GET', '/passkeys');
 
         expect(denied.status).toBe(404);
         expect(denied.body).toEqual({ error: 'not_found' });
-        const csrfToken = clients.auth.token;
+        const csrfToken = clients.vault.token;
 
-        clients.auth.token = 'synthetic_invalid_csrf';
-        const forbidden = await request('POST', '/passkeys/registration/options', {});
+        clients.vault.token = 'synthetic_invalid_csrf';
+        const forbidden = await request('POST', '/passkeys/combined/registration/options', {});
 
-        clients.auth.token = csrfToken;
+        clients.vault.token = csrfToken;
         expect(forbidden.status).toBe(403);
         expect(forbidden.body).toEqual({ error: 'csrf_invalid' });
-        const signup = await request('POST', '/passkeys/registration/options', {
+        const signup = await request('POST', '/passkeys/combined/registration/options', {
           email: `${randomUUID()}@example.test`,
         });
-        const originalCookie = clients.auth.cookie;
-        const registered = await request('POST', '/passkeys/registration/verify', {
+        const originalCookie = clients.vault.cookie;
+        const registered = await request('POST', '/passkeys/combined/registration/verify', {
           challengeId: signup.body.challengeId,
-          response: device.register(signup.body.options.challenge, authOrigin, 'nive.localhost'),
+          response: device.register(signup.body.options.challenge, vaultOrigin, 'vault.nive.localhost'),
         });
 
         expect(registered.status).toBe(201);
-        expect(clients.auth.cookie).not.toBe(originalCookie);
-        clients.auth.token = registered.body.csrfToken;
-        const sent = messages.at(-1);
+        expect(clients.vault.cookie).not.toBe(originalCookie);
+        clients.vault.token = registered.body.csrfToken;
+        const mailLog = await readFile(gateway.mailbox, 'utf8');
+        const messages = mailLog.trimEnd().split('\n');
+        const { raw: sent } = JSON.parse(messages.at(-1)!) as { raw: string };
         const code = sent?.match(/\b\d{6}\b/)?.[0];
 
         if (!sent || !code) {
@@ -519,14 +497,14 @@ describe('compiled ESM gateway and embedded API', () => {
         const verified = await request('POST', '/email/verify', { flowId: registered.body.flowId, code });
 
         expect(verified.status).toBe(200);
-        clients.auth.token = verified.body.csrfToken;
-        for (const surface of ['app', 'vault'] as const) {
+        clients.vault.token = verified.body.csrfToken;
+        for (const surface of ['app', 'auth'] as const) {
           const verifier = randomBytes(32).toString('base64url');
           const initial = await request('GET', '/session', undefined, surface);
 
           clients[surface].token = initial.body.csrfToken;
           const issued = await request('POST', '/handoff/issue', {
-            target: surface === 'app' ? gateway.appOrigin : gateway.vaultOrigin,
+            target: surface === 'app' ? gateway.appOrigin : authOrigin,
             challenge: createHash('sha256').update(verifier).digest('base64url'),
           });
 
@@ -544,21 +522,21 @@ describe('compiled ESM gateway and embedded API', () => {
           expect(replay.status).toBe(401);
         }
 
-        const listed = await request('GET', '/passkeys', undefined, 'app');
+        const listed = await request('GET', '/passkeys/vault-credentials');
         const vaultCookie = clients.vault.cookie;
 
         expect(listed.status).toBe(200);
-        expect(listed.body.credentials).toHaveLength(1);
+        expect(listed.body.credentialIds).toHaveLength(1);
         clients.vault.cookie = clients.app.cookie;
-        const rejected = await request('GET', '/session', undefined, 'vault');
+        const rejected = await request('GET', '/session');
 
         expect(rejected.body.authenticated).toBe(false);
         clients.vault.cookie = clients.app.cookie.replace(/visomi\.app=/, 'visomi.sid=');
-        const wrongSignature = await request('GET', '/session', undefined, 'vault');
+        const wrongSignature = await request('GET', '/session');
 
         expect(wrongSignature.body.authenticated).toBe(false);
         clients.vault.cookie = vaultCookie;
-        const logout = await request('POST', '/logout', {}, 'vault');
+        const logout = await request('POST', '/logout', {});
 
         expect(logout.status).toBe(204);
         const account = await request('GET', '/session', undefined, 'app');
@@ -566,12 +544,12 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(account.body.authenticated).toBe(false);
         const session = await request('GET', '/session');
 
-        clients.auth.token = session.body.csrfToken;
+        clients.vault.token = session.body.csrfToken;
         expect(session.body.authenticated).toBe(false);
-        const pending = await request('POST', '/passkeys/authentication/options', {});
-        const login = await request('POST', '/passkeys/authentication/verify', {
+        const pending = await request('POST', '/passkeys/combined/authentication/options', {});
+        const login = await request('POST', '/passkeys/combined/authentication/verify', {
           challengeId: pending.body.challengeId,
-          response: device.authenticate(pending.body.options.challenge, authOrigin, 'nive.localhost', {
+          response: device.authenticate(pending.body.options.challenge, vaultOrigin, 'vault.nive.localhost', {
             userId: registered.body.user.id,
           }),
         });

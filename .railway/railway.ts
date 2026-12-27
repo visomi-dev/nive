@@ -119,6 +119,7 @@ export default defineRailway((context) => {
     },
   });
 
+  // Keep autodeploy disabled for the single-passkey release window. See docs/deployment.md.
   const gateway = service('web-gateway', {
     source: github('visomi-dev/nive', { branch: 'main', checkSuites: true }),
     domains: [
@@ -148,7 +149,6 @@ export default defineRailway((context) => {
       AUTH_ORIGIN: `https://${authHost}`,
       APP_ORIGIN: `https://${appHost}`,
       APEX_ORIGIN: `https://${apexHost}`,
-      AUTH_RP_ID: apexHost,
       VAULT_ORIGIN: `https://${vaultHost}`,
       NG_ALLOWED_HOSTS: `${authHost},${appHost},${vaultHost}`,
       SESSION_SECRET: preserve(),

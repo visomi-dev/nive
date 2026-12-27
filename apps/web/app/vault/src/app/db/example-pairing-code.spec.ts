@@ -293,6 +293,7 @@ it('authenticates the checkpoint after recovery enrollment and rotation and reje
     key: proof.key,
     deviceId: signer.deviceId,
     method: 'passkey-prf',
+    use: 'personal' as const,
     methodId: 'AQ',
     origin: 'https://vault.example.test',
   } as const;

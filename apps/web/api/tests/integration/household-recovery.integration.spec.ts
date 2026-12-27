@@ -1,17 +1,21 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { householdDirectorySchema, householdRemovalSchema } from '@nive/household/access';
-import { vaultSchema } from '@visomi-stack/backend-db';
+import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { AuthMail } from '@visomi-stack/backend-shared';
 import { verifyMembershipRecord } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
+import { ChangeProof } from '../../src/auth/change-proof/service';
+import { authService } from '../support/injection';
+import { replacementVaults, requireReplacementBackup, type ReplacementPinScope } from '../../src/db/passkey-removal';
 import { membershipCrypto } from '../../src/db/device-proof';
 
 import { denied, household, joinHousehold, fresh } from './support/household';
-import { browserSession, enableBackupObjects, resource } from './support/persistence';
+import { authRuntime, browserSession, enableBackupObjects, origin, resource } from './support/persistence';
 import { recoveryCopyFixture } from './support/recovery';
-import { deliver, identity, membershipHead, prove, request, transition } from './support/vault';
+import { boot, deliver, identity, membershipHead, prove, request, transition } from './support/vault';
 
 enableBackupObjects((objects) => objects);
 
@@ -112,6 +116,10 @@ it.each(['owner', 'co-admin', 'member'] as const)(
     await expect(account.call(approve, 'POST', { ...record, recoveryCopy }, freshHeaders)).resolves.toMatchObject({
       status: 200,
     });
+
+    const inventory = await resource.db.transaction((tx) => replacementVaults(resource.db, tx, principal.id));
+
+    expect(inventory).toContainEqual(expect.objectContaining({ ...target, kind: 'family', words: true }));
 
     const enrolled = await membershipHead(owner, target);
     const next = await request(account, target, identity());
@@ -391,4 +399,86 @@ it('lets a member revoke a lost device and its own backup together and finish ro
     status: 200,
     body: { copies: [expect.objectContaining({ recipient: expect.objectContaining({ deviceId: keptBackup.id }) })] },
   });
+});
+
+it('checks Personal and joined Household backup independently before replacing a passkey', async () => {
+  const room = await household();
+  const account = room.member;
+
+  await joinHousehold(room, account);
+
+  const created = await account.call('/vault/workspaces/setup', 'POST', {});
+
+  expect(created.status).toBe(200);
+  const personal = { tenantId: created.body.tenantId, scopeId: created.body.scopeId };
+
+  await boot({ ...room, owner: account, target: personal }, identity());
+
+  const userId = account.actor.principal.id;
+  const inventory = await resource.db.transaction((tx) => replacementVaults(resource.db, tx, userId));
+
+  expect(inventory).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ ...personal, kind: 'personal', words: false }),
+      expect.objectContaining({ ...room.target, kind: 'family', words: false }),
+    ]),
+  );
+
+  const [key] = await resource.db
+    .insert(authSchema.credentials)
+    .values({
+      id: randomUUID(),
+      userId,
+      credentialId: randomBytes(32).toString('base64url'),
+      publicKey: Buffer.from('synthetic-public-key').toString('base64url'),
+      rpId: authRuntime.config.vaultRpId,
+      backupEligible: false,
+      backupState: false,
+      purpose: 'combined',
+    })
+    .returning();
+  const sendProofCode = vi.fn<AuthMail['code']>().mockResolvedValue(undefined);
+  const proofs = authService(ChangeProof, resource.db, authRuntime.config, [
+    { provide: AuthMail, useValue: { code: sendProofCode } },
+  ]);
+  const browser = { sid: account.actor.sessionId, current: account.actor.principal, origin };
+  const verifier = randomBytes(32).toString('base64url');
+  const { operationId } = await proofs.start(
+    browser,
+    {
+      method: 'email',
+      verifier,
+      intent: { action: 'remove-passkey', target: key.id },
+    },
+    'en',
+  );
+
+  await proofs.verify(browser, { operationId, verifier, code: sendProofCode.mock.calls[0][2] });
+
+  await expect(
+    account.call(`/vault/unlock-passkeys/${key.id}`, 'DELETE', {
+      proof: { operationId, verifier },
+    }),
+  ).resolves.toMatchObject({ status: 409, body: { error: 'vault_backup_required' } });
+
+  const [proof] = await resource.db.select().from(authSchema.flows).where(eq(authSchema.flows.id, operationId));
+
+  expect(proof.consumedAt).toBeNull();
+
+  const check = (pins: ReplacementPinScope[]) =>
+    resource.db.transaction((tx) => requireReplacementBackup(resource.db, tx, userId, pins));
+  const personalPin = { ...personal, generation: 1 };
+  const householdPin = { ...room.target, generation: 1 };
+
+  await expect(check([personalPin])).rejects.toMatchObject({
+    code: 'vault_backup_required',
+    body: expect.objectContaining({ ...room.target, kind: 'family' }),
+  });
+
+  await expect(check([householdPin])).rejects.toMatchObject({
+    code: 'vault_backup_required',
+    body: expect.objectContaining({ ...personal, kind: 'personal' }),
+  });
+
+  await expect(check([personalPin, householdPin])).resolves.toBeUndefined();
 });

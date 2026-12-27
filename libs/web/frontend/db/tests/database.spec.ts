@@ -27,12 +27,11 @@ it('opens native version-one ciphertext databases without upgrading or resetting
         const keyId = contracts.keyDomainId(owner, wrapped.context.key);
         const unitId = contracts.vaultUnitId(owner, envelope.context);
         const operationId = contracts.createOperationId(crypto);
-        const pending = {
-          protocol: 1 as const,
+        const pending = contracts.syncBatchSchema.parse({
+          protocol: 2 as const,
           operationId,
-          expectedRevision: 0,
+          writes: [{ expectedRevision: 0, envelope }],
           head: { cursor: 0, checkpoint: null },
-          envelope,
           authorization: {
             key: envelope.context.key,
             target: envelope.context.target,
@@ -43,7 +42,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
             bodyHash: api.encodeBytes(new Uint8Array(32)),
             signature: api.encodeBytes(new Uint8Array(64)),
           },
-        };
+        });
         const pin = { cursor: 7, checkpoint: api.encodeBytes(new Uint8Array(32).fill(9)), generation: 3, epoch: 4 };
         const create = (name: string, vault: boolean) =>
           new Promise<IDBDatabase>((resolve, reject) => {
@@ -74,7 +73,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
 
           tx.objectStore('pins').put(pin, 'synthetic-stream');
           tx.objectStore('units').put(envelope, JSON.stringify(['synthetic-stream', envelope.context.objectId]));
-          tx.objectStore('outbox').put({ value: pending, seen: false }, 'synthetic-stream');
+          tx.objectStore('outbox').put({ version: api.outboxVersion, value: pending, seen: false }, 'synthetic-stream');
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
         });

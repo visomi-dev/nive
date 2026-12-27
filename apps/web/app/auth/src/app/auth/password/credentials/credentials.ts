@@ -1,5 +1,4 @@
-import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
-import { Component, afterNextRender, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -12,18 +11,16 @@ import { Journey } from '@nive/web-angular/auth/shared/journey';
 import { emailMessage, requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
 import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
-import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
 
 @Component({
   selector: 'app-password-credentials',
-  imports: [NavigationHeading, WelcomeArt, Button, Heading, Link, Field, Input, FormField, RouterLink, AuthFeedback],
-  providers: [Action, AuthHttp, Passwords, Passkeys],
+  imports: [NavigationHeading, Button, Heading, Link, Field, Input, FormField, RouterLink, AuthFeedback],
+  providers: [Action, AuthHttp, Passwords],
   templateUrl: './credentials.html',
 })
 export class PasswordCredentials {
   private readonly route = inject(ActivatedRoute);
   private readonly passwords = inject(Passwords);
-  private readonly passkeys = inject(Passkeys);
   private readonly journey = inject(Journey);
   private readonly router = inject(Router);
 
@@ -48,9 +45,6 @@ export class PasswordCredentials {
     disabled(path, { when: () => this.action.busy() });
   });
 
-  readonly title = this.signup
-    ? $localize`:@@authPasswordSignUpTitle:Create your account`
-    : $localize`:@@authPasswordSignInTitle:Sign in with a password`;
   readonly emailLabel = $localize`:@@authEmail:Email address`;
   readonly passwordLabel = $localize`:@@authPassword:Password`;
   readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;
@@ -66,7 +60,6 @@ export class PasswordCredentials {
       action: async () =>
         this.action.run(
           async () => {
-            this.passkeys.cancel();
             const { email: address, password } = this.model();
 
             try {
@@ -98,13 +91,4 @@ export class PasswordCredentials {
   protected togglePasswordVisibility(): void {
     this.visible.update((value) => !value);
   }
-
-  private readonly initialize = afterNextRender(() => {
-    if (!this.signup) {
-      void this.passkeys
-        .authenticate(true)
-        .then(() => this.navigation.complete())
-        .catch(() => undefined);
-    }
-  });
 }

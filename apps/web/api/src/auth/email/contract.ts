@@ -1,6 +1,7 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofField } from '../change-proof/reference';
 import { emailSchema } from '../email/schema';
 import {
   commonErrors,
@@ -60,11 +61,11 @@ export const emailContracts = {
     tags: ['email'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ email: emailSchema }) }),
+    request: z.object({ body: z.strictObject({ email: emailSchema, ...proofField }) }),
     responses: {
       ...commonErrors,
       202: {
-        description: 'New email proof issued after recent authentication.',
+        description: 'New-address code issued after account-change proof.',
         content: { 'application/json': { schema: pendingSchema } },
       },
     },

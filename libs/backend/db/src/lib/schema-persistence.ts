@@ -46,7 +46,6 @@ export const memberships = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     householdRole: text('household_role').$type<'owner' | 'co-admin' | 'member'>(),
     householdId: uuid('household_id'),
-    householdLabel: text('household_label'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.userId] }),
@@ -58,7 +57,7 @@ export const memberships = pgTable(
     check(
       'persistence_household_role',
       sql`
-      (${t.householdRole} IS NULL AND ${t.householdId} IS NULL AND ${t.householdLabel} IS NULL)
+      (${t.householdRole} IS NULL AND ${t.householdId} IS NULL)
       OR (${t.householdId} IS NOT NULL AND ${t.householdRole} IS NOT NULL AND (
         (${t.owner} AND ${t.householdRole} = 'owner')
         OR (NOT ${t.owner} AND ${t.householdRole} IN ('co-admin', 'member'))

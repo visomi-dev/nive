@@ -6,16 +6,15 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { address, completeAuthRequest, expect, password, surfacePath, virtualPasskey } from './fixtures';
 import { button, heading, pin } from './welcome';
+import { enterEmail, enterSignup, verifyEmail } from './combined-passkey';
 
 const labels = {
   en: {
     email: 'Email address',
-    passkey: 'Create with fingerprint or face',
     password: 'Use a password',
     create: 'Create an account',
     verification: 'Check your email',
     code: 'Verification code',
-    vaultPasskey: 'Create my passkey',
     plan: 'Your plan',
     submitPlan: 'See my plan',
     manual: 'Continue by hand',
@@ -42,12 +41,10 @@ const labels = {
   },
   es: {
     email: 'Correo electrónico',
-    passkey: 'Crear con huella o rostro',
     password: 'Usar contraseña',
     create: 'Crear una cuenta',
     verification: 'Revisa tu correo',
     code: 'Código de verificación',
-    vaultPasskey: 'Crear mi llave de acceso',
     plan: 'Tu plan',
     submitPlan: 'Ver mi plan',
     manual: 'Seguir a mano',
@@ -172,9 +169,32 @@ export async function shortSignup(
   await take('01-account');
 
   if (keys) {
-    await page.getByLabel(copy.email, { exact: true }).fill(email);
+    await enterSignup(page, locale);
 
-    await button(page, copy.passkey).click();
+    await enterEmail(page, email, locale);
+
+    await expect(page.getByLabel(copy.code, { exact: true })).toBeVisible();
+
+    await take('03-verify');
+
+    if (dir) {
+      await takeVerificationEmail(page, dir, email, locale);
+    }
+
+    await verifyEmail(page, email, locale);
+
+    const fallback = button(page, locale === 'es' ? 'Usar la misma llave de acceso' : 'Use the same passkey');
+    const welcome = page.waitForURL(`**/${locale}/welcome`);
+
+    await Promise.race([welcome, fallback.waitFor()]);
+
+    const needsFallback = await fallback.isVisible();
+
+    if (needsFallback) {
+      await fallback.click();
+    }
+
+    await welcome;
   } else {
     await page.getByRole('link', { name: copy.password, exact: true }).click();
 
@@ -189,29 +209,15 @@ export async function shortSignup(
     await page.locator('#account-password').fill(password);
 
     await completeAuthRequest(page, 'password/sign-up', () => button(page, copy.create).press('Enter'));
-  }
 
-  await expect(heading(page, copy.verification)).toBeVisible();
+    await expect(heading(page, copy.verification)).toBeVisible();
 
-  await take('03-verify');
+    await take('03-verify');
 
-  const code = await readMailCode(email);
+    const code = await readMailCode(email);
 
-  if (dir && method === 'passkey') {
-    await takeVerificationEmail(page, dir, email, locale);
-  }
+    await completeAuthRequest(page, 'email/verify', () => page.getByLabel(copy.code, { exact: true }).fill(code));
 
-  await completeAuthRequest(page, 'email/verify', () => page.getByLabel(copy.code, { exact: true }).fill(code));
-
-  if (keys) {
-    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/vault/onboarding`));
-
-    await expect(button(page, copy.vaultPasskey)).toBeVisible();
-
-    await take('04-vault-passkey');
-
-    await button(page, copy.vaultPasskey).click();
-  } else {
     await expect(page).toHaveURL(surfacePath('vault', `/${locale}/welcome`));
 
     await expect(page.getByLabel(copy.pin, { exact: true })).toBeVisible();
@@ -251,7 +257,7 @@ export async function useDeferredRecoveryFixture(page: Page, deferred = true) {
 
       await page.evaluate((path) => {
         for (const key of Object.keys(sessionStorage)) {
-          if (key.startsWith('vault-recovery-enrollment:') && key.endsWith(path)) {
+          if (key.startsWith('nive:g1:vault-recovery-enrollment:') && key.endsWith(path)) {
             sessionStorage.removeItem(key);
           }
         }
@@ -333,7 +339,7 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
 
     await confirmShortBackup(page, locale, take);
 
-    const credentials = await keys.credentialIds('vault.nive.localhost');
+    const credentials = await keys.credentialIds();
 
     expect(credentials).toHaveLength(1);
   }

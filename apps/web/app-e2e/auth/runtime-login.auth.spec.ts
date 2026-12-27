@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { workspaceRoot } from '@nx/devkit';
 
+import { beginApproval } from './support/change-confirmation';
 import { expect, signup, test, surfacePath } from './support/fixtures';
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
@@ -49,6 +50,8 @@ test(
       ).toBeVisible();
 
       await expect(page.getByText('Approve only if you just started this request.', { exact: true })).toBeVisible();
+
+      await beginApproval(page, { email });
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code!);
 

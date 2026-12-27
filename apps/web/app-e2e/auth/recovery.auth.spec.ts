@@ -1,6 +1,7 @@
 import type { APIRequestContext, Response } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { beginApproval } from './support/change-confirmation';
 import {
   authClientHeaders,
   expect,
@@ -58,8 +59,6 @@ test(
 
     await expectRecoveryEntry(context.request);
 
-    await page.getByText('Use a password', { exact: true }).click();
-
     await page.getByLabel('New password', { exact: true }).fill('Recovered synthetic password 42!');
 
     const firstPreparation = page.waitForResponse(
@@ -79,8 +78,6 @@ test(
     await expect(page.getByText('If the email doesn’t arrive', { exact: false })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start again', exact: true }).click();
-
-    await page.getByText('Use a password', { exact: true }).click();
 
     await expect(page.getByLabel('New password', { exact: true })).toHaveValue('');
 
@@ -222,6 +219,8 @@ test(
 
       await page.goto(link!);
 
+      await beginApproval(page, { email });
+
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
       await page.getByRole('button', { name: 'Approve request', exact: true }).click();
@@ -288,6 +287,8 @@ test('cancels and denies device requests without granting access', { tag: '@devi
     const code = await requester.locator('p.font-mono').innerText();
 
     await page.goto(link!);
+
+    await page.getByRole('button', { name: 'Deny request', exact: true }).click();
 
     await page.getByLabel('Pairing code', { exact: true }).fill(code);
 

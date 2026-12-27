@@ -1,10 +1,11 @@
-/* eslint-disable playwright/no-skipped-test -- Cohorts and authenticator support are explicit. */
+/* eslint-disable playwright/no-skipped-test -- Some cases require Chromium PRF or optional artifacts. */
 /* eslint-disable playwright/valid-test-tags -- The impact guard validates the shared literal tags at discovery. */
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
+import { beginApproval, confirmChange } from './support/change-confirmation';
 import {
   button,
   combinedTags,
@@ -12,78 +13,24 @@ import {
   enterEmail,
   enterSignup,
   link,
-  mode,
   sessionHeaders,
   signIn,
   finishPrfSignup,
+  inspectCredential,
   verifyAssertion,
   verifyEmail,
   verifyRegistration,
+  watchSyntheticPrfLeaks,
 } from './support/combined-passkey';
 import { gatewayCaptureFiles } from './support/auth-fixture-config';
-import {
-  address,
-  authClientHeaders,
-  enrollVaultPasskey,
-  expect,
-  logout,
-  surfacePath,
-  test,
-  virtualPasskey,
-} from './support/fixtures';
+import { address, authClientHeaders, expect, logout, surfacePath, test, virtualPasskey } from './support/fixtures';
 import { openPersonal } from './support/ledger';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
-
-function inspectCredential(request: Request, registration: boolean) {
-  const data = request.postDataJSON() as { response: { response: Record<string, unknown> } };
-
-  expect(Object.keys(data).sort()).toEqual(['challengeId', 'response']);
-  expect(Object.keys(data.response).sort()).toEqual(['id', 'rawId', 'response', 'type']);
-  const fields = Object.keys(data.response.response);
-
-  if (registration) {
-    expect(fields.every((key) => ['clientDataJSON', 'attestationObject', 'transports'].includes(key))).toBe(true);
-  } else {
-    expect(
-      fields.every((key) => ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle'].includes(key)),
-    ).toBe(true);
-  }
-}
-
-test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
-  test.skip(mode !== 'off', 'Requires the default switch setting');
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await expect(button(page, 'Create with fingerprint or face')).toBeVisible();
-
-  await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
-
-  await expect(link(page, 'Create my passkey')).toHaveCount(0);
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-  await expect(button(page, 'Sign in with a passkey')).toBeVisible();
-
-  await expect(link(page, 'Use your sign-in and vault passkey')).toHaveCount(0);
-
-  await page.goto('/en/passkey/sign-up?preview=1');
-
-  const reply = page.waitForResponse('**/auth/passkeys/combined/registration/options');
-
-  await enterEmail(page, address());
-
-  const response = await reply;
-
-  expect(response.status()).toBe(403);
-});
 
 test(
   'resumes canceled and interrupted signup, then uses a PIN without PRF',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires a combined sign-up cohort');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -141,10 +88,11 @@ test(
   'uses one credential for signup and returning custody without sending PRF',
   { tag: combinedTags },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { credentialIds, cdp } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
+    const verifyNoPrfLeaks = await watchSyntheticPrfLeaks(page);
 
     cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
 
@@ -187,9 +135,13 @@ test(
 
     inspectCredential(challengeRequest, false);
 
-    await expect(openPersonal(page)).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL('/en/home');
+
+    await expect(button(page, 'Add expense')).toBeVisible({ timeout: 20_000 });
 
     expect(assertions).toEqual(vaultCredentials);
+
+    await verifyNoPrfLeaks();
 
     const origin = new URL(challengeRequest.url()).origin;
     const headers = await sessionHeaders(page, origin);
@@ -209,7 +161,7 @@ test(
   'protects a combined passkey when an existing vault has no backup',
   { tag: combinedTags },
   async ({ page, browser, browserName }, info) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { authenticatorId, cdp } = await virtualPasskey(page);
 
     await useDeferredRecoveryFixture(page, false);
@@ -255,52 +207,49 @@ test(
 
       await signIn(peer);
 
-      await expect(peer).toHaveURL('/en/vault?open=combined');
+      await expect(peer).toHaveURL('/en/home');
 
-      await expect(link(peer, 'Link a device')).toBeVisible();
+      await expect(link(peer, 'Connect with another device')).toBeVisible();
 
-      await expect(openPersonal(peer)).toHaveCount(0);
+      await expect(button(peer, 'Add expense')).toHaveCount(0);
 
       // Add a separate account method, without creating a local vault binding in the fresh profile.
-      await peer.goto('/en/passkey/sign-in?to=app');
-
-      await button(peer, 'Sign in with a passkey').click();
+      await signIn(peer, '/account');
 
       await expect(peer).toHaveURL(surfacePath('app', '/en/account'));
 
-      const app = new URL(peer.url()).origin;
-      const appHeaders = await sessionHeaders(peer, app);
-      const password = await fresh.request.post(`${app}/api/auth/password/add`, {
-        headers: appHeaders,
-        data: { password: 'Synthetic alternate login 333' },
-      });
+      const saved = peer.waitForResponse('**/api/auth/password/add');
 
-      expect(password.ok()).toBe(true);
+      await peer.goto(surfacePath('app', '/en/security/password'));
 
-      await peer.goto('/en/passkey/sign-in');
+      await button(peer, 'Add a password').click();
 
-      await button(peer, 'Sign in with a passkey').click();
+      await confirmChange(peer, { passkey: true });
+
+      await peer.getByLabel('New password', { exact: true }).fill('Synthetic alternate login 333');
+
+      await button(peer, 'Save password').click();
+
+      const savedPassword = await saved;
+
+      expect(savedPassword.ok()).toBe(true);
+
+      await signIn(peer, '/vault');
 
       await expect(peer).toHaveURL('/en/vault?open=combined');
-
-      await enrollVaultPasskey(peer, '/en/vault/passkeys');
 
       const endpoint = surfacePath('vault', '/api/vault/unlock-passkeys');
       const listed = await fresh.request.get(endpoint);
 
       expect(listed.ok()).toBe(true);
 
-      const { credentials: keys }: { credentials: { id: string; combined?: true }[] } = await listed.json();
-      const combined = keys.find((key) => key.combined);
-      const legacy = keys.find((key) => !key.combined);
+      const { credentials: keys }: { credentials: { id: string; credentialId: string }[] } = await listed.json();
+
+      expect(keys).toMatchObject([{ credentialId: expect.any(String) }]);
       const removalHeaders = await sessionHeaders(peer, new URL(endpoint).origin);
-      const [protectedRemoval, legacyRemoval] = await Promise.all([
-        fresh.request.delete(`${endpoint}/${combined!.id}`, { headers: removalHeaders }),
-        fresh.request.delete(`${endpoint}/${legacy!.id}`, { headers: removalHeaders }),
-      ]);
+      const protectedRemoval = await fresh.request.delete(`${endpoint}/${keys[0].id}`, { headers: removalHeaders });
 
       expect(protectedRemoval.status()).toBe(409);
-      expect(legacyRemoval.status()).toBe(204);
 
       const refusal = await protectedRemoval.json();
 
@@ -311,6 +260,8 @@ test(
       await button(peer, 'Remove passkey').click();
 
       await button(peer, 'Remove passkey').click();
+
+      await confirmChange(peer, { passkey: true, vault: true });
 
       await expect(peer.getByRole('alert').getByText('Save your 12 words before removing this passkey.')).toBeVisible();
 
@@ -328,8 +279,6 @@ test(
   'rejects extension fields and keeps synthetic PRF data out of diagnostics',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires a combined sign-up cohort');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -372,7 +321,7 @@ for (const locale of ['en', 'es'] as const) {
   test(`captures the ${locale} mobile sign-up`, { tag: combinedTags }, async ({ page, browserName }) => {
     const path = process.env['VIS333_SCREENSHOTS_DIR'];
 
-    test.skip(mode === 'off' || browserName !== 'chromium' || !path, 'Optional mobile evidence from enabled Chromium');
+    test.skip(browserName !== 'chromium' || !path, 'Optional mobile evidence from Chromium');
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -396,10 +345,7 @@ test(
   async ({ page, baseURL, context, browserName, runtime }) => {
     const publishedBundle = process.env['VIS333_PUBLISHED_MCP_BUNDLE'];
 
-    test.skip(
-      mode === 'off' || browserName !== 'chromium' || !publishedBundle,
-      'Requires enabled sign-up and published package',
-    );
+    test.skip(browserName !== 'chromium' || !publishedBundle, 'Requires Chromium and a published package');
 
     await context.credentials.install();
 
@@ -430,9 +376,9 @@ test(
 
       await page.goto(reviewUrl);
 
-      await link(page, 'Use your sign-in and vault passkey').click();
+      await button(page, 'Sign in').click();
 
-      await button(page, 'Sign in with a passkey').click();
+      await beginApproval(page, { passkey: true });
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -492,8 +438,6 @@ test(
   'rejects registration at a sibling origin and under the parent RP',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -522,7 +466,7 @@ test(
 
     expect(originError).toEqual({ error: 'passkey_invalid' });
 
-    await page.evaluate(() => sessionStorage.removeItem('nive:combined-registration:v1'));
+    await page.evaluate(() => sessionStorage.removeItem('nive:g1:nive:combined-registration:v1'));
 
     await page.reload();
 
@@ -553,7 +497,7 @@ test(
   'recovers a lost registration response without creating a second credential',
   { tag: combinedTags },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires combined signup and a credential inventory');
+    test.skip(browserName !== 'chromium', 'Requires Chromium credential inventory');
     const { credentialIds } = await virtualPasskey(page, false);
     const email = address();
 
@@ -614,8 +558,6 @@ test(
     tag: combinedTags,
   },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     const email = address();
@@ -629,12 +571,11 @@ test(
     await expect(button(page, 'Use a PIN')).toBeVisible();
 
     const vault = new URL(surfacePath('vault', '/')).origin;
-    const app = new URL(surfacePath('app', '/')).origin;
     const request = context.request;
     const listed = await request.get(`${vault}/api/vault/unlock-passkeys`);
     const { credentials } = await listed.json();
 
-    expect(credentials).toEqual([expect.objectContaining({ combined: true })]);
+    expect(credentials).toEqual([expect.objectContaining({ credentialId: expect.any(String) })]);
 
     const id = credentials[0].id;
     const url = `${vault}/api/vault/unlock-passkeys/${id}`;
@@ -645,36 +586,55 @@ test(
     expect(tooFew.status()).toBe(409);
     expect(error).toEqual({ error: 'last_access_method' });
 
-    await page.goto('/en/passkey/sign-in?to=app');
-
-    await button(page, 'Sign in with a passkey').click();
+    await signIn(page, '/account');
 
     await expect(page).toHaveURL(surfacePath('app', '/en/account'));
 
-    const appHeaders = await sessionHeaders(page, app);
-    const added = await request.post(`${app}/api/auth/password/add`, {
-      headers: appHeaders,
-      data: { password: 'Synthetic login password 333' },
-    });
+    const saved = page.waitForResponse('**/api/auth/password/add');
 
-    expect(added.ok()).toBe(true);
+    await page.goto(surfacePath('app', '/en/security/password'));
 
-    await page.goto('/en/passkey/sign-in');
+    await button(page, 'Add a password').click();
 
-    await button(page, 'Sign in with a passkey').click();
+    await confirmChange(page, { passkey: true });
+
+    await page.getByLabel('New password', { exact: true }).fill('Synthetic login password 333');
+
+    await button(page, 'Save password').click();
+
+    const savedPassword = await saved;
+
+    expect(savedPassword.ok()).toBe(true);
+
+    await signIn(page, '/vault');
 
     await expect(page).toHaveURL('/en/vault?open=combined');
 
-    const reauthenticated = await sessionHeaders(page, vault);
-    const removed = await request.delete(url, { headers: reauthenticated });
+    await page.goto(surfacePath('vault', '/en/vault/passkeys'));
 
-    expect(removed.status()).toBe(204);
+    await button(page, 'Remove passkey').click();
 
-    await page.goto('/en/passkey/sign-in');
+    await button(page, 'Remove passkey').last().click();
+
+    const revoked = page.waitForResponse(
+      (response) => response.url() === url && response.request().method() === 'DELETE',
+    );
+
+    await confirmChange(page, { passkey: true, vault: true });
+
+    const removal = await revoked;
+
+    expect(removal.status()).toBe(204);
+
+    const session = await request.get(`${vault}/api/auth/session`);
+
+    await expect(session.json()).resolves.toMatchObject({ authenticated: false });
+
+    await expect(page).toHaveURL(/\/passkey\/sign-in/);
 
     const rejected = page.waitForResponse(verifyAssertion);
 
-    await button(page, 'Sign in with a passkey').click();
+    await signIn(page);
 
     const signedOut = await rejected;
 
@@ -688,7 +648,7 @@ test(
     tag: combinedTags,
   },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires enabled signup and Chromium PRF');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { cdp, credentialIds } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
@@ -717,10 +677,10 @@ test(
 );
 
 test(
-  'returns to assistant setup with the preview passkey and keeps its deep link',
+  'returns to assistant setup with the passkey and keeps its deep link',
   { tag: ['@onboarding-agent', '@vault-unlock'] },
   async ({ page, browserName }) => {
-    test.skip(mode !== 'preview' || browserName !== 'chromium', 'Requires preview signup and Chromium PRF');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
 
     await virtualPasskey(page);
 
@@ -746,7 +706,7 @@ test(
 
     const assertion = page.waitForResponse(verifyAssertion);
 
-    await signIn(page, '?returnTo=%2Fwelcome%2Fagent%3FsignIn%3D2');
+    await signIn(page, '/welcome/agent?signIn=2');
 
     await expect(assertion.then((response) => response.ok())).resolves.toBe(true);
 

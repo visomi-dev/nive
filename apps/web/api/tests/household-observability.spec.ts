@@ -18,10 +18,11 @@ vi.mock('../src/auth/router', async (importOriginal) => {
   return { ...actual, createAuthRouter: () => Router() };
 });
 
+vi.mock('../src/auth/passkeys/router', () => ({ createVaultPasskeyRouter: () => Router() }));
+
 const operationNames: Record<string, string> = {
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
-  household_labels_clear: 'household.labels.clear',
   household_invite_create: 'household.invite.create',
   household_invite_revoke: 'household.invite.revoke',
   household_enrollment: 'household.enrollment',
@@ -74,6 +75,7 @@ it('exports only reviewed span attributes for all Household routes and their con
   const auth = {
     middleware: [json(), finish],
     config: {},
+    controllers: { passkeys: {} },
     database: {},
     requireInitialized: () => undefined,
     requireVerifiedSession: () => undefined,
