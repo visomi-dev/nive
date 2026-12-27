@@ -100,9 +100,9 @@ test(
   async ({ page, browser, baseURL }) => {
     await page.setViewportSize({ width: 360, height: 740 });
 
-    await page.goto(surfacePath('auth', '/es/auth/sign-up'));
+    await page.goto(surfacePath('vault', '/es/passkey/sign-up'));
 
-    await expectCenteredAction(page.getByRole('button', { name: 'Crear con huella o rostro', exact: true }));
+    await expectCenteredAction(page.getByRole('button', { name: 'Crear mi llave de acceso', exact: true }));
 
     const email = await signup(page);
 

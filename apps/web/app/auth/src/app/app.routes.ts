@@ -1,14 +1,12 @@
-import { inject } from '@angular/core';
 import { type Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import {
   anonymousGuard,
   enrollmentGuard,
   fullGuard,
-  passkeyEntryGuard,
+  vaultSignInRedirect,
   unverifiedGuard,
 } from '@nive/web-angular/auth/session/navigation';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 
 export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'auth/sign-in' },
@@ -19,12 +17,11 @@ export const appRoutes: Routes = [
       {
         path: 'sign-in',
         pathMatch: 'full',
-        canActivate: [anonymousGuard, passkeyEntryGuard],
+        canActivate: [anonymousGuard, vaultSignInRedirect],
         loadComponent: () => import('./auth/passkeys/sign-in/sign-in').then((m) => m.SignIn),
       },
       {
         path: 'sign-in/other',
-        canMatch: [() => inject(SurfaceLinks).passkeyEntry()],
         canActivate: [anonymousGuard],
         loadComponent: () => import('./auth/passkeys/sign-in/sign-in').then((m) => m.SignIn),
       },
@@ -75,12 +72,6 @@ export const appRoutes: Routes = [
         canActivate: [fullGuard],
         data: { sessionBound: true },
         loadComponent: () => import('./auth/google/link/link').then((m) => m.ManageGoogle),
-      },
-      {
-        path: 'passkeys/enroll',
-        canActivate: [fullGuard],
-        data: { sessionBound: true },
-        loadComponent: () => import('./auth/passkeys/enroll/enroll-passkey').then((m) => m.EnrollPasskey),
       },
       {
         path: 'reauthenticate',

@@ -16,7 +16,6 @@ export type ApplicationModule = {
     observability?: Observability;
     origins?: WebOrigins;
     surface?: 'auth' | 'app' | 'vault';
-    passkeyEntry?: boolean;
     errorMode: 'inherited';
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;

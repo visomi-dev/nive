@@ -2,19 +2,10 @@
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
 <section data-signup-step class="flex min-w-0 flex-col gap-4">
-  <header
-    class="grid items-center"
-    [class.gap-2]="navigation.passkeyEntry"
-    [class.gap-3]="!navigation.passkeyEntry"
-    [class]="navigation.passkeyEntry ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
-  >
+  <header class="grid items-center gap-2">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create your account</h1>
 
-    @if (navigation.passkeyEntry) {
-      <p appUI tone="muted" i18n="@@authCreateEntryHint">Use your email address to create your account.</p>
-    } @else {
-      <app-welcome-art kind="account" prefix="signup" />
-    }
+    <p appUI tone="muted" i18n="@@authCreateEntryHint">Use your email address to create your account.</p>
   </header>
 
   <div class="relative flex min-w-0 flex-col gap-2">
@@ -24,36 +15,17 @@
       <button appUI class="w-full" [uiBusy]="action.departing()" (click)="navigation.complete()" i18n="@@authContinue">
         Continue
       </button>
-    } @else if (session.providers()?.singlePasskeySignup) {
+    } @else {
       <a appUI="button" [href]="navigation.combinedPasskeyLink('sign-up')" i18n="@@combinedCreatePasskey">
         Create my passkey
       </a>
-    } @else {
-      <app-email-entry
-        [busy]="action.busy()"
-        [label]="createLabel"
-        (confirmed)="register($event)"
-        [loading]="action.pending() === 'register'"
-        [class.invisible]="googlePending"
-        [attr.inert]="googlePending ? '' : null"
-      />
-
-      @if (!navigation.passkeyEntry) {
-        <p appUI tone="muted" uiSize="sm" [class.invisible]="googlePending" i18n="@@passkeySystemPrompt">
-          Your device will ask for your fingerprint, face or PIN.
-        </p>
-      }
     }
   </div>
-
-  @if (!navigation.passkeyEntry) {
-    <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
-  }
 
   @if (!showContinue) {
     @if (session.providers()?.google?.enabled || session.providersLoading()) {
       <app-google-button
-        [class.entry-signup-google]="navigation.passkeyEntry"
+        class="entry-signup-google"
         [checking]="!session.providers()?.google?.enabled"
         [disabled]="action.busy()"
         (processing)="action.setProcessing($event)"
@@ -88,7 +60,7 @@
     </a>
   </footer>
 
-  @if (navigation.passkeyEntry && (action.error() || action.notice())) {
+  @if (action.error() || action.notice()) {
     <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
   }
 </section>

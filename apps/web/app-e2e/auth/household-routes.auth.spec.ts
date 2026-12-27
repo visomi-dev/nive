@@ -11,6 +11,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { openSignInMethods } from './support/sign-in-providers';
 import {
   addExpense,
   createHousehold,
@@ -728,6 +729,8 @@ test(
     await expireSession(email);
 
     await page.reload();
+
+    await openSignInMethods(page);
 
     const passwordSignIn = page.getByRole('link', { name: 'Sign in with a password', exact: true });
 

@@ -61,7 +61,7 @@ async function prepareAgentVault(page: Page, browserName: string) {
 
     await accountPage.goto(surfacePath('vault', '/en/passkey/sign-in?to=app'));
 
-    await button(accountPage, 'Sign in with a passkey').click();
+    await button(accountPage, 'Sign in').click();
 
     await expect(accountPage).toHaveURL(surfacePath('app', '/en/account'));
   } finally {

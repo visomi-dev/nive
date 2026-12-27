@@ -1,13 +1,25 @@
 import { expect, test } from '@playwright/test';
 
-for (const [adapter, path] of [
-  ['Astro', '/en/'],
-  ['Angular', '/en/auth/sign-in'],
+for (const [adapter, host, path] of [
+  ['Astro', 'www.nive.localhost', '/en/'],
+  ['Angular', 'auth.nive.localhost', '/en/auth/sign-in/other'],
 ]) {
+  function pageUrl(): string {
+    const url = new URL(path, test.info().project.use.baseURL);
+
+    url.hostname = host;
+
+    return url.href;
+  }
+
   test(`${adapter} page colors follow the theme icon timing`, { tag: '@site' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
 
-    await page.goto(path);
+    const response = await page.goto(pageUrl());
+
+    expect(response?.status()).toBe(200);
+
+    await expect(page).toHaveURL(pageUrl());
 
     const switcher = page.locator('[data-theme-switcher]');
     const active = page.locator('[data-theme-transition]');
@@ -119,7 +131,11 @@ for (const [adapter, path] of [
   test(`${adapter} theme icons always enter from below and leave above`, { tag: '@site' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
 
-    await page.goto(path);
+    const response = await page.goto(pageUrl());
+
+    expect(response?.status()).toBe(200);
+
+    await expect(page).toHaveURL(pageUrl());
 
     const switcher = page.locator('[data-theme-switcher]');
 

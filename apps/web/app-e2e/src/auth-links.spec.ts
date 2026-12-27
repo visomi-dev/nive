@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { authSurface, expect, test } from './support/fixtures';
 
@@ -9,10 +9,14 @@ for (const locale of ['en', 'es']) {
     `${locale}: authentication links keep their hierarchy and destinations`,
     { tag: ['@sign-in', '@sign-up', '@i18n'] },
     async ({ page }, testInfo) => {
-      // Reuse native client navigation so the visual matrix stays within the SSR request limit.
-      await page.goto(`/${locale}/auth/sign-up/password`);
-
       const surface = authSurface(testInfo);
+      const vault = String(testInfo.project.metadata['vaultOrigin']);
+      const authPath = (path: string) => `/${locale}/auth/${path}`;
+      const authUrl = (path: string) => new URL(authPath(path), surface).href;
+      const entry = new URL(`/${locale}/passkey/sign-in`, vault).href;
+
+      // Reuse native client navigation so the visual matrix stays within the SSR request limit.
+      await page.goto(authUrl('sign-up/password'));
 
       for (const theme of ['light', 'dark'] as const) {
         for (const width of [375, 1440]) {
@@ -20,19 +24,8 @@ for (const locale of ['en', 'es']) {
 
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
-          const routes = [
-            ['sign-up/password', ['sign-up']],
-            ['sign-up', ['sign-in']],
-            ['sign-in', ['sign-up', 'recovery']],
-            ['recovery', ['device-approval', 'forgot-password', 'sign-in']],
-            ['forgot-password', ['sign-in/password']],
-            ['sign-in/password', ['sign-in']],
-          ] as const;
-
-          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
-
-          for (const [routeIndex, [path, destinations]] of routes.entries()) {
-            await expect(page).toHaveURL(new URL(`/${locale}/auth/${path}`, surface).href);
+          const checkPage = async (url: string, name: string) => {
+            await expect(page).toHaveURL(url);
 
             await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
@@ -40,26 +33,91 @@ for (const locale of ['en', 'es']) {
 
             await page.evaluate(() => document.fonts.ready);
 
-            await checkFooter(page, locale, destinations);
+            const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-            await page.screenshot({
-              path: testInfo.outputPath(`${locale}-${theme}-${width}-${path.replace('/', '-')}.png`),
-              fullPage: true,
-            });
+            expect(fits).toBe(true);
 
-            await followNextLink(page, locale, routes[routeIndex + 1]?.[0]);
+            return () =>
+              page.screenshot({
+                path: testInfo.outputPath(`${locale}-${theme}-${width}-${name}.png`),
+                fullPage: true,
+              });
+          };
+          const footer = page.locator('section > footer').getByRole('link');
+
+          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
+
+          for (const [path, next] of [
+            ['sign-up/password', 'sign-up'],
+            ['sign-up', 'sign-in'],
+          ]) {
+            const capture = await checkPage(authUrl(path), path.replace('/', '-'));
+
+            await checkLinks(page, footer, [authPath(next)], true);
+
+            await capture();
+
+            await followLink(page, authPath(next));
           }
+
+          // This gateway has no session API. Exercise the document redirect independently of the client guard.
+          await page.reload();
+
+          const captureEntry = await checkPage(entry, 'passkey-sign-in');
+          const entryLinks = page.locator('app-passkey-entry').getByRole('link');
+          const recoveryPath = new URL(`/${locale}/passkey/recovery`, vault).href;
+
+          await checkLinks(page, entryLinks, [authUrl('sign-in/other'), recoveryPath, authUrl('sign-up')]);
+
+          await captureEntry();
+
+          await followLink(page, authUrl('sign-in/other'));
+
+          const captureChooser = await checkPage(authUrl('sign-in/other'), 'sign-in-other');
+
+          await captureChooser();
+
+          await page.goBack();
+
+          await expect(page).toHaveURL(entry);
+
+          await followLink(page, recoveryPath);
+
+          // Vault recovery only offers the Auth link once its recovery API is available.
+          await page.goto(authUrl('recovery'));
+
+          const captureRecovery = await checkPage(authUrl('recovery'), 'recovery');
+
+          await checkLinks(page, footer, ['device-approval', 'forgot-password', 'sign-in'].map(authPath), true, 12);
+
+          await captureRecovery();
+
+          await followLink(page, authPath('forgot-password'));
+
+          const captureForgot = await checkPage(authUrl('forgot-password'), 'forgot-password');
+
+          await checkLinks(page, footer, [authPath('sign-in')], true);
+
+          await captureForgot();
+
+          await page.goto(authUrl('sign-in/password'));
+
+          const capturePassword = await checkPage(authUrl('sign-in/password'), 'sign-in-password');
+
+          await checkLinks(page, footer, ['forgot-password', 'sign-in'].map(authPath), true);
+
+          await capturePassword();
 
           const password = page.locator('#account-password');
           const email = page.locator('#password-email');
-          const recovery = page.locator('form').getByRole('link');
+          const recovery = footer.first();
           const submit = page.locator('button[type="submit"]');
 
           await email.fill('synthetic@example.test');
 
           await password.fill('synthetic test passphrase');
 
-          await expect(recovery).toHaveCount(1);
+          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
 
           await expect(recovery).toHaveAttribute('href', `/${locale}/auth/forgot-password`);
 
@@ -67,13 +125,16 @@ for (const locale of ['en', 'es']) {
           const recoveryBox = await recovery.boundingBox();
           const submitBox = await submit.boundingBox();
 
-          expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeGreaterThanOrEqual(0);
-          expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeLessThanOrEqual(24);
-          expect(submitBox!.y - (recoveryBox!.y + recoveryBox!.height)).toBeGreaterThanOrEqual(12);
+          expect(submitBox!.y - (fieldBox!.y + fieldBox!.height)).toBeGreaterThanOrEqual(12);
+          expect(recoveryBox!.y - (submitBox!.y + submitBox!.height)).toBeGreaterThanOrEqual(0);
 
           await password.focus();
 
           await page.keyboard.press('Tab');
+
+          await page.keyboard.press('Tab');
+
+          await expect(submit).toBeFocused();
 
           await page.keyboard.press('Tab');
 
@@ -93,77 +154,76 @@ for (const locale of ['en', 'es']) {
 
           await expect(page).toHaveURL(new URL(`/${locale}/auth/forgot-password`, surface).href);
 
-          for (const destination of ['sign-in/password', 'sign-in', 'sign-up', 'sign-up/password']) {
-            await followNextLink(page, locale, destination);
-          }
+          await followLink(page, authPath('sign-in'));
+
+          await page.reload();
+
+          await expect(page).toHaveURL(entry);
+
+          await followLink(page, authUrl('sign-up'));
+
+          await followLink(page, authPath('sign-up/password'));
         }
       }
     },
   );
 }
 
-async function checkFooter(page: Page, locale: string, destinations: readonly string[]): Promise<void> {
-  const footer = page.locator('section > footer');
-  const links = footer.getByRole('link');
-
+async function checkLinks(
+  page: Page,
+  links: Locator,
+  destinations: readonly string[],
+  alignedFooter = false,
+  minimumGap = 0,
+): Promise<void> {
   await expect(links).toHaveCount(destinations.length);
 
-  const titleX = await page.getByRole('heading', { level: 1 }).evaluate((element) => {
-    const range = document.createRange();
+  const titleX = await textLeft(page.getByRole('heading', { level: 1 }));
+  let previousBottom: number | undefined;
 
-    range.selectNodeContents(element);
-
-    return range.getBoundingClientRect().left;
-  });
-
-  const boxes: { y: number; height: number }[] = [];
-
-  for (let index = 0; index < destinations.length; index++) {
+  for (const [index, destination] of destinations.entries()) {
     const link = links.nth(index);
 
-    await expect(link).toHaveAttribute('href', `/${locale}/auth/${destinations[index]}`);
+    await expect(link).toHaveAttribute('href', destination);
 
     await expect(link).toBeVisible();
 
     const box = await link.boundingBox();
 
     if (!box) {
-      throw new Error('Authentication footer link is missing');
+      throw new Error('Authentication link is missing');
     }
 
     expect(box.height).toBeGreaterThanOrEqual(44);
-    const textX = await link.evaluate((element) => {
-      const range = document.createRange();
 
-      range.selectNodeContents(element);
+    if (alignedFooter) {
+      const linkX = await textLeft(link);
 
-      return range.getBoundingClientRect().left;
-    });
+      expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
 
-    expect(Math.abs(textX - titleX)).toBeLessThanOrEqual(1);
+      if (previousBottom !== undefined) {
+        expect(box.y - previousBottom).toBeGreaterThanOrEqual(minimumGap);
+      }
+    }
 
-    boxes.push(box);
-  }
-
-  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-
-  expect(fits).toBe(true);
-
-  for (const [index, box] of boxes.slice(1).entries()) {
-    expect(box.y - (boxes[index].y + boxes[index].height)).toBeGreaterThanOrEqual(12);
+    previousBottom = box.y + box.height;
   }
 }
 
-async function followNextLink(page: Page, locale: string, nextPath: string | undefined): Promise<void> {
-  if (!nextPath) {
-    return;
-  }
+function textLeft(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    const range = document.createRange();
 
-  const path = `/${locale}/auth/${nextPath}`;
+    range.selectNodeContents(element);
 
-  const destination = new URL(path, page.url()).href;
+    return range.getBoundingClientRect().left;
+  });
+}
 
-  await page.locator(`section a[href="${path}"]`).click();
+async function followLink(page: Page, href: string): Promise<void> {
+  const destination = new URL(href, page.url()).href;
+
+  await page.locator(`section a[href="${href}"]`).click();
 
   await expect(page).toHaveURL(destination);
 }

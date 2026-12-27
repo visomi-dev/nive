@@ -84,13 +84,13 @@
       #homeField
       class="home-field"
       [class.home-field-unavailable]="unavailable"
-      [class.home-field-branded]="openingEnabled && (opening.pending() || !!opening.header())"
+      [class.home-field-branded]="opening.pending() || !!opening.header()"
       [class.home-field-arriving]="opening.arriving()"
     >
       <ng-container #homeDock />
 
       <div class="home-title">
-        @if (openingEnabled && !unavailable) {
+        @if (!unavailable) {
           <span #homeMark class="home-mark-slot" aria-hidden="true"></span>
         }
 

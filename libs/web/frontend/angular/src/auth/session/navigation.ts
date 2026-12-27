@@ -299,14 +299,14 @@ export const anonymousGuard: CanActivateFn = async (route, state) => {
     : redirect(state, destination(session.snapshot()));
 };
 
-export const passkeyEntryGuard: CanActivateFn = (route) => {
+export const vaultSignInRedirect: CanActivateFn = (route) => {
   const request = inject(REQUEST, { optional: true });
   const links = inject(SurfaceLinks);
   const session = inject(Session);
   const location = inject(Location);
   const navigation = inject(DocumentNavigation);
 
-  if (request || !links.passkeyEntry() || session.status() !== 'ready' || session.snapshot().access !== 'anonymous') {
+  if (request || session.status() !== 'ready' || session.snapshot().access !== 'anonymous') {
     return true;
   }
 

@@ -74,7 +74,7 @@ export function hasHost(request: IncomingMessage, origin?: string): boolean {
 }
 
 export function publicAuthDocument(path: string): boolean {
-  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify|other))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|passkeys\/enroll|google\/link|device-approval)\/?$/.test(
+  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify|other))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|google\/link|device-approval)\/?$/.test(
     path,
   );
 }
@@ -87,10 +87,6 @@ const publicWrites = new Set([
   '/auth/handoff/exchange',
   '/auth/reauth/password/start',
   '/auth/reauth/password/complete',
-  '/auth/passkeys/registration/options',
-  '/auth/passkeys/registration/verify',
-  '/auth/passkeys/authentication/options',
-  '/auth/passkeys/authentication/verify',
   '/auth/password/sign-in',
   '/auth/password/sign-up',
   '/auth/password/verify',
@@ -138,7 +134,7 @@ export function handoffRoutes(
   router: Router,
   origins: WebOrigins,
   surface: 'auth' | 'app' | 'vault',
-  { directory, passkeyEntry }: { directory?: string; passkeyEntry?: boolean },
+  { directory }: { directory?: string },
 ) {
   if (surface !== 'vault') {
     router.get('/handoff/start', (request, response, next) => {
@@ -244,7 +240,7 @@ export function handoffRoutes(
     response
       .type('css')
       .set('cache-control', 'no-store')
-      .send(passkeyEntry ? handoffStyles + handoffEntryButtonStyles : handoffStyles),
+      .send(handoffStyles + handoffEntryButtonStyles),
   );
 
   if (directory) {

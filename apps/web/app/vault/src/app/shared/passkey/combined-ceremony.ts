@@ -96,15 +96,14 @@ export class CombinedCeremony {
   protected readonly access = computed(() => this.session.snapshot().access);
 
   protected readonly signup = this.route.snapshot.data['signup'] === true;
-  protected readonly entry = computed(() => this.navigation.passkeyEntry && !this.signup && !this.confirming());
+  protected readonly entry = computed(() => !this.signup && !this.confirming());
 
   protected readonly createLabel = $localize`:@@combinedCreatePasskey:Create my passkey`;
   protected readonly pending = this.journey.challenge;
 
   protected register(email: string): void {
     this.run('register', async (view, abortSignal) => {
-      const preview = this.route.snapshot.queryParamMap.get('preview') === '1';
-      const { registration, evaluation } = await this.keys.create(view, email, preview, abortSignal);
+      const { registration, evaluation } = await this.keys.create(view, email, abortSignal);
 
       try {
         this.registered.set(registration);
@@ -370,9 +369,7 @@ export class CombinedCeremony {
 
     abortSignal.throwIfAborted();
 
-    if (this.navigation.passkeyEntry) {
-      rememberPasskey(view);
-    }
+    rememberPasskey(view);
 
     if (result.flowId && result.expiresAt) {
       this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
@@ -392,9 +389,7 @@ export class CombinedCeremony {
 
     this.holdSecret(evaluation);
 
-    if (this.navigation.passkeyEntry) {
-      rememberPasskey(view);
-    }
+    rememberPasskey(view);
 
     if (typeof options === 'string' && this.access() === 'unverified') {
       await this.requestVerificationIfNeeded(view);

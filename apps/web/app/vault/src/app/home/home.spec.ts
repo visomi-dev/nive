@@ -1,4 +1,4 @@
-import { REQUEST_CONTEXT, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import {
@@ -23,7 +23,7 @@ import { vaultMessage } from '../shared/vault/vault-messages';
 import { Home } from './home';
 import { HomeOpening } from './opening/home-opening';
 
-function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null, passkeyEntry = false) {
+function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const target = signal<object | null>(null);
   const loaded = signal(false);
   const detectPersonal = vi.fn().mockResolvedValue(undefined);
@@ -36,11 +36,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null, p
   const owner = crypto.randomUUID();
 
   TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      { provide: REQUEST_CONTEXT, useValue: { passkeyEntry } },
-      { provide: Session, useValue: { user: () => ({ id: owner }) } },
-    ],
+    providers: [provideRouter([]), { provide: Session, useValue: { user: () => ({ id: owner }) } }],
   });
 
   TestBed.overrideComponent(Home, {
@@ -99,7 +95,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null, p
 }
 
 it('ends the opening at locked Home while retaining the Household passkey result', async () => {
-  const { fixture, loaded, owner, skipAutomaticPasskey, target } = setup(null, true);
+  const { fixture, loaded, owner, skipAutomaticPasskey, target } = setup();
   const opening = TestBed.inject(HomeOpening);
   const session = new AbortController();
   const household = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(6), 'HKDF', false, ['deriveKey']);

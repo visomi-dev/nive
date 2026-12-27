@@ -14,7 +14,6 @@ import {
   password,
   completeAuthRequest,
   continueAfterSignup,
-  passkeyEntry,
   signInDestination,
   verifyPasswordSignup,
   surfacePath,
@@ -39,7 +38,7 @@ test(
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
     for (const locale of ['en', 'es']) {
-      for (const path of ['sign-in', 'sign-up', 'recovery/enroll', 'passkeys/enroll']) {
+      for (const path of ['sign-in', 'sign-up', 'recovery/enroll']) {
         const restricted = await context.request.get(
           surfacePath('auth', `/${locale}/auth/${path}?returnTo=%2Fsecurity`),
           { maxRedirects: 2 },
@@ -349,8 +348,8 @@ const publicAuthResumeCases = [
   },
 ];
 
-const resumeEntry = passkeyEntry ? 'sign-in/other' : 'sign-in';
-const resumeTitle = passkeyEntry ? 'Other ways to sign in' : 'Sign-in options';
+const resumeEntry = 'sign-in/other';
+const resumeTitle = 'Other ways to sign in';
 
 for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
   test(
@@ -360,7 +359,7 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
       let ceremonies = 0;
 
       context.on('request', (request) => {
-        if (new URL(request.url()).pathname.startsWith('/auth/passkeys/authentication/')) {
+        if (new URL(request.url()).pathname.includes('/passkeys/combined/authentication/')) {
           ceremonies++;
         }
       });

@@ -9,7 +9,7 @@ test.describe('navigation with classic scrollbars', area, () => {
   test('keeps content width stable across loading, taller pages and language changes', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
+    await page.goto(surfacePath('auth', '/en/auth/sign-in/other'));
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 
@@ -87,7 +87,7 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await page.getByRole('link', { name: 'Choose another method', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/en\/auth\/sign-in$/);
+    await expect(page).toHaveURL(/\/en\/passkey\/sign-in$/);
 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(initial.height);
 
@@ -104,7 +104,7 @@ for (const { locale, passwordLink, loadingLabel } of [
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    await page.goto(surfacePath('auth', `/${locale}/auth/sign-in`));
+    await page.goto(surfacePath('auth', `/${locale}/auth/sign-in/other`));
 
     const switcher = page.locator('[data-theme-switcher]');
 

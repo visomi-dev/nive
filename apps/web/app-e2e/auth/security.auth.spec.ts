@@ -275,7 +275,7 @@ test(
 
       await other.reload();
 
-      await expect(other.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+      await expect(other.getByRole('heading', { name: 'Sign in to Nive', exact: true })).toBeVisible();
     } finally {
       await otherContext.close();
     }
@@ -289,7 +289,7 @@ test(
     await page.goto(surfacePath('app', '/en/account?code=synthetic-proof'));
 
     await expect(page).toHaveURL(
-      (url) => url.hostname === 'auth.nive.localhost' && url.pathname === '/en/auth/sign-in',
+      (url) => url.hostname === 'vault.nive.localhost' && url.pathname === '/en/passkey/sign-in',
     );
 
     await signup(page);

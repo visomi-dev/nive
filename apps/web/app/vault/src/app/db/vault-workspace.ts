@@ -10,7 +10,6 @@ import { VaultError } from '@visomi-stack/shared-db';
 import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
@@ -70,7 +69,6 @@ export class VaultWorkspace {
   private readonly vaultView = inject(VaultNavigation);
   private readonly policy = inject(VaultProfile);
   private readonly homeOpening = inject(HomeOpening);
-  private readonly passkeyEntry = inject(SurfaceLinks).passkeyEntry();
 
   private readonly rendered = signal(false);
   private readonly householdDiscovery = signal(true);
@@ -685,7 +683,7 @@ export class VaultWorkspace {
   }
 
   private prefetchPersonalPolicy(localOnly: boolean, verifyDirectory: boolean) {
-    const home = this.passkeyEntry && this.route.snapshot.routeConfig?.path === 'home';
+    const home = this.route.snapshot.routeConfig?.path === 'home';
 
     if (localOnly || (verifyDirectory && !home)) {
       return undefined;
@@ -887,9 +885,7 @@ export class VaultWorkspace {
         pin,
         returnRequest,
         accepted:
-          !initialize && this.passkeyEntry && this.route.snapshot.routeConfig?.path === 'home'
-            ? () => this.beginHomeUnlock()
-            : undefined,
+          !initialize && this.route.snapshot.routeConfig?.path === 'home' ? () => this.beginHomeUnlock() : undefined,
         refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),
         current: () => {
           returnRequest?.throwIfAborted();

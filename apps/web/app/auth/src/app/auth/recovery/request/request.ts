@@ -34,7 +34,7 @@ export class RecoveryRequest {
         this.journey.start('recovery', pending);
 
         await this.router.navigate(['/auth/recovery/verify'], {
-          queryParams: this.navigation.passkeyEntry ? this.navigation.returnQuery() : undefined,
+          queryParams: this.navigation.returnQuery(),
         });
       },
       { name: 'request' },

@@ -32,7 +32,7 @@ test('renders sign-in through Angular with a fresh nonce and working hydration',
   });
 
   for (const locale of ['en', 'es']) {
-    const path = `/${locale}/auth/sign-in`;
+    const path = `/${locale}/auth/sign-in/password`;
     const response = await request.get(path);
     const html = await response.text();
     const nonce = html.match(/ngcspnonce="([^"]+)"/i)?.[1];

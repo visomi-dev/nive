@@ -33,7 +33,7 @@ export class ResetRequest {
         this.journey.start('reset', pending);
 
         await this.router.navigate(['/auth/reset-password'], {
-          queryParams: this.navigation.passkeyEntry ? this.navigation.returnQuery() : undefined,
+          queryParams: this.navigation.returnQuery(),
         });
       },
       { name: 'request' },

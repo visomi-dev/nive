@@ -42,31 +42,15 @@
           </button>
         }
       } @else {
-        @if (hasCombinedPasskey() || hasLegacyPasskey()) {
+        @if (hasPasskey()) {
           <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
             Your device will ask for your fingerprint, face or PIN.
           </p>
         }
 
-        @if (hasCombinedPasskey()) {
-          <button appUI type="button" [disabled]="action.busy()" (click)="combined()" i18n="@@combinedConfirm">
-            Confirm with your sign-in and vault passkey
-          </button>
-        }
-
-        @if (hasLegacyPasskey()) {
-          <button
-            appUI
-            [variant]="hasCombinedPasskey() ? 'ghost' : 'primary'"
-            [class.w-full]="!hasCombinedPasskey()"
-            [class.self-start]="hasCombinedPasskey()"
-            [class.ui-quiet-action]="hasCombinedPasskey()"
-            [disabled]="action.busy() && !(action.pending() === 'passkey')"
-            (click)="passkey()"
-            i18n="@@authConfirmPasskey"
-            [uiBusy]="action.pending() === 'passkey'"
-          >
-            Confirm with a passkey
+        @if (hasPasskey()) {
+          <button appUI type="button" [disabled]="action.busy()" (click)="combined()" i18n="@@combinedConfirmShort">
+            Confirm with your passkey
           </button>
         }
 

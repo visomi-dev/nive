@@ -17,11 +17,11 @@ export class CombinedPasskey {
   private readonly http = inject(AuthHttp);
   private readonly session = inject(Session);
 
-  async create(view: Window, email: string, preview: boolean, signal: AbortSignal) {
+  async create(view: Window, email: string, signal: AbortSignal) {
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialCreationOptionsJSON>>(
       'POST',
       `${endpoint}/registration/options`,
-      { email, ...(preview && { preview: true }) },
+      { email },
       signal,
     );
     const { response, evaluation } = await createCombinedCredential(view, options, signal, ['personal']);

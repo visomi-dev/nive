@@ -13,10 +13,14 @@ import { DatabaseHttp } from '../../shared/db/http';
 
 export type UnlockPasskey = {
   id: string;
-  credentialId?: string;
+  credentialId: string;
   label: string;
   labelIsCustom: boolean | null;
-  combined?: true;
+  providerName?: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  backupEligible: boolean;
+  backupState: boolean;
 };
 
 @Service({ autoProvided: false })
@@ -38,16 +42,12 @@ export class UnlockPasskeyDirectory {
       throw new VaultError('unavailable');
     }
 
-    const activeCredentials = await this.list();
-    const credentialId = activeCredentials.find(({ id }) => id === removedId)?.credentialId;
+    const passkey = await this.get();
 
-    if (!credentialId) {
+    if (passkey?.id !== removedId || !passkey.credentialId) {
       throw new VaultError('unavailable');
     }
 
-    const registered = new Set(
-      activeCredentials.flatMap((credential) => (credential.credentialId ? [credential.credentialId] : [])),
-    );
     let after = page.next;
 
     while (after) {
@@ -62,7 +62,7 @@ export class UnlockPasskeyDirectory {
 
     for (const { tenantId, scopeId } of this.workspaces.page()?.items ?? []) {
       const target = { tenantId, scopeId };
-      const needed = await this.requiresBackup(target, credentialId, registered, abortSignal);
+      const needed = await this.requiresBackup(target, passkey.credentialId, abortSignal);
 
       if (needed) {
         return target;
@@ -72,10 +72,12 @@ export class UnlockPasskeyDirectory {
     return null;
   }
 
-  async list(): Promise<UnlockPasskey[]> {
+  async get(): Promise<UnlockPasskey | null> {
     const result = await this.http.vault('/unlock-passkeys');
 
-    return (result as { credentials: UnlockPasskey[] }).credentials;
+    const { credentials } = result as { credentials: (UnlockPasskey & { combined?: true })[] };
+
+    return credentials.find((credential) => credential.combined) ?? null;
   }
 
   async rename(id: string, label: string): Promise<void> {
@@ -89,7 +91,6 @@ export class UnlockPasskeyDirectory {
   private async requiresBackup(
     target: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
     removedId: string,
-    registered: Set<string>,
     signal: AbortSignal,
   ): Promise<boolean> {
     const key = vaultLocalKey(target);
@@ -107,15 +108,7 @@ export class UnlockPasskeyDirectory {
       return false;
     }
 
-    const independent = methods.some((method) => {
-      if (!method || method.methodId === removedId) {
-        return false;
-      }
-
-      return method.method === 'pin-argon2id' || registered.has(method.methodId);
-    });
-
-    if (independent) {
+    if (methods.some((method) => method?.method === 'pin-argon2id')) {
       return false;
     }
 

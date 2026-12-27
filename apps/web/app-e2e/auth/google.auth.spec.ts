@@ -1,6 +1,6 @@
-import { expect, passkeyEntry, test, surfacePath } from './support/fixtures';
+import { expect, test, surfacePath } from './support/fixtures';
 
-const signIn = passkeyEntry ? '/en/auth/sign-in/other' : '/en/auth/sign-in';
+const signIn = '/en/auth/sign-in/other';
 
 test(
   'signs in on the public host and exchanges the proof once on the vault host',

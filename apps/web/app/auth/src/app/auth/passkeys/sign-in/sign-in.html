@@ -2,13 +2,9 @@
 
 <section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-2">
-    @if (navigation.passkeyEntry) {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authOtherSignInHeading">
-        Other ways to sign in
-      </h1>
-    } @else {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignInHeading">Sign-in options</h1>
-    }
+    <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authOtherSignInHeading">
+      Other ways to sign in
+    </h1>
   </header>
 
   <div class="relative">
@@ -36,7 +32,7 @@
         >
           Try again
         </button>
-      } @else if (!googlePending && action.pending() !== 'passkey' && session.snapshot().access !== 'anonymous') {
+      } @else if (!googlePending && session.snapshot().access !== 'anonymous') {
         <button
           appUI
           class="w-full"
@@ -47,40 +43,6 @@
           Continue
         </button>
       } @else {
-        @let combined = session.providers()?.combinedPasskeySignIn;
-
-        @if (!navigation.passkeyEntry) {
-          <div class="flex flex-col gap-2">
-            <p appUI tone="muted" i18n="@@authSignInDescription">Sign in with your face, fingerprint or phone PIN.</p>
-
-            <button
-              appUI
-              class="min-h-12 w-full"
-              (click)="passkey()"
-              [disabled]="action.busy() && !(action.pending() === 'passkey')"
-              [uiBusy]="action.pending() === 'passkey'"
-            >
-              @if (combined) {
-                <ng-container i18n="@@signInOnlyPasskey">Use a sign-in-only passkey</ng-container>
-              } @else {
-                <ng-container i18n="@@authSignInPasskey">Sign in with a passkey</ng-container>
-              }
-            </button>
-
-            @if (combined) {
-              <a
-                appUI
-                [href]="navigation.combinedPasskeyLink('sign-in')"
-                data-vault-return
-                i18n="@@combinedSignInLink"
-                class="inline-flex min-h-11 items-center self-start"
-              >
-                Use your sign-in and vault passkey
-              </a>
-            }
-          </div>
-        }
-
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
           <app-google-button
             [checking]="!session.providers()?.google?.enabled"
@@ -90,71 +52,29 @@
           />
         }
 
-        @if (navigation.passkeyEntry) {
-          <div>
-            <a
-              class="workspace-row ui-focus-ring"
-              routerLink="/auth/sign-in/password"
-              [queryParams]="navigation.returnQuery()"
-              data-vault-return
-            >
-              <ng-container [ngTemplateOutlet]="passwordLabel" />
-
-              <ng-container [ngTemplateOutlet]="chevron" />
-            </a>
-
-            <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')" data-vault-return>
-              <span i18n="@@authPhoneSignIn">Use fingerprint, face or PIN</span>
-
-              <ng-container [ngTemplateOutlet]="chevron" />
-            </a>
-          </div>
-        } @else {
+        <div>
           <a
-            appUI
+            class="workspace-row ui-focus-ring"
             routerLink="/auth/sign-in/password"
             [queryParams]="navigation.returnQuery()"
             data-vault-return
-            class="inline-flex min-h-11 items-center self-start"
           >
             <ng-container [ngTemplateOutlet]="passwordLabel" />
+
+            <ng-container [ngTemplateOutlet]="chevron" />
           </a>
-        }
+
+          <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')" data-vault-return>
+            <span i18n="@@authPhoneSignIn">Use fingerprint, face or PIN</span>
+
+            <ng-container [ngTemplateOutlet]="chevron" />
+          </a>
+        </div>
       }
     </div>
   </div>
 
   <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
-
-  @if (!navigation.passkeyEntry) {
-    <footer
-      class="flex flex-col items-start gap-3"
-      [class.invisible]="googlePending"
-      [attr.inert]="googlePending ? '' : null"
-    >
-      <a
-        appUI
-        routerLink="/auth/sign-up"
-        [queryParams]="navigation.returnQuery()"
-        data-vault-return
-        class="inline-flex min-h-11 items-center self-start"
-        i18n="@@authCreateAccount"
-      >
-        Create an account
-      </a>
-
-      <a
-        appUI
-        variant="muted"
-        routerLink="/auth/recovery"
-        [queryParams]="navigation.returnQuery()"
-        data-vault-return
-        class="inline-flex min-h-11 items-center self-start"
-      >
-        <ng-container i18n="@@authRecoveryLink">I can't get into my account</ng-container>
-      </a>
-    </footer>
-  }
 </section>
 
 <ng-template #passwordLabel>

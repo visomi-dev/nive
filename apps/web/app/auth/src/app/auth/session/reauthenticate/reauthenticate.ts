@@ -18,7 +18,6 @@ import { Google } from '@nive/web-angular/auth/google/google';
 import { GoogleProgress } from '@nive/web-angular/auth/google/google-progress/google-progress';
 import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google-button';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
-import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
 
 type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { method: 'google'; factor: 'email' });
 
@@ -41,26 +40,24 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
     GoogleButton,
     GoogleProgress,
   ],
-  providers: [Action, AuthHttp, Methods, Passkeys, Passwords, Google],
+  providers: [Action, AuthHttp, Methods, Passwords, Google],
   templateUrl: './reauthenticate.html',
 })
 export class Reauthenticate {
   private readonly injector = inject(Injector);
   private readonly methodApi = inject(Methods);
-  private readonly passkeys = inject(Passkeys);
   private readonly passwords = inject(Passwords);
   private readonly googleApi = inject(Google);
   private readonly journey = inject(Journey);
 
   readonly methods = signal<MethodsView | null>(null);
 
-  protected readonly hasCombinedPasskey = computed(() => this.methods()?.passkeys.some((key) => key.combined));
-  protected readonly hasLegacyPasskey = computed(() => this.methods()?.passkeys.some((key) => !key.combined));
+  protected readonly hasPasskey = computed(() => this.methods()?.passkeys.some((key) => key.combined));
 
   readonly session = inject(Session);
   protected readonly otherMethods = computed(
     () =>
-      Boolean(this.methods()?.passkeys.length) ||
+      Boolean(this.hasPasskey()) ||
       (Boolean(this.methods()?.google.length) && Boolean(this.session.providers()?.google?.enabled)),
   );
 
@@ -95,17 +92,6 @@ export class Reauthenticate {
   cancel(): void {
     this.journey.clear();
     this.cancelled.emit();
-  }
-
-  passkey(): void {
-    void this.action.run(
-      async () => {
-        await this.passkeys.authenticate();
-
-        await this.complete();
-      },
-      { name: 'passkey' },
-    );
   }
 
   password(event: Event): void {

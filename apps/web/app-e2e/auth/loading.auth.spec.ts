@@ -1,26 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test, passkeyEntry, password, surfacePath } from './support/fixtures';
-import { pinSignInOnlyProviders } from './support/sign-in-providers';
+import { expect, test, password, surfacePath } from './support/fixtures';
 
 for (const locale of ['en', 'es'] as const) {
   for (const method of ['passkey', 'password'] as const) {
-    const suffix = method === 'password' ? '/password' : '';
-    const combined = method === 'passkey' && passkeyEntry;
-    let endpoint = 'password/sign-in';
-
-    if (method === 'passkey') {
-      endpoint = combined ? 'passkeys/combined/authentication/options' : 'passkeys/authentication/options';
-    }
-
-    const signInPath = combined ? '/passkey/sign-in' : `/auth/sign-in${suffix}`;
-    const labels = {
-      en: { passkey: 'Sign in with a passkey', password: 'Sign in' },
-      es: { passkey: 'Entrar con llave de acceso', password: 'Entrar' },
-    } as const;
-    const name = labels[locale][combined ? 'password' : method];
+    const passkey = method === 'passkey';
+    const endpoint = passkey ? 'passkeys/combined/authentication/options' : 'password/sign-in';
+    const signInPath = passkey ? '/passkey/sign-in' : '/auth/sign-in/password';
+    const name = locale === 'en' ? 'Sign in' : 'Entrar';
     const emailLabel = locale === 'en' ? 'Email address' : 'Correo electrónico';
-    const pinProviders = method === 'passkey' ? pinSignInOnlyProviders : undefined;
     const prepare =
       method === 'password'
         ? async (page: Page) => {
@@ -75,10 +63,8 @@ for (const locale of ['en', 'es'] as const) {
 
         const button = page.getByRole('button', { name, exact: true });
 
-        await pinProviders?.(page);
-
         try {
-          await page.goto(surfacePath(combined ? 'vault' : 'auth', `/${locale}${signInPath}`), { waitUntil: 'commit' });
+          await page.goto(surfacePath(passkey ? 'vault' : 'auth', `/${locale}${signInPath}`), { waitUntil: 'commit' });
 
           await expect(button).toBeDisabled();
 

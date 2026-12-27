@@ -26,7 +26,11 @@ for (const locale of ['en', 'es']) {
         if (width >= 640) {
           const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
 
-          await expect(signIn).toHaveAttribute('href', new URL(`/${locale}/auth/sign-in`, auth).href);
+          const vault = new URL(auth);
+
+          vault.hostname = 'vault.nive.localhost';
+
+          await expect(signIn).toHaveAttribute('href', new URL(`/${locale}/passkey/sign-in`, vault).href);
         }
 
         await link.click();

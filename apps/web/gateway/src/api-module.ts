@@ -22,7 +22,6 @@ export type EmbeddedAuthentication = {
 };
 export type ApiModule = {
   vaultApiVersion?: 1;
-  singlePasskeySignupMode?: () => 'off' | 'preview' | 'on';
   createBackupObjects?: (environment: NodeJS.ProcessEnv) => BackupObjects | undefined;
   createApp: (options: {
     observability?: Observability;
@@ -44,6 +43,7 @@ export type ApiModule = {
     secret: string;
     googleClientId?: string;
     totpKey?: string;
+    singlePasskeySignup?: string;
   }) => unknown;
   createAuthentication: (input: {
     database: Database;

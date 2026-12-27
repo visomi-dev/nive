@@ -9,7 +9,6 @@ import {
   copyAccountPasskey,
   expect,
   logout,
-  passkeyEntry,
   signInDestination,
   test,
   virtualPasskey,
@@ -379,11 +378,14 @@ const expenseActivations = {
 };
 
 test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'] }, () => {
-  // eslint-disable-next-line playwright/no-skipped-test -- The passkey entry is enabled for this cohort only.
-  test.skip(!passkeyEntry, 'Requires the passkey entry cohort');
-
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`paints the mark and balance on the first frame of a fast ${colorScheme} entry`, async ({ page }) => {
+    test(`paints the mark and balance on the first frame of a fast ${colorScheme} entry`, async ({
+      page,
+      browserName,
+    }) => {
+      // eslint-disable-next-line playwright/no-skipped-test
+      test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
       const button = await enter(page, colorScheme);
 
       // Observe the idle preload without asking the browser to load the font from the test.
@@ -408,7 +410,13 @@ test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'
       }
     });
 
-    test(`moves the same forest and mark into Home after a slow ${colorScheme} entry`, async ({ page }) => {
+    test(`moves the same forest and mark into Home after a slow ${colorScheme} entry`, async ({
+      page,
+      browserName,
+    }) => {
+      // eslint-disable-next-line playwright/no-skipped-test
+      test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
       const button = await enter(page, colorScheme);
       const release = await holdDirectory(page);
       const finish = await record(page, `slow-${colorScheme}`);
@@ -442,7 +450,10 @@ test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'
   }
 
   for (const [activation, activate] of Object.entries(expenseActivations)) {
-    test(`opens the expense form with ${activation} while Home is moving`, async ({ page }) => {
+    test(`opens the expense form with ${activation} while Home is moving`, async ({ page, browserName }) => {
+      // eslint-disable-next-line playwright/no-skipped-test
+      test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
       const entry = await enter(page, 'light');
       const release = await holdDirectory(page);
       const add = page.getByRole('button', { name: 'Agregar gasto', exact: true });
@@ -471,7 +482,10 @@ test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'
     });
   }
 
-  test('removes the covering elements and offers retry when a slow opening fails', async ({ page }) => {
+  test('removes the covering elements and offers retry when a slow opening fails', async ({ page, browserName }) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
     const button = await enter(page, 'dark', 'reduce');
     let release!: () => void;
     const wait = new Promise<void>((resolve) => {
@@ -501,7 +515,14 @@ test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'
     await expect(page.getByRole('button', { name: 'Volver a cargar', exact: true })).toBeVisible();
   });
 
-  test('offers the existing connection choices on a device with no local vault', async ({ browser, page }) => {
+  test('offers the existing connection choices on a device with no local vault', async ({
+    browser,
+    page,
+    browserName,
+  }) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
     const signup = await shortSignup(page, 'passkey', 'en', false);
 
     await saveShortPlan(page, signup);

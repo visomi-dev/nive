@@ -7,7 +7,7 @@ import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Methods } from '@nive/web-angular/auth/session/methods';
-import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
+import { CombinedStepUp } from '@nive/web-angular/auth/shared/combined-step-up';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
 import { Google } from '@nive/web-angular/auth/google/google';
 
@@ -16,25 +16,30 @@ import { Reauthenticate } from './reauthenticate';
 const pending = { flowId: 'synthetic-google-reauth', expiresAt: '2099-01-01T00:00:00Z', factor: 'email' as const };
 const verifyGoogle = vi.fn();
 const verifyPassword = vi.fn();
-const verifyPasskey = vi.fn();
+const startStepUp = vi.fn();
 const complete = vi.fn();
 
 beforeEach(() => {
   verifyGoogle.mockReset().mockResolvedValue(undefined);
   verifyPassword.mockReset().mockResolvedValue(undefined);
-  verifyPasskey.mockReset().mockResolvedValue(undefined);
+  startStepUp.mockReset().mockResolvedValue(true);
   complete.mockReset().mockResolvedValue(true);
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       Journey,
+      { provide: CombinedStepUp, useValue: { start: startStepUp } },
       { provide: Session, useValue: { full: () => true, loadProviders: async () => undefined } },
       {
         provide: AuthNavigation,
         useFactory: () => {
           const router = inject(Router);
 
-          return { complete, returnLink: () => router.parseUrl('/security/password') };
+          return {
+            complete,
+            returnPath: () => '/security/password',
+            returnLink: () => router.parseUrl('/security/password'),
+          };
         },
       },
     ],
@@ -46,14 +51,13 @@ beforeEach(() => {
         Action,
         { provide: Google, useValue: { verify: verifyGoogle } },
         { provide: Passwords, useValue: { completeReauth: verifyPassword } },
-        { provide: Passkeys, useValue: { authenticate: verifyPasskey } },
         { provide: Methods, useValue: { list: async () => ({ google: [], passkeys: [], password: false }) } },
       ],
     },
   });
 });
 
-it('confirms in place only after a successful assertion, allowing a cancelled prompt to be retried', async () => {
+it('can retry a cancelled vault step-up without completing reauthentication locally', async () => {
   const fixture = TestBed.createComponent(Reauthenticate);
   const page = fixture.componentInstance;
   const completed = vi.fn();
@@ -63,19 +67,33 @@ it('confirms in place only after a successful assertion, allowing a cancelled pr
 
   await fixture.whenStable();
 
-  verifyPasskey.mockRejectedValueOnce(Object.assign(new Error('Synthetic cancellation'), { name: 'NotAllowedError' }));
-  page.passkey();
+  page.methods.set({
+    google: [],
+    passkeys: [{ id: 'synthetic', label: 'Synthetic passkey', combined: true }],
+    password: false,
+    totp: false,
+  });
 
-  await fixture.whenStable();
+  fixture.detectChanges();
+
+  const host = fixture.nativeElement as HTMLElement;
+  const confirm = host.querySelector<HTMLButtonElement>('button[type="button"]');
+
+  expect(confirm?.disabled).toBe(false);
+  startStepUp.mockRejectedValueOnce(Object.assign(new Error('Synthetic cancellation'), { name: 'NotAllowedError' }));
+  confirm!.click();
+
+  await vi.waitFor(() => expect(page.action.error()).toContain('The request was canceled'));
 
   expect(completed).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
-  expect(page.action.error()).toContain('The request was canceled');
-  page.passkey();
+  fixture.detectChanges();
+  confirm!.click();
 
-  await fixture.whenStable();
+  await vi.waitFor(() => expect(startStepUp).toHaveBeenCalledTimes(2));
 
-  expect(completed).toHaveBeenCalledOnce();
+  expect(startStepUp).toHaveBeenLastCalledWith('/security/password', 'app');
+  expect(completed).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
 });
 

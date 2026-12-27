@@ -58,8 +58,6 @@ test(
 
     await expectRecoveryEntry(context.request);
 
-    await page.getByText('Use a password', { exact: true }).click();
-
     await page.getByLabel('New password', { exact: true }).fill('Recovered synthetic password 42!');
 
     const firstPreparation = page.waitForResponse(
@@ -79,8 +77,6 @@ test(
     await expect(page.getByText('If the email doesn’t arrive', { exact: false })).toBeVisible();
 
     await page.getByRole('button', { name: 'Start again', exact: true }).click();
-
-    await page.getByText('Use a password', { exact: true }).click();
 
     await expect(page.getByLabel('New password', { exact: true })).toHaveValue('');
 

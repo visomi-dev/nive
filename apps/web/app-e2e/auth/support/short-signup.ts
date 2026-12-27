@@ -4,27 +4,17 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import {
-  address,
-  completeAuthRequest,
-  createAccountPasskey,
-  expect,
-  password,
-  surfacePath,
-  virtualPasskey,
-} from './fixtures';
+import { address, completeAuthRequest, expect, password, surfacePath, virtualPasskey } from './fixtures';
 import { button, heading, pin } from './welcome';
-import { enterEmail, enterSignup, mode, verifyEmail } from './combined-passkey';
+import { enterEmail, enterSignup, verifyEmail } from './combined-passkey';
 
 const labels = {
   en: {
     email: 'Email address',
-    passkey: 'Create with fingerprint or face',
     password: 'Use a password',
     create: 'Create an account',
     verification: 'Check your email',
     code: 'Verification code',
-    vaultPasskey: 'Create my passkey',
     plan: 'Your plan',
     submitPlan: 'See my plan',
     manual: 'Continue by hand',
@@ -51,12 +41,10 @@ const labels = {
   },
   es: {
     email: 'Correo electrónico',
-    passkey: 'Crear con huella o rostro',
     password: 'Usar contraseña',
     create: 'Crear una cuenta',
     verification: 'Revisa tu correo',
     code: 'Código de verificación',
-    vaultPasskey: 'Crear mi llave de acceso',
     plan: 'Tu plan',
     submitPlan: 'Ver mi plan',
     manual: 'Seguir a mano',
@@ -180,7 +168,7 @@ export async function shortSignup(
 
   await take('01-account');
 
-  if (keys && mode !== 'off') {
+  if (keys) {
     await enterSignup(page, locale);
 
     await enterEmail(page, email, locale);
@@ -232,15 +220,11 @@ export async function shortSignup(
 
     await expect(page).toHaveURL(surfacePath('vault', `/${locale}/welcome`));
 
-    if (keys) {
-      await createAccountPasskey(page, email, '/welcome', locale);
-    } else {
-      await expect(page.getByLabel(copy.pin, { exact: true })).toBeVisible();
+    await expect(page.getByLabel(copy.pin, { exact: true })).toBeVisible();
 
-      await take('04-pin');
+    await take('04-pin');
 
-      await setupPin(page, locale, take);
-    }
+    await setupPin(page, locale, take);
   }
 
   await expect(heading(page, copy.plan)).toBeFocused();

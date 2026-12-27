@@ -1,8 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text, Field, Input, Disclosure } from '@nive/web-angular/ui';
-import { Session } from '@nive/web-angular/auth/session/session';
+import { Button, Heading, Text, Field, Input } from '@nive/web-angular/ui';
 import { Logout } from '@nive/web-angular/auth/session/logout';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
@@ -12,21 +11,18 @@ import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
 import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 import type { FactorPending } from '@nive/web-angular/auth/session/models';
 import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
-import { Passkeys } from '@nive/web-angular/auth/passkeys/passkeys';
 
 import { Recovery } from '../recovery';
 
 @Component({
   selector: 'app-recovery-enroll',
-  imports: [NavigationHeading, Button, Heading, Text, Field, Input, FormField, AuthFeedback, CodeEntry, Disclosure],
-  providers: [Action, AuthHttp, Passkeys, Recovery, Logout],
+  imports: [NavigationHeading, Button, Heading, Text, Field, Input, FormField, AuthFeedback, CodeEntry],
+  providers: [Action, AuthHttp, Recovery, Logout],
   templateUrl: './enroll.html',
 })
 export class Enroll {
   private readonly api = inject(Recovery);
-  private readonly keys = inject(Passkeys);
   private readonly navigation = inject(AuthNavigation);
-  private readonly session = inject(Session);
   private readonly signOut = inject(Logout);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -42,7 +38,6 @@ export class Enroll {
 
   readonly pending = signal<FactorPending | null>(null);
   readonly backup = signal(false);
-  readonly registered = signal(this.session.snapshot().method === 'passkey');
   readonly visible = signal(false);
   readonly attempted = signal(false);
 
@@ -56,28 +51,6 @@ export class Enroll {
   readonly hideLabel = $localize`:@@authHidePassword:Hide`;
   readonly passwordLabel = $localize`:@@authNewPassword:New password`;
   readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;
-
-  passkey(): void {
-    void this.action.run(
-      async () => {
-        await this.keys.register();
-
-        this.registered.set(true);
-      },
-      { name: 'passkey' },
-    );
-  }
-
-  provePasskey(): void {
-    void this.action.run(
-      async () => {
-        await this.keys.authenticate();
-
-        await this.navigation.complete();
-      },
-      { name: 'provePasskey' },
-    );
-  }
 
   password(event: Event): void {
     event.preventDefault();

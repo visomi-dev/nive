@@ -27,7 +27,6 @@ import {
   observeHydration,
   hydrationSession,
 } from './support/session-reload';
-import { pinSignInOnlyProviders } from './support/sign-in-providers';
 
 const note = 'Synthetic note already opened before reload';
 const vaultPath = '/en/vault';
@@ -252,7 +251,7 @@ test(
 
     expectSignInRedirect(redirect.status(), redirect.headers()['location'], url);
 
-    await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to Nive', exact: true })).toBeVisible();
 
     const { signInReceived, vaultRequests } = finishTrace();
 
@@ -269,14 +268,12 @@ test(
 
     await waitForRequestWindow(14);
 
-    await page.getByRole('link', { name: 'Use your sign-in and vault passkey', exact: true }).click();
-
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/auth/passkeys/combined/authentication/verify',
       ),
-      page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(),
+      page.getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
 
     expect(verified.status()).toBe(200);
@@ -739,8 +736,6 @@ test(
         [page, () => page.goto(homeUrl)],
         [visitor, () => visitor.goto(homeUrl)],
       ] as const) {
-        await pinSignInOnlyProviders(tab);
-
         const document = firstDocument(tab, homeUrl);
         const [first] = await Promise.all([document, navigate()]);
         const session = await hydrationSession(tab);
@@ -748,7 +743,7 @@ test(
         expectSignInRedirect(first.status(), first.headers()['location'], homeUrl);
         expect(session).toEqual({ status: 200, access: 'anonymous' });
 
-        await expect(tab.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
+        await expect(tab.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
       }
     } finally {
       await anonymous.close();

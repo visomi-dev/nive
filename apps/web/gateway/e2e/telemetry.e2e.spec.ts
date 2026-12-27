@@ -3,7 +3,6 @@ import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { expect, test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
-const auth = `http://auth.nive.localhost:${port}`;
 const site = `http://www.nive.localhost:${port}`;
 const vault = `http://vault.nive.localhost:${port}`;
 
@@ -70,11 +69,11 @@ test(
   area,
   async ({ request, telemetry: telemetryFiles }) => {
     const marker = 'SYNTHETIC_PRIVATE_GATEWAY_71d3';
-    const initial = await request.get(`${auth}/auth/session`);
+    const initial = await request.get(`${vault}/api/auth/session`);
     const state = await initial.json();
-    const rejected = await request.post(`${auth}/auth/passkeys/registration/options?secret=${marker}`, {
+    const rejected = await request.post(`${vault}/api/auth/passkeys/combined/registration/options?secret=${marker}`, {
       headers: {
-        origin: auth,
+        origin: vault,
         'x-csrf-token': state.csrfToken,
         authorization: `Bearer ${marker}`,
         'x-request-id': marker,

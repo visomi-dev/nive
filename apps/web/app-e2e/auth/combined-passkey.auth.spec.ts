@@ -1,4 +1,4 @@
-/* eslint-disable playwright/no-skipped-test -- Cohorts and authenticator support are explicit. */
+/* eslint-disable playwright/no-skipped-test -- Some cases require Chromium PRF or optional artifacts. */
 /* eslint-disable playwright/valid-test-tags -- The impact guard validates the shared literal tags at discovery. */
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,7 +12,6 @@ import {
   enterEmail,
   enterSignup,
   link,
-  mode,
   sessionHeaders,
   signIn,
   finishPrfSignup,
@@ -27,54 +26,10 @@ import { address, authClientHeaders, expect, logout, surfacePath, test, virtualP
 import { openPersonal } from './support/ledger';
 import { completeShortPin, confirmShortBackup, useDeferredRecoveryFixture } from './support/short-signup';
 
-test('keeps the regular signup and blocks combined enrollment when off', { tag: combinedTags }, async ({ page }) => {
-  test.skip(mode !== 'off', 'Requires the default switch setting');
-
-  const providersResponse = page.waitForResponse(surfacePath('auth', '/auth/providers'));
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-in'));
-
-  const providers = await providersResponse;
-
-  expect(providers.ok()).toBe(true);
-
-  const { combinedPasskeySignIn }: { combinedPasskeySignIn?: true } = await providers.json();
-  const ordinary = button(page, 'Sign in with a passkey');
-  const signInOnly = button(page, 'Use a sign-in-only passkey');
-  // eslint-disable-next-line playwright/no-conditional-in-test -- Check both real provider states.
-  const [visible, absent] = combinedPasskeySignIn ? [signInOnly, ordinary] : [ordinary, signInOnly];
-
-  await expect(visible).toBeVisible();
-
-  await expect(absent).toHaveCount(0);
-
-  await expect(link(page, 'Use your sign-in and vault passkey')).toHaveCount(combinedPasskeySignIn ? 1 : 0);
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await expect(button(page, 'Create with fingerprint or face')).toBeVisible();
-
-  await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
-
-  await expect(link(page, 'Create my passkey')).toHaveCount(0);
-
-  await page.goto('/en/passkey/sign-up?preview=1');
-
-  const reply = page.waitForResponse('**/auth/passkeys/combined/registration/options');
-
-  await enterEmail(page, address());
-
-  const response = await reply;
-
-  expect(response.status()).toBe(403);
-});
-
 test(
   'resumes canceled and interrupted signup, then uses a PIN without PRF',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires a combined sign-up cohort');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -132,7 +87,7 @@ test(
   'uses one credential for signup and returning custody without sending PRF',
   { tag: combinedTags },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { credentialIds, cdp } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
@@ -205,7 +160,7 @@ test(
   'protects a combined passkey when an existing vault has no backup',
   { tag: combinedTags },
   async ({ page, browser, browserName }, info) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires Chromium PRF and enabled combined sign-up');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { authenticatorId, cdp } = await virtualPasskey(page);
 
     await useDeferredRecoveryFixture(page, false);
@@ -314,8 +269,6 @@ test(
   'rejects extension fields and keeps synthetic PRF data out of diagnostics',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires a combined sign-up cohort');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -358,7 +311,7 @@ for (const locale of ['en', 'es'] as const) {
   test(`captures the ${locale} mobile sign-up`, { tag: combinedTags }, async ({ page, browserName }) => {
     const path = process.env['VIS333_SCREENSHOTS_DIR'];
 
-    test.skip(mode === 'off' || browserName !== 'chromium' || !path, 'Optional mobile evidence from enabled Chromium');
+    test.skip(browserName !== 'chromium' || !path, 'Optional mobile evidence from Chromium');
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -382,10 +335,7 @@ test(
   async ({ page, baseURL, context, browserName, runtime }) => {
     const publishedBundle = process.env['VIS333_PUBLISHED_MCP_BUNDLE'];
 
-    test.skip(
-      mode === 'off' || browserName !== 'chromium' || !publishedBundle,
-      'Requires enabled sign-up and published package',
-    );
+    test.skip(browserName !== 'chromium' || !publishedBundle, 'Requires Chromium and a published package');
 
     await context.credentials.install();
 
@@ -416,9 +366,7 @@ test(
 
       await page.goto(reviewUrl);
 
-      await link(page, 'Use your sign-in and vault passkey').click();
-
-      await button(page, 'Sign in with a passkey').click();
+      await button(page, 'Sign in').click();
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -478,8 +426,6 @@ test(
   'rejects registration at a sibling origin and under the parent RP',
   { tag: combinedTags },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -539,7 +485,7 @@ test(
   'recovers a lost registration response without creating a second credential',
   { tag: combinedTags },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires combined signup and a credential inventory');
+    test.skip(browserName !== 'chromium', 'Requires Chromium credential inventory');
     const { credentialIds } = await virtualPasskey(page, false);
     const email = address();
 
@@ -600,8 +546,6 @@ test(
     tag: combinedTags,
   },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     const email = address();
@@ -672,7 +616,7 @@ test(
     tag: combinedTags,
   },
   async ({ page, browserName }) => {
-    test.skip(mode === 'off' || browserName !== 'chromium', 'Requires enabled signup and Chromium PRF');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
     const { cdp, credentialIds } = await virtualPasskey(page);
     const assertions: string[] = [];
     const email = address();
@@ -701,10 +645,10 @@ test(
 );
 
 test(
-  'returns to assistant setup with the preview passkey and keeps its deep link',
+  'returns to assistant setup with the passkey and keeps its deep link',
   { tag: ['@onboarding-agent', '@vault-unlock'] },
   async ({ page, browserName }) => {
-    test.skip(mode !== 'preview' || browserName !== 'chromium', 'Requires preview signup and Chromium PRF');
+    test.skip(browserName !== 'chromium', 'Requires Chromium PRF');
 
     await virtualPasskey(page);
 

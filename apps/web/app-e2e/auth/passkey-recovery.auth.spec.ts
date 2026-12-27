@@ -9,7 +9,6 @@ import {
   authClientHeaders,
   expect,
   isolatedPool,
-  passkeyEntry,
   signInDestination,
   surfacePath,
   test,
@@ -145,10 +144,7 @@ async function verify(page: Page, code: string, locale: keyof typeof copy) {
 
 test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp', '@session'] }, () => {
   // eslint-disable-next-line playwright/no-skipped-test -- Chromium provides a disposable WebAuthn authenticator.
-  test.skip(
-    ({ browserName }) => !passkeyEntry || browserName !== 'chromium',
-    'Requires enabled passkey entry in Chromium',
-  );
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Requires Chromium virtual WebAuthn');
 
   test('recovers a lost passkey across reload and tab closure and opens data with the words', async ({
     page,
@@ -356,7 +352,13 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
     await button(page, copy.es.send).click();
 
     for (let attempt = 1; attempt <= 5; attempt++) {
+      const denied = page.waitForResponse('**/auth/passkeys/recovery/verify');
+
       await verify(page, '000000', 'es');
+
+      const rejection = await denied;
+
+      expect(rejection.ok()).toBe(false);
 
       await expect(page.getByRole('alert')).toContainText(
         attempt === 5 ? 'Ya usaste tus intentos' : 'Revisa el código del correo',

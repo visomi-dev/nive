@@ -231,6 +231,11 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, authHost, '/auth/session'],
       [404, authHost, '/api/auth/session'],
       [404, authHost, '/auth/passkeys'],
+      [404, authHost, '/auth/passkeys/registration/options', 'POST'],
+      [404, authHost, '/auth/passkeys/authentication/options', 'POST'],
+      [404, authHost, '/en/auth/passkeys/enroll'],
+      [404, vaultHost, '/api/vault/unlock-passkeys/registration/options', 'POST'],
+      [302, appHost, '/en/security/passkeys'],
       [200, appHost, '/en/account'],
       [200, appHost, '/en/admin/observability'],
       [404, appHost, '/en/home'],
@@ -242,8 +247,7 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, appHost, '/api/auth/sessions'],
       [200, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.app],
       [403, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.vault],
-      [200, appHost, '/api/auth/passkeys/11111111-1111-4111-8111-111111111111', 'PATCH'],
-      [404, appHost, '/api/auth/passkeys/invalid', 'PATCH'],
+      [404, appHost, '/api/auth/passkeys/11111111-1111-4111-8111-111111111111', 'PATCH'],
       [200, appHost, '/api/auth/google/11111111-1111-4111-8111-111111111111', 'DELETE'],
       [200, appHost, '/api/auth/totp', 'DELETE'],
       [200, appHost, '/api/auth/sessions/synthetic-session', 'DELETE'],
@@ -279,7 +283,7 @@ it('allows each API only on its configured host and keeps Google on auth', async
 
     for (const [path, allowed] of [
       ['/auth/providers', 'auth'],
-      ['/api/auth/passkeys', 'app'],
+      ['/api/auth/sessions', 'app'],
       ['/api/vault/policy', 'vault'],
       ['/api/admin/observability', 'app'],
     ] as const) {
@@ -338,7 +342,7 @@ it('applies the appropriate session policy to documents and keeps assets outside
     for (const [surface, path, requiresSession] of [
       ['auth', '/en/auth/sign-in', false],
       ['app', '/es', true],
-      ['app', '/en/security/passkeys', true],
+      ['app', '/en/security/password', true],
       ['app', '/en/unknown', false],
       ['vault', '/es/vault/unlock', true],
       ['vault', '/en/household/invite', false],
@@ -400,7 +404,7 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
 
     for (const [query, destination] of [
       ['?returnTo=/es/vault/unlock&to=app', 'vault'],
-      ['?returnTo=/es/vault/onboarding&to=app', 'vault'],
+      ['?returnTo=/es/vault/passkeys&to=app', 'vault'],
       ['?returnTo=/es/household/settings/delete&to=app', 'vault'],
       ['?returnTo=/es/household/settings/people/private-id&to=app', 'app'],
       ['?returnTo=/es/security/passkeys&to=vault', 'app'],

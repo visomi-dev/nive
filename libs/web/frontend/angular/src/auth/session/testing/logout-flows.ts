@@ -1,18 +1,18 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal, type Type } from '@angular/core';
+import { REQUEST_CONTEXT, signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { it, expect, vi } from 'vitest';
 
+import { DocumentNavigation } from '../../../shared/document-navigation';
 import { Journey } from '../../shared/journey';
 import { AuthNavigation } from '../../shared/navigation';
 import type { SessionSnapshot } from '../models';
 import { anonymousSession, Session } from '../session';
 
-@Component({ template: '' })
-class SignInTarget {}
+const vault = 'https://vault.example.test';
 
 type LogoutFlow = {
   path: string;
@@ -44,7 +44,8 @@ async function openFlow(flow: LogoutFlow) {
 
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([flow, { path: 'auth/sign-in', component: SignInTarget }]),
+      provideRouter([flow]),
+      { provide: REQUEST_CONTEXT, useValue: { origins: { vault } } },
       provideHttpClient(),
       provideHttpClientTesting(),
       Journey,
@@ -52,6 +53,7 @@ async function openFlow(flow: LogoutFlow) {
     ],
   });
 
+  const startDocument = vi.spyOn(TestBed.inject(DocumentNavigation), 'start').mockReturnValue(true);
   const harness = await RouterTestingHarness.create(`/${path}`);
   const journey = TestBed.inject(Journey);
 
@@ -66,12 +68,12 @@ async function openFlow(flow: LogoutFlow) {
   const http = TestBed.inject(HttpTestingController);
   const router = TestBed.inject(Router);
 
-  return { harness, signOut, http, session, journey, clearNotification, router };
+  return { harness, signOut, http, session, journey, clearNotification, router, startDocument };
 }
 
 export function testLogoutFlows(flows: LogoutFlow[]): void {
   it.each(flows)('signs out from $path and only clears its own flow state', async (flow) => {
-    const { signOut, http, session, journey, clearNotification, router } = await openFlow(flow);
+    const { signOut, http, session, journey, clearNotification, startDocument } = await openFlow(flow);
 
     signOut.click();
 
@@ -84,7 +86,9 @@ export function testLogoutFlows(flows: LogoutFlow[]): void {
     expect(session.clear).not.toHaveBeenCalled();
     request.flush(null, { status: 204, statusText: 'No Content' });
 
-    await vi.waitFor(() => expect(router.url).toBe('/auth/sign-in'));
+    await vi.waitFor(() =>
+      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${vault}/passkey/sign-in?signedOut=1`, { replace: true }),
+    );
 
     expect(session.clear).toHaveBeenCalledOnce();
     expect(journey.challenge() === null).toBe(flow.access === 'unverified');
@@ -113,7 +117,7 @@ export function testLogoutFlows(flows: LogoutFlow[]): void {
 
 export function testLogoutAfterExpiredSession(flow: LogoutFlow): void {
   it('continues from the authenticated layout if a failed request already ended the session', async () => {
-    const { signOut, http, session, clearNotification, router } = await openFlow(flow);
+    const { signOut, http, session, clearNotification, startDocument } = await openFlow(flow);
 
     session.load.mockImplementationOnce(async () => session.snapshot.set(anonymousSession));
     signOut.click();
@@ -122,7 +126,9 @@ export function testLogoutAfterExpiredSession(flow: LogoutFlow): void {
 
     http.expectOne('/api/auth/logout').flush({ error: 'csrf_invalid' }, { status: 403, statusText: 'Forbidden' });
 
-    await vi.waitFor(() => expect(router.url).toBe('/auth/sign-in'));
+    await vi.waitFor(() =>
+      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${vault}/passkey/sign-in?signedOut=1`, { replace: true }),
+    );
 
     expect(session.load).toHaveBeenCalledExactlyOnceWith(true);
     expect(session.clear).not.toHaveBeenCalled();

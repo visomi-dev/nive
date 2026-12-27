@@ -33,7 +33,7 @@ const vaultUnlockToUpdate = () =>
   $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;
 const vaultNoPrf = () => $localize`:@@vaultNoPrf:This passkey can’t unlock your vault here. Use a PIN if you have one.`;
 const vaultPasskeyNotRegistered = () =>
-  $localize`:@@vaultPasskeyNotRegistered:Use a vault passkey. You can manage your keys in Vault passkeys.`;
+  $localize`:@@vaultPasskeyNotRegistered:Use your Nive passkey. You can check it in Passkey settings.`;
 const vaultCancelled = () => $localize`:@@vaultCancelled:You canceled the request. Your vault is still locked.`;
 const vaultOrigin = () => $localize`:@@vaultOrigin:Use the passkey on the site where you set it up.`;
 const vaultConflict = () =>

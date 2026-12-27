@@ -94,7 +94,6 @@ beforeEach(() => {
   vi.stubEnv('AUTH_ORIGIN', undefined);
   vi.stubEnv('SITE_ORIGIN', undefined);
   vi.stubEnv('VAULT_ORIGIN', undefined);
-  vi.stubEnv('SINGLE_PASSKEY_SIGNUP', undefined);
   boundary.browserAssets.mockResolvedValue(new Map());
   boundary.browserTelemetry.mockReturnValue({
     context: 'synthetic-context',
@@ -463,7 +462,6 @@ describe('gateway executable ownership', () => {
       accountApplication: boundary.application,
       authApplication: boundary.application,
       vaultApplication: boundary.application,
-      passkeyEntry: false,
       auth: undefined,
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,
@@ -675,20 +673,10 @@ it.each([false, true])(
 
 const noop = () => undefined;
 
-it('rejects the invalid combined sign-up switch before listening', async () => {
-  const message = 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on';
-  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-  boundary.loadApi.mockResolvedValueOnce({
-    ...boundary.api,
-    singlePasskeySignupMode: () => {
-      throw new Error(message);
-    },
-  });
+it('enables single passkey signup when composing authentication', async () => {
+  vi.stubEnv('DATABASE_URL', 'postgresql://synthetic.example.test/test');
 
   await start();
 
-  expect(error).toHaveBeenCalledExactlyOnceWith(message);
-  expect(boundary.server.listen).not.toHaveBeenCalled();
-  expect(process.exitCode).toBe(1);
+  expect(boundary.api.authConfig).toHaveBeenCalledWith(expect.objectContaining({ singlePasskeySignup: 'on' }));
 });

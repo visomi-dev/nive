@@ -26,7 +26,7 @@ const scope = {
   words: false,
 };
 const binding = { method: 'pin-argon2id', key: { generation: 1 } } as WrappingContext;
-const entryControls = ['Manage sign-in passkeys', 'Open vault setup', 'Rename passkey', 'Remove passkey'];
+const entryControls = ['Open vault setup', 'Rename passkey', 'Remove passkey'];
 
 async function setup(availability = { email: false, totp: false }) {
   const expiry = Date.now() + 60_000;
@@ -101,9 +101,16 @@ async function setup(availability = { email: false, totp: false }) {
           {
             provide: UnlockPasskeyDirectory,
             useValue: {
-              list: async () => [
-                { id: 'row', credentialId: 'old-passkey', label: 'Old device', labelIsCustom: true, combined: true },
-              ],
+              get: async () => ({
+                id: 'row',
+                credentialId: 'old-passkey',
+                label: 'Old device',
+                labelIsCustom: true,
+                createdAt: expiresAt,
+                lastUsedAt: null,
+                backupEligible: false,
+                backupState: false,
+              }),
             },
           },
         ],

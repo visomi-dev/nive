@@ -48,93 +48,55 @@
         Change verification method
       </button>
     }
-  } @else if (registered()) {
-    <p appUI tone="muted" i18n="@@authReplacementPasskeyHint">
-      Sign in with the new passkey to finish recovering your account.
-    </p>
-
-    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-      Your device will ask for your fingerprint, face or PIN.
-    </p>
-
-    <button
-      appUI
-      class="w-full"
-      [disabled]="action.busy() && !(action.pending() === 'provePasskey')"
-      (click)="provePasskey()"
-      i18n="@@authVerifyPasskey"
-      [uiBusy]="action.pending() === 'provePasskey'"
-    >
-      Verify new passkey
-    </button>
   } @else {
-    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-      Your device will ask for your fingerprint, face or PIN.
-    </p>
+    <form novalidate [attr.data-submitted]="attempted() ? '' : null" class="space-y-4" (submit)="password($event)">
+      <app-field
+        #field="appField"
+        control-id="replacement-password"
+        [label]="passwordLabel"
+        [description]="policy"
+        [error]="fields.password().errors()[0]?.message ?? ''"
+      >
+        <div class="flex flex-wrap items-center gap-x-2">
+          <input
+            appUI
+            class="min-w-0 flex-[1_1_8rem]"
+            id="replacement-password"
+            [type]="visible() ? 'text' : 'password'"
+            autocomplete="new-password"
+            [formField]="fields.password"
+            [attr.aria-invalid]="fields.password().touched() && fields.password().invalid()"
+            [attr.aria-describedby]="field.describedBy()"
+          />
 
-    <button
-      appUI
-      class="w-full"
-      [disabled]="action.busy() && !(action.pending() === 'passkey')"
-      (click)="passkey()"
-      i18n="@@authCreateReplacementPasskey"
-      [uiBusy]="action.pending() === 'passkey'"
-    >
-      Create a new passkey
-    </button>
+          <button
+            appUI
+            variant="ghost"
+            size="sm"
+            type="button"
+            class="px-0 underline underline-offset-4"
+            [attr.aria-pressed]="visible()"
+            aria-controls="replacement-password"
+            aria-label="Show or hide password"
+            i18n-aria-label="@@authTogglePassword"
+            (click)="togglePasswordVisibility()"
+          >
+            {{ visible() ? hideLabel : showLabel }}
+          </button>
+        </div>
+      </app-field>
 
-    <details appUI>
-      <summary class="text-sm" i18n="@@authUsePassword">Use a password</summary>
-
-      <form novalidate [attr.data-submitted]="attempted() ? '' : null" class="space-y-4" (submit)="password($event)">
-        <app-field
-          #field="appField"
-          control-id="replacement-password"
-          [label]="passwordLabel"
-          [description]="policy"
-          [error]="fields.password().errors()[0]?.message ?? ''"
-        >
-          <div class="flex flex-wrap items-center gap-x-2">
-            <input
-              appUI
-              class="min-w-0 flex-[1_1_8rem]"
-              id="replacement-password"
-              [type]="visible() ? 'text' : 'password'"
-              autocomplete="new-password"
-              [formField]="fields.password"
-              [attr.aria-invalid]="fields.password().touched() && fields.password().invalid()"
-              [attr.aria-describedby]="field.describedBy()"
-            />
-
-            <button
-              appUI
-              variant="ghost"
-              size="sm"
-              type="button"
-              class="px-0 underline underline-offset-4"
-              [attr.aria-pressed]="visible()"
-              aria-controls="replacement-password"
-              aria-label="Show or hide password"
-              i18n-aria-label="@@authTogglePassword"
-              (click)="togglePasswordVisibility()"
-            >
-              {{ visible() ? hideLabel : showLabel }}
-            </button>
-          </div>
-        </app-field>
-
-        <button
-          appUI
-          type="submit"
-          class="ui-quiet-action self-start"
-          [disabled]="action.busy() && !(action.pending() === 'password')"
-          i18n="@@authSavePassword"
-          [uiBusy]="action.pending() === 'password'"
-        >
-          Save password
-        </button>
-      </form>
-    </details>
+      <button
+        appUI
+        type="submit"
+        class="ui-quiet-action self-start"
+        [disabled]="action.busy() && !(action.pending() === 'password')"
+        i18n="@@authSavePassword"
+        [uiBusy]="action.pending() === 'password'"
+      >
+        Save password
+      </button>
+    </form>
   }
 
   <app-auth-feedback [action]="action" />

@@ -327,12 +327,10 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(response.status()).toBe(302);
 
       await expect(page).toHaveURL(
-        (url) => url.pathname === '/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
+        (url) => url.pathname === '/en/passkey/sign-in' && url.searchParams.get('returnTo') === returnTo,
       );
 
-      await page.getByRole('link', { name: 'Use your sign-in and vault passkey', exact: true }).click();
-
-      await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
       await expect(page).toHaveURL(workspace.href);
 
@@ -405,9 +403,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await passkey.click();
 
       await expect(
-        page
-          .getByRole('status')
-          .filter({ hasText: 'Use a vault passkey. You can manage your keys in Vault passkeys.' }),
+        page.getByRole('status').filter({ hasText: 'Use your Nive passkey. You can check it in Passkey settings.' }),
       ).toBeVisible();
 
       expect(asserted).toEqual([foreignId]);

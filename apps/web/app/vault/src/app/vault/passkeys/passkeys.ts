@@ -1,9 +1,9 @@
+import { DatePipe } from '@angular/common';
 import { Component, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
@@ -28,6 +28,7 @@ import { UnlockPasskeyDirectory, type UnlockPasskey } from './unlock-passkey-dir
     NavigationHeading,
     WorkspaceBackLink,
     ReplacementScreen,
+    DatePipe,
   ],
   providers: [Action, DatabaseHttp, UnlockPasskeyDirectory, VaultWorkspaces],
   templateUrl: './passkeys.html',
@@ -38,18 +39,21 @@ export class UnlockPasskeys {
   private readonly replacement = viewChild(ReplacementScreen);
 
   protected readonly action = inject(Action);
-  protected readonly links = inject(SurfaceLinks);
 
-  protected readonly passkeys = signal<UnlockPasskey[]>([]);
+  protected readonly passkey = signal<UnlockPasskey | null>(null);
   protected readonly confirm = signal<string | null>(null);
   protected readonly backupTarget = signal<{ tenantId: string; scopeId: string; objectId: string } | null>(null);
 
   protected readonly backupFragment = computed(() => vaultSelectionFragment(this.backupTarget()));
-  protected readonly combinedId = computed(() => this.passkeys().find(({ combined }) => combined)?.credentialId);
-  protected readonly hasCombined = computed(() => Boolean(this.combinedId()));
   protected readonly replacing = computed(() => this.replacement()?.replacing() ?? false);
 
-  protected readonly name = $localize`:@@vaultUnlockPasskeyName:Vault passkey`;
+  protected readonly name = $localize`:@@accountPasskey:Passkey`;
+  protected readonly syncedLabel = $localize`:@@authPasskeySynced:Saved to your Apple or Google account`;
+  protected readonly deviceBoundLabel = $localize`:@@authPasskeyDeviceBound:Device-bound passkey`;
+
+  protected kind(passkey: UnlockPasskey): string {
+    return passkey.backupEligible || passkey.backupState ? this.syncedLabel : this.deviceBoundLabel;
+  }
 
   protected reviewRemoval(id: string): void {
     this.backupTarget.set(null);
@@ -107,9 +111,9 @@ export class UnlockPasskeys {
   }
 
   private async load(): Promise<void> {
-    const entries = await this.directory.list();
+    const passkey = await this.directory.get();
 
-    this.passkeys.set(entries);
+    this.passkey.set(passkey);
   }
 
   private readonly initialize = afterNextRender(() => void this.action.run(() => this.load(), { name: 'load' }));

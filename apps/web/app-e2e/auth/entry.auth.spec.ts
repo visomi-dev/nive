@@ -7,20 +7,17 @@ import {
   password,
   expireEmailVerification,
   continueAfterSignup,
-  passkeyEntry,
   signInDestination,
   surfacePath,
 } from './support/fixtures';
-import { openSignInMethods, pinSignInOnlyProviders } from './support/sign-in-providers';
+import { openSignInMethods } from './support/sign-in-providers';
 
-const entryCopy = passkeyEntry
-  ? { heading: 'Entra a Nive', primary: 'Entrar', alternate: 'Google o contraseña', englishPrimary: 'Sign in' }
-  : {
-      heading: 'Opciones para entrar',
-      primary: 'Entrar con llave de acceso',
-      alternate: 'Entrar con contraseña',
-      englishPrimary: 'Sign in with a passkey',
-    };
+const entryCopy = {
+  heading: 'Entra a Nive',
+  primary: 'Entrar',
+  alternate: 'Google o contraseña',
+  englishPrimary: 'Sign in',
+};
 
 test(
   'keeps the device review destination when changing the sign-in language',
@@ -43,8 +40,6 @@ test(
   { tag: ['@sign-in', '@sign-up', '@i18n'] },
   async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
-
-    await pinSignInOnlyProviders(page);
 
     await page.goto(surfacePath('auth', '/es/auth/sign-in'));
 
