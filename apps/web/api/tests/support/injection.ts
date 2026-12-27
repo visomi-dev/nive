@@ -14,6 +14,8 @@ import { Methods } from '../../src/auth/methods/service';
 import { PasskeysController } from '../../src/auth/passkeys/controller';
 import { PasskeyChallenges } from '../../src/auth/passkeys/challenges';
 import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
+import { PasskeyRecoveryController } from '../../src/auth/passkeys/recovery-controller';
+import { PasskeyRecovery } from '../../src/auth/passkeys/recovery';
 import { PasskeyReplacement } from '../../src/auth/passkeys/replacement';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { PasswordController } from '../../src/auth/password/controller';
@@ -53,6 +55,8 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     Devices,
     Passkeys,
     PasskeyReplacement,
+    PasskeyRecovery,
+    PasskeyRecoveryController,
     FirstPasskeyProof,
     PasskeyChallenges,
     RequestLimitStore,

@@ -7,6 +7,7 @@ import { SessionHandoff } from '../sessions/handoff';
 import { SessionResponses } from '../sessions/response';
 import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
+import { requireVaultOrigin } from '../shared/security';
 import { SecurityNotifications } from '../shared/notifications';
 
 import {
@@ -35,6 +36,7 @@ import {
 } from './contract';
 import { FirstPasskeyProof } from './first-proof';
 import { Passkeys } from './service';
+import { PasskeyRecoveryController } from './recovery-controller';
 import { PasskeyReplacement } from './replacement';
 
 export class PasskeysController {
@@ -46,6 +48,8 @@ export class PasskeysController {
   private readonly notifications = inject(SecurityNotifications);
   private readonly handoff = inject(SessionHandoff);
   private readonly responses = inject(SessionResponses);
+
+  readonly recovery = inject(PasskeyRecoveryController);
 
   async registrationOptions(request: Request, response: Response, input: RegistrationOptionsInput) {
     if (request.user && Object.keys(input.body).length) {
@@ -117,7 +121,7 @@ export class PasskeysController {
   }
 
   async combinedRegistrationOptions(request: Request, response: Response, { body }: CombinedRegistrationOptionsInput) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
 
     if (this.config.singlePasskeySignup !== 'on' && !(this.config.singlePasskeySignup === 'preview' && body.preview)) {
       throw new AuthHttpError(403, 'permission_denied');
@@ -129,7 +133,7 @@ export class PasskeysController {
   }
 
   async registerCombined(request: Request, response: Response, { body }: CombinedRegistrationInput) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.passkeys.register(request.sessionID, body.challengeId, body.response, undefined, {
       user: request.user,
       origin: this.config.origin,
@@ -148,7 +152,7 @@ export class PasskeysController {
     response: Response,
     { body }: CombinedAuthenticationOptionsInput | StepUpOptionsInput,
   ) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const intent = 'intent' in body ? body.intent : undefined;
     const credentialId = 'credentialId' in body ? body.credentialId : undefined;
 
@@ -168,7 +172,7 @@ export class PasskeysController {
     response: Response,
     { body }: CombinedAuthenticationInput | StepUpVerifyInput,
   ) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const intent = 'intent' in body ? body.intent : undefined;
     const result = await this.passkeys.authenticate(request.sessionID, body.challengeId, body.response, {
       origin: this.config.origin,
@@ -190,7 +194,7 @@ export class PasskeysController {
   }
 
   async startFirstPasskey(request: Request, response: Response) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.firstProof.start(
       request.sessionID,
       requirePrincipal(request),
@@ -201,7 +205,7 @@ export class PasskeysController {
   }
 
   async firstPasskeyOptions(request: Request, response: Response, { body }: FirstPasskeyOptionsInput) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const options = await this.passkeys.registrationOptions(
       request.sessionID,
       requirePrincipal(request),
@@ -214,7 +218,7 @@ export class PasskeysController {
   }
 
   async verifyFirstPasskey(request: Request, response: Response, { body }: FirstPasskeyVerifyInput) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.passkeys.register(request.sessionID, body.challengeId, body.response, undefined, {
       user: requirePrincipal(request),
       origin: this.config.origin,
@@ -228,7 +232,7 @@ export class PasskeysController {
   }
 
   async startReplacement(request: Request, response: Response, { body }: ReplacementBody<'start'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.replacement.start(
       request.sessionID,
       requirePrincipal(request),
@@ -241,7 +245,7 @@ export class PasskeysController {
   }
 
   async proveReplacement(request: Request, response: Response, { body }: ReplacementBody<'proof'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.replacement.prove(
       request.sessionID,
       requirePrincipal(request),
@@ -253,7 +257,7 @@ export class PasskeysController {
   }
 
   async replacementOptions(request: Request, response: Response, { body }: ReplacementBody<'options'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.replacement.registrationOptions(
       request.sessionID,
       requirePrincipal(request),
@@ -265,7 +269,7 @@ export class PasskeysController {
   }
 
   async stageReplacement(request: Request, response: Response, { body }: ReplacementBody<'verify'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.replacement.register(
       request.sessionID,
       requirePrincipal(request),
@@ -278,7 +282,7 @@ export class PasskeysController {
   }
 
   async commitReplacement(request: Request, response: Response, { body }: ReplacementBody<'commit'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
     const result = await this.replacement.commit(
       request.sessionID,
       requirePrincipal(request),
@@ -297,9 +301,17 @@ export class PasskeysController {
   }
 
   async cancelReplacement(request: Request, response: Response, { body }: ReplacementBody<'cancel'>) {
-    this.requireVaultOrigin(request);
+    requireVaultOrigin(request, this.config);
 
-    await this.replacement.cancel(request.sessionID, requirePrincipal(request), body.operationId);
+    const user = requirePrincipal(request);
+
+    await this.replacement.cancel(request.sessionID, user, body.operationId);
+
+    if (user.level === 'passkey-recovery') {
+      await this.responses.send(request, response, null);
+
+      return;
+    }
 
     response.status(204).end();
   }
@@ -367,12 +379,6 @@ export class PasskeysController {
     await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id, 'vault-unlock');
 
     response.status(204).end();
-  }
-
-  private requireVaultOrigin(request: Request) {
-    if (request.get('origin') !== this.config.origin || request.get('host') !== new URL(this.config.origin).host) {
-      throw new AuthHttpError(403, 'permission_denied');
-    }
   }
 
   private origin(request: Request): string {

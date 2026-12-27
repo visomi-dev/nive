@@ -21,22 +21,28 @@ export class Flows {
   private readonly mail = inject(AuthMail);
 
   async limit(purpose: string, identity: string, maximum = 10) {
+    const allowed = await this.takeLimit(purpose, identity, maximum);
+
+    if (!allowed) {
+      throw new HttpError(429, 'rate_limited');
+    }
+  }
+
+  async takeLimit(purpose: string, identity: string, maximum: number, windowMs = 600_000) {
     const key = digest(this.config.secret, `limit:${purpose}`, identity);
     const result = await this.database
       .insert(rateLimits)
-      .values({ key, attempts: 1, expiresAt: new Date(Date.now() + 600_000) })
+      .values({ key, attempts: 1, expiresAt: new Date(Date.now() + windowMs) })
       .onConflictDoUpdate({
         target: rateLimits.key,
         set: {
           attempts: sql`CASE WHEN ${rateLimits.expiresAt} <= now() THEN 1 ELSE LEAST(${rateLimits.attempts}+1, 10001) END`,
-          expiresAt: sql`CASE WHEN ${rateLimits.expiresAt} <= now() THEN now()+interval '10 minutes' ELSE ${rateLimits.expiresAt} END`,
+          expiresAt: sql`CASE WHEN ${rateLimits.expiresAt} <= now() THEN now()+${windowMs} * interval '1 millisecond' ELSE ${rateLimits.expiresAt} END`,
         },
       })
       .returning();
 
-    if (result[0].attempts > maximum) {
-      throw new HttpError(429, 'rate_limited');
-    }
+    return result[0].attempts <= maximum;
   }
 
   async create(sid: string, purpose: Flow['purpose'], input: FlowInput = {}, mailLocale?: MailLocale) {
@@ -75,12 +81,7 @@ export class Flows {
 
   async deliver(flow: Flow, code: string, locale: MailLocale) {
     try {
-      await this.mail.code(
-        flow.email!,
-        flow.purpose === 'first_passkey' || flow.purpose === 'replace_passkey' ? 'reauth' : flow.purpose,
-        code,
-        locale,
-      );
+      await this.mail.code(flow.email!, mailPurpose(flow.purpose), code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 
@@ -167,7 +168,8 @@ export class Flows {
         current.attempts >= 5 ||
         current.purpose === 'enrollment' ||
         current.purpose === 'first_passkey' ||
-        current.purpose === 'replace_passkey'
+        current.purpose === 'replace_passkey' ||
+        current.purpose === 'passkey_recovery'
       ) {
         throw unavailable();
       }
@@ -202,5 +204,17 @@ export class Flows {
     }
 
     return { flowId: flow.id, expiresAt: flow.expiresAt };
+  }
+}
+
+function mailPurpose(purpose: Flow['purpose']) {
+  switch (purpose) {
+    case 'first_passkey':
+    case 'replace_passkey':
+      return 'reauth';
+    case 'passkey_recovery':
+      return 'recovery';
+    default:
+      return purpose;
   }
 }

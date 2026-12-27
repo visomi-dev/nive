@@ -13,7 +13,7 @@ export type Principal = {
   credentialId?: string;
   authenticatedAt: number;
   version: number;
-  level: 'unverified' | 'full' | 'recovery' | 'enrollment';
+  level: 'unverified' | 'full' | 'recovery' | 'enrollment' | 'passkey-recovery';
   email: string | null;
   emailVerified: boolean;
   role?: User['role'];
@@ -80,7 +80,7 @@ export function validPrincipal(value: unknown): value is Principal {
     Number.isFinite(user.authenticatedAt) &&
     user.authenticatedAt <= Date.now() &&
     ['passkey', 'password', 'google', 'recovery', 'device', 'local-agent'].includes(method) &&
-    ['unverified', 'full', 'recovery', 'enrollment'].includes(user.level ?? '') &&
+    ['unverified', 'full', 'recovery', 'enrollment', 'passkey-recovery'].includes(user.level ?? '') &&
     (['password', 'local-agent'].includes(method) || typeof user.methodId === 'string')
   );
 }
@@ -137,13 +137,13 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
           eq(flows.id, user.grantId ?? user.methodId!),
           eq(flows.userId, user.id),
           eq(flows.authVersion, user.version),
-          eq(flows.purpose, 'enrollment'),
+          eq(flows.purpose, user.level === 'passkey-recovery' ? 'replace_passkey' : 'enrollment'),
           isNull(flows.consumedAt),
           gt(flows.expiresAt, new Date()),
         ),
       );
 
-    if (!grant || (user.level !== 'recovery' && user.level !== 'enrollment')) {
+    if (!grant || !['recovery', 'enrollment', 'passkey-recovery'].includes(user.level)) {
       return false;
     }
   }

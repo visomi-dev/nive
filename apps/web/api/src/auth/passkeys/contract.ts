@@ -107,7 +107,7 @@ export const vaultAuthenticationOptionsDto = authenticationOptionsDto.extend({
   combinedCredentialIds: z.array(credentialIdSchema).max(64).optional(),
 });
 
-function passkeyRequest<const Shape extends z.ZodRawShape>(shape: Shape) {
+export function passkeyRequest<const Shape extends z.ZodRawShape>(shape: Shape) {
   return z.object({ body: emptyBody.optional(), params: emptyBody, query: emptyBody }).extend(shape);
 }
 
@@ -448,6 +448,7 @@ export const replacementContracts = {
     { proof: z.enum(['passkey', 'email', 'totp']) },
     replacementStartDto,
   ),
+  checklist: replacementRoute('checklist', 'Read the replacement checklist', operation, replacementInventoryDto),
   proof: replacementRoute(
     'proof',
     'Verify replacement proof',

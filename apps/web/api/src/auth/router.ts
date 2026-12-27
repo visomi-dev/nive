@@ -6,6 +6,8 @@ import { createAgentApprovalRouter, createDeviceRouter } from './devices/router'
 import { createEmailRouter } from './email/router';
 import { createGoogleRouter } from './google/router';
 import { createMethodRouter } from './methods/router';
+import { replacementContracts } from './passkeys/contract';
+import { passkeyRecoveryContracts } from './passkeys/recovery-contract';
 import { createPasskeyRouter } from './passkeys/router';
 import { createPasswordRouter } from './password/router';
 import { createRecoveryRouter } from './recovery/router';
@@ -20,6 +22,18 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   const router = Router();
 
   router.use(disableCaching);
+
+  if (auth.config.singlePasskeySignup === 'off') {
+    router.all(
+      [
+        passkeyRecoveryContracts.request.path,
+        passkeyRecoveryContracts.verify.path,
+        replacementContracts.checklist.path,
+      ],
+      (_request, response) => response.status(404).json({ error: 'not_found' }),
+    );
+  }
+
   router.use(auth.requireInitialized);
   router.use(restrictLocalAgent);
   router.use(rateLimit(auth.requestLimits, auth.config));

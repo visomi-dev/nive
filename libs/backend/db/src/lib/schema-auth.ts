@@ -173,9 +173,10 @@ export type AuthFlowData = {
   method?: 'passkey' | 'password' | 'google';
   methodId?: string;
   sourceApprovalId?: string;
+  recoveryCredentialId?: string;
   replacement?: {
     oldId: string;
-    proof: 'passkey' | 'email' | 'totp';
+    proof: 'passkey' | 'email' | 'totp' | 'recovery';
     factorId?: string;
     state: 'started' | 'proven' | 'registering' | 'staged';
     pinScopes?: { tenantId: string; scopeId: string; generation: number }[];
@@ -209,6 +210,7 @@ export const flows = pgTable(
         | 'reauth'
         | 'first_passkey'
         | 'replace_passkey'
+        | 'passkey_recovery'
       >()
       .notNull(),
     email: text('email'),
@@ -227,7 +229,7 @@ export const flows = pgTable(
     check('auth_flows_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
     check(
       'auth_flows_purpose_check',
-      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey')`,
+      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery')`,
     ),
   ],
 );
