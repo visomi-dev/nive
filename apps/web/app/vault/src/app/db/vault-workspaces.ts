@@ -18,6 +18,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 import { retryVaultRequest } from '../shared/db/vault-retry';
 import { vaultSetupReturn } from '../vault/vault-navigation';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { recoveryDeferralStatus } from './deferred-recovery';
 import { checkMembership } from './example-membership';
@@ -64,7 +65,7 @@ function preferWorkspace(
 }
 
 function revokedDeviceKey(binding: WrappingContext): string {
-  return `nive:revoked-personal-device:${binding.ownerId}`;
+  return vaultStorageKey(`nive:revoked-personal-device:${binding.ownerId}`);
 }
 
 export function hasOwnerRecoveryCopy(registry: ReturnType<typeof rosterSchema.parse>, ownerId: string): boolean {
@@ -108,7 +109,7 @@ export class VaultWorkspaces {
       return false;
     }
 
-    const target = this.rememberedWorkspace(`nive:personal-workspace:${ownerId}`);
+    const target = this.rememberedWorkspace(vaultStorageKey(`nive:personal-workspace:${ownerId}`));
 
     return Boolean(
       target &&
@@ -189,7 +190,7 @@ export class VaultWorkspaces {
       throw new VaultError('unavailable');
     }
 
-    const cacheKey = `nive:personal-workspace:${ownerId}`;
+    const cacheKey = vaultStorageKey(`nive:personal-workspace:${ownerId}`);
 
     if (localOnly) {
       abortSignal.throwIfAborted();
@@ -198,7 +199,7 @@ export class VaultWorkspaces {
       return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
     }
 
-    const workspace = await this.discoverPersonal(abortSignal).then(
+    return this.discoverPersonal(abortSignal).then(
       ({ target }) => target,
       (error: unknown) => {
         abortSignal.throwIfAborted();
@@ -214,8 +215,6 @@ export class VaultWorkspaces {
         throw error;
       },
     );
-
-    return workspace;
   }
 
   async discoverPersonal(abortSignal: AbortSignal) {
@@ -228,7 +227,7 @@ export class VaultWorkspaces {
     const { workspace, pendingSetup } = await this.findWorkspace('personal', abortSignal);
 
     abortSignal.throwIfAborted();
-    this.rememberWorkspace(`nive:personal-workspace:${ownerId}`, workspace);
+    this.rememberWorkspace(vaultStorageKey(`nive:personal-workspace:${ownerId}`), workspace);
 
     return { target: workspace ? { ...workspace, objectId: personalLedgerObjectId } : null, pendingSetup };
   }

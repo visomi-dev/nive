@@ -34,6 +34,7 @@ import { saveWelcomePlan, welcomeSaveReceipt } from '../onboarding/welcome/welco
 import { RecoveryReminder } from '../vault/ceremony/recovery-reminder';
 import { needsVaultReturn } from '../vault/unlock/vault-return-screen';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { homeBalance, recentExpenses } from './home-summary';
 import { HomeOpening, type HomeHeader } from './opening/home-opening';
@@ -196,7 +197,7 @@ export class Home {
     this.showExpenseSaved.set(false);
     this.expenseError.set('');
 
-    const key = `nive:quick-expense:${user}`;
+    const key = vaultStorageKey(`nive:quick-expense:${user}`);
 
     try {
       const pendingId = await this.pendingExpenseId(this.view, key);

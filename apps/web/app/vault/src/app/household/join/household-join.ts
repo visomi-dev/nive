@@ -43,9 +43,10 @@ import { DatabaseHttp } from '../../shared/db/http';
 import { vaultMessage, vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { HouseholdApi } from '../household-api';
+import { vaultStorageKey } from '../../shared/storage/local-data';
 
 const route = '/household/invite';
-const storageKey = 'nive:household-invite';
+const storageKey = vaultStorageKey('nive:household-invite');
 const disconnected = () => false;
 
 type Pending = {

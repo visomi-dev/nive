@@ -152,7 +152,7 @@ it('selects Personal and Household independently across directory pages', async 
     isDefault: false,
   });
 
-  localStorage.removeItem('nive:personal-workspace:synthetic-resolution-owner');
+  localStorage.removeItem('nive:g1:nive:personal-workspace:synthetic-resolution-owner');
 });
 
 it('keeps an existing directory page available if the next page fails to load', async () => {

@@ -1,6 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, TransferState, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  InjectionToken,
+  Service,
+  TransferState,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -12,8 +22,10 @@ import { webSurface } from '../../shared/web-surface';
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
 import { SESSION_NOTICES } from './session-notices';
-import { OfflineEligibility, offlineEligibilityKey } from './offline-eligibility';
+import { OfflineEligibility } from './offline-eligibility';
 import { type Session, anonymousSession, initialSessionState, isFullSession } from './session';
+
+export const OFFLINE_ELIGIBILITY_KEY = new InjectionToken<string>('OfflineEligibilityKey');
 
 @Service({ autoProvided: false })
 export class BrowserSession implements Session {
@@ -42,7 +54,10 @@ export class BrowserSession implements Session {
     this.realtime && this.rendered() && this.full() ? this.realtimeGeneration() : null,
   );
 
-  private readonly eligibility = new OfflineEligibility(this.document.defaultView);
+  private readonly eligibility = new OfflineEligibility(
+    this.document.defaultView,
+    inject(OFFLINE_ELIGIBILITY_KEY, { optional: true }) ?? undefined,
+  );
   private readonly available = this.restoreInitialSession();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.dispose());
 
@@ -493,7 +508,7 @@ export class BrowserSession implements Session {
       this.enterOffline();
     };
     const storage = (event: StorageEvent) => {
-      if (this.offlineOwner() && (event.key === offlineEligibilityKey || event.key === null)) {
+      if (this.offlineOwner() && (event.key === this.eligibility.key || event.key === null)) {
         this.enterOffline();
       }
     };

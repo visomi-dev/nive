@@ -18,6 +18,7 @@ import {
 
 import type { VaultTarget } from '../db/vault-contracts';
 import { householdMatcher, householdReadScreen } from '../household/household-route';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { vaultFragmentTarget } from './vault-selection';
 
@@ -34,7 +35,7 @@ export const chainedVaultUnlock = 'chained-vault-unlock';
 const setupDiscovery = Symbol();
 
 function pinResetReturnKey(target: VaultTarget): string {
-  return `nive:pin-reset-return:${target.tenantId}:${target.scopeId}:${target.objectId}`;
+  return vaultStorageKey(`nive:pin-reset-return:${target.tenantId}:${target.scopeId}:${target.objectId}`);
 }
 
 export function savedPinResetReturn(view: Window | null, target: VaultTarget): string | undefined {

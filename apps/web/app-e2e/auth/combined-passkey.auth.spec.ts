@@ -454,7 +454,7 @@ test(
 
     expect(originError).toEqual({ error: 'passkey_invalid' });
 
-    await page.evaluate(() => sessionStorage.removeItem('nive:combined-registration:v1'));
+    await page.evaluate(() => sessionStorage.removeItem('nive:g1:nive:combined-registration:v1'));
 
     await page.reload();
 

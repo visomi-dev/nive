@@ -2,11 +2,14 @@ export const offlineEligibilityKey = 'nive:offline-eligibility';
 const maxAge = 30 * 24 * 60 * 60_000;
 
 export class OfflineEligibility {
-  constructor(private readonly view: Window | null) {}
+  constructor(
+    private readonly view: Window | null,
+    readonly key = offlineEligibilityKey,
+  ) {}
 
   read(): { ownerId: string; expiresAt: number } | undefined {
     try {
-      const raw = this.view?.localStorage.getItem(offlineEligibilityKey);
+      const raw = this.view?.localStorage.getItem(this.key);
 
       if (!raw) {
         return undefined;
@@ -37,9 +40,9 @@ export class OfflineEligibility {
   update(ownerId?: string): void {
     try {
       if (ownerId) {
-        this.view?.localStorage.setItem(offlineEligibilityKey, JSON.stringify({ ownerId, confirmedAt: Date.now() }));
+        this.view?.localStorage.setItem(this.key, JSON.stringify({ ownerId, confirmedAt: Date.now() }));
       } else {
-        this.view?.localStorage.removeItem(offlineEligibilityKey);
+        this.view?.localStorage.removeItem(this.key);
       }
     } catch {
       // Sign-in still works when the browser denies local storage.

@@ -1,3 +1,5 @@
+import { vaultStorageKey } from '../storage/local-data';
+
 export type PasskeyAttempt = 'none' | 'asked' | 'dismissed';
 
 type AutomaticPasskeyEntry = {
@@ -22,7 +24,7 @@ export function shouldAskForPasskey({
   return knownBrowser && anonymous && visible && online && !signedOut && !stepUp && attempt === 'none';
 }
 
-const browserKey = 'nive:passkey-used';
+const browserKey = vaultStorageKey('nive:passkey-used');
 
 export function knowsPasskey(view: Window): boolean {
   try {

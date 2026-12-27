@@ -297,6 +297,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/**': ['@shell', '@sync', '@pairing'],
   'apps/web/app/vault/src/app/shared/vault/vault-sign-out.ts': ['@shell', '@session'],
   'apps/web/app/vault/src/app/home/**': ['@shell', '@personal', '@welcome'],
+  'apps/web/app/vault/src/{bootstrap.ts,app-shell-worker.js,app/shared/storage/**}': ['@gateway', '@shell'],
   'apps/web/app/vault/src/{server,standalone}.ts': ['@gateway'],
   'libs/web/frontend/angular/src/server/**': ['@gateway'],
   'libs/web/frontend/angular/src/i18n/**': ['@i18n'],

@@ -34,6 +34,7 @@ import { VaultSession } from '../../shared/vault/vault-session';
 import { CombinedPasskey } from '../../shared/passkey/combined-passkey';
 import { evaluateVaultPasskey } from '../../shared/vault/unlock-passkeys';
 import { vaultSelectionFragment } from '../vault-selection';
+import { vaultStorageKey } from '../../shared/storage/local-data';
 
 import { replacementErrorCode, restartReplacementCode, retryReplacementCode } from './replacement-code';
 import { ReplacementLocal, type ReplacementVault, type Scope } from './replacement-local';
@@ -469,8 +470,7 @@ export class ReplacementScreen {
 
   private savedScopes(credentialId: string): string[] {
     try {
-      const key = `nive:replace-passkey:${this.session.user()?.id}`;
-      const saved = this.view?.localStorage.getItem(key);
+      const saved = this.view?.localStorage.getItem(vaultStorageKey(`nive:replace-passkey:${this.session.user()?.id}`));
       const [id, ...scopes] = saved?.split(' ') ?? [];
 
       return id === credentialId ? scopes : [];
@@ -481,7 +481,7 @@ export class ReplacementScreen {
 
   private rememberPending(credentialId: string, entries: Entry[]): void {
     try {
-      const key = `nive:replace-passkey:${this.session.user()?.id}`;
+      const key = vaultStorageKey(`nive:replace-passkey:${this.session.user()?.id}`);
 
       if (entries.length) {
         this.view?.localStorage.setItem(key, [credentialId, ...entries.map(({ scopeId }) => scopeId)].join(' '));

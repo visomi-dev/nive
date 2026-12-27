@@ -9,10 +9,11 @@ import {
 import { deviceCustodyContext } from '@visomi-stack/web-frontend-db';
 
 import { vaultLockChannel } from '../vault/vault-auto-lock';
+import { vaultStorageKey } from '../storage/local-data';
 
 import type { CombinedEvaluation } from './combined-webauthn';
 
-const pinKey = 'nive:combined-signup-pin:';
+const pinKey = vaultStorageKey('nive:combined-signup-pin:');
 
 export function combinedPinSetup(view: Window | null, ownerId?: string): boolean {
   return Boolean(view && ownerId && view.sessionStorage.getItem(pinKey + ownerId));

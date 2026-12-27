@@ -257,7 +257,7 @@ export async function useDeferredRecoveryFixture(page: Page, deferred = true) {
 
       await page.evaluate((path) => {
         for (const key of Object.keys(sessionStorage)) {
-          if (key.startsWith('vault-recovery-enrollment:') && key.endsWith(path)) {
+          if (key.startsWith('nive:g1:vault-recovery-enrollment:') && key.endsWith(path)) {
             sessionStorage.removeItem(key);
           }
         }

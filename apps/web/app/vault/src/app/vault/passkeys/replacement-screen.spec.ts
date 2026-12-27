@@ -226,7 +226,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window.navigator, 'credentials');
-  window.localStorage.removeItem('nive:replace-passkey:owner');
+  window.localStorage.removeItem('nive:g1:nive:replace-passkey:owner');
 });
 
 it.each([

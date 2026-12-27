@@ -45,8 +45,8 @@ it('opens databases lazily for the authenticated account and leaves connection l
   const vault = await f.database.vault(owner);
   const replica = await f.database.replica(owner);
 
-  expect(f.openVault).toHaveBeenCalledWith(f.factory, owner, { localPasskeys: true });
-  expect(f.openReplica).toHaveBeenCalledWith(f.factory, owner);
+  expect(f.openVault).toHaveBeenCalledWith(f.factory, `g1:${owner}`, { localPasskeys: true });
+  expect(f.openReplica).toHaveBeenCalledWith(f.factory, `g1:${owner}`);
   expect(f.close).not.toHaveBeenCalled();
   vault.close();
   replica.close();
@@ -71,8 +71,8 @@ it('keeps alternate wrappers in the isolated vault namespace', async () => {
   const vault = await f.database.vault(owner);
   const replica = await f.database.replica(owner);
 
-  expect(f.openVault).toHaveBeenCalledWith(f.factory, `reference-demo:${owner}`, { localPasskeys: true });
-  expect(f.openReplica).toHaveBeenCalledWith(f.factory, owner);
+  expect(f.openVault).toHaveBeenCalledWith(f.factory, `g1:${owner}:reference-demo`, { localPasskeys: true });
+  expect(f.openReplica).toHaveBeenCalledWith(f.factory, `g1:${owner}`);
 
   vault.close();
   replica.close();

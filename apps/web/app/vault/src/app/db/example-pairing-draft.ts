@@ -31,6 +31,7 @@ import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import type { DatabaseHttp } from '../shared/db/http';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import type { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import type { ExamplePairingPasskey } from './example-pairing-passkey';
@@ -151,7 +152,7 @@ export class ExamplePairingDraft {
   }
 
   draftKey(owner: string) {
-    const key = `visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`;
+    const key = vaultStorageKey(`visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`);
 
     return this.apiOptions.inviteId ? `${key}:${this.apiOptions.inviteId}` : key;
   }

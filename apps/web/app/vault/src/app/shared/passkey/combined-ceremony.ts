@@ -22,6 +22,7 @@ import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
 import { HomeOpening } from '../../home/opening/home-opening';
 import { loadHome, loadHomeLayout } from '../../home/opening/home-loaders';
+import { vaultStorageKey } from '../storage/local-data';
 
 import { clearCombinedPrf, preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
@@ -29,8 +30,8 @@ import type { CombinedEvaluation } from './combined-webauthn';
 import { knowsPasskey, rememberPasskey, shouldAskForPasskey, type PasskeyAttempt } from './passkey-entry-policy';
 import { PasskeyEntry } from './passkey-entry/passkey-entry';
 
-const registrationKey = 'nive:combined-registration:v1';
-const emailKey = 'nive:combined-email:v1';
+const registrationKey = vaultStorageKey('nive:combined-registration:v1');
+const emailKey = vaultStorageKey('nive:combined-email:v1');
 
 @Component({
   selector: 'app-combined-ceremony',
