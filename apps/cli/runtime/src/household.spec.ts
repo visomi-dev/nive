@@ -8,6 +8,7 @@ import {
   createHouseholdLedger,
   householdLedgerObjectId,
   mergeHouseholdParticipants,
+  splitHouseholdLedger,
   type HouseholdLedger,
 } from '@nive/household';
 import {
@@ -17,6 +18,7 @@ import {
   vaultLocalKey,
   type MembershipHead,
   type SyncEvent,
+  type DataEnvelope,
 } from '@visomi-stack/shared-db';
 import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
@@ -251,7 +253,7 @@ it('does not add a second copy when an expense add is retried with the same ID',
 });
 
 // Argon2id derivation is CPU-bound and can be slow on shared CI runners.
-it('retries an exact signed recurring outbox write and rejects a duplicate post', async () => {
+it('retries exact legacy writes and atomically opens a read-only Household index', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-household-outbox-'));
   const head: MembershipHead = {
     ownerId: owner.id,
@@ -264,6 +266,17 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
   const events: SyncEvent[] = [];
   const pushes: PendingWrite[] = [];
   let dropNextPush = false;
+  const append = (envelope: DataEnvelope) => {
+    const cursor = events.length + 1;
+    const previousCheckpoint = events.at(-1)?.checkpoint ?? null;
+    const checkpoint = createHash('sha256')
+      .update(syncCheckpointMessage(cursor, previousCheckpoint, envelope))
+      .digest('base64url');
+
+    events.push({ cursor, checkpoint, previousCheckpoint, envelope });
+
+    return { cursor, checkpoint };
+  };
   const api = {
     ownerId: owner.id,
     origin: 'http://localhost:8080',
@@ -300,18 +313,10 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
         throw new Error('unavailable');
       }
 
-      const cursor = events.length + 1;
-      const previousCheckpoint = events.at(-1)?.checkpoint ?? null;
-      const { envelope } = write;
-      const checkpoint = createHash('sha256')
-        .update(syncCheckpointMessage(cursor, previousCheckpoint, envelope))
-        .digest('base64url');
-
       expect(write.expectedRevision).toEqual(events.length);
-      expect(envelope.context.objectId).toBe(householdLedgerObjectId);
-      events.push({ cursor, checkpoint, previousCheckpoint, envelope });
+      expect(write.envelope.context.objectId).toBe(householdLedgerObjectId);
 
-      return { cursor, checkpoint };
+      return append(write.envelope);
     },
   } as unknown as VaultHttp;
 
@@ -335,7 +340,20 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
 
       await initial.sync();
 
-      await initial.writeObject(head, exampleLedger(), 0);
+      const original = exampleLedger();
+
+      await initial.writeObject(head, original, 0);
+
+      const first = pushes[0];
+
+      if (first.protocol !== 1) {
+        throw new Error('expected legacy write');
+      }
+
+      const encoded = await custody.vault.decrypt(first.envelope.context, first.envelope);
+
+      expect(new TextDecoder().decode(encoded)).toBe(JSON.stringify(original));
+      encoded.fill(0);
 
       dropNextPush = true;
 
@@ -364,6 +382,100 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
       expect(ledger.expenses.filter(({ recurringId }) => recurringId === recurring.id)).toEqual([
         expect.objectContaining({ id: post.expenseId, date: '2026-12-11' }),
       ]);
+
+      // Synthetic stream events exercise the reader without going through a v3 writer.
+      const seal = (objectId: string, revision: number, text: string) =>
+        custody.vault.encrypt(
+          {
+            key: head.key,
+            target: head.key.scope,
+            objectId,
+            schemaVersion: 1,
+            revision,
+            kind: 'record',
+            previousCheckpoint: events.at(-1)?.checkpoint ?? null,
+          },
+          new TextEncoder().encode(text),
+        );
+      const { index, units } = splitHouseholdLedger(ledger, () => crypto.randomUUID());
+      const legacyPin = await storage.pin(replicaKey);
+      const legacyRoot = await storage.unit(replicaKey, householdLedgerObjectId);
+
+      const nextRoot = await seal(householdLedgerObjectId, 3, JSON.stringify(index));
+
+      append(nextRoot);
+
+      for (const { objectId, revision, text } of units) {
+        const envelope = await seal(objectId, revision, text);
+
+        append(envelope);
+      }
+
+      // Expose the new root without its blocks to simulate an incomplete stream.
+      const delayed = events.splice(legacyPin.cursor + 1);
+
+      await expect(replica().readObject()).rejects.toThrow('household_ledger_unreadable');
+
+      await expect(storage.pin(replicaKey)).resolves.toEqual(legacyPin);
+
+      await expect(storage.unit(replicaKey, householdLedgerObjectId)).resolves.toEqual(legacyRoot);
+
+      events.push(...delayed);
+
+      const reader = replica();
+
+      await expect(reader.readObject()).resolves.toMatchObject({ value: { version: 3 } });
+
+      const opened = await load();
+
+      expect(opened.ledger.expenses).toEqual(ledger.expenses);
+      expect(opened.ledger.contributions).toEqual(ledger.contributions);
+
+      await expect(reader.writeObject(head, original)).rejects.toThrow('household_read_only');
+
+      await expect(
+        reader.writeObjects(head, [
+          {
+            objectId: householdLedgerObjectId,
+            text: JSON.stringify(original),
+          },
+        ]),
+      ).rejects.toThrow('household_read_only');
+
+      await expect(opened.save(original)).rejects.toThrow('household_read_only');
+
+      for (const operation of [
+        { kind: 'add-expense', value: expense },
+        { kind: 'add-contribution', value: contribution },
+        { kind: 'edit-expense', id: expense.id, changes: { description: 'Synthetic edit' } },
+        { kind: 'edit-contribution', id: contribution.id, changes: { note: 'Synthetic edit' } },
+        { kind: 'void-expense', id: expense.id },
+        { kind: 'void-contribution', id: contribution.id },
+        post,
+      ] satisfies HouseholdOperation[]) {
+        await expect(writeHousehold(load, [operation], signal, approve, { today })).rejects.toThrow(
+          'household_read_only',
+        );
+      }
+
+      await expect(storage.pending(replicaKey)).resolves.toBeUndefined();
+
+      expect(pushes).toHaveLength(3);
+      expect(approve).toHaveBeenCalledOnce();
+
+      const completePin = await storage.pin(replicaKey);
+      const completeRoot = await storage.unit(replicaKey, householdLedgerObjectId);
+      const badIndex = { ...index, blocks: index.blocks.map((ref) => ({ ...ref, revision: 2 })) };
+
+      const invalid = await seal(householdLedgerObjectId, 4, JSON.stringify(badIndex));
+
+      append(invalid);
+
+      await expect(replica().readObject()).rejects.toThrow('household_ledger_unreadable');
+
+      await expect(storage.pin(replicaKey)).resolves.toEqual(completePin);
+
+      await expect(storage.unit(replicaKey, householdLedgerObjectId)).resolves.toEqual(completeRoot);
     } finally {
       custody.close();
     }

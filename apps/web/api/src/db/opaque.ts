@@ -220,6 +220,7 @@ export class OpaqueSync {
     const action = members.some(({ envelope }) => envelope.context.kind === 'tombstone') ? 'delete' : 'write';
     const body = 'writes' in value ? syncBatchBody(value) : syncWriteBody(value);
     const fingerprint = publicHash(JSON.stringify(body));
+    const householdBatch = 'writes' in value && value.householdBlocks === true;
     const write = (uploaded?: { reservationId: string; references: BackupReference[] }) =>
       this.access.withScope(actor, target, action, async (context) => {
         const {
@@ -237,6 +238,8 @@ export class OpaqueSync {
         for (const { envelope } of members) {
           requireWritableLedger(
             context,
+            this.access.householdBlocks,
+            householdBatch,
             envelope.context.objectId,
             envelope.context.kind === 'tombstone' ? 'delete' : 'write',
           );
@@ -551,8 +554,20 @@ export class OpaqueSync {
   }
 }
 
-function requireWritableLedger(context: ScopeAccess, objectId: string, action: 'write' | 'delete') {
-  if (context.tenant.vaultKind === 'family' && (objectId !== householdLedgerObjectId || action !== 'write')) {
+function requireWritableLedger(
+  context: ScopeAccess,
+  blocks: boolean,
+  householdBatch: boolean,
+  objectId: string,
+  action: 'write' | 'delete',
+) {
+  const household = context.tenant.vaultKind === 'family';
+
+  if (householdBatch && (!blocks || !household)) {
+    throw new HttpError(403, 'scope_access_denied');
+  }
+
+  if (household && (objectId === householdLedgerObjectId ? action === 'delete' : !blocks)) {
     throw new HttpError(403, 'scope_access_denied');
   }
 }

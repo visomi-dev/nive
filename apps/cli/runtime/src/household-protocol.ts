@@ -2,6 +2,7 @@ import { currency } from '@nive/finance';
 import {
   householdContributionSchema,
   householdEntryLimit,
+  householdBlockEntryLimit,
   type HouseholdCapacity,
   householdExpenseSchema,
   householdMonthSchema,
@@ -47,6 +48,43 @@ const householdOperation = z.discriminatedUnion('kind', [
 
 export const householdBatch = z.array(householdOperation).min(2).max(20);
 
+export const householdImportByteLimit = 8 * 1024 * 1024;
+export const householdImportIssueLimit = 10;
+const householdScopeId = z.uuid().transform((id) => id.toLowerCase());
+
+export const householdImportRow = z.discriminatedUnion('kind', [
+  householdOperations['add-expense'].extend({ currency }),
+  householdOperations['add-contribution'].extend({ currency }),
+]);
+export const householdImportFile = z.strictObject({
+  scopeId: householdScopeId,
+  rows: z.array(z.unknown()).min(1).max(householdBlockEntryLimit),
+});
+export const importHouseholdCommand = householdImportFile.extend({
+  kind: z.literal('household-import'),
+  rows: z.array(householdImportRow).min(1).max(householdBlockEntryLimit),
+});
+export const householdImportFailure = z.strictObject({
+  error: z.literal('household_import_rows'),
+  issues: z
+    .array(
+      z.strictObject({
+        row: z.int().min(1).max(householdBlockEntryLimit),
+        reason: z.enum(['invalid_row', 'currency_mismatch', 'participant_unavailable', 'entry_conflict']),
+      }),
+    )
+    .min(1)
+    .max(householdImportIssueLimit),
+});
+export type HouseholdImportRow = z.infer<typeof householdImportRow>;
+export type HouseholdImportIssue = z.infer<typeof householdImportFailure>['issues'][number];
+
+export class HouseholdImportRowsError extends Error {
+  constructor(readonly issues: HouseholdImportIssue[]) {
+    super('household_import_rows');
+  }
+}
+
 export const householdQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
   z.strictObject({ query: z.literal('recurring-list') }),
@@ -58,12 +96,20 @@ export const writeHouseholdCommand = z.strictObject({
   requireApproval: z.literal(true).optional(),
   operations: z.array(householdOperation).min(1).max(20),
 });
-const householdCapacity = z.strictObject({
-  kind: z.enum(['expense', 'contribution']),
-  used: z.int().min(0).max(householdEntryLimit),
-  limit: z.literal(householdEntryLimit),
-  remaining: z.int().min(0).max(householdEntryLimit),
-}) satisfies z.ZodType<HouseholdCapacity>;
+const householdCapacity = z.union([
+  z.strictObject({
+    kind: z.enum(['expense', 'contribution']),
+    used: z.int().min(0).max(householdEntryLimit),
+    limit: z.literal(householdEntryLimit),
+    remaining: z.int().min(0).max(householdEntryLimit),
+  }),
+  z.strictObject({
+    kind: z.literal('combined'),
+    used: z.int().min(0).max(householdBlockEntryLimit),
+    limit: z.literal(householdBlockEntryLimit),
+    remaining: z.int().min(0).max(householdBlockEntryLimit),
+  }),
+]) satisfies z.ZodType<HouseholdCapacity>;
 const capacity = z.array(householdCapacity).min(1).max(2);
 
 export const householdCapacityFailure = z.strictObject({
@@ -100,6 +146,13 @@ export const householdReadData = z.union([
 export const householdReply = z.union([
   z.strictObject({ status: z.literal('ok'), data: householdReadData }),
   z.strictObject({
+    status: z.literal('imported'),
+    data: z.strictObject({
+      added: z.int().min(0).max(householdBlockEntryLimit),
+      skipped: z.int().min(0).max(householdBlockEntryLimit),
+    }),
+  }),
+  z.strictObject({
     status: z.literal('applied'),
     data: z.strictObject({ entryIds: z.array(z.uuid()), capacity: capacity.optional() }),
   }),
@@ -107,13 +160,11 @@ export const householdReply = z.union([
 export const householdReview = z.strictObject({
   scopeId: z.uuid(),
   revision: z.number().int().positive(),
+  summaryLines: z.array(z.string()).optional(),
   lines: z.array(z.string()),
 });
 export const householdScopeSelection = z.strictObject({
-  scopeId: z
-    .uuid()
-    .transform((id) => id.toLowerCase())
-    .optional(),
+  scopeId: householdScopeId.optional(),
 });
 
 export type HouseholdQuery = z.infer<typeof householdQuery>;

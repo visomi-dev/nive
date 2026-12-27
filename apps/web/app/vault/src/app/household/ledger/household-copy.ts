@@ -3,6 +3,7 @@ import {
   changeHouseholdLedger,
   householdCapacity,
   HouseholdCapacityError,
+  requireWritableHousehold,
   type HouseholdLedger,
 } from '@nive/household';
 
@@ -11,9 +12,11 @@ export type HouseholdCopyKind = HouseholdCopy['kind'];
 
 export type HouseholdCopyDestination = ReturnType<typeof householdCopyDestination>;
 
-export function householdCopyDestination(ledger: HouseholdLedger) {
+export function householdCopyDestination(ledger: HouseholdLedger, blocksEnabled = false) {
   return {
     currency: ledger.currency,
+    version: ledger.version,
+    blocksEnabled,
     capacity: householdCapacity(ledger),
     entryIds: {
       expense: new Set(ledger.expenses.map(({ id }) => id)),
@@ -85,10 +88,15 @@ export function checkHouseholdCopyCapacity(
   destination: HouseholdCopyDestination,
   entries: ReturnType<typeof householdCopyEntries>,
 ): void {
+  requireWritableHousehold(destination, destination.blocksEnabled);
+
   const exceeded = destination.capacity.filter(({ kind, remaining }) => {
     const added = new Set(
       entries
-        .filter(({ copy }) => copy.kind === kind && !destination.entryIds[kind].has(copy.entryId))
+        .filter(
+          ({ copy }) =>
+            (kind === 'combined' || copy.kind === kind) && !destination.entryIds[copy.kind].has(copy.entryId),
+        )
         .map(({ copy }) => copy.entryId),
     );
 
@@ -119,7 +127,10 @@ export function copyHouseholdEntries(
   memberId: string,
   entries: ReturnType<typeof householdCopyEntries>,
   description: string,
+  blocksEnabled = false,
 ): HouseholdLedger {
+  requireWritableHousehold(ledger, blocksEnabled);
+
   return entries.reduce((current, { movement, copy }) => {
     const expenseExists = current.expenses.some(({ id }) => id === copy.entryId);
     const contributionExists = current.contributions.some(({ id }) => id === copy.entryId);

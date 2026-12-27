@@ -136,6 +136,7 @@ const singlePushRequest = syncWriteSchema.extend({
 });
 const batchFields = z.strictObject({
   protocol: z.literal(2),
+  householdBlocks: z.literal(true).optional(),
   operationId: operationIdSchema,
   head: syncHeadSchema,
   writes: z
@@ -178,7 +179,13 @@ export function syncWriteBody({
   return { protocol, operationId, expectedRevision, head, envelope };
 }
 
-export function syncBatchBody({ protocol, operationId, head, writes }: Omit<SyncBatch, 'authorization'>) {
+export function syncBatchBody({
+  protocol,
+  operationId,
+  head,
+  writes,
+  householdBlocks,
+}: Omit<SyncBatch, 'authorization'>) {
   return [
     'visomi.sync-batch',
     protocol,
@@ -186,6 +193,7 @@ export function syncBatchBody({ protocol, operationId, head, writes }: Omit<Sync
     head.cursor,
     head.checkpoint,
     writes.map(({ expectedRevision, envelope }) => [expectedRevision, serializeDataEnvelope(envelope)]),
+    ...(householdBlocks ? ['household-blocks'] : []),
   ];
 }
 
