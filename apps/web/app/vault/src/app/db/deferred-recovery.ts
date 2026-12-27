@@ -4,6 +4,7 @@ import type { Ledger } from '@nive/finance';
 import { z } from 'zod';
 
 import type { DatabaseHttp } from '../shared/db/http';
+import { vaultStorageKey } from '../shared/storage/local-data';
 
 import type { VaultAccessView } from './example-membership';
 
@@ -216,7 +217,7 @@ function recentClock(path: string, status: Status | undefined): ServerClock | un
 }
 
 export function recoveryDeferralKey(path: string): string {
-  return `nive:recovery-deferral:${path}`;
+  return vaultStorageKey(`nive:recovery-deferral:${path}`);
 }
 
 export function hasVerifiedBackup(access: VaultAccessView): boolean {

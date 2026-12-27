@@ -930,7 +930,7 @@ it('reconciles a route-level 404 before backing up with the same primary, even w
   await vi.waitFor(() => expect(recovery.passphrase().split(' ')).toHaveLength(12), { timeout: 20_000 });
 
   const staged = saved;
-  const enrollmentKey = `vault-recovery-enrollment:${context.binding.ownerId}:${path}`;
+  const enrollmentKey = `nive:g1:vault-recovery-enrollment:${context.binding.ownerId}:${path}`;
 
   expect(sessionStorage.getItem(enrollmentKey)).not.toBeNull();
   window.dispatchEvent(new Event('pagehide'));

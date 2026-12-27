@@ -2,6 +2,7 @@ import { budgetPeriodKind } from '@nive/finance';
 import { z } from 'zod';
 
 import { vaultSetupReturn } from '../../vault/vault-navigation';
+import { vaultStorageKey } from '../../shared/storage/local-data';
 
 import { adjacentWelcomeStep, welcomeFlow, welcomeGoals, welcomeMethods, welcomeSteps } from './welcome-flow';
 
@@ -111,7 +112,7 @@ export function loadWelcomeCheckpoint(view: Window, accountId: string, requested
 }
 
 function storageKey(accountId: string): string {
-  return `nive:welcome:${accountId}`;
+  return vaultStorageKey(`nive:welcome:${accountId}`);
 }
 
 export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoint | null {

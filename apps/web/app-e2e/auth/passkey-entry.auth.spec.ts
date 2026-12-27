@@ -115,7 +115,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
     await page.exposeFunction('recordPasskeyAttempt', () => calls++);
 
     await page.addInitScript(() => {
-      localStorage.setItem('nive:passkey-used', 'true');
+      localStorage.setItem('nive:g1:nive:passkey-used', 'true');
       const view = window as unknown as Window & { recordPasskeyAttempt: () => Promise<void> };
 
       const get = async () => {
@@ -182,7 +182,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await expect(button).toBeEnabled();
 
-    const known = await page.evaluate(() => localStorage.getItem('nive:passkey-used'));
+    const known = await page.evaluate(() => localStorage.getItem('nive:g1:nive:passkey-used'));
 
     expect(known).toBe('true');
     expect(requests).toEqual([]);
@@ -212,7 +212,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
     await page.exposeFunction('recordPasskeyCancel', () => (canceled = true));
 
     await page.addInitScript(() => {
-      localStorage.setItem('nive:passkey-used', 'true');
+      localStorage.setItem('nive:g1:nive:passkey-used', 'true');
       const view = window as unknown as Window & {
         recordPasskeyAttempt: () => Promise<void>;
         recordPasskeyCancel: () => Promise<void>;

@@ -29,7 +29,7 @@ it('isolates accounts and writes only step, preset choices, and distinct opaque 
   } = draft;
 
   expect(presets.importId).not.toBe(presets.saveId);
-  expect(JSON.parse(localStorage.getItem(`nive:welcome:${account}`)!)).toEqual(presets);
+  expect(JSON.parse(localStorage.getItem(`nive:g1:nive:welcome:${account}`)!)).toEqual(presets);
   expect(readCheckpoint(window, account)).toEqual(presets);
   expect(readCheckpoint(window, 'other-account')).toBeNull();
   writeCheckpoint(window, account, null);
@@ -37,7 +37,7 @@ it('isolates accounts and writes only step, preset choices, and distinct opaque 
 });
 
 it('ignores damaged or unrecognized data', () => {
-  const key = `nive:welcome:${account}`;
+  const key = `nive:g1:nive:welcome:${account}`;
 
   localStorage.setItem(key, '{');
   expect(readCheckpoint(window, account)).toBeNull();
@@ -70,7 +70,7 @@ it('uses the version 2 defaults for a saved checkpoint', () => {
     ...saved
   } = defaultCheckpoint(crypto.randomUUID());
 
-  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(saved));
+  localStorage.setItem(`nive:g1:nive:welcome:${account}`, JSON.stringify(saved));
 
   expect(readCheckpoint(window, account)).toEqual({
     ...saved,

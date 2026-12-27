@@ -19,6 +19,7 @@ import type { ReplacementVault } from '../../../vault/passkeys/replacement-local
 import { CombinedPasskey } from '../combined-passkey';
 import { createCombinedCredential, getCombinedCredential } from '../combined-webauthn';
 import { rememberPasskey } from '../passkey-entry-policy';
+import { vaultStorageKey } from '../../storage/local-data';
 
 import { PasskeyRecovery, type RecoveryFactor, type RecoveryOperation } from './passkey-recovery';
 
@@ -27,7 +28,7 @@ type Assertion = NonNullable<RecoveryOperation['assertion']>;
 type EmailChallenge = Pending & { resendAt: number; attempts: number };
 type Step = 'open' | 'email' | 'code' | 'factor' | 'resume' | 'check' | 'create' | 'confirm';
 
-const savedChallenge = 'nive:passkey-recovery-email';
+const savedChallenge = vaultStorageKey('nive:passkey-recovery-email');
 const unavailable = $localize`:@@recoverPasskeyUnavailable:Use another browser that supports passkeys.`;
 const offline = $localize`:@@recoverPasskeyOffline:Check your connection and try again.`;
 const expired = $localize`:@@recoverPasskeyExpired:This request expired. Ask for a new code.`;
