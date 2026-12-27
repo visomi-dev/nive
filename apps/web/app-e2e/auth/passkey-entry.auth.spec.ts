@@ -78,6 +78,8 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await other.click();
 
+    await expect(page).toHaveURL(surfacePath('auth', '/es/auth/sign-in/other?returnTo=%2Fvault%2Fwords'));
+
     await expect(page.getByRole('heading', { name: 'Otras formas de entrar' })).toBeVisible();
 
     await expect(page.getByRole('button', { name: /llave de acceso/ })).toHaveCount(0);
@@ -116,11 +118,13 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
       localStorage.setItem('nive:passkey-used', 'true');
       const view = window as unknown as Window & { recordPasskeyAttempt: () => Promise<void> };
 
-      navigator.credentials.get = async () => {
+      const get = async () => {
         await view.recordPasskeyAttempt();
 
         throw new DOMException('Dismissed', 'NotAllowedError');
       };
+
+      Object.defineProperty(navigator, 'credentials', { value: { get } });
     });
 
     await page.goto(signInDestination('en', undefined, true));
@@ -153,7 +157,13 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
     expect(calls).toBe(2);
   });
 
-  test('remembers a successful passkey and enters Home in the same document after signing out', async ({ page }) => {
+  test('remembers a successful passkey and enters Home in the same document after signing out', async ({
+    page,
+    browserName,
+  }) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
     const journey = await shortSignup(page, 'passkey', 'en', false);
 
     await saveShortPlan(page, journey);
@@ -208,7 +218,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
         recordPasskeyCancel: () => Promise<void>;
       };
 
-      navigator.credentials.get = (options) => {
+      const get: CredentialsContainer['get'] = (options) => {
         void view.recordPasskeyAttempt();
 
         return new Promise((_resolve, reject) => {
@@ -222,6 +232,8 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
           );
         });
       };
+
+      Object.defineProperty(navigator, 'credentials', { value: { get } });
     });
 
     await page.goto(signInDestination());
