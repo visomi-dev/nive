@@ -6,6 +6,8 @@ import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
+import type { ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { normalizeEmail } from '../email/normalization';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { Flows, unavailable, type Flow } from '../shared/flows';
@@ -20,18 +22,28 @@ import {
   type Transaction,
   type User,
 } from '../shared/identity';
-import { requireFresh } from '../shared/security';
 
-const { users, credentials, flows, federatedIdentities } = authSchema;
+const { users, credentials, federatedIdentities } = authSchema;
+const googlePurposes = ['google_login', 'google_link', 'google_reauth'];
+
+type ProviderIdentity = { issuer: string; subject: string; providerEmail: string };
+type Callback = { nonce: string; identity: ProviderIdentity } | { code: string };
 
 export class Google {
   private readonly database = inject<Database>(DATABASE);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly proofs = inject(Flows);
+  private readonly changeProof = inject(ChangeProof);
 
   private readonly client = new OAuth2Client(this.config.googleClientId);
 
-  async start(sid: string, intent: 'login' | 'link' | 'reauth', current?: Express.User, requireEmail = false) {
+  async start(
+    sid: string,
+    intent: 'login' | 'link' | 'reauth',
+    current?: Express.User,
+    requireEmail = false,
+    authorization?: ChangeAuthorization,
+  ) {
     if (!this.config.googleClientId) {
       throw new HttpError(404, 'google_disabled');
     }
@@ -40,15 +52,30 @@ export class Google {
       requireFull(current);
     }
 
-    if (intent === 'link') {
-      requireFresh(current, this.config);
-    }
-
     const nonce = randomBytes(32).toString('base64url');
-    const flow = await this.proofs.create(sid, `google_${intent}`, {
-      ...(intent === 'login' ? {} : { userId: current!.id, authVersion: current!.version }),
-      data: { nonce, ...(intent === 'reauth' && requireEmail && { requiredFactor: 'email' }) },
-    });
+    const binding = intent === 'login' ? {} : { userId: current!.id, authVersion: current!.version };
+    const flow = await (intent === 'link'
+      ? this.database.transaction(async (tx) => {
+          const proof = await this.changeProof.consumeFor(tx, sid, current, { action: 'link-google' }, authorization);
+          const issued = await this.proofs.issue(
+            tx,
+            sid,
+            'google_link',
+            {
+              userId: proof.userId,
+              authVersion: proof.authVersion,
+              expiresAt: proof.expiresAt,
+              data: { nonce, changeProofId: proof.id },
+            },
+            false,
+          );
+
+          return issued.flow;
+        })
+      : this.proofs.create(sid, `google_${intent}`, {
+          ...binding,
+          data: { nonce, ...(intent === 'reauth' && requireEmail && { requiredFactor: 'email' }) },
+        }));
 
     return { flowId: flow.id, nonce, clientId: this.config.googleClientId, expiresAt: flow.expiresAt };
   }
@@ -58,9 +85,9 @@ export class Google {
       throw new HttpError(404, 'google_disabled');
     }
 
-    const reserved = await this.proofs.reserve(sid, id);
+    const reserved = await this.proofs.reserveContinuation(sid, id);
 
-    if (!['google_login', 'google_link', 'google_reauth'].includes(reserved.purpose) || !reserved.data.nonce) {
+    if (!googlePurposes.includes(reserved.purpose) || !reserved.data.nonce) {
       throw unavailable();
     }
 
@@ -68,56 +95,57 @@ export class Google {
     const { sub: subject } = payload;
     const email = normalizeEmail(payload.email);
     const authoritative = email.endsWith('@gmail.com') || Boolean(payload.hd);
-    const issuer = 'https://accounts.google.com';
+    const identity = { issuer: 'https://accounts.google.com', subject, providerEmail: email };
 
-    // Burn the provider nonce before applying the result or sending another challenge.
-    await this.database.transaction(async (tx) => {
+    if (authoritative && reserved.data.requiredFactor !== 'email') {
+      const user = await this.finish(sid, reserved, { nonce: reserved.data.nonce, identity }, current);
+
+      return { user };
+    }
+
+    const pending = await this.database.transaction(async (tx) => {
+      if (reserved.purpose === 'google_link') {
+        await this.validateLink(tx, sid, current, reserved);
+      }
+
       const flow = await this.proofs.locked(tx, sid, id, reserved.purpose);
 
       if (flow.data.nonce !== reserved.data.nonce) {
         throw unavailable();
       }
 
-      await tx
-        .update(flows)
-        .set({ data: { issuer, subject, providerEmail: email } })
-        .where(eq(flows.id, id));
+      await this.proofs.consume(tx, flow);
+
+      return this.proofs.issue(
+        tx,
+        sid,
+        flow.purpose,
+        {
+          userId: flow.userId,
+          authVersion: flow.authVersion,
+          email,
+          data: { ...identity, changeProofId: flow.data.changeProofId },
+          ...(flow.purpose === 'google_link' && { expiresAt: flow.expiresAt }),
+        },
+        true,
+      );
     });
 
-    if (!authoritative || reserved.data.requiredFactor === 'email') {
-      const next = await this.proofs.create(
-        sid,
-        reserved.purpose,
-        {
-          userId: reserved.userId ?? undefined,
-          authVersion: reserved.authVersion ?? undefined,
-          email,
-          data: { issuer, subject, providerEmail: email },
-        },
-        locale,
-      );
+    await this.proofs.deliver(pending.flow, pending.code, locale);
 
-      await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, id));
-
-      return { pending: { flowId: next.id, expiresAt: next.expiresAt, factor: 'email' } };
-    }
-
-    const user = await this.finish(sid, id, current);
-
-    return { user };
+    return { pending: { flowId: pending.flow.id, expiresAt: pending.flow.expiresAt, factor: 'email' } };
   }
 
   async emailComplete(sid: string, id: string, code: string, current?: Express.User) {
-    const flow = await this.proofs.reserve(sid, id);
+    const flow = await this.proofs.reserveContinuation(sid, id);
 
     this.proofs.code(flow, code);
 
-    return this.finish(sid, id, current, code);
+    return this.finish(sid, flow, { code }, current);
   }
 
-  async unlink(sid: string, current: Express.User, identityId: string) {
+  async unlink(sid: string, current: Express.User, identityId: string, authorization?: ChangeAuthorization) {
     requireFull(current);
-    requireFresh(current, this.config);
 
     return this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
@@ -137,6 +165,14 @@ export class Google {
       }
 
       await lastMethod(tx, user, 'google', identityId, Boolean(this.config.googleClientId));
+
+      await this.changeProof.consumeFor(
+        tx,
+        sid,
+        current,
+        { action: 'unlink-google', target: identityId },
+        authorization,
+      );
 
       await tx.update(federatedIdentities).set({ revokedAt: new Date() }).where(eq(federatedIdentities.id, identityId));
 
@@ -173,22 +209,29 @@ export class Google {
     return payload;
   }
 
-  private async finish(sid: string, id: string, current?: Express.User, code?: string) {
+  private async validateLink(tx: Transaction, sid: string, current: Express.User | undefined, flow: Flow) {
+    const active = requireFull(current);
+
+    await this.changeProof.continuation(tx, sid, active, { action: 'link-google' }, flow.data.changeProofId!);
+  }
+
+  private checkCallback(flow: Flow, callback: Callback) {
+    if ('code' in callback) {
+      this.proofs.code(flow, callback.code);
+    } else if (flow.data.nonce !== callback.nonce || flow.codeHash) {
+      throw unavailable();
+    }
+  }
+
+  private async finish(sid: string, candidate: Flow, callback: Callback, current?: Express.User) {
+    const { issuer, subject, providerEmail: email } = 'identity' in callback ? callback.identity : candidate.data;
+
+    if (!subject || !issuer || !email || !googlePurposes.includes(candidate.purpose)) {
+      throw unavailable();
+    }
+
     // Email lock precedes every identity lock, including local email verification.
     return this.database.transaction(async (tx) => {
-      const [candidate] = await tx.select().from(flows).where(eq(flows.id, id));
-
-      if (
-        !candidate?.data.subject ||
-        !candidate.data.issuer ||
-        !candidate.data.providerEmail ||
-        !['google_login', 'google_link', 'google_reauth'].includes(candidate.purpose)
-      ) {
-        throw unavailable();
-      }
-
-      const { issuer, subject, providerEmail: email } = candidate.data;
-
       // A provider subject can race across sessions with different provider emails.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${issuer}:${subject}`}, 1))`);
 
@@ -208,7 +251,7 @@ export class Google {
         const active = requireFull(current);
 
         if (candidate.purpose === 'google_link') {
-          requireFresh(active, this.config);
+          await this.validateLink(tx, sid, active, candidate);
         }
 
         const activeUser = await lockIdentity(tx, sid, active);
@@ -217,13 +260,9 @@ export class Google {
         user = activeUser;
       }
 
-      const flow = await this.proofs.locked(tx, sid, id, candidate.purpose);
+      const flow = await this.proofs.locked(tx, sid, candidate.id, candidate.purpose);
 
-      if (code !== undefined) {
-        this.proofs.code(flow, code);
-      } else if (flow.codeHash) {
-        throw unavailable();
-      }
+      this.checkCallback(flow, callback);
 
       if (!user) {
         const result5 = await tx
@@ -246,6 +285,12 @@ export class Google {
         user = result6;
       }
 
+      const changed = !linked || Boolean(linked.revokedAt);
+
+      if (candidate.purpose === 'google_link' && changed) {
+        await this.changeProof.invalidate(tx, user.id);
+      }
+
       if (!linked) {
         const result7 = await tx
           .insert(federatedIdentities)
@@ -260,7 +305,7 @@ export class Google {
       // Invalidating an unverified identity also consumes its old flows; this login flow is still anonymous.
       await this.proofs.consume(tx, flow);
 
-      return { ...principal(user, 'google', linked.id), ...(code !== undefined && { secondFactor: 'email' as const }) };
+      return { ...principal(user, 'google', linked.id), ...('code' in callback && { secondFactor: 'email' as const }) };
     });
   }
 }

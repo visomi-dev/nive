@@ -1,6 +1,7 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofBody, proofField } from '../change-proof/reference';
 import {
   commonErrors,
   csrfSecurity,
@@ -31,6 +32,7 @@ export const googleContracts = {
     request: z.object({
       body: z.strictObject({
         requireEmail: z.boolean().optional(),
+        ...proofField,
         intent: z.enum(['login', 'link', 'reauth'], { error: 'intent_invalid' }).nullish().transform(defaultIntent),
       }),
     }),
@@ -93,11 +95,11 @@ export const googleContracts = {
     tags: ['google'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ params: identityParams }),
+    request: z.object({ params: identityParams, body: proofBody }),
     responses: {
       ...commonErrors,
       200: {
-        description: 'Provider removed after recent authentication.',
+        description: 'Provider removed after account-change proof.',
         content: { 'application/json': { schema: notifiedSessionSchema } },
       },
       204: { description: 'Current Google-authenticated session ended.' },

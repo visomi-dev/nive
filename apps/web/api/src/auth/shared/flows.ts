@@ -5,6 +5,8 @@ import { AuthMail, inject, type MailLocale } from '@visomi-stack/backend-shared'
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 
+import { changeProofRequired } from '../change-proof/reference';
+
 import { AUTH_CONFIG, type AuthConfig } from './config';
 import { lockSession, type Transaction } from './identity';
 import { digest, matches, pin } from './secrets';
@@ -112,6 +114,16 @@ export class Flows {
     return flow;
   }
 
+  async reserveContinuation(sid: string, id: string, purpose?: Flow['purpose']) {
+    return this.database.transaction(async (tx) => {
+      const flow = await this.reserve(sid, id, purpose, tx);
+
+      requireChangeContinuation(flow);
+
+      return flow;
+    });
+  }
+
   async locked(tx: Transaction, sid: string, id: string, purpose?: Flow['purpose'], missing = unavailable) {
     await lockSession(tx, sid);
 
@@ -160,6 +172,8 @@ export class Flows {
     const code = pin();
     const { flow, purpose } = await this.database.transaction(async (tx) => {
       const current = await this.locked(tx, sid, id);
+
+      requireChangeContinuation(current);
 
       if (
         !current.email ||
@@ -218,5 +232,11 @@ function mailPurpose(purpose: Flow['purpose']) {
       return 'recovery';
     default:
       return purpose;
+  }
+}
+
+function requireChangeContinuation(flow: Flow) {
+  if ((flow.purpose === 'email_change' || flow.purpose === 'google_link') && !flow.data.changeProofId) {
+    throw changeProofRequired();
   }
 }

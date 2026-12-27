@@ -13,6 +13,7 @@ import { apiOperationContracts } from '../../src/openapi';
 
 import {
   account,
+  appPasskeyProof,
   appOrigin,
   authOrigin,
   browser,
@@ -618,7 +619,12 @@ it('preserves independently approved browser enrollment for a combined passkey a
 
   const { requestId, userCode } = issued.body;
 
-  await expect(previous.owner.post('/device-approval/approve', { requestId, userCode })).resolves.toMatchObject({
+  const { app, proof } = await appPasskeyProof(previous, {
+    action: 'approve-device',
+    target: { requestId, kind: 'browser' },
+  });
+
+  await expect(app.post('/device-approval/approve', { requestId, userCode, proof })).resolves.toMatchObject({
     status: 204,
   });
 

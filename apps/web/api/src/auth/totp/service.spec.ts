@@ -1,8 +1,9 @@
 import { generate } from 'otplib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { config, current, factor, flow, session, storage, user } from '../../../tests/support/auth-state';
 import { authService } from '../../../tests/support/injection';
+import { ChangeProof } from '../change-proof/service';
 import { digest } from '../shared/secrets';
 import { decryptSecret } from '../totp/secrets';
 import { Factors } from '../totp/service';
@@ -33,7 +34,9 @@ it('rejects an invalid pending TOTP proof and a backup consumed by another reque
   ]);
 
   await expect(
-    authService(Factors, f.db, config).confirm(session.sid, current, flow.id, 'invalid'),
+    authService(Factors, f.db, config, [
+      { provide: ChangeProof, useValue: { continuation: vi.fn().mockResolvedValue({ data: {} }) } },
+    ]).confirm(session.sid, current, flow.id, 'invalid'),
   ).rejects.toMatchObject({
     code: 'verification_failed',
   });

@@ -6,14 +6,13 @@ import { resolveMailLocale } from '../shared/http';
 import { requireVaultOrigin } from '../shared/security';
 
 import { changeProofContracts as contracts, changeProofOptionsDto } from './contract';
+import { changeOrigin } from './reference';
 import type { ChangeProof } from './service';
 
 function browser(request: Request) {
-  const origin = request.get('origin')!;
-
   return {
     sid: request.sessionID,
-    origin: new URL(origin).host === request.get('host') ? origin : '',
+    origin: changeOrigin(request),
     current: request.user,
   };
 }

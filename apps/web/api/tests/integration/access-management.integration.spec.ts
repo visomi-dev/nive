@@ -44,7 +44,11 @@ it('can finish a pending password signup from a new browser and rejects a confli
 
 it('keeps recovery proof and password enrollment bound to the current TOTP enrollment', async () => {
   const { browser, email, userId } = await f.signup();
-  const setup = await browser.call('POST', '/totp/setup', {});
+  const setupProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+  const setup = await browser.call('POST', '/totp/setup', {
+    proof: setupProof,
+  });
   const code = await generate({ secret: setup.data.secret });
   const confirmed = await browser.call('POST', '/totp/confirm', { enrollmentId: setup.data.enrollmentId, code });
   const reauth = await browser.call('POST', '/reauth/password/start', { password });
@@ -60,6 +64,7 @@ it('keeps recovery proof and password enrollment bound to the current TOTP enrol
   const recovered = await browser.call('POST', '/recovery/verify', {
     flowId: pending.data.flowId,
     code: f.lastCode(email),
+    factor: { kind: 'recovery_code', code: confirmed.data.recoveryCodes[2] },
   });
 
   expect(recovered.status).toBe(200);

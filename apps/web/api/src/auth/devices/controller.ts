@@ -2,6 +2,7 @@ import { inject, REALTIME_PUBLISHER, type RealtimePublisher } from '@visomi-stac
 import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requirePrincipal } from '../shared/http';
 import { Devices } from '../devices/service';
@@ -76,22 +77,16 @@ export class DevicesController {
     await this.devices.decide(
       request.sessionID,
       requirePrincipal(request),
-      input.body.requestId,
+      input.body,
       true,
-      input.body.userCode,
+      changeAuthorization(request, input.body.proof),
     );
 
     response.status(204).end();
   }
 
   async deny(request: Request, response: Response, input: DenyInput) {
-    await this.devices.decide(
-      request.sessionID,
-      requirePrincipal(request),
-      input.body.requestId,
-      false,
-      input.body.userCode,
-    );
+    await this.devices.decide(request.sessionID, requirePrincipal(request), input.body, false);
 
     response.status(204).end();
   }

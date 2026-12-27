@@ -14,12 +14,15 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 
 import { authService, sessionStore } from '../support/injection';
 import { authConfig } from '../../src/auth/shared/config';
+import { ChangeProof } from '../../src/auth/change-proof/service';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { credentialWriteFailed } from '../../src/auth/passkeys/combined-ceremony';
 import { principal } from '../../src/auth/shared/identity';
 import { rateLimit } from '../../src/auth/shared/security';
 import { RequestLimitStore } from '../../src/auth/shared/request-limit-store';
 import type { SessionStore } from '../../src/auth/sessions/store';
+
+import { passkeyChangeAuthorization } from './support/change-proof';
 
 const next = (database: typeof resource.db) =>
   new Promise<string | undefined>((resolve, reject) => {
@@ -549,7 +552,17 @@ describe('isolated PostgreSQL authentication persistence', () => {
       .returning();
     const passwordSession = principal(identity, 'password');
 
-    await passkeys.revoke(sid, passwordSession, first.credentialId);
+    await save(store, sid, { ...payload(), passport: { user: passwordSession } });
+
+    const authorization = await passkeyChangeAuthorization(
+      authService(ChangeProof, resource.db, config),
+      { sid, current: passwordSession, origin: config.origin },
+      firstDevice,
+      config.vaultRpId,
+      { action: 'remove-passkey', target: first.credentialId },
+    );
+
+    await passkeys.revoke(sid, passwordSession, first.credentialId, authorization);
 
     await save(store, oldSid, stale);
 

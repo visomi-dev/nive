@@ -10,7 +10,7 @@ import { changeIntent, type ChangeIntent } from '../../src/auth/change-proof/con
 import { ChangeProof } from '../../src/auth/change-proof/service';
 import { createAuthentication } from '../../src/auth/runtime';
 import { authConfig } from '../../src/auth/shared/config';
-import { Factors } from '../../src/auth/totp/service';
+import * as totpFactors from '../../src/auth/totp/factor';
 import { authService } from '../support/injection';
 
 import {
@@ -628,8 +628,7 @@ it('rolls back TOTP verification when the flow expires during verification or th
   const browser = await account();
   const enrollmentSid = await session();
   const enrollment = await enroll(browser.user, enrollmentSid, 48);
-  const factors = authService(Factors, fixture.resource.db, config);
-  const service = authService(ChangeProof, fixture.resource.db, config, [{ provide: Factors, useValue: factors }]);
+  const service = authService(ChangeProof, fixture.resource.db, config);
   const secret = verifier();
   const { operationId, expiresAt } = await service.start(
     browser,
@@ -638,9 +637,9 @@ it('rolls back TOTP verification when the flow expires during verification or th
   );
   const code = await generate({ secret: enrollment.secret });
   const input = { operationId, verifier: secret, code };
-  const original = factors.verify.bind(factors);
+  const original = totpFactors.verifyTotp;
   let clock: ReturnType<typeof vi.spyOn> | undefined;
-  const spy = vi.spyOn(factors, 'verify').mockImplementationOnce(async (...args) => {
+  const spy = vi.spyOn(totpFactors, 'verifyTotp').mockImplementationOnce(async (...args) => {
     await original(...args);
 
     clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(expiresAt) + 1);

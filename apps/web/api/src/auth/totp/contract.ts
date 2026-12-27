@@ -1,11 +1,11 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofBody } from '../change-proof/reference';
 import {
   codeSchema,
   commonErrors,
   csrfSecurity,
-  emptyBody,
   identifierSchema,
   mutationDescription,
   notifiedSessionSchema,
@@ -23,11 +23,11 @@ export const totpContracts = {
     tags: ['totp'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: emptyBody }),
+    request: z.object({ body: proofBody }),
     responses: {
       ...commonErrors,
       201: {
-        description: 'Pending enrollment; dedicated encryption key and recent authentication required.',
+        description: 'Pending enrollment; dedicated encryption key and account-change proof required.',
         content: {
           'application/json': {
             schema: z.object({ enrollmentId: identifierSchema, secret: z.string(), uri: z.string() }),
@@ -67,11 +67,11 @@ export const totpContracts = {
     tags: ['totp'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({}),
+    request: z.object({ body: proofBody }),
     responses: {
       ...commonErrors,
       200: {
-        description: 'TOTP and backup codes disabled after recent authentication.',
+        description: 'TOTP and backup codes disabled after account-change proof.',
         content: { 'application/json': { schema: notifiedSessionSchema } },
       },
     },
@@ -85,7 +85,7 @@ export const totpContracts = {
     tags: ['totp'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: emptyBody }),
+    request: z.object({ body: proofBody }),
     responses: {
       ...commonErrors,
       200: {
@@ -99,3 +99,7 @@ export const totpContracts = {
 };
 
 export type ConfirmTotpInput = z.output<typeof totpContracts.confirmTotp.request>;
+
+export type SetupTotpInput = z.output<typeof totpContracts.setupTotp.request>;
+export type RemoveTotpInput = z.output<typeof totpContracts.removeTotp.request>;
+export type RegenerateRecoveryCodesInput = z.output<typeof totpContracts.regenerateRecoveryCodes.request>;

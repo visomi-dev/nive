@@ -2,6 +2,7 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { changeAuthorization } from '../change-proof/reference';
 import { EmailIdentity } from '../email/service';
 import { SessionHandoff } from '../sessions/handoff';
 import { SessionResponses } from '../sessions/response';
@@ -272,7 +273,12 @@ export class PasskeysController {
   }
 
   async revokeVaultPasskey(request: Request, response: Response, input: RevokePasskeyInput) {
-    await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id);
+    await this.passkeys.revoke(
+      request.sessionID,
+      requirePrincipal(request),
+      input.params.id,
+      changeAuthorization(request, input.body.proof),
+    );
 
     response.status(204).end();
   }

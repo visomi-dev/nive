@@ -1,6 +1,7 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofBody } from '../change-proof/reference';
 import { emailSchema } from '../email/schema';
 import {
   commonErrors,
@@ -467,7 +468,7 @@ export const vaultPasskeyContracts = {
     path: '/:id',
     operationId: 'vaultPasskeys_revoke',
     summary: 'Revoke a passkey',
-    request: passkeyRequest({ params: identityParams }),
+    request: passkeyRequest({ params: identityParams, body: proofBody }),
     responses: {
       ...commonErrors,
       204: { description: 'Passkey and affected sessions revoked; a primary method must remain.' },

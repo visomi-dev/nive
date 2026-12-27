@@ -174,6 +174,7 @@ export type AuthFlowData = {
   method?: 'passkey' | 'password' | 'google';
   methodId?: string;
   sourceApprovalId?: string;
+  changeProofId?: string;
   recoveryCredentialId?: string;
   changeProof?: {
     origin: string;
@@ -322,6 +323,7 @@ export const deviceApprovals = pgTable(
       methodId?: string;
       authenticatedAt: number;
       version: number;
+      changeProofId?: string;
     }>(),
     status: text('status')
       .$type<'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed'>()

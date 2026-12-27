@@ -265,3 +265,23 @@ export function changeProofFixture() {
     },
   };
 }
+
+export async function passkeyChangeAuthorization(
+  proof: ChangeProof,
+  browser: { sid: string; origin: string; current: Principal },
+  device: ReturnType<typeof authenticator>,
+  rpId: string,
+  intent: ChangeIntent,
+) {
+  const secret = verifier();
+  const started = await proof.start(browser, { method: 'passkey', verifier: secret, intent }, 'en');
+  const options = await proof.options(browser.sid, { launchRef: started.launchRef! });
+
+  await proof.assertion(browser.sid, {
+    operationId: started.operationId,
+    challengeId: options.challengeId,
+    response: device.authenticate(options.options.challenge, browser.origin, rpId, { userId: browser.current.id }),
+  });
+
+  return { origin: browser.origin, proof: { operationId: started.operationId, verifier: secret } };
+}

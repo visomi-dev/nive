@@ -4,7 +4,7 @@ import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { changeProofCeremony, PasskeyChallenges, passkeyHash } from '../passkeys/challenges';
 import {
@@ -25,8 +25,9 @@ import {
   type User,
 } from '../shared/identity';
 import { digest, matches } from '../shared/secrets';
-import { establishedReplacementFactor, Factors } from '../totp/service';
+import { activeTotp, establishedReplacementFactor, verifyTotp } from '../totp/factor';
 
+import { changeProofRequired as required, type ChangeAuthorization } from './reference';
 import {
   changeSettings,
   changeTarget,
@@ -37,7 +38,6 @@ import {
 
 const { credentials, flows, users } = authSchema;
 const purpose = 'account_change';
-const required = () => new HttpError(400, 'change_proof_required');
 
 type State = NonNullable<Flow['data']['changeProof']>;
 type Ref = ChangeProofBody<'cancel'>;
@@ -47,7 +47,6 @@ export class ChangeProof {
   private readonly database = inject<Database>(DATABASE);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly flows = inject(Flows);
-  private readonly factors = inject(Factors);
   private readonly challenges = inject(PasskeyChallenges);
 
   async start(
@@ -154,7 +153,9 @@ export class ChangeProof {
 
       try {
         if (state.method === 'totp') {
-          await this.factors.verify(tx, identity.user, { kind: 'totp', code });
+          const enrollment = await activeTotp(tx, identity.user.id);
+
+          await verifyTotp(tx, enrollment, this.config.totpKey!, code);
         } else {
           this.flows.code(flow, code);
         }
@@ -184,7 +185,11 @@ export class ChangeProof {
     });
   }
 
-  async consume(tx: Transaction, browser: Browser, intent: ChangeIntent, ref: Ref) {
+  async authorize(tx: Transaction, browser: Browser, intent: ChangeIntent, ref?: Ref) {
+    if (!ref) {
+      throw required();
+    }
+
     const { flow, state, identity } = await this.sourceOperation(tx, browser, ref);
 
     if (!state.proven || state.action !== intent.action || state.target !== changeTarget(intent)) {
@@ -193,7 +198,61 @@ export class ChangeProof {
 
     await this.recheck(tx, flow, state, identity);
 
+    return flow;
+  }
+
+  async consume(tx: Transaction, browser: Browser, intent: ChangeIntent, ref?: Ref) {
+    const flow = await this.authorize(tx, browser, intent, ref);
+
     await this.flows.consume(tx, flow, required);
+
+    return flow;
+  }
+
+  consumeFor(
+    tx: Transaction,
+    sid: string,
+    current: Express.User | undefined,
+    intent: ChangeIntent,
+    authorization?: ChangeAuthorization,
+  ) {
+    return this.consume(tx, { sid, current, origin: authorization?.origin ?? '' }, intent, authorization?.proof);
+  }
+
+  async continuation(tx: Transaction, sid: string, current: Express.User, intent: ChangeIntent, id: string) {
+    const { id: userId, version } = requireFullBrowser(current);
+    const identity = await this.live(tx, sid, userId, version);
+    const [flow] = await tx
+      .select()
+      .from(flows)
+      .where(
+        and(
+          eq(flows.id, id),
+          eq(flows.purpose, purpose),
+          eq(flows.sessionId, sid),
+          eq(flows.userId, userId),
+          eq(flows.authVersion, version),
+          isNotNull(flows.consumedAt),
+          gt(flows.expiresAt, new Date()),
+        ),
+      );
+    const state = flow?.data.changeProof;
+
+    if (!state?.proven || state.action !== intent.action || state.target !== changeTarget(intent)) {
+      throw required();
+    }
+
+    await this.recheck(tx, flow, state, identity);
+
+    return flow;
+  }
+
+  async invalidate(tx: Transaction, userId: string) {
+    // This also retires consumed proofs carried by pending continuations.
+    await tx
+      .update(flows)
+      .set({ data: {} })
+      .where(and(eq(flows.userId, userId), eq(flows.purpose, purpose), gt(flows.expiresAt, new Date())));
   }
 
   async launch(sid: string, { launchRef }: ChangeProofBody<'launch'>) {
@@ -453,7 +512,7 @@ export class ChangeProof {
       }
     }
 
-    const enrollment = await this.factors.active(tx, user.id);
+    const enrollment = await activeTotp(tx, user.id);
 
     if (method === 'totp') {
       if (!enrollment || !this.config.totpKey || !establishedReplacementFactor(enrollment, sid, sessionFactor)) {

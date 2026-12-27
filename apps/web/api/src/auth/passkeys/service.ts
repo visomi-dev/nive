@@ -8,6 +8,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { requirePersonalVaultBackup } from '../../db/passkey-removal';
+import type { ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { lastMethod, lockIdentity, lockSession, principal, type Principal } from '../shared/identity';
 import type { Factor } from '../totp/service';
@@ -35,6 +37,7 @@ type RegistrationResponse = z.output<typeof registrationResponseSchema>;
 
 export class Passkeys {
   private readonly database = inject<Database>(DATABASE);
+  private readonly changeProof = inject(ChangeProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly challenges = inject(PasskeyChallenges);
   private readonly firstProof = inject(FirstPasskeyProof);
@@ -303,9 +306,7 @@ export class Passkeys {
     });
   }
 
-  async revoke(sid: string, user: Express.User, id: string) {
-    requireFresh(user, this.config);
-
+  async revoke(sid: string, user: Express.User, id: string, authorization?: ChangeAuthorization) {
     await this.database.transaction(async (tx) => {
       await lockIdentity(tx, sid, user);
 
@@ -326,7 +327,11 @@ export class Passkeys {
 
       await lastMethod(tx, identity, 'passkey', id, Boolean(this.config.googleClientId));
 
+      await this.changeProof.consumeFor(tx, sid, user, { action: 'remove-passkey', target: id }, authorization);
+
       await tx.update(credentials).set({ revokedAt: new Date(), updatedAt: new Date() }).where(eq(credentials.id, id));
+
+      await this.changeProof.invalidate(tx, user.id);
 
       // Invalidate sessions authenticated with this credential, including a concurrently loaded snapshot.
       await tx

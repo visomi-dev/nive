@@ -22,7 +22,7 @@ describe('Google configuration and proof races', () => {
   it('rejects non-Google flows and unbound nonces before cryptographic work', async () => {
     for (const pending of [flow, { ...flow, purpose: 'google_login', data: {} }]) {
       const f = storage();
-      const proofs = { reserve: vi.fn().mockResolvedValue(pending) } as unknown as Flows;
+      const proofs = { reserveContinuation: vi.fn().mockResolvedValue(pending) } as unknown as Flows;
 
       await expect(
         authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
@@ -31,10 +31,10 @@ describe('Google configuration and proof races', () => {
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
   });
-  it('rejects a nonce consumed by another request', async () => {
+  it.each(['synthetic@gmail.com', 'synthetic@example.test'])('rejects a changed nonce for %s', async (email) => {
     const pending = { ...flow, purpose: 'google_login', data: { nonce: 'synthetic' } };
     const proofs = {
-      reserve: vi.fn().mockResolvedValue(pending),
+      reserveContinuation: vi.fn().mockResolvedValue(pending),
       locked: vi.fn().mockResolvedValue({ ...pending, data: { nonce: 'consumed' } }),
     } as unknown as Flows;
     const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
@@ -42,7 +42,7 @@ describe('Google configuration and proof races', () => {
         iss: 'https://accounts.google.com',
         nonce: 'synthetic',
         sub: 'subject',
-        email: 'synthetic@gmail.com',
+        email,
         email_verified: true,
         exp: Math.floor(Date.now() / 1000) + 60,
       }),
@@ -59,27 +59,24 @@ describe('Google configuration and proof races', () => {
     }
   });
   it('refuses invalid Google completion records and unlinked reauthentication', async () => {
-    const proofs = {
-      reserve: vi.fn().mockResolvedValue(flow),
-      code: vi.fn(),
-      locked: vi.fn().mockResolvedValue(flow),
-    } as unknown as Flows;
+    const data = { issuer: 'https://accounts.google.com', subject: 'subject', providerEmail: user.email };
 
-    for (const candidate of [undefined, flow]) {
-      const f = storage([candidate ? [candidate] : []]);
+    for (const candidate of [
+      { ...flow, purpose: 'google_login', data: {} },
+      { ...flow, data },
+    ]) {
+      const proofs = { reserveContinuation: vi.fn().mockResolvedValue(candidate), code: vi.fn() };
 
       await expect(
-        authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
+        authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
           { provide: Flows, useValue: proofs },
         ]).emailComplete(session.sid, flow.id, '123456'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
-    const candidate = {
-      ...flow,
-      purpose: 'google_reauth',
-      data: { issuer: 'https://accounts.google.com', subject: 'subject', providerEmail: user.email },
-    };
-    const f = storage([[candidate], [], [], [], [user], [session]]);
+
+    const candidate = { ...flow, purpose: 'google_reauth', data };
+    const f = storage([[], [], [], [user], [session]]);
+    const proofs = { reserveContinuation: vi.fn().mockResolvedValue(candidate), code: vi.fn() };
 
     await expect(
       authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
@@ -91,17 +88,11 @@ describe('Google configuration and proof races', () => {
 
 it('does not let a provider result skip an SMTP proof attached concurrently', async () => {
   const pending = { ...flow, purpose: 'google_login', data: { nonce: 'synthetic' } };
-  const candidate = {
-    ...flow,
-    purpose: 'google_login',
-    codeHash: 'requires-email',
-    data: { issuer: 'https://accounts.google.com', subject: 'subject', providerEmail: user.email },
-  };
   const proofs = {
-    reserve: vi.fn().mockResolvedValue(pending),
-    locked: vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(candidate),
+    reserveContinuation: vi.fn().mockResolvedValue(pending),
+    locked: vi.fn().mockResolvedValue({ ...pending, codeHash: 'requires-email' }),
   } as unknown as Flows;
-  const f = storage([[], [candidate], [], [], [], [user]]);
+  const f = storage([[], [], [], [user]]);
   const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload: () => ({
       iss: 'https://accounts.google.com',
@@ -133,7 +124,7 @@ it.each([true, false])('locks the session once during login finish (active: %s)'
     codeHash: digest(config.secret, flow.id, code),
   };
   const link = { id: 'synthetic-link', userId: user.id, revokedAt: null };
-  const rows = [[candidate], [candidate], [], [], [link], [user], active ? [session] : [], [candidate], [candidate]];
+  const rows = [[candidate], [], [], [link], [user], active ? [session] : [], [candidate], [candidate]];
   const f = storage(rows);
   const google = authService(Google, f.db, config);
   const completion = google.emailComplete(session.sid, candidate.id, code);
@@ -144,7 +135,7 @@ it.each([true, false])('locks the session once during login finish (active: %s)'
     await expect(completion).rejects.toMatchObject({ code: 'session_expired' });
   }
 
-  expect(f.run).toHaveBeenCalledTimes(active ? 9 : 7);
+  expect(f.run).toHaveBeenCalledTimes(active ? 8 : 6);
 });
 
 it('binds a recovery email verification requirement to the Google reauthentication flow', async () => {

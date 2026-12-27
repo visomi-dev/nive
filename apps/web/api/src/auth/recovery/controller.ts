@@ -49,25 +49,13 @@ export class RecoveryController {
   }
 
   async requestRecovery(request: Request, response: Response, input: RequestRecoveryInput) {
-    const pending = await this.recovery.request(
-      request.sessionID,
-      input.body.email,
-      resolveMailLocale(request),
-      false,
-      request.user,
-    );
+    const pending = await this.recovery.request(request.sessionID, input.body.email, resolveMailLocale(request), false);
 
     response.status(202).json(pending);
   }
 
   async requestReset(request: Request, response: Response, input: RequestResetInput) {
-    const pending = await this.recovery.request(
-      request.sessionID,
-      input.body.email,
-      resolveMailLocale(request),
-      true,
-      request.user,
-    );
+    const pending = await this.recovery.request(request.sessionID, input.body.email, resolveMailLocale(request), true);
 
     response.status(202).json(pending);
   }
@@ -75,7 +63,6 @@ export class RecoveryController {
   async verifyRecovery(request: Request, response: Response, input: VerifyRecoveryInput) {
     const recovered = await this.recovery.verify(request.sessionID, input.body.flowId, input.body.code, {
       factor: input.body.factor,
-      current: request.user,
     });
     const user = recovered.user;
     const notificationSent = await this.notifications.notify(
@@ -91,7 +78,6 @@ export class RecoveryController {
     const recovered = await this.recovery.verify(request.sessionID, input.body.flowId, input.body.code, {
       factor: input.body.factor,
       resetPassword: input.body.password,
-      current: request.user,
     });
     const user = recovered.user;
     const notificationSent = await this.notifications.notify(

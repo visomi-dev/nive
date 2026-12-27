@@ -4,9 +4,11 @@ import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject, REALTIME_PUBLISHER, type RealtimePublisher } from '@visomi-stack/backend-shared';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 
+import { changeProofRequired, type ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { normalizeEmail } from '../email/normalization';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
-import { Flows, unavailable } from '../shared/flows';
+import { Flows, unavailable, type Flow } from '../shared/flows';
 import {
   activeMethod,
   lockIdentity,
@@ -30,7 +32,12 @@ export async function validateApproval(tx: Transaction, id: string, userId: stri
     );
   const proof = approval?.approver;
 
-  if (!approval || !proof || !['approved', 'consumed'].includes(approval.status) || proof.version !== version) {
+  if (
+    !approval ||
+    !proof?.changeProofId ||
+    !['approved', 'consumed'].includes(approval.status) ||
+    proof.version !== version
+  ) {
     throw unavailable();
   }
 
@@ -53,6 +60,7 @@ export class Devices {
   private readonly database = inject<Database>(DATABASE);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly proofs = inject(Flows);
+  private readonly changeProof = inject(ChangeProof);
   private readonly realtime = inject<RealtimePublisher>(REALTIME_PUBLISHER, { optional: true });
 
   async request(sid: string, emailInput: string, kind: (typeof deviceApprovals.$inferSelect)['kind'] = 'browser') {
@@ -122,40 +130,69 @@ export class Devices {
     });
   }
 
-  async decide(sid: string, current: Express.User, id: string, approve: boolean, code: string) {
+  async decide(
+    sid: string,
+    current: Express.User,
+    { requestId: id, userCode: code }: { requestId: string; userCode: string },
+    approve: boolean,
+    authorization?: ChangeAuthorization,
+  ) {
     const full = requireFullBrowser(current);
 
-    requireFresh(current, this.config);
+    if (!approve) {
+      requireFresh(current, this.config);
+    }
 
     await this.proofs.limit('device-approve', full.id, 10);
 
-    const [reserved] = await this.database
-      .update(deviceApprovals)
-      .set({ attempts: sql`${deviceApprovals.attempts}+1` })
-      .where(
-        and(
-          eq(deviceApprovals.id, id),
-          eq(deviceApprovals.status, 'pending'),
-          gt(deviceApprovals.expiresAt, new Date()),
-          lt(deviceApprovals.attempts, 5),
-        ),
-      )
-      .returning();
-
-    if (!reserved || !matches(digest(this.config.secret, `device:${id}`, code), reserved.codeHash)) {
-      throw unavailable();
-    }
-
-    await this.database.transaction(async (tx) => {
+    const approved = await this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
+      const [pending] = await tx
+        .select()
+        .from(deviceApprovals)
+        .where(
+          and(
+            eq(deviceApprovals.id, id),
+            eq(deviceApprovals.status, 'pending'),
+            gt(deviceApprovals.expiresAt, new Date()),
+            lt(deviceApprovals.attempts, 5),
+          ),
+        )
+        .for('update');
 
-      if (reserved.email !== user.email || reserved.sessionId === sid) {
+      if (pending?.email !== user.email || pending.sessionId === sid) {
         throw unavailable();
+      }
+
+      let proof: Flow | undefined;
+
+      if (approve) {
+        const authorized = await this.changeProof.authorize(
+          tx,
+          { sid, current, origin: authorization?.origin ?? '' },
+          { action: 'approve-device', target: { requestId: id, kind: pending.kind } },
+          authorization?.proof,
+        );
+
+        proof = authorized;
+      }
+
+      const attempts = pending.attempts + 1;
+
+      if (!matches(digest(this.config.secret, `device:${id}`, code), pending.codeHash)) {
+        await tx.update(deviceApprovals).set({ attempts }).where(eq(deviceApprovals.id, id));
+
+        return false;
+      }
+
+      if (proof) {
+        await this.proofs.consume(tx, proof, changeProofRequired);
       }
 
       const [updated] = await tx
         .update(deviceApprovals)
         .set({
+          attempts,
           status: approve ? 'approved' : 'denied',
           userId: user.id,
           approverSessionId: sid,
@@ -164,21 +201,22 @@ export class Devices {
             methodId: full.methodId,
             authenticatedAt: full.authenticatedAt,
             version: user.authVersion,
+            changeProofId: proof?.id,
           },
         })
-        .where(
-          and(
-            eq(deviceApprovals.id, id),
-            eq(deviceApprovals.status, 'pending'),
-            gt(deviceApprovals.expiresAt, new Date()),
-          ),
-        )
+        .where(and(eq(deviceApprovals.id, id), gt(deviceApprovals.expiresAt, new Date())))
         .returning();
 
       if (!updated) {
         throw unavailable();
       }
+
+      return true;
     });
+
+    if (!approved) {
+      throw unavailable();
+    }
 
     this.notifyChange(id);
   }

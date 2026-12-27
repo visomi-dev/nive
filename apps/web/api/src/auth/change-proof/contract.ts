@@ -5,6 +5,8 @@ import { emailSchema } from '../email/schema';
 import { authenticationResponseSchema, passkeyRequest, replacementAssertionDto } from '../passkeys/contract';
 import { commonErrors, csrfSecurity, expirySchema, identifierSchema, validationErrors } from '../shared/contracts';
 
+import { changeVerifierSchema, proofRef } from './reference';
+
 export const changeIntent = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('change-email'), target: emailSchema }),
   z.strictObject({
@@ -16,14 +18,12 @@ export const changeIntent = z.discriminatedUnion('action', [
       'change-password',
       'remove-password',
       'link-google',
-      'close-other-sessions',
     ]),
   }),
   z.strictObject({
     action: z.enum(['unlink-google', 'remove-passkey']),
     target: identifierSchema,
   }),
-  z.strictObject({ action: z.literal('close-session'), target: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.strictObject({
     action: z.literal('approve-device'),
     target: z.strictObject({
@@ -47,8 +47,6 @@ const destinations: Record<ChangeIntent['action'], string> = {
   'unlink-google': '/security/google',
   'remove-passkey': '/vault/passkeys',
   'approve-device': '/security/devices/review',
-  'close-session': '/security/sessions',
-  'close-other-sessions': '/security/sessions',
 };
 
 export function changeSettings(action: string, locale: 'en' | 'es') {
@@ -68,8 +66,6 @@ export function changeTarget(intent: ChangeIntent) {
 }
 
 const operation = { operationId: identifierSchema };
-const verifier = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const proofRef = z.strictObject({ ...operation, verifier });
 const launchRef: z.ZodType<string> = z.templateLiteral([z.uuidv4(), '.', z.uuidv4()]);
 const launch = z.strictObject({ launchRef });
 const expiry = { expiresAt: expirySchema };
@@ -113,7 +109,7 @@ export const changeProofContracts = {
           .string()
           .regex(/^[0-9]{6}$/)
           .optional(),
-        completion: verifier.optional(),
+        completion: changeVerifierSchema.optional(),
       })
       .refine(({ code, completion }) => !code || !completion),
     'Verify or resume account-change proof',

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { config, current, flow, granted, session, storage, user } from '../../../tests/support/auth-state';
 import { authService } from '../../../tests/support/injection';
+import { ChangeProof } from '../change-proof/service';
 import { Recovery, completeEnrollment } from '../recovery/service';
 import { Flows, type Flow } from '../shared/flows';
 import { digest } from '../shared/secrets';
@@ -17,7 +18,7 @@ describe('device approval revocation and races', () => {
     email: user.email,
     userId: user.id,
     approverSessionId: 'approver',
-    approver: { method: 'password', version: 1, authenticatedAt: Date.now() },
+    approver: { method: 'password', version: 1, authenticatedAt: Date.now(), changeProofId: flow.id },
     status: 'approved',
     codeHash: digest(config.secret, `device:${flow.id}`, '123456'),
     expiresAt: flow.expiresAt,
@@ -100,42 +101,28 @@ describe('device approval revocation and races', () => {
   it('rejects wrong pairing codes, mismatched owners and races with a previous decision', async () => {
     const proofs = {} as Flows;
 
-    for (const result of [[], [{ ...request, codeHash: 'different' }]]) {
-      const f = storage([result]);
+    const providers = [
+      { provide: Flows, useValue: { limit: vi.fn(), consume: vi.fn() } },
+      { provide: ChangeProof, useValue: { authorize: vi.fn().mockResolvedValue(flow) } },
+    ];
+
+    for (const [lockedUser, pending, write] of [
+      [user, [], []],
+      [user, [{ ...request, codeHash: 'different' }], []],
+      [{ ...user, email: 'other@example.test' }, [request], []],
+      [user, [request], []],
+    ] as const) {
+      const f = storage([[lockedUser], [session], [...pending], [...write]]);
 
       await expect(
-        authService(Devices, f.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
+        authService(Devices, f.db, config, providers).decide(
           'approver',
           current,
-          flow.id,
+          { requestId: flow.id, userCode: '123456' },
           true,
-          '123456',
         ),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
-    const mismatch = storage([[request], [{ ...user, email: 'other@example.test' }], [session]]);
-
-    await expect(
-      authService(Devices, mismatch.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
-        'approver',
-        current,
-        flow.id,
-        true,
-        '123456',
-      ),
-    ).rejects.toMatchObject({ code: 'verification_failed' });
-
-    const raced = storage([[request], [user], [session], []]);
-
-    await expect(
-      authService(Devices, raced.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
-        'approver',
-        current,
-        flow.id,
-        true,
-        '123456',
-      ),
-    ).rejects.toMatchObject({ code: 'verification_failed' });
 
     const cancelled = storage([[session], []]);
 
