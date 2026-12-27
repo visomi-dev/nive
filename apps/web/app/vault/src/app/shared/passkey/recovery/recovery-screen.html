@@ -1,0 +1,294 @@
+<app-auth-shell>
+  <section class="grid min-w-0 gap-4 [&_form_button]:min-h-12">
+    @for (current of [step()]; track current) {
+      <h1 appUI appNavigationHeading [appHeadingFocus]="current !== 'open' && current !== 'email'">
+        @switch (current) {
+          @case ('code') {
+            <ng-container i18n="@@recoverPasskeyEmailCode">Check your email</ng-container>
+          }
+          @case ('factor') {
+            @if (backup()) {
+              <ng-container i18n="@@recoverPasskeyBackupTitle">Your account recovery code</ng-container>
+            } @else {
+              <ng-container i18n="@@recoverPasskeyFactorTitle">Your authenticator code</ng-container>
+            }
+          }
+          @case ('resume') {
+            <ng-container i18n="@@recoverPasskeyResumeTitle">Finish recovering your account</ng-container>
+          }
+          @case ('check') {
+            <ng-container i18n="@@recoverPasskeyCheckTitle">Did you save your words?</ng-container>
+          }
+          @case ('create') {
+            <ng-container i18n="@@replaceCreate">Create new passkey</ng-container>
+          }
+          @case ('confirm') {
+            <ng-container i18n="@@replaceConfirm">Confirm new passkey</ng-container>
+          }
+          @default {
+            <ng-container i18n="@@authRecoverTitle">Recover your account</ng-container>
+          }
+        }
+      </h1>
+    }
+
+    @if (operationExpired()) {
+      <p appUI role="status" i18n="@@recoverPasskeyExpired">This request expired. Ask for a new code.</p>
+    } @else {
+      @switch (step()) {
+        @case ('open') {
+          @if (loading()) {
+            <p role="status" class="flex items-center gap-2">
+              <span appUI="loader" aria-hidden="true"></span>
+
+              <span i18n="@@pageLoading">Loading page…</span>
+            </p>
+          }
+
+          @if (action.error()) {
+            <button appUI type="button" class="min-h-12 w-full" (click)="open()" i18n="@@recoverPasskeyRetry">
+              Try again
+            </button>
+          }
+        }
+        @case ('email') {
+          <p appUI tone="muted" i18n="@@recoverPasskeyWordsFirst">
+            To see your data again, you’ll need your 12 words or a linked device.
+          </p>
+
+          <app-email-entry
+            [busy]="action.busy()"
+            [loading]="action.pending() === 'request'"
+            [label]="sendLabel"
+            (confirmed)="requestCode($event)"
+          />
+        }
+        @case ('code') {
+          @if (codeExpired()) {
+            <p appUI role="status" i18n="@@recoverPasskeyCodeExpired">Your code expired. Ask for a new one.</p>
+          } @else if (codeClosed()) {
+            @if (!action.error()) {
+              <p appUI role="status" i18n="@@recoverPasskeyExhausted">Too many attempts. Ask for a new code.</p>
+            }
+          } @else {
+            <p appUI tone="muted" i18n="@@recoverPasskeyCheckMail">If a code arrives, enter it here.</p>
+
+            <app-code-entry
+              [busy]="action.busy()"
+              [loading]="action.pending() === 'verify'"
+              (confirmed)="verify($event)"
+            />
+          }
+
+          @if (canAddFactor() && !codeClosed()) {
+            <button
+              appUI
+              variant="ghost"
+              type="button"
+              class="min-h-11 w-fit"
+              [disabled]="action.busy()"
+              (click)="useFactor()"
+              i18n="@@firstPasskeyUseTotp"
+            >
+              Use your authenticator app
+            </button>
+          }
+
+          @if (resendIn() > 0) {
+            <p appUI tone="muted" i18n="@@recoverPasskeyResendIn">You can resend the code in {{ resendIn() }} s.</p>
+          } @else {
+            <button
+              appUI
+              [variant]="codeClosed() ? 'primary' : 'ghost'"
+              type="button"
+              class="min-h-11"
+              [disabled]="action.busy()"
+              (click)="requestCode()"
+              i18n="@@recoverPasskeyResend"
+            >
+              Send another code
+            </button>
+          }
+        }
+        @case ('factor') {
+          @if (codeExpired()) {
+            <p appUI role="status" i18n="@@recoverPasskeyCodeExpired">Your code expired. Ask for a new one.</p>
+          } @else {
+            @if (backup()) {
+              <p appUI tone="muted" i18n="@@recoverPasskeyBackupHint">
+                Use one of the codes you saved for your account.
+              </p>
+            } @else {
+              <p appUI tone="muted" i18n="@@recoverPasskeyFactorHint">
+                If you use an authenticator app, enter its code.
+              </p>
+            }
+
+            <app-code-entry
+              [backup]="backup()"
+              [busy]="action.busy()"
+              [loading]="action.pending() === 'verify'"
+              (confirmed)="verifyFactor($event)"
+            />
+
+            <button
+              appUI
+              variant="ghost"
+              type="button"
+              class="min-h-11 w-fit"
+              [disabled]="action.busy()"
+              (click)="backup.set(!backup())"
+            >
+              @if (backup()) {
+                <ng-container i18n="@@firstPasskeyUseTotp">Use your authenticator app</ng-container>
+              } @else {
+                <ng-container i18n="@@recoverPasskeyUseBackup">Use an account recovery code</ng-container>
+              }
+            </button>
+          }
+
+          <button
+            appUI
+            variant="ghost"
+            type="button"
+            class="min-h-11 w-fit"
+            [disabled]="action.busy()"
+            (click)="editCode()"
+            i18n="@@recoverPasskeyEditCode"
+          >
+            Back to the email code
+          </button>
+        }
+        @case ('resume') {
+          <button
+            appUI
+            type="button"
+            class="min-h-12 w-full"
+            [disabled]="action.busy() && action.pending() !== 'continue'"
+            [uiBusy]="action.pending() === 'continue'"
+            (click)="continueRecovery()"
+            i18n="@@recoverPasskeyResume"
+          >
+            Continue recovery
+          </button>
+        }
+        @case ('check') {
+          @if (vaults().length) {
+            <ul class="grid gap-2">
+              @for (vault of vaults(); track vault.scopeId) {
+                <li class="grid gap-1 border-b border-muted/30 pb-2">
+                  <span appUI>{{ vaultName(vault.kind) }}</span>
+
+                  @if (vault.words) {
+                    <span appUI tone="muted" i18n="@@replaceWordsSaved">Your 12 words are set up.</span>
+                  } @else {
+                    <span appUI tone="muted" i18n="@@recoverPasskeyMissingWords">Your 12 words are missing.</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+
+          @if (missing()) {
+            <p appUI i18n="@@recoverPasskeyLinkedDevice">Use a linked device to save your 12 words, then try again.</p>
+          } @else {
+            <button
+              appUI
+              type="button"
+              class="min-h-12 w-full"
+              [disabled]="action.busy()"
+              (click)="prepare()"
+              i18n="@@recoverPasskeyNext"
+            >
+              Continue
+            </button>
+          }
+        }
+        @case ('create') {
+          <p appUI tone="muted" i18n="@@replaceCreateHint">
+            Create your new passkey on another device or with a different passkey provider.
+          </p>
+
+          <button
+            appUI
+            type="button"
+            class="min-h-12 w-full"
+            [disabled]="action.busy() && action.pending() !== 'create'"
+            [uiBusy]="action.pending() === 'create'"
+            (click)="create()"
+            i18n="@@replaceCreate"
+          >
+            Create new passkey
+          </button>
+        }
+        @case ('confirm') {
+          <p appUI tone="muted" i18n="@@replaceConfirmHint">Use your new passkey to finish replacing it.</p>
+
+          <button
+            appUI
+            type="button"
+            class="min-h-12 w-full"
+            [disabled]="action.busy() && action.pending() !== 'confirm'"
+            [uiBusy]="action.pending() === 'confirm'"
+            (click)="confirm()"
+            i18n="@@replaceConfirm"
+          >
+            Confirm new passkey
+          </button>
+        }
+      }
+    }
+
+    <app-auth-feedback [action]="action" />
+
+    @switch (step()) {
+      @case ('open') {
+        <a appUI class="inline-flex min-h-11 w-fit items-center" [href]="signIn()" i18n="@@authBackSignIn">
+          Back to sign in
+        </a>
+      }
+      @case ('email') {
+        <a appUI class="inline-flex min-h-11 w-fit items-center" [href]="otherRecovery()" i18n="@@recoverPasskeyOther">
+          Google or password help
+        </a>
+
+        <a
+          appUI
+          variant="muted"
+          class="inline-flex min-h-11 w-fit items-center"
+          [href]="signIn()"
+          i18n="@@authBackSignIn"
+        >
+          Back to sign in
+        </a>
+      }
+      @case ('code') {
+        <button
+          appUI
+          variant="ghost"
+          type="button"
+          class="min-h-11 w-fit"
+          [disabled]="action.busy()"
+          (click)="changeEmail()"
+          i18n="@@recoverPasskeyChangeEmail"
+        >
+          Change email address
+        </button>
+      }
+      @case ('factor') {}
+      @default {
+        <button
+          appUI
+          [variant]="missing() || operationExpired() ? 'primary' : 'ghost'"
+          type="button"
+          class="min-h-11 w-fit"
+          [disabled]="action.busy()"
+          (click)="startAgain()"
+          i18n="@@combinedStartOver"
+        >
+          Start over
+        </button>
+      }
+    }
+  </section>
+</app-auth-shell>

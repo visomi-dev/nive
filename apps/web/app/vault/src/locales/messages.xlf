@@ -4823,6 +4823,10 @@
           <context context-type="linenumber">66,68</context>
         </context-group>
         <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">44,46</context>
+        </context-group>
+        <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
           <context context-type="linenumber">23,25</context>
         </context-group>
@@ -8811,6 +8815,10 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
           <context context-type="linenumber">64,65</context>
         </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">89</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="combinedPinFallback" datatype="html">
         <source> Use your passkey to sign in and a PIN to unlock your vault. </source>
@@ -8849,6 +8857,10 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
           <context context-type="linenumber">41,43</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">289,291</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedResume" datatype="html">
@@ -8897,14 +8909,14 @@
         <source>Create my passkey</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
-          <context context-type="linenumber">97</context>
+          <context context-type="linenumber">101</context>
         </context-group>
       </trans-unit>
       <trans-unit id="passkeyEntryFailed" datatype="html">
         <source>We couldn’t sign you in. Try again or choose Google or password.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
-          <context context-type="linenumber">255</context>
+          <context context-type="linenumber">259</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyStepCreate" datatype="html">
@@ -8945,6 +8957,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/first-passkey/first-passkey.html</context>
           <context context-type="linenumber">19,21</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">93,94</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">143,144</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
@@ -9047,6 +9067,332 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/passkey-entry/passkey-entry.html</context>
           <context context-type="linenumber">85,88</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEmailCode" datatype="html">
+        <source>Check your email</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupTitle" datatype="html">
+        <source>Your account recovery code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorTitle" datatype="html">
+        <source>Your authenticator code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResumeTitle" datatype="html">
+        <source>Finish recovering your account</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">17,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckTitle" datatype="html">
+        <source>Did you save your words?</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceCreate" datatype="html">
+        <source>Create new passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">221,222</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">124,126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceConfirm" datatype="html">
+        <source>Confirm new passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">26,28</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">236,237</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">138,140</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRecoverTitle" datatype="html">
+        <source>Recover your account</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExpired" datatype="html">
+        <source>This request expired. Ask for a new code.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyRetry" datatype="html">
+        <source> Try again </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">50,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyWordsFirst" datatype="html">
+        <source> To see your data again, you’ll need your 12 words or a linked device. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeExpired" datatype="html">
+        <source>Your code expired. Ask for a new one.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">68,69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">115,117</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExhausted" datatype="html">
+        <source>Too many attempts. Ask for a new code.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckMail" datatype="html">
+        <source>If a code arrives, enter it here.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">74,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResendIn" datatype="html">
+        <source>You can resend the code in <x id="INTERPOLATION" equiv-text="{{ resendIn() }}"/> s.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">98,99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResend" datatype="html">
+        <source> Send another code </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">109,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupHint" datatype="html">
+        <source> Use one of the codes you saved for your account. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">119,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorHint" datatype="html">
+        <source> If you use an authenticator app, enter its code. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">123,125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUseBackup" datatype="html">
+        <source>Use an account recovery code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">145,147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEditCode" datatype="html">
+        <source> Back to the email code </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">159,161</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResume" datatype="html">
+        <source> Continue recovery </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceWordsSaved" datatype="html">
+        <source>Your 12 words are set up.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">95,97</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyMissingWords" datatype="html">
+        <source>Your 12 words are missing.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">185,187</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyLinkedDevice" datatype="html">
+        <source>Use a linked device to save your 12 words, then try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyNext" datatype="html">
+        <source> Continue </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceCreateHint" datatype="html">
+        <source> Create your new passkey on another device or with a different passkey provider. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">209,212</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">113,116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceConfirmHint" datatype="html">
+        <source>Use your new passkey to finish replacing it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">225,228</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">128,131</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackSignIn" datatype="html">
+        <source> Back to sign in </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">247,249</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">262,264</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOther" datatype="html">
+        <source> Google or password help </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">252,255</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyChangeEmail" datatype="html">
+        <source> Change email address </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">275,278</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUnavailable" datatype="html">
+        <source>Use another browser that supports passkeys.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOffline" datatype="html">
+        <source>Check your connection and try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeFailed" datatype="html">
+        <source>Check your email code or add your authenticator code.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceHousehold" datatype="html">
+        <source>Household vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">295</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePersonal" datatype="html">
+        <source>Personal vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">296</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">100</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorFailed" datatype="html">
+        <source>Check both codes and try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">329</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replacePromptDismissed" datatype="html">
+        <source>Passkey prompt closed. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">543</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">537</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceOtherProvider" datatype="html">
+        <source>Choose another device or passkey provider.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">545</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
+          <context context-type="linenumber">532</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceDevice" datatype="html">
@@ -10089,46 +10435,11 @@
           <context context-type="linenumber">84,85</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="replaceWordsSaved" datatype="html">
-        <source>Your 12 words are set up.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">95,97</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="replaceReview" datatype="html">
         <source> Check vaults </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
           <context context-type="linenumber">108,110</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceCreateHint" datatype="html">
-        <source> Create your new passkey on another device or with a different passkey provider. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">113,116</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceCreate" datatype="html">
-        <source> Create new passkey </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">124,126</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceConfirmHint" datatype="html">
-        <source>Use your new passkey to finish replacing it.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">128,131</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceConfirm" datatype="html">
-        <source> Confirm new passkey </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">138,140</context>
         </context-group>
       </trans-unit>
       <trans-unit id="replaceBackupMissing" datatype="html">
@@ -10182,34 +10493,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">127,130</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceHousehold" datatype="html">
-        <source>Household vault</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
-          <context context-type="linenumber">99</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replacePersonal" datatype="html">
-        <source>Personal vault</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
-          <context context-type="linenumber">100</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replaceOtherProvider" datatype="html">
-        <source>Choose another device or passkey provider.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
-          <context context-type="linenumber">532</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="replacePromptDismissed" datatype="html">
-        <source>Passkey prompt closed. Try again.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.ts</context>
-          <context context-type="linenumber">537</context>
         </context-group>
       </trans-unit>
       <trans-unit id="replaceExpired" datatype="html">
@@ -10597,7 +10880,7 @@
         <source>Can&apos;t get in?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.ts</context>
-          <context context-type="linenumber">114</context>
+          <context context-type="linenumber">118</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLockedHeading" datatype="html">

@@ -218,12 +218,11 @@ export async function prove(client: Browser, previous: Account) {
   return { proof, operationId: verified.body.operationId as string };
 }
 
-export async function stage(client: Browser, operationId: string, previous: Account) {
+export async function stage(client: Browser, operationId: string, previous: Account, candidate = authenticator()) {
   const creation = await client.post(replacement.options.path, { operationId, pinScopes: [] });
 
   expect(creation.status).toBe(200);
   expect(creation.body.options.excludeCredentials).toEqual([expect.objectContaining({ id: previous.device.id })]);
-  const candidate = authenticator();
   const assertion = await client.post(replacement.verify.path, {
     operationId,
     challengeId: creation.body.challengeId,

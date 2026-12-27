@@ -15,6 +15,7 @@ import type { BackupObjects } from '@visomi-stack/backend-db';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
 import { replacementContracts } from './auth/passkeys/contract';
+import { passkeyRecoveryContracts } from './auth/passkeys/recovery-contract';
 import { authErrorHandler, createAuthRouter, localAgentRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
 import {
@@ -125,6 +126,7 @@ function registerSurface(app: ReturnType<typeof express>, options: AppOptions, o
 
 const recoveryContinuationPaths = new Set(
   [
+    passkeyRecoveryContracts.resume,
     replacementContracts.checklist,
     replacementContracts.options,
     replacementContracts.verify,

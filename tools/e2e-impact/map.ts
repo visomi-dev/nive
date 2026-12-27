@@ -85,6 +85,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@unlock-methods',
   ],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
+  'apps/web/app-e2e/auth/passkey-recovery.auth.spec.ts': ['@passkeys', '@recovery', '@totp', '@session'],
   'apps/web/app-e2e/auth/vault-settings.auth.spec.ts': ['@vault-unlock', '@household', '@shell'],
   'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock', '@shell', '@onboarding-agent'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
@@ -326,10 +327,9 @@ export const sourceTags = {
   'apps/web/api/src/auth/methods/**': ['@api', '@security-ui'],
   'apps/web/api/src/auth/passkeys/provider-name*.ts': ['@passkeys'],
   'apps/web/api/src/auth/passkeys/recovery*.ts': ['@passkeys', '@recovery-codes'],
-  'apps/web/api/tests/integration/{passkey-recovery.integration.spec,support/passkey-recovery}.ts': [
-    '@passkeys',
-    '@recovery-codes',
-  ],
+  'apps/web/app/vault/src/app/shared/passkey/recovery/**': ['@passkeys', '@recovery', '@totp', '@session'],
+  'apps/web/api/tests/integration/{passkey-recovery.integration.spec,passkey-recovery-resume.integration.spec,support/passkey-recovery}.ts':
+    ['@passkeys', '@recovery-codes'],
   'apps/web/api/src/auth/passkeys/{contract,controller,router,replacement,service*}.ts': [
     '@passkeys',
     '@vault-setup',

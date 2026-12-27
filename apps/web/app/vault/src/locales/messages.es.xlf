@@ -12617,6 +12617,254 @@
         <source>Signing in…</source>
         <target>Entrando…</target>
       </trans-unit>
+      <trans-unit id="authRecoverTitle" datatype="html">
+        <source>Recover your account</source>
+        <target>Recupera tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackSignIn" datatype="html">
+        <source> Back to sign in </source>
+        <target>Volver a entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">247,249</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">262,264</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUnavailable" datatype="html">
+        <source>Use another browser that supports passkeys.</source>
+        <target>Usa otro navegador que admita llaves de acceso.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOffline" datatype="html">
+        <source>Check your connection and try again.</source>
+        <target>Revisa tu conexión y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExpired" datatype="html">
+        <source>This request expired. Ask for a new code.</source>
+        <target>Venció la solicitud. Pide otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeFailed" datatype="html">
+        <source>Check your email code or add your authenticator code.</source>
+        <target>Revisa el código del correo o agrega el de tu app de autenticación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyExhausted" datatype="html">
+        <source>Too many attempts. Ask for a new code.</source>
+        <target>Ya usaste tus intentos. Pide otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorFailed" datatype="html">
+        <source>Check both codes and try again.</source>
+        <target>Revisa los dos códigos y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.ts</context>
+          <context context-type="linenumber">329</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEmailCode" datatype="html">
+        <source>Check your email</source>
+        <target>Revisa tu correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupTitle" datatype="html">
+        <source>Your account recovery code</source>
+        <target>Tu código de recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorTitle" datatype="html">
+        <source>Your authenticator code</source>
+        <target>Tu código de autenticación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResumeTitle" datatype="html">
+        <source>Finish recovering your account</source>
+        <target>Termina de recuperar tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">17,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckTitle" datatype="html">
+        <source>Did you save your words?</source>
+        <target>¿Guardaste tus 12 palabras?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyRetry" datatype="html">
+        <source> Try again </source>
+        <target>Volver a intentar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">50,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyWordsFirst" datatype="html">
+        <source> To see your data again, you’ll need your 12 words or a linked device. </source>
+        <target>Para volver a ver tus datos, necesitas tus 12 palabras o un dispositivo vinculado.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCheckMail" datatype="html">
+        <source>If a code arrives, enter it here.</source>
+        <target>Si te llega un código, escríbelo aquí.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">74,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResendIn" datatype="html">
+        <source>You can resend the code in <x id="INTERPOLATION" equiv-text="{{ resendIn() }}"/> s.</source>
+        <target>Puedes pedir otro código en <x id="INTERPOLATION" equiv-text="{{ resendIn() }}"/> s.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">98,99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResend" datatype="html">
+        <source> Send another code </source>
+        <target>Pedir otro código</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">109,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyBackupHint" datatype="html">
+        <source> Use one of the codes you saved for your account. </source>
+        <target>Usa uno de los códigos que guardaste para tu cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">119,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyFactorHint" datatype="html">
+        <source> If you use an authenticator app, enter its code. </source>
+        <target>Si usas una app de autenticación, escribe su código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">123,125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyUseBackup" datatype="html">
+        <source>Use an account recovery code</source>
+        <target>Usar un código de recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">145,147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyEditCode" datatype="html">
+        <source> Back to the email code </source>
+        <target>Volver al código del correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">159,161</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyResume" datatype="html">
+        <source> Continue recovery </source>
+        <target>Continuar la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyMissingWords" datatype="html">
+        <source>Your 12 words are missing.</source>
+        <target>Faltan tus 12 palabras.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">185,187</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyLinkedDevice" datatype="html">
+        <source>Use a linked device to save your 12 words, then try again.</source>
+        <target>Guarda tus 12 palabras en un dispositivo vinculado y vuelve a intentar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyNext" datatype="html">
+        <source> Continue </source>
+        <target>Continuar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyOther" datatype="html">
+        <source> Google or password help </source>
+        <target>Ayuda con Google o contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">252,255</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyChangeEmail" datatype="html">
+        <source> Change email address </source>
+        <target>Cambiar correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">275,278</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="recoverPasskeyCodeExpired" datatype="html">
+        <source>Your code expired. Ask for a new one.</source>
+        <target>Venció tu código. Pide otro.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">68,69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
+          <context context-type="linenumber">115,117</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

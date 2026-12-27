@@ -38,6 +38,8 @@ import {
 
 const { credentials, federatedIdentities, flows, rateLimits, recoveryCodes, sessions, totpEnrollments, users } =
   authSchema;
+const resumePath = `/auth${recovery.resume.path}`;
+const resumeHeaders = { 'x-passkey-recovery': 'resume', 'x-csrf-token': '' };
 
 it('rotates twice, denies all other API routes and swaps only after the new assertion', async () => {
   const previous = await account();
@@ -411,6 +413,8 @@ it('fails closed for the wrong origin, host, RP or switch mode', async () => {
 
   await expect(off.post(recovery.verify.path, {})).resolves.toMatchObject({ status: 404 });
 
+  await expect(off.call('POST', resumePath, undefined, resumeHeaders)).resolves.toMatchObject({ status: 404 });
+
   await expect(off.post(replacement.checklist.path, {})).resolves.toMatchObject({ status: 404 });
 
   await expect(other.post(recovery.request.path, { email: owner.email })).resolves.toMatchObject({ status: 403 });
@@ -569,6 +573,10 @@ it('denies ordinary routes after the grant expires and cannot extend the operati
   await expect(client.call('GET', '/auth/session')).resolves.toMatchObject({ status: 403 });
 
   await expect(client.post(replacement.checklist.path, { operationId })).resolves.toMatchObject({ status: 401 });
+
+  await expect(client.call('POST', resumePath, undefined, resumeHeaders)).resolves.toMatchObject({ status: 204 });
+
+  await expect(client.call('GET', '/auth/session')).resolves.toMatchObject({ body: { access: 'anonymous' } });
 });
 
 it.each(['vault', 'auth'] as const)(
