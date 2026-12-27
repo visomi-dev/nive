@@ -1,0 +1,147 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "99a50463-c124-4017-99b7-f9fbed1001f2",
+  "prevIds": ["748ea87c-3abf-41fc-aa5b-89fab47e8c91"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "auth_credentials", "pending_grant_id"],
+      "writes": [
+        "s|col|public.auth_credentials.pending_grant_id",
+        "n|col|public.auth_credentials.pending_grant_id",
+        "e|col|public.auth_credentials.pending_grant_id"
+      ],
+      "reads": ["n|tbl|public.auth_credentials", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "auth_credentials", "purpose"],
+      "writes": ["s|colprop|public.auth_credentials.purpose.default"],
+      "reads": ["n|tbl|public.auth_credentials", "n|sch|public", "n|col|public.auth_credentials.purpose"],
+      "sqlHash": "3aa26dd1fc437678"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "auth_users", "deferred_recovery_eligible"],
+      "writes": ["s|colprop|public.auth_users.deferred_recovery_eligible.notNull"],
+      "reads": ["n|tbl|public.auth_users", "n|sch|public", "n|col|public.auth_users.deferred_recovery_eligible"],
+      "sqlHash": "600096f8f6183297"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "auth_credentials", "auth_credentials_one_active_per_user_idx"],
+      "writes": [
+        "s|idx|public.auth_credentials_one_active_per_user_idx",
+        "n|idx|public.auth_credentials_one_active_per_user_idx",
+        "e|idx|public.auth_credentials_one_active_per_user_idx",
+        "n|rel|public.auth_credentials_one_active_per_user_idx"
+      ],
+      "reads": ["n|tbl|public.auth_credentials", "n|sch|public", "n|col|public.auth_credentials.user_id"]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.purpose"
+      ],
+      "sqlHash": "f6ea46cc74b08664"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_subject_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "n|col|public.auth_challenges.subject_id",
+        "e|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.subject_id"
+      ],
+      "sqlHash": "cb0b6b46563e9d10"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_credentials"],
+      "writes": ["s|ck|public.auth_credentials.auth_credentials_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_credentials",
+        "n|sch|public",
+        "n|col|public.auth_credentials.purpose",
+        "e|col|public.auth_credentials.purpose"
+      ],
+      "sqlHash": "b56108ce236c15c3"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_credentials",
+        "name": "auth_credentials_one_active_per_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"revoked_at\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"auth_credentials\",\"pending_grant_id\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"auth_credentials\",\"purpose\"]",
+      "set": {
+        "default": null
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"auth_users\",\"deferred_recovery_eligible\"]",
+      "set": {
+        "notNull": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_subject_check\"]",
+      "set": {
+        "value": "\"purpose\" = 'combined-authentication' OR \"subject_id\" IS NOT NULL"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_credentials\",\"auth_credentials_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" = 'combined'"
+      }
+    }
+  ]
+}

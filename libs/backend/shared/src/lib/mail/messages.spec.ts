@@ -171,10 +171,6 @@ describe('shared authentication mail', () => {
       ['Cambiaste tu llave de acceso', 'Ya puedes entrar a Nive con tu nueva llave de acceso.'],
       ['You replaced your passkey', 'You can now sign in to Nive with your new passkey.'],
     ],
-    passkey_recovered: [
-      ['Cuenta recuperada con llave de acceso', 'Ya puedes entrar a Nive con tu llave de acceso.'],
-      ['Account recovered with a passkey', 'You can now sign in to Nive with your passkey.'],
-    ],
   } satisfies Record<SecurityNotice, [string[], string[]]>;
 
   describe.each([

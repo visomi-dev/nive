@@ -19,7 +19,7 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
     const auth = createAuthentication({
       database: resource.db,
       pool: resource.pool,
-      config: authConfig({ origin, rpId: '127.0.0.1', secret: syntheticPersistenceSecret }),
+      config: authConfig({ origin, secret: syntheticPersistenceSecret }),
     });
 
     host.use('/api', auth.middleware, createApp({ auth, authMode: 'inherited', basePath: '/api' }));

@@ -83,7 +83,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const config = authConfig({ origin, rpId: '127.0.0.1', secret });
+  const config = authConfig({ origin, secret });
 
   authRuntime = createAuthentication({
     database: resource.db,

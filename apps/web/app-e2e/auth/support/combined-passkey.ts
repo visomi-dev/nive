@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { ConsoleMessage, Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expect, signInDestination, surfacePath } from './fixtures';
@@ -88,6 +88,7 @@ export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: num
   });
   const containsOutput = (value: string) => encodings.some((encoded) => value.includes(encoded));
   const checks: Promise<void>[] = [];
+  const headerFailures: unknown[] = [];
   const accountPrompts: boolean[] = [];
   let leaked = false;
 
@@ -97,16 +98,21 @@ export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: num
     leaked = true;
   });
 
-  page.on('request', (request) => {
+  const inspectRequest = (request: Request) => {
     leaked ||= containsOutput(request.url()) || containsOutput(request.postData() ?? '');
     checks.push(
-      request.allHeaders().then((values) => {
-        leaked ||= containsOutput(JSON.stringify(values));
-      }),
+      request.allHeaders().then(
+        (values) => {
+          leaked ||= containsOutput(JSON.stringify(values));
+        },
+        (error: unknown) => {
+          headerFailures.push(error);
+        },
+      ),
     );
-  });
+  };
 
-  page.on('console', (message) => {
+  const inspectConsole = (message: ConsoleMessage) => {
     leaked ||= containsOutput(message.text());
 
     for (const arg of message.args()) {
@@ -119,7 +125,10 @@ export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: num
         ),
       );
     }
-  });
+  };
+
+  page.on('request', inspectRequest);
+  page.on('console', inspectConsole);
 
   await page.addInitScript(
     ({ values, markers, accountOnly }) => {
@@ -210,7 +219,12 @@ export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: num
     const session = await page.evaluate(() => JSON.stringify(sessionStorage));
     const state = await page.context().storageState({ indexedDB: true });
 
+    page.off('request', inspectRequest);
+    page.off('console', inspectConsole);
+
     await Promise.all(checks);
+
+    expect(headerFailures).toEqual([]);
 
     if (accountCeremonies !== undefined) {
       expect(accountPrompts).toEqual(Array.from({ length: accountCeremonies }, () => false));

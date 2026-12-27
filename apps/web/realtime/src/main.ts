@@ -15,7 +15,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import { attachRealtimeServer, type RealtimeAccess } from './app';
 
 type AuthApi = {
-  authConfig: (input: { origin: string; rpId: string; secret: string }) => unknown;
+  authConfig: (input: { origin: string | undefined; secret: string }) => unknown;
   createAuthentication: (input: { database: Database; pool: Pool; config: unknown }) => { realtime: RealtimeAccess };
 };
 
@@ -91,8 +91,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const config = api.authConfig({
-      origin: process.env.VAULT_ORIGIN ?? process.env.AUTH_ORIGIN!,
-      rpId: process.env.AUTH_RP_ID!,
+      origin: process.env.VAULT_ORIGIN,
       secret: process.env.SESSION_SECRET!,
     });
 

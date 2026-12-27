@@ -147,7 +147,6 @@ export function runtimeEnvironment(env) {
         return [key, env[key] ?? `http://${host}.nive.localhost:${port}`];
       }),
     ),
-    AUTH_RP_ID: env.AUTH_RP_ID || 'nive.localhost',
     DATABASE_URL: env.DATABASE_URL ?? database.href,
     // Nx is a short-lived build runner here; framework watch servers are not started.
     NX_DAEMON: 'false',

@@ -55,13 +55,12 @@ async function login(email: string, sub: string, changes = {}) {
 async function passkeyAccount(email: string) {
   const browser = await f.client();
   const device = authenticator();
-  const options = await browser.call('POST', '/passkeys/registration/options', { email });
+  const options = await browser.call('POST', '/passkeys/combined/registration/options', { email });
 
   expect(options.status).toBe(200);
-  const registered = await browser.call('POST', '/passkeys/registration/verify', {
+  const registered = await browser.call('POST', '/passkeys/combined/registration/verify', {
     challengeId: options.data.challengeId,
-    response: device.register(options.data.options.challenge, f.origin, f.runtime.config.rpId),
-    label: 'Synthetic original passkey',
+    response: device.register(options.data.options.challenge, f.origin, f.runtime.config.vaultRpId),
   });
 
   expect(registered.status).toBe(201);
@@ -73,7 +72,7 @@ async function passkeyAccount(email: string) {
 
   expect(verified.status).toBe(200);
   expect(verified.data.access).toBe('full');
-  const before = await browser.call('GET', '/passkeys');
+  const before = await browser.call('GET', '/vault/unlock-passkeys');
 
   expect(before.data.credentials).toHaveLength(1);
 
@@ -124,19 +123,19 @@ describe('Google identity verification and automatic account unification', () =>
       expect(users).toHaveLength(1);
       expect(users[0].emailVerifiedAt).toEqual(before[0].emailVerifiedAt);
       expect(users[0].passwordHash).toBeNull();
-      const keys = await google.browser.call('GET', '/passkeys');
+      const keys = await google.browser.call('GET', '/vault/unlock-passkeys');
 
       expect(keys.data.credentials).toEqual(account.credentials);
 
       await google.browser.call('POST', '/logout', {});
 
       const returning = await f.client();
-      const challenge = await returning.call('POST', '/passkeys/authentication/options', {});
+      const challenge = await returning.call('POST', '/passkeys/combined/authentication/options', {});
 
       expect(challenge.status).toBe(200);
-      const returned = await returning.call('POST', '/passkeys/authentication/verify', {
+      const returned = await returning.call('POST', '/passkeys/combined/authentication/verify', {
         challengeId: challenge.data.challengeId,
-        response: account.device.authenticate(challenge.data.options.challenge, f.origin, f.runtime.config.rpId, {
+        response: account.device.authenticate(challenge.data.options.challenge, f.origin, f.runtime.config.vaultRpId, {
           userId: account.userId,
         }),
       });
@@ -163,7 +162,7 @@ describe('Google identity verification and automatic account unification', () =>
 
     expect(linked.status).toBe(200);
     expect(linked.data.user.id).toBe(account.userId);
-    const keys = await account.browser.call('GET', '/passkeys');
+    const keys = await account.browser.call('GET', '/vault/unlock-passkeys');
 
     expect(keys.data.credentials).toEqual(account.credentials);
   });

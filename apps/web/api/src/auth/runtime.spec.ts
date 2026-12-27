@@ -23,7 +23,6 @@ function fixture(authorize?: AuthorizationPolicy, mainOrigin?: string, origin = 
     database,
     config: authConfig({
       origin,
-      rpId: 'localhost',
       mainOrigin,
       secret: 'synthetic-session-secret-with-32-bytes',
     }),

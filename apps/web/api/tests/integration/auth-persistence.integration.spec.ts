@@ -15,6 +15,8 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { authService, sessionStore } from '../support/injection';
 import { authConfig } from '../../src/auth/shared/config';
 import { Passkeys } from '../../src/auth/passkeys/service';
+import { credentialWriteFailed } from '../../src/auth/passkeys/combined-ceremony';
+import { principal } from '../../src/auth/shared/identity';
 import { rateLimit } from '../../src/auth/shared/security';
 import { RequestLimitStore } from '../../src/auth/shared/request-limit-store';
 import type { SessionStore } from '../../src/auth/sessions/store';
@@ -37,7 +39,6 @@ let resource: ReturnType<typeof createDatabase>;
 const execute = promisify(execFile);
 const config = authConfig({
   origin: 'http://localhost:3307',
-  rpId: 'localhost',
   secret: 'synthetic-32-byte-session-secret-key',
 });
 
@@ -87,8 +88,8 @@ async function registeredPasskey() {
   const user = await passkeys.register(
     sid,
     signup.challengeId,
-    device.register(signup.options.challenge, config.origin, config.rpId),
-    'Synthetic passkey',
+    device.register(signup.options.challenge, config.origin, config.vaultRpId),
+    {},
   );
 
   return { store, device, passkeys, user };
@@ -105,7 +106,7 @@ async function authenticationAttempt(
   await save(fixture.store, sid);
 
   const pending = await passkeys.authenticationOptions(sid);
-  const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+  const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.vaultRpId, {
     userId: fixture.user.id,
     verified: true,
     assertion: {
@@ -126,12 +127,20 @@ describe('isolated PostgreSQL authentication persistence', () => {
       publicKey: 'synthetic_key',
       backupEligible: false,
       backupState: false,
-      rpId: config.rpId,
+      rpId: config.vaultRpId,
+      purpose: 'combined' as const,
     };
 
     await resource.db.insert(users).values({ id: userId });
 
     await resource.db.insert(credentials).values(credential);
+
+    await expect(
+      resource.db
+        .insert(credentials)
+        .values({ ...credential, id: randomUUID(), credentialId: 'second_active' })
+        .catch(credentialWriteFailed),
+    ).rejects.toMatchObject({ status: 409, code: 'active_passkey_exists' });
 
     await expect(resource.db.insert(credentials).values({ ...credential, id: randomUUID() })).rejects.toThrow();
 
@@ -241,8 +250,8 @@ describe('isolated PostgreSQL authentication persistence', () => {
 
     const pending = await passkeys.authenticationOptions(sid);
     const results = await Promise.allSettled([
-      passkeys.authenticate(sid, pending.challengeId, { id: 'missing', response: {} } as never),
-      passkeys.authenticate(sid, pending.challengeId, { id: 'missing', response: {} } as never),
+      passkeys.authenticate(sid, pending.challengeId, { id: 'missing', response: { clientDataJSON: 'e30' } } as never),
+      passkeys.authenticate(sid, pending.challengeId, { id: 'missing', response: { clientDataJSON: 'e30' } } as never),
     ]);
 
     expect(results.every((result) => result.status === 'rejected')).toBe(true);
@@ -290,11 +299,11 @@ describe('isolated PostgreSQL authentication persistence', () => {
     const registered = await passkeys.register(
       sid,
       signup.challengeId,
-      device.register(signup.options.challenge, config.origin, config.rpId),
-      'Synthetic passkey',
+      device.register(signup.options.challenge, config.origin, config.vaultRpId),
+      {},
     );
     const pending = await passkeys.authenticationOptions(sid);
-    const assertion = device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+    const assertion = device.authenticate(pending.options.challenge, config.origin, config.vaultRpId, {
       userId: registered.id,
     });
     const otherResource = createDatabase(postgres.url);
@@ -404,7 +413,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
       await save(fixture.store, sid);
 
       const pending = await fixture.passkeys.authenticationOptions(sid);
-      const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+      const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.vaultRpId, {
         userId: invalid === 'userHandle' ? randomUUID() : fixture.user.id,
         verified: true,
         assertion: { backupEligible: invalid === 'backupEligibility', backupState: invalid === 'backupState' },
@@ -435,7 +444,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
     },
   );
 
-  it('rolls back identity creation when a credential conflicts and consumes the failed challenge', async () => {
+  it('rolls back identity creation when a credential conflicts and retains the uncommitted challenge', async () => {
     const sid = randomUUID();
     const store = sessionStore(resource.pool);
     const device = authenticator();
@@ -448,8 +457,8 @@ describe('isolated PostgreSQL authentication persistence', () => {
     await passkeys.register(
       sid,
       first.challengeId,
-      device.register(first.options.challenge, config.origin, config.rpId),
-      'First',
+      device.register(first.options.challenge, config.origin, config.vaultRpId),
+      {},
     );
 
     const second = await passkeys.registrationOptions(sid);
@@ -459,8 +468,8 @@ describe('isolated PostgreSQL authentication persistence', () => {
       passkeys.register(
         sid,
         second.challengeId,
-        device.register(second.options.challenge, config.origin, config.rpId),
-        'Conflicting',
+        device.register(second.options.challenge, config.origin, config.vaultRpId),
+        {},
       ),
     ).rejects.toThrow();
 
@@ -468,7 +477,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
     const challenge = await resource.db.select().from(challenges).where(eq(challenges.id, second.challengeId));
 
     expect(after).toHaveLength(before.length);
-    expect(challenge).toHaveLength(0);
+    expect(challenge).toHaveLength(1);
   });
 
   it.each(['origin', 'rp', 'verification'] as const)(
@@ -485,17 +494,17 @@ describe('isolated PostgreSQL authentication persistence', () => {
       const response = device.register(
         signup.options.challenge,
         invalid === 'origin' ? 'https://other.example.test' : config.origin,
-        invalid === 'rp' ? 'other.example.test' : config.rpId,
+        invalid === 'rp' ? 'other.example.test' : config.vaultRpId,
         invalid !== 'verification',
       );
 
-      await expect(passkeys.register(sid, signup.challengeId, response, 'Invalid')).rejects.toMatchObject({
+      await expect(passkeys.register(sid, signup.challengeId, response, {})).rejects.toMatchObject({
         code: 'passkey_invalid',
       });
 
       const remaining = await resource.db.select().from(challenges).where(eq(challenges.id, signup.challengeId));
 
-      expect(remaining).toHaveLength(0);
+      expect(remaining).toHaveLength(1);
     },
   );
 
@@ -504,24 +513,15 @@ describe('isolated PostgreSQL authentication persistence', () => {
     const store = sessionStore(resource.pool);
     const passkeys = authService(Passkeys, resource.db, config);
     const firstDevice = authenticator();
-    const secondDevice = authenticator();
 
     await save(store, sid);
 
-    const signup = await passkeys.registrationOptions(sid);
+    const signup = await passkeys.registrationOptions(sid, undefined, `${randomUUID()}@example.test`);
     const first = await passkeys.register(
       sid,
       signup.challengeId,
-      firstDevice.register(signup.options.challenge, config.origin, config.rpId),
-      'First',
-    );
-    const enrollment = await passkeys.registrationOptions(sid, first);
-    const second = await passkeys.register(
-      sid,
-      enrollment.challengeId,
-      secondDevice.register(enrollment.options.challenge, config.origin, config.rpId),
-      'Second',
-      { user: first },
+      firstDevice.register(signup.options.challenge, config.origin, config.vaultRpId),
+      {},
     );
     const oldSid = randomUUID();
     const stale = { ...payload(), passport: { user: first } };
@@ -542,7 +542,14 @@ describe('isolated PostgreSQL authentication persistence', () => {
       passport: { user: { ...otherUser, credentialId: first.credentialId } },
     });
 
-    await passkeys.revoke(sid, second, first.credentialId);
+    const [identity] = await resource.db
+      .update(users)
+      .set({ passwordHash: 'synthetic-password-hash', emailVerifiedAt: new Date() })
+      .where(eq(users.id, first.id))
+      .returning();
+    const passwordSession = principal(identity, 'password');
+
+    await passkeys.revoke(sid, passwordSession, first.credentialId);
 
     await save(store, oldSid, stale);
 
@@ -557,7 +564,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
 
     await destroy(store, sid);
 
-    await expect(passkeys.rename(sid, second, second.credentialId, 'Denied')).rejects.toMatchObject({
+    await expect(passkeys.rename(sid, passwordSession, first.credentialId, 'Denied')).rejects.toMatchObject({
       code: 'session_expired',
     });
   });

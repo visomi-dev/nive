@@ -1,9 +1,8 @@
 import { routes } from '@visomi-stack/web-backend-shared';
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { RequestHandler } from 'express';
 import { Router } from 'express';
 
 import type { Authorization } from '../shared/authorization';
-import { requireFull } from '../shared/identity';
 
 import {
   combinedPasskeyContracts,
@@ -27,18 +26,6 @@ export function createPasskeyRouter(
   routes.register(
     router,
     [
-      {
-        contract: passkeysContracts.registrationOptions,
-        handler: controller.registrationOptions,
-        beforeValidation: [enrollmentOnly],
-      },
-      {
-        contract: passkeysContracts.registerPasskey,
-        handler: controller.registerPasskey,
-        beforeValidation: [enrollmentOnly],
-      },
-      { contract: passkeysContracts.authenticationOptions, handler: controller.authenticationOptions },
-      { contract: passkeysContracts.authenticatePasskey, handler: controller.authenticatePasskey },
       { contract: combinedPasskeyContracts.registrationOptions, handler: controller.combinedRegistrationOptions },
       { contract: combinedPasskeyContracts.register, handler: controller.registerCombined },
       { contract: combinedPasskeyContracts.authenticationOptions, handler: controller.combinedAuthenticationOptions },
@@ -77,32 +64,24 @@ export function createPasskeyRouter(
     ],
     controller.recovery,
   );
-  router.use('/passkeys', full);
   routes.register(
     router,
     [
-      { contract: replacementContracts.start, handler: controller.startReplacement },
-      { contract: replacementContracts.proof, handler: controller.proveReplacement },
-      { contract: firstPasskeyContracts.start, handler: controller.startFirstPasskey },
-      { contract: firstPasskeyContracts.options, handler: controller.firstPasskeyOptions },
-      { contract: firstPasskeyContracts.verify, handler: controller.verifyFirstPasskey },
-      { contract: passkeysContracts.listPasskeys, handler: controller.listPasskeys },
-      { contract: passkeysContracts.vaultCredentialIds, handler: controller.vaultCredentialIds },
-      { contract: passkeysContracts.renamePasskey, handler: controller.renamePasskey },
-      { contract: passkeysContracts.revokePasskey, handler: controller.revokePasskey },
+      { contract: replacementContracts.start, handler: controller.startReplacement, beforeValidation: [full] },
+      { contract: replacementContracts.proof, handler: controller.proveReplacement, beforeValidation: [full] },
+      { contract: firstPasskeyContracts.start, handler: controller.startFirstPasskey, beforeValidation: [full] },
+      { contract: firstPasskeyContracts.options, handler: controller.firstPasskeyOptions, beforeValidation: [full] },
+      { contract: firstPasskeyContracts.verify, handler: controller.verifyFirstPasskey, beforeValidation: [full] },
+      {
+        contract: passkeysContracts.vaultCredentialIds,
+        handler: controller.vaultCredentialIds,
+        beforeValidation: [full],
+      },
     ],
     controller,
   );
 
   return router;
-}
-
-function enrollmentOnly(request: Request, _response: Response, next: NextFunction): void {
-  if (request.user && !request.user.grantId) {
-    requireFull(request.user);
-  }
-
-  next();
 }
 
 export function createVaultPasskeyRouter(
@@ -111,7 +90,7 @@ export function createVaultPasskeyRouter(
 ): Router {
   const router = Router();
 
-  router.use(authenticated());
+  router.use(authenticated(({ principal }) => principal.method !== 'local-agent'));
   routes.register(
     router,
     [

@@ -53,7 +53,6 @@ export function storage(results: unknown[] = []) {
 
 export const config = authConfig({
   origin: 'http://localhost',
-  rpId: 'localhost',
   secret: 'synthetic-session-secret-more-than-32-bytes',
   totpKey: Buffer.alloc(32, 7).toString('base64url'),
 });
@@ -65,7 +64,7 @@ export const user: User = {
   passwordHash: 'synthetic',
   authVersion: 1,
   role: 'user',
-  deferredRecoveryEligible: null,
+  deferredRecoveryEligible: true,
   createdAt: new Date(),
 };
 

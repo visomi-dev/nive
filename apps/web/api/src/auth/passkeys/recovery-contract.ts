@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { emailSchema } from '../email/schema';
 import { commonErrors, cookieSecurity, expirySchema, identifierSchema, pendingSchema } from '../shared/contracts';
 
-import { passkeyRequest, passkeysContracts, replacementAssertionDto } from './contract';
+import { passkeyMutation, passkeyRequest, replacementAssertionDto } from './contract';
 
 const operation = { operationId: identifierSchema };
 const recoveryCode = z.string().regex(/^[0-9]{6}$/);
@@ -14,7 +14,7 @@ export const resumedPasskeyDto = recoveredPasskeyDto.extend({ assertion: replace
 
 export const passkeyRecoveryContracts = {
   resume: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...passkeyMutation,
     path: '/passkeys/recovery/resume',
     operationId: 'passkeys_recovery_resume',
     summary: 'Resume the replacement bound to the restricted Vault cookie',
@@ -27,7 +27,7 @@ export const passkeyRecoveryContracts = {
     },
   }),
   request: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...passkeyMutation,
     path: '/passkeys/recovery/request',
     operationId: 'passkeys_recovery_request',
     summary: 'Request an email code for passkey recovery',
@@ -38,7 +38,7 @@ export const passkeyRecoveryContracts = {
     },
   }),
   verify: defineRoute({
-    ...passkeysContracts.registrationOptions,
+    ...passkeyMutation,
     path: '/passkeys/recovery/verify',
     operationId: 'passkeys_recovery_verify',
     summary: 'Prove recovery authority and rotate to a restricted session',

@@ -6,7 +6,6 @@ import { createAgentApprovalRouter, createDeviceRouter } from './devices/router'
 import { createEmailRouter } from './email/router';
 import { createGoogleRouter } from './google/router';
 import { createMethodRouter } from './methods/router';
-import { replacementContracts } from './passkeys/contract';
 import { passkeyRecoveryContracts } from './passkeys/recovery-contract';
 import { createPasskeyRouter } from './passkeys/router';
 import { createPasswordRouter } from './password/router';
@@ -22,18 +21,6 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   const router = Router();
 
   router.use(disableCaching);
-
-  if (auth.config.singlePasskeySignup === 'off') {
-    router.all(
-      [
-        passkeyRecoveryContracts.resume.path,
-        passkeyRecoveryContracts.request.path,
-        passkeyRecoveryContracts.verify.path,
-        replacementContracts.checklist.path,
-      ],
-      (_request, response) => response.status(404).json({ error: 'not_found' }),
-    );
-  }
 
   router.use(auth.requireInitialized);
   router.use(restrictLocalAgent);
@@ -59,15 +46,12 @@ export function createAuthRouter(auth: AuthRuntime): Router {
       const host = request.get('host');
       const vaultHost = new URL(auth.config.origin).host;
       const appHost = auth.config.appOrigin && new URL(auth.config.appOrigin).host;
-      const registration = /^\/passkeys\/registration\//.test(request.path);
-      const signInOnly = publicSignInOnly.has(request.path) || /^\/passkeys\/authentication\//.test(request.path);
+      const signInOnly = publicSignInOnly.has(request.path);
       const onVault = host === vaultHost;
       const onApp = host === appHost;
-      const anonymousApp = onApp && !request.user;
-      const registrationDenied = registration && (onVault || anonymousApp);
       const loginDenied = signInOnly && (onApp || onVault);
 
-      if (registrationDenied || loginDenied) {
+      if (loginDenied) {
         next(new AuthHttpError(403, 'permission_denied'));
 
         return;

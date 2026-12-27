@@ -235,9 +235,9 @@ test(
 
       expect(listed.ok()).toBe(true);
 
-      const { credentials: keys }: { credentials: { id: string; combined?: true }[] } = await listed.json();
+      const { credentials: keys }: { credentials: { id: string; credentialId: string }[] } = await listed.json();
 
-      expect(keys).toMatchObject([{ combined: true }]);
+      expect(keys).toMatchObject([{ credentialId: expect.any(String) }]);
       const removalHeaders = await sessionHeaders(peer, new URL(endpoint).origin);
       const protectedRemoval = await fresh.request.delete(`${endpoint}/${keys[0].id}`, { headers: removalHeaders });
 
@@ -564,7 +564,7 @@ test(
     const listed = await request.get(`${vault}/api/vault/unlock-passkeys`);
     const { credentials } = await listed.json();
 
-    expect(credentials).toEqual([expect.objectContaining({ combined: true })]);
+    expect(credentials).toEqual([expect.objectContaining({ credentialId: expect.any(String) })]);
 
     const id = credentials[0].id;
     const url = `${vault}/api/vault/unlock-passkeys/${id}`;

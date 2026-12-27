@@ -22,9 +22,7 @@ const config = authConfig({
   origin,
   authOrigin,
   appOrigin: 'https://app.example.test',
-  rpId: 'example.test',
   secret: 'synthetic-session-secret-with-32-bytes',
-  singlePasskeySignup: 'preview',
 });
 const { credentials, flows, users } = authSchema;
 let postgres: Awaited<ReturnType<typeof testPostgres>>;
@@ -59,9 +57,9 @@ async function session(): Promise<string> {
 async function register(address = `${randomUUID()}@example.test`) {
   const sid = await session();
   const device = authenticator();
-  const pending = await passkeys.registrationOptions(sid, undefined, address, 'combined');
+  const pending = await passkeys.registrationOptions(sid, undefined, address);
   const response = device.register(pending.options.challenge, origin, config.vaultRpId);
-  const user = await passkeys.register(sid, pending.challengeId, response, undefined, { origin, purpose: 'combined' });
+  const user = await passkeys.register(sid, pending.challengeId, response, {});
 
   return { sid, device, user, pending, response, address };
 }
@@ -174,7 +172,7 @@ it('keeps the old passkey until the candidate assertion, then only one concurren
 
   await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([active.credentialId]);
 
-  expect(active).toMatchObject({ label: 'Passkey', labelIsCustom: null });
+  expect(active).toMatchObject({ label: 'Passkey', labelIsCustom: false });
   expect([first.candidate.id, second.candidate.id]).toContain(active.credentialId);
   const winner = active.credentialId === first.candidate.id ? first : second;
   const winnerSid = winner === first ? account.sid : peer;

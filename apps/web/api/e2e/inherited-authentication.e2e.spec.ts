@@ -35,11 +35,15 @@ async function parentHost(initialize: boolean, options: { origin?: string; trust
     database: drizzle({ client: pool, logger: false }),
     config: authConfig({
       origin: options.origin ?? origin,
-      rpId: new URL(options.origin ?? origin).hostname,
       secret: 'synthetic-e2e-only-session-secret-32-bytes',
     }),
   });
   const parent = express();
+
+  parent.use((request, _response, next) => {
+    request.headers.host = new URL(options.origin ?? origin).host;
+    next();
+  });
 
   parent.use(securityHeaders());
   parent.use((_request, response, next) => {
@@ -90,7 +94,7 @@ test(
     try {
       const response = await request.get(`${host.origin}/auth/session`);
       const state = await response.json();
-      const protectedResponse = await request.get(`${host.origin}/auth/passkeys`);
+      const protectedResponse = await request.get(`${host.origin}/vault/unlock-passkeys`);
 
       expect(response.status()).toBe(200);
       expect(state.authenticated).toBe(false);
@@ -101,13 +105,13 @@ test(
       const denied = await protectedResponse.json();
 
       expect(denied).toEqual({ error: 'authentication_required' });
-      const begin = await request.post(`${host.origin}/auth/passkeys/registration/options`, {
+      const begin = await request.post(`${host.origin}/auth/passkeys/combined/registration/options`, {
         headers: { origin, 'x-csrf-token': state.csrfToken },
         data: { email: `${randomUUID()}@example.test` },
       });
       const pending = await begin.json();
       const device = authenticator();
-      const verification = await request.post(`${host.origin}/auth/passkeys/registration/verify`, {
+      const verification = await request.post(`${host.origin}/auth/passkeys/combined/registration/verify`, {
         headers: { origin, 'x-csrf-token': state.csrfToken },
         data: {
           challengeId: pending.challengeId,
@@ -122,7 +126,7 @@ test(
       });
 
       expect(emailVerified.status()).toBe(200);
-      const authorized = await request.get(`${host.origin}/auth/passkeys`);
+      const authorized = await request.get(`${host.origin}/vault/unlock-passkeys`);
       const livePool = await host.pool.query('SELECT 1 AS alive');
 
       expect(verification.status()).toBe(201);

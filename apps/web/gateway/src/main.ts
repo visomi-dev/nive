@@ -140,8 +140,6 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
     authOrigin: origins.auth,
     appOrigin: origins.app,
     siteOrigin: origins.site,
-    rpId: process.env.AUTH_RP_ID!,
-    singlePasskeySignup: 'on',
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
     totpKey: totpKey?.length ? totpKey : undefined,

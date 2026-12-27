@@ -677,6 +677,4 @@ it('enables single passkey signup when composing authentication', async () => {
   vi.stubEnv('DATABASE_URL', 'postgresql://synthetic.example.test/test');
 
   await start();
-
-  expect(boundary.api.authConfig).toHaveBeenCalledWith(expect.objectContaining({ singlePasskeySignup: 'on' }));
 });

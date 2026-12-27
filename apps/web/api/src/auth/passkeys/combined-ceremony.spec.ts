@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { requireTopLevel } from './combined-ceremony';
+import { credentialWriteFailed, requireTopLevel } from './combined-ceremony';
 import { authenticationResponseSchema } from './contract';
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -27,4 +27,13 @@ describe('top-level combined passkey requirements', () => {
       expect(authenticationResponseSchema.safeParse({ ...response, ...fields }).success).toBe(false);
     }
   });
+});
+
+it('preserves write failures unrelated to the active passkey index', () => {
+  const error = new Error('synthetic query failure', {
+    cause: { code: '23505', constraint: 'auth_credentials_credential_id_key' },
+  });
+
+  expect(() => credentialWriteFailed(error)).toThrow(error);
+  expect(() => credentialWriteFailed('synthetic failure')).toThrow('synthetic failure');
 });

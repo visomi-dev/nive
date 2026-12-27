@@ -69,7 +69,7 @@ it('can retry a cancelled vault step-up without completing reauthentication loca
 
   page.methods.set({
     google: [],
-    passkeys: [{ id: 'synthetic', label: 'Synthetic passkey', combined: true }],
+    passkeys: [{ id: 'synthetic', label: 'Synthetic passkey' }],
     password: false,
     totp: false,
   });

@@ -18,7 +18,7 @@ export async function vaultPasskeyDirectory(view: Window, signal: AbortSignal) {
     throw new VaultError('passkey-not-registered');
   }
 
-  const { credentials }: { credentials: { credentialId: string; combined?: true }[] } = await lookup.json();
+  const { credentials }: { credentials: { credentialId: string }[] } = await lookup.json();
 
   return credentials;
 }

@@ -59,6 +59,7 @@ export const response = {
 };
 export const listedCredential = {
   id: credentialId,
+  credentialId: response.id,
   label: 'Synthetic',
   labelIsCustom: false,
   providerName: null,
@@ -71,7 +72,6 @@ export const listedCredential = {
 export function routerFixture(
   config = authConfig({
     origin: 'http://localhost',
-    rpId: 'localhost',
     secret: 'synthetic-session-secret-with-32-bytes',
   }),
   surface?: AppOptions['surface'],

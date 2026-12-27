@@ -16,20 +16,6 @@ type ChallengeContext = { subjectId?: string; email?: string; binding?: string; 
 
 export const passkeyHash = (value: string) => createHash('sha256').update(value).digest('hex');
 
-export function authenticationPurpose(purpose: 'sign-in' | 'combined'): ChallengePurpose {
-  return purpose === 'combined' ? 'combined-authentication' : 'authentication';
-}
-
-export function isCombinedCeremony(purpose: ChallengePurpose): boolean {
-  return [
-    'combined-signup',
-    'combined-authentication',
-    'combined-step-up',
-    'combined-enrollment',
-    'combined-replacement',
-  ].includes(purpose);
-}
-
 function boundChallenge(config: AuthConfig, sid: string, id: string, purpose: ChallengePurpose, binding?: string) {
   return and(
     eq(challenges.id, id),
@@ -37,9 +23,8 @@ function boundChallenge(config: AuthConfig, sid: string, id: string, purpose: Ch
     eq(challenges.purpose, purpose),
     gt(challenges.expiresAt, new Date()),
     binding ? eq(challenges.binding, binding) : undefined,
-    ...(isCombinedCeremony(purpose)
-      ? [eq(challenges.rpId, config.vaultRpId), eq(challenges.origin, config.origin)]
-      : []),
+    eq(challenges.rpId, config.vaultRpId),
+    eq(challenges.origin, config.origin),
   );
 }
 
@@ -81,7 +66,8 @@ export class PasskeyChallenges {
       purpose,
       ...context,
       challengeHash: passkeyHash(value),
-      ...(isCombinedCeremony(purpose) && { rpId: this.config.vaultRpId, origin: this.config.origin }),
+      rpId: this.config.vaultRpId,
+      origin: this.config.origin,
       expiresAt,
     });
 

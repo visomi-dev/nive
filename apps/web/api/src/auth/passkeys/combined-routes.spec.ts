@@ -6,13 +6,11 @@ import { authConfig } from '../shared/config';
 
 import { vaultPasskeyContracts } from './contract';
 
-const routes = (singlePasskeySignup: 'off' | 'on') =>
+const routes = () =>
   routerFixture(
     authConfig({
       origin: 'https://vault.example.test',
       authOrigin: 'https://auth.example.test',
-      rpId: 'example.test',
-      singlePasskeySignup,
       secret: 'synthetic-session-secret-with-32-bytes',
     }),
   );
@@ -21,7 +19,7 @@ describe('combined registration resumption and step-up routes', () => {
   const path = '/passkeys/combined';
 
   it('reports stale challenges consistently during resume', async () => {
-    const fixture = routes('on');
+    const fixture = routes();
     const verify = `${path}/registration/verify`;
     const response = {
       id: 'AQ',
@@ -51,7 +49,7 @@ describe('combined registration resumption and step-up routes', () => {
   });
 
   it('wires combined step-up intent through assertion options and verification', async () => {
-    const fixture = routes('off');
+    const fixture = routes();
     const start = await fixture.dispatch('POST', '/handoff/step-up', { target: 'vault' }, { user });
 
     expect(start.body).toEqual({ intent: 'synthetic-intent' });
@@ -72,7 +70,7 @@ describe('combined registration resumption and step-up routes', () => {
 
     await expect(fixture.dispatch('POST', options, { intent })).resolves.toMatchObject({ status: 200 });
 
-    expect(fixture.passkeys.authenticationOptions).toHaveBeenLastCalledWith('synthetic-session', 'combined', {
+    expect(fixture.passkeys.authenticationOptions).toHaveBeenLastCalledWith('synthetic-session', {
       credentialId: undefined,
       subjectId: user.id,
       intent,
@@ -100,7 +98,7 @@ const registration = { ...credential, response: { clientDataJSON: 'Ag', attestat
 const assertion = { ...credential, response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' } };
 
 it('starts independent proof and registers the first passkey for the Vault session', async () => {
-  const fixture = routes('on');
+  const fixture = routes();
   const path = '/passkeys/change';
   const owner = { ...vaultOwner, user: { ...user, method: 'password' as const }, headers: { 'x-auth-locale': 'en' } };
   const proof = { flowId: challengeId, factor: 'email', expiresAt: new Date(0).toISOString() };
@@ -125,7 +123,6 @@ it('starts independent proof and registers the first passkey for the Vault sessi
     'synthetic-session',
     owner.user,
     undefined,
-    'combined',
     submitted,
   );
 
@@ -133,20 +130,17 @@ it('starts independent proof and registers the first passkey for the Vault sessi
     fixture.dispatch('POST', `${path}/registration/verify`, { challengeId, response: registration }, owner),
   ).resolves.toMatchObject({ status: 201, body: { access: 'full', user: { id: user.id } } });
 
-  expect(fixture.passkeys.register).toHaveBeenCalledExactlyOnceWith(
-    'synthetic-session',
-    challengeId,
-    registration,
-    undefined,
-    { user: owner.user, origin: owner.origin, purpose: 'combined', first: true },
-  );
+  expect(fixture.passkeys.register).toHaveBeenCalledExactlyOnceWith('synthetic-session', challengeId, registration, {
+    user: owner.user,
+    first: true,
+  });
 });
 
 it.each([
   [2420, 204],
   [2421, 400],
 ])('applies the signature size bound to a %i-byte Vault assertion', async (size, status) => {
-  const fixture = routes('on');
+  const fixture = routes();
   const response = {
     ...assertion,
     response: { ...assertion.response, signature: Buffer.alloc(size).toString('base64url') },
@@ -158,15 +152,13 @@ it.each([
 });
 
 it.each([
-  ['/passkeys/registration/verify', accountOwner, registration, {}],
-  ['/passkeys/authentication/verify', accountOwner, assertion, {}],
   ['/passkeys/combined/registration/verify', vaultOwner, registration, {}],
   ['/passkeys/combined/authentication/verify', vaultOwner, assertion, {}],
   ['/passkeys/combined/step-up/verify', vaultOwner, assertion, { intent: 'synthetic' }],
   ['/passkeys/change/registration/verify', vaultOwner, registration, {}],
   ['/vault/unlock-passkeys/authentication/verify', vaultOwner, assertion, {}],
 ] as const)('rejects extra fields at every level of %s', async (path, owner, key, extras) => {
-  const fixture = routes('on');
+  const fixture = routes();
   const body = { challengeId, response: key, ...extras };
   const forbidden = [
     { unknown: true },
@@ -190,8 +182,6 @@ it.each([
 });
 
 it.each([
-  ['/passkeys/registration/options', accountOwner, {}],
-  ['/passkeys/authentication/options', accountOwner, {}],
   ['/passkeys/combined/registration/options', vaultOwner, { email: user.email }],
   ['/passkeys/combined/authentication/options', vaultOwner, {}],
   ['/passkeys/combined/step-up/options', vaultOwner, { intent: 'synthetic' }],
@@ -203,7 +193,7 @@ it.each([
   ],
   ['/vault/unlock-passkeys/authentication/options', vaultOwner, {}],
 ] as const)('rejects extra body and query fields on %s', async (path, owner, body) => {
-  const fixture = routes('on');
+  const fixture = routes();
 
   await expect(fixture.dispatch('POST', path, { ...body, extensions: {} }, owner)).resolves.toMatchObject({
     status: 400,
@@ -236,7 +226,7 @@ it('accepts the wire size of a signature from an offered authenticator algorithm
 });
 
 it.each(['options', 'verify'])('has no vault-only registration %s endpoint', async (step) => {
-  const fixture = routes('on');
+  const fixture = routes();
 
   await expect(
     fixture.dispatch('POST', `/vault/unlock-passkeys/registration/${step}`, {}, vaultOwner),
@@ -247,7 +237,7 @@ it.each(['options', 'verify'])('has no vault-only registration %s endpoint', asy
 });
 
 it('projects only known registration options and nested fields', async () => {
-  const fixture = routes('on');
+  const fixture = routes();
   const result = await fixture.dispatch('POST', '/passkeys/combined/registration/options', { email: user.email });
 
   expect(result.status).toBe(200);
@@ -256,15 +246,12 @@ it('projects only known registration options and nested fields', async () => {
 });
 
 it.each([
-  ['GET', '/passkeys', accountOwner],
   ['GET', '/passkeys/vault-credentials', vaultOwner],
-  ['PATCH', `/passkeys/${user.credentialId}`, accountOwner],
-  ['DELETE', `/passkeys/${user.credentialId}`, accountOwner],
   ['GET', '/vault/unlock-passkeys', vaultOwner],
   ['PATCH', `/vault/unlock-passkeys/${user.credentialId}`, vaultOwner],
   ['DELETE', `/vault/unlock-passkeys/${user.credentialId}`, vaultOwner],
 ] as const)('rejects extra metadata fields on %s %s', async (method, path, owner) => {
-  const fixture = routes('on');
+  const fixture = routes();
   const body = method === 'PATCH' ? { label: 'Synthetic' } : {};
 
   await expect(fixture.dispatch(method, `${path}?extra=true`, body, owner)).resolves.toMatchObject({
@@ -279,7 +266,7 @@ it.each([
 });
 
 it('binds replacement routes to the Vault session and sends a notice after commit', async () => {
-  const fixture = routes('on');
+  const fixture = routes();
   const path = '/passkeys/change/replace';
   const operationId = challengeId;
   const owner = { ...vaultOwner, headers: { 'x-auth-locale': 'en' } };

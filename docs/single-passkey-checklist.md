@@ -1,7 +1,7 @@
-# Combined passkey device checklist
+# Single-passkey device checklist
 
-Use a synthetic account and synthetic ledger on a test deployment. Open
-`/es/passkey/sign-up` or `/en/passkey/sign-up` on the configured vault host.
+Use a synthetic account and ledger. Open the configured Vault origin at
+`/es/passkey/sign-up` or `/en/passkey/sign-up`.
 
 | Device         | Use and record                                                                                                                                  |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ Use a synthetic account and synthetic ledger on a test deployment. Open
 
 For each device:
 
-1. Open the sign-up page in Spanish and English. Check the short line above
+1. Open the Vault signup page in Spanish and English. Check the short line above
    the signup button and the origin named by the system prompt. Cancel once,
    retry, verify the email and save a small synthetic plan. Save the 12 words
    and confirm the backup during vault setup. Confirm that Home opens and count prompts.
@@ -23,7 +23,7 @@ For each device:
 2. Repeat with a reload during email verification. Confirm the original
    passkey can finish setup and the provider shows one new credential. If the
    browser dropped the first evaluation, expect another prompt.
-3. Sign out and return on the linked browser. Use the combined sign-in link.
+3. Sign out and return on the linked browser. Use the Vault sign-in link.
    A compatible provider should open the vault with one system prompt. Confirm
    account-only sign-in takes one prompt and returns to account settings.
 4. Use the synced passkey in a fresh browser profile. Sign in, then confirm
@@ -33,7 +33,10 @@ For each device:
    the passkey, and verify the alternate sign-in and vault recovery paths. Use
    a synthetic existing vault without a backup to check that removal requires
    saving the 12 words first.
-6. Repeat sign-in and unlock with a password plus PIN account on the same deployment.
+6. Verify password sign-in with a PIN vault. Add its first passkey with independent proof
+   and confirm that the same credential can sign in and unlock.
+
+Follow the [release order](deployment.md#single-passkey-release-order) for the production cutover.
 
 ## Vault authority and removal
 

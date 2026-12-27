@@ -1,7 +1,7 @@
 import { vaultPasskeyDirectory } from './unlock-passkeys';
 
 it('reads the credential directory without opening an authenticator prompt', async () => {
-  const credentials = [{ credentialId: 'AQ', combined: true }];
+  const credentials = [{ credentialId: 'AQ' }];
   const fetch = vi.fn().mockResolvedValue(Response.json({ credentials }));
   const get = vi.fn();
   const create = vi.fn();

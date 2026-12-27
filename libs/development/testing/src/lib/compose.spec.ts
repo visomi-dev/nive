@@ -241,7 +241,7 @@ describe('test Compose command ownership', () => {
       TEST_APP_ROOT: app === 'web-api' ? 'apps/web/api' : 'apps/web/gateway',
       APP_PORT: app === 'web-api' ? '31014' : '31015',
       AUTH_ORIGIN: app === 'web-api' ? 'http://127.0.0.1:31014' : 'http://auth.nive.localhost:31015',
-      VAULT_ORIGIN: app === 'web-api' ? '' : 'http://vault.nive.localhost:31015',
+      VAULT_ORIGIN: app === 'web-api' ? 'http://127.0.0.1:31014' : 'http://vault.nive.localhost:31015',
       SITE_ORIGIN: `http://www.nive.localhost:${app === 'web-api' ? '31014' : '31015'}`,
       POSTGRES_DB: 'visomi_auth_test',
       POSTGRES_PORT: '',

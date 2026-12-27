@@ -21,7 +21,6 @@ import {
   failed,
   invalid,
   mailState,
-  offServer,
   origin,
   prove,
   recovery,
@@ -403,19 +402,10 @@ it.each(['recovery', 'normal'] as const)('only one concurrent swap wins against 
   expect(active[0].credentialId).toBe(results[0].status === 200 ? first.response.id : second.response.id);
 });
 
-it('fails closed for the wrong origin, host, RP or switch mode', async () => {
+it('fails closed for the wrong origin, host or RP', async () => {
   const owner = await account();
-  const off = await browser(origin, offServer);
   const other = await browser(appOrigin);
   const client = await browser();
-
-  await expect(off.post(recovery.request.path, { email: owner.email })).resolves.toMatchObject({ status: 404 });
-
-  await expect(off.post(recovery.verify.path, {})).resolves.toMatchObject({ status: 404 });
-
-  await expect(off.call('POST', resumePath, undefined, resumeHeaders)).resolves.toMatchObject({ status: 404 });
-
-  await expect(off.post(replacement.checklist.path, {})).resolves.toMatchObject({ status: 404 });
 
   await expect(other.post(recovery.request.path, { email: owner.email })).resolves.toMatchObject({ status: 403 });
 
@@ -426,7 +416,7 @@ it('fails closed for the wrong origin, host, RP or switch mode', async () => {
   const { operationId } = await prove(client, owner);
 
   await expect(
-    off.call(
+    other.call(
       'POST',
       `/auth${replacement.options.path}`,
       { operationId, pinScopes: [] },
@@ -435,7 +425,7 @@ it('fails closed for the wrong origin, host, RP or switch mode', async () => {
         'x-csrf-token': client.csrf,
       },
     ),
-  ).resolves.toEqual(invalid);
+  ).resolves.toMatchObject({ status: 403 });
 
   const creation = await client.post(replacement.options.path, { operationId, pinScopes: [] });
   const rogue = authenticator();
@@ -444,7 +434,7 @@ it('fails closed for the wrong origin, host, RP or switch mode', async () => {
     client.post(replacement.verify.path, {
       operationId,
       challengeId: creation.body.challengeId,
-      response: rogue.register(creation.body.options.challenge, origin, config.rpId),
+      response: rogue.register(creation.body.options.challenge, origin, 'nive.localhost'),
     }),
   ).resolves.toMatchObject({ status: 400 });
 
@@ -494,7 +484,6 @@ it('keeps mail failures out of the public response and out of the swap transacti
 it('blocks the legacy email downgrade at request, verification and outstanding enrollment', async () => {
   const owner = await account();
   const client = await browser(authOrigin);
-  const off = await browser(authOrigin, offServer);
   const before = sent.length;
 
   await expect(client.post('/recovery/request', { email: owner.email })).resolves.toMatchObject({ status: 202 });
@@ -505,34 +494,39 @@ it('blocks the legacy email downgrade at request, verification and outstanding e
 
   expect(sent).toHaveLength(before);
 
-  const issued = await off.post('/recovery/request', { email: owner.email });
-  const code = await codeFor(owner.email);
-  const proof = { flowId: issued.body.flowId, code };
-  const forwarded = (path: string, body: unknown) =>
-    client.call('POST', `/auth${path}`, body, {
-      cookie: off.cookie,
-      'x-csrf-token': off.csrf,
-    });
+  // Issue a real flow while Google is available, then remove it before verifying.
+  await changes.google(owner);
 
-  expect(issued.status).toBe(202);
+  const issued = await client.post('/recovery/request', { email: owner.email });
+  const issuedCode = await codeFor(owner.email);
+  const proof = { flowId: issued.body.flowId, code: issuedCode };
 
-  await expect(forwarded('/recovery/verify', proof)).resolves.toEqual(invalid);
+  await resource.db.delete(federatedIdentities).where(eq(federatedIdentities.userId, owner.id));
 
-  await expect(off.post('/recovery/verify', proof)).resolves.toMatchObject({ status: 200 });
+  await expect(client.post('/recovery/verify', proof)).resolves.toEqual(invalid);
 
-  await expect(forwarded('/recovery/password', { password: 'Synthetic password 42!' })).resolves.toEqual(invalid);
+  await changes.google(owner);
+
+  const next = await client.post('/recovery/request', { email: owner.email });
+  const nextCode = await codeFor(owner.email);
+
+  await expect(client.post('/recovery/verify', { flowId: next.body.flowId, code: nextCode })).resolves.toMatchObject({
+    status: 200,
+  });
 
   const password = 'Synthetic password 42!';
-  const staged = await off.post('/recovery/password', { password });
+  const staged = await client.post('/recovery/password', { password });
 
   expect(staged.status).toBe(202);
-  const stagedCode = await codeFor(owner.email);
+  const code = await codeFor(owner.email);
+
+  await resource.db.delete(federatedIdentities).where(eq(federatedIdentities.userId, owner.id));
 
   await expect(
-    forwarded('/recovery/password/complete', {
+    client.post('/recovery/password/complete', {
       flowId: staged.body.flowId,
       password,
-      factor: { kind: 'email', code: stagedCode },
+      factor: { kind: 'email', code },
     }),
   ).resolves.toEqual(invalid);
 
@@ -582,7 +576,7 @@ it('denies ordinary routes after the grant expires and cannot extend the operati
 it.each(['vault', 'auth'] as const)(
   'documents the enabled endpoints on the %s surface only when applicable',
   async (surface) => {
-    const instance = await serve('on', surface);
+    const instance = await serve(surface);
 
     try {
       const client = await browser(surface === 'vault' ? origin : authOrigin, instance);
@@ -601,7 +595,7 @@ it('blocks legacy recovery when Google is linked but disabled on the server', as
 
   await changes.google(owner);
 
-  const instance = await serve('on', 'auth', false);
+  const instance = await serve('auth', false);
 
   try {
     const client = await browser(authOrigin, instance);

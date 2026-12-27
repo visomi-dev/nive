@@ -110,10 +110,10 @@ it('preserves a migrated passkey identity and requires adding its missing email'
     sid,
     options.challengeId,
     device.register(options.options.challenge, f.origin, '127.0.0.1'),
-    'Migrated',
+    {},
   );
-  const pending = await browser.call('POST', '/passkeys/authentication/options', {});
-  const login = await browser.call('POST', '/passkeys/authentication/verify', {
+  const pending = await browser.call('POST', '/passkeys/combined/authentication/options', {});
+  const login = await browser.call('POST', '/passkeys/combined/authentication/verify', {
     challengeId: pending.data.challengeId,
     response: device.authenticate(pending.data.options.challenge, f.origin, '127.0.0.1', { userId: existing.id }),
   });

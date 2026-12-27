@@ -469,8 +469,16 @@ const vaultAuthWrites = new Set([
 ]);
 
 function isVaultApi(method: string, path: string): boolean {
-  if (path.startsWith('/vault/unlock-passkeys/registration/')) {
-    return false;
+  if (path === '/vault/unlock-passkeys' || path.startsWith('/vault/unlock-passkeys/')) {
+    if (method === 'POST') {
+      return /^\/vault\/unlock-passkeys\/authentication\/(?:options|verify)\/?$/.test(path);
+    }
+
+    if (method === 'PATCH' || method === 'DELETE') {
+      return /^\/vault\/unlock-passkeys\/[^/]+\/?$/.test(path);
+    }
+
+    return (method === 'GET' || method === 'HEAD') && /^\/vault\/unlock-passkeys\/?$/.test(path);
   }
 
   if (path.startsWith('/vault/') || path === '/vault' || (method === 'POST' && path === '/telemetry/runtime')) {

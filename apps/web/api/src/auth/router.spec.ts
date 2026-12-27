@@ -6,7 +6,6 @@ import {
   challengeId,
   credentialId,
   listedCredential,
-  registration,
   response,
   routerFixture,
   user,
@@ -31,7 +30,7 @@ describe('authentication router decisions and delegation', () => {
   it('keeps vault passkey ceremonies and management scoped to the vault purpose', async () => {
     const origin = 'https://vault.example.test';
     const { dispatch, passkeys } = routerFixture(
-      authConfig({ origin, rpId: 'example.test', secret: 'synthetic-session-secret-with-32-bytes' }),
+      authConfig({ origin, secret: 'synthetic-session-secret-with-32-bytes' }),
     );
     const endpoint = '/vault/unlock-passkeys';
     const owner = { user, origin };
@@ -66,42 +65,18 @@ describe('authentication router decisions and delegation', () => {
       challengeId,
       assertion,
     );
-    expect(passkeys.list).toHaveBeenCalledExactlyOnceWith(user, 'vault-unlock');
-    expect(passkeys.rename).toHaveBeenCalledExactlyOnceWith(
-      'synthetic-session',
-      user,
-      credentialId,
-      'Vault key',
-      'vault-unlock',
-    );
-    expect(passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'vault-unlock');
+    expect(passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
+    expect(passkeys.rename).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'Vault key');
+    expect(passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId);
     expect(passkeys.authenticate).not.toHaveBeenCalled();
   });
 
   it('routes sign-in, handoff, and logout to their configured hosts', async () => {
     const origin = 'https://vault.example.test';
     const authOrigin = 'https://app.example.test';
-    const fixture = routerFixture(
-      authConfig({ origin, authOrigin, rpId: 'example.test', secret: 'synthetic-session-secret-with-32-bytes' }),
-    );
+    const fixture = routerFixture(authConfig({ origin, authOrigin, secret: 'synthetic-session-secret-with-32-bytes' }));
 
     await expect(fixture.dispatch('POST', '/password/sign-up', {})).resolves.toMatchObject({ status: 403 });
-
-    await expect(fixture.dispatch('POST', '/passkeys/authentication/options', {})).resolves.toMatchObject({
-      status: 403,
-    });
-
-    await expect(
-      fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response }, { origin: authOrigin }),
-    ).resolves.toMatchObject({ status: 200 });
-
-    await expect(
-      fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response }, { user }),
-    ).resolves.toMatchObject({ status: 403 });
-
-    expect(fixture.passkeys.authenticate.mock.calls).toEqual([
-      ['synthetic-session', challengeId, response, { enrollment: undefined, origin: authOrigin }],
-    ]);
 
     await expect(fixture.dispatch('POST', '/handoff/issue', {}, { origin: authOrigin, user })).resolves.toMatchObject({
       status: 204,
@@ -134,8 +109,8 @@ describe('authentication router decisions and delegation', () => {
     first.passkeys.list.mockResolvedValue([{ ...listedCredential, label: 'First runtime' }]);
     second.passkeys.list.mockResolvedValue([{ ...listedCredential, label: 'Second runtime' }]);
     const [firstResponse, secondResponse] = await Promise.all([
-      first.dispatch('GET', '/passkeys', undefined, { user }),
-      second.dispatch('GET', '/passkeys', undefined, { user }),
+      first.dispatch('GET', '/vault/unlock-passkeys', undefined, { user }),
+      second.dispatch('GET', '/vault/unlock-passkeys', undefined, { user }),
     ]);
 
     expect(firstResponse.body).toEqual({ credentials: [{ ...listedCredential, label: 'First runtime' }] });
@@ -238,7 +213,7 @@ describe('authentication router decisions and delegation', () => {
 
     expect(rateLimit).toHaveBeenCalledExactlyOnceWith(
       fixture.requestLimits,
-      expect.objectContaining({ rpId: 'localhost' }),
+      expect.objectContaining({ vaultRpId: 'localhost' }),
     );
   });
 
@@ -270,52 +245,15 @@ describe('authentication router decisions and delegation', () => {
     expect(fixture.save).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['/passkeys/registration/options', 'registrationOptions'],
-    ['/passkeys/authentication/options', 'authenticationOptions'],
-  ] as const)('delegates %s with the server session and authenticated identity', async (path, operation) => {
-    const fixture = routerFixture();
-    const result = await fixture.dispatch('POST', path, {}, { user });
-
-    expect(result.status).toBe(200);
-    expect(fixture.passkeys[operation]).toHaveBeenCalledExactlyOnceWith(
-      ...(operation === 'registrationOptions' ? ['synthetic-session', user, undefined] : ['synthetic-session']),
-    );
-    expect(fixture.logIn).not.toHaveBeenCalled();
-  });
-
-  it.each([undefined, '  Named passkey  '])(
-    'validates registration, normalizes its label and establishes the verified identity',
-    async (label) => {
-      const fixture = routerFixture();
-      const result = await fixture.dispatch('POST', '/passkeys/registration/verify', {
-        challengeId,
-        response: registration,
-        ...(label === undefined ? {} : { label }),
-      });
-
-      expect(fixture.passkeys.register).toHaveBeenCalledExactlyOnceWith(
-        'synthetic-session',
-        challengeId,
-        registration,
-        label === undefined ? undefined : 'Named passkey',
-        { user: undefined, origin: 'http://localhost' },
-      );
-      expect(fixture.logIn).toHaveBeenCalledWith(user, expect.any(Function));
-      expect(fixture.save).toHaveBeenCalledOnce();
-      expect(result.status).toBe(201);
-      expect(result.body).toMatchObject({ authenticated: true, user: { id: user.id }, csrfToken: expect.any(String) });
-      expect((result.body as { csrfToken: string }).csrfToken).not.toBe('synthetic_csrf');
-    },
-  );
-
   it('delegates authentication and rotates CSRF only after a verified principal is returned', async () => {
     const fixture = routerFixture();
-    const result = await fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response });
+    const result = await fixture.dispatch('POST', '/passkeys/combined/authentication/verify', {
+      challengeId,
+      response,
+    });
 
     expect(fixture.passkeys.authenticate).toHaveBeenCalledExactlyOnceWith('synthetic-session', challengeId, response, {
-      enrollment: undefined,
-      origin: 'http://localhost',
+      intent: undefined,
     });
     expect(fixture.logIn).toHaveBeenCalledWith(user, expect.any(Function));
     expect(result.status).toBe(200);
@@ -323,16 +261,16 @@ describe('authentication router decisions and delegation', () => {
   });
 
   it.each([
-    ['POST', '/passkeys/registration/options', { userId: user.id }],
-    ['POST', '/passkeys/registration/options', { email: 'synthetic@example.test' }],
-    ['POST', '/passkeys/authentication/options', []],
-    ['POST', '/passkeys/registration/verify', { challengeId: 'invalid', response }],
-    ['POST', '/passkeys/registration/verify', { challengeId, response, label: ' ' }],
-    ['POST', '/passkeys/registration/verify', { challengeId, response, label: 'x'.repeat(65) }],
-    ['POST', '/passkeys/authentication/verify', { challengeId, response: { id: 'synthetic' } }],
-    ['POST', '/passkeys/authentication/verify', { challengeId, response, userId: user.id }],
-    ['PATCH', '/passkeys/invalid', { label: 'Name' }],
-    ['PATCH', `/passkeys/${credentialId}`, { label: 42 }],
+    ['POST', '/passkeys/combined/registration/options', { userId: user.id }],
+    ['POST', '/passkeys/combined/registration/options', { email: user.email, unexpected: true }],
+    ['POST', '/passkeys/combined/authentication/options', []],
+    ['POST', '/passkeys/combined/registration/verify', { challengeId: 'invalid', response }],
+    ['POST', '/passkeys/combined/registration/verify', { challengeId, response, label: ' ' }],
+    ['POST', '/passkeys/combined/registration/verify', { challengeId, response, label: 'x'.repeat(65) }],
+    ['POST', '/passkeys/combined/authentication/verify', { challengeId, response: { id: 'synthetic' } }],
+    ['POST', '/passkeys/combined/authentication/verify', { challengeId, response, userId: user.id }],
+    ['PATCH', '/vault/unlock-passkeys/invalid', { label: 'Name' }],
+    ['PATCH', `/vault/unlock-passkeys/${credentialId}`, { label: 42 }],
   ])('rejects invalid input for %s %s before delegating', async (method, path, body) => {
     const fixture = routerFixture();
     const result = await fixture.dispatch(method, path, body, { user });
@@ -349,7 +287,7 @@ describe('authentication router decisions and delegation', () => {
     const fixture = routerFixture();
     const result = await fixture.dispatch(
       'POST',
-      '/passkeys/registration/options',
+      '/passkeys/combined/registration/options',
       {},
       { origin: 'https://other.example.test' },
     );
@@ -361,7 +299,7 @@ describe('authentication router decisions and delegation', () => {
 
   it.each(['GET', 'PATCH', 'DELETE'])('requires authentication for %s credential operations', async (method) => {
     const fixture = routerFixture();
-    const path = method === 'GET' ? '/passkeys' : `/passkeys/${credentialId}`;
+    const path = method === 'GET' ? '/vault/unlock-passkeys' : `/vault/unlock-passkeys/${credentialId}`;
     const result = await fixture.dispatch(method, path, method === 'PATCH' ? { label: 'Name' } : undefined);
 
     expect(result.status).toBe(401);
@@ -372,9 +310,14 @@ describe('authentication router decisions and delegation', () => {
 
   it('delegates credential listing, rename and revocation using the authenticated owner', async () => {
     const fixture = routerFixture();
-    const listed = await fixture.dispatch('GET', '/passkeys', undefined, { user });
-    const renamed = await fixture.dispatch('PATCH', `/passkeys/${credentialId}`, { label: '  Renamed  ' }, { user });
-    const revoked = await fixture.dispatch('DELETE', `/passkeys/${credentialId}`, undefined, { user });
+    const listed = await fixture.dispatch('GET', '/vault/unlock-passkeys', undefined, { user });
+    const renamed = await fixture.dispatch(
+      'PATCH',
+      `/vault/unlock-passkeys/${credentialId}`,
+      { label: '  Renamed  ' },
+      { user },
+    );
+    const revoked = await fixture.dispatch('DELETE', `/vault/unlock-passkeys/${credentialId}`, undefined, { user });
 
     expect(listed.body).toEqual({ credentials: [listedCredential] });
     expect(fixture.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
@@ -398,7 +341,7 @@ describe('authentication router decisions and delegation', () => {
     const fixture = routerFixture();
     const result = await fixture.dispatch(
       'POST',
-      '/passkeys/authentication/verify',
+      '/passkeys/combined/authentication/verify',
       { challengeId, response },
       { user: { ...user, id: '44444444-4444-4444-8444-444444444444' } },
     );
@@ -423,7 +366,10 @@ describe('authentication router decisions and delegation', () => {
     const fixture = routerFixture();
 
     fixture.passkeys.authenticate.mockRejectedValueOnce(error);
-    const result = await fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response });
+    const result = await fixture.dispatch('POST', '/passkeys/combined/authentication/verify', {
+      challengeId,
+      response,
+    });
 
     expect(result.status).toBe(status);
     expect(result.body).toEqual({ error: code });
@@ -445,7 +391,7 @@ describe('authentication router decisions and delegation', () => {
         fixture.destroy.mockImplementation((callback) => callback(error));
       }
 
-      const path = operation === 'logout' ? '/logout' : '/passkeys/authentication/verify';
+      const path = operation === 'logout' ? '/logout' : '/passkeys/combined/authentication/verify';
       const input = operation === 'logout' ? {} : { challengeId, response };
       const result = await fixture.dispatch('POST', path, input);
 
@@ -460,7 +406,7 @@ describe('authentication router decisions and delegation', () => {
     [JSON.stringify({ oversized: 'x'.repeat(33000) }), 413],
   ] as const)('returns a controlled response for rejected JSON', async (raw, status) => {
     const fixture = routerFixture();
-    const result = await fixture.dispatch('POST', '/passkeys/registration/options', undefined, { raw });
+    const result = await fixture.dispatch('POST', '/passkeys/combined/registration/options', undefined, { raw });
 
     expect(result.status).toBe(status);
     expect(result.body).toEqual({ error: 'request_invalid' });
@@ -473,45 +419,17 @@ describe('combined passkey routes', () => {
   const authOrigin = 'https://auth.example.test';
   const path = '/passkeys/combined';
 
-  const routes = (singlePasskeySignup: string) =>
+  const routes = () =>
     routerFixture(
       authConfig({
         origin,
         authOrigin,
-        rpId: 'example.test',
-        singlePasskeySignup,
         secret: 'synthetic-session-secret-with-32-bytes',
       }),
     );
 
-  it.each([
-    ['off', true, 403],
-    ['preview', undefined, 403],
-    ['preview', true, 200],
-    ['on', undefined, 200],
-  ] as const)('gates signup for %s and preview=%s', async (mode, preview, status) => {
-    const fixture = routes(mode);
-    const body = { email: user.email, ...(preview && { preview }) };
-    const registered = await fixture.dispatch('POST', `${path}/registration/options`, body);
-
-    expect(registered.status).toBe(status);
-
-    const assertion = await fixture.dispatch('POST', `${path}/authentication/options`, {});
-
-    expect(assertion.status).toBe(200);
-    expect(fixture.passkeys.authenticationOptions).toHaveBeenCalledWith('synthetic-session', 'combined', undefined);
-
-    const providers = await fixture.dispatch('GET', '/providers');
-    const flag = mode === 'on' ? ',"singlePasskeySignup":true' : '';
-    const combined = mode === 'off' ? '' : ',"combinedPasskeySignIn":true';
-
-    expect(JSON.stringify(providers.body)).toBe(
-      `{"passkey":true${combined}${flag},"password":true,"google":{"enabled":false,"clientId":null},"totp":false}`,
-    );
-  });
-
   it('accepts allowlisted WebAuthn fields on vault and checks identity when establishing a session', async () => {
-    const fixture = routes('on');
+    const fixture = routes();
     const fields = { id: 'AQ', rawId: 'AQ', type: 'public-key' };
     const combinedRegistration = { ...fields, response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } };
     const assertion = { ...fields, response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' } };
@@ -548,7 +466,7 @@ describe('combined passkey routes', () => {
   });
 
   it('uses a pending email flow on vault without sending another code', async () => {
-    const fixture = routes('off');
+    const fixture = routes();
     const pending = { flowId: challengeId, expiresAt: new Date() };
     const session = { user: { ...user, level: 'unverified', emailVerified: false } } as const;
 
@@ -568,16 +486,21 @@ describe('combined passkey routes', () => {
     expect(fixture.email.emailStart).toHaveBeenCalledTimes(1);
   });
 
-  it('requires new anonymous signups to use the combined route when on', async () => {
-    const result = await routes('on').dispatch(
-      'POST',
-      '/passkeys/registration/options',
-      { email: user.email },
-      {
-        origin: authOrigin,
-      },
-    );
+  it('starts signup and rejects the retired preview field', async () => {
+    const fixture = routes();
+    const options = `${path}/registration/options`;
 
-    expect(result).toMatchObject({ status: 409, body: { error: 'combined_signup_required' } });
+    await expect(fixture.dispatch('POST', options, { email: user.email, preview: true })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'request_invalid' },
+    });
+
+    await expect(fixture.dispatch('POST', options, { email: user.email })).resolves.toMatchObject({ status: 200 });
+
+    expect(fixture.passkeys.registrationOptions).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      undefined,
+      user.email,
+    );
   });
 });

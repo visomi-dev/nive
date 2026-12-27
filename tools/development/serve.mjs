@@ -30,6 +30,10 @@ try {
     args.push('--port', String(port));
   }
 
+  const vaultOrigin =
+    service === 'api' || service === 'realtime'
+      ? process.env.VAULT_ORIGIN || `http://vault.nive.localhost:${port}`
+      : process.env.VAULT_ORIGIN;
   const child = spawn(command, args, {
     stdio: 'inherit',
     env: {
@@ -37,6 +41,7 @@ try {
       HOST: host,
       PORT: String(port),
       AUTH_ORIGIN: process.env.AUTH_ORIGIN || `http://auth.nive.localhost:${port}`,
+      ...(vaultOrigin && { VAULT_ORIGIN: vaultOrigin }),
     },
   });
 
