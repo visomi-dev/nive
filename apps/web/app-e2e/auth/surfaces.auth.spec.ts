@@ -14,11 +14,7 @@ test(
         'sign-up/password',
         'sign-in/password',
         'sign-in/verify',
-        'forgot-password',
-        'reset-password',
         'verify-email',
-        'recovery',
-        'recovery/verify',
         'recovery/enroll',
         'device-approval',
       ]) {
@@ -31,7 +27,15 @@ test(
         expect(target.searchParams.get('returnTo')).toBe(`/${locale}/home`);
       }
 
-      for (const path of ['google/link', 'reauthenticate']) {
+      // Password reset and recovery stay available to a signed-in person; the server asks for the authenticator.
+      for (const path of [
+        'forgot-password',
+        'reset-password',
+        'recovery',
+        'recovery/verify',
+        'google/link',
+        'reauthenticate',
+      ]) {
         const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 0 });
         const html = await response.text();
 
