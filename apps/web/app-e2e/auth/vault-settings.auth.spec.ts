@@ -5,7 +5,6 @@ import {
   expect,
   openVaultSecurity,
   password,
-  passkeyEntry,
   surfacePath,
   test,
   waitForRequestWindow,
@@ -91,15 +90,13 @@ test(
   },
 );
 
-const host = passkeyEntry ? 'vault' : 'auth';
+const host = 'vault';
 const mainModule = new RegExp(`https?://${host}\\.nive\\.localhost:[0-9]+/en/main(?:-[A-Z0-9]+)?\\.js$`, 'i');
-const entry = passkeyEntry ? '/passkey/sign-in' : '/auth/sign-in';
-const steps = passkeyEntry
-  ? [
-      ['Google or password', '/auth/sign-in/other?returnTo=%2Fvault%23vault-backup'],
-      ['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%2Fwords'],
-    ]
-  : [['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%23vault-backup']];
+const entry = '/passkey/sign-in';
+const steps = [
+  ['Google or password', '/auth/sign-in/other?returnTo=%2Fvault%23vault-backup'],
+  ['Sign in with a password', '/auth/sign-in/password?returnTo=%2Fvault%2Fwords'],
+];
 
 test(
   'returns to your words when the signed-out legacy backup link is followed before startup',

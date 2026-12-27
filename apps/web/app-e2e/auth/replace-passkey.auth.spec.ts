@@ -277,9 +277,9 @@ test(
         credential: credentials[0],
       });
 
-      await peer.goto(surfacePath('vault', '/es/passkey/sign-in'));
+      await peer.goto(surfacePath('vault', '/es/passkey/sign-in?returnTo=%2Fvault'));
 
-      await button(peer, 'Entrar con llave de acceso').click();
+      await button(peer, 'Entrar').click();
 
       await expect(peer).toHaveURL('/es/vault?open=combined');
 

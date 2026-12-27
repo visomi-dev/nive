@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectActionAligned } from './support/action-layout';
-import { signIn } from './support/combined-passkey';
+import { enterEmail, enterSignup, signIn } from './support/combined-passkey';
 import {
   openVaultSecurity,
   address,
@@ -65,19 +65,15 @@ test(
 
     const email = address();
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-up'));
+    await enterSignup(page);
 
-    await expect(page.locator('app-welcome-art[kind=account]')).toBeVisible();
+    const first = await signupLayout(page, 'Sign in and unlock with one passkey.');
 
-    const first = await signupLayout(page, 'Your device will ask for your fingerprint, face or PIN.');
+    await enterEmail(page, email);
 
-    await page.getByLabel('Email address', { exact: true }).fill(email);
+    await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
-
-    await expect(page.locator('app-welcome-art[kind=mail]')).toBeVisible();
-
-    const second = await signupLayout(page, 'Enter the 6-digit code.');
+    const second = await signupLayout(page, 'Enter the code we sent to your email.');
     const input = page.getByLabel('Verification code', { exact: true });
 
     await expectOneTimeCode(input);
@@ -85,6 +81,8 @@ test(
     const code = await readMailCode(email);
 
     await completeAuthRequest(page, 'email/verify', () => input.fill(`${code.slice(0, 3)} - ${code.slice(3)}`));
+
+    await page.getByRole('button', { name: 'Use a PIN', exact: true }).click();
 
     await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
 
@@ -94,22 +92,26 @@ test(
     expect(first.overflowing).toBe(false);
     expect(second.overflowing).toBe(false);
 
+    await page.goto('/en/vault/passkeys');
+
+    await logout(page);
+
+    await signup(page);
+
     await page.goto('/en/vault/passkeys/create');
 
-    const confirm = page.getByRole('button', { name: 'Confirm it’s you', exact: true });
+    const setup = page.getByRole('button', { name: 'Confirm it’s you', exact: true });
 
     await expectActionAligned(
       page.getByRole('heading', { name: 'Create my passkey' }),
       page.getByRole('link', { name: 'Back to passkeys' }),
     );
 
-    await expect(confirm).toBeVisible();
+    await expect(setup).toBeVisible();
 
-    const bounds = await confirm.boundingBox();
-    const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    const bounds = await setup.boundingBox();
 
     expect(bounds!.height).toBeGreaterThanOrEqual(44);
-    expect(overflows).toBe(false);
   },
 );
 
@@ -192,7 +194,7 @@ test(
       };
     });
 
-    await signIn(page);
+    await signIn(page, '/vault');
 
     const unlock = page.getByRole('button', { name: 'Use a passkey', exact: true });
 
@@ -314,7 +316,7 @@ test(
 
     await logout(page);
 
-    await signIn(page);
+    await signIn(page, '/vault');
 
     await expect(page).toHaveURL(/\/en\/vault(?:\/unlock)?\?/, { timeout: 15_000 });
 

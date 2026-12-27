@@ -97,7 +97,7 @@ for (const locale of ['en', 'es']) {
 
         await route.fulfill({
           response,
-          json: { ...methods, passkeys: [{ id: 'synthetic-preview-passkey', label: 'Synthetic passkey' }] },
+          json: { ...methods, passkeys: [{ id: 'synthetic-passkey', combined: true, label: 'Synthetic passkey' }] },
         });
       });
 

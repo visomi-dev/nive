@@ -234,114 +234,6 @@
           <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authPasskeys" datatype="html">
-        <source>Passkeys</source>
-      <target>Llaves de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">3,5</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">15,17</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeysManageDescription" datatype="html">
-        <source>Removing a passkey ends sessions that used it.</source>
-        <target>Si quitas una llave de acceso, se cierran las sesiones que la usaron.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">6,11</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authAddPasskey" datatype="html">
-        <source> Add a passkey </source>
-      <target>Agregar llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">16,19</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authNoPasskeys" datatype="html">
-        <source>Add a passkey to sign in with your fingerprint, face or phone PIN.</source>
-        <target>Agrega una llave de acceso para entrar con tu huella, tu rostro o el PIN de tu teléfono.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">22,25</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyCreatedWith" datatype="html">
-        <source>Created with</source>
-      <target>Creada con</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">36,38</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyType" datatype="html">
-        <source>Type</source>
-      <target>Tipo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">41,43</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyCreated" datatype="html">
-        <source>Created</source>
-      <target>Creada</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">45,47</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyLastUsed" datatype="html">
-        <source>Last used</source>
-      <target>Último uso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">53,55</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyNotUsed" datatype="html">
-        <source>Not used yet</source>
-      <target>Aún no se ha usado</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">61,63</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authSave" datatype="html">
-        <source> Save </source>
-      <target>Guardar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">96,97</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authRename" datatype="html">
-        <source> Rename </source>
-      <target>Cambiar nombre</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">107,108</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authRemove" datatype="html">
-        <source> Remove </source>
-      <target>Eliminar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">120,121</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authRemovePasskeyConfirm" datatype="html">
-        <source> Keep another way to sign in before removing this passkey. </source>
-        <target>Conserva otra forma de entrar antes de quitar esta llave de acceso.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">129,132</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authConfirmRemove" datatype="html">
         <source> Confirm removal </source>
       <target>Confirmar</target>
@@ -356,38 +248,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
           <context context-type="linenumber">69,70</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyName" datatype="html">
-        <source>Passkey name</source>
-      <target>Nombre de la llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
-          <context context-type="linenumber">57</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeySynced" datatype="html">
-        <source>Saved to your Apple or Google account</source>
-      <target>Guardada en tu cuenta de Apple o Google</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
-          <context context-type="linenumber">58</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeySyncable" datatype="html">
-        <source>Saved to your Apple or Google account</source>
-      <target>Guardada en tu cuenta de Apple o Google</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
-          <context context-type="linenumber">59</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeyDeviceBound" datatype="html">
-        <source>Device-bound passkey</source>
-      <target>Llave de acceso vinculada a un dispositivo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
-          <context context-type="linenumber">60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReauthTitle" datatype="html">
@@ -544,30 +404,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">25,28</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authPasskeysDescription" datatype="html">
-        <source>Manage the passkeys you use to sign in.</source>
-        <target>Administra las llaves de acceso que usas para entrar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">15,19</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authManagePasskeys" datatype="html">
-        <source> Manage passkeys </source>
-      <target>Administrar llaves de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">25,28</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultUnlockPasskeys" datatype="html">
-        <source>Vault passkeys</source>
-      <target>Llaves de acceso de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
-          <context context-type="linenumber">28,31</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPassword" datatype="html">
@@ -2085,14 +1921,6 @@
           <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="combinedManage" datatype="html">
-        <source> Manage this passkey in Vault </source>
-        <target>Administrar esta llave de acceso en Bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
-          <context context-type="linenumber">68,70</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultRemovePasskeyBackupFirst" datatype="html">
         <source>Save your 12 words before removing this passkey.</source>
         <target>Guarda tus 12 palabras antes de quitar esta llave de acceso.</target>
@@ -2240,6 +2068,18 @@
       <trans-unit id="authOpeningNive" datatype="html">
         <source>Opening Nive…</source>
         <target>Abriendo Nive…</target>
+      </trans-unit>
+      <trans-unit id="accountPasskey" datatype="html">
+        <source>Passkey</source>
+        <target>Llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="accountPasskeyDescription" datatype="html">
+        <source>Use the same passkey to sign in and unlock your vault.</source>
+        <target>Entra y desbloquea tu bóveda con la misma llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="accountManagePasskey" datatype="html">
+        <source>Manage passkey</source>
+        <target>Administra tu llave de acceso</target>
       </trans-unit>
     </body>
   </file>

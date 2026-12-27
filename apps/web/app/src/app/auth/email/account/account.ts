@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Text, Link } from '@nive/web-angular/ui';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
@@ -19,6 +20,8 @@ import { Email } from '@nive/web-angular/auth/email/email';
 })
 export class Account {
   private readonly email = inject(Email);
+
+  protected readonly links = inject(SurfaceLinks);
 
   readonly session = inject(Session);
   readonly action = inject(Action);

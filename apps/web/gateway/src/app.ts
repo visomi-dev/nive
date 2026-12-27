@@ -31,7 +31,6 @@ type GatewayOptions = {
   api: ApiModule;
   origins?: WebOrigins;
   entryDirectory?: string;
-  passkeyEntry?: boolean;
   visits?: VisitAnalytics;
   backupObjects?: BackupObjects;
   site?: SiteModule;
@@ -199,6 +198,14 @@ export function createGatewayApp(options: GatewayOptions) {
   );
   vault.use('/socket.io', (_request, response) => response.sendStatus(404));
 
+  if (origins) {
+    account.get(/^\/(en|es)\/security\/passkeys\/?$/, (request, response) =>
+      response
+        .set('cache-control', 'no-store')
+        .redirect(302, `${origins.vault}/${request.path.split('/')[1]}/vault/passkeys`),
+    );
+  }
+
   registerAngular(auth, account, vault, options);
 
   site.get('/download/nive.mcpb', markHttpOperation('site.asset'), (_request, response) =>
@@ -218,7 +225,7 @@ export function createGatewayApp(options: GatewayOptions) {
       handler(request, response, next, {
         authOrigin: origins?.auth,
         siteOrigin: origins?.site,
-        ...(options.passkeyEntry && { passkeySignInOrigin: origins?.vault }),
+        vaultOrigin: origins?.vault,
       }),
     );
   }
@@ -254,7 +261,7 @@ function registerHostPolicies({ site, auth, account, vault }: HostRouters, optio
   vault.use(rejectForeignOrigin(origins.vault));
 
   account.use(rejectForeignOrigin(origins.app));
-  const handoff = { directory: options.entryDirectory, passkeyEntry: options.passkeyEntry };
+  const handoff = { directory: options.entryDirectory };
 
   handoffRoutes(account, origins, 'app', handoff);
   handoffRoutes(auth, origins, 'auth', handoff);
@@ -279,7 +286,6 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
       helmetMode: 'inherited',
       ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
       ...(options.origins ? { origins: options.origins, surface } : {}),
-      passkeyEntry: options.passkeyEntry,
       requiresSession: (path) => {
         if (surface === 'auth') {
           return false;
@@ -304,9 +310,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
     }
 
     if (surface === 'auth') {
-      const signInPaths = options.passkeyEntry
-        ? /^\/(en|es)\/auth\/sign-in(?:\/(?:password|other))?\/?$/
-        : /^\/(en|es)\/auth\/sign-in(?:\/password)?$/;
+      const signInPaths = /^\/(en|es)\/auth\/sign-in(?:\/(?:password|other))?\/?$/;
 
       documents.get(signInPaths, (request, response, next) => {
         if (options.auth?.snapshot?.(request)?.access !== 'full') {
@@ -404,7 +408,7 @@ function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOri
   };
 }
 
-const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions', '/auth/passkeys']);
+const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions']);
 const accountWrites = new Set([
   '/auth/logout',
   '/auth/handoff/exchange',
@@ -430,12 +434,10 @@ function isAccountApi(method: string, path: string): boolean {
       return accountReads.has(path);
     case 'POST':
       return accountWrites.has(path);
-    case 'PATCH':
-      return /^\/auth\/passkeys\/[a-f0-9-]{36}$/.test(path);
     case 'DELETE':
       return (
         path === '/auth/totp' ||
-        /^\/auth\/(?:passkeys|google)\/[a-f0-9-]{36}$/.test(path) ||
+        /^\/auth\/google\/[a-f0-9-]{36}$/.test(path) ||
         /^\/auth\/sessions\/[\w-]{1,64}$/.test(path)
       );
     default:
@@ -467,6 +469,10 @@ const vaultAuthWrites = new Set([
 ]);
 
 function isVaultApi(method: string, path: string): boolean {
+  if (path.startsWith('/vault/unlock-passkeys/registration/')) {
+    return false;
+  }
+
   if (path.startsWith('/vault/') || path === '/vault' || (method === 'POST' && path === '/telemetry/runtime')) {
     return true;
   }

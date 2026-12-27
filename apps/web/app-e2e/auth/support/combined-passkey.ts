@@ -1,9 +1,8 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, passkeyEntry, signInDestination, surfacePath } from './fixtures';
+import { expect, signInDestination, surfacePath } from './fixtures';
 
-export const mode = process.env['SINGLE_PASSKEY_SIGNUP'] ?? 'off';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 export const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 export const verifyRegistration = '**/auth/passkeys/combined/registration/verify';
@@ -18,13 +17,7 @@ export const copy = {
 export async function enterSignup(page: Page, locale: 'en' | 'es' = 'en') {
   await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
 
-  if (mode === 'preview') {
-    await expect(page.getByLabel(copy[locale].email, { exact: true })).toBeVisible();
-
-    await page.goto(surfacePath('vault', `/${locale}/passkey/sign-up?preview=1`));
-  } else {
-    await link(page, copy[locale].create).click();
-  }
+  await link(page, copy[locale].create).click();
 
   await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/(?:en|es)\/passkey\/sign-up/);
 
@@ -74,13 +67,9 @@ export async function signIn(page: Page, returnTo?: string) {
   // Suppress the automatic prompt so the test controls when the passkey is requested.
   await page.goto(signInDestination('en', returnTo, true));
 
-  if (!passkeyEntry) {
-    await link(page, 'Use your sign-in and vault passkey').click();
-  }
-
   await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/en\/passkey\/sign-in/);
 
-  await button(page, passkeyEntry ? 'Sign in' : 'Sign in with a passkey').click();
+  await button(page, 'Sign in').click();
 }
 
 export async function watchSyntheticPrfLeaks(page: Page, accountCeremonies?: number) {

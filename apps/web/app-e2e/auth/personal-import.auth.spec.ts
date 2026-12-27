@@ -414,7 +414,7 @@ test(
 
     await expect(page.getByText('Vault privacy', { exact: true })).toHaveCount(0);
 
-    await expect(page.getByRole('link', { name: 'Vault passkeys' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Passkey' })).toHaveCount(0);
 
     await expect(locked).toHaveCount(0);
 
@@ -467,6 +467,6 @@ test(
 
     await page.reload();
 
-    await expect(page).toHaveURL(/\/auth\/sign-in\?returnTo=%2Fpersonal$/);
+    await expect(page).toHaveURL(/\/passkey\/sign-in\?returnTo=%2Fpersonal$/);
   },
 );

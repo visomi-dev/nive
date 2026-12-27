@@ -59,12 +59,7 @@ const authPage: RequestHandler = (_request, response) => response.json({ rendere
 const renderAuth = () => authPage;
 
 describe('gateway composition', () => {
-  it.each([
-    { passkeyEntry: false, split: false },
-    { passkeyEntry: true, split: false },
-    { passkeyEntry: false, split: true },
-    { passkeyEntry: true, split: true },
-  ])('supplies the passkey entry only when enabled with split origins: %o', async ({ passkeyEntry, split }) => {
+  it.each([false, true])('supplies the vault origin with split origins: %s', async (split) => {
     const origins = split
       ? {
           site: 'https://www.example.test',
@@ -82,14 +77,14 @@ describe('gateway composition', () => {
       clientDirectory: '/synthetic/auth/browser',
       createApp: renderAuth,
     };
-    const app = createGatewayApp({ api: apiFixture(), site, auth, authApplication, passkeyEntry, origins });
+    const app = createGatewayApp({ api: apiFixture(), site, auth, authApplication, origins });
 
     await dispatch(app, '/', undefined, split ? 'www.example.test' : undefined);
 
     expect(site.handler).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.anything(), {
       authOrigin: origins?.auth,
       siteOrigin: origins?.site,
-      ...(passkeyEntry && { passkeySignInOrigin: origins?.vault }),
+      vaultOrigin: origins?.vault,
     });
 
     if (!split) {
@@ -100,8 +95,8 @@ describe('gateway composition', () => {
     const stylesheet = await dispatch(app, '/handoff/entry.css', undefined, 'vault.example.test');
 
     expect(otherMethods.body).toEqual({ rendered: true });
-    expect(auth.snapshot).toHaveBeenCalledTimes(Number(passkeyEntry));
-    expect(String(stylesheet.body).includes('min-height: 3rem')).toBe(passkeyEntry);
+    expect(auth.snapshot).toHaveBeenCalledOnce();
+    expect(String(stylesheet.body)).toContain('min-height: 3rem');
   });
 
   it('serves disabled visitor configuration and mounts its optional gateway router', async () => {

@@ -16,7 +16,6 @@ import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-share
 export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
-export const passkeyEntry = ['preview', 'on'].includes(process.env['SINGLE_PASSKEY_SIGNUP'] ?? 'off');
 const clientsByTest = new WeakMap<TestInfo, string[]>();
 const emailsByTest = new WeakMap<TestInfo, Set<string>>();
 let clientSequence = 0;
@@ -56,13 +55,13 @@ export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: st
 export function signInDestination(locale = 'en', returnTo?: string, signedOut = false): string {
   const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
-  if (signedOut && passkeyEntry) {
+  if (signedOut) {
     query.set('signedOut', '1');
   }
 
-  const location = passkeyEntry ? `/${locale}/passkey/sign-in` : `/${locale}/auth/sign-in`;
+  const location = `/${locale}/passkey/sign-in`;
 
-  return surfacePath(passkeyEntry ? 'vault' : 'auth', `${location}${query.size ? `?${query}` : ''}`);
+  return surfacePath('vault', `${location}${query.size ? `?${query}` : ''}`);
 }
 
 export async function expectNoVaultFrame(page: Page): Promise<void> {
@@ -320,53 +319,6 @@ export async function expireSession(email: string): Promise<void> {
   }
 }
 
-export async function passkeySignup(page: Page, email = address()): Promise<string> {
-  await verifyPasskeySignup(page, email);
-
-  await continueAfterSignup(page);
-
-  return email;
-}
-
-export async function verifyPasskeySignup(page: Page, email = address()): Promise<string> {
-  rememberAccount(email);
-
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await page.getByLabel('Email address', { exact: true }).fill(email);
-
-  await page.getByRole('button', { name: 'Create with fingerprint or face', exact: true }).click();
-
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible({ timeout: 15000 });
-
-  const code = await readMailCode(email);
-
-  await completeAuthRequest(page, 'email/verify', () =>
-    page.getByLabel('Verification code', { exact: true }).fill(code),
-  );
-
-  await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
-
-  return email;
-}
-
-export async function addSignInPasskey(page: Page): Promise<void> {
-  const manage = surfacePath('app', '/en/security/passkeys');
-
-  await page.goto(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
-
-  const [registration] = await Promise.all([
-    page.waitForResponse('**/auth/passkeys/registration/verify'),
-    page.getByRole('button', { name: 'Add a passkey', exact: true }).click(),
-  ]);
-
-  expect(registration.status()).toBe(201);
-
-  await expect(page).toHaveURL(manage);
-
-  await expect(page.getByRole('button', { name: 'Rename', exact: true }).first()).toBeVisible();
-}
-
 export async function createAccountPasskey(
   page: Page,
   email: string,
@@ -590,9 +542,7 @@ export async function logout(page: Page): Promise<void> {
 
   await existing.click();
 
-  await expect(
-    page.getByRole('heading', { name: passkeyEntry ? 'Sign in to Nive' : 'Sign-in options', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to Nive', exact: true })).toBeVisible();
 }
 
 export async function requestRecoveryCode(

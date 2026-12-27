@@ -1,27 +1,9 @@
-<section
-  [attr.data-signup-step]="session.snapshot().method === 'passkey' ? '' : null"
-  class="flex min-w-0 flex-col gap-4"
->
-  <header
-    class="grid items-center gap-3"
-    [class]="navigation.passkeyEntry ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
-  >
+<section class="flex min-w-0 flex-col gap-4">
+  <header class="grid items-center gap-3">
     <h1 appUI appNavigationHeading i18n="@@shortVerifyTitle">Check your email</h1>
-
-    @if (!navigation.passkeyEntry) {
-      <app-welcome-art kind="mail" />
-    }
   </header>
 
-  <p
-    appUI
-    tone="muted"
-    [uiSize]="navigation.passkeyEntry ? 'md' : 'sm'"
-    [class.-mt-2]="navigation.passkeyEntry"
-    i18n="@@shortVerifyCode"
-  >
-    Enter the 6-digit code.
-  </p>
+  <p appUI tone="muted" uiSize="md" class="-mt-2" i18n="@@shortVerifyCode">Enter the 6-digit code.</p>
 
   @if (session.snapshot().nextStep === 'add_email') {
     <app-email-entry [busy]="action.busy()" (confirmed)="request($event)" [loading]="action.pending() === 'request'" />

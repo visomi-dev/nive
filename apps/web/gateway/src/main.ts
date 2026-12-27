@@ -141,6 +141,7 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
     appOrigin: origins.app,
     siteOrigin: origins.site,
     rpId: process.env.AUTH_RP_ID!,
+    singlePasskeySignup: 'on',
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
     totpKey: totpKey?.length ? totpKey : undefined,
@@ -173,7 +174,6 @@ function configureApplication({
   vaultAngular,
   origins,
   siteAssets,
-  passkeyEntry,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
@@ -182,7 +182,6 @@ function configureApplication({
   vaultAngular: Awaited<ReturnType<typeof loadApplication>>;
   origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
-  passkeyEntry: boolean;
 }) {
   browserTelemetry = createBrowserTelemetry({
     observability,
@@ -202,7 +201,6 @@ function configureApplication({
 
   return createGatewayApp({
     origins,
-    passkeyEntry,
     entryDirectory: process.env.ENTRY_ASSETS_PATH
       ? resolvePath(process.env.ENTRY_ASSETS_PATH)
       : fileURLToPath(new URL('./entries/', import.meta.url)),
@@ -259,8 +257,6 @@ async function bootstrap() {
     return;
   }
 
-  const signupMode = api.singlePasskeySignupMode?.();
-
   if (process.env.DATABASE_URL) {
     await configureAuthentication(api, process.env.DATABASE_URL, origins);
   }
@@ -283,7 +279,6 @@ async function bootstrap() {
     vaultAngular,
     origins,
     siteAssets,
-    passkeyEntry: signupMode === 'on' || signupMode === 'preview',
   });
 
   server.on('request', application);
@@ -306,11 +301,7 @@ async function bootstrap() {
   });
 }
 
-void bootstrap().catch((error: unknown) => {
-  if (error instanceof Error && error.message === 'SINGLE_PASSKEY_SIGNUP must be off, preview, or on') {
-    console.error('SINGLE_PASSKEY_SIGNUP must be off, preview, or on');
-  }
-
+void bootstrap().catch(() => {
   if (!stopping) {
     void stop(1);
   }

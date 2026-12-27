@@ -11,7 +11,6 @@ export class SurfaceLinks {
   private readonly location = inject(Location);
   private readonly context = inject(REQUEST_CONTEXT, { optional: true }) as {
     surface?: WebSurface;
-    passkeyEntry?: boolean;
     origins?: Partial<Record<WebSurface, string>>;
   } | null;
 
@@ -27,15 +26,11 @@ export class SurfaceLinks {
     return (this.origin(surface) ?? '') + this.location.prepareExternalUrl(path);
   }
 
-  passkeyEntry(): boolean {
-    return this.context?.passkeyEntry ?? webOrigin(this.document, 'passkey-entry') === 'enabled';
-  }
-
   signIn(returnTo?: string | null, signedOut = false): string {
     const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
     // The auth entry can resume an auth session that the other hosts cannot read yet.
-    if (this.passkeyEntry() && signedOut) {
+    if (signedOut) {
       query.set('signedOut', '1');
 
       return this.href('vault', `/passkey/sign-in?${query}`);

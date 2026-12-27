@@ -1,16 +1,8 @@
-/* eslint-disable playwright/no-skipped-test -- Requires Chromium CDP and an enabled combined cohort. */
+/* eslint-disable playwright/no-skipped-test -- Requires Chromium CDP. */
 
 import type { Locator, Page } from '@playwright/test';
 
-import {
-  button,
-  enterEmail,
-  enterSignup,
-  finishPrfSignup,
-  mode,
-  signIn,
-  verifyEmail,
-} from './support/combined-passkey';
+import { button, enterEmail, enterSignup, finishPrfSignup, signIn, verifyEmail } from './support/combined-passkey';
 import {
   address,
   authClientHeaders,
@@ -345,10 +337,6 @@ test(
 );
 
 test.describe('combined sign-up', () => {
-  test.beforeEach(() => {
-    test.skip(mode === 'off', 'Requires SINGLE_PASSKEY_SIGNUP=preview or on');
-  });
-
   const followUpRequests = {
     return: [],
     reload: [[personalPrf], [householdPrf]],

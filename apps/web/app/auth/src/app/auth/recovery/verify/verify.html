@@ -2,7 +2,7 @@
   <h1 appUI appNavigationHeading i18n="@@authRecoveryVerifyTitle">Verify recovery</h1>
 
   @if (journey.challenge()?.purpose === 'recovery') {
-    <p appUI tone="muted" [class.-mt-2]="navigation.passkeyEntry" i18n="@@authRecoveryProofHint">
+    <p appUI tone="muted" class="-mt-2" i18n="@@authRecoveryProofHint">
       Enter the code from your email. If you set up an authenticator app, enter its code or a backup code too.
     </p>
 
@@ -79,27 +79,13 @@
 
   <app-auth-feedback [action]="action" />
 
-  @if (navigation.passkeyEntry) {
-    <a
-      appUI
-      routerLink="/auth/recovery"
-      [queryParams]="navigation.returnQuery()"
-      class="inline-flex min-h-11 items-center self-start"
-      i18n="@@authStartAgain"
-    >
-      Start again
-    </a>
-  } @else {
-    <a
-      appUI="button"
-      [variant]="journey.challenge()?.purpose === 'recovery' ? 'ghost' : 'primary'"
-      routerLink="/auth/recovery"
-      [class.self-start]="journey.challenge()?.purpose === 'recovery'"
-      [class.ui-quiet-action]="journey.challenge()?.purpose === 'recovery'"
-      i18n="@@authStartAgain"
-      class="inline-flex min-h-11 items-center"
-    >
-      Start again
-    </a>
-  }
+  <a
+    appUI
+    routerLink="/auth/recovery"
+    [queryParams]="navigation.returnQuery()"
+    class="inline-flex min-h-11 items-center self-start"
+    i18n="@@authStartAgain"
+  >
+    Start again
+  </a>
 </section>

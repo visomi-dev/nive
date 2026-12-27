@@ -1,4 +1,4 @@
-import { expect, logout, passkeyEntry, signInDestination, surfacePath, test } from './support/fixtures';
+import { expect, logout, signInDestination, surfacePath, test } from './support/fixtures';
 import { saveShortPlan, shortSignup } from './support/short-signup';
 
 test('opens the configured sign-in screen from the public site', { tag: '@sign-in' }, async ({ page }) => {
@@ -14,9 +14,6 @@ test('opens the configured sign-in screen from the public site', { tag: '@sign-i
 });
 
 test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
-  // eslint-disable-next-line playwright/no-skipped-test -- Entry behavior is enabled only for the passkey cohort.
-  test.skip(!passkeyEntry, 'Requires the one passkey entry');
-
   test('keeps the primary action visible at 320px and preserves a safe return through other methods', async ({
     page,
   }) => {

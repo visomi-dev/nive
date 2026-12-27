@@ -1,11 +1,9 @@
-/* eslint-disable playwright/no-skipped-test -- Cohorts are explicit. */
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
   button,
   enterEmail,
   enterSignup,
-  mode,
   sessionHeaders,
   verifyEmail,
   verifyRegistration,
@@ -24,8 +22,6 @@ test(
   'hands a combined session to app and auth through a one-use destination-bound exchange',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires a combined sign-up cohort');
-
     await context.credentials.install();
 
     const email = address();
@@ -117,8 +113,6 @@ test(
   'starts over after an uncommitted signup challenge was replaced',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     await enterSignup(page);
@@ -136,7 +130,7 @@ test(
 
     const replaced = await context.request.post(`${vault}/api/auth/passkeys/combined/registration/options`, {
       headers: replacedHeaders,
-      data: { email: address(), preview: true },
+      data: { email: address() },
     });
 
     expect(replaced.ok()).toBe(true);
@@ -159,8 +153,6 @@ test(
   'returns to vault settings after step-up with only a vault cookie',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context }) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     const email = address();
@@ -226,8 +218,6 @@ test(
   'rejects a different account at the step-up destination after session expiry',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context, browser }, info) => {
-    test.skip(mode === 'off', 'Requires combined signup');
-
     await context.credentials.install();
 
     const email = address();

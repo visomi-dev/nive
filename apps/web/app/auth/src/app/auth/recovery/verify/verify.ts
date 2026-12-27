@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text, Link, LinkButton, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
+import { Button, Heading, Text, Link, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -22,7 +22,6 @@ import { Recovery } from '../recovery';
     Heading,
     Text,
     Link,
-    LinkButton,
     Alert,
     Field,
     Input,

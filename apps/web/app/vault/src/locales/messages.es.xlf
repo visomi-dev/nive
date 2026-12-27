@@ -7845,14 +7845,6 @@
           <context context-type="linenumber">76</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authPasskeys" datatype="html">
-        <source>Passkeys</source>
-        <target>Llaves de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/menu/menu.ts</context>
-          <context context-type="linenumber">77</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="menuTwoStep" datatype="html">
         <source>Two-step verification</source>
         <target>Verificación en dos pasos</target>
@@ -9610,14 +9602,6 @@
           <context context-type="linenumber">113,114</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSignInPasskey" datatype="html">
-        <source>Sign in with a passkey</source>
-        <target>Entrar con llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">115,117</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="combinedOtherSignIn" datatype="html">
         <source> See other sign-in options </source>
         <target>Ver otras formas de entrar</target>
@@ -9867,8 +9851,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyNotRegistered" datatype="html">
-        <source>Use a vault passkey. You can manage your keys in Vault passkeys.</source>
-        <target>Usa una llave de acceso de tu bóveda. Puedes administrarlas dentro de tu bóveda.</target>
+        <source>Use your Nive passkey. You can check it in Passkey settings.</source>
+        <target>Usa tu llave de acceso de Nive. Puedes revisarla en Llave de acceso.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">37</context>
@@ -10462,22 +10446,6 @@
           <context context-type="linenumber">36,37</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultUnlockPasskeys" datatype="html">
-        <source> Vault passkeys </source>
-        <target>Llaves de acceso de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/pairing/pairing.html</context>
-          <context context-type="linenumber">58,60</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">3,6</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-shell.html</context>
-          <context context-type="linenumber">4,6</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPasskeyStepCreate" datatype="html">
         <source>Create my passkey</source>
         <target>Crear mi llave de acceso</target>
@@ -10492,22 +10460,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">36,39</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultUnlockPasskeysDescription" datatype="html">
-        <source> Manage the passkeys you use to unlock your vault. </source>
-        <target>Administra las llaves de acceso que usas para desbloquear tu bóveda.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">7,11</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultSignInPasskeys" datatype="html">
-        <source>Manage sign-in passkeys</source>
-        <target>Administra tus llaves para iniciar sesión</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">11,14</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpenPasskeySetup" datatype="html">
@@ -10554,14 +10506,6 @@
           <context context-type="linenumber">53,55</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultRemoveUnlockPasskeyDescription" datatype="html">
-        <source> Keep another way to unlock your vault or save your 12 words. </source>
-        <target>Conserva otra forma de desbloquear tu bóveda o guarda tus 12 palabras.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
-          <context context-type="linenumber">56,60</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authRemovePasskey" datatype="html">
         <source> Remove passkey </source>
         <target>Quita la llave de acceso</target>
@@ -10580,14 +10524,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.html</context>
           <context context-type="linenumber">71,72</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultUnlockPasskeyName" datatype="html">
-        <source>Vault passkey</source>
-        <target>Llave de acceso de tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/passkeys.ts</context>
-          <context context-type="linenumber">32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinRecoveryHideChanges" datatype="html">
@@ -12936,6 +12872,42 @@
       <trans-unit id="householdSaveConflict" datatype="html">
         <source>Your Household changed. Review the synced entries before saving again.</source>
         <target state="translated">El Hogar cambió. Revisa los movimientos sincronizados antes de volver a guardar.</target>
+      </trans-unit>
+      <trans-unit id="accountPasskey" datatype="html">
+        <source>Passkey</source>
+        <target>Llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="accountPasskeyDescription" datatype="html">
+        <source>Use the same passkey to sign in and unlock your vault.</source>
+        <target>Entra y desbloquea tu bóveda con la misma llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyCreatedWith" datatype="html">
+        <source>Created with</source>
+      <target>Creada con</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyType" datatype="html">
+        <source>Type</source>
+      <target>Tipo</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyCreated" datatype="html">
+        <source>Created</source>
+      <target>Creada</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyLastUsed" datatype="html">
+        <source>Last used</source>
+      <target>Último uso</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyNotUsed" datatype="html">
+        <source>Not used yet</source>
+      <target>Aún no se ha usado</target>
+      </trans-unit>
+      <trans-unit id="authPasskeySynced" datatype="html">
+        <source>Saved to your Apple or Google account</source>
+      <target>Guardada en tu cuenta de Apple o Google</target>
+      </trans-unit>
+      <trans-unit id="authPasskeyDeviceBound" datatype="html">
+        <source>Device-bound passkey</source>
+      <target>Llave de acceso vinculada a un dispositivo</target>
       </trans-unit>
     </body>
   </file>

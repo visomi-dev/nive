@@ -11,32 +11,16 @@
       (leaving)="cancelEntryPrompt()"
     />
   } @else {
-    <section
-      data-signup-step
-      class="flex min-w-0 flex-col"
-      [class.gap-4]="navigation.passkeyEntry"
-      [class.gap-5]="!navigation.passkeyEntry"
-    >
-      <header
-        class="grid items-center gap-3"
-        [class]="navigation.passkeyEntry && !confirming() ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
-      >
+    <section data-signup-step class="flex min-w-0 flex-col gap-4">
+      <header class="grid items-center gap-3" [class]="confirming() ? 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]' : ''">
         @if (confirming()) {
           <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
 
           <app-welcome-art kind="passkey" />
         } @else if (access() === 'unverified') {
           <h1 appUI appNavigationHeading i18n="@@combinedVerifyEmail">Verify your email</h1>
-
-          @if (!navigation.passkeyEntry) {
-            <app-welcome-art kind="account" />
-          }
         } @else if (signup && access() !== 'full') {
           <h1 appUI appNavigationHeading i18n="@@authSignUpHeading">Create your account</h1>
-
-          @if (!navigation.passkeyEntry) {
-            <app-welcome-art kind="account" />
-          }
         } @else {
           <h1 appUI appNavigationHeading i18n="@@combinedPasskeyHeading">Your Nive passkey</h1>
 
@@ -47,7 +31,7 @@
       @if (ready()) {
         @if (access() === 'unverified') {
           @if (pending()) {
-            <p appUI tone="muted" [class.-mt-2]="navigation.passkeyEntry">
+            <p appUI tone="muted" class="-mt-2">
               <span i18n="@@combinedEmailCode">Enter the code we sent to your email.</span>
             </p>
 
@@ -141,21 +125,13 @@
             [uiBusy]="action.pending() === 'sign-in'"
             (click)="signIn()"
           >
-            @if (confirming()) {
-              <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>
-            } @else {
-              <ng-container i18n="@@authSignInPasskey">Sign in with a passkey</ng-container>
-            }
+            <ng-container i18n="@@combinedConfirmShort">Confirm with your passkey</ng-container>
           </button>
 
           <a
             appUI
             class="inline-flex min-h-11 items-center self-start"
-            [href]="
-              navigation.passkeyEntry
-                ? navigation.authEntryLink('/auth/sign-in/other')
-                : links.href('auth', '/auth/sign-in')
-            "
+            [href]="navigation.authEntryLink('/auth/sign-in/other')"
             i18n="@@combinedOtherSignIn"
           >
             See other sign-in options

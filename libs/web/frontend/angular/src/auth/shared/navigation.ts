@@ -22,7 +22,6 @@ export class AuthNavigation {
 
   private readonly failedNotification = signal(false);
 
-  readonly passkeyEntry = this.links.passkeyEntry();
   readonly notificationFailed = this.failedNotification.asReadonly();
 
   clearNotification(): void {
@@ -73,7 +72,7 @@ export class AuthNavigation {
     return this.links.href(vault ? 'vault' : 'app', target);
   }
 
-  async complete(result?: Notified, newPersonalAccount?: string, passkeySignIn = false): Promise<boolean> {
+  async complete(result?: Notified, newPersonalAccount?: string): Promise<boolean> {
     this.failedNotification.set(result?.notificationSent === false);
 
     const full = this.session.full();
@@ -81,7 +80,8 @@ export class AuthNavigation {
 
     const welcome = full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount;
 
-    const target = full ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn) : this.pendingDestination();
+    const signedInDestination = welcome ? '/welcome' : (returnTo ?? '/home');
+    const target = full ? signedInDestination : this.pendingDestination();
 
     if (this.redirectToAuth(target)) {
       return true;
@@ -117,25 +117,13 @@ export class AuthNavigation {
   private pendingDestination(): string {
     const target = destination(this.session.snapshot());
 
-    if (!this.passkeyEntry || !target.startsWith('/auth/')) {
+    if (!target.startsWith('/auth/')) {
       return target;
     }
 
     const query = new URLSearchParams(this.returnQuery());
 
     return query.size ? `${target}?${query}` : target;
-  }
-
-  private fullDestination(returnTo: string | null, welcome: boolean, passkeySignIn: boolean): string {
-    if (welcome) {
-      return '/welcome';
-    }
-
-    if (passkeySignIn && (!returnTo || returnTo === '/vault')) {
-      return '/vault?open=personal';
-    }
-
-    return returnTo ?? '/home';
   }
 
   private redirectToAuth(target: string): boolean {

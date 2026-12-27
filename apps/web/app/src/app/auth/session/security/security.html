@@ -7,26 +7,19 @@
 
   <div class="grid divide-y divide-muted/30">
     <section class="grid gap-1 py-3">
-      <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
+      <h2 appUI uiSize="sm" i18n="@@accountPasskey">Passkey</h2>
 
-      <p appUI tone="muted" i18n="@@authPasskeysDescription">Manage the passkeys you use to sign in.</p>
-
-      <a
-        appUI
-        class="inline-flex min-h-11 w-fit items-center"
-        routerLink="/security/passkeys"
-        i18n="@@authManagePasskeys"
-      >
-        Manage passkeys
-      </a>
+      <p appUI tone="muted" i18n="@@accountPasskeyDescription">
+        Use the same passkey to sign in and unlock your vault.
+      </p>
 
       <a
         appUI
         class="inline-flex min-h-11 w-fit items-center"
         [href]="links.href('vault', '/vault/passkeys')"
-        i18n="@@vaultUnlockPasskeys"
+        i18n="@@accountManagePasskey"
       >
-        Vault passkeys
+        Manage passkey
       </a>
     </section>
 

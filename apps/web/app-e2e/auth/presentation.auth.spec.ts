@@ -165,7 +165,6 @@ test(
     });
 
     for (const [path, role, action] of [
-      ['passkeys', 'link', 'Add a passkey'],
       ['totp', 'button', 'Set up authenticator'],
       ['recovery-codes', 'button', 'Replace backup codes'],
       ['password', 'button', 'Remove password'],
@@ -193,11 +192,15 @@ test(
       });
     }
 
-    await page.goto(surfacePath('app', '/en/security/passkeys'));
+    await page.goto(surfacePath('app', '/en/security'));
 
-    await expect(page.getByRole('link', { name: 'Add a passkey', exact: true })).toHaveAttribute(
+    await page.getByRole('link', { name: 'Manage passkey', exact: true }).click();
+
+    await expect(page).toHaveURL(surfacePath('vault', '/en/vault/passkeys'));
+
+    await expect(page.getByRole('link', { name: 'Create my passkey', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('vault', '/en/vault/passkeys/create'),
+      '/en/vault/passkeys/create',
     );
 
     await page.route('**/api/auth/providers', (route) =>

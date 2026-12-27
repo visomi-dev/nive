@@ -17,7 +17,6 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
 import { recoveryBackupReady } from '../db/recovery-enrollment-status';
@@ -88,7 +87,6 @@ export class Home {
   private expenseStorageKey: string | null = null;
 
   protected readonly opening = inject(HomeOpening);
-  protected readonly openingEnabled = inject(SurfaceLinks).passkeyEntry();
   protected readonly today = inject(LedgerDay).today;
 
   protected readonly openingExpense = signal(false);
@@ -434,9 +432,7 @@ export class Home {
 
   private readonly publishHeader = afterRenderEffect({
     write: () => {
-      if (this.openingEnabled) {
-        this.updateOpeningHeader();
-      }
+      this.updateOpeningHeader();
     },
   });
 

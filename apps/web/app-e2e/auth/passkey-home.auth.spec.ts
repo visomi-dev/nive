@@ -9,7 +9,6 @@ import {
   copyAccountPasskey,
   expect,
   logout,
-  passkeyEntry,
   signInDestination,
   test,
   virtualPasskey,
@@ -379,9 +378,6 @@ const expenseActivations = {
 };
 
 test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'] }, () => {
-  // eslint-disable-next-line playwright/no-skipped-test -- The passkey entry is enabled for this cohort only.
-  test.skip(!passkeyEntry, 'Requires the passkey entry cohort');
-
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`paints the mark and balance on the first frame of a fast ${colorScheme} entry`, async ({ page }) => {
       const button = await enter(page, colorScheme);

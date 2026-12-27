@@ -380,6 +380,8 @@ for (const primary of ['PIN', 'passkey']) {
 
       await page.context().setExtraHTTPHeaders(authClientHeaders());
 
+      await waitForRequestWindow(20);
+
       await page.getByRole('link', { name: 'Your 12 words', exact: true }).click();
 
       await page.getByRole('button', { name: 'Set up another backup', exact: true }).click();

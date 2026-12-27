@@ -10,6 +10,7 @@ test(
       for (const path of [
         'sign-up',
         'sign-in',
+        'sign-in/other',
         'sign-up/password',
         'sign-in/password',
         'sign-in/verify',
@@ -30,7 +31,7 @@ test(
         expect(target.searchParams.get('returnTo')).toBe(`/${locale}/home`);
       }
 
-      for (const path of ['google/link', 'passkeys/enroll', 'reauthenticate']) {
+      for (const path of ['google/link', 'reauthenticate']) {
         const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 0 });
         const html = await response.text();
 

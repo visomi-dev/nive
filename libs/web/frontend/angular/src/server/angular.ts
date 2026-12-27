@@ -54,13 +54,12 @@ function splitDocument(
   html: string,
   locale: string,
   nonce: string,
-  { origins, surface, passkeyEntry }: { origins: Origins; surface: 'auth' | 'app' | 'vault'; passkeyEntry?: boolean },
+  { origins, surface }: { origins: Origins; surface: 'auth' | 'app' | 'vault' },
 ): string {
   // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
   const base = `/${locale}/`;
   const metadata = [
     ['web-surface', surface],
-    ['web-passkey-entry', passkeyEntry ? 'enabled' : ''],
     ['web-site-origin', origins.site],
     ['web-auth-origin', origins.auth],
     ['web-app-origin', origins.app],
@@ -80,7 +79,6 @@ export type ServerOptions = {
   observability?: Observability;
   origins?: Origins;
   surface?: 'auth' | 'app' | 'vault';
-  passkeyEntry?: boolean;
   errorMode?: 'managed' | 'inherited';
   helmetMode?: 'managed' | 'inherited';
   trustProxy?: string[] | 1;
@@ -108,9 +106,8 @@ function protectedRedirect(request: Request, auth: AuthRenderContext, options: S
   return signIn.href;
 }
 
-function passkeyEntryRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
+function vaultSignInRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
   if (
-    !options.passkeyEntry ||
     !options.origins ||
     (auth.session && auth.session.access !== 'anonymous') ||
     !/^\/(en|es)\/auth\/sign-in\/?$/.test(request.path)
@@ -136,7 +133,7 @@ function documentRedirect(
   options: ServerOptions,
   surface: NonNullable<ServerOptions['surface']>,
 ): string | undefined {
-  const signIn = surface === 'auth' ? passkeyEntryRedirect(request, auth, options) : undefined;
+  const signIn = surface === 'auth' ? vaultSignInRedirect(request, auth, options) : undefined;
 
   return signIn ?? protectedRedirect(request, auth, options);
 }
@@ -161,7 +158,6 @@ export function createAngularApp(
     return splitDocument(shell, locale, shellNonce!, {
       origins: options.origins!,
       surface,
-      passkeyEntry: options.passkeyEntry,
     });
   };
   let engine: AngularNodeAppEngine | undefined;
@@ -380,7 +376,6 @@ export function createAngularApp(
         auth,
         origins: options.origins,
         surface,
-        passkeyEntry: options.passkeyEntry,
       })
       .then(async (rendered) => {
         if (!rendered) {
@@ -425,7 +420,6 @@ export function createAngularApp(
             ? splitDocument(html, locale, nonce, {
                 origins: options.origins,
                 surface,
-                passkeyEntry: options.passkeyEntry,
               })
             : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
 

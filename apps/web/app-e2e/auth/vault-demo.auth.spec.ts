@@ -18,6 +18,7 @@ import {
   test,
   vaultUnlockUrl,
 } from './support/fixtures';
+import { openSignInMethods } from './support/sign-in-providers';
 
 test(
   'shows the vault list and keeps privacy copy out of the settings rows in both languages',
@@ -62,7 +63,7 @@ test(
 
     await page.goto('/en/vault');
 
-    await expect(page).toHaveURL(/\/auth\/sign-in/);
+    await expect(page).toHaveURL(/\/passkey\/sign-in/);
 
     await signupWithUnavailableBackup(page);
 
@@ -267,6 +268,8 @@ test(
     await logout(page);
 
     await page.goto(workspace);
+
+    await openSignInMethods(page);
 
     await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 

@@ -31,12 +31,12 @@ it('aborts a superseded verification before its response can change the session'
   const api = TestBed.inject(AuthHttp);
   const http = TestBed.inject(HttpTestingController);
   const controller = new AbortController();
-  const operation = api.request('POST', '/passkeys/authentication/verify', {}, controller.signal);
+  const operation = api.request('POST', '/passkeys/combined/authentication/verify', {}, controller.signal);
   const failure = expect(operation).rejects.toMatchObject({ name: 'AbortError' });
 
   await Promise.resolve();
 
-  const request = http.expectOne('/api/auth/passkeys/authentication/verify');
+  const request = http.expectOne('/api/auth/passkeys/combined/authentication/verify');
 
   expect(request.request.headers.get('x-auth-locale')).toBe('es');
 

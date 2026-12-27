@@ -1,5 +1,5 @@
 <section class="flex min-w-0 flex-col gap-4">
-  <header [class]="navigation.passkeyEntry ? 'space-y-2' : 'space-y-3'">
+  <header class="space-y-2">
     <h1 appUI appNavigationHeading i18n="@@authRecoverTitle">Recover your account</h1>
 
     <p appUI tone="muted" i18n="@@authRecoveryUniform">If this email has a Nive account, we'll send a code.</p>
@@ -13,7 +13,7 @@
     <a
       appUI
       routerLink="/auth/device-approval"
-      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
+      [queryParams]="navigation.returnQuery()"
       class="inline-flex min-h-11 items-center self-start"
       i18n="@@authUseOpenDevice"
     >
@@ -23,7 +23,7 @@
     <a
       appUI
       routerLink="/auth/forgot-password"
-      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
+      [queryParams]="navigation.returnQuery()"
       class="inline-flex min-h-11 items-center self-start"
       i18n="@@authOnlyResetPassword"
     >
@@ -34,7 +34,7 @@
       appUI
       variant="muted"
       routerLink="/auth/sign-in"
-      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
+      [queryParams]="navigation.returnQuery()"
       class="inline-flex min-h-11 items-center self-start"
       i18n="@@authBackSignIn"
     >
