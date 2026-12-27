@@ -6,6 +6,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import { validateApproval } from '../devices/service';
 import { normalizeEmail } from '../email/normalization';
+import { blocksLegacyRecovery } from '../passkeys/recovery-eligibility';
 import { hashPassword, verifyPassword } from '../password/crypto';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { Flows, unavailable, type Flow } from '../shared/flows';
@@ -28,7 +29,7 @@ export async function completeEnrollment(
   user: User,
   grant: Flow,
   sid: string,
-  { method, methodId }: { method: 'passkey' | 'password'; methodId?: string },
+  { method, methodId, config }: { method: 'passkey' | 'password'; methodId?: string; config: AuthConfig },
 ) {
   if (
     grant.userId !== user.id ||
@@ -41,6 +42,8 @@ export async function completeEnrollment(
 
   if (grant.data.sourceApprovalId) {
     await validateApproval(tx, grant.data.sourceApprovalId, user.id, user.authVersion);
+  } else {
+    await requireLegacyRecovery(tx, user, config);
   }
 
   if (method === 'passkey') {
@@ -70,10 +73,33 @@ export class Recovery {
 
     await this.proofs.limit(reset ? 'password-reset' : 'recovery', email, 5);
 
-    const [user] = await this.database
-      .select()
-      .from(users)
-      .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
+    const lookup = (database: Database | Transaction) =>
+      database
+        .select()
+        .from(users)
+        .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)));
+    let user: User | undefined;
+
+    if (reset || this.config.singlePasskeySignup === 'off') {
+      const [matched] = await lookup(this.database);
+
+      user = matched;
+    } else {
+      const eligible = await this.database.transaction(async (tx) => {
+        const [locked] = await lookup(tx).for('update');
+
+        if (!locked) {
+          return undefined;
+        }
+
+        const blocked = await blocksLegacyRecovery(tx, locked, Boolean(this.config.googleClientId));
+
+        return blocked ? undefined : locked;
+      });
+
+      user = eligible;
+    }
+
     let factorProven = false;
 
     if (current?.id === user?.id && current?.level === 'full') {
@@ -153,6 +179,8 @@ export class Recovery {
         throw unavailable();
       }
 
+      await requireLegacyRecovery(tx, user, this.config, resetPassword === undefined);
+
       this.proofs.code(flow, code);
       const active = await this.factors.active(tx, user.id);
       let proven = false;
@@ -205,7 +233,9 @@ export class Recovery {
   }
 
   async bindGrant(previousSid: string, newSid: string, current: Principal) {
-    if (!current.grantId) {
+    const id = current.level === 'passkey-recovery' ? current.methodId : current.grantId;
+
+    if (!id) {
       return;
     }
 
@@ -217,7 +247,8 @@ export class Recovery {
         .set({ sessionId: newSid })
         .where(
           and(
-            eq(flows.id, current.grantId!),
+            eq(flows.id, id),
+            eq(flows.purpose, current.level === 'passkey-recovery' ? 'replace_passkey' : 'enrollment'),
             eq(flows.sessionId, previousSid),
             eq(flows.userId, current.id),
             eq(flows.authVersion, current.version),
@@ -245,6 +276,10 @@ export class Recovery {
 
       if (grant.userId !== user.id || grant.authVersion !== user.authVersion) {
         throw unavailable();
+      }
+
+      if (!grant.data.sourceApprovalId) {
+        await requireLegacyRecovery(tx, user, this.config);
       }
 
       await tx
@@ -315,7 +350,19 @@ export class Recovery {
 
       await this.proofs.consume(tx, proof);
 
-      return completeEnrollment(tx, user, grant, sid, { method: 'password' });
+      return completeEnrollment(tx, user, grant, sid, { method: 'password', config: this.config });
     });
+  }
+}
+
+async function requireLegacyRecovery(tx: Transaction, user: User, config: AuthConfig, recovery = true) {
+  if (!recovery || config.singlePasskeySignup === 'off') {
+    return;
+  }
+
+  const blocked = await blocksLegacyRecovery(tx, user, Boolean(config.googleClientId));
+
+  if (blocked) {
+    throw unavailable();
   }
 }

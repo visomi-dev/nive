@@ -118,3 +118,9 @@ export function requireRecoveryAuthentication(user: Express.User): void {
     throw new AuthHttpError(401, 'reauthentication_required');
   }
 }
+
+export function requireVaultOrigin(request: Request, config: AuthConfig): void {
+  if (request.get('origin') !== config.origin || request.get('host') !== new URL(config.origin).host) {
+    throw new AuthHttpError(403, 'permission_denied');
+  }
+}

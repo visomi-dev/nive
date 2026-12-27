@@ -1,5 +1,5 @@
 import { routes } from '@visomi-stack/web-backend-shared';
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Router } from 'express';
 
 import type { Authorization } from '../shared/authorization';
@@ -13,12 +13,16 @@ import {
   vaultPasskeyContracts,
 } from './contract';
 import type { PasskeysController } from './controller';
+import { passkeyRecoveryContracts } from './recovery-contract';
 
 export function createPasskeyRouter(
   controller: PasskeysController,
   authenticated: Authorization['authenticated'],
 ): Router {
   const router = Router();
+  const full = authenticated();
+  const continuation: RequestHandler = (request, response, next) =>
+    request.user?.level === 'passkey-recovery' ? next() : full(request, response, next);
 
   routes.register(
     router,
@@ -41,19 +45,44 @@ export function createPasskeyRouter(
       { contract: combinedPasskeyContracts.authenticate, handler: controller.authenticateCombined },
       { contract: combinedPasskeyContracts.stepUpOptions, handler: controller.combinedAuthenticationOptions },
       { contract: combinedPasskeyContracts.stepUpVerify, handler: controller.authenticateCombined },
+      {
+        contract: replacementContracts.options,
+        handler: controller.replacementOptions,
+        beforeValidation: [continuation],
+      },
+      { contract: replacementContracts.verify, handler: controller.stageReplacement, beforeValidation: [continuation] },
+      {
+        contract: replacementContracts.commit,
+        handler: controller.commitReplacement,
+        beforeValidation: [continuation],
+      },
+      {
+        contract: replacementContracts.cancel,
+        handler: controller.cancelReplacement,
+        beforeValidation: [continuation],
+      },
     ],
     controller,
   );
-  router.use('/passkeys', authenticated());
+  routes.register(
+    router,
+    [
+      { contract: passkeyRecoveryContracts.request, handler: controller.recovery.requestRecovery },
+      { contract: passkeyRecoveryContracts.verify, handler: controller.recovery.verifyRecovery },
+      {
+        contract: replacementContracts.checklist,
+        handler: controller.recovery.replacementChecklist,
+        beforeValidation: [continuation],
+      },
+    ],
+    controller.recovery,
+  );
+  router.use('/passkeys', full);
   routes.register(
     router,
     [
       { contract: replacementContracts.start, handler: controller.startReplacement },
       { contract: replacementContracts.proof, handler: controller.proveReplacement },
-      { contract: replacementContracts.options, handler: controller.replacementOptions },
-      { contract: replacementContracts.verify, handler: controller.stageReplacement },
-      { contract: replacementContracts.commit, handler: controller.commitReplacement },
-      { contract: replacementContracts.cancel, handler: controller.cancelReplacement },
       { contract: firstPasskeyContracts.start, handler: controller.startFirstPasskey },
       { contract: firstPasskeyContracts.options, handler: controller.firstPasskeyOptions },
       { contract: firstPasskeyContracts.verify, handler: controller.verifyFirstPasskey },

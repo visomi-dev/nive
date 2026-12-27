@@ -27,6 +27,8 @@ import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
 import { PasskeysController } from './passkeys/controller';
 import { PasskeyChallenges } from './passkeys/challenges';
+import { PasskeyRecoveryController } from './passkeys/recovery-controller';
+import { PasskeyRecovery } from './passkeys/recovery';
 import { PasskeyReplacement } from './passkeys/replacement';
 import { FirstPasskeyProof } from './passkeys/first-proof';
 import { Passkeys } from './passkeys/service';
@@ -90,6 +92,8 @@ export function createAuthentication(options: {
     Passkeys,
     FirstPasskeyProof,
     PasskeyReplacement,
+    PasskeyRecovery,
+    PasskeyRecoveryController,
     PasskeyChallenges,
     Google,
     SessionHandoff,

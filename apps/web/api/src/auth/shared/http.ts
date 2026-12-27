@@ -21,10 +21,12 @@ export function saveSession(request: Request): Promise<void> {
 }
 
 export function sessionView(request: Request) {
-  const user = request.user;
+  const level = request.user?.level;
+  const restricted = level === 'passkey-recovery';
+  const user = restricted ? undefined : request.user;
 
   return {
-    authenticated: request.isAuthenticated(),
+    authenticated: !restricted && request.isAuthenticated(),
     user: user
       ? {
           id: user.id,
@@ -34,7 +36,7 @@ export function sessionView(request: Request) {
         }
       : null,
     csrfToken: request.session.csrf,
-    access: user?.level ?? 'anonymous',
+    access: restricted ? 'anonymous' : (level ?? 'anonymous'),
     method: user?.method ?? null,
     nextStep: sessionNextStep(user),
   };
