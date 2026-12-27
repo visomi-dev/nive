@@ -379,13 +379,14 @@ export class Home {
 
   private checkPendingOpening(): void {
     const owner = this.session.user()?.id;
+    const skipAutomatic = this.workspace.hasBinding() && this.workspace.skipAutomaticPasskey();
     const chained =
       this.view &&
       owner &&
       this.workspace.hasBinding() &&
       this.workspace.canUnlockPasskey() &&
       !this.workspace.missingPasskey() &&
-      !this.workspace.skipAutomaticPasskey() &&
+      !skipAutomatic &&
       pendingCombinedCredential(this.view, owner, 'personal');
 
     if (this.opening.carried()) {
@@ -393,7 +394,11 @@ export class Home {
     }
 
     if (this.checkedVault() && !this.workspace.busy() && !chained) {
-      this.opening.cancel();
+      if (skipAutomatic && this.state() === 'locked') {
+        this.opening.finishAtUnlock();
+      } else {
+        this.opening.cancel();
+      }
     }
   }
 
