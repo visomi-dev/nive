@@ -25,7 +25,6 @@
   @if (!showContinue) {
     @if (session.providers()?.google?.enabled || session.providersLoading()) {
       <app-google-button
-        class="entry-signup-google"
         [checking]="!session.providers()?.google?.enabled"
         [disabled]="action.busy()"
         (processing)="action.setProcessing($event)"

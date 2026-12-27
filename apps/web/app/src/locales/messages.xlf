@@ -1599,7 +1599,7 @@
         <source> Try Google again </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-button/google-button.html</context>
-          <context context-type="linenumber">44,47</context>
+          <context context-type="linenumber">43,46</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authGoogleLinkProgress" datatype="html">
