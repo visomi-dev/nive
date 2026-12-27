@@ -29,11 +29,12 @@ function authInventory(): Inventory {
 }
 
 describe('PR auth stress selection', () => {
-  test('selects directly changed specs on each browser that discovers them', () => {
+  test('creates one job per directly changed spec and browser that discovers it', () => {
     const changed = [passkeys, access, authSpec('deleted'), 'apps/web/app/src/app/db/example-pairing-code.ts'];
 
     expect(authStressJobs('pull_request', () => changed, authInventory)).toEqual([
-      { project: 'web-app-e2e', browser: 'auth-chromium', specs: [access, passkeys] },
+      { project: 'web-app-e2e', browser: 'auth-chromium', specs: [access] },
+      { project: 'web-app-e2e', browser: 'auth-chromium', specs: [passkeys] },
       { project: 'web-app-e2e', browser: 'auth-firefox', specs: [access] },
       { project: 'web-app-e2e', browser: 'auth-webkit', specs: [access] },
     ]);
@@ -53,9 +54,16 @@ describe('PR auth stress selection', () => {
     const changed = [vault, password, passkeys, cloud, password, access];
 
     expect(authStressJobs('pull_request', () => changed, authInventory).map(({ specs }) => specs)).toEqual([
-      [access, cloud, passkeys, password],
-      [access, cloud, password],
-      [access, cloud, password],
+      [access],
+      [cloud],
+      [passkeys],
+      [password],
+      [access],
+      [cloud],
+      [password],
+      [access],
+      [cloud],
+      [password],
     ]);
   });
 });
