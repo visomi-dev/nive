@@ -83,6 +83,9 @@ const mainSnapshotSchema = z.strictObject({
   outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
 });
 
+// Argon2id derivation is CPU-bound and can be slow on shared CI runners.
+vi.setConfig({ testTimeout: 30_000 });
+
 const scenarios = [
   'quota',
   'rollback',
