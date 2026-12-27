@@ -296,7 +296,7 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
     return { status: saved && saved.revoked ? 'revoked' : 'not_enrolled' };
   }
 
-  return { status: 'locked', pinWrapping: saved.pinWrapping ?? ('pin-only-v1' as const) };
+  return { status: 'locked', pinWrapping: saved.pinWrapping };
 }
 
 async function localStatus(
@@ -315,7 +315,7 @@ async function localStatus(
 
     if (kind === 'vault-status') {
       if (storage.enrollment) {
-        showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+        showPinProtection({ pinWrapping: storage.pinWrapping }, output);
       }
 
       await writeCliBatchNotices(storage.batchNotices);
@@ -362,12 +362,12 @@ function showPinProtection(result: object, output: VaultTerminal['output']) {
 
 type VaultTerminalReview = Pick<VaultTerminal, 'directory' | 'signal' | 'output'>;
 
-async function bootstrap(path: string | undefined, invoke: Invoke, { directory, signal, output }: VaultTerminalReview) {
+async function bootstrap(path: string | undefined, invoke: Invoke, { signal, output }: VaultTerminalReview) {
   if (!path) {
     throw new Error('usage');
   }
 
-  const file = await readPlanForApply(path, directory);
+  const file = await readPlanForApply(path);
   const parsed = bootstrapPlanSchema.safeParse(file.value);
 
   if (!parsed.success) {

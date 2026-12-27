@@ -48,7 +48,7 @@ function preferWorkspace(
   kind: VaultWorkspaceKind,
   selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
 ): boolean {
-  if ((item.kind ?? 'personal') !== kind || (kind === 'personal' && !item.owner)) {
+  if (item.kind !== kind || (kind === 'personal' && !item.owner)) {
     return false;
   }
 
@@ -567,7 +567,7 @@ export class VaultWorkspaces {
       for (const item of page.items) {
         if (item.deletingBackup) {
           kinds.delete(workspaceKey(item));
-        } else if (item.kind) {
+        } else {
           kinds.set(workspaceKey(item), item.kind);
         }
       }

@@ -1,17 +1,13 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { tsImport } from 'tsx/esm/api';
 
 import { maxStatementFileRows } from './import-limits';
 import { mapImportTable, readImportCsv, readImportWorkbook } from './import-file-table';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
 import { applyImportReconciliation } from './import-reconciliation-apply';
-import { addAccount, emptyLedger, ledgerSchema, parseLedger, renameAccount, type Ledger } from './ledger';
+import { addAccount, emptyLedger, ledgerSchema, parseLedger, type Ledger } from './ledger';
 
 it('maps BOM, semicolon, date formats, debit and credit columns and exact decimal comma amounts', () => {
   const table = readImportCsv(
@@ -110,52 +106,8 @@ it('keeps worksheets distinct when their names normalize to the same locator', a
 
 const serialize = (ledger: Ledger): unknown => JSON.parse(JSON.stringify(ledgerSchema.parse(ledger)));
 
-describe('Personal ledger compatibility with runtime 0.1.1', () => {
-  const source = 'libs/shared/finance/src/lib';
-  // The pre-PR ledger parser shipped with @gonive/mcp 0.1.1.
-  const baseline = '8c274cafddd63ca7f1f4c8d7a194e4fdb0a7a282';
-  const root = new URL('../../../../../', import.meta.url);
+describe('indexed Personal import evidence', () => {
   const accountId = '10000000-0000-4000-8000-000000000001';
-  let directory: string;
-  let released: { parseLedger: (input: unknown) => Ledger };
-
-  beforeAll(async () => {
-    const archive = execFileSync('git', ['archive', '--format=zip', baseline, source], { cwd: root });
-    const temporary = fileURLToPath(new URL('tmp/', root));
-
-    await mkdir(temporary, { recursive: true });
-
-    const created = await mkdtemp(join(temporary, 'ledger-0.1.1-'));
-    const files = unzipSync(archive, { filter: ({ name }) => name.endsWith('.ts') && !name.endsWith('.spec.ts') });
-
-    directory = created;
-
-    await Promise.all(
-      Object.entries(files).map(([name, contents]) => writeFile(join(directory, name.split('/').at(-1)!), contents)),
-    );
-
-    const parser = await tsImport(join(directory, 'ledger.ts'), import.meta.url);
-
-    released = parser;
-  });
-
-  afterAll(async () => {
-    if (directory) {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it.each([1, 2] as const)('keeps an ordinary version %i save readable by the released parser', (version) => {
-    const ledger = addAccount({ ...emptyLedger(), version }, accountId, {
-      name: 'Synthetic account',
-      currency: 'MXN',
-      openingMinor: '0',
-    });
-    const saved = serialize(renameAccount(ledger, accountId, 'Renamed synthetic account'));
-
-    expect(saved).toMatchObject({ version });
-    expect(released.parseLedger(saved)).toEqual({ ...parseLedger(saved), version: 2 });
-  });
 
   it.each([
     ['Synthetic bank', 'post', 'Synthetic bank'],
@@ -163,7 +115,7 @@ describe('Personal ledger compatibility with runtime 0.1.1', () => {
     ['Movimientos (MXN)', 'skip', 'Movimientos _MXN_'],
     ['  Dépôts_2.1- A  ', 'post', 'Dépôts_2.1- A'],
     ['(ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW)', 'post', '_ABCDEFGHIJKLMNOPQRSTUVWXYZZYXW'],
-  ] as const)('writes worksheet %j with action %s in the released schema', async (sheet, action, storedSheet) => {
+  ] as const)('writes worksheet %j with action %s in the current projection', async (sheet, action, storedSheet) => {
     const files = await workbookFiles();
     const workbook = 'xl/workbook.xml';
 
@@ -195,9 +147,8 @@ describe('Personal ledger compatibility with runtime 0.1.1', () => {
     });
     const imported = await applyImportReconciliation(ledger, approved, [accountId]);
     const saved = serialize(imported);
-    const reopened = released.parseLedger(saved);
+    const reopened = parseLedger(saved);
 
-    expect(reopened).toEqual(parseLedger(saved));
     expect(reopened.version).toBe(2);
     expect(reopened.imports[0].rowOutcomes).toMatchObject([
       { sourceIdentity: { position: { sheet: storedSheet, row: 3 } } },

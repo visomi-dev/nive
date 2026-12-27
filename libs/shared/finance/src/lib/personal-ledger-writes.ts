@@ -106,7 +106,7 @@ export async function reuseStagedPersonalLedgerBlocks(
   }
 
   const [publish, ...retired] = plan.publish;
-  const index = parsePersonalLedgerIndex(publish.text)!;
+  const index = parsePersonalLedgerIndex(publish.text);
   const indexRevision = units.find(({ objectId }) => objectId === personalLedgerObjectId)?.revision ?? 0;
 
   if (indexRevision !== publish.expectedRevision) {

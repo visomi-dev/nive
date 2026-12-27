@@ -9,7 +9,6 @@ import {
   syncBatchBody,
   syncEventSchema,
   syncHeadSchema,
-  syncWriteBody,
   type SyncEvent,
   type SyncStateMembership,
 } from './sync-contract';
@@ -20,7 +19,7 @@ export const syncPublishProofSchema = z.strictObject({
   operationId: operationIdSchema,
   signature: encodedBytes(64),
   count: z.number().int().min(1).max(maxSyncBatchWrites),
-  protocol: z.union([z.literal(1), z.literal(2)]),
+  protocol: z.literal(2),
   localAgent: z.boolean(),
 });
 export type SyncPublishProof = z.infer<typeof syncPublishProofSchema>;
@@ -69,7 +68,6 @@ export async function verifySyncPublish(
   if (
     events.length !== count ||
     !first ||
-    (protocol === 1 && count !== 1) ||
     signer?.memberKind !== 'device' ||
     !record ||
     record.payload.change.kind === 'revoke'
@@ -85,10 +83,7 @@ export async function verifySyncPublish(
 
   const base = { cursor: first.cursor - 1, checkpoint: first.previousCheckpoint };
   const writes = events.map(({ envelope }) => ({ expectedRevision: envelope.context.revision - 1, envelope }));
-  const body =
-    protocol === 1
-      ? syncWriteBody({ protocol, operationId, head: base, ...writes[0] })
-      : syncBatchBody({ protocol, operationId, head: base, writes });
+  const body = syncBatchBody({ protocol, operationId, head: base, writes });
   const bodyHash = await crypto.digest(JSON.stringify(body));
   const key = { ...head.key, generation };
   const message = deviceActionMessage({

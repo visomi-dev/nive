@@ -5,22 +5,22 @@ import { z } from 'zod';
 import { browser, prepare, vector, type FixtureWindow } from './support/browser';
 
 const histories = [
-  [1, 'events'],
-  [2, 'events'],
-  [1, 'snapshot'],
-  [2, 'snapshot'],
-  [1, 'different snapshot ciphertext'],
-  [1, 'previously observed before snapshot'],
+  [true, 'events'],
+  [false, 'events'],
+  [true, 'snapshot'],
+  [false, 'snapshot'],
+  [true, 'different snapshot ciphertext'],
+  [true, 'previously observed before snapshot'],
 ] as const;
 
-it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async (version, source) => {
+it.each(histories)('preserves v2 outbox and draft rows (editable: %s) after %s', async (draftEditable, source) => {
   const page = await browser.newPage();
-  const fixture = { ...vector.data, protocol: version, history: source };
+  const fixture = { ...vector.data, editable: draftEditable, history: source };
 
   try {
     await prepare(page);
 
-    const rows = await page.evaluate(async ({ context, protocol, history }) => {
+    const rows = await page.evaluate(async ({ context, editable, history }) => {
       const { api, contracts } = (globalThis as FixtureWindow).fixtureModules;
       const owner = crypto.randomUUID();
       const storage = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
@@ -34,7 +34,8 @@ it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async
       const operationId = contracts.createOperationId(crypto);
       const member = { envelope, expectedRevision: 0 };
       const value = contracts.syncPendingWriteSchema.parse({
-        ...(protocol === 1 ? { protocol, ...member } : { protocol, writes: [member] }),
+        protocol: 2,
+        writes: [member],
         operationId,
         head,
         authorization: {
@@ -64,12 +65,12 @@ it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async
 
       try {
         const localDraftId = crypto.randomUUID();
-        const draft = protocol === 1 ? envelope : [envelope];
+        const draft = editable ? envelope : [envelope];
         const associationKey = ['local-draft', stream];
 
         await storage.saveLocalDraft(draftKey, undefined, draft, () => undefined, stream);
 
-        await storage.enqueue(stream, value, pin, { localDraftId });
+        await storage.enqueue(stream, value, pin, { localDraftId, ...(editable && { editable: true as const }) });
 
         const queued = await read(stream);
         const storedDraft = await read(JSON.stringify(['local-draft', draftKey]));
@@ -163,7 +164,7 @@ it.each(histories)('preserves protocol-%s outbox and draft rows after %s', async
     const mismatch = source === 'different snapshot ciphertext';
 
     expect(rows.writes.map((row) => storedOutbox.parse(row))).toMatchObject([
-      { seen: false, draft: version === 1 },
+      { seen: false, draft: draftEditable },
       { seen: false, draft: false },
       mismatch ? { seen: false, needsRebase: true, draft: false } : { seen: true, draft: false },
     ]);
@@ -214,12 +215,11 @@ it('atomically discards the pending write and only its matching local draft', as
         const newer = await seal('Edited synthetic draft');
         const draft = { key: draftKey, id: crypto.randomUUID(), envelope: original };
         const operationId = contracts.createOperationId(crypto);
-        const write = contracts.syncWriteSchema.parse({
-          protocol: 1,
+        const write = contracts.syncBatchSchema.parse({
+          protocol: 2,
           operationId,
           head,
-          envelope: original,
-          expectedRevision: 0,
+          writes: [{ expectedRevision: 0, envelope: original }],
           authorization: {
             key: context.key,
             target: context.target,
@@ -421,6 +421,7 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
         { ...end, previousCheckpoint: checkpoint, envelope: second },
       ];
       let pushed = false;
+      let pushes = 0;
       let failSecond = true;
       const replica = (storage: typeof firstStorage) =>
         new api.SyncReplica(stream, context.key, context.target, {
@@ -433,6 +434,7 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
           },
           transport: {
             async push(value) {
+              pushes++;
               pushed = JSON.stringify(value) === JSON.stringify(batch);
 
               return { ...end, protocol: 2 };
@@ -476,7 +478,9 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
 
       failSecond = false;
 
-      await replica(reopened).flush();
+      const afterRestart = replica(reopened);
+
+      await afterRestart.flush();
 
       const pending = await reopened.pending(stream);
       const secondRevision = await reopened.revision(stream, second.context.objectId);
@@ -527,6 +531,7 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
 
       return {
         pushed,
+        pushes,
         partial,
         firstRevision,
         retained: queued?.operationId === operationId,
@@ -540,6 +545,7 @@ it('keeps an IndexedDB batch until all its authenticated events have been commit
 
     expect(result).toEqual({
       pushed: true,
+      pushes: 2,
       partial: false,
       firstRevision: 1,
       retained: true,

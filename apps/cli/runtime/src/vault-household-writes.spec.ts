@@ -7,7 +7,7 @@ import { createHouseholdLedger, householdLedgerObjectId, type HouseholdLedger } 
 import {
   syncCheckpointMessage,
   syncReadSchema,
-  syncPushRequestSchema,
+  syncBatchSchema,
   syncWriteMembers,
   vaultLocalKey,
   type MembershipHead,
@@ -86,7 +86,8 @@ async function withHouseholdWriter(run: (fixture: WriterFixture) => Promise<void
 
       expect(path).toMatch(/\/sync\/push$/);
       requests.push({ kind: 'push', bytes });
-      const { protocols: _protocols, ...write } = syncPushRequestSchema.parse(body);
+      const { protocols: _protocols, ...payload } = body as Record<string, unknown>;
+      const write = syncBatchSchema.parse(payload);
 
       if (!('writes' in write) || !write.householdBlocks || !write.authorization) {
         throw new Error('Expected a signed Household batch');

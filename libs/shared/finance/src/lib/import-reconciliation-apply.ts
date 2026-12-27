@@ -295,7 +295,12 @@ export async function applyImportReconciliation(
 ): Promise<Ledger> {
   const digest = await importDigest(approved.batch);
 
-  if (ledger.imports.some((receipt) => receipt.digest === digest && !receipt.rowOutcomes)) {
+  if (
+    ledger.imports.some(
+      (receipt) =>
+        receipt.digest === digest && receipt.finalPlanDigest !== undefined && receipt.rowOutcomes === undefined,
+    )
+  ) {
     return ledger;
   }
 

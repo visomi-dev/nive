@@ -94,7 +94,7 @@ export const maxVaultPlaintextBytes = 1_048_576;
 
 export const dataEnvelopeSchema = z.strictObject({
   format: z.literal('visomi.data'),
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.literal(2),
   algorithm: z.literal('A256GCM'),
   context: dataContextSchema,
   nonce: encodedBytes(12),
@@ -108,12 +108,12 @@ export type KeyDomain = z.infer<typeof keyDomainSchema>;
 export type DataContext = z.infer<typeof dataContextSchema>;
 export type DataEnvelope = z.infer<typeof dataEnvelopeSchema>;
 
-export function dataAad(context: DataContext, version: DataEnvelope['version'] = 1): string {
+export function dataAad(context: DataContext): string {
   const value = dataContextSchema.parse(context);
 
   return JSON.stringify([
     'visomi.data',
-    version,
+    2,
     'A256GCM',
     value.key.product,
     value.key.domain,
@@ -201,7 +201,7 @@ export function parseDataEnvelope(input: unknown): DataEnvelope {
   const result = dataEnvelopeSchema.safeParse(input);
 
   if (!result.success) {
-    if (input && typeof input === 'object' && 'version' in input && input.version !== 1 && input.version !== 2) {
+    if (input && typeof input === 'object' && 'version' in input && input.version !== 2) {
       throw new CryptoContractError('unsupported-version');
     }
 

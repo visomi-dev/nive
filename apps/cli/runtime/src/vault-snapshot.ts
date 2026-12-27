@@ -1,3 +1,6 @@
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
+
 import {
   dataEnvelopeSchema,
   deviceProofSchema,
@@ -7,11 +10,13 @@ import {
   signingPinSchema,
   syncHeadSchema,
   syncStateUnitSchema,
+  VaultError,
   wrappedKeySchema,
   wrappingContextSchema,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
+import { isPrivateFile } from './private-path';
 import { persistedRuntimeOutbox } from './vault-outbox';
 
 export const pinSchema = syncHeadSchema.extend({
@@ -37,7 +42,7 @@ export const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
 export type PinWrapping = z.infer<typeof pinWrappingSchema>;
 
 export const snapshot = z.strictObject({
-  pinWrapping: pinWrappingSchema.optional(),
+  pinWrapping: pinWrappingSchema,
   version: z.literal(1),
   revoked: z.boolean(),
   enrollment: enrollment.optional(),
@@ -54,6 +59,7 @@ export const snapshot = z.strictObject({
 export type Snapshot = z.infer<typeof snapshot>;
 export type Enrollment = z.infer<typeof enrollment>;
 export const initialSnapshot = (): Snapshot => ({
+  pinWrapping: 'pin-only-v1',
   version: 1,
   revoked: false,
   keys: {},
@@ -61,3 +67,46 @@ export const initialSnapshot = (): Snapshot => ({
   objects: {},
   pin: { cursor: 0, checkpoint: null, generation: 1, epoch: 1 },
 });
+
+export async function readPrivateJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  maxBytes: number,
+  schemaError?: string,
+): Promise<T | undefined> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return undefined;
+      }
+
+      throw error;
+    },
+  );
+
+  if (!file) {
+    return undefined;
+  }
+
+  try {
+    const info = await file.stat();
+
+    const privateFile = await isPrivateFile(path, info);
+
+    if (!privateFile || info.size > maxBytes) {
+      throw new VaultError('corrupt');
+    }
+
+    const contents = await file.readFile('utf8');
+
+    return schema.parse(JSON.parse(contents));
+  } catch (error) {
+    if (schemaError && error instanceof z.ZodError) {
+      throw new Error(schemaError, { cause: error });
+    }
+
+    throw new VaultError('corrupt');
+  } finally {
+    await file.close();
+  }
+}

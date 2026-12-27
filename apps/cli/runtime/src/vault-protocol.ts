@@ -132,19 +132,6 @@ export type Notice =
   | { approvalDigest: string; householdReview?: HouseholdReview };
 export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;
 
-export function vaultRequestFrames(
-  command: unknown,
-  acceptsBatchNotices: boolean,
-  householdCapacity: boolean,
-): unknown[] {
-  // Retry only when an earlier agent rejects the envelope before dispatch.
-  return [
-    ...(householdCapacity ? [{ acceptBatchNotices: true, acceptHouseholdCapacity: true, command }] : []),
-    ...(acceptsBatchNotices ? [{ acceptBatchNotices: true, command }] : []),
-    command,
-  ];
-}
-
 export function legacyVaultReply(result: object): object {
   if ('data' in result && result.data && typeof result.data === 'object' && 'capacity' in result.data) {
     // Published clients validate replies with strict schemas.

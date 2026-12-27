@@ -147,7 +147,7 @@ export class VaultLedger {
       transport: {
         pull: async (position, lifetime, capacity) => {
           const body = {
-            protocols: syncProtocol.supported,
+            protocols: [syncProtocol],
             head: position,
             limit: 100,
             writerState: true as const,
@@ -198,9 +198,7 @@ export class VaultLedger {
 
     if (
       storage.household &&
-      (pending.protocol === 2 && pending.householdBlocks
-        ? !this.householdBlocksEnabled
-        : saved && saved.value.version === 3)
+      (pending.householdBlocks ? !this.householdBlocksEnabled : saved && saved.value.version === 3)
     ) {
       await acknowledgePending(storage, id, pending.operationId);
 
@@ -417,17 +415,8 @@ export class VaultLedger {
     const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
     if (receipt) {
-      if (receipt.finalPlanDigest !== undefined || receipt.rowOutcomes) {
-        if (receipt.finalPlanDigest !== finalPlanDigest) {
-          throw new Error('import_conflict');
-        }
-      } else {
-        const batchDigest = await importDigest(plan.batch);
-        const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
-
-        if (receipt.digest !== batchDigest && receipt.digest !== replayDigest) {
-          throw new Error('import_conflict');
-        }
+      if (receipt.finalPlanDigest !== finalPlanDigest) {
+        throw new Error('import_conflict');
       }
 
       const updated = await recordImportReplay(ledger, plan.batch, plan.rowOptions);
@@ -556,7 +545,6 @@ export class VaultLedger {
 
     const pin = await this.replica.requireWriterAt(cursor);
 
-    this.replica.requireWriteProtocol(householdBatch || objects.length > 1 ? 2 : 1);
     const writes: SyncObjectWrite[] = [];
 
     for (const object of objects) {

@@ -46,7 +46,7 @@ const ledger = (movements: Ledger['movements']): Ledger => ({
 it('preserves movement order, Unicode, other ledger fields and totals through padded storage', async () => {
   const value = {
     ...ledger([movement(1, '2026-02'), movement(2, '2026-01', 'Café 🧾'), movement(3, '2026-02')]),
-    imports: [{ id: id(4), digest: 'a'.repeat(64) }],
+    imports: [{ id: id(4), digest: 'a'.repeat(64), finalPlanDigest: 'b'.repeat(64) }],
   };
   const { index, blocks } = splitPersonalLedger(value, ids());
 
@@ -58,7 +58,7 @@ it('preserves movement order, Unicode, other ledger fields and totals through pa
   ]);
   expect(index).not.toHaveProperty('movements');
   const stored = new Map(blocks.map(({ reference, text }) => [reference.objectId, { text, revision: 1 }]));
-  const decoded = await loadPersonalLedgerBlocks(parsePersonalLedgerIndex(JSON.stringify(index))!, async (objectId) =>
+  const decoded = await loadPersonalLedgerBlocks(parsePersonalLedgerIndex(JSON.stringify(index)), async (objectId) =>
     stored.get(objectId)!,
   );
 
@@ -143,7 +143,7 @@ it('stages fresh blocks before publishing when a large import touches many occup
   const plan = diffPersonalLedger(before, after, 2, newId);
   const oldIds = new Set(before.index.blocks.map(({ objectId }) => objectId));
   const staged = plan.stage.flat();
-  const index = parsePersonalLedgerIndex(plan.publish[0].text)!;
+  const index = parsePersonalLedgerIndex(plan.publish[0].text);
 
   expect(plan.stage).toHaveLength(2);
   expect(staged.every(({ objectId, expectedRevision }) => !oldIds.has(objectId) && expectedRevision === 0)).toBe(true);
@@ -182,7 +182,7 @@ it('excludes previously staged migration blocks from the retry quota check', asy
   expect(reused.stage.flat()).toHaveLength(first.stage[1].length);
   expect(personalLedgerWriteCapacity(reused).count).toBe(first.stage[1].length);
   expect(personalLedgerWriteCapacity(reused).bytes).toBeLessThan(personalLedgerWriteCapacity(retry).bytes);
-  expect(parsePersonalLedgerIndex(reused.publish[0].text)!.blocks.slice(0, committed.length)).toMatchObject(
+  expect(parsePersonalLedgerIndex(reused.publish[0].text).blocks.slice(0, committed.length)).toMatchObject(
     committed.map(({ objectId }) => ({ objectId, revision: 1 })),
   );
 });

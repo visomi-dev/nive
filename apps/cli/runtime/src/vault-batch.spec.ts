@@ -5,30 +5,18 @@ import { join } from 'node:path';
 
 import { createHouseholdLedger } from '@nive/household';
 import {
-  dataEnvelopeSchema,
-  deviceActionSchema,
-  deviceProofSchema,
-  membershipPinSchema,
-  membershipRecordSchema,
-  signingPinSchema,
   syncCheckpointMessage,
-  syncHeadSchema,
   syncPendingWriteSchema,
   syncReadSchema,
   syncStateUnit,
-  syncStateUnitSchema,
-  syncWriteSchema,
   syncWriteMembers,
   vaultLocalKey,
-  wrappedKeySchema,
-  wrappingContextSchema,
   type DataEnvelope,
   type MembershipHead,
   type SyncEvent,
 } from '@visomi-stack/shared-db';
 import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
-import { z } from 'zod';
 
 import { financeErrors } from './finance-errors';
 import { runHouseholdCommand } from './vault-cli';
@@ -36,52 +24,9 @@ import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttpError, VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
+import { snapshot as snapshotSchema } from './vault-snapshot';
 import { callVault, startVaultSocket, type HouseholdCommand, type ReportBatch } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
-
-// Snapshot schema from origin/main at ed8300b8, with its original strict object shapes.
-const pinSchema = syncHeadSchema.extend({
-  generation: z.number().int().positive(),
-  epoch: z.number().int().positive(),
-});
-const enrollment = z.strictObject({
-  binding: wrappingContextSchema,
-  anchor: membershipPinSchema,
-  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
-  joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
-});
-const runtimeOutbox = z.strictObject({
-  write: syncWriteSchema,
-  seen: z.boolean(),
-  needsRebase: z.literal(true).optional(),
-});
-const legacyOutbox = runtimeOutbox
-  .extend({
-    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
-  })
-  .transform(({ write, seen }) => ({
-    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
-    seen,
-    needsRebase: true as const,
-  }));
-const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
-
-const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
-
-const mainSnapshotSchema = z.strictObject({
-  pinWrapping: pinWrappingSchema.optional(),
-  version: z.literal(1),
-  revoked: z.boolean(),
-  enrollment: enrollment.optional(),
-  keys: z.record(
-    z.string(),
-    z.strictObject({ envelope: wrappedKeySchema, used: z.number().int().min(0).max(1_048_576) }),
-  ),
-  units: z.record(z.string(), dataEnvelopeSchema),
-  objects: z.record(z.string(), z.union([dataEnvelopeSchema, objectFence])),
-  pin: pinSchema,
-  outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
-});
 
 // Argon2id derivation is CPU-bound and can be slow on shared CI runners.
 vi.setConfig({ testTimeout: 30_000 });
@@ -91,7 +36,7 @@ const scenarios = [
   'rollback',
   'push outage',
   'already saved',
-  'protocol 1 restart',
+  'single-object restart',
   'discard followed by an interrupted write',
   408,
   418,
@@ -114,9 +59,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
   const signal = new AbortController().signal;
   const events: SyncEvent[] = [];
   const requests: PendingWrite[] = [];
-  let offline = true;
+  let offline = scenario === 'single-object restart';
   let loseResponse = false;
-  let protocol: 1 | 2 = 2;
+  const protocol = 2;
   let remoteWrite: DataEnvelope | undefined;
   let pushFailure: Error | undefined;
   let interruptPush: (() => void) | undefined;
@@ -159,7 +104,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
-        expect(request).toMatchObject({ protocols: [1, 2] });
+        expect(request).toMatchObject({ protocols: [2] });
 
         return {
           protocol,
@@ -288,6 +233,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
     interruptPush = undefined;
     const newer = await afterInterruption.pending(replica);
+    const interrupted = requests.length;
 
     await expect(resumed.readObject()).resolves.toMatchObject({ revision: 2 });
 
@@ -301,9 +247,11 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       { id: expect.any(String), code: 'sync_push_deferred', operationId: newer!.operationId },
     ]);
     expect(notices[0].id).not.toBe(notices[1].id);
-    expect(newer?.protocol).toBe(1);
+    expect(newer?.writes).toHaveLength(1);
 
     await expect(persisted.pending(replica)).resolves.toEqual(newer);
+
+    expect(requests.slice(interrupted)).toEqual([newer, newer]);
 
     await withAgent(async () => {
       await expect(
@@ -338,9 +286,13 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await ledger.sync();
 
-      await expect(ledger.writeObject(head, household('Synthetic initial ledger'), 0)).rejects.toThrow(
-        'synthetic_offline',
-      );
+      const write = ledger.writeObject(head, household('Synthetic initial ledger'), 0);
+
+      if (offline) {
+        await expect(write).rejects.toThrow('synthetic_offline');
+      } else {
+        await write;
+      }
     } finally {
       custody.close();
     }
@@ -349,9 +301,12 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
     const contents = await readFile(path, 'utf8');
     const snapshot = JSON.parse(contents);
 
-    expect(mainSnapshotSchema.parse(snapshot).outbox).toEqual({ write: requests[0], seen: false });
-
-    if (scenario === 'protocol 1 restart') {
+    if (scenario === 'single-object restart') {
+      expect(snapshotSchema.parse(snapshot).outbox).toMatchObject({
+        version: 2,
+        write: requests[0],
+        seen: false,
+      });
       offline = false;
       pushFailure = new VaultHttpError(503, 'vault_backup_unavailable');
       const notices: (string | undefined)[] = [];
@@ -360,7 +315,11 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
         const disk = await readFile(path, 'utf8');
         const persisted = await FileVaultStorage.open(directory, scope.scopeId);
 
-        expect(mainSnapshotSchema.parse(JSON.parse(disk)).outbox).toEqual({ write: requests[0], seen: false });
+        expect(snapshotSchema.parse(JSON.parse(disk)).outbox).toMatchObject({
+          version: 2,
+          write: requests[0],
+          seen: false,
+        });
         expect(persisted.batchNotices).toEqual(pending);
 
         notices.push(...pending.map(({ code }) => financeErrors.get(code)));
@@ -368,7 +327,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
         await acknowledge(pending.map((notice) => notice.id));
       };
 
-      for (const expected of [[message], [message, message]]) {
+      for (let restart = 0; restart < 2; restart++) {
         await withAgent(async () => {
           await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
 
@@ -377,20 +336,38 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
           const persisted = await FileVaultStorage.open(directory, scope.scopeId);
           const disk = await readFile(path, 'utf8');
 
-          expect(notices).toEqual(expected);
+          expect(notices).toEqual([message]);
           expect(persisted.batchNotices).toEqual([]);
 
           await expect(persisted.pending(id)).resolves.toEqual(requests[0]);
 
-          expect(mainSnapshotSchema.parse(JSON.parse(disk)).outbox).toEqual({
+          expect(snapshotSchema.parse(JSON.parse(disk)).outbox).toMatchObject({
             write: requests[0],
             seen: false,
           });
         });
       }
 
+      expect(requests.length).toBeGreaterThan(1);
+      expect(requests).toEqual(Array(requests.length).fill(requests[0]));
+
+      pushFailure = undefined;
+
+      await withAgent(async () => {
+        await expect(unlock(report)).resolves.toMatchObject({ status: 'unlocked' });
+      });
+
+      const synced = await FileVaultStorage.open(directory, scope.scopeId);
+
+      await expect(synced.pending(id)).resolves.toBeUndefined();
+
+      expect(events).toHaveLength(1);
+      expect(requests.at(-1)).toEqual(requests[0]);
+
       return;
     }
+
+    expect(snapshotSchema.parse(snapshot).outbox).toBeUndefined();
 
     const reopened = await FileVaultStorage.open(directory, scope.scopeId);
     const reopenedCustody = await RuntimeCustody.open(reopened, binding, new TextEncoder().encode('024681'), signal);
@@ -402,35 +379,13 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await reopenedCustody.vault.unlock(binding);
 
-      await expect(reopened.pending(id)).resolves.toEqual(requests[0]);
-
       const ledger = new VaultLedger(reopened, reopenedCustody, { head, records: [] }, api, signal);
 
-      offline = false;
-
-      pushFailure = new TypeError('fetch failed');
-
-      await expect(ledger.readObject()).resolves.toBeUndefined();
-
-      await expect(reopened.pending(id)).resolves.toEqual(requests[0]);
-
-      expect(reopened.batchNotices).toEqual([
-        { id: expect.any(String), code: 'sync_push_deferred', operationId: requests[0].operationId },
-      ]);
-
-      pushFailure = undefined;
-
-      await ledger.sync();
-
-      expect(requests[1]).toEqual(requests[0]);
-      expect(requests[2]).toEqual(requests[0]);
+      await expect(ledger.readObject()).resolves.toMatchObject({ revision: 1 });
 
       await expect(reopened.pending(id)).resolves.toBeUndefined();
 
-      const sidecar = await readFile(`${path}.notices`, 'utf8');
-
       expect(reopened.batchNotices).toEqual([]);
-      expect(JSON.parse(sidecar)).toEqual([]);
 
       const objects = ['Synthetic index', 'Synthetic movement block'].map((text) => ({
         objectId: crypto.randomUUID(),
@@ -464,6 +419,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
           expect(requests.at(-1)).toEqual(queued);
 
           pushFailure = undefined;
+          const attempts = requests.length;
 
           await expect(
             callHousehold({ kind: 'vault-status' }, (notices, acknowledge) =>
@@ -475,6 +431,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
           await expect(recovered.pending(id)).resolves.toBeUndefined();
 
+          expect(requests.slice(attempts)).toEqual([queued]);
           expect(recovered.batchNotices).toEqual([]);
         });
 
@@ -554,7 +511,7 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await resumed.sync();
 
-      expect(requests).toHaveLength(4);
+      expect(requests).toHaveLength(2);
 
       await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
 
@@ -590,19 +547,9 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       await afterInterruption.acknowledgeBatchNotices([discard.id]);
 
-      protocol = 1;
-
-      await resumed.sync();
-
-      await expect(resumed.writeObjects(head, next)).rejects.toMatchObject({ code: 'unsupported-version' });
-
-      await expect(afterInterruption.pending(id)).resolves.toBeUndefined();
-
       await resumed.writeObject(head, household('updated'), 2);
 
       await expect(resumed.readObject()).resolves.toMatchObject({ revision: 3, value: household('updated') });
-
-      protocol = 2;
 
       await resumed.sync();
 
@@ -612,7 +559,6 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
 
       const queued = await afterInterruption.pending(id);
 
-      protocol = scenario === 'rollback' ? 1 : 2;
       pushFailure =
         scenario === 'rollback'
           ? new VaultHttpError(400, 'sync_protocol_unsupported')
@@ -624,6 +570,8 @@ it.each(scenarios)('reconciles pending writes after %s', async (scenario) => {
       });
 
       await expect(afterInterruption.pending(id)).resolves.toEqual(queued);
+
+      expect(requests.at(-1)).toEqual(queued);
 
       const [notice] = afterInterruption.batchNotices;
 

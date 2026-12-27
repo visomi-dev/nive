@@ -1,5 +1,4 @@
-import { constants } from 'node:fs';
-import { open, readdir, rename, rm } from 'node:fs/promises';
+import { readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
@@ -33,7 +32,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
-import { isPrivateFile, syncDirectory, writePrivateFile } from './private-path';
+import { syncDirectory, writePrivateFile } from './private-path';
 import {
   activeNotices,
   addBatchNotice,
@@ -49,6 +48,7 @@ import {
   initialSnapshot,
   objectFence,
   pinSchema,
+  readPrivateJson,
   snapshot,
   type Enrollment,
   type PinWrapping,
@@ -88,40 +88,6 @@ export async function localHouseholdScope(directory: string, requested?: string)
   return scopes.values().next().value;
 }
 
-async function readPrivateJson<T>(path: string, schema: z.ZodType<T>, maxBytes: number): Promise<T | undefined> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return undefined;
-      }
-
-      throw error;
-    },
-  );
-
-  if (!file) {
-    return undefined;
-  }
-
-  try {
-    const info = await file.stat();
-
-    const privateFile = await isPrivateFile(path, info);
-
-    if (!privateFile || info.size > maxBytes) {
-      throw new VaultError('corrupt');
-    }
-
-    const contents = await file.readFile('utf8');
-
-    return schema.parse(JSON.parse(contents));
-  } catch {
-    throw new VaultError('corrupt');
-  } finally {
-    await file.close();
-  }
-}
-
 async function replacePrivateFile(
   path: string,
   contents: string,
@@ -159,7 +125,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   static async open(directory: string, householdScope?: string): Promise<FileVaultStorage> {
     const scopeId = householdScope === undefined ? undefined : z.uuid().parse(householdScope);
     const path = join(directory, scopeId ? `household-${scopeId}.json` : 'vault.json');
-    const saved = await readPrivateJson(path, snapshot, maxSnapshotBytes);
+    const saved = await readPrivateJson(path, snapshot, maxSnapshotBytes, 'vault_relink_required');
     const state = saved ?? initialSnapshot();
     const scope = state.enrollment?.binding.key.scope;
 
@@ -180,7 +146,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.enrollment);
   }
 
-  get pinWrapping(): PinWrapping | undefined {
+  get pinWrapping(): PinWrapping {
     return this.state.pinWrapping;
   }
 
@@ -215,7 +181,6 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         revoked,
         enrollment: undefined,
         outbox: undefined,
-        pinWrapping: undefined,
       });
     });
   }
@@ -375,7 +340,13 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   async requiresRebase(id: string, operationId: string): Promise<boolean> {
     this.requireReplica(id);
 
-    return this.state.outbox?.write.operationId === operationId && this.state.outbox.needsRebase === true;
+    const entry = this.state.outbox;
+
+    if (entry?.write.operationId !== operationId) {
+      return false;
+    }
+
+    return entry.needsRebase === true;
   }
 
   enqueue(
@@ -437,7 +408,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       const pending = entry.write;
 
       if (!replacement) {
-        if (pending.protocol === 2 && !entry.seen) {
+        if (!entry.seen) {
           const unpublished = batchProvenUnpublished(pending, entry, state.pin.cursor);
 
           addBatchNotice(state.notices, operationId, unpublished ? 'sync_batch_discarded' : 'sync_batch_unknown');
@@ -525,13 +496,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       await update(next);
 
       const { notices, outbox, ...state } = next;
-      const contents = JSON.stringify({
-        ...state,
-        outbox:
-          outbox?.write.protocol === 1
-            ? { write: outbox.write, seen: outbox.seen, needsRebase: outbox.needsRebase }
-            : outbox,
-      });
+      const contents = JSON.stringify({ ...state, outbox });
 
       if (Buffer.byteLength(contents) > maxSnapshotBytes) {
         throw new VaultError('quota');

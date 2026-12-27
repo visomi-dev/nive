@@ -51,7 +51,7 @@ it.each([false, true])(
 
     const syncPath = `${vaultBase(scoped.target)}/sync`;
     let { key, epoch } = approval.payload;
-    const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
+    const read = { protocol: 2 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
     const session = { id: f.member.actor.sessionId, user: f.member.actor.principal, csrf: f.member.browserAuth.csrf };
     const pull = () =>
       f.member.call(`${syncPath}/pull`, 'POST', signedPull(session.csrf, memberDevice, key, read, { epoch }));

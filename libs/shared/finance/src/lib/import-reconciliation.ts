@@ -242,7 +242,7 @@ export async function classifyImportReconciliation(
 
   const digest = await importDigest(batch);
   const recorded = readRecordedOutcomes(ledger, batch, digest, configuredRows);
-  const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = recorded;
+  const { outcomes, batchEffectsRecorded, receiptOnlyReplay, batchFileFallbacks } = recorded;
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
 
@@ -270,7 +270,7 @@ export async function classifyImportReconciliation(
       const recordedOutcome = option?.file
         ? (outcomes.get(identityKey) ?? batchFileFallbacks.get(batchKey))
         : outcomes.get(batchKey);
-      const movementId = recordedOutcome || legacyReplay ? undefined : option?.movementId;
+      const movementId = recordedOutcome || receiptOnlyReplay ? undefined : option?.movementId;
 
       if (seenOccurrences.has(identityKey)) {
         throw new Error('import_source_conflict');
@@ -308,7 +308,7 @@ export async function classifyImportReconciliation(
   const referencesByRow = contexts.map(({ account, row, recordedOutcome }) => {
     const reference = row.source.reference?.toLowerCase();
 
-    if (recordedOutcome || legacyReplay || !reference) {
+    if (recordedOutcome || receiptOnlyReplay || !reference) {
       return [];
     }
 
@@ -354,7 +354,7 @@ export async function classifyImportReconciliation(
   const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLink?: PaymentLink } => {
     const autoMatch = autoMatches[index];
     const match =
-      legacyReplay && !context.recordedOutcome
+      receiptOnlyReplay && !context.recordedOutcome
         ? { reason: 'replay' as const, allowedChoices: ['skip' as const], decision: { action: 'skip' as const } }
         : (classifyCfdiSettlement(ledger, context, contexts) ??
           classifyRow(ledger, context, referencesByRow[index], claimedIds, {

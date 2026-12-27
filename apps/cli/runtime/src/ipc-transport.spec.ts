@@ -104,7 +104,7 @@ it('exports a 2,000-row plan over 4 MB and reads it for apply', async () => {
 
     expect(info.size).toBeGreaterThan(4_000_000);
 
-    const file = await readPlanForApply(path, directory);
+    const file = await readPlanForApply(path);
     const command = applyFinanceCommand.parse({ kind: 'apply-plan', plan: readFinancePlan(file.value) });
 
     expect(command.plan).toEqual(plan);

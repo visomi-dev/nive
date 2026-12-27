@@ -5,6 +5,7 @@ import {
   createOperationId,
   operationWindowMs,
   retentionDayMs,
+  syncBatchBody,
   syncRecoverySchema,
   syncStateBody,
   type SyncHead,
@@ -18,6 +19,7 @@ import { SaasRecords } from '../../src/db/records';
 
 import { base, collection, fixture, grant, mutation, policy, resource } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   deliver,
@@ -227,7 +229,7 @@ describe('explicit bounded persistence retention', () => {
       f.owner.call(
         `${path}/pull`,
         'POST',
-        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 1, head, signedState: true }),
+        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 2, head, signedState: true }),
       );
     const empty = await pullSigned(initialHead);
 
@@ -236,10 +238,10 @@ describe('explicit bounded persistence retention', () => {
     const one = push(device, proof);
     const first = await f.owner.call(`${path}/push`, 'POST', one);
     const deletion = push(device, proof, {
-      head: first.body as unknown as SyncHead,
+      head: pushHead(first.body),
       epoch: 1,
       revision: 2,
-      id: one.envelope.context.objectId,
+      id: one.writes[0].envelope.context.objectId,
       kind: 'tombstone',
     });
     const second = await f.owner.call(`${path}/push`, 'POST', deletion);
@@ -254,15 +256,15 @@ describe('explicit bounded persistence retention', () => {
     await resource.db
       .update(units)
       .set({ updatedAt: ago(31) })
-      .where(and(scoped(units, f), eq(units.id, one.envelope.context.objectId)));
+      .where(and(scoped(units, f), eq(units.id, one.writes[0].envelope.context.objectId)));
 
     const withoutProof = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 100 });
 
     expect(withoutProof.body).toMatchObject({ events: 0, tombstones: 0 });
 
     const membership = await membershipHead(f.owner, f.target);
-    const secondHead = second.body as unknown as SyncHead;
-    const certificate = await signedState(device, membership, secondHead, [deletion.envelope]);
+    const secondHead = pushHead(second.body);
+    const certificate = await signedState(device, membership, secondHead, [deletion.writes[0].envelope]);
     const needed = await pullSigned(secondHead);
 
     expect(needed.body).toMatchObject({ checkpointRequested: true });
@@ -282,22 +284,18 @@ describe('explicit bounded persistence retention', () => {
     });
     expect(published).toMatchObject({
       status: 200,
-      body: second.body,
+      body: secondHead,
     });
 
     const covered = await pullSigned(secondHead);
 
     expect(covered.body).not.toHaveProperty('checkpointRequested');
 
-    const third = await f.owner.call(
-      `${path}/push`,
-      'POST',
-      push(device, proof, { head: second.body as unknown as SyncHead }),
-    );
+    const third = await f.owner.call(`${path}/push`, 'POST', push(device, proof, { head: pushHead(second.body) }));
 
     expect(third.status).toBe(200);
 
-    const notAged = await pullSigned(third.body as unknown as SyncHead);
+    const notAged = await pullSigned(pushHead(third.body));
     const staleCertificate = await f.owner.call(`${path}/checkpoint`, 'POST', certificate);
 
     expect(notAged.body).not.toHaveProperty('checkpointRequested');
@@ -308,7 +306,7 @@ describe('explicit bounded persistence retention', () => {
       .set({ createdAt: ago(31) })
       .where(and(scoped(events, f), eq(events.cursor, 3)));
 
-    const aged = await pullSigned(third.body as unknown as SyncHead);
+    const aged = await pullSigned(pushHead(third.body));
 
     expect(aged.body).toMatchObject({ checkpointRequested: true });
 
@@ -324,7 +322,9 @@ describe('explicit bounded persistence retention', () => {
     await resource.db
       .update(streams)
       .set({
-        snapshotUnits: [{ objectId: one.envelope.context.objectId, revision: 0, generation: 1, envelope: null }],
+        snapshotUnits: [
+          { objectId: one.writes[0].envelope.context.objectId, revision: 0, generation: 1, envelope: null },
+        ],
       })
       .where(scoped(streams, f));
 
@@ -368,7 +368,7 @@ describe('explicit bounded persistence retention', () => {
       operationId: oldOperation,
       fingerprint: 'synthetic-old',
       cursor: 1,
-      checkpoint: (first.body as unknown as SyncHead).checkpoint!,
+      checkpoint: pushHead(first.body).checkpoint!,
       createdAt: ago(31),
     });
 
@@ -377,9 +377,9 @@ describe('explicit bounded persistence retention', () => {
       f.owner.call(
         `${path}/pull`,
         'POST',
-        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 1, head }),
+        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 2, head }),
       );
-    const old = await pull(first.body as unknown as SyncHead);
+    const old = await pull(pushHead(first.body));
     const freshClient = await pull({ cursor: 0, checkpoint: null });
     const reader = identity(device.encryption);
     const readerProof = await request(f.owner, f.target, reader);
@@ -403,16 +403,16 @@ describe('explicit bounded persistence retention', () => {
         f.owner.browserAuth.csrf,
         reader,
         proof.key,
-        { protocol: 1, head: { cursor: 0, checkpoint: null }, signedState: true },
+        { protocol: 2, head: { cursor: 0, checkpoint: null }, signedState: true },
         { epoch: 2 },
       ),
     );
 
     expect(checkpoint.status).toBe(200);
     expect(syncRecoverySchema.parse(checkpoint.body)).toMatchObject({
-      floor: second.body,
+      floor: secondHead,
       proof: certificate,
-      units: [{ objectId: one.envelope.context.objectId, revision: 2, envelope: null }],
+      units: [{ objectId: one.writes[0].envelope.context.objectId, revision: 2, envelope: null }],
     });
 
     await resource.db.update(streams).set({ snapshotProof: null, snapshotUnits: null }).where(scoped(streams, f));
@@ -424,7 +424,7 @@ describe('explicit bounded persistence retention', () => {
         f.owner.browserAuth.csrf,
         reader,
         proof.key,
-        { protocol: 1, head: initialHead, signedState: true },
+        { protocol: 2, head: initialHead, signedState: true },
         { epoch: 2 },
       ),
     );
@@ -446,15 +446,15 @@ describe('explicit bounded persistence retention', () => {
       f.owner.call(
         `${path}/pull`,
         'POST',
-        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 1, head, signedState: true }, { epoch: 2 }),
+        signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocol: 2, head, signedState: true }, { epoch: 2 }),
       );
-    const atFloor = await pullCurrent(second.body as unknown as SyncHead);
+    const atFloor = await pullCurrent(pushHead(second.body));
     const wrongFloor = await pullCurrent({ cursor: 2, checkpoint: Buffer.alloc(32, 5).toString('base64url') });
-    const rollback = await pullCurrent({ ...(third.body as unknown as SyncHead), cursor: 4 });
+    const rollback = await pullCurrent({ ...pushHead(third.body), cursor: 4 });
     const [grave] = await resource.db
       .select()
       .from(units)
-      .where(and(scoped(units, f), eq(units.id, one.envelope.context.objectId)));
+      .where(and(scoped(units, f), eq(units.id, one.writes[0].envelope.context.objectId)));
 
     expect(result.body).toMatchObject({ receipts: 1, events: 2, tombstones: 1 });
     expect(old.body).toEqual({ error: 'sync_history_expired' });
@@ -468,18 +468,21 @@ describe('explicit bounded persistence retention', () => {
       `${path}/push`,
       'POST',
       push(device, proof, {
-        head: third.body as unknown as SyncHead,
+        head: pushHead(third.body),
         epoch: 2,
         revision: 1,
-        id: one.envelope.context.objectId,
+        id: one.writes[0].envelope.context.objectId,
       }),
     );
-    const expired = push(device, proof, { head: third.body as unknown as SyncHead, epoch: 2 });
+    const expired = push(device, proof, { head: pushHead(third.body), epoch: 2 });
 
     expired.operationId = oldOperation;
     const { authorization: _authorization, ...signedBody } = expired;
 
-    expired.authorization = authorize(device, proof.key, 2, 'sync', { body: signedBody, operationId: oldOperation });
+    expired.authorization = authorize(device, proof.key, 2, 'sync', {
+      body: syncBatchBody(signedBody),
+      operationId: oldOperation,
+    });
     const replay = await f.owner.call(`${path}/push`, 'POST', expired);
     const again = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 1 });
 
@@ -495,12 +498,12 @@ describe('explicit bounded persistence retention', () => {
     const path = `${vaultBase(f.target)}/sync/push`;
     const a = push(device, proof);
     const first = await f.owner.call(path, 'POST', a);
-    const b = push(device, proof, { head: first.body as unknown as SyncHead });
+    const b = push(device, proof, { head: pushHead(first.body) });
     const second = await f.owner.call(path, 'POST', b);
     const membership = await membershipHead(f.owner, f.target);
-    const certificate = await signedState(device, membership, second.body as unknown as SyncHead, [
-      a.envelope,
-      b.envelope,
+    const certificate = await signedState(device, membership, pushHead(second.body), [
+      a.writes[0].envelope,
+      b.writes[0].envelope,
     ]);
 
     const published = await f.owner.call(`${vaultBase(f.target)}/sync/checkpoint`, 'POST', certificate);
@@ -552,15 +555,15 @@ describe('explicit bounded persistence retention', () => {
     const remaining = await resource.db.select().from(events).where(scoped(events, f));
 
     expect(limited.body).toMatchObject({ events: 1 });
-    expect(after).toMatchObject({ floorCursor: 1, floorCheckpoint: (first.body as unknown as SyncHead).checkpoint });
+    expect(after).toMatchObject({ floorCursor: 1, floorCheckpoint: pushHead(first.body).checkpoint });
     expect(remaining.map((row) => row.cursor)).toEqual([2]);
     const last = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 1 });
     const final = await f.owner.call(
       `${vaultBase(f.target)}/sync/pull`,
       'POST',
       signedPull(f.owner.browserAuth.csrf, device, proof.key, {
-        protocol: 1,
-        head: second.body as unknown as SyncHead,
+        protocol: 2,
+        head: pushHead(second.body),
       }),
     );
 

@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import { createOperationId, syncBatchSchema, syncWriteSchema, vaultLocalKey } from '@visomi-stack/shared-db';
+import { createOperationId, syncBatchSchema, vaultLocalKey } from '@visomi-stack/shared-db';
 import { createPinMethodId, encodeBytes, replicaId, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -76,12 +76,11 @@ async function openNoticeFixture(directory: string, scopeId?: string) {
     new TextEncoder().encode('Synthetic ledger data'),
   );
   const operationId = createOperationId(crypto);
-  const write = syncWriteSchema.parse({
-    protocol: 1,
+  const write = syncBatchSchema.parse({
+    protocol: 2,
     operationId,
     head: { cursor: 0, checkpoint: null },
-    envelope,
-    expectedRevision: 0,
+    writes: [{ expectedRevision: 0, envelope }],
     authorization: {
       key,
       target: key.scope,
@@ -100,7 +99,7 @@ async function openNoticeFixture(directory: string, scopeId?: string) {
   return { storage, write, id: replicaId(binding.ownerId, key, key.scope) };
 }
 
-it('removes a deferred notice when its protocol-1 write is discarded', async () => {
+it('keeps the unknown-outcome notice after discarding a deferred one-object write', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-notice-discard-'));
 
   try {
@@ -116,8 +115,8 @@ it('removes a deferred notice when its protocol-1 write is discarded', async () 
 
     const sidecar = await readFile(join(directory, 'vault.json.notices'), 'utf8');
 
-    expect(storage.batchNotices).toEqual([]);
-    expect(JSON.parse(sidecar)).toEqual([]);
+    expect(storage.batchNotices).toMatchObject([{ code: 'sync_batch_unknown', operationId: write.operationId }]);
+    expect(JSON.parse(sidecar)).toEqual(storage.batchNotices);
 
     await expect(storage.pending(id)).resolves.toBeUndefined();
   } finally {
@@ -131,8 +130,7 @@ it('hides a persisted discard notice until its matching outbox entry is gone', a
 
   try {
     const { storage, write, id } = await openNoticeFixture(directory);
-    const { envelope, expectedRevision, ...request } = write;
-    const batch = syncBatchSchema.parse({ ...request, protocol: 2, writes: [{ envelope, expectedRevision }] });
+    const batch = write;
     const code = 'sync_batch_discarded';
     const notice = { id: crypto.randomUUID(), operationId: write.operationId, code };
     const snapshot = join(directory, 'vault.json');
@@ -184,8 +182,7 @@ it('redelivers a discard notice after an interrupted snapshot update and househo
 
   try {
     const { storage, write, id } = await openNoticeFixture(directory, scopeId);
-    const { envelope, expectedRevision, ...request } = write;
-    const batch = syncBatchSchema.parse({ ...request, protocol: 2, writes: [{ envelope, expectedRevision }] });
+    const batch = write;
     const notice = { id: crypto.randomUUID(), operationId: write.operationId, code: 'sync_batch_discarded' };
 
     await storage.enqueue(id, batch);
@@ -379,7 +376,7 @@ it.each(['personal', 'household'] as const)('shows pending notices in %s CLI sta
   }
 });
 
-it('sends the 0.1.1 frame sequence for a status request without notice opt-in', async () => {
+it('returns status without consuming notices when the caller does not opt in', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
   const scopeId = crypto.randomUUID();
   const notices = [{ id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' }];

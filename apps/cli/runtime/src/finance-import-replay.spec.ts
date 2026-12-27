@@ -23,7 +23,7 @@ import {
 import { importReview, runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
 import { McpSession } from './mcp-session';
 
-it('reserves request IDs for replays of saved file outcomes and legacy receipts', async () => {
+it('reserves request IDs for replays of saved file outcomes and runtime receipt-only records', async () => {
   const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
   const { file: _file, ...row } = referenceLess;
   const group = { ...ambiguousBatch.groups[0], rows: [row] };
@@ -77,25 +77,25 @@ it('reserves request IDs for replays of saved file outcomes and legacy receipts'
   expect(write).toHaveBeenCalledTimes(2);
 
   const batchDigest = await importDigest(withoutFile);
-  const legacy = { id: randomUUID(), digest: batchDigest };
+  const receiptOnly = { id: randomUUID(), digest: batchDigest, finalPlanDigest: 'a'.repeat(64) };
 
-  save({ ...before, imports: [legacy] });
+  save({ ...before, imports: [receiptOnly] });
 
   await expect(
-    reviewMcpImport({ ...ambiguousBatch, requestId: legacy.id }, client, '/synthetic', request, invoke),
+    reviewMcpImport({ ...ambiguousBatch, requestId: receiptOnly.id }, client, '/synthetic', request, invoke),
   ).resolves.toEqual({ status: 'already_applied' });
 
   expect(client.elicitInput).not.toHaveBeenCalled();
 
-  const legacyReplay = await prepare({ ...ambiguousBatch, requestId: randomUUID() });
+  const receiptReplay = await prepare({ ...ambiguousBatch, requestId: randomUUID() });
 
-  await expect(apply(legacyReplay)).resolves.toEqual({ status: 'already_applied' });
+  await expect(apply(receiptReplay)).resolves.toEqual({ status: 'already_applied' });
 
-  const legacyPlanDigest = await runtimeImportPlanDigest(legacyReplay);
+  const receiptPlanDigest = await runtimeImportPlanDigest(receiptReplay);
 
   expect(ledger().imports).toEqual([
-    legacy,
-    { ...compact, id: legacyReplay.batch.requestId, finalPlanDigest: legacyPlanDigest },
+    receiptOnly,
+    { ...compact, id: receiptReplay.batch.requestId, finalPlanDigest: receiptPlanDigest },
   ]);
   expect(write).toHaveBeenCalledTimes(3);
 });

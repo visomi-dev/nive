@@ -36,7 +36,7 @@ const scopeTuple = (value) => [value.kind, value.tenantId, value.groupId ?? null
 function dataAad(context) {
   return JSON.stringify([
     'visomi.data',
-    1,
+    2,
     'A256GCM',
     context.key.product,
     context.key.domain,
@@ -60,6 +60,15 @@ function encrypt(keyBytes, aadText, value, iv) {
   cipher.setAAD(Buffer.from(aadText, 'utf8'));
 
   return Buffer.concat([cipher.update(value), cipher.final(), cipher.getAuthTag()]).toString('base64url');
+}
+
+function padData(value) {
+  const padded = Buffer.alloc(Math.max(4096, 2 ** Math.ceil(Math.log2(value.length + 4))));
+
+  padded.writeUInt32BE(value.length);
+  value.copy(padded, 4);
+
+  return padded;
 }
 
 function wrappingVector(context, wrappingSalt, nonce) {
@@ -122,11 +131,11 @@ const fixture = {
   derivedWrappingKeyHex: personal.derivedWrappingKeyHex,
   data: {
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     context: referenceContext,
     nonce: referenceNonce.toString('base64url'),
-    ciphertext: encrypt(referenceKey, referenceAad, referencePlaintext, referenceNonce),
+    ciphertext: encrypt(referenceKey, referenceAad, padData(referencePlaintext), referenceNonce),
   },
   wrapped: personal.wrapped,
   household,
@@ -165,11 +174,11 @@ const matrix = [
   const nonce = Buffer.alloc(12, index + 16);
   const serialized = JSON.stringify({
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     context,
     nonce: nonce.toString('base64url'),
-    ciphertext: encrypt(key, aad, plaintext, nonce),
+    ciphertext: encrypt(key, aad, padData(plaintext), nonce),
   });
 
   return { id, dataKeyHex: key.toString('hex'), plaintextHex: plaintext.toString('hex'), aad, serialized };
@@ -177,7 +186,7 @@ const matrix = [
 
 for (const [name, value] of [
   ['crypto-v1.json', fixture],
-  ['data-matrix-v1.json', matrix],
+  ['data-matrix-v2.json', matrix],
 ]) {
   const path = new URL(`../../../../shared/db/fixtures/${name}`, import.meta.url);
   const serialized = `${JSON.stringify(value, null, 2)}\n`;

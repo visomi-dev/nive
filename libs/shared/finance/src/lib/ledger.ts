@@ -1,14 +1,6 @@
 import { z } from 'zod';
 
-import {
-  type accountInput,
-  accountRecord,
-  currency,
-  ledgerLabel,
-  legacyAccount,
-  positiveMinor,
-  signedTotalMinor,
-} from './accounts';
+import { type accountInput, accountRecord, currency, ledgerLabel, positiveMinor, signedTotalMinor } from './accounts';
 import {
   budgetLinePeriod,
   budgetPeriodKind,
@@ -67,7 +59,6 @@ const movementFields = {
 
 const transactionInput = z.strictObject({ ...movementFields, kind: z.enum(['income', 'expense']) });
 const legacyTransfer = z.strictObject({ ...movementFields, kind: z.literal('transfer'), destinationId: z.uuid() });
-const legacyMovement = z.discriminatedUnion('kind', [transactionInput, legacyTransfer]);
 
 export const movementInput = z.discriminatedUnion('kind', [
   transactionInput,
@@ -91,10 +82,6 @@ export const movementRecord = z.strictObject({
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
   revisions: z.array(movementRevision).optional(),
-});
-const legacyMovementRecord = movementRecord.extend({
-  movement: legacyMovement,
-  revisions: z.array(movementRevision.extend({ movement: legacyMovement })).optional(),
 });
 
 export const budgetLine = z
@@ -181,16 +168,9 @@ const ledgerFields = {
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
   imports: z.array(importReceipt).max(1000).default([]),
 };
-const legacyLedger = z.strictObject({
-  ...ledgerFields,
-  version: z.literal(1),
-  accounts: z.array(legacyAccount).max(100),
-  movements: z.array(legacyMovementRecord).max(maxLedgerMovements),
-  history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
-});
 const currentLedger = z.strictObject({
   ...ledgerFields,
-  version: z.literal([1, 2, cfdi.cfdiLedgerVersion]),
+  version: z.literal([2, cfdi.cfdiLedgerVersion]),
   accounts: z.array(accountRecord).max(100),
   ...cfdi.cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
@@ -204,7 +184,7 @@ export const personalLedgerFields = currentLedger.omit({ version: true, movement
 export const ledgerSchema = currentLedger.overwrite((ledger) => {
   const upgrade = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : undefined;
 
-  return { ...ledger, version: upgrade ?? (ledger.version === 1 && legacyLedger.safeParse(ledger).success ? 1 : 2) };
+  return { ...ledger, version: upgrade ?? 2 };
 });
 export type Ledger = z.infer<typeof ledgerSchema>;
 export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
@@ -216,11 +196,11 @@ export class LedgerUpgradeRequired extends Error {
 export function parseLedger(input: unknown): Ledger {
   const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-  if (Number.isInteger(version) && version !== 1 && version !== 2 && version !== cfdi.cfdiLedgerVersion) {
+  if (Number.isInteger(version) && version !== 2 && version !== cfdi.cfdiLedgerVersion) {
     throw new LedgerUpgradeRequired();
   }
 
-  return ledgerSchema.parse(version === 1 ? legacyLedger.parse(input) : input);
+  return ledgerSchema.parse(input);
 }
 
 export function addAccount(ledger: Ledger, id: string, input: z.infer<typeof accountInput>): Ledger {

@@ -51,6 +51,7 @@ it('removes only the confirmed vault while the directory refresh is pending', as
     scopeId: '22222222-2222-4222-8222-222222222222',
     owner: true,
     createdAt: '2026-01-01T00:00:00.000Z',
+    kind: 'personal' as const,
   };
   const other = { ...selected, scopeId: '33333333-3333-4333-8333-333333333333' };
   const initial = { items: [selected, other], next: null };
@@ -101,7 +102,7 @@ it('removes only the confirmed vault while the directory refresh is pending', as
   expect(directory.page()).toEqual(refreshed);
 });
 
-it('selects legacy Personal and Household independently across directory pages', async () => {
+it('selects Personal and Household independently across directory pages', async () => {
   const family = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
@@ -114,6 +115,7 @@ it('selects legacy Personal and Household independently across directory pages',
     scopeId: '44444444-4444-4444-8444-444444444444',
     owner: true,
     createdAt: '2026-02-01T00:00:00.000Z',
+    kind: 'personal' as const,
   };
   const invited = { ...family, scopeId: '55555555-5555-4555-8555-555555555555', owner: false };
   const vault = vi
@@ -159,6 +161,7 @@ it('keeps an existing directory page available if the next page fails to load', 
     scopeId: '22222222-2222-4222-8222-222222222222',
     owner: true,
     createdAt: '2026-01-01T00:00:00.000Z',
+    kind: 'personal' as const,
   };
   const first = { items: [item], next: item.scopeId };
   const other = { ...item, scopeId: '33333333-3333-4333-8333-333333333333' };
@@ -270,7 +273,7 @@ it('does not remember kinds from a directory page returned after the account cha
   expect(vault).toHaveBeenCalledTimes(2);
 });
 
-it('queries again when a directory entry has no known kind', async () => {
+it('rejects a directory entry without a kind and reads the next valid response', async () => {
   const untypedWorkspace = { ...workspace, kind: undefined };
   const vault = vi
     .fn<DatabaseHttp['vault']>()
@@ -278,7 +281,7 @@ it('queries again when a directory entry has no known kind', async () => {
     .mockResolvedValueOnce(directoryPage);
   const { directory, signal } = setup(vault);
 
-  await expect(directory.passkeyUse(workspace, signal)).resolves.toBeUndefined();
+  await expect(directory.passkeyUse(workspace, signal)).rejects.toThrow();
 
   await expect(directory.passkeyUse(workspace, signal)).resolves.toBe('personal');
 

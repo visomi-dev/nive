@@ -30,10 +30,7 @@ export function observePendingWrite(value: PendingWrite, events: readonly SyncEv
   return { observed, seen: observed === members.length };
 }
 
-function observeRecoveredBatch(
-  value: Extract<PendingWrite, { protocol: 2 }>,
-  units: readonly SyncStateUnit[],
-): boolean {
+function observeRecoveredBatch(value: PendingWrite, units: readonly SyncStateUnit[]): boolean {
   const byId = new Map(units.map((unit) => [unit.objectId, unit]));
 
   return value.writes.every(({ envelope }) => {
@@ -54,10 +51,6 @@ export function recoverPendingWrite(
   units: readonly SyncStateUnit[],
   events: readonly SyncEvent[],
 ) {
-  if (value.protocol === 1) {
-    return { observed: 0, seen: false, needsRebase: true as const };
-  }
-
   const progress = observePendingWrite(value, events, entry.observed);
   const seen = entry.seen || progress.seen || observeRecoveredBatch(value, units);
 

@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import {
   membershipRecordSchema,
-  syncHeadSchema,
   verifyMembershipRecord,
   type DeviceDelivery,
   type MembershipRecord,
@@ -10,7 +9,17 @@ import {
 import { membershipCrypto } from '../../src/db/device-proof';
 
 import { fixture } from './support/persistence';
-import { boot, deliver, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
+import {
+  pushHead,
+  boot,
+  deliver,
+  identity,
+  membershipHead,
+  push,
+  request,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 it('binds historical grants to the current signer, recipient, generation and exact approval body', async () => {
   const f = await fixture();
@@ -108,7 +117,7 @@ it('binds historical grants to the current signer, recipient, generation and exa
     `${vaultBase(f.target)}/sync/push`,
     'POST',
     push(signer, first, {
-      head: syncHeadSchema.parse(created.body),
+      head: pushHead(created.body),
       epoch: approved.payload.epoch,
       revision: 1,
       kind: 'record',

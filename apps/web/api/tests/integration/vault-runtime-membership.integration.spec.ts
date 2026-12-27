@@ -73,7 +73,7 @@ it.each(['bootstrap', 'join'] as const)('recognizes a runtime vault member after
   pairingNotice.mockClear().mockRejectedValueOnce(new Error('Synthetic unavailable notification transport'));
   const pull = async () => {
     const { key, pin } = await membershipHead(f.owner, target);
-    const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
+    const read = { protocol: 2 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
     const authorization = authorize(device, key, pin.epoch, 'sync', {
       body: syncReadBody(read, session.csrf),
       operationId: createOperationId(globalThis.crypto),

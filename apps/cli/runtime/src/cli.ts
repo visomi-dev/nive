@@ -12,6 +12,7 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
@@ -377,6 +378,8 @@ const messages = new Map([
   ],
   ['plan_cleanup_failed', 'The plan was applied. Remove the exported plaintext file.'],
   ['pin-invalid', 'Enter a matching six-digit PIN.'],
+  ['ledger_upgrade_required', ledgerUpgradeMessage],
+  ['vault_relink_required', vaultRelinkMessage],
   ['corrupt', 'Vault unlock or verification failed. Check the PIN and local vault state.'],
   ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],

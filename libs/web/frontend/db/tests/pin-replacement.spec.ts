@@ -83,12 +83,11 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
         const encryptionKey = await cipher.importDataKey(raw);
         const envelope = await cipher.seal(encryptionKey, context, new Uint8Array([1]));
         const operationId = contracts.createOperationId(crypto);
-        const write = {
-          protocol: 1 as const,
+        const write = contracts.syncBatchSchema.parse({
+          protocol: 2 as const,
           operationId,
-          expectedRevision: 0,
+          writes: [{ expectedRevision: 0, envelope }],
           head: { cursor: 0, checkpoint: null },
-          envelope,
           authorization: {
             key: old.key,
             target: old.key.scope,
@@ -99,7 +98,7 @@ it('rolls back an interrupted PIN swap and atomically removes every superseded w
             bodyHash: checkpoint,
             signature: api.encodeBytes(new Uint8Array(64)),
           },
-        };
+        });
 
         await replica.advanceControl(id, { epoch: pin.epoch, generation: 2 });
 

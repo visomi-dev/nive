@@ -38,7 +38,7 @@ it('reconciles restored writer state before sealing or enqueueing and preserves 
           transport: {
             push: async () => undefined,
             pull: async ({ cursor }) => ({
-              protocol: 1,
+              protocol: 2,
               epoch: 1,
               generation: 1,
               phase: 'ready',
@@ -116,11 +116,10 @@ it('reconciles restored writer state before sealing or enqueueing and preserves 
         const replacement = await vault.encrypt(next, clear);
         const operationId = contracts.createOperationId(crypto);
         const pending = {
-          protocol: 1 as const,
+          protocol: 2 as const,
           operationId,
-          expectedRevision: 1,
+          writes: [{ expectedRevision: 1, envelope: replacement }],
           head: { cursor: 1, checkpoint },
-          envelope: replacement,
           authorization: {
             key: context.key,
             target: context.target,

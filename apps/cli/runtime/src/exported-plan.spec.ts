@@ -6,7 +6,7 @@ import { type ChangePlan } from '@nive/finance';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { reviewMcpChanges } from './bootstrap-mcp';
-import { writeExportedPlan } from './exported-plan';
+import { readPlanForApply, writeExportedPlan } from './exported-plan';
 import * as privatePath from './private-path';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -50,7 +50,7 @@ it.each(['applied', 'already_applied'])(
     const unmarked = join(directory, 'user-plan.json');
     const outside = join(root, 'outside.json');
     const linked = join(directory, `change-${crypto.randomUUID()}.json`);
-    const legacy = join(directory, `change-${crypto.randomUUID()}.json`);
+    const unmarkedGeneratedName = join(directory, `change-${crypto.randomUUID()}.json`);
 
     const exported = await reviewMcpChanges({ plan, exportPlan: true }, client, directory, request, apply);
 
@@ -62,7 +62,7 @@ it.each(['applied', 'already_applied'])(
       writeExportedPlan(other, JSON.stringify({ ...plan, requestId: crypto.randomUUID() })),
       writeExportedPlan(outside, serialized),
       fs.writeFile(unmarked, serialized),
-      fs.writeFile(legacy, serialized),
+      fs.writeFile(unmarkedGeneratedName, serialized),
     ]);
 
     if (process.platform !== 'win32') {
@@ -86,6 +86,7 @@ it.each(['applied', 'already_applied'])(
       [
         'other.json',
         'user-plan.json',
+        unmarkedGeneratedName.slice(directory.length + 1),
         ...(process.platform === 'win32' ? [] : [linked.slice(directory.length + 1)]),
       ].sort(),
     );
@@ -152,6 +153,25 @@ it('preserves a replaced export and reports cleanup failure with the successful 
   });
 
   await expect(fs.readFile(path, 'utf8')).resolves.toBe(replacement);
+});
+
+it.skipIf(process.platform === 'win32')('keeps a linked file and its target after applying the plan', async () => {
+  const target = join(root, 'export.json');
+  const linked = join(directory, 'linked.json');
+
+  await writeExportedPlan(target, serialized);
+
+  await fs.symlink(target, linked);
+
+  const opened = await readPlanForApply(linked);
+
+  expect(opened.value).toEqual(plan);
+
+  await opened.complete('applied');
+
+  const targetPath = await fs.realpath(target);
+
+  await expect(fs.realpath(linked)).resolves.toBe(targetPath);
 });
 
 it.each(['failed', 'cancelled'])('removes an export when writing is %s', async (outcome) => {

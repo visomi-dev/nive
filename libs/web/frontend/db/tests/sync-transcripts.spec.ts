@@ -18,7 +18,7 @@ type Step = {
 };
 
 const { transcripts, ...fixture } = JSON.parse(
-  readFileSync(new URL('../../../../shared/db/fixtures/sync-v1.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../shared/db/fixtures/sync-v2.json', import.meta.url), 'utf8'),
 ) as {
   dataKeys: Record<string, string>;
   events: Record<string, SyncEvent>;
@@ -104,7 +104,7 @@ it.each(transcripts)('replays the public sync transcript $id', async ({ id, step
                     pushed ||
                     protocols.length !== 1 ||
                     protocols[0] !== value.protocol ||
-                    JSON.stringify(value) !== JSON.stringify(contracts.syncWriteSchema.parse(request))
+                    JSON.stringify(value) !== JSON.stringify(contracts.syncBatchSchema.parse(request))
                   ) {
                     throw new Error('unexpected transcript push');
                   }
@@ -141,6 +141,7 @@ it.each(transcripts)('replays the public sync transcript $id', async ({ id, step
                 throw cause;
               },
             );
+
             const pin = await store.pin(stream);
             const unit = await store.unit(stream, objectId);
             const pending = await store.pending(stream);

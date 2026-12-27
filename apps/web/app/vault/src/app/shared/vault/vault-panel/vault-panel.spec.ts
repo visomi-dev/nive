@@ -38,7 +38,7 @@ const a: DataContext = {
 const b = { ...a, objectId: '55555555-5555-4555-8555-555555555555' };
 const envelope = (context: DataContext): DataEnvelope => ({
   format: 'visomi.data',
-  version: 1,
+  version: 2,
   algorithm: 'A256GCM',
   nonce: 'AAAAAAAAAAAAAAAA',
   ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAA',

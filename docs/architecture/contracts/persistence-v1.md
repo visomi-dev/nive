@@ -82,20 +82,22 @@ when they share the DEK. [`cryptoScopeSchema`, `scopeTuple`, `scopeContains` and
 ## Data envelope and AAD
 
 - Envelope order is `format, version, algorithm, context, nonce, ciphertext`.
-  The fixed values are `"visomi.data"`, `1` and `"A256GCM"`.
+  The fixed values are `"visomi.data"`, `2` and `"A256GCM"`.
 - Context order is `key, target, objectId, schemaVersion, revision, kind, previousCheckpoint`.
   `key` has fields `product, domain, scope, generation`. `target` is a scope and
   `objectId` is a protocol UUID. `kind` is `record`, `event`, `snapshot` or
   `tombstone`. `previousCheckpoint` is a 32-byte hash encoded as base64url or `null`.
 - AES-256-GCM uses a 32-byte scope/generation DEK, a fresh random 12-byte nonce
   per seal, the UTF-8 bytes of the array below as AAD, and a 16-byte tag appended
-  to the ciphertext. The plaintext is an opaque byte string of 0–1,048,576 bytes.
+  to the ciphertext. The encrypted bytes start with a four-byte big-endian plaintext length,
+  followed by the plaintext and padding to a power of two of at least 4 KiB.
+  The plaintext limit is 1,048,572 bytes.
 
 [`dataEnvelopeSchema`, `dataContextSchema`, `keyDomainSchema` and `dataAad`][crypto-contract],
 [`WebCryptoCipher.seal` and `WebCryptoCipher.open`][cipher].
 
 ```text
-["visomi.data",1,"A256GCM",product,domain,scopeTuple(key.scope),scopeTuple(target),
+["visomi.data",2,"A256GCM",product,domain,scopeTuple(key.scope),scopeTuple(target),
  generation,objectId,schemaVersion,revision,kind,previousCheckpoint]
 ```
 
@@ -170,7 +172,7 @@ WebKit compatibility. Zero-length or oversized results give `key-invalid`.
 **Device action.** Object order is `key, target, deviceId, operationId, epoch,
 action, bodyHash, signature`. The object has no version member. The signed
 array uses device-action framing version `2` and action `"sync"`. The sync
-protocol version stays `1`. The key domain identifies the registry. The target
+protocol uses version `2`. The key domain identifies the registry. The target
 tuple identifies the authorized stream independently of the registry's scope. `operationId` uses the protocol
 UUID schema here. Sync operation validation requires a lowercase UUIDv7 with
 issuance time in its first 48 bits. The signature covers the following array.
@@ -182,12 +184,14 @@ issuance time in its first 48 bits. The signature covers the following array.
  scopeTuple(target),deviceId,operationId,epoch,"sync",bodyHash]
 ```
 
-`bodyHash` is base64url SHA-256 of the UTF-8 compact JSON body. For a push, the
-object order is `protocol, operationId, expectedRevision, head, envelope`, with
-`protocol` equal to `1` and `head` ordered `cursor, checkpoint`. Embed the
-envelope as an object in its schema order. Both inline and object-backed pulls
-hash `["pull",offer,cursor,checkpoint,limit,csrf]`. The offer is the exact
-`protocols` array or the numeric `protocol` for a singleton request. Use the
+`bodyHash` is base64url SHA-256 of the UTF-8 compact JSON body. A push signs
+`["visomi.sync-batch",2,operationId,head.cursor,head.checkpoint,writes]`.
+Each signed member is `[expectedRevision,serializedEnvelope]` in request order.
+The envelope is embedded as a canonical JSON string. Append the
+`"household-blocks"` element when the capability is set. Both inline and
+object-backed pulls hash `["pull",offer,cursor,checkpoint,limit,csrf]` and
+any ordered extensions. The offer is the exact
+`protocols` array containing `2` or the numeric `protocol` of `2`. Use the
 parsed limit (default 25). For a watch, hash `["watch",1,csrf]`. `csrf` is the
 verified session's CSRF token. Every sync operation requires a current device
 owned by the session principal and the current key generation and epoch. A
@@ -197,8 +201,8 @@ bound to a different target, key domain, generation, or epoch yields
 `device_state_conflict`. A changed signed field fails signature verification.
 Device-action framing version `1` is retired. Previously signed requests and
 outbox entries need the new proof format.
-[`syncWriteSchema`, `syncHeadSchema`, `syncReadBody` and `syncWatchBody`][sync-contract],
-[`signSyncWrite`][sign], [`signedSyncAction`][vault-transport], [`OpaqueSync.read` and `write`][opaque],
+[`syncBatchBody`, `syncHeadSchema`, `syncReadBody` and `syncWatchBody`][sync-contract],
+[`signSyncBatch`][sign], [`signedSyncAction`][vault-transport], [`OpaqueSync.read` and `write`][opaque],
 [`verifyDeviceAction`][device-proof], [`createVaultWatch`][vault-watch].
 
 The sync checkpoint hashes the UTF-8 bytes of
@@ -445,9 +449,11 @@ The web replica verifies contextual AEAD, predecessor/hash order and surviving
 local pins, then commits ciphertext/revisions/pins atomically. The shared page
 verifier accepts a runtime SHA-256 digest and an envelope authentication callback.
 The encrypted outbox survives offline, conflict and acknowledgement loss. The replica
-acknowledges a write only after the exact envelope appears in authenticated history.
-Retries preserve the original signed bytes. Conflict resolution requires an explicit
-choice to rebase with a fresh nonce, revision and head, or discard that operation.
+acknowledges a write only after it authenticates the exact envelopes in history or
+recovered state. An unanswered push can retry with the original operation ID and
+signed bytes. A definite rejection triggers a check of authenticated history. Conflict
+resolution requires an explicit choice to rebase with a fresh nonce, revision and
+head, or discard that operation.
 After a [verified nonce-budget rotation](#key-lifecycle-and-nonce-accounting), the Nive web client can automatically rebase an eligible pending write.
 
 A surviving device can reconnect after rotation with a write encrypted for the
@@ -480,11 +486,10 @@ threat model. Storage metadata is never automatically loggable.
 
 ## Compatibility and migration
 
-The server and browser negotiate sync v1 as described in the
-[sync contract](persistence-keys-sync.md#sync-protocol-negotiation). The server
-also accepts the legacy v1 request format used by existing clients, including
-the Nive runtime. Each domain validates its supported plaintext schemas on
-the client and keeps its configured readers when a client capability is unavailable.
+The server, browser and runtime use sync v2 as described in the
+[sync contract](persistence-keys-sync.md#sync-protocol). Clients that request
+an unsupported version receive `sync_protocol_unsupported`. Each domain
+validates its supported plaintext schemas on the client.
 Policy hashes reject silent manifest changes. Reader/key scope/recovery/schema/
 envelope changes require an explicit reviewed migration and rollback plan.
 

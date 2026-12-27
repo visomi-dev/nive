@@ -120,7 +120,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
 
     try {
       const result = await this.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data, 2)), tagLength: 128 },
+        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data)), tagLength: 128 },
         key,
         copy,
       );
@@ -149,9 +149,9 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       throw new CryptoContractError('malformed');
     }
 
-    const aad = dataAad(parsed.data, envelope.version);
+    const aad = dataAad(parsed.data);
 
-    if (aad !== dataAad(envelope.context, envelope.version)) {
+    if (aad !== dataAad(envelope.context)) {
       throw new CryptoContractError('context-mismatch');
     }
 
@@ -166,10 +166,6 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
         key,
         decodeBytes(envelope.ciphertext, Math.floor((envelope.ciphertext.length * 6) / 8)),
       );
-
-      if (envelope.version === 1) {
-        return new Uint8Array(result);
-      }
 
       const padded = new Uint8Array(result);
 

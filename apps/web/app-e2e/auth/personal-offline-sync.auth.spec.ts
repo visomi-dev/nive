@@ -1,8 +1,8 @@
-import type { Page } from '@playwright/test';
 import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
+import { encryptedLedger, verifyPushRetry } from './support/sync-retry';
 
 const account = 'Synthetic offline cash';
 const category = 'Synthetic offline books';
@@ -10,42 +10,42 @@ const note = 'Synthetic expense recorded offline';
 const pin = '048261';
 const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
-async function encryptedLedger(page: Page) {
-  return page.evaluate(async () => {
-    const rows = [];
-    const databases = await indexedDB.databases();
+test(
+  'retries an unanswered Personal expense push and saves it once',
+  { tag: ['@personal', '@sync'] },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    const description = 'Synthetic expense with a lost receipt';
 
-    for (const { name } of databases) {
-      if (!name?.startsWith('visomi-')) {
-        continue;
-      }
+    await signup(page);
 
-      const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(name);
+    await page.goto('/en/personal');
 
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
+    await setupPersonalVault(page, 'pin', pin);
 
-      try {
-        for (const store of [...database.objectStoreNames]) {
-          const values = await new Promise<unknown[]>((resolve, reject) => {
-            const request = database.transaction(store).objectStore(store).getAll();
+    await createLedgerAccount(page, account);
 
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-          });
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-          rows.push({ store, values });
-        }
-      } finally {
-        database.close();
-      }
-    }
+    await beginMovement(page, 'Expense');
 
-    return rows;
-  });
-}
+    const movements = page.locator('app-personal-movements');
+
+    await movements.getByText('Change note, account or date', { exact: true }).click();
+
+    await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
+
+    await movements.getByLabel('Amount', { exact: true }).fill('8');
+
+    await movements.getByLabel('Note', { exact: true }).fill(description);
+
+    await verifyPushRetry(page, () => movements.getByRole('button', { name: 'Save movement' }).click());
+
+    await personalTopic(page, 'movements');
+
+    await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(description)).toHaveCount(1);
+  },
+);
 
 test(
   'saves a budget and expense offline and restores both after backup and reload',
@@ -241,7 +241,7 @@ test(
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.route('**/sync/push', (route) => {
-      expect(syncPushRequestSchema.parse(route.request().postDataJSON()).protocol).toBe(1);
+      expect(syncPushRequestSchema.parse(route.request().postDataJSON()).writes).toHaveLength(1);
 
       return route.fulfill({ status: 413, json: { error: 'quota_exceeded' } });
     });
@@ -261,7 +261,7 @@ test(
       page.getByText('You’ve reached your storage limit. Discard your pending changes to keep editing.'),
     ).toBeVisible();
 
-    const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
+    const discard = page.getByRole('button', { name: 'Discard local copy and load synced version', exact: true });
 
     await expect(discard).toBeEnabled();
 

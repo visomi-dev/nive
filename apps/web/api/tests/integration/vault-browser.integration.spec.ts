@@ -120,13 +120,15 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
             );
             const operationId = contracts.createOperationId(crypto);
             const body = {
-              protocol: 1 as const,
+              protocol: 2 as const,
               operationId,
-              expectedRevision: envelope.context.revision - 1,
+              writes: [{ expectedRevision: envelope.context.revision - 1, envelope }],
               head: { cursor: pin.cursor, checkpoint: pin.checkpoint },
-              envelope,
             };
-            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
+            const digest = await crypto.subtle.digest(
+              'SHA-256',
+              new TextEncoder().encode(JSON.stringify(contracts.syncBatchBody(body))),
+            );
             const authorization = await client.custody.sign({
               key: client.binding.key,
               target: envelope.context.target,
@@ -137,7 +139,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
               bodyHash: api.encodeBytes(new Uint8Array(digest)),
             });
 
-            await client.replica!.enqueue(contracts.syncWriteSchema.parse({ ...body, authorization }));
+            await client.replica!.enqueue(contracts.syncBatchSchema.parse({ ...body, authorization }));
 
             await client.replica!.flush();
           },
@@ -251,7 +253,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
           const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
           const envelope = await (sharedAccount
             ? client.storage.unit(id, targetObjectId)
-            : client.storage.pending(id).then((pending) => (pending?.protocol === 1 ? pending.envelope : undefined)));
+            : client.storage.pending(id).then((pending) => pending?.writes[0].envelope));
 
           if (!envelope) {
             throw new Error('synthetic_ciphertext_missing');
@@ -356,7 +358,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
             'x-csrf-token': f.owner.browserAuth.csrf,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
+          body: JSON.stringify({ protocol: 2, head: { cursor: 0, checkpoint: null } }),
         });
         const error = await response.json();
 
@@ -448,7 +450,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
 
         await expect(
           sync.read(f.outsider.actor, f.target, 'private-resources', {
-            protocol: 1,
+            protocol: 2,
             head: { cursor: 0, checkpoint: null },
           }),
         ).rejects.toMatchObject({ code: 'scope_access_denied' });

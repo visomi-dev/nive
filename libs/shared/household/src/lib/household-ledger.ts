@@ -82,7 +82,7 @@ function householdReferences<
 
 type HouseholdLedgerFields = z.infer<typeof householdLedgerFields>;
 
-// Keep legacy field order, which is also used when serializing planned writes.
+// Keep the field order used when serializing planned writes.
 const {
   recurring: recurringField,
   inviteLabels: inviteLabelsField,
@@ -91,17 +91,15 @@ const {
 } = householdLedgerFields.shape;
 
 export const householdLedgerSchema = householdReferences(
-  z
-    .strictObject({
-      version: z.union([z.literal(1), z.literal(2)]),
-      ...header,
-      expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
-      contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
-      recurring: recurringField,
-      inviteLabels: inviteLabelsField,
-      retiredLabels: retiredLabelsField,
-    })
-    .refine(({ version, inviteLabels, retiredLabels }) => version === 2 || (!inviteLabels && !retiredLabels)),
+  z.strictObject({
+    version: z.literal(2),
+    ...header,
+    expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
+    contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
+    recurring: recurringField,
+    inviteLabels: inviteLabelsField,
+    retiredLabels: retiredLabelsField,
+  }),
 );
 
 export const indexedHouseholdLedgerVersion = 3;
@@ -157,7 +155,7 @@ export function createHouseholdLedger(
   name?: string,
 ): HouseholdLedger {
   return householdLedgerSchema.parse({
-    version: 1,
+    version: 2,
     currency: code,
     ...(name !== undefined && { name }),
     members: [owner],

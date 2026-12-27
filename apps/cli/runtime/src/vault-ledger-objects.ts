@@ -2,7 +2,6 @@ import {
   LedgerBlockRevisionConflict,
   joinPersonalLedger,
   loadPersonalLedgerBlocks,
-  parseLedger,
   parsePersonalLedgerIndex,
 } from '@nive/finance';
 import { householdLedgerObjectId, readHouseholdLayout } from '@nive/household';
@@ -55,10 +54,6 @@ export async function readPersonalLedgerLayout(
   replicaId: string,
 ) {
   const index = parsePersonalLedgerIndex(text);
-
-  if (!index) {
-    return { ledger: parseLedger(JSON.parse(text)) };
-  }
 
   const layout = await loadPersonalLedgerBlocks(index, async (objectId) => {
     const unit = await readLedgerUnit(storage, custody, signal, replicaId, objectId);

@@ -5,7 +5,7 @@ import {
   createOperationId,
   exampleWorkspaceTargetSchema,
   serializeDataEnvelope,
-  syncHeadSchema,
+  syncBatchBody,
   syncPushReceiptSchema,
   syncReadBody,
   syncPageSchema,
@@ -34,6 +34,7 @@ import {
   vaultNotice,
 } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   bootstrapBody,
@@ -262,7 +263,7 @@ it('stores ciphertext privately and publishes only verified references for the c
   });
 
   const path = `${vaultBase(scoped.target)}/sync`;
-  const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
+  const read = { protocol: 2 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
   const signRead = (signer = device, op = createOperationId(globalThis.crypto), csrf = f.owner.browserAuth.csrf) => ({
     ...read,
     authorization: authorize(signer, proof.key, 1, 'sync', {
@@ -304,7 +305,7 @@ it('stores ciphertext privately and publishes only verified references for the c
   const scopeRegistry = eq(keyScopes.scopeId, scoped.target.scopeId);
   const value = push(device, proof, {
     id: '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1',
-    plaintext: Buffer.from(JSON.stringify({ version: 1, accounts: [], movements: [], budgets: [], imports: [] })),
+    plaintext: Buffer.from('Synthetic encrypted object'),
   });
 
   await resource.db.update(keyScopes).set({ phase: 'rotating' }).where(scopeRegistry);
@@ -367,17 +368,17 @@ it('stores ciphertext privately and publishes only verified references for the c
       body: { events: [] },
     });
 
-    const published = await f.owner.call(`${path}/push`, 'POST', { ...value, protocols: [1] });
+    const published = await f.owner.call(`${path}/push`, 'POST', { ...value, protocols: [2] });
 
     expect(published.status).toBe(200);
     const { protocol, ...head } = syncPushReceiptSchema.parse(published.body);
 
-    expect(protocol).toBe(1);
+    expect(protocol).toBe(2);
 
     await expect(f.owner.call('/vault/workspaces')).resolves.toMatchObject({
       status: 200,
       body: {
-        items: [{ ...scoped.target, objectId: value.envelope.context.objectId, owner: true }],
+        items: [{ ...scoped.target, objectId: value.writes[0].envelope.context.objectId, owner: true }],
         next: null,
       },
     });
@@ -387,7 +388,7 @@ it('stores ciphertext privately and publishes only verified references for the c
       body: { items: [], next: null },
     });
 
-    const wire = serializeDataEnvelope(value.envelope);
+    const wire = serializeDataEnvelope(value.writes[0].envelope);
     const { opaqueEvents, opaqueUnits } = vaultSchema;
     const stored = () => resource.db.select().from(opaqueUnits).where(eq(opaqueUnits.scopeId, scoped.target.scopeId));
     const history = () =>
@@ -404,7 +405,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     });
     expect(event.envelope).toEqual(unit.envelope);
     expect(event.bytes).toBe(Buffer.byteLength(wire));
-    expect(JSON.stringify([unit, event])).not.toContain(value.envelope.ciphertext);
+    expect(JSON.stringify([unit, event])).not.toContain(value.writes[0].envelope.ciphertext);
     const key = `vault-backups/${scoped.target.scopeId}/${(unit.envelope as { id: string }).id}`;
     const get = await s3('GET', key);
     const bytes = await get.text();
@@ -432,9 +433,9 @@ it('stores ciphertext privately and publishes only verified references for the c
     expect(publicObject.status).toBe(403);
     const pulled = await f.owner.call(`${path}/pull`, 'POST', good);
 
-    expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(value.envelope);
+    expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(value.writes[0].envelope);
 
-    const offer = { protocols: [1, 2], head: read.head, limit: read.limit };
+    const offer = { protocols: [2], head: read.head, limit: read.limit };
     const negotiated = {
       ...offer,
       authorization: authorize(device, proof.key, 1, 'sync', {
@@ -445,10 +446,10 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     await expect(f.owner.call(`${path}/pull`, 'POST', negotiated)).resolves.toMatchObject({
       status: 200,
-      body: { protocol: 2, events: [{ envelope: value.envelope }] },
+      body: { protocol: 2, events: [{ envelope: value.writes[0].envelope }] },
     });
 
-    await expect(f.owner.call(`${path}/pull`, 'POST', { ...negotiated, protocols: [1] })).resolves.toMatchObject({
+    await expect(f.owner.call(`${path}/pull`, 'POST', { ...negotiated, protocols: [2, 3] })).resolves.toMatchObject({
       status: 400,
       body: { error: 'device_proof_invalid' },
     });
@@ -480,7 +481,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
       expect(stage).toMatchObject({
         operationId: next.operationId,
-        bytes: Buffer.byteLength(serializeDataEnvelope(next.envelope)),
+        bytes: Buffer.byteLength(serializeDataEnvelope(next.writes[0].envelope)),
       });
       reservedId ??= stage.id;
       expect(stage.id).toBe(reservedId);
@@ -495,7 +496,10 @@ it('stores ciphertext privately and publishes only verified references for the c
     await expect(
       f.owner.call(`${path}/push`, 'POST', {
         ...changed,
-        authorization: authorize(device, proof.key, 1, 'sync', { body: changed, operationId: next.operationId }),
+        authorization: authorize(device, proof.key, 1, 'sync', {
+          body: syncBatchBody(changed),
+          operationId: next.operationId,
+        }),
       }),
     ).resolves.toMatchObject({ status: 409, body: { error: 'idempotency_conflict' } });
 
@@ -599,7 +603,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     expect(second.envelope).toMatchObject({ id: reservedId });
 
-    const secondHead = syncHeadSchema.parse(completed.body);
+    const secondHead = pushHead(completed.body);
     const interrupted = push(device, proof, { head: secondHead, epoch: 1, revision: 3, id: unit.id });
 
     const rollback = vi.spyOn(BackupPayloads.prototype, 'clear').mockRejectedValueOnce(new Error('synthetic rollback'));
@@ -632,7 +636,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     await expect(
       payloads.uploadBatch(scoped.target.scopeId, { id: abandoned.id, additionalIds: [], expiresAt: new Date(0) }, [
-        { envelope: interrupted.envelope, wire: '', bytes: 1 },
+        { envelope: interrupted.writes[0].envelope, wire: '', bytes: 1 },
       ]),
     ).rejects.toMatchObject({ status: 503 });
 
@@ -646,6 +650,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     const limited = new OpaqueSync(access, backupObjects, undefined, 3);
     const finalReceipt = await limited.write(f.owner.actor, scoped.target, 'private-resources', interrupted);
+    const finalHead = pushHead(finalReceipt);
 
     await expect(f.owner.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 503 });
 
@@ -668,7 +673,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     ).rejects.toMatchObject({ status: 409, code: 'capability_unavailable' });
 
     const csrf = f.owner.browserAuth.csrf;
-    const readWriter = signedPull(csrf, device, proof.key, { protocols: [1], head: finalReceipt, writerState: true });
+    const readWriter = signedPull(csrf, device, proof.key, { protocols: [2], head: finalHead, writerState: true });
 
     await expect(f.owner.call(`${path}/push`, 'POST', interrupted)).resolves.toMatchObject({
       status: 200,
@@ -681,7 +686,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     });
 
     await expect(
-      f.owner.call(`${path}/push`, 'POST', push(device, proof, { head: finalReceipt, revision: 4, id: unit.id })),
+      f.owner.call(`${path}/push`, 'POST', push(device, proof, { head: finalHead, revision: 4, id: unit.id })),
     ).resolves.toMatchObject({ status: 409, body: { error: 'nonce_budget_exhausted' } });
 
     expect(vaultNotice).toHaveBeenCalledTimes(2);

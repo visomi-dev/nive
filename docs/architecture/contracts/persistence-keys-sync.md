@@ -349,61 +349,32 @@ private S3-compatible storage for canonical envelopes. PostgreSQL stores the
 object references, and the API checks size, digest and generation on server-side
 reads before returning an envelope. Signed object URLs stay on the server.
 Each authorized target has an independent cursor/checkpoint stream, even when
-its key is inherited from a tenant or group. Protocol v1 supports bounded
+its key is inherited from a tenant or group. Sync v2 supports bounded
 encrypted records, events, snapshots and tombstones. Domain merge is client-owned.
 [`BackupPayloads.read`](../../../apps/web/api/src/db/backup-payload.ts),
 [`createPersistenceRouter`](../../../apps/web/api/src/db/router.ts),
-[`syncReadSchema`, `syncWriteSchema` and `syncPageSchema`](../../../libs/shared/db/src/lib/sync-contract.ts).
+[`syncReadSchema`, `syncBatchSchema` and `syncPageSchema`](../../../libs/shared/db/src/lib/sync-contract.ts).
 
-### Sync protocol negotiation
+### Sync protocol
 
-Both peers currently support only protocol `1` and require a minimum of `1`.
-For `POST …/sync/pull`, the client sends `protocols` with its head and optional
-limit and a current device proof. A singleton request supplies `protocol: 1`
-as an implicit offer.
-The server chooses the highest common version at or above its minimum and
-returns it as `protocol` on the page. The client checks the selection against
-its offer and minimum before using the page. Offers contain 1–16 positive safe
-integers. Order and duplicates have no effect on selection. All pulls sign
-`["pull", offer, cursor, checkpoint, limit, csrf]` using the literal offered
-array or the numeric singleton offer. The ordered optional suffixes for writer
-state and signed state checkpoints are specified in the
-[v1 wire contract](persistence-v1.md#signed-state-checkpoints).
+The server accepts sync protocol 2. A pull supplies the trusted head, a current
+device proof and an offer containing version 2. It signs
+`["pull", offer, cursor, checkpoint, limit, csrf]` with the ordered extensions
+for writer state, signed checkpoints and capacity. A numeric pull version, if
+used, must be 2. The response identifies protocol 2 on pages and floor recovery.
 
-For `POST …/sync/push`, the signed body already contains its `protocol`.
-A negotiated request adds `protocols` as transport metadata outside the signed
-body. The server requires the selected version to equal the signed body’s
-version and verifies the existing device proof before applying the write.
-The negotiated receipt adds the selected `protocol` to the original cursor and
-checkpoint. A legacy push without an offer keeps the original receipt shape and
-implicitly uses v1. The browser offers only the version already signed in its
-pending operation and requires a matching receipt before pulling history.
-The v1 signed body bytes, idempotency fingerprints and data-envelope bytes are
-the same across both request forms. Both forms require device-action framing
-version 2. Existing clients must enroll before pulling, and pending requests
-signed with the previous proof framing cannot be retried as-is. The personal
-runtime continues to use the numeric v1 request form with v2 proofs. On upgrade,
-older stored outbox ciphertext is retained. A replica can acknowledge it if
-authenticated history shows the exact write. Otherwise it requires resolution.
+A push signs the ordered v2 batch body, including when it writes one object.
+The receipt always carries protocol 2, cursor and checkpoint. The replica
+authenticates committed history or a signed snapshot before acknowledging its
+pending write.
 
-Negotiation errors use HTTP 400.
-
-| Code                        | Condition                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `request_invalid`           | The request shape or version offer is malformed.                                                        |
-| `sync_protocol_unsupported` | The offer contains no common version at or above the server minimum.                                    |
-| `sync_protocol_mismatch`    | The push declares a different protocol from the server’s selection.                                     |
-| `device_proof_invalid`      | The proof does not verify against the canonical action body, including the push protocol or pull offer. |
-
-A missing proof or a device that is absent, frozen, or revoked yields HTTP 403
-`device_approval_required`. A mismatched target, key domain, generation, epoch,
-or operation ID yields HTTP 409 `device_state_conflict`.
-
-For sync protocol v2, first deploy server support for both versions and dispatch each payload
-to its selected version’s schema and handler. Then clients can offer both on
-pull, validate the selection and use it when signing new writes. Keep existing
-outboxes pinned to their signed version. Raise a peer’s minimum only after the
-rollout accounts for clients and pending writes that still need v1.
+A request for an unsupported version returns HTTP 400
+`sync_protocol_unsupported` before any sync write. Structurally invalid
+requests return `request_invalid`. An altered signed body or offer returns
+`device_proof_invalid` when device verification fails. Missing, frozen or
+revoked devices receive HTTP 403 `device_approval_required`. A mismatched
+target, key domain, generation, epoch or operation ID yields HTTP 409
+`device_state_conflict`.
 
 ### Writes and replica state
 
@@ -421,9 +392,12 @@ pinned generation/epoch/head before committing ciphertext units and the new pin 
 one IndexedDB transaction. Old pins, invalid revisions and concurrent tab updates
 fail atomically. Reopening preserves pins and starts without plaintext/key unlock.
 
-The outbox holds a bounded pending encrypted change per stream. Offline/network
-failure preserves it. Retries use identical signed bytes. The replica acknowledges a
-write only after its exact envelope appears in authenticated history. To resolve a
+The outbox holds a bounded pending encrypted change per stream. If a push is
+unanswered, the client can retry the same operation ID with the identical signed
+bytes. If the server already accepted that operation, it returns the stored receipt.
+The replica acknowledges a write only after it authenticates every exact envelope
+in history or a recovered snapshot. A definite rejection triggers a pull to check
+for publication before the client settles the operation or shows a conflict. To resolve a
 conflict, `resolve` rebases the chosen local version with an unlocked key against the
 current authenticated head and revision, or discards that exact pending operation.
 It rejects stale or wrong-operation decisions. A verified nonce-budget rotation

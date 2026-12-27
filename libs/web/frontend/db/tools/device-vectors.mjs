@@ -255,16 +255,26 @@ for (const [delivery, label, hex] of [
 }
 
 // Sync request signatures are checked independently of the production contract.
-const syncPath = new URL('../../../../shared/db/fixtures/sync-v1.json', import.meta.url);
+const syncPath = new URL('../../../../shared/db/fixtures/sync-v2.json', import.meta.url);
 const sync = JSON.parse(readFileSync(syncPath));
 const pulls = Object.values(sync.requests).map(({ authorization, head, limit, protocols, protocol }) => [
   authorization,
   ['pull', protocols ?? protocol, head.cursor, head.checkpoint, limit ?? 25, sync.csrf],
 ]);
 const pushes = Object.values(sync.pushes).map(({ request }) => {
-  const { authorization, protocol, operationId, expectedRevision, head, envelope } = request;
+  const { authorization, protocol, operationId, head, writes } = request;
 
-  return [authorization, { protocol, operationId, expectedRevision, head, envelope }];
+  return [
+    authorization,
+    [
+      'visomi.sync-batch',
+      protocol,
+      operationId,
+      head.cursor,
+      head.checkpoint,
+      writes.map(({ expectedRevision, envelope }) => [expectedRevision, JSON.stringify(envelope)]),
+    ],
+  ];
 });
 const actionMessage = ({ key, target, deviceId, operationId, epoch, action, bodyHash }) =>
   JSON.stringify([
@@ -288,7 +298,8 @@ if (process.argv.includes('--sign-sync') || process.argv.includes('--generate'))
 
   sync.signing = fixture.challenge.keys.signing;
 
-  for (const [authorization] of [...pulls, ...pushes]) {
+  for (const [authorization, body] of [...pulls, ...pushes]) {
+    authorization.bodyHash = createHash('sha256').update(JSON.stringify(body)).digest('base64url');
     authorization.signature = sign('sha256', Buffer.from(actionMessage(authorization)), {
       key,
       dsaEncoding: 'ieee-p1363',
