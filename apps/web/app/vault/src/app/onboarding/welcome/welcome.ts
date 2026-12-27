@@ -386,7 +386,7 @@ export class Welcome {
   }
 
   protected openDebtPlan(accountId: string): Promise<void> {
-    return this.leave(this.router.createUrlTree(['/personal'], { fragment: debtPlanFragment(accountId) }));
+    return this.leave(this.router.createUrlTree(['/personal/debts/detail'], { fragment: debtPlanFragment(accountId) }));
   }
 
   protected useWeb(): Promise<boolean> | void {

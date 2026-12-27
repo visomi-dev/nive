@@ -466,7 +466,7 @@ test(
     const href = await goalRow.getAttribute('href');
     const hash = new URL(href!, page.url()).hash;
 
-    await page.goto(`/en/personal${hash}`);
+    await page.goto(`/en/personal/goals/detail${hash}`);
 
     await page.reload();
 
