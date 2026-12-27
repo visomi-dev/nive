@@ -205,8 +205,20 @@ export class HouseholdRecovery {
         throw Object.assign(new Error(), { code: 'household_retirement_unavailable' });
       }
 
-      await this.directory.verifyRecoveryAccount(this.lifetime.signal);
+      const abortSignal = AbortSignal.any([
+        this.lifetime.signal,
+        this.workspace.vault.cancellation(),
+        this.session.cancellation(),
+      ]);
+      const stillReviewing = () => !abortSignal.aborted && this.retireId() === oldId && this.canRetire();
 
+      await this.directory.verifyRecoveryAccount(abortSignal);
+
+      if (!stillReviewing()) {
+        return;
+      }
+
+      let started = false;
       const changed = await this.workspace.changeMembership(
         {
           recoveryReplacement: {
@@ -217,10 +229,21 @@ export class HouseholdRecovery {
           },
         },
         $localize`:@@householdBackupRetired:Household backup removed.`,
+        () => {
+          started = stillReviewing();
+
+          return started;
+        },
       );
+
+      if (!stillReviewing()) {
+        return;
+      }
 
       if (changed) {
         this.clear();
+      } else if (!started) {
+        this.error.set(vaultWorkspaceNotice(undefined, true, false));
       }
     });
   }
