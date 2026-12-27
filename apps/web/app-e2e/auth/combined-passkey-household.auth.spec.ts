@@ -15,6 +15,7 @@ import {
   address,
   authClientHeaders,
   expect,
+  expectLockedHome,
   logout,
   surfacePath,
   test,
@@ -29,7 +30,7 @@ import {
   householdSync,
   openHousehold,
 } from './support/household';
-import { openPersonal, vaultSync } from './support/ledger';
+import { vaultSync } from './support/ledger';
 import { completeShortPin, confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
 
 const ledger = (page: Page) => page.locator('#household-view');
@@ -190,11 +191,17 @@ async function returnToPersonal(page: Page, reload = false) {
 
   await signIn(page);
 
-  await expect(openPersonal(page)).toBeVisible(householdSync);
+  await expect(page).toHaveURL('/en/home');
 
-  if (reload) {
-    await page.reload();
+  await expect(button(page, 'Add expense')).toBeVisible(householdSync);
+
+  if (!reload) {
+    return;
   }
+
+  await page.reload();
+
+  await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 }
 
 async function continueIfPrompted(page: Page, ready: Locator) {
@@ -295,7 +302,7 @@ test(
 
     await signOut(page);
 
-    await signIn(page, '?returnTo=%2Fvault');
+    await signIn(page, '/vault');
 
     await householdHome(page);
 
@@ -342,7 +349,14 @@ test.describe('combined sign-up', () => {
     test.skip(mode === 'off', 'Requires SINGLE_PASSKEY_SIGNUP=preview or on');
   });
 
-  for (const scenario of ['return', 'reload', 'one output', 'creation without PRF'] as const) {
+  const followUpRequests = {
+    return: [],
+    reload: [[personalPrf], [householdPrf]],
+    'one output': [[householdPrf]],
+    'creation without PRF': [],
+  };
+
+  for (const [scenario, followUp] of Object.entries(followUpRequests)) {
     test(`opens Household with the combined passkey on ${scenario}`, tags, async ({ page }) => {
       const { cdp, credentialIds } = await virtualPasskey(page);
       const requests = await observePrfRequests(page, scenario === 'one output' ? 'household' : undefined);
@@ -371,10 +385,10 @@ test.describe('combined sign-up', () => {
 
       expect(remaining).toEqual(registered);
 
-      const followUp = scenario === 'reload' || scenario === 'one output';
+      const expectedRequests = [[personalPrf, householdPrf], ...followUp];
 
-      expect(requests).toEqual([[personalPrf, householdPrf], ...(followUp ? [[householdPrf]] : [])]);
-      expect(asserted).toEqual(followUp ? [...registered, ...registered] : registered);
+      expect(requests).toEqual(expectedRequests);
+      expect(asserted).toEqual(expectedRequests.flatMap(() => registered));
     });
   }
 
@@ -393,7 +407,11 @@ test.describe('combined sign-up', () => {
 
     await signIn(page);
 
-    await expect(button(page, 'Use a passkey')).toBeVisible(householdSync);
+    await expectLockedHome(page);
+
+    await expect(button(page, 'Unlock')).toBeEnabled(householdSync);
+
+    expect(requests).toEqual([[personalPrf, householdPrf]]);
 
     await page.goto('/en/household');
 
@@ -417,7 +435,11 @@ test.describe('combined sign-up', () => {
 
     await signIn(page);
 
-    await expect(button(page, 'Use a passkey')).toBeVisible(householdSync);
+    await expectLockedHome(page);
+
+    await expect(button(page, 'Unlock')).toBeEnabled(householdSync);
+
+    expect(requests).toEqual([[personalPrf, householdPrf]]);
 
     const lockChannelName = await page.evaluate(async () => {
       const session = await fetch('/api/auth/session');
@@ -635,7 +657,7 @@ test.describe('combined sign-up', () => {
 
       const returnTo = invitedHousehold.pathname.replace(/^\/en/, '') + invitedHousehold.search;
 
-      await signIn(member, `?${new URLSearchParams({ returnTo })}`);
+      await signIn(member, returnTo);
 
       await expectHousehold(member);
 
@@ -680,9 +702,11 @@ test.describe('combined sign-up', () => {
 
     await signIn(page);
 
+    await expect(page).toHaveURL('/en/home');
+
     await pin(page).fill(householdPin);
 
-    await expect(openPersonal(page)).toBeVisible(householdSync);
+    await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 
     await householdHome(page);
 

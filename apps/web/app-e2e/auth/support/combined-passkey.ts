@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, passkeyEntry, surfacePath } from './fixtures';
+import { expect, passkeyEntry, signInDestination, surfacePath } from './fixtures';
 
 export const mode = process.env['SINGLE_PASSKEY_SIGNUP'] ?? 'off';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -70,8 +70,9 @@ export async function finishPrfSignup(page: Page): Promise<void> {
   await welcome;
 }
 
-export async function signIn(page: Page, path = '') {
-  await page.goto(surfacePath('auth', `/en/auth/sign-in${path}`));
+export async function signIn(page: Page, returnTo?: string) {
+  // Suppress the automatic prompt so the test controls when the passkey is requested.
+  await page.goto(signInDestination('en', returnTo, true));
 
   if (!passkeyEntry) {
     await link(page, 'Use your sign-in and vault passkey').click();

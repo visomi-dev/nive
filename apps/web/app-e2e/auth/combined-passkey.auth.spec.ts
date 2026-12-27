@@ -179,7 +179,9 @@ test(
 
     inspectCredential(challengeRequest, false);
 
-    await expect(openPersonal(page)).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL('/en/home');
+
+    await expect(button(page, 'Add expense')).toBeVisible({ timeout: 20_000 });
 
     expect(assertions).toEqual(vaultCredentials);
 
@@ -249,16 +251,14 @@ test(
 
       await signIn(peer);
 
-      await expect(peer).toHaveURL('/en/vault?open=combined');
+      await expect(peer).toHaveURL('/en/home');
 
-      await expect(link(peer, 'Link a device')).toBeVisible();
+      await expect(link(peer, 'Connect with another device')).toBeVisible();
 
-      await expect(openPersonal(peer)).toHaveCount(0);
+      await expect(button(peer, 'Add expense')).toHaveCount(0);
 
       // Add a separate account method, without creating a local vault binding in the fresh profile.
-      await peer.goto('/en/passkey/sign-in?to=app');
-
-      await button(peer, 'Sign in with a passkey').click();
+      await signIn(peer, '/account');
 
       await expect(peer).toHaveURL(surfacePath('app', '/en/account'));
 
@@ -271,9 +271,7 @@ test(
 
       expect(password.ok()).toBe(true);
 
-      await peer.goto('/en/passkey/sign-in');
-
-      await button(peer, 'Sign in with a passkey').click();
+      await signIn(peer, '/vault');
 
       await expect(peer).toHaveURL('/en/vault?open=combined');
 
@@ -633,9 +631,7 @@ test(
     expect(tooFew.status()).toBe(409);
     expect(error).toEqual({ error: 'last_access_method' });
 
-    await page.goto('/en/passkey/sign-in?to=app');
-
-    await button(page, 'Sign in with a passkey').click();
+    await signIn(page, '/account');
 
     await expect(page).toHaveURL(surfacePath('app', '/en/account'));
 
@@ -647,9 +643,7 @@ test(
 
     expect(added.ok()).toBe(true);
 
-    await page.goto('/en/passkey/sign-in');
-
-    await button(page, 'Sign in with a passkey').click();
+    await signIn(page, '/vault');
 
     await expect(page).toHaveURL('/en/vault?open=combined');
 
@@ -658,11 +652,13 @@ test(
 
     expect(removed.status()).toBe(204);
 
-    await page.goto('/en/passkey/sign-in');
+    const session = await request.get(`${vault}/api/auth/session`);
+
+    await expect(session.json()).resolves.toMatchObject({ authenticated: false });
 
     const rejected = page.waitForResponse(verifyAssertion);
 
-    await button(page, 'Sign in with a passkey').click();
+    await signIn(page);
 
     const signedOut = await rejected;
 
@@ -734,7 +730,7 @@ test(
 
     const assertion = page.waitForResponse(verifyAssertion);
 
-    await signIn(page, '?returnTo=%2Fwelcome%2Fagent%3FsignIn%3D2');
+    await signIn(page, '/welcome/agent?signIn=2');
 
     await expect(assertion.then((response) => response.ok())).resolves.toBe(true);
 

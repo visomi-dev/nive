@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { REQUEST_CONTEXT, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import {
@@ -17,11 +17,13 @@ import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { defaultCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
+import { pendingCombinedCredential, retainCombinedPrf } from '../shared/passkey/combined-prf';
 import { vaultMessage } from '../shared/vault/vault-messages';
 
 import { Home } from './home';
+import { HomeOpening } from './opening/home-opening';
 
-function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
+function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null, passkeyEntry = false) {
   const target = signal<object | null>(null);
   const loaded = signal(false);
   const detectPersonal = vi.fn().mockResolvedValue(undefined);
@@ -29,11 +31,16 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const synchronized = signal(false);
   const ledger = signal<Ledger | null>(null);
   const notice = signal('');
+  const skipAutomaticPasskey = signal(false);
 
   const owner = crypto.randomUUID();
 
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: Session, useValue: { user: () => ({ id: owner }) } }],
+    providers: [
+      provideRouter([]),
+      { provide: REQUEST_CONTEXT, useValue: { passkeyEntry } },
+      { provide: Session, useValue: { user: () => ({ id: owner }) } },
+    ],
   });
 
   TestBed.overrideComponent(Home, {
@@ -44,11 +51,16 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
           useValue: {
             target,
             bindingLoaded: loaded,
+            hasBinding: loaded,
             detectPersonal,
             objectBackups: () => true,
             canInitialize: () => false,
             pendingPersonalSetup: () => false,
             vaultReady: ready,
+            canUnlockPasskey: loaded,
+            missingPasskey: () => false,
+            busy: () => false,
+            skipAutomaticPasskey,
             notice,
             privateResource: {
               synchronized,
@@ -70,8 +82,59 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const host = fixture.nativeElement as HTMLElement;
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
-  return { detectPersonal, fixture, host, ledger, loaded, navigate, notice, owner, ready, synchronized, target };
+  return {
+    detectPersonal,
+    fixture,
+    host,
+    ledger,
+    loaded,
+    navigate,
+    notice,
+    owner,
+    ready,
+    skipAutomaticPasskey,
+    synchronized,
+    target,
+  };
 }
+
+it('ends the opening at locked Home while retaining the Household passkey result', async () => {
+  const { fixture, loaded, owner, skipAutomaticPasskey, target } = setup(null, true);
+  const opening = TestBed.inject(HomeOpening);
+  const session = new AbortController();
+  const household = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(6), 'HKDF', false, ['deriveKey']);
+  const discard = vi.fn();
+
+  retainCombinedPrf(
+    window,
+    owner,
+    'AQ',
+    {
+      keys: { household },
+      expiresAt: Date.now() + 60_000,
+      personalUnavailable: true,
+      householdUnavailable: false,
+      discard,
+    },
+    session.signal,
+  );
+
+  try {
+    loaded.set(true);
+    target.set({});
+    skipAutomaticPasskey.set(true);
+    opening.begin({ other: '/other', signup: '/signup', recovery: '/recovery' });
+
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.returnPending()).toBe(false);
+    expect(opening.pending()).toBe(false);
+    expect(pendingCombinedCredential(window, owner, 'household')).toBe('AQ');
+    expect(discard).not.toHaveBeenCalled();
+  } finally {
+    session.abort();
+  }
+});
 
 it('opens Welcome for a verified empty ledger without a checkpoint', async () => {
   const { fixture, host, ledger, loaded, navigate, ready, synchronized, target } = setup();

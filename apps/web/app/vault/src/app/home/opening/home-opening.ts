@@ -88,6 +88,11 @@ export class HomeOpening {
     this.end();
   }
 
+  finishAtUnlock(): void {
+    // The signed-in session still owns the passkey result when Home needs a manual unlock.
+    this.end();
+  }
+
   cancel(): void {
     if (!this.active()) {
       return;
