@@ -1,5 +1,5 @@
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
-import { DOCUMENT } from '@angular/common';
+import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -36,7 +36,7 @@ import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google
   templateUrl: './sign-up.html',
 })
 export class SignUp {
-  private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly keys = inject(Passkeys);
   private readonly journey = inject(Journey);
 
@@ -51,7 +51,7 @@ export class SignUp {
       async () => {
         const result = await this.keys.register(email).catch((error: unknown) => {
           if (error instanceof HttpErrorResponse && error.error?.error === 'combined_signup_required') {
-            this.document.defaultView?.location.assign(this.navigation.combinedPasskeyLink('sign-up'));
+            this.documentNavigation.start(this.navigation.combinedPasskeyLink('sign-up'));
 
             return null;
           }

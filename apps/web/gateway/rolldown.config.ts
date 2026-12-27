@@ -36,6 +36,15 @@ export default defineConfig([
             });
           }
 
+          const font = fileURLToPath(import.meta.resolve('@fontsource/manrope/files/manrope-latin-600-normal.woff2'));
+
+          this.addWatchFile(font);
+          this.emitFile({
+            type: 'asset',
+            fileName: 'static/fonts/manrope-latin-600-normal.woff2',
+            source: readFileSync(font),
+          });
+
           this.emitFile({
             type: 'asset',
             fileName: 'package.json',

@@ -2237,6 +2237,10 @@
         <source>Try again</source>
       <target>Intenta de nuevo</target>
       </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

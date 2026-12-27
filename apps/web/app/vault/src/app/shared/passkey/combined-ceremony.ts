@@ -14,14 +14,20 @@ import { Email } from '@nive/web-angular/auth/email/email';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
 import type { Pending } from '@nive/web-angular/auth/session/models';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
+import { HomeOpening } from '../../home/opening/home-opening';
+import { loadHome, loadHomeLayout } from '../../home/opening/home-loaders';
+
 import { clearCombinedPrf, preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
 import type { CombinedEvaluation } from './combined-webauthn';
+import { knowsPasskey, rememberPasskey, shouldAskForPasskey, type PasskeyAttempt } from './passkey-entry-policy';
+import { PasskeyEntry } from './passkey-entry/passkey-entry';
 
 const registrationKey = 'nive:combined-registration:v1';
 const emailKey = 'nive:combined-email:v1';
@@ -30,6 +36,7 @@ const emailKey = 'nive:combined-email:v1';
   selector: 'app-combined-ceremony',
   imports: [
     AuthShell,
+    PasskeyEntry,
     WelcomeArt,
     NavigationHeading,
     Heading,
@@ -45,16 +52,17 @@ const emailKey = 'nive:combined-email:v1';
   templateUrl: './combined-ceremony.html',
 })
 export class CombinedCeremony {
-  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(Session);
   private readonly keys = inject(CombinedPasskey);
   private readonly email = inject(Email);
   private readonly journey = inject(Journey);
-  private readonly navigation = inject(AuthNavigation);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  private readonly view = this.document.defaultView;
   private readonly lifetime = new AbortController();
 
   private request?: AbortController;
@@ -62,9 +70,13 @@ export class CombinedCeremony {
   private evaluationSession?: AbortSignal;
   private signInCredential?: string;
   private stepUpIntent?: string;
+  private attempt: PasskeyAttempt = 'none';
+  private signedOut = false;
 
+  protected readonly navigation = inject(AuthNavigation);
   protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
+  protected readonly opening = inject(HomeOpening);
 
   protected readonly ready = signal(false);
   protected readonly registered = signal<CombinedRegistration | null>(null);
@@ -72,9 +84,16 @@ export class CombinedCeremony {
   protected readonly restartAvailable = signal(false);
   protected readonly confirming = signal(false);
 
+  protected readonly entryLinks = computed(() => ({
+    other: this.navigation.authEntryLink('/auth/sign-in/other'),
+    recovery: this.navigation.authEntryLink('/auth/recovery'),
+    signup: this.navigation.authEntryLink('/auth/sign-up'),
+  }));
   protected readonly access = computed(() => this.session.snapshot().access);
 
   protected readonly signup = this.route.snapshot.data['signup'] === true;
+  protected readonly entry = computed(() => this.navigation.passkeyEntry && !this.signup && !this.confirming());
+
   protected readonly createLabel = $localize`:@@combinedCreatePasskey:Create my passkey`;
   protected readonly pending = this.journey.challenge;
 
@@ -192,25 +211,83 @@ export class CombinedCeremony {
     this.run('pin', (view) => this.finishSignup(view));
   }
 
-  protected signIn(): void {
+  protected signIn(automatic = false): void {
+    if (this.action.busy() || !this.ready()) {
+      return;
+    }
+
+    this.attempt = 'asked';
     this.run('sign-in', async (view, abortSignal) => {
       const destination = this.destination();
-      const id = await this.authenticate(view, abortSignal, undefined, Boolean(this.stepUpIntent ?? destination));
+      const returnTo = this.navigation.returnPath();
+      const enteringHome = this.entry() && !destination && (!returnTo || /^\/home(?:[?#]|$)/.test(returnTo));
+      const accepted = enteringHome ? () => this.opening.begin(this.entryLinks()) : undefined;
+      let id: string;
+
+      try {
+        const credential = await this.authenticate(view, abortSignal, {
+          accountOnly: Boolean(this.stepUpIntent ?? destination),
+          accepted,
+        });
+
+        id = credential;
+      } catch (error) {
+        if (!this.entry()) {
+          throw error;
+        }
+
+        const wasAccepted = this.opening.pending();
+
+        this.opening.cancel();
+        this.discardFailedRequest(view, error, abortSignal);
+
+        if (abortSignal.aborted) {
+          return;
+        }
+
+        if (automatic && !wasAccepted) {
+          this.attempt = 'dismissed';
+
+          return;
+        }
+
+        this.action.setError(
+          $localize`:@@passkeyEntryFailed:We couldn’t sign you in. Try again or choose Google or password.`,
+          true,
+        );
+
+        return;
+      }
 
       this.signInCredential = id;
 
       if (this.session.snapshot().access === 'unverified') {
+        this.opening.cancel();
+
         await this.requestVerificationIfNeeded(view);
 
         return;
       }
 
-      await this.completeSignIn(view, id);
+      try {
+        await this.completeSignIn(view, id);
+      } catch (error) {
+        this.opening.cancel();
+
+        throw error;
+      }
     });
+  }
+
+  protected cancelEntryPrompt(): void {
+    this.request?.abort();
+    this.opening.cancel();
   }
 
   private async completeSignIn(view: Window, id: string | undefined): Promise<void> {
     if (!this.session.full()) {
+      this.opening.cancel();
+
       return;
     }
 
@@ -228,9 +305,17 @@ export class CombinedCeremony {
       this.transferSecret(view, id);
     }
 
-    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : '/vault?open=combined';
+    const fallback = this.entry() && !returnTo ? '/home' : '/vault?open=combined';
+    const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : fallback;
 
-    await this.router.navigateByUrl(target, { replaceUrl: true });
+    this.opening.watch(this.session.cancellation());
+    this.opening.watchLock(this.session.user()?.id);
+
+    const navigated = await this.router.navigateByUrl(target, { replaceUrl: true });
+
+    if (!navigated) {
+      this.opening.cancel();
+    }
   }
 
   private run(name: string, work: (view: Window, abortSignal: AbortSignal) => Promise<void>): void {
@@ -247,15 +332,7 @@ export class CombinedCeremony {
           try {
             await work(view, abortSignal);
           } catch (error) {
-            this.clearSecret();
-
-            if (
-              !abortSignal.aborted &&
-              error instanceof DOMException &&
-              ['AbortError', 'NotAllowedError'].includes(error.name)
-            ) {
-              clearCombinedPrf(view);
-            }
+            this.discardFailedRequest(view, error, abortSignal);
 
             throw error;
           } finally {
@@ -264,6 +341,18 @@ export class CombinedCeremony {
         },
         { name },
       );
+    }
+  }
+
+  private discardFailedRequest(view: Window, error: unknown, abortSignal: AbortSignal): void {
+    this.clearSecret();
+
+    if (
+      !abortSignal.aborted &&
+      error instanceof DOMException &&
+      ['AbortError', 'NotAllowedError'].includes(error.name)
+    ) {
+      clearCombinedPrf(view);
     }
   }
 
@@ -277,6 +366,10 @@ export class CombinedCeremony {
 
     abortSignal.throwIfAborted();
 
+    if (this.navigation.passkeyEntry) {
+      rememberPasskey(view);
+    }
+
     if (result.flowId && result.expiresAt) {
       this.recordEmail(view, { flowId: result.flowId, expiresAt: result.expiresAt });
     }
@@ -285,14 +378,21 @@ export class CombinedCeremony {
   private async authenticate(
     view: Window,
     abortSignal: AbortSignal,
-    only?: string,
-    accountOnly = false,
+    options: string | { accountOnly?: boolean; accepted?: () => void },
   ): Promise<string> {
-    const { id, evaluation } = await this.keys.authenticate(view, abortSignal, only, accountOnly, this.stepUpIntent);
+    const requested = typeof options === 'string' ? { only: options } : options;
+    const { id, evaluation } = await this.keys.authenticate(view, abortSignal, {
+      ...requested,
+      intent: this.stepUpIntent,
+    });
 
     this.holdSecret(evaluation);
 
-    if (only && this.access() === 'unverified') {
+    if (this.navigation.passkeyEntry) {
+      rememberPasskey(view);
+    }
+
+    if (typeof options === 'string' && this.access() === 'unverified') {
       await this.requestVerificationIfNeeded(view);
     }
 
@@ -371,7 +471,7 @@ export class CombinedCeremony {
 
     const intent = this.stepUpIntent ? `#${this.stepUpIntent}` : '';
 
-    view.location.replace(`${origin}/handoff/start?${query}${intent}`);
+    this.documentNavigation.start(`${origin}/handoff/start?${query}${intent}`, { replace: true });
   }
 
   private transferSecret(view: Window, credentialId: string): void {
@@ -403,12 +503,66 @@ export class CombinedCeremony {
     session.addEventListener('abort', this.clearSecret, { once: true });
   }
 
+  private tryAutomaticSignIn(view: Window): void {
+    if (
+      this.entry() &&
+      shouldAskForPasskey({
+        knownBrowser: knowsPasskey(view),
+        anonymous: this.session.status() === 'ready' && this.access() === 'anonymous',
+        visible: this.document.visibilityState === 'visible',
+        online: view.navigator.onLine,
+        signedOut: this.signedOut,
+        stepUp: Boolean(this.stepUpIntent),
+        attempt: this.attempt,
+      })
+    ) {
+      this.signIn(true);
+    }
+  }
+
+  private bindAutomaticSignIn(view: Window): void {
+    const current = new URL(view.location.href);
+
+    this.signedOut = current.searchParams.get('signedOut') === '1';
+
+    if (this.signedOut) {
+      current.searchParams.delete('signedOut');
+      view.history.replaceState(view.history.state, '', current);
+    }
+
+    const tryAgain = () => this.tryAutomaticSignIn(view);
+    const options = { signal: this.lifetime.signal };
+
+    this.document.addEventListener('visibilitychange', tryAgain, options);
+    view.addEventListener('online', tryAgain, options);
+    this.tryAutomaticSignIn(view);
+  }
+
   private readonly clearSecret = () => {
     this.evaluation?.discard();
     this.evaluation = undefined;
     this.evaluationSession?.removeEventListener('abort', this.clearSecret);
     this.evaluationSession = undefined;
   };
+
+  private warmHome(view: Window): void {
+    const preload = () => {
+      if (!this.lifetime.signal.aborted && view.navigator.onLine) {
+        // The entry uses lighter weights. Warm the balance face with the Home chunks.
+        void Promise.allSettled([loadHomeLayout(), loadHome(), this.document.fonts.load('800 1rem Manrope')]);
+      }
+    };
+
+    if (!view.requestIdleCallback) {
+      preload();
+
+      return;
+    }
+
+    const task = view.requestIdleCallback(preload);
+
+    this.destroyRef.onDestroy(() => view.cancelIdleCallback(task));
+  }
 
   private readonly initialize = afterNextRender(() => {
     const view = this.view;
@@ -453,6 +607,13 @@ export class CombinedCeremony {
       }
 
       this.ready.set(true);
+
+      if (!this.entry()) {
+        return;
+      }
+
+      this.bindAutomaticSignIn(view);
+      this.warmHome(view);
     });
   });
 }

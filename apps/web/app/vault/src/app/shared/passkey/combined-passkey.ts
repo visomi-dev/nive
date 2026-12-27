@@ -94,7 +94,21 @@ export class CombinedPasskey {
     return replacementProofs;
   }
 
-  async authenticate(view: Window, signal: AbortSignal, only?: string, accountOnly = false, intent?: string) {
+  async authenticate(
+    view: Window,
+    signal: AbortSignal,
+    {
+      only,
+      accountOnly,
+      intent,
+      accepted,
+    }: {
+      only?: string;
+      accountOnly?: boolean;
+      intent?: string;
+      accepted?: () => void;
+    },
+  ) {
     const path = intent ? 'step-up' : 'authentication';
     const { challengeId, options } = await this.http.request<Options<PublicKeyCredentialRequestOptionsJSON>>(
       'POST',
@@ -108,7 +122,7 @@ export class CombinedPasskey {
       uses = only ? ['personal'] : ['personal', 'household'];
     }
 
-    const { response, evaluation } = await getCombinedCredential(view, options, signal, uses, only);
+    const { response, evaluation } = await getCombinedCredential(view, options, signal, uses, { only, accepted });
 
     try {
       await this.http.request<SessionView>(

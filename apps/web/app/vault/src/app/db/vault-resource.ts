@@ -93,7 +93,10 @@ export class PendingUploadError extends Error {
   }
 }
 
-type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
+type RestoreOptions = Pick<
+  Parameters<typeof openLocalVault>[0],
+  'pin' | 'ownerId' | 'allowPasskey' | 'method' | 'accepted'
+> & {
   abortSignal: AbortSignal;
   returnRequest?: AbortSignal;
 };
@@ -102,6 +105,7 @@ type UnlockOptions = {
   method?: WrappingContext['method'];
   deferred?: boolean;
   returnRequest?: AbortSignal;
+  accepted?: () => void;
 };
 
 const personalMembershipFreshFor = 10_000;
@@ -1269,7 +1273,14 @@ export class VaultResource {
     rpId: string,
     initialize: boolean,
     pin: Uint8Array | undefined,
-    { mode = 'sync', method, deferred, abortSignal, returnRequest }: UnlockOptions & { abortSignal: AbortSignal },
+    {
+      mode = 'sync',
+      method,
+      deferred,
+      abortSignal,
+      returnRequest,
+      accepted,
+    }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
     this.target = { ...target };
     this.version = this.session.operationVersion();
@@ -1292,7 +1303,12 @@ export class VaultResource {
           returnRequest,
           allowPasskey: mode === 'verify' || !pin,
           method,
+          accepted,
         });
+
+        if (pin) {
+          accepted?.();
+        }
 
         await finishLocalOpen(mode, pin, {
           sync: () => this.synchronize(target, false, true),

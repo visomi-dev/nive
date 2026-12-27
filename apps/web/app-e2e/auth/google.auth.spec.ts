@@ -1,4 +1,6 @@
-import { expect, test, surfacePath } from './support/fixtures';
+import { expect, passkeyEntry, test, surfacePath } from './support/fixtures';
+
+const signIn = passkeyEntry ? '/en/auth/sign-in/other' : '/en/auth/sign-in';
 
 test(
   'signs in on the public host and exchanges the proof once on the vault host',
@@ -29,8 +31,6 @@ test(
       } } };`,
       });
     });
-
-    const signIn = '/en/auth/sign-in';
 
     await page.goto(surfacePath('auth', signIn));
 

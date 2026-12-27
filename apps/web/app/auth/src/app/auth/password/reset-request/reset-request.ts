@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Text, Link } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
@@ -20,6 +21,8 @@ export class ResetRequest {
   private readonly journey = inject(Journey);
   private readonly router = inject(Router);
 
+  protected readonly navigation = inject(AuthNavigation);
+
   readonly action = inject(Action);
 
   request(email: string): void {
@@ -29,7 +32,9 @@ export class ResetRequest {
 
         this.journey.start('reset', pending);
 
-        await this.router.navigate(['/auth/reset-password']);
+        await this.router.navigate(['/auth/reset-password'], {
+          queryParams: this.navigation.passkeyEntry ? this.navigation.returnQuery() : undefined,
+        });
       },
       { name: 'request' },
     );

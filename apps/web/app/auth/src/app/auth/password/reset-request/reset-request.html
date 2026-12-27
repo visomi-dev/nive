@@ -1,5 +1,5 @@
 <section class="flex min-w-0 flex-col gap-4">
-  <header class="space-y-3">
+  <header [class]="navigation.passkeyEntry ? 'space-y-2' : 'space-y-3'">
     <h1 appUI appNavigationHeading i18n="@@authResetRequestTitle">Reset your password</h1>
 
     <p appUI tone="muted" i18n="@@authRecoveryUniform">If this email has a Nive account, we'll send a code.</p>
@@ -12,7 +12,8 @@
   <footer class="flex flex-col items-start">
     <a
       appUI
-      routerLink="/auth/sign-in/password"
+      [routerLink]="navigation.passkeyEntry ? '/auth/sign-in' : '/auth/sign-in/password'"
+      [queryParams]="navigation.passkeyEntry ? navigation.returnQuery() : null"
       class="inline-flex min-h-11 items-center self-start"
       i18n="@@authBackSignIn"
     >

@@ -150,8 +150,6 @@ export class Reauthenticate {
           });
         }
 
-        this.journey.clear();
-
         await this.complete();
       },
       { name: 'verify' },
@@ -195,18 +193,21 @@ export class Reauthenticate {
   }
 
   private async complete(): Promise<void> {
-    this.journey.clear();
-
     if (this.embedded()) {
+      this.journey.clear();
       this.completed.emit();
 
       return;
     }
 
-    const navigated = await this.navigation.complete();
+    try {
+      const navigated = await this.navigation.complete();
 
-    if (!navigated) {
-      throw new Error('navigation_cancelled');
+      if (!navigated) {
+        throw new Error('navigation_cancelled');
+      }
+    } finally {
+      this.journey.clearAfterNavigation();
     }
   }
 

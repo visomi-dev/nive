@@ -4,6 +4,7 @@
       <!-- GIS owns its colors; matching its light color scheme keeps the iframe canvas transparent in dark mode. -->
       <div
         #button
+        data-google-mount
         class="col-start-1 row-start-1 grid min-h-11 w-full min-w-0 items-center scheme-light"
         [class.invisible]="loading() || submitted()"
         [attr.aria-busy]="pending() || loading()"

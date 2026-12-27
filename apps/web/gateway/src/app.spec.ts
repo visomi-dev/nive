@@ -35,7 +35,10 @@ function dispatch(
       inspectHeaders?.(response.getHeaders());
       Object.defineProperty(response, 'writableFinished', { value: true });
       response.emit('finish');
-      resolve({ status: response.statusCode, body: chunk ? JSON.parse(String(chunk)) : undefined });
+      const css = String(response.getHeader('content-type')).startsWith('text/css');
+      const body = chunk && (css ? String(chunk) : JSON.parse(String(chunk)));
+
+      resolve({ status: response.statusCode, body });
 
       return response;
     });
@@ -52,7 +55,55 @@ function apiFixture(handler: RequestHandler = (request, response) => response.js
   } satisfies ApiModule;
 }
 
+const authPage: RequestHandler = (_request, response) => response.json({ rendered: true });
+const renderAuth = () => authPage;
+
 describe('gateway composition', () => {
+  it.each([
+    { passkeyEntry: false, split: false },
+    { passkeyEntry: true, split: false },
+    { passkeyEntry: false, split: true },
+    { passkeyEntry: true, split: true },
+  ])('supplies the passkey entry only when enabled with split origins: %o', async ({ passkeyEntry, split }) => {
+    const origins = split
+      ? {
+          site: 'https://www.example.test',
+          auth: 'https://auth.example.test',
+          app: 'https://app.example.test',
+          vault: 'https://vault.example.test',
+        }
+      : undefined;
+    const site = {
+      handler: vi.fn((_request: Request, response: Response) => response.json({ rendered: true })),
+      clientDirectory: '/synthetic/site/client',
+    };
+    const auth = { middleware: [], snapshot: vi.fn() };
+    const authApplication = {
+      clientDirectory: '/synthetic/auth/browser',
+      createApp: renderAuth,
+    };
+    const app = createGatewayApp({ api: apiFixture(), site, auth, authApplication, passkeyEntry, origins });
+
+    await dispatch(app, '/', undefined, split ? 'www.example.test' : undefined);
+
+    expect(site.handler).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.anything(), {
+      authOrigin: origins?.auth,
+      siteOrigin: origins?.site,
+      ...(passkeyEntry && { passkeySignInOrigin: origins?.vault }),
+    });
+
+    if (!split) {
+      return;
+    }
+
+    const otherMethods = await dispatch(app, '/es/auth/sign-in/other', undefined, 'auth.example.test');
+    const stylesheet = await dispatch(app, '/handoff/entry.css', undefined, 'vault.example.test');
+
+    expect(otherMethods.body).toEqual({ rendered: true });
+    expect(auth.snapshot).toHaveBeenCalledTimes(Number(passkeyEntry));
+    expect(String(stylesheet.body).includes('min-height: 3rem')).toBe(passkeyEntry);
+  });
+
   it('serves disabled visitor configuration and mounts its optional gateway router', async () => {
     const api = apiFixture();
     const disabled = await dispatch(createGatewayApp({ api }), '/telemetry/visits/config');

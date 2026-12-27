@@ -57,7 +57,9 @@
     --ui-theme-duration-ms: 400;
     --ui-theme-easing: ease-in-out;
     color-scheme: light;
-    --nive-canvas: #edf2ef;
+    --nive-canvas-light: #edf2ef;
+    --nive-canvas-dark: #0c1311;
+    --nive-canvas: var(--nive-canvas-light);
     --nive-surface: #ffffff;
     --nive-raised: #edf2ef;
     --nive-ink: #14201b;
@@ -68,7 +70,7 @@
   html.dark,
   :root:has(app-root.dark) {
     color-scheme: dark;
-    --nive-canvas: #0c1311;
+    --nive-canvas: var(--nive-canvas-dark);
     --nive-surface: #192220;
     --nive-raised: #24312c;
     --nive-ink: #f1f6f3;
@@ -95,6 +97,42 @@
     html {
       scroll-behavior: auto;
     }
+  }
+}
+
+/* The raw auth and vault index pages use the system scheme until the app owns the theme. */
+:root:has(.document-startup-loader) {
+  --startup-canvas: var(--nive-canvas-light);
+  --startup-mark: var(--color-blue-600);
+
+  &:has(.document-startup-loader[data-color-scheme='dark']) {
+    color-scheme: dark;
+    --startup-canvas: var(--nive-canvas-dark);
+    --startup-mark: var(--color-blue-400);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:not(:has(.document-startup-loader[data-color-scheme='light'])) {
+      color-scheme: dark;
+      --startup-canvas: var(--nive-canvas-dark);
+      --startup-mark: var(--color-blue-400);
+    }
+  }
+}
+
+body:has(.document-startup-loader) {
+  background-color: var(--startup-canvas);
+}
+
+.document-startup-loader {
+  visibility: hidden;
+  color: var(--startup-mark);
+  animation: reveal-document-startup 0s calc(var(--ui-loading-delay-ms) * 1ms) forwards;
+}
+
+@keyframes reveal-document-startup {
+  to {
+    visibility: visible;
   }
 }
 
@@ -273,4 +311,59 @@
       }
     }
   }
+}
+
+.workspace-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--nive-muted) 30%, transparent);
+  color: var(--nive-ink);
+  font-size: 1rem;
+  font-weight: 650;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.passkey-entry-button[aria-busy]::after {
+  inset-inline-end: 1rem;
+}
+
+.entry-signup-google:not(:has([data-google-mount] > *, [data-google-skeleton], button, [role='alert'])) {
+  display: none;
+}
+
+:is(a, button).workspace-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--nive-brand) 8%, transparent);
+}
+
+button.workspace-row:disabled {
+  opacity: 0.6;
+}
+
+.menu-icon {
+  display: grid;
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--nive-brand) 8%, var(--nive-raised));
+  color: var(--nive-brand);
+}
+
+.menu-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.menu-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--nive-muted);
 }

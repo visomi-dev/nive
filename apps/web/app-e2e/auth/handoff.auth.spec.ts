@@ -1,5 +1,8 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { workspaceRoot } from '@nx/devkit';
 import type { Route } from '@playwright/test';
 
 import {
@@ -8,6 +11,8 @@ import {
   expect,
   expectLockedHome,
   logout,
+  passkeyEntry,
+  signInDestination,
   signup,
   surfacePath,
   test,
@@ -62,6 +67,12 @@ test(
     await flow.goto(`${startUrl}?lang=en&returnTo=%2Fen%2Fwelcome`, { waitUntil: 'commit' });
 
     await image;
+
+    await expect(flow.locator('main a, main h1, main progress, main svg')).toHaveCount(0);
+
+    await expect(flow.getByRole('status')).toHaveText('One moment…');
+
+    await expect(flow.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)');
 
     await continueAfterSignup(flow);
 
@@ -124,18 +135,30 @@ test(
       // Firefox reports a 204 document request as aborted instead of emitting a response.
       await expect.poll(() => attempts.send).toBe(1);
 
-      const resume = review.getByRole('link', { name: 'Open Nive', exact: true });
+      const resume = review.getByRole('link', { name: 'Sign in', exact: true });
+      const restart = surfacePath(
+        'auth',
+        `/en/auth/sign-in?${new URLSearchParams({ returnTo: new URL(reviewUrl).pathname + new URL(reviewUrl).search })}`,
+      );
+
+      await expect(resume).toHaveCount(0);
+
+      await expect(resume).toHaveAttribute('href', restart, { timeout: 10_000 });
 
       await resume.click();
 
       await expect.poll(() => attempts.return).toBe(1);
 
+      await expect(resume).toHaveCount(0);
+
+      await expect(resume).toHaveAttribute('href', restart, { timeout: 10_000 });
+
       await resume.click();
 
       await expect(review).toHaveURL(reviewUrl);
 
-      expect(attempts).toEqual({ send: 2, return: 2 });
-      expect([issues, exchanges]).toEqual([1, 1]);
+      expect(attempts).toEqual({ send: 3, return: 2 });
+      expect([issues, exchanges]).toEqual([2, 1]);
 
       const response = await review.request.get(surfacePath('app', '/api/auth/session'));
       const session = await response.json();
@@ -147,50 +170,239 @@ test(
   },
 );
 
-test('shows localized handoff progress and refuses an external retry target', { tag: '@session' }, async ({ page }) => {
-  const entry = surfacePath('vault', '/handoff/entry.js');
+test(
+  'paints only the canvas and immediately offers a safe restart on failure',
+  { tag: '@session' },
+  async ({ page }) => {
+    const entry = surfacePath('vault', '/handoff/entry.js');
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await page.route(entry, async (route) => {
+      await paused;
+
+      await route.continue();
+    });
+
+    try {
+      await page.goto(surfacePath('vault', '/handoff/return?lang=es&returnTo=https%3A%2F%2Fexample.test'), {
+        waitUntil: 'commit',
+      });
+
+      await expect(page.locator('main a, main h1, main img, main svg, main progress')).toHaveCount(0);
+
+      await expect(page.getByRole('status')).toHaveText('Un momento…');
+
+      await expect(page.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)');
+
+      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+
+      await expect(page).toHaveTitle('Un momento… · Nive');
+    } finally {
+      release();
+    }
+
+    await expect(page.getByRole('heading', { name: 'No pudimos continuar', exact: true })).toBeFocused({
+      timeout: 2000,
+    });
+
+    await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('auth', '/es/auth/sign-in?returnTo=%2Fes%2F'),
+    );
+  },
+);
+
+test('offers sign-in immediately after the issue request fails', { tag: '@session' }, async ({ page }) => {
+  await signup(page);
+
+  const issue = surfacePath('auth', '/auth/handoff/issue');
+
+  await page.route(issue, (route) => route.fulfill({ status: 503 }));
+
+  const failed = page.waitForResponse(issue);
+
+  await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fwelcome'), { waitUntil: 'commit' });
+
+  const response = await failed;
+
+  expect(response.status()).toBe(503);
+
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+    'href',
+    surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fen%2Fwelcome'),
+    { timeout: 2_000 },
+  );
+});
+
+test('offers sign-in when the handoff script never finishes loading', { tag: '@session' }, async ({ page }) => {
+  await page.clock.install();
+
   let release!: () => void;
-  const paused = new Promise<void>((resolve) => {
+  const hold = new Promise<void>((resolve) => {
     release = resolve;
   });
 
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route(surfacePath('vault', '/handoff/entry.js'), async (route) => {
+    await hold;
 
-  await page.route(entry, async (route) => {
-    await paused;
-
-    await route.continue();
+    await route.continue().catch(() => undefined);
   });
 
   try {
-    await page.goto(surfacePath('vault', '/handoff/return?lang=es&returnTo=https%3A%2F%2Fexample.test'), {
-      waitUntil: 'commit',
-    });
+    await page.goto(surfacePath('vault', '/handoff/start?lang=en'), { waitUntil: 'commit' });
 
-    await expect(page.getByRole('heading', { name: 'Un momento…', exact: true })).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('One moment…');
 
-    const progress = page.getByRole('progressbar', { name: 'Un momento…', exact: true });
+    const restart = page.getByRole('link', { name: 'Sign in', exact: true });
 
-    await expect(progress).toBeVisible();
+    await expect(restart).toHaveCount(0);
 
-    await expect(progress).toHaveCSS('mask-image', /\/static\/brand\/nive-loader-smil\.svg/);
+    await page.clock.fastForward(8_000);
 
-    await expect(page.getByRole('main').locator('img, svg')).toHaveCount(0);
-
-    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-
-    await expect(page).toHaveTitle('Un momento… · Nive');
+    await expect(restart).toHaveAttribute('href', surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fen%2F'));
   } finally {
     release();
   }
-
-  await expect(page.getByRole('heading', { name: 'No pudimos continuar', exact: true })).toBeVisible();
-
-  await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toHaveAttribute(
-    'href',
-    surfacePath('auth', '/es/auth/sign-in?returnTo=%2Fes%2F'),
-  );
 });
+
+test('restarts with a fresh code when the first exchange response hangs', { tag: '@session' }, async ({ page }) => {
+  await signup(page);
+
+  const exchanged: string[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let consumed!: (status: number) => void;
+  const firstCodeConsumed = new Promise<number>((resolve) => {
+    consumed = resolve;
+  });
+
+  await page.route(surfacePath('vault', '/api/auth/handoff/exchange'), async (route) => {
+    exchanged.push(route.request().postDataJSON().code);
+
+    if (exchanged.length === 1) {
+      // The server consumes the code, while the browser stays on the return document.
+      const response = await route.fetch();
+
+      consumed(response.status());
+
+      await held;
+
+      await route.fulfill({ response }).catch(() => undefined);
+    } else {
+      await route.continue();
+    }
+  });
+
+  try {
+    await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fen%2Fwelcome'), { waitUntil: 'commit' });
+
+    const firstStatus = await firstCodeConsumed;
+
+    expect(firstStatus).toBe(200);
+
+    const signIn = page.getByRole('link', { name: 'Sign in', exact: true });
+
+    await expect(signIn).toHaveCount(0);
+
+    await expect(signIn).toHaveAttribute('href', surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fen%2Fwelcome'), {
+      timeout: 10_000,
+    });
+
+    expect(new URL(page.url()).hash).toBe('');
+
+    await signIn.click();
+
+    await continueAfterSignup(page);
+
+    expect(exchanged).toHaveLength(2);
+    expect(exchanged[1]).not.toBe(exchanged[0]);
+  } finally {
+    release();
+  }
+});
+
+for (const [scheme, canvas] of [
+  ['light', 'rgb(237, 242, 239)'],
+  ['dark', 'rgb(12, 19, 17)'],
+] as const) {
+  test(
+    `matches the ${scheme} canvas across the handoff and the delayed auth and vault startup shells`,
+    {
+      tag: ['@session', '@shell'],
+    },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+
+      const body = page.locator('body');
+
+      let resumeEntry!: () => void;
+      const entry = new Promise<void>((resolve) => {
+        resumeEntry = resolve;
+      });
+
+      await page.route(surfacePath('vault', '/handoff/entry.js'), async (route) => {
+        await entry;
+
+        await route.continue().catch(() => undefined);
+      });
+
+      try {
+        await page.goto(surfacePath('vault', '/handoff/start?lang=en'), { waitUntil: 'commit' });
+
+        await expect(body).toHaveCSS('background-color', canvas);
+
+        await expect(page.locator('main a, main h1, main progress, main svg')).toHaveCount(0);
+
+        // Leave the handoff document before releasing its entry.
+        await page.goto('about:blank');
+      } finally {
+        resumeEntry();
+      }
+
+      // Serve the compiled CSR shell with its original response headers and delay module startup.
+      await page.route(/\/(?:main|polyfills)(?:-[A-Z0-9]+)?\.js$/i, (route) => route.abort());
+
+      const auth = surfacePath('auth', passkeyEntry ? '/en/auth/sign-in/other' : '/en/auth/sign-in');
+
+      await page.route(auth, async (route) => {
+        const response = await route.fetch();
+        const rendered = await response.text();
+        const index = await readFile(join(workspaceRoot, 'dist/apps/web/auth/browser/en/index.csr.html'), 'utf8');
+        const shell = index.match(/<body\b[^>]*>[\s\S]*<\/body>/i)?.[0];
+        const nonce = response.headers()['content-security-policy']?.match(/'nonce-([^']+)'/)?.[1];
+
+        if (!shell || !nonce) {
+          throw new Error('Expected the compiled auth shell and a nonce.');
+        }
+
+        const startupBody = shell.replaceAll('__VISOMI_CSP_NONCE__', nonce);
+
+        await route.fulfill({ response, body: rendered.replace(/<body\b[^>]*>[\s\S]*<\/body>/i, () => startupBody) });
+      });
+
+      for (const url of [auth, surfacePath('vault', '/en/personal')]) {
+        await page.goto(url);
+
+        const startup = page.locator('.document-startup-loader');
+
+        await expect(body).toHaveCSS('background-color', canvas);
+
+        await expect(startup).toHaveCSS('animation-delay', '2.2s');
+
+        await expect(startup).toBeHidden();
+
+        await expect(startup).toBeVisible({ timeout: 3500 });
+
+        await expect(startup.locator('.ui-loader')).toHaveCSS('mask-image', /nive-loader-still/);
+      }
+    },
+  );
+}
 
 test(
   'drops protected content and navigation across hosts when another tab signs out',
@@ -265,7 +477,9 @@ test(
 
       await expect(tab.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
         'href',
-        surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo: target })}`),
+        reason === 'You signed out'
+          ? signInDestination('en', target, true)
+          : surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo: target })}`),
       );
     }
 

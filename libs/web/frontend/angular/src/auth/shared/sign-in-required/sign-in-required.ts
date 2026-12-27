@@ -2,6 +2,7 @@ import { DOCUMENT, Location } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { DocumentNavigation } from '../../../shared/document-navigation';
 import { SurfaceLinks } from '../../../shared/surface-links';
 import { Alert, Button, CenteredLoader, Heading, LinkButton } from '../../../ui';
 import { safeReturnTo } from '../../session/navigation';
@@ -20,6 +21,8 @@ export class SignInRequired {
   private readonly location = inject(Location);
   private readonly router = inject(Router);
 
+  protected readonly departing = inject(DocumentNavigation).pending;
+
   protected readonly retrying = signal(false);
 
   protected readonly signedOut = computed(() => this.session.signInRequired?.() === 'signed-out');
@@ -36,9 +39,8 @@ export class SignInRequired {
     const returnTo = url.startsWith('/auth/')
       ? safeReturnTo(typeof requested === 'string' ? requested : null, base)
       : (safeReturnTo(url, base) ?? safeReturnTo(url.split(/[?#]/, 1)[0], base));
-    const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
-    return this.links.href('auth', `/auth/sign-in${query.size ? `?${query}` : ''}`);
+    return this.links.signIn(returnTo, this.signedOut());
   });
 
   protected async retry(): Promise<void> {

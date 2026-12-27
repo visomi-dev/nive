@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { RequestHandler, Router } from 'express';
 
-import { handoffStyles } from './handoff-styles';
+import { handoffEntryButtonStyles, handoffStyles } from './handoff-styles';
 import { vaultDocumentReturn, vaultDocument } from './document-paths';
 
 export { vaultDocument } from './document-paths';
@@ -74,7 +74,7 @@ export function hasHost(request: IncomingMessage, origin?: string): boolean {
 }
 
 export function publicAuthDocument(path: string): boolean {
-  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|passkeys\/enroll|google\/link|device-approval)\/?$/.test(
+  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify|other))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|passkeys\/enroll|google\/link|device-approval)\/?$/.test(
     path,
   );
 }
@@ -138,7 +138,7 @@ export function handoffRoutes(
   router: Router,
   origins: WebOrigins,
   surface: 'auth' | 'app' | 'vault',
-  directory?: string,
+  { directory, passkeyEntry }: { directory?: string; passkeyEntry?: boolean },
 ) {
   if (surface !== 'vault') {
     router.get('/handoff/start', (request, response, next) => {
@@ -146,26 +146,14 @@ export function handoffRoutes(
         return next();
       }
 
-      return document(
-        response,
-        origins.vault,
-        '/handoff/entry.js',
-        request.query['lang'],
-        combinedHandoffMetadata(surface),
-      );
+      return document(response, origins.vault, origins.auth, request.query['lang'], combinedHandoffMetadata(surface));
     });
     router.get('/handoff/return', (request, response, next) => {
       if (request.query['from'] !== 'vault') {
         return next();
       }
 
-      return document(
-        response,
-        origins.vault,
-        '/handoff/entry.js',
-        request.query['lang'],
-        combinedHandoffMetadata(surface),
-      );
+      return document(response, origins.vault, origins.auth, request.query['lang'], combinedHandoffMetadata(surface));
     });
   }
 
@@ -191,7 +179,7 @@ export function handoffRoutes(
 
       const metadata = `<meta name="handoff-target" content="${destination}">`;
 
-      return document(response, origins[destination], '/handoff/entry.js', language, metadata);
+      return document(response, origins[destination], origins.auth, language, metadata);
     });
 
     router.get('/handoff/return', (request, response) => {
@@ -218,13 +206,7 @@ export function handoffRoutes(
 
         const destination = request.query['to'] === 'auth' ? 'auth' : 'app';
 
-        return document(
-          response,
-          origins[destination],
-          '/handoff/entry.js',
-          language,
-          combinedHandoffMetadata(destination),
-        );
+        return document(response, origins[destination], origins.auth, language, combinedHandoffMetadata(destination));
       }
 
       return redirectHandoff(response, origins.auth, '/handoff/send', {
@@ -251,7 +233,7 @@ export function handoffRoutes(
       document(
         response,
         origins.auth,
-        '/handoff/entry.js',
+        origins.auth,
         request.query['lang'],
         `<meta name="handoff-target" content="${surface}">`,
       ),
@@ -259,7 +241,10 @@ export function handoffRoutes(
   }
 
   router.get('/handoff/entry.css', (_request, response) =>
-    response.type('css').set('cache-control', 'no-store').send(handoffStyles),
+    response
+      .type('css')
+      .set('cache-control', 'no-store')
+      .send(passkeyEntry ? handoffStyles + handoffEntryButtonStyles : handoffStyles),
   );
 
   if (directory) {
@@ -289,12 +274,15 @@ function redirectHandoff(
 function document(
   response: Parameters<RequestHandler>[1],
   peer: string,
-  script: string,
+  auth: string,
   language: unknown,
   content = '',
 ): void {
   const spanish = language === 'es';
   const heading = spanish ? 'Un momento…' : 'One moment…';
+  const nonce = response.locals['cspNonce'] as string;
+  const failure = spanish ? 'No pudimos continuar' : "We couldn't continue";
+  const signIn = spanish ? 'Entrar' : 'Sign in';
 
   response
     .type('html')
@@ -302,12 +290,66 @@ function document(
     .send(
       `<!doctype html><html lang="${spanish ? 'es' : 'en'}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="peer-origin" content="${peer}">${content}
+    <meta name="peer-origin" content="${peer}"><meta name="auth-origin" content="${auth}">${content}
     <link rel="icon" href="data:,"><link rel="stylesheet" href="/handoff/entry.css">
     <title>${heading} · Nive</title>
-    <main>
-      <h1>${heading}</h1>
-      <progress aria-label="${heading}"></progress>
-    </main><script type="module" src="${script}"></script></html>`,
+    <main><p class="sr-only" role="status">${heading}</p></main>
+    <script nonce="${nonce}">
+      try {
+        const scheme = localStorage.getItem('nive.theme');
+        if (scheme === 'light' || scheme === 'dark') {
+          document.documentElement.dataset.colorScheme = scheme;
+        }
+      } catch {
+        // Use the system scheme when storage is unavailable.
+      }
+
+      {
+        const main = document.querySelector('main');
+        const failed = (returnTo) => {
+          if (main.classList.contains('restart')) {
+            return;
+          }
+
+          clearTimeout(watchdog);
+          const heading = document.createElement('h1');
+          const link = document.createElement('a');
+          const auth = document.querySelector('meta[name="auth-origin"]').content;
+          const locale = document.documentElement.lang;
+          const target = new URL('/' + locale + '/auth/sign-in', auth);
+
+          target.searchParams.set('returnTo', returnTo ?? '/' + locale + '/');
+          link.href = target.href;
+          link.textContent = ${JSON.stringify(signIn)};
+          heading.textContent = ${JSON.stringify(failure)};
+          heading.tabIndex = -1;
+          document.title = heading.textContent + ' · Nive';
+          main.classList.add('restart');
+          main.replaceChildren(heading, link);
+          heading.focus();
+        };
+        const stalled = () => {
+          // The entry can supply a checked return path and stop any request in progress.
+          if (window.dispatchEvent(new Event('nive-handoff-stalled', { cancelable: true }))) {
+            failed();
+          }
+        };
+        const watchdog = setTimeout(stalled, 8000);
+
+        window.addEventListener('nive-handoff-failed', (event) => failed(event.detail), { once: true });
+        window.addEventListener('pagehide', () => clearTimeout(watchdog), { once: true });
+        window.addEventListener('pageshow', (event) => {
+          if (event.persisted) {
+            stalled();
+          }
+        });
+        window.addEventListener('error', (event) => {
+          if (event.target instanceof HTMLScriptElement && event.target.getAttribute('src') === '/handoff/entry.js') {
+            stalled();
+          }
+        }, { capture: true });
+      }
+    </script>
+    <script type="module" src="/handoff/entry.js"></script></html>`,
     );
 }

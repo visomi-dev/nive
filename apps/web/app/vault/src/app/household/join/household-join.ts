@@ -315,9 +315,7 @@ export class HouseholdJoin {
       }
 
       if (this.link && this.session.status() === 'ready' && this.links.origin('auth')) {
-        const query = new URLSearchParams({ returnTo: route });
-
-        this.view?.location.replace(this.links.href('auth', `/auth/sign-in?${query}`));
+        this.view?.location.replace(this.links.signIn(route));
       }
     } catch (error) {
       this.error.set(vaultWorkspaceNotice(error, true, false));

@@ -16,6 +16,9 @@ const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
 const intentKey = 'nive:handoff-intent';
+const work = new AbortController();
+const { signal } = work;
+let restartPath: string | undefined;
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -25,11 +28,17 @@ function base64url(bytes: Uint8Array): string {
 }
 
 async function post(path: string, body: object) {
-  const session = await fetch(`${api}/session`, { cache: 'no-store' });
+  const session = await fetch(`${api}/session`, { cache: 'no-store', signal });
+
+  if (!session.ok) {
+    throw new Error('handoff_failed');
+  }
+
   const value: unknown = await session.json();
   const { csrfToken } = z.object({ csrfToken: z.string().min(1) }).parse(value);
   const response = await fetch(`${api}/handoff/${path}`, {
     method: 'POST',
+    signal,
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
     body: JSON.stringify(body),
   });
@@ -93,12 +102,7 @@ function navigate(route: string, hash?: string, returnTo?: string) {
     target.hash = hash;
   }
 
-  const link = document.createElement('a');
-
-  link.href = target.href;
-  link.className = 'continue';
-  link.textContent = locale === 'es' ? 'Abre Nive' : 'Open Nive';
-  document.querySelector('main')!.append(link);
+  signal.throwIfAborted();
   location.replace(target);
 }
 
@@ -108,6 +112,7 @@ async function start() {
   const proof = intent ? JSON.stringify([verifier, intent]) : verifier;
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof));
 
+  signal.throwIfAborted();
   sessionStorage.setItem(intentKey, intent);
 
   sessionStorage.setItem(proofKey, verifier);
@@ -134,6 +139,7 @@ async function exchange() {
   const verifier = secret.parse(sessionStorage.getItem(proofKey));
   const returnTo = sessionStorage.getItem(returnKey);
 
+  restartPath = safePath(returnTo);
   const intent = sessionStorage.getItem(intentKey);
 
   sessionStorage.removeItem(proofKey);
@@ -142,7 +148,8 @@ async function exchange() {
 
   await post('exchange', { code, verifier, ...(intent && { intent }) });
 
-  location.replace(safePath(returnTo));
+  signal.throwIfAborted();
+  location.replace(restartPath);
 }
 
 function takeFragment(): string {
@@ -154,26 +161,35 @@ function takeFragment(): string {
 }
 
 function failed() {
-  const link = document.createElement('a');
+  if (signal.aborted) {
+    return;
+  }
 
-  const target = new URL(`/${locale}/auth/sign-in`, returning ? peer : location.origin);
-
-  target.searchParams.set('returnTo', destination());
-  link.href = target.href;
-  link.textContent = locale === 'es' ? 'Entrar' : 'Sign in';
-
-  const heading = document.querySelector('h1')!;
-
-  heading.textContent = locale === 'es' ? 'No pudimos continuar' : "We couldn't continue";
-  document.title = `${heading.textContent} · Nive`;
-  document.querySelector('progress')!.replaceWith(link);
+  work.abort();
+  window.dispatchEvent(new CustomEvent('nive-handoff-failed', { detail: restartPath ?? destination() }));
 }
 
-const run = new Map([
-  ['/handoff/start', start],
-  ['/handoff/send', send],
-  ['/handoff/return', exchange],
-]).get(location.pathname);
+if (!document.querySelector('main')!.classList.contains('restart')) {
+  window.addEventListener('nive-handoff-stalled', (event) => {
+    event.preventDefault();
+    failed();
+  });
 
-// Start in a new task after load so consecutive handoff documents finish their own navigation first.
-window.addEventListener('load', () => window.setTimeout(() => void run?.().catch(failed)), { once: true });
+  const run = new Map([
+    ['/handoff/start', start],
+    ['/handoff/send', send],
+    ['/handoff/return', exchange],
+  ]).get(location.pathname);
+
+  // Start in a new task after load so consecutive handoff documents finish their own navigation first.
+  window.addEventListener(
+    'load',
+    () =>
+      window.setTimeout(() => {
+        if (!signal.aborted) {
+          void run?.().catch(failed);
+        }
+      }),
+    { once: true },
+  );
+}

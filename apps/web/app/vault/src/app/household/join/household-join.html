@@ -20,13 +20,7 @@
       } @else {
         <p i18n="@@householdInviteSignIn">Sign in with the verified email address that received this invitation.</p>
 
-        <a
-          appUI="button"
-          [href]="links.href('auth', '/auth/sign-in?returnTo=' + returnTo)"
-          i18n="@@householdInviteSignInAction"
-        >
-          Sign in
-        </a>
+        <a appUI="button" [href]="links.signIn(returnTo)" i18n="@@householdInviteSignInAction">Sign in</a>
       }
     } @else if (pending(); as request) {
       @if (approval() === 'approved') {

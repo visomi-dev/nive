@@ -2,6 +2,7 @@ import { DOCUMENT, Location } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
 import { Session } from '../session/session';
@@ -13,6 +14,7 @@ import type { Journey } from './journey';
 @Service()
 export class AuthNavigation {
   private readonly document = inject(DOCUMENT);
+  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -20,6 +22,7 @@ export class AuthNavigation {
 
   private readonly failedNotification = signal(false);
 
+  readonly passkeyEntry = this.links.passkeyEntry();
   readonly notificationFailed = this.failedNotification.asReadonly();
 
   clearNotification(): void {
@@ -31,12 +34,14 @@ export class AuthNavigation {
     const value = queryParams['returnTo'];
     const target = safeReturnTo(typeof value === 'string' ? value : null, this.location.prepareExternalUrl('/'));
 
+    const anchor = fragment ?? this.document.defaultView?.location.hash.slice(1);
+
     // A document redirect can carry the old public anchor into the sign-in URL.
     if (
       (target === '/vault' || target?.startsWith('/vault?')) &&
-      (fragment === 'vault-access-heading' || fragment === 'vault-backup')
+      (anchor === 'vault-access-heading' || anchor === 'vault-backup')
     ) {
-      return safeReturnTo(`${target}#${fragment}`, '/');
+      return safeReturnTo(`${target}#${anchor}`, '/');
     }
 
     return target;
@@ -46,6 +51,12 @@ export class AuthNavigation {
     const value = this.returnPath();
 
     return value ? { returnTo: value } : {};
+  }
+
+  authEntryLink(path: string): string {
+    const query = new URLSearchParams(this.returnQuery());
+
+    return this.links.href('auth', `${path}${query.size ? `?${query}` : ''}`);
   }
 
   combinedPasskeyLink(action: 'sign-up' | 'sign-in', fallback?: string): string {
@@ -70,9 +81,7 @@ export class AuthNavigation {
 
     const welcome = full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount;
 
-    const target = full
-      ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn)
-      : destination(this.session.snapshot());
+    const target = full ? this.fullDestination(returnTo, Boolean(welcome), passkeySignIn) : this.pendingDestination();
 
     if (this.redirectToAuth(target)) {
       return true;
@@ -82,9 +91,7 @@ export class AuthNavigation {
       const localized = this.location.prepareExternalUrl(target);
       const query = new URLSearchParams({ lang: localized.split('/')[1], returnTo: localized });
 
-      this.document.defaultView?.location.replace(`/handoff/send?${query}`);
-
-      return true;
+      return this.documentNavigation.start(`/handoff/send?${query}`, { replace: true });
     }
 
     return this.router.navigateByUrl(target, { replaceUrl: Boolean(welcome) });
@@ -107,6 +114,18 @@ export class AuthNavigation {
     }
   }
 
+  private pendingDestination(): string {
+    const target = destination(this.session.snapshot());
+
+    if (!this.passkeyEntry || !target.startsWith('/auth/')) {
+      return target;
+    }
+
+    const query = new URLSearchParams(this.returnQuery());
+
+    return query.size ? `${target}?${query}` : target;
+  }
+
   private fullDestination(returnTo: string | null, welcome: boolean, passkeySignIn: boolean): string {
     if (welcome) {
       return '/welcome';
@@ -124,9 +143,7 @@ export class AuthNavigation {
     const origin = this.links.origin('auth');
 
     if (view && origin && origin !== view.location.origin && target.startsWith('/auth/')) {
-      view.location.replace(this.links.href('auth', target));
-
-      return true;
+      return this.documentNavigation.start(this.links.href('auth', target), { replace: true });
     }
 
     return false;

@@ -2,6 +2,7 @@ import type { Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
 
+import { loadHome, loadHomeLayout } from './home/opening/home-loaders';
 import { householdMatcher } from './household/household-route';
 
 export const appRoutes: Routes = [
@@ -36,13 +37,12 @@ export const appRoutes: Routes = [
   {
     path: '',
     canActivateChild: [fullGuard],
-    loadComponent: () =>
-      import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
+    loadComponent: loadHomeLayout,
     children: [
       {
         path: 'home',
         data: { personalVault: true, requiresVault: true },
-        loadComponent: () => import('./home/home').then((m) => m.Home),
+        loadComponent: loadHome,
       },
       {
         path: 'personal',

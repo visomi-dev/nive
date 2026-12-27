@@ -224,7 +224,7 @@ describe.each([
 
     const button = root.querySelector('button');
 
-    expect(button?.textContent).toBe('Continue');
+    expect(button?.textContent?.trim()).toBe('Continue');
 
     button?.click();
 

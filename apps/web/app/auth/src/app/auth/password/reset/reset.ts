@@ -4,6 +4,7 @@ import { form, FormField, required, pattern, disabled, submit } from '@angular/f
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Text, Link, LinkButton, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
@@ -37,6 +38,8 @@ import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
 })
 export class PasswordReset {
   private readonly passwords = inject(Passwords);
+
+  protected readonly navigation = inject(AuthNavigation);
 
   readonly journey = inject(Journey);
   readonly action = inject(Action);

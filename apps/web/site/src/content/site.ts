@@ -21,6 +21,10 @@ export function sitePath(locale: SiteLocale, page: SitePage): string {
 }
 
 export function applicationPath(locale: SiteLocale, locals: object, action: 'sign-in' | 'sign-up' = 'sign-in'): string {
+  if (action === 'sign-in' && 'passkeySignInOrigin' in locals && typeof locals.passkeySignInOrigin === 'string') {
+    return new URL(`/${locale}/passkey/sign-in`, locals.passkeySignInOrigin).href;
+  }
+
   const origin =
     'authOrigin' in locals && typeof locals.authOrigin === 'string'
       ? locals.authOrigin

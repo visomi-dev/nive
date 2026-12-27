@@ -4,6 +4,7 @@ import { Component, LOCALE_ID, afterNextRender, inject, signal } from '@angular/
 import { ThemeSwitcher } from '../../../ui';
 import { LanguageSwitcher } from '../../../i18n/language-switcher/language-switcher';
 import { PrivacyLink } from '../../../observability/privacy-link/privacy-link';
+import { DocumentNavigation } from '../../../shared/document-navigation';
 import { BrandMark } from '../../../shared/brand-mark/brand-mark';
 import { webOrigin } from '../../../shared/web-surface';
 
@@ -15,6 +16,8 @@ import { webOrigin } from '../../../shared/web-surface';
 export class AuthShell {
   private readonly document = inject(DOCUMENT);
   private readonly language = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
+
+  protected readonly departing = inject(DocumentNavigation).pending;
 
   protected readonly site = signal('/');
 

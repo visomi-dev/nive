@@ -83,6 +83,7 @@
             size="sm"
             variant="ghost"
             class="ui-quiet-action"
+            [uiBusy]="action.pending() === 'logout'"
             (click)="signOut()"
             i18n="@@authSignOut"
           >

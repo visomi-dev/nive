@@ -173,6 +173,7 @@ function configureApplication({
   vaultAngular,
   origins,
   siteAssets,
+  passkeyEntry,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
@@ -181,6 +182,7 @@ function configureApplication({
   vaultAngular: Awaited<ReturnType<typeof loadApplication>>;
   origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
+  passkeyEntry: boolean;
 }) {
   browserTelemetry = createBrowserTelemetry({
     observability,
@@ -200,6 +202,7 @@ function configureApplication({
 
   return createGatewayApp({
     origins,
+    passkeyEntry,
     entryDirectory: process.env.ENTRY_ASSETS_PATH
       ? resolvePath(process.env.ENTRY_ASSETS_PATH)
       : fileURLToPath(new URL('./entries/', import.meta.url)),
@@ -256,7 +259,7 @@ async function bootstrap() {
     return;
   }
 
-  api.singlePasskeySignupMode?.();
+  const signupMode = api.singlePasskeySignupMode?.();
 
   if (process.env.DATABASE_URL) {
     await configureAuthentication(api, process.env.DATABASE_URL, origins);
@@ -280,6 +283,7 @@ async function bootstrap() {
     vaultAngular,
     origins,
     siteAssets,
+    passkeyEntry: signupMode === 'on' || signupMode === 'preview',
   });
 
   server.on('request', application);

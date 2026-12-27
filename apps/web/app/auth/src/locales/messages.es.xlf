@@ -1310,6 +1310,30 @@
           <context context-type="linenumber">23,25</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authOpeningNive" datatype="html">
+        <source>Opening Nive…</source>
+        <target>Abriendo Nive…</target>
+      </trans-unit>
+      <trans-unit id="authOtherSignInHeading" datatype="html">
+        <source>Other ways to sign in</source>
+        <target>Otras formas de entrar</target>
+      </trans-unit>
+      <trans-unit id="authPhoneSignIn" datatype="html">
+        <source>Use fingerprint, face or PIN</source>
+        <target>Usar huella, rostro o PIN</target>
+      </trans-unit>
+      <trans-unit id="authPasswordEntryHint" datatype="html">
+        <source>Use your email address and password.</source>
+        <target>Usa tu correo y tu contraseña.</target>
+      </trans-unit>
+      <trans-unit id="authCreateEntryHint" datatype="html">
+        <source>Use your email address to create your account.</source>
+        <target>Usa tu correo para crear tu cuenta.</target>
+      </trans-unit>
+      <trans-unit id="authChoosePasswordHint" datatype="html">
+        <source>Enter your email and choose a password.</source>
+        <target>Escribe tu correo y elige una contraseña.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
