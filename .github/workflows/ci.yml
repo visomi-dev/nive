@@ -85,6 +85,8 @@ jobs:
         run: |
           cores=$(nproc)
           pnpm nx "$NX_TASK_COMMAND" -t lint typecheck typecheck-tests emails-check deployment-check vectors-check --parallel="$((cores > 3 ? 3 : cores))"
+      - name: Verify operator commands against isolated services
+        run: pnpm nx "$NX_TASK_COMMAND" -t reset-data-check close-account-check --parallel=1
       - name: Install Chromium for integration tests
         # Vault integration executes native WebCrypto/PRF/IndexedDB in Chromium.
         # The later E2E job has a separate filesystem and cannot install it here.

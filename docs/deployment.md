@@ -379,6 +379,66 @@ production image. Gateway startup does not run migrations. Email verification
 needs SMTP configuration. See the [API guide](../apps/web/api/README.md) and
 [database initialization](development.md#container-database-initialization).
 
+## Close one account
+
+**Irreversible. Michael must approve each run.** Confirm the request before
+looking up or deleting any data. A sender can forge the From header. Reply to
+the account's own address and ask the person to answer that message with a
+random phrase that you supply for this request. Never ask for a password,
+verification or recovery code, PIN, or the 12 recovery words.
+
+1. Use a trusted checkout with the pinned dependencies and the gateway's
+   resolved storage settings listed under [Full data reset](#full-data-reset).
+   Run the command on the private network. Supply the verified address on
+   stdin. In Bash, turn off shell tracing and use a silent prompt:
+
+   ```bash
+   set +x
+   read -r -s -p 'Verified account email: ' account_email
+   printf '\n'
+   builtin printf '%s\n' "$account_email" |
+     NODE_ENV=production node --import tsx tools/deployment/close-account.mjs
+   unset account_email
+   ```
+
+2. Review the account UUID, affected row counts, backup object count, and
+   confirmation token with the owner. The token binds the PostgreSQL host
+   and database, backup endpoint and bucket, and account UUID. An
+   administrator is refused. If a Household still has another active
+   member, a departing owner must delete the Household in the app. A
+   departing member or co-admin must be removed in the app by the owner
+   or a co-admin. A sole owner with former members must also delete that
+   Household in the app. That decision belongs to its owner because the
+   Household can still contain former members' encrypted entries.
+3. After approval, stop and drain the gateway and any other writers,
+   including deployment and migration jobs. Keep them stopped through
+   verification so a fresh signup or upload cannot race the closure.
+   Repeat the stdin command with
+   `--apply --confirm 'EXACT TOKEN FROM DRY RUN'`. Retry state lives in
+   `tmp/close-account` by default. Set `CLOSE_ACCOUNT_STATE_DIR` to an
+   operator-owned directory with mode `0700` on persistent storage if
+   the execution filesystem is temporary. Keep the retry files private
+   and use the same directory, storage settings, address and token on
+   every retry. The command removes the retry file when it completes.
+4. If the command reports a live upload reservation, wait for it to expire
+   and repeat. A reservation in someone else's Household must be cleared
+   by its owner using vault maintenance. After an interruption, repeat the
+   confirmed command. It can resume after the address has been detached
+   or the PostgreSQL row has been deleted. Successful completion means
+   the database deletion committed and a final listing found the owned
+   backup prefixes empty. Run the read-only command again for the address
+   and confirm it reports no matching verified account before restoring
+   service. Then reply to the verified address to confirm closure.
+   A person who registers again with that address creates a new account.
+
+Provider backups may retain old data until they expire. Check the provider's
+current backup and retention settings before making any statement about
+timing. Files and copies on the person's devices remain. In someone else's
+Household, encrypted entries and the signed history remain. The history
+contains the random author UUID and public signing information required
+for verification. The command deletes the former account row and its
+revoked membership and device rows. Rate-limit windows expire separately.
+
 ## Full data reset
 
 **Irreversible. Michael only.** Use this manual procedure when the app must
