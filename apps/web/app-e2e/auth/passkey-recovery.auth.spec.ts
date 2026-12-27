@@ -15,7 +15,7 @@ import {
   test,
   virtualPasskey,
 } from './support/fixtures';
-import { inspectCredential } from './support/combined-passkey';
+import { inspectCredential, signIn } from './support/combined-passkey';
 import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading } from './support/welcome';
 
@@ -228,6 +228,10 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
 
       await button(resumed, 'Continuar').click();
 
+      await expect(
+        resumed.getByText('Usa tu huella, tu rostro o el PIN de tu teléfono.', { exact: true }),
+      ).toBeVisible();
+
       await shot(resumed, '07-create');
 
       await resumed.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }));
@@ -421,11 +425,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
     test.setTimeout(120_000);
     const account = await shortSignup(page, 'passkey', 'en', false);
 
-    await page.goto(surfacePath('app', '/en/security/totp'));
-
-    await expect(page).toHaveURL(signInDestination('en', '/security/totp'));
-
-    await button(page, 'Sign in').click();
+    await signIn(page, '/security/totp');
 
     await expect(page).toHaveURL(surfacePath('app', '/en/security/totp'), { timeout: 15_000 });
 

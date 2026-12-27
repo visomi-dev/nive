@@ -8860,7 +8860,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">289,291</context>
+          <context context-type="linenumber">287,289</context>
         </context-group>
       </trans-unit>
       <trans-unit id="combinedResume" datatype="html">
@@ -9112,7 +9112,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">221,222</context>
+          <context context-type="linenumber">219,220</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
@@ -9127,7 +9127,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">236,237</context>
+          <context context-type="linenumber">234,235</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
@@ -9276,22 +9276,18 @@
           <context context-type="linenumber">203,204</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="replaceCreateHint" datatype="html">
-        <source> Create your new passkey on another device or with a different passkey provider. </source>
+      <trans-unit id="recoverPasskeyCreateHint" datatype="html">
+        <source>Use your fingerprint, face or phone PIN.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">209,212</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
-          <context context-type="linenumber">113,116</context>
+          <context context-type="linenumber">208,211</context>
         </context-group>
       </trans-unit>
       <trans-unit id="replaceConfirmHint" datatype="html">
         <source>Use your new passkey to finish replacing it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">225,228</context>
+          <context context-type="linenumber">223,226</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
@@ -9302,25 +9298,25 @@
         <source> Back to sign in </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">247,249</context>
+          <context context-type="linenumber">245,247</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">262,264</context>
+          <context context-type="linenumber">260,262</context>
         </context-group>
       </trans-unit>
       <trans-unit id="recoverPasskeyOther" datatype="html">
         <source> Google or password help </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">252,255</context>
+          <context context-type="linenumber">250,253</context>
         </context-group>
       </trans-unit>
       <trans-unit id="recoverPasskeyChangeEmail" datatype="html">
         <source> Change email address </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
-          <context context-type="linenumber">275,278</context>
+          <context context-type="linenumber">273,276</context>
         </context-group>
       </trans-unit>
       <trans-unit id="recoverPasskeyUnavailable" datatype="html">
@@ -10440,6 +10436,13 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
           <context context-type="linenumber">108,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="replaceCreateHint" datatype="html">
+        <source> Create your new passkey on another device or with a different passkey provider. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/passkeys/replacement-screen.html</context>
+          <context context-type="linenumber">113,116</context>
         </context-group>
       </trans-unit>
       <trans-unit id="replaceBackupMissing" datatype="html">
