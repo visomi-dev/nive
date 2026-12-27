@@ -1,6 +1,7 @@
 import { createApiDocument, defineRoute, type RouteContract } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { changeProofContracts } from './auth/change-proof/contract';
 import { devicesContracts } from './auth/devices/contract';
 import { emailContracts } from './auth/email/contract';
 import { googleContracts } from './auth/google/contract';
@@ -64,6 +65,7 @@ export const authContracts = [
   ...Object.values(googleContracts),
   ...Object.values(totpContracts),
   ...Object.values(recoveryContracts),
+  ...Object.values(changeProofContracts),
   ...Object.values(devicesContracts),
   ...Object.values(methodsContracts),
   ...Object.values(sessionsContracts),

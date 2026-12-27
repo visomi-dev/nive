@@ -2,6 +2,7 @@ import { DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db
 import { AuthMail, createInjector, type Provider, type Type } from '@visomi-stack/backend-shared';
 import type { Pool } from 'pg';
 
+import { ChangeProof } from '../../src/auth/change-proof/service';
 import { DevicesController } from '../../src/auth/devices/controller';
 import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
@@ -48,6 +49,7 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     SecurityNotifications,
     Factors,
     Flows,
+    ChangeProof,
     Google,
     SessionHandoff,
     { provide: DATABASE_POOL, useValue: {} },

@@ -1,0 +1,148 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "c231f500-632b-435e-af27-98998ef1a62f",
+  "prevIds": ["b38183b1-b34b-439a-afc1-a4b4c3ec554d"],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": [
+        "s|uq|public.auth_challenges.auth_challenges_session_id_key",
+        "n|uq|public.auth_challenges.auth_challenges_session_id_key",
+        "e|uq|public.auth_challenges.auth_challenges_session_id_key",
+        "n|con|public.auth_challenges.auth_challenges_session_id_key",
+        "n|rel|public.auth_challenges_session_id_key"
+      ],
+      "reads": ["n|tbl|public.auth_challenges", "n|sch|public", "e|col|public.auth_challenges.session_id"],
+      "sharedWrites": ["e|uniqueness|public.auth_challenges.session_id"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "auth_challenges", "auth_challenges_session_regular_idx"],
+      "writes": [
+        "s|idx|public.auth_challenges_session_regular_idx",
+        "n|idx|public.auth_challenges_session_regular_idx",
+        "e|idx|public.auth_challenges_session_regular_idx",
+        "n|rel|public.auth_challenges_session_regular_idx"
+      ],
+      "reads": ["n|tbl|public.auth_challenges", "n|sch|public", "n|col|public.auth_challenges.session_id"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "auth_challenges", "auth_challenges_account_change_idx"],
+      "writes": [
+        "s|idx|public.auth_challenges_account_change_idx",
+        "n|idx|public.auth_challenges_account_change_idx",
+        "e|idx|public.auth_challenges_account_change_idx",
+        "n|rel|public.auth_challenges_account_change_idx"
+      ],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.session_id",
+        "n|col|public.auth_challenges.binding"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.purpose"
+      ],
+      "sqlHash": "a9fc813e3057a638"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_flows"],
+      "writes": ["s|ck|public.auth_flows.auth_flows_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_flows",
+        "n|sch|public",
+        "n|col|public.auth_flows.purpose",
+        "e|col|public.auth_flows.purpose"
+      ],
+      "sqlHash": "2f25f58d39f4fd5a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_challenges",
+        "name": "auth_challenges_session_regular_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"purpose\" <> 'account-change'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_challenges",
+        "name": "auth_challenges_account_change_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "binding",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"purpose\" = 'account-change'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"auth_challenges\",\"auth_challenges_session_id_key\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement', 'account-change')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_flows\",\"auth_flows_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery','account_change')"
+      }
+    }
+  ]
+}

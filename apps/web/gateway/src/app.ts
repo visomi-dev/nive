@@ -410,6 +410,9 @@ function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOri
 
 const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions']);
 const accountWrites = new Set([
+  '/auth/change-proof/start',
+  '/auth/change-proof/verify',
+  '/auth/change-proof/cancel',
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/step-up',
@@ -446,6 +449,12 @@ function isAccountApi(method: string, path: string): boolean {
 }
 
 const vaultAuthWrites = new Set([
+  '/auth/change-proof/start',
+  '/auth/change-proof/verify',
+  '/auth/change-proof/cancel',
+  '/auth/change-proof/vault/launch',
+  '/auth/change-proof/vault/options',
+  '/auth/change-proof/vault/verify',
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/issue',

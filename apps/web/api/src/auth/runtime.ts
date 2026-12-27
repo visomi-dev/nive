@@ -16,6 +16,7 @@ import type { Pool } from 'pg';
 
 import { createVaultWatch } from '../db/vault-watch';
 
+import { ChangeProof } from './change-proof/service';
 import { DevicesController } from './devices/controller';
 import { Devices } from './devices/service';
 import { EmailController } from './email/controller';
@@ -83,6 +84,7 @@ export function createAuthentication(options: {
     AuthMail,
     SessionStore,
     Flows,
+    ChangeProof,
     Factors,
     Passwords,
     EmailIdentity,
@@ -184,6 +186,7 @@ export function createAuthentication(options: {
   };
 
   return {
+    changeProof: injector.get<ChangeProof>(ChangeProof),
     handoff: injector.get<SessionHandoff>(SessionHandoff),
     controllers: {
       devices: injector.get<DevicesController>(DevicesController),

@@ -109,7 +109,6 @@ export const challenges = pgTable(
     id: uuid('id').primaryKey(),
     sessionId: varchar('session_id', { length: 128 })
       .notNull()
-      .unique()
       .references(() => sessions.sid, { onDelete: 'cascade' }),
     purpose: text('purpose')
       .$type<
@@ -119,6 +118,7 @@ export const challenges = pgTable(
         | 'combined-enrollment'
         | 'combined-step-up'
         | 'combined-replacement'
+        | 'account-change'
       >()
       .notNull(),
     subjectId: uuid('subject_id'),
@@ -132,9 +132,15 @@ export const challenges = pgTable(
   },
   (t) => [
     index('auth_challenges_expiry_idx').on(t.expiresAt),
+    uniqueIndex('auth_challenges_session_regular_idx')
+      .on(t.sessionId)
+      .where(sql`${t.purpose} <> 'account-change'`),
+    uniqueIndex('auth_challenges_account_change_idx')
+      .on(t.sessionId, t.binding)
+      .where(sql`${t.purpose} = 'account-change'`),
     check(
       'auth_challenges_purpose_check',
-      sql`${t.purpose} IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement')`,
+      sql`${t.purpose} IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement', 'account-change')`,
     ),
     check('auth_challenges_subject_check', sql`${t.purpose} = 'combined-authentication' OR ${t.subjectId} IS NOT NULL`),
     check('auth_challenges_hash_check', sql`${t.challengeHash} ~ '^[a-f0-9]{64}$'`),
@@ -169,6 +175,19 @@ export type AuthFlowData = {
   methodId?: string;
   sourceApprovalId?: string;
   recoveryCredentialId?: string;
+  changeProof?: {
+    origin: string;
+    action: string;
+    target: string;
+    locale: 'en' | 'es';
+    verifierHash: string;
+    method: 'passkey' | 'totp' | 'email';
+    source: string;
+    proven?: true;
+    launch?: { digest: string; expiresAt: number };
+    completion?: { digest: string; expiresAt: number };
+    vaultSid?: string;
+  };
   replacement?: {
     oldId: string;
     proof: 'passkey' | 'email' | 'totp' | 'recovery';
@@ -206,6 +225,7 @@ export const flows = pgTable(
         | 'first_passkey'
         | 'replace_passkey'
         | 'passkey_recovery'
+        | 'account_change'
       >()
       .notNull(),
     email: text('email'),
@@ -224,7 +244,7 @@ export const flows = pgTable(
     check('auth_flows_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
     check(
       'auth_flows_purpose_check',
-      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery')`,
+      sql`${t.purpose} IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery','account_change')`,
     ),
   ],
 );

@@ -40,7 +40,27 @@ describe('authentication schema contract', () => {
       }
     }
     expect(credentials.credentialId.isUnique).toBe(true);
-    expect(challenges.sessionId.isUnique).toBe(true);
+  });
+
+  it('keeps separate unique challenge slots for regular and account-change ceremonies', () => {
+    const unique = getTableConfig(challenges).indexes.filter(({ config }) => config.unique);
+
+    expect(unique).toMatchObject([
+      {
+        config: {
+          name: 'auth_challenges_session_regular_idx',
+          columns: [{ name: 'session_id' }],
+          where: expect.anything(),
+        },
+      },
+      {
+        config: {
+          name: 'auth_challenges_account_change_idx',
+          columns: [{ name: 'session_id' }, { name: 'binding' }],
+          where: expect.anything(),
+        },
+      },
+    ]);
   });
 
   it('binds credentials to users and challenges to sessions with cascading foreign keys', () => {

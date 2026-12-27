@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { AuthMail, inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import { AUTH_CONFIG, type AuthConfig } from './config';
 import { lockSession, type Transaction } from './identity';
@@ -89,15 +89,15 @@ export class Flows {
     }
   }
 
-  async reserve(sid: string, id: string, purpose?: Flow['purpose']) {
-    const [flow] = await this.database
+  async reserve(sid: string, id: string, purpose?: Flow['purpose'], tx: Transaction | Database = this.database) {
+    const [flow] = await tx
       .update(flows)
       .set({ attempts: sql`${flows.attempts}+1` })
       .where(
         and(
           eq(flows.id, id),
           eq(flows.sessionId, sid),
-          purpose ? eq(flows.purpose, purpose) : undefined,
+          purpose ? eq(flows.purpose, purpose) : ne(flows.purpose, 'account_change'),
           isNull(flows.consumedAt),
           gt(flows.expiresAt, new Date()),
           lt(flows.attempts, 5),
@@ -112,7 +112,7 @@ export class Flows {
     return flow;
   }
 
-  async locked(tx: Transaction, sid: string, id: string, purpose?: Flow['purpose']) {
+  async locked(tx: Transaction, sid: string, id: string, purpose?: Flow['purpose'], missing = unavailable) {
     await lockSession(tx, sid);
 
     const [flow] = await tx
@@ -122,7 +122,7 @@ export class Flows {
         and(
           eq(flows.id, id),
           eq(flows.sessionId, sid),
-          purpose ? eq(flows.purpose, purpose) : undefined,
+          purpose ? eq(flows.purpose, purpose) : ne(flows.purpose, 'account_change'),
           isNull(flows.consumedAt),
           gt(flows.expiresAt, new Date()),
         ),
@@ -130,7 +130,7 @@ export class Flows {
       .for('update');
 
     if (!flow) {
-      throw unavailable();
+      throw missing();
     }
 
     return flow;
@@ -142,7 +142,7 @@ export class Flows {
     }
   }
 
-  async consume(tx: Transaction, flow: Flow) {
+  async consume(tx: Transaction, flow: Flow, missing = unavailable) {
     const [consumed] = await tx
       .update(flows)
       .set({ consumedAt: new Date() })
@@ -150,7 +150,7 @@ export class Flows {
       .returning();
 
     if (!consumed) {
-      throw unavailable();
+      throw missing();
     }
   }
 
@@ -169,7 +169,8 @@ export class Flows {
         current.purpose === 'enrollment' ||
         current.purpose === 'first_passkey' ||
         current.purpose === 'replace_passkey' ||
-        current.purpose === 'passkey_recovery'
+        current.purpose === 'passkey_recovery' ||
+        current.purpose === 'account_change'
       ) {
         throw unavailable();
       }
@@ -211,6 +212,7 @@ function mailPurpose(purpose: Flow['purpose']) {
   switch (purpose) {
     case 'first_passkey':
     case 'replace_passkey':
+    case 'account_change':
       return 'reauth';
     case 'passkey_recovery':
       return 'recovery';

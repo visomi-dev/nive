@@ -18,11 +18,12 @@ function dispatch(
   path: string,
   inspectHeaders?: (headers: ReturnType<ServerResponse['getHeaders']>) => void,
   host?: string,
+  method = 'GET',
 ) {
   const request = new IncomingMessage(new Socket()) as Request;
   const response = new ServerResponse(request);
 
-  request.method = 'GET';
+  request.method = method;
   request.url = path;
 
   if (host) {
@@ -454,6 +455,39 @@ describe('gateway composition', () => {
       observability: undefined,
     });
     expect(api.createAuthentication).not.toHaveBeenCalled();
+  });
+
+  it('exposes account-change mutations on the three configured hosts and the assertion bridge only on Vault', async () => {
+    const origins = {
+      site: 'https://www.example.test',
+      auth: 'https://auth.example.test',
+      app: 'https://app.example.test',
+      vault: 'https://vault.example.test',
+    };
+    const api = apiFixture();
+    const app = createGatewayApp({ api, origins });
+    const host = (surface: keyof typeof origins) => new URL(origins[surface]).host;
+    const status = async (surface: keyof typeof origins, path: string, method = 'POST') => {
+      const prefix = surface === 'auth' ? '' : '/api';
+      const result = await dispatch(app, `${prefix}/auth/change-proof/${path}`, undefined, host(surface), method);
+
+      return result.status;
+    };
+
+    for (const surface of ['auth', 'app', 'vault'] as const) {
+      for (const path of ['start', 'verify', 'cancel']) {
+        await expect(status(surface, path)).resolves.toBe(200);
+
+        await expect(status(surface, path, 'GET')).resolves.toBe(404);
+      }
+      for (const path of ['launch', 'options', 'verify']) {
+        await expect(status(surface, `vault/${path}`)).resolves.toBe(surface === 'vault' ? 200 : 404);
+      }
+
+      await expect(status(surface, 'vault/unknown')).resolves.toBe(404);
+    }
+
+    await expect(status('site', 'start')).resolves.toBe(404);
   });
 
   it('leaves missing authentication to the API boundary and returns fixed 404s elsewhere', async () => {

@@ -1,0 +1,5 @@
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_session_id_key";--> statement-breakpoint
+CREATE UNIQUE INDEX "auth_challenges_session_regular_idx" ON "auth_challenges" ("session_id") WHERE "purpose" <> 'account-change';--> statement-breakpoint
+CREATE UNIQUE INDEX "auth_challenges_account_change_idx" ON "auth_challenges" ("session_id","binding") WHERE "purpose" = 'account-change';--> statement-breakpoint
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_purpose_check", ADD CONSTRAINT "auth_challenges_purpose_check" CHECK ("purpose" IN ('vault-authentication', 'combined-signup', 'combined-authentication', 'combined-enrollment', 'combined-step-up', 'combined-replacement', 'account-change'));--> statement-breakpoint
+ALTER TABLE "auth_flows" DROP CONSTRAINT "auth_flows_purpose_check", ADD CONSTRAINT "auth_flows_purpose_check" CHECK ("purpose" IN ('email_verify','email_change','password_login','password_reset','recovery','google_login','google_link','google_reauth','enrollment','reauth','first_passkey','replace_passkey','passkey_recovery','account_change'));

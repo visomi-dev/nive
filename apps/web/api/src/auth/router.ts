@@ -2,6 +2,7 @@ import { AuthHttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
+import { createChangeProofRouter } from './change-proof/router';
 import { createAgentApprovalRouter, createDeviceRouter } from './devices/router';
 import { createEmailRouter } from './email/router';
 import { createGoogleRouter } from './google/router';
@@ -64,6 +65,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
     router.post('/handoff/exchange', (request, response) => auth.handoff.exchangeRequest(request, response));
   }
 
+  router.use(createChangeProofRouter(auth.changeProof, auth.config));
   router.use(createPasswordRouter(auth.controllers.password, auth.authenticated));
   router.use(createEmailRouter(auth.controllers.email, auth.authenticated));
   router.use(createGoogleRouter(auth.controllers.google, auth.authenticated));

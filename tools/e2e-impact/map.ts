@@ -326,7 +326,7 @@ export const sourceTags = {
   'apps/web/api/src/auth/totp/**': ['@totp', '@recovery-codes'],
   'apps/web/api/src/auth/devices/**': ['@devices', '@recovery-codes', '@runtime', '@onboarding-agent'],
   'apps/web/api/src/auth/sessions/**': ['@session'],
-  'apps/web/api/src/auth/methods/**': ['@api', '@security-ui'],
+  'apps/web/api/src/auth/{methods,change-proof}/**': ['@api', '@security-ui'],
   'apps/web/api/src/auth/passkeys/provider-name*.ts': ['@passkeys'],
   'apps/web/api/src/auth/passkeys/recovery*.ts': ['@passkeys', '@recovery-codes'],
   'apps/web/app/vault/src/app/shared/passkey/recovery/**': ['@passkeys', '@recovery', '@totp', '@session'],
