@@ -311,6 +311,12 @@ another tool call in the same session. An MCP client that discards a reply
 after its own timeout can miss a notice. Check the vault status in the terminal
 for notices that are still pending.
 
+If a save loses its connection, the runtime keeps the encrypted change. On the
+next sync it checks authenticated history and retries with the original operation
+ID and signed bytes if the write still matches the vault head. The server returns
+the original receipt if it already accepted the change. The runtime confirms the
+save after verifying the change in history or a signed recovered snapshot.
+
 If the runtime cannot read a notice file or reports it as corrupt, close your
 MCP client and stop the detached vault agent for that runtime directory. In the
 same private directory, rename `vault.json.notices` to
@@ -336,11 +342,15 @@ to `security -i` on macOS or `secret-tool store` on Linux over stdin and capture
 privately. The keychain can prompt for access. A copy of the snapshot alone cannot verify a PIN
 guess in this mode. [macOS security tool source](https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c) · [Linux secret-tool manual](https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html)
 
-After you unlock an older snapshot successfully, the runtime rewraps all local keys together
-and records its wrapping mode. Headless Linux without an accessible keyring and unsupported
-systems can still use PIN-only wrapping. The CLI warns in this mode because someone with the
+When you unlock a snapshot with an explicit PIN-only profile on a system with a keychain,
+the runtime can rewrap the local keys and record the new wrapping mode. Headless Linux
+without an accessible keyring and unsupported systems can still use PIN-only wrapping.
+The CLI warns in this mode because someone with the
 snapshot can guess your PIN offline. Reopening a keychain-protected snapshot always needs the
 original keychain item. If you lose it, recover your vault on the web with your 12 words, then enroll the runtime again.
+
+A snapshot with an unsupported format stays in place. Use a new runtime directory
+and link the vault again.
 
 Backups such as Time Machine may include `~/.nive-runtime` or your configured runtime directory.
 When you set a new PIN on macOS, the CLI asks Time Machine to exclude that directory. Setup can
@@ -433,7 +443,7 @@ means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
 
 Identical entries with the same UUID are skipped. A conflicting UUID or invalid row stops the
 import. Fix the listed rows and run it again. A block-format Household holds 5,000 expenses
-and contributions combined. A legacy Household holds up to 400 of each and keeps its format.
+and contributions combined. A monolithic v2 Household holds up to 400 of each and keeps its format.
 Voided entries count toward these limits. Skipped rows use no extra capacity.
 
 Review the Household totals and skips in the terminal. Short imports show every row. For a long
@@ -555,16 +565,17 @@ for retained writes from enrolled runtimes, starting at rollout. Version 0.3.0
 already sends the signed push proof. The feed verifies which enrolled key signed
 the save. AI initiation and approval are outside the proof.
 
-### Personal ledger payload upgrade
+### Personal ledger and runtime updates
 
-Use runtime 0.3.0 or later and update the web app to access an indexed Personal ledger.
-The current clients read versions `1`, `2`, `4`, and `5`. The first save publishes version
-`5` as an encrypted index and encrypted movement blocks. Opening the vault leaves the saved
-payload as it is. [Personal ledger version policy](personal-import.md#upgrading).
+Personal vaults store the version 5 encrypted index and its blocks. The
+runtime and web app read them as a complete ledger. [Personal ledger version
+policy](personal-import.md#upgrading).
 
-Runtime 0.2.0 reports `ledger_upgrade_required` for version `5`. Runtime 0.1.1 reports the
-same error for versions `4` and `5`. If a newer revision has synced, review any pending
-write that was based on an older revision.
+The server requires sync v2 for each write. Runtime 0.3.0 can still read a
+synced vault with a valid account session and device enrollment. Its
+single-object writes receive `sync_protocol_unsupported`. Update the runtime
+for full write support. If the runtime reports an unsupported local vault,
+link it again.
 
 | Approval                              | Operations                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

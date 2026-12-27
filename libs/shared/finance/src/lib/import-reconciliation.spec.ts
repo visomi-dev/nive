@@ -448,12 +448,12 @@ describe('import reconciliation', () => {
     expect(overlap.rows[0].decision).toBeUndefined();
   });
 
-  it('preserves a matching legacy receipt when approving a batch with file metadata', async () => {
+  it('preserves a matching receipt-only runtime record when approving a batch with file metadata', async () => {
     const ledger = testLedger();
     const input = batch(bank);
     const digest = await importDigest(input);
 
-    ledger.imports.push({ id: randomUUID(), digest });
+    ledger.imports.push({ id: randomUUID(), digest, finalPlanDigest: 'a'.repeat(64) });
     const draft = await classifyImportReconciliation(ledger, input, [
       { position: { group: 1, row: 1 }, file: { kind: 'file', digest: 'c'.repeat(64), position: { row: 3 } } },
     ]);
@@ -462,7 +462,7 @@ describe('import reconciliation', () => {
     await expect(applyImportReconciliation(ledger, approved, [accountId])).resolves.toBe(ledger);
   });
 
-  it('reads legacy and extended receipts and requires a movement ID on recorded links and posts', () => {
+  it('requires a final digest on receipt-only records and a movement ID on links and posts', () => {
     const legacy = { id: randomUUID(), digest: '1'.repeat(64) };
     const sourceIdentity = { kind: 'batch', digest: legacy.digest, position: { group: 1, row: 1 } };
     const updated = {
@@ -472,7 +472,13 @@ describe('import reconciliation', () => {
       rowOutcomes: [{ sourceIdentity, outcome: 'post', movementId: chargeId }],
     };
 
-    expect(ledgerSchema.parse({ ...emptyLedger(), imports: [legacy, updated] }).imports).toEqual([legacy, updated]);
+    const receiptOnly = { ...legacy, finalPlanDigest: '3'.repeat(64) };
+
+    expect(ledgerSchema.safeParse({ ...emptyLedger(), imports: [legacy] }).success).toBe(false);
+    expect(ledgerSchema.parse({ ...emptyLedger(), imports: [receiptOnly, updated] }).imports).toEqual([
+      receiptOnly,
+      updated,
+    ]);
     expect(
       ledgerSchema.safeParse({
         ...emptyLedger(),

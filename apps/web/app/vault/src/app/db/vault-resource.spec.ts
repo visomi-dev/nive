@@ -148,7 +148,7 @@ async function fixture(
   lostBootstrapReply = false,
   {
     budgetRotation = false,
-    protocol = 1,
+    protocol = 2,
     objectId = '33333333-3333-4333-8333-333333333333',
     use = 'personal',
     ...routeData
@@ -181,7 +181,7 @@ async function fixture(
   };
   const envelope = dataEnvelopeSchema.parse({
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     nonce: encodeBytes(new Uint8Array(12)),
     ciphertext: encodeBytes(new Uint8Array(17)),
@@ -308,7 +308,7 @@ async function fixture(
         };
       }
 
-      return {
+      const page = {
         protocol,
         generation: Math.max(binding.key.generation, generation),
         epoch,
@@ -321,6 +321,12 @@ async function fixture(
             : [{ cursor: 1, checkpoint, previousCheckpoint: envelope.context.previousCheckpoint, envelope }],
         more: false,
       };
+
+      if (path.endsWith('/sync/push')) {
+        return { protocol, ...page.head };
+      }
+
+      return page;
     }),
   };
 
@@ -443,7 +449,7 @@ async function householdFixture(format: 'legacy' | 'blocks' | 'empty', { blocksE
   const f = await fixture(generation, 1, true, false, {
     use: 'household',
     objectId: householdLedgerObjectId,
-    protocol: blocksEnabled && format !== 'legacy' ? 2 : 1,
+    protocol: 2,
   });
   const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
   const ledger = {
@@ -528,15 +534,9 @@ async function householdFixture(format: 'legacy' | 'blocks' | 'empty', { blocksE
         await append(envelope);
       }
 
-      if (queued?.protocol === 2 && blocksEnabled) {
-        const { cursor, checkpoint } = pullEvents.at(-1)!;
+      const { cursor, checkpoint } = pullEvents.at(-1)!;
 
-        return { protocol: 2, cursor, checkpoint } as unknown as Awaited<ReturnType<typeof request>>;
-      }
-
-      expect(queued?.protocol).toBe(1);
-
-      return request(path, body);
+      return { protocol: 2, cursor, checkpoint } as unknown as Awaited<ReturnType<typeof request>>;
     }
 
     const reply = await request(path, body);
@@ -545,7 +545,7 @@ async function householdFixture(format: 'legacy' | 'blocks' | 'empty', { blocksE
       return { ...reply, householdBlocks: true };
     }
 
-    if (!path.endsWith('/pull') || !reply.events) {
+    if (!path.endsWith('/pull') || !('events' in reply) || !reply.events) {
       return reply;
     }
 
@@ -648,11 +648,10 @@ it.each([false, true])('handles a pending single write against Household v3 (alr
   const operationId = crypto.randomUUID();
   const envelope = f.root(JSON.stringify(f.ledger), 2);
   const pending: PendingWrite = {
-    protocol: 1,
+    protocol: 2,
     operationId,
-    expectedRevision: 1,
+    writes: [{ expectedRevision: 1, envelope }],
     head: { cursor: f.initial.cursor, checkpoint: f.initial.checkpoint },
-    envelope,
     authorization: {
       key: envelope.context.key,
       deviceId: f.binding.deviceId,
@@ -921,9 +920,9 @@ it('shows the reloaded Household after a signed publish loses a revision race', 
 });
 
 it.each([
-  { format: 'empty', blocksEnabled: false, protocol: 1, version: 1 },
+  { format: 'empty', blocksEnabled: false, protocol: 2, version: 2 },
   { format: 'empty', blocksEnabled: true, protocol: 2, version: 3 },
-  { format: 'legacy', blocksEnabled: true, protocol: 1, version: 1 },
+  { format: 'legacy', blocksEnabled: true, protocol: 2, version: 2 },
   { format: 'blocks', blocksEnabled: true, protocol: 2, version: 3 },
 ] as const)(
   'saves a $format Household with the switch set to $blocksEnabled',
@@ -938,7 +937,7 @@ it.each([
 
     const outcome = await f.resource.save(f.target, JSON.stringify(update), format === 'empty' ? 0 : 1);
 
-    if (protocol === 1) {
+    if (version === 2) {
       await f.resource.synchronize(f.target);
     } else {
       expect(outcome).toBe('synchronized');
@@ -1076,8 +1075,8 @@ it.each(['blocks', 'legacy'] as const)('guards a Household save before sealing (
   const [write] = f.storage.enqueue.mock.calls.map(([, pending]) => pending);
   const pushes = f.api.vault.mock.calls.filter(([path]) => path.endsWith('/push'));
 
-  expect(write).toMatchObject({ protocol: 1, expectedRevision: 1 });
-  expect(pushes.map(([, payload]) => payload)).toEqual([{ ...write, protocols: [1] }]);
+  expect(write).toMatchObject({ protocol: 2, writes: [{ expectedRevision: 1 }] });
+  expect(pushes.map(([, payload]) => payload)).toEqual([{ ...write, protocols: [2] }]);
   expect(f.resource.object()?.text).toBe(text);
 });
 
@@ -1538,7 +1537,7 @@ it('retries a throttled restore page and commits the complete pull without resta
   f.api.vault.mockImplementation(async (path, body?: { head: { cursor: number } }) => {
     const reply = await request(path);
 
-    if (!reply.events) {
+    if (!('events' in reply) || !reply.events) {
       return reply;
     }
 
@@ -1717,11 +1716,10 @@ it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: tr
       version: 2,
       ...state,
       value: {
-        protocol: 1,
+        protocol: 2,
         operationId,
-        expectedRevision: 0,
+        writes: [{ expectedRevision: 0, envelope: f.envelope }],
         head: { cursor: 0, checkpoint: null },
-        envelope: f.envelope,
         authorization: {
           key: f.envelope.context.key,
           deviceId: f.binding.deviceId,
@@ -1786,25 +1784,6 @@ function pendingBatch(f: Awaited<ReturnType<typeof fixture>>): SyncBatch {
   };
 }
 
-it('rejects a new batch when the pull selects protocol 1', async () => {
-  const f = await fixture();
-
-  await f.resource.unlock(f.target, 'synthetic.example.test', false);
-
-  const objects = pendingBatch(f).writes.map(({ envelope, expectedRevision }) => ({
-    objectId: envelope.context.objectId,
-    expectedRevision,
-    text: 'Synthetic change',
-  }));
-
-  await expect(f.resource.saveObjects(f.target, objects, vi.fn())).rejects.toMatchObject({
-    code: 'unsupported-version',
-  });
-
-  expect(f.storage.enqueue).not.toHaveBeenCalled();
-  expect(f.vault.prepare).not.toHaveBeenCalled();
-});
-
 function stagedImportDraft(envelope: DataEnvelope) {
   const accountId = crypto.randomUUID();
   const base = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
@@ -1837,7 +1816,9 @@ it.each([false, true])('discards a quota-rejected draft with concurrent outbox w
   const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
   const discard = vi.spyOn(PersonalVaultDraft.prototype, 'discard').mockResolvedValue();
 
-  f.vault.readTextEnvelope.mockResolvedValue(JSON.stringify(base));
+  f.vault.readTextEnvelope.mockResolvedValue(
+    JSON.stringify(splitPersonalLedger(base, () => crypto.randomUUID()).index),
+  );
 
   await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
@@ -1900,7 +1881,9 @@ it.each(['matching', 'newer', 'unassociated'] as const)(
         : draft;
     const readDraft = vi.spyOn(PersonalVaultDraft.prototype, 'read').mockResolvedValue(undefined);
     const discard = vi.spyOn(PersonalVaultDraft.prototype, 'discard').mockResolvedValue();
-    const texts = new Map([[f.target.objectId, JSON.stringify(base)]]);
+    const texts = new Map([
+      [f.target.objectId, JSON.stringify(splitPersonalLedger(base, () => crypto.randomUUID()).index)],
+    ]);
     let stagedDraftId: string | undefined;
 
     f.vault.prepare.mockImplementation(async (context, text) => {
@@ -2049,8 +2032,38 @@ it.each([
   },
 );
 
+it('keeps a one-object write queued after an invalid receipt without creating a conflict', async () => {
+  const f = await fixture(2);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const batch = pendingBatch(f);
+  const pending = { ...batch, writes: batch.writes.slice(0, 1) };
+  const serve = f.api.vault.getMockImplementation()!;
+
+  f.storage.pending.mockResolvedValue(pending);
+  f.storage.pendingEntry.mockResolvedValue({ version: 2, seen: false, value: pending });
+  f.api.vault.mockImplementation(async (path, body) => {
+    if (path.endsWith('/sync/push')) {
+      const receipt = await serve(path, body);
+
+      return { ...receipt, protocol: 1 };
+    }
+
+    return serve(path, body);
+  });
+
+  await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ code: 'unavailable' });
+
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/sync/push'))).toHaveLength(1);
+  expect(f.storage.acknowledged).not.toHaveBeenCalled();
+  expect(f.resource.pending()).toBe(true);
+  expect(f.resource.synchronized()).toBe(false);
+  expect(f.resource.conflict()).toBe(false);
+});
+
 it.each(['retry', 'discard'] as const)(
-  'acknowledges a published batch after a protocol-1 rejection on %s',
+  'acknowledges a published batch after a protocol rejection on %s',
   async (action) => {
     const f = await fixture(2);
 
@@ -2227,7 +2240,7 @@ it('retains the authorized roster epoch and generation through navigation before
   f.api.vault.mockImplementation(async (path) => {
     const page = await request(path);
 
-    return page.events ? { ...page, epoch: 2 } : page;
+    return 'events' in page && page.events ? { ...page, epoch: 2 } : page;
   });
 
   await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ code: 'context-mismatch' });
@@ -2313,8 +2326,8 @@ it.each([
   [1, 'discard'],
   [2, 'retry'],
   [2, 'discard'],
-] as const)('reviews an old protocol %s write after signed rotation and can %s it', async (protocol, action) => {
-  const f = await fixture(2, 1, false, false, { protocol });
+] as const)('reviews a %s-object pending write after signed rotation and can %s it', async (count, action) => {
+  const f = await fixture(2, 1, false, false);
   const batch = pendingBatch(f);
   const key = { ...batch.authorization.key, generation: 1 };
   const authorization = { ...batch.authorization, key, deviceId: f.retiredDevice };
@@ -2322,9 +2335,8 @@ it.each([
     envelope: { ...envelope, context: { ...envelope.context, key } },
     expectedRevision,
   }));
-  const { operationId, head } = batch;
-  const pending: PendingWrite =
-    protocol === 1 ? { protocol, operationId, head, authorization, ...writes[0] } : { ...batch, writes, authorization };
+  const { operationId } = batch;
+  const pending: PendingWrite = { ...batch, writes: writes.slice(0, count), authorization };
 
   f.vaultStorage.pinReplacement.mockResolvedValue({
     status: 'committed',

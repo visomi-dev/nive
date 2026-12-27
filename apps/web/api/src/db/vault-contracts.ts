@@ -288,6 +288,6 @@ export const vaultContracts = {
     operationId: 'vault_sync_push',
     summary: 'Commit signed ciphertext with revision, cursor and generation barriers',
     request: z.object({ params, body: syncPushRequestSchema }),
-    responses: response(z.union([syncPushReceiptSchema, syncHeadSchema])),
+    responses: response(syncPushReceiptSchema),
   }),
 };

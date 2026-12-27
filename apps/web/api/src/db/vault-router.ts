@@ -1,7 +1,8 @@
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import type { RealtimePublisher } from '@visomi-stack/backend-shared';
-import { routes } from '@visomi-stack/web-backend-shared';
-import type { Router, Request } from 'express';
+import { syncProtocol } from '@visomi-stack/shared-db';
+import { HttpError, routes } from '@visomi-stack/web-backend-shared';
+import type { Router, Request, RequestHandler } from 'express';
 
 import type { Access } from '../access/service';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
@@ -19,6 +20,23 @@ import { vaultContracts as contracts } from './vault-contracts';
 const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
 
 const target = ({ tenantId, scopeId }: { tenantId: string; scopeId: string }) => ({ tenantId, scopeId });
+
+const rejectUnsupportedSync: RequestHandler = (req, _res, next) => {
+  requireFull(req.user);
+  const { protocol, protocols } = req.body ?? {};
+
+  if (
+    (Number.isInteger(protocol) && protocol !== syncProtocol) ||
+    (Array.isArray(protocols) &&
+      protocols.length > 0 &&
+      protocols.every(Number.isInteger) &&
+      !protocols.includes(syncProtocol))
+  ) {
+    throw new HttpError(400, 'sync_protocol_unsupported');
+  }
+
+  next();
+};
 
 export function registerVaultRoutes(
   router: Router,
@@ -269,6 +287,7 @@ export function registerVaultRoutes(
     },
     {
       contract: contracts.pull,
+      beforeValidation: [rejectUnsupportedSync],
       handler: async (req, res, value) => {
         const result = await sync.read(
           actor(req),
@@ -306,6 +325,7 @@ export function registerVaultRoutes(
     },
     {
       contract: contracts.push,
+      beforeValidation: [rejectUnsupportedSync],
       handler: async (req, res, value) => {
         const result = await sync.write(
           actor(req),

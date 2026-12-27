@@ -4,6 +4,7 @@ import { readIpcIdentity } from './ipc-identity';
 import { windowsPrivatePathTimeoutMs } from './private-path';
 import { spawnRuntime } from './runtime-process';
 import { agentAvailable, callVault } from './vault-socket';
+import { FileVaultStorage } from './vault-storage';
 
 function agentStarting(error: unknown) {
   if (error instanceof Error && error.message === 'agent_unavailable') {
@@ -19,6 +20,8 @@ export async function startAgent(directory: string, origin: string, signal: Abor
   if (running) {
     return;
   }
+
+  await FileVaultStorage.open(directory);
 
   spawnRuntime('agent.mjs', [], { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin });
 

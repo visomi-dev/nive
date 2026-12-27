@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { maxLedgerMovements, LedgerMovementLimit } from './ledger-capacity';
 import {
   importReceipt,
+  LedgerUpgradeRequired,
   movementRecord,
   parseLedger,
   period,
@@ -68,14 +69,20 @@ export class LedgerStorageLimit extends Error {
   }
 }
 
-export function parsePersonalLedgerIndex(text: string): PersonalLedgerIndex | undefined {
+export function parsePersonalLedgerIndex(text: string): PersonalLedgerIndex {
   const value: unknown = JSON.parse(text);
 
-  if (value && typeof value === 'object' && 'version' in value && value.version === indexedPersonalLedgerVersion) {
-    return indexSchema.parse(value);
+  if (
+    value &&
+    typeof value === 'object' &&
+    'version' in value &&
+    Number.isInteger(value.version) &&
+    value.version !== indexedPersonalLedgerVersion
+  ) {
+    throw new LedgerUpgradeRequired();
   }
 
-  return undefined;
+  return indexSchema.parse(value);
 }
 
 export function readPersonalLedgerBlock(reference: BlockReference, text: string): PersonalLedgerBlock {

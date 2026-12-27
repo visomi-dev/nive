@@ -123,8 +123,6 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   stored.movements[0] = { ...stored.movements[0], householdLink };
 
   const read = vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: stored, revision: 1 }));
-
-  read.mockResolvedValueOnce({ value: { ...stored, version: 1 }, revision: 1 });
   const write = vi.spyOn(vault, 'writeObject');
 
   write.mockImplementation(async (_head, ledger) => {
@@ -140,7 +138,7 @@ it('preserves a household link, writes one no-op receipt, and rejects request ID
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
   expect(stored.movements[0].householdLink).toEqual(householdLink);
-  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 1 }), 1);
+  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 2 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
 
@@ -575,7 +573,7 @@ it('deletes an applied plaintext export and keeps copies for retry after decline
   try {
     await writeExportedPlan(path, JSON.stringify(plan));
 
-    const file = await readPlanForApply(path, directory);
+    const file = await readPlanForApply(path);
 
     expect(file.value).toEqual(plan);
 

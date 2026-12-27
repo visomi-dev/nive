@@ -7,8 +7,6 @@ import {
   VaultError,
   type DataContext,
   type SyncWriteMember,
-  syncWriteBody,
-  syncWriteSchema,
   type DataEnvelope,
   type CryptoScope,
   type SyncHead,
@@ -23,26 +21,14 @@ export async function signSyncWrite(
   crypto: Crypto,
   binding: WrappingContext,
   custody: DeviceCustody,
-  { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
+  pin: SyncHead & { epoch: number },
   { envelope, current }: { envelope: DataEnvelope; current: () => void },
 ) {
-  const operationId = createOperationId(crypto);
-  const body = syncWriteBody({
-    protocol: 1,
-    operationId,
-    expectedRevision: envelope.context.revision - 1,
-    head: { cursor, checkpoint },
-    envelope,
-  });
-  const authorization = await signSyncRequest(
-    { crypto, binding, custody, target: envelope.context.target },
-    epoch,
-    body,
+  return signSyncBatch(crypto, binding, custody, pin, {
+    writes: [{ expectedRevision: envelope.context.revision - 1, envelope }],
     current,
-    operationId,
-  );
-
-  return syncWriteSchema.parse({ ...body, authorization });
+    householdBlocks: false,
+  });
 }
 
 async function signSyncBatch(
@@ -99,7 +85,6 @@ export async function prepareSyncWrites(
     throw new VaultError('corrupt');
   }
 
-  const batch = householdBlocks || objects.length > 1;
   let { cursor, checkpoint } = pin;
   const digest = webCryptoDigest(crypto);
   const writes: SyncWriteMember[] = [];
@@ -121,16 +106,10 @@ export async function prepareSyncWrites(
 
     writes.push({ expectedRevision, envelope });
 
-    if (batch) {
-      const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
-      const next = await digest(message);
+    const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
+    const next = await digest(message);
 
-      checkpoint = next;
-    }
-  }
-
-  if (!batch) {
-    return signSyncWrite(crypto, binding, custody, pin, { envelope: writes[0].envelope, current });
+    checkpoint = next;
   }
 
   return signSyncBatch(crypto, binding, custody, pin, { writes, current, householdBlocks });

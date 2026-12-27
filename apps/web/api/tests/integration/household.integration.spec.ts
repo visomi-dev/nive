@@ -12,7 +12,6 @@ import {
   dataAad,
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
-  syncHeadSchema,
   syncReadBody,
   syncWatchBody,
 } from '@visomi-stack/shared-db';
@@ -23,6 +22,7 @@ import { recoveryCopyFixture } from './support/recovery';
 import { denied, household, invite, inviteEmail, unavailable, joinHousehold, fresh } from './support/household';
 import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   bootstrapBody,
@@ -229,9 +229,9 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const committed = await member.call(`${path}/sync/push`, 'POST', written);
 
   expect(committed.status).toBe(200);
-  const dataHead = syncHeadSchema.parse(committed.body);
+  const dataHead = pushHead(committed.body);
 
-  const readBody = { protocol: 1 as const, head: pin, limit: 10 };
+  const readBody = { protocol: 2 as const, head: pin, limit: 10 };
   const session = { id: member.actor.sessionId, user: member.actor.principal, csrf: member.browserAuth.csrf };
   const watch = authorize(added.device, head.key, head.pin.epoch, 'sync', {
     body: syncWatchBody(session.csrf),
@@ -431,14 +431,14 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   await expect(outsider.call(`${path}/sync/pull`, 'POST', { ...readBody, authorization: read })).resolves.toMatchObject(
     {
       status: 200,
-      body: { events: [{ cursor: 1 }, { cursor: 2, envelope: next.envelope }] },
+      body: { events: [{ cursor: 1 }, { cursor: 2, envelope: next.writes[0].envelope }] },
     },
   );
 
-  const ciphertext = Buffer.from(next.envelope.ciphertext, 'base64url');
-  const old = createDecipheriv('aes-256-gcm', oldKey, Buffer.from(next.envelope.nonce, 'base64url'));
+  const ciphertext = Buffer.from(next.writes[0].envelope.ciphertext, 'base64url');
+  const old = createDecipheriv('aes-256-gcm', oldKey, Buffer.from(next.writes[0].envelope.nonce, 'base64url'));
 
-  old.setAAD(Buffer.from(dataAad(next.envelope.context, next.envelope.version)));
+  old.setAAD(Buffer.from(dataAad(next.writes[0].envelope.context)));
   old.setAuthTag(ciphertext.subarray(-16));
   old.update(ciphertext.subarray(0, -16));
   expect(() => old.final()).toThrow();
@@ -539,7 +539,7 @@ it('binds the challenge and relay slots to the invited device and reviewing admi
 
   await expect(owner.call(`${invitation}/review`)).resolves.toMatchObject(unavailable);
 
-  await expect(member.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: pin, limit: 10 })).resolves.toMatchObject(
+  await expect(member.call(`${path}/sync/pull`, 'POST', { protocol: 2, head: pin, limit: 10 })).resolves.toMatchObject(
     denied,
   );
 

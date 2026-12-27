@@ -148,7 +148,7 @@ export function importReview(plan: RuntimeImportPlan, clippedInvoiceRows?: Reado
     const { group, row } = position;
     const input = plan.batch.groups[group - 1].rows[row - 1];
     const currency = entry.paymentKind ? input.currency : undefined;
-    // A 0.1.1 agent can offer cash actions for structured CFDIs with no known subtype.
+    // A CFDI with no known subtype cannot be reviewed as a cash movement.
     const untypedCfdi = input.source.format === 'cfdi' && !input.cfdi;
     const choices = allowedChoices.flatMap((action): ImportChoice[] => {
       if (untypedCfdi && action !== 'skip') {

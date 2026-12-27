@@ -15,7 +15,6 @@ export const importSource = z.strictObject({
   sheet: z
     .string()
     .min(1)
-    // Runtime 0.1.1 trims worksheet names and accepts only this character set.
     .overwrite(
       (sheet) =>
         sheet
@@ -82,12 +81,14 @@ export const importRowOutcome = z.discriminatedUnion('outcome', [
 ]);
 export type ImportRowOutcome = z.infer<typeof importRowOutcome>;
 
-export const importReceipt = z.strictObject({
-  id: z.uuid(),
-  digest: z.hash('sha256'),
-  finalPlanDigest: z.hash('sha256').optional(),
-  rowOutcomes: z.array(importRowOutcome).max(maxPersonalImportRows).optional(),
-});
+export const importReceipt = z
+  .strictObject({
+    id: z.uuid(),
+    digest: z.hash('sha256'),
+    finalPlanDigest: z.hash('sha256').optional(),
+    rowOutcomes: z.array(importRowOutcome).max(maxPersonalImportRows).optional(),
+  })
+  .refine(({ rowOutcomes, finalPlanDigest }) => rowOutcomes !== undefined || finalPlanDigest !== undefined);
 export type ImportReceipt = z.infer<typeof importReceipt>;
 
 export function referenceKey({ row, account }: { row: ImportRow; account: string | number }): string | undefined {
@@ -466,14 +467,16 @@ export function readRecordedOutcomes(
     return row?.cfdi?.type === 'pending' && 'movementId' in outcome && voidedIds.has(outcome.movementId);
   };
   let batchEffectsRecorded = false;
-  let legacyReplay = false;
+  const receiptOnlyReplay = ledger.imports.some(
+    (receipt) =>
+      receipt.digest === digest && receipt.finalPlanDigest !== undefined && receipt.rowOutcomes === undefined,
+  );
 
   for (const receipt of ledger.imports) {
     const fullBatch = receipt.digest === digest;
 
     if (fullBatch) {
       batchEffectsRecorded = true;
-      legacyReplay ||= !receipt.rowOutcomes;
     }
 
     for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
@@ -505,5 +508,5 @@ export function readRecordedOutcomes(
     }
   }
 
-  return { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks };
+  return { outcomes, batchEffectsRecorded, receiptOnlyReplay, batchFileFallbacks };
 }

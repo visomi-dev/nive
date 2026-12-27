@@ -53,7 +53,7 @@ async function startTestAgent(directory: string, reply: (request: unknown) => ob
   };
 }
 
-it('retries a 0.1.1 agent request once after rejection at the root discriminator', async () => {
+it('does not replay a command after an old agent rejects the request frame', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));
   const signal = new AbortController().signal;
   const report = vi.fn<ReportBatch>();
@@ -84,10 +84,10 @@ it('retries a 0.1.1 agent request once after rejection at the root discriminator
   try {
     const request = { ...command };
 
-    await expect(callVault(directory, request, signal, undefined, report)).resolves.toEqual({ status: 'unlocked' });
+    await expect(callVault(directory, request, signal, undefined, report)).rejects.toThrow();
 
-    expect(reply.mock.calls).toEqual([[{ acceptBatchNotices: true, command }], [command]]);
-    expect(execute).toHaveBeenCalledExactlyOnceWith(command);
+    expect(reply.mock.calls).toEqual([[{ acceptBatchNotices: true, command }]]);
+    expect(execute).not.toHaveBeenCalled();
     expect(request.pin).toBe('');
     expect(report).not.toHaveBeenCalled();
   } finally {

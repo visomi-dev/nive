@@ -74,7 +74,7 @@ async function fixture() {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
-        expect(request).toMatchObject({ protocols: [1, 2] });
+        expect(request).toMatchObject({ protocols: [2] });
 
         if (request.capacity && request.capacity.bytes * 2 > 64 * 1024 * 1024) {
           throw new VaultHttpError(413, 'quota_exceeded');
@@ -98,7 +98,7 @@ async function fixture() {
 
       requests.push(write);
 
-      if (rejectSingle && write.protocol === 1) {
+      if (rejectSingle && write.writes.length === 1) {
         throw new VaultHttpError(413, 'quota_exceeded');
       }
 
@@ -135,9 +135,9 @@ async function fixture() {
 }
 
 it.each([
-  { scenario: 'an atomic migration', months: 1, exceedsQuota: false },
-  { scenario: 'a staged migration', months: 80, exceedsQuota: false },
-  { scenario: 'a rejected migration', months: 800, exceedsQuota: true },
+  { scenario: 'an atomic indexed save', months: 1, exceedsQuota: false },
+  { scenario: 'a staged indexed save', months: 80, exceedsQuota: false },
+  { scenario: 'a rejected indexed save', months: 800, exceedsQuota: true },
 ])(
   'keeps the Personal ledger readable after $scenario',
   async ({ months, exceedsQuota }) => {
@@ -168,33 +168,35 @@ it.each([
 
       await store.sync();
 
-      await store.writeObjects(head, [
-        { objectId: personalLedgerObjectId, expectedRevision: 0, text: JSON.stringify(v2) },
-      ]);
+      const initial = exceedsQuota ? base : v2;
 
-      await expect(store.read()).resolves.toEqual(v2);
+      await store.writeObject(head, initial, 0);
 
-      expect(requests).toHaveLength(1);
+      await expect(store.read()).resolves.toEqual(initial);
+
+      const initialPushes = requests.length;
+
+      expect(initialPushes).toBeGreaterThan(0);
 
       const updated = post(v2, '2026-02-01');
 
       if (exceedsQuota) {
         await expect(store.writeObject(head, updated, 1)).rejects.toThrow('ledger_quota_exceeded');
 
-        expect(requests).toHaveLength(1);
+        expect(requests).toHaveLength(initialPushes);
 
-        await expect(store.read()).resolves.toEqual(v2);
+        await expect(store.read()).resolves.toEqual(initial);
 
         return;
       }
 
       await store.writeObject(head, updated, 1);
 
-      const published = requests.slice(1).flatMap((write) => syncWriteMembers(write));
+      const published = requests.slice(initialPushes).flatMap((write) => syncWriteMembers(write));
 
       expect(published.at(-1)?.envelope.context.objectId).toBe(personalLedgerObjectId);
-      expect(published).toHaveLength(months + 2);
-      expect(requests.length > 2).toBe(months > 1);
+      expect(published).toHaveLength(2);
+      expect(requests.length).toBeGreaterThan(initialPushes);
 
       const index = await storage.unit(replicaId(binding.ownerId, head.key, head.key.scope), personalLedgerObjectId);
       const bytes = await custody.vault.decrypt(index!.context, index!);
@@ -231,7 +233,7 @@ it.each([
 
           await expect(reader.writeObject(head, renamed, 2)).rejects.toThrow('sync_write_quota_exceeded');
 
-          expect(requests.at(-1)?.protocol).toBe(1);
+          expect(requests.at(-1)?.writes).toHaveLength(1);
 
           await expect(reader.initialize(head)).resolves.toBeUndefined();
 
@@ -466,7 +468,7 @@ async function expectReleasedLedger(
 
     expect(contracts.wrappingContextSchema.safeParse(custody.binding).success).toBe(true);
     const savedIndex = await read(personalLedgerObjectId);
-    const index = released.parsePersonalLedgerIndex(savedIndex.text)!;
+    const index = released.parsePersonalLedgerIndex(savedIndex.text);
     const { blocks } = await released.loadPersonalLedgerBlocks(index, read);
 
     const restored = released.joinPersonalLedger(index, blocks);

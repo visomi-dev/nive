@@ -1,6 +1,6 @@
 import { constants, type Stats } from 'node:fs';
 import { lstat, open, readdir, realpath, unlink } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { canonicalFinanceInput } from '@nive/finance';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import { openNewPrivateFile } from './private-path';
 
 const exportedPlan = z.strictObject({ niveExportedPlan: z.literal(1), plan: z.json() });
 const maxExportedPlanBytes = maxIpcMessageBytes + Buffer.byteLength('{"niveExportedPlan":1,"plan":}');
-const legacyExport = /^(?:bootstrap|change|import)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/i;
+
 const applied = (status: string) => status === 'applied' || status === 'already_applied';
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
@@ -95,8 +95,9 @@ async function readExport(source: string, ownerId?: number) {
   }
 }
 
-export async function readPlanForApply(path: string, directory: string) {
+export async function readPlanForApply(path: string) {
   try {
+    const direct = await lstat(path);
     const source = await realpath(path);
     const file = await readExport(source);
 
@@ -104,13 +105,11 @@ export async function readPlanForApply(path: string, directory: string) {
       throw new Error('invalid_plan');
     }
 
-    const generated = resolve(dirname(path)) === resolve(directory) && legacyExport.test(basename(path));
-
     return {
       value: file.value,
       async complete(status: string) {
-        if ((file.marked || generated) && applied(status)) {
-          await removeExport(source, file.info);
+        if (direct.isFile() && file.marked && applied(status)) {
+          await removeExport(path, file.info);
         }
       },
     };
@@ -139,7 +138,7 @@ export async function removeMatchingExports(directory: string, plan: unknown) {
     // Discovery can encounter anything in the runtime directory. Report failures only after a match.
     const match = await readExport(path, ownerId)
       .then((file) => {
-        if (file && (file.marked || legacyExport.test(entry.name)) && canonicalFinanceInput(file.value) === contents) {
+        if (file && file.marked && canonicalFinanceInput(file.value) === contents) {
           return file;
         }
       })

@@ -20,7 +20,6 @@ import {
   legacyVaultReply,
   reportsPersonalRevocation,
   revokedVaultReply,
-  vaultRequestFrames,
   type Notice,
   type VaultCommand,
   type vaultStatusReply,
@@ -54,8 +53,8 @@ const batchNoticeRequest = z.strictObject({
   acceptHouseholdCapacity: z.literal(true).optional(),
   command: z.unknown(),
 });
-// Runtime 0.1.1 rejects the envelope at the root kind discriminator, before dispatch.
-const legacyRequestRejection = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
+// The 0.3.0 agent rejects the Household capacity extension before dispatch.
+const householdFrameRejected = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
 
 const confirmation = z.strictObject({ saved: z.literal(true) });
 const defaultConnectionIdleMs = 6 * 60_000;
@@ -122,6 +121,7 @@ const vaultHttpCodes = new Map([
   ['rotation_required', 'rotation_pending'],
   ['device_approval_required', 'device_approval_required'],
   ['device_state_conflict', 'sync_conflict'],
+  ['sync_protocol_unsupported', 'ledger_upgrade_required'],
 ]);
 
 export type ReportBatch = (
@@ -201,18 +201,24 @@ export async function callVault(
   try {
     const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
 
-    for (const frame of vaultRequestFrames(command, reportBatch !== undefined, capacity)) {
-      const result = await requestVault(directory, command, signal, onNotice, {
-        frame,
-        reportBatch: frame === command ? undefined : reportBatch,
-      });
+    if (capacity) {
+      const frame = { acceptBatchNotices: true, acceptHouseholdCapacity: true, command };
+      const options = { frame, reportBatch, retryHouseholdFrame: true as const };
+      const result = await requestVault(directory, command, signal, onNotice, options);
 
       if (result) {
         return result;
       }
     }
 
-    throw new Error('unavailable');
+    const frame = capacity || reportBatch ? { acceptBatchNotices: true, command } : command;
+    const result = await requestVault(directory, command, signal, onNotice, { frame, reportBatch });
+
+    if (!result) {
+      throw new Error('unavailable');
+    }
+
+    return result;
   } finally {
     clearCommandPin(command);
   }
@@ -231,7 +237,15 @@ async function requestVault(
   command: SocketCommand,
   signal: AbortSignal,
   onNotice: OnNotice | undefined,
-  { frame: request, reportBatch }: { frame: unknown; reportBatch?: ReportBatch },
+  {
+    frame: request,
+    reportBatch,
+    retryHouseholdFrame,
+  }: {
+    frame: unknown;
+    reportBatch?: ReportBatch;
+    retryHouseholdFrame?: true;
+  },
 ) {
   const socket = await connectAgent(directory, signal);
 
@@ -245,23 +259,16 @@ async function requestVault(
   try {
     await sendMessage(socket, request);
 
-    let canRetry = request !== command;
-
-    if (!canRetry) {
-      clearCommandPin(command);
-    }
+    clearCommandPin(command);
 
     let frame = await iterator.next();
 
+    if (retryHouseholdFrame && !frame.done && householdFrameRejected.safeParse(frame.value).success) {
+      return undefined;
+    }
+
     while (!frame.done) {
       signal.throwIfAborted();
-
-      if (canRetry && legacyRequestRejection.safeParse(frame.value).success) {
-        return undefined;
-      }
-
-      canRetry = false;
-      clearCommandPin(command);
 
       const result = decodeVaultReply(frame.value);
 

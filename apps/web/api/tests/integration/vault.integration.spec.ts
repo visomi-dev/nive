@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { dataEnvelopeSchema, deviceProofSchema, syncHeadSchema, syncWriteSchema } from '@visomi-stack/shared-db';
+import { dataEnvelopeSchema, deviceProofSchema, syncBatchSchema, syncPushReceiptSchema } from '@visomi-stack/shared-db';
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { base, fixture, grant, resource } from './support/persistence';
+import { Access } from '../../src/access/service';
+import { OpaqueSync } from '../../src/db/opaque';
+
+import { base, fixture, grant, policy, resource } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   bootstrapBody,
@@ -53,7 +57,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     expect(roster.status).toBe(200);
     expect(roster.body).toMatchObject({ epoch: 1, devices: [{ id: device.id }] });
     const path = `${vaultBase(f.target)}/sync/pull`;
-    const read = { protocol: 1, head: { cursor: 0, checkpoint: null } };
+    const read = { protocol: 2, head: { cursor: 0, checkpoint: null } };
 
     await expect(f.owner.call(path, 'POST', read)).resolves.toMatchObject({
       status: 403,
@@ -186,7 +190,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
 
     expect(writes.map((item) => item.status)).toEqual([200, 200]);
     expect(writes[0].body).toEqual(writes[1].body);
-    const head = syncHeadSchema.parse(writes[0].body);
+    const head = pushHead(writes[0].body);
     const stale = await f.owner.call(`${path}/push`, 'POST', push(first, key));
 
     expect(stale.status).toBe(409);
@@ -194,7 +198,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       head,
       epoch: 1,
       revision: 2,
-      id: value.envelope.context.objectId,
+      id: value.writes[0].envelope.context.objectId,
       kind: 'tombstone',
     });
     const deleted = await f.owner.call(`${path}/push`, 'POST', tombstone);
@@ -204,7 +208,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       `${path}/pull`,
       'POST',
       signedPull(f.owner.browserAuth.csrf, first, key.key, {
-        protocol: 1,
+        protocol: 2,
         head: { cursor: 0, checkpoint: null },
         limit: 1,
       }),
@@ -215,7 +219,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const next = await f.owner.call(
       `${path}/pull`,
       'POST',
-      signedPull(f.owner.browserAuth.csrf, first, key.key, { protocol: 1, head }),
+      signedPull(f.owner.browserAuth.csrf, first, key.key, { protocol: 2, head }),
     );
 
     expect(next.body).toMatchObject({
@@ -226,7 +230,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       `${path}/pull`,
       'POST',
       signedPull(f.owner.browserAuth.csrf, first, key.key, {
-        protocol: 1,
+        protocol: 2,
         head: { cursor: 3, checkpoint: head.checkpoint },
       }),
     );
@@ -236,7 +240,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       `${path}/pull`,
       'POST',
       signedPull(f.owner.browserAuth.csrf, first, key.key, {
-        protocol: 1,
+        protocol: 2,
         head: { cursor: 1, checkpoint: Buffer.alloc(32).toString('base64url') },
       }),
     );
@@ -245,28 +249,44 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const [stored] = await resource.db
       .select()
       .from(vaultSchema.opaqueUnits)
-      .where(eq(vaultSchema.opaqueUnits.id, value.envelope.context.objectId));
+      .where(eq(vaultSchema.opaqueUnits.id, value.writes[0].envelope.context.objectId));
 
     expect(JSON.stringify(stored)).not.toContain('Synthetic secret payload');
     expect(dataEnvelopeSchema.parse(stored.envelope).context.kind).toBe('tombstone');
   });
 
-  it('negotiates v1 and retries a previously signed outbox without changing its receipt or history', async () => {
+  it('rejects sync v1 and preserves the v2 receipt and history across an exact retry', async () => {
     const f = await fixture();
     const device = identity();
     const proof = await boot(f, device);
     const path = `${vaultBase(f.target)}/sync`;
-    const outbox = syncWriteSchema.parse(JSON.parse(JSON.stringify(push(device, proof))));
-    const { authorization: _authorization, ...signedBody } = outbox;
+    const outbox = syncBatchSchema.parse(JSON.parse(JSON.stringify(push(device, proof))));
+    const { expectedRevision, envelope } = outbox.writes[0];
+    const old = { protocol: 1, operationId: outbox.operationId, expectedRevision, head: outbox.head, envelope };
+    const authorization = authorize(device, proof.key, 1, 'sync', { body: old, operationId: old.operationId });
 
-    await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [3], head: outbox.head })).resolves.toMatchObject({
+    await expect(f.owner.call(`${path}/push`, 'POST', { ...old, authorization })).resolves.toMatchObject({
       status: 400,
       body: { error: 'sync_protocol_unsupported' },
     });
 
-    await expect(f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [2] })).resolves.toMatchObject({
+    const pullV1 = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1], head: outbox.head });
+
+    await expect(f.owner.call(`${path}/pull`, 'POST', pullV1)).resolves.toMatchObject({
       status: 400,
       body: { error: 'sync_protocol_unsupported' },
+    });
+
+    const sync = new OpaqueSync(new Access(resource.db, policy));
+
+    await expect(sync.read(f.owner.actor, f.target, 'private-resources', pullV1)).rejects.toMatchObject({
+      status: 400,
+      code: 'sync_protocol_unsupported',
+    });
+
+    await expect(f.owner.call(`${path}/pull`, 'POST')).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'request_invalid' },
     });
 
     await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [], head: outbox.head })).resolves.toMatchObject({
@@ -274,32 +294,36 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       body: { error: 'request_invalid' },
     });
 
-    await expect(
-      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocol: 2, protocols: [1, 2] }),
-    ).resolves.toMatchObject({ status: 400, body: { error: 'sync_protocol_mismatch' } });
+    const v2Offer = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2], head: outbox.head });
 
-    const differentVersionProof = authorize(device, proof.key, 1, 'sync', {
-      body: { ...signedBody, protocol: 2 },
-      operationId: outbox.operationId,
+    await expect(f.owner.call(`${path}/pull`, 'POST', { ...v2Offer, protocols: [2, 3] })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'device_proof_invalid' },
     });
 
+    const oldEnvelope = { ...envelope, version: 1 };
+
     await expect(
-      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [1], authorization: differentVersionProof }),
-    ).resolves.toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
+      f.owner.call(`${path}/push`, 'POST', {
+        ...outbox,
+        writes: [{ expectedRevision, envelope: oldEnvelope }],
+      }),
+    ).resolves.toMatchObject({ status: 400, body: { error: 'request_invalid' } });
 
     const first = await f.owner.call(`${path}/push`, 'POST', outbox);
 
     expect(first.status).toBe(200);
-    const head = syncHeadSchema.parse(first.body);
+    const { cursor, checkpoint } = syncPushReceiptSchema.parse(first.body);
+    const head = { cursor, checkpoint };
 
     expect(head.cursor).toBe(1);
 
     await expect(f.owner.call(`${path}/push`, 'POST', outbox)).resolves.toMatchObject({ status: 200, body: head });
 
-    const retried = await f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [2, 1] });
+    const retried = await f.owner.call(`${path}/push`, 'POST', outbox);
 
     expect(retried.status).toBe(200);
-    expect(retried.body).toEqual({ ...head, protocol: 1 });
+    expect(retried.body).toEqual({ ...head, protocol: 2 });
 
     const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2, 1], head: outbox.head });
     const page = await f.owner.call(`${path}/pull`, 'POST', read);
@@ -308,7 +332,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     expect(page.body).toMatchObject({
       protocol: 2,
       head,
-      events: [{ ...head, previousCheckpoint: null, envelope: outbox.envelope }],
+      events: [{ ...head, previousCheckpoint: null, envelope }],
       more: false,
     });
   });

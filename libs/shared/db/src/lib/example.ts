@@ -17,7 +17,7 @@ export const exampleWorkspacePageSchema = z.strictObject({
     exampleWorkspaceTargetSchema.extend({
       createdAt: z.iso.datetime(),
       owner: z.boolean(),
-      kind: vaultWorkspaceKindSchema.optional(),
+      kind: vaultWorkspaceKindSchema,
       objectId: z.uuid().nullable().optional(),
       deletingBackup: z.boolean().optional(),
     }),

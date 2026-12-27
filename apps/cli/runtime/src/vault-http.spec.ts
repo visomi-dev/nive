@@ -15,7 +15,8 @@ const family = {
   createdAt: '2026-01-01T00:00:00.000Z',
   kind: 'family',
 };
-const legacy = {
+const personal = {
+  kind: 'personal',
   tenantId: '44444444-4444-4444-8444-444444444444',
   scopeId: '55555555-5555-4555-8555-555555555555',
   owner: true,
@@ -37,23 +38,33 @@ async function runtime(signal: AbortSignal) {
   return VaultHttp.open(credentials, origin, signal);
 }
 
-it('ignores an older, deleting Family entry and finds legacy Personal on the next page', async () => {
+it('ignores an older, deleting Family entry and finds Personal on the next page', async () => {
   const signal = new AbortController().signal;
   const http = await runtime(signal);
   const request = vi
     .spyOn(http, 'request')
     .mockResolvedValueOnce({ items: [{ ...family, deletingBackup: true }], next: family.scopeId })
-    .mockResolvedValueOnce({ items: [legacy], next: null });
+    .mockResolvedValueOnce({ items: [personal], next: null });
 
-  await expect(http.workspace(signal)).resolves.toEqual({ tenantId: legacy.tenantId, scopeId: legacy.scopeId });
+  await expect(http.workspace(signal)).resolves.toEqual({ tenantId: personal.tenantId, scopeId: personal.scopeId });
 
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('rejects workspace discovery without an explicit kind', async () => {
+  const signal = new AbortController().signal;
+  const http = await runtime(signal);
+  const { kind: _kind, ...untyped } = personal;
+
+  vi.spyOn(http, 'request').mockResolvedValueOnce({ items: [untyped], next: null });
+
+  await expect(http.workspace(signal)).rejects.toThrow();
 });
 
 it('reports missing or requests personal setup when the account only has a Family vault', async () => {
   const signal = new AbortController().signal;
   const http = await runtime(signal);
-  const target = { tenantId: legacy.tenantId, scopeId: legacy.scopeId };
+  const target = { tenantId: personal.tenantId, scopeId: personal.scopeId };
   const request = vi
     .spyOn(http, 'request')
     .mockResolvedValueOnce({ items: [family], next: null })
@@ -72,22 +83,22 @@ it('finds a Household membership on a later page and excludes Personal from scop
   const http = await runtime(signal);
   const request = vi
     .spyOn(http, 'request')
-    .mockResolvedValueOnce({ items: [legacy], next: legacy.scopeId })
+    .mockResolvedValueOnce({ items: [personal], next: personal.scopeId })
     .mockResolvedValueOnce({ items: [{ ...family, owner: false }], next: null });
 
   await expect(http.household(signal)).resolves.toEqual({ tenantId: family.tenantId, scopeId: family.scopeId });
 
-  expect(request).toHaveBeenLastCalledWith(`/workspaces?includeDeleting=true&after=${legacy.scopeId}`, signal);
+  expect(request).toHaveBeenLastCalledWith(`/workspaces?includeDeleting=true&after=${personal.scopeId}`, signal);
 
-  request.mockResolvedValueOnce({ items: [legacy], next: null });
+  request.mockResolvedValueOnce({ items: [personal], next: null });
 
-  await expect(http.household(signal, legacy.scopeId)).rejects.toThrow('household_missing');
+  await expect(http.household(signal, personal.scopeId)).rejects.toThrow('household_missing');
 });
 
 it('requires an explicit scope when owner and member Households both match', async () => {
   const signal = new AbortController().signal;
   const http = await runtime(signal);
-  const member = { ...family, tenantId: legacy.tenantId, scopeId: legacy.scopeId, owner: false };
+  const member = { ...family, tenantId: personal.tenantId, scopeId: personal.scopeId, owner: false };
   const request = vi
     .spyOn(http, 'request')
     .mockResolvedValueOnce({ items: [family], next: family.scopeId })

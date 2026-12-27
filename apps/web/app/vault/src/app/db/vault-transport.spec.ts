@@ -4,7 +4,7 @@ import {
   dataEnvelopeSchema,
   syncCheckpointMessage,
   syncStateUnit,
-  syncWriteSchema,
+  syncBatchSchema,
   type SyncStateMembership,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -32,7 +32,7 @@ async function fixture(objectBackup?: true, signedState = false) {
   const head = { cursor: 0, checkpoint: null };
   const envelope = dataEnvelopeSchema.parse({
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     nonce: encodeBytes(new Uint8Array(12)),
     ciphertext: encodeBytes(new Uint8Array(17)),
@@ -48,12 +48,11 @@ async function fixture(objectBackup?: true, signedState = false) {
   });
   const operationId = createOperationId(crypto);
   const signature = encodeBytes(new Uint8Array(64));
-  const pending = syncWriteSchema.parse({
-    protocol: 1,
+  const pending = syncBatchSchema.parse({
+    protocol: 2,
     operationId,
-    expectedRevision: 0,
+    writes: [{ expectedRevision: 0, envelope }],
     head,
-    envelope,
     authorization: {
       key: binding.key,
       target: binding.key.scope,
@@ -120,7 +119,7 @@ async function fixture(objectBackup?: true, signedState = false) {
   );
   const committed = { cursor: 1, checkpoint: encodeBytes(new Uint8Array(digest)) };
   const page = {
-    protocol: 1,
+    protocol: 2,
     generation: 1,
     epoch: 1,
     phase: 'ready',
@@ -133,22 +132,20 @@ async function fixture(objectBackup?: true, signedState = false) {
   return { replica, storage, vault, sign, readEnvelope, pending, page, head };
 }
 
-it('offers v1 and v2 on a backed pull and binds the offer to the device proof', async () => {
+it('offers v2 on a backed pull and binds the offer to the device proof', async () => {
   const f = await fixture(true);
 
   f.vault.mockResolvedValue(f.page);
 
   await f.replica.pull();
 
-  const bytes = new TextEncoder().encode(
-    JSON.stringify(['pull', [1, 2], 0, null, 100, 'synthetic-csrf', 'writer-state']),
-  );
+  const bytes = new TextEncoder().encode(JSON.stringify(['pull', [2], 0, null, 100, 'synthetic-csrf', 'writer-state']));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
 
   expect(f.vault).toHaveBeenCalledExactlyOnceWith(
     '/fixture/sync/pull',
     {
-      protocols: [1, 2],
+      protocols: [2],
       head: f.head,
       limit: 100,
       writerState: true,
@@ -160,7 +157,7 @@ it('offers v1 and v2 on a backed pull and binds the offer to the device proof', 
   expect(f.storage.commit).toHaveBeenCalledOnce();
 });
 
-it.each([undefined, 0, 3])('rejects a pull with selected protocol %s before using its page', async (protocol) => {
+it.each([undefined, 0, 1, 3])('rejects a pull with selected protocol %s before using its page', async (protocol) => {
   const f = await fixture();
 
   f.vault.mockResolvedValue({ ...f.page, protocol });
@@ -198,15 +195,15 @@ it('offers signed state and publishes the requested checkpoint for a backed Vaul
   );
 });
 
-it('retries the stored v1 outbox as signed and checks the receipt before pulling or acknowledging it', async () => {
+it('retries the stored v2 outbox as signed and checks the receipt before pulling or acknowledging it', async () => {
   const f = await fixture();
 
   f.vault
-    .mockResolvedValueOnce({ ...f.page.head, protocol: 2 })
     .mockResolvedValueOnce({ ...f.page.head, protocol: 1 })
+    .mockResolvedValueOnce({ ...f.page.head, protocol: 2 })
     .mockResolvedValueOnce(f.page);
 
-  await expect(f.replica.flush()).rejects.toMatchObject({ code: 'unsupported-version' });
+  await expect(f.replica.flush()).rejects.toMatchObject({ code: 'unavailable' });
 
   expect(f.vault).toHaveBeenCalledOnce();
   expect(f.storage.commit).not.toHaveBeenCalled();
@@ -215,22 +212,33 @@ it('retries the stored v1 outbox as signed and checks the receipt before pulling
   await f.replica.flush();
 
   expect(f.vault.mock.calls.map(([path, body]) => [path, body])).toEqual([
-    ['/fixture/sync/push', { ...f.pending, protocols: [1] }],
-    ['/fixture/sync/push', { ...f.pending, protocols: [1] }],
+    ['/fixture/sync/push', { ...f.pending, protocols: [2] }],
+    ['/fixture/sync/push', { ...f.pending, protocols: [2] }],
     [
       '/fixture/sync/pull',
       {
-        protocols: [1, 2],
+        protocols: [2],
         head: f.head,
         limit: 25,
         writerState: true,
-        authorization: expect.objectContaining({ target: f.pending.envelope.context.target }),
+        authorization: expect.objectContaining({ target: f.pending.writes[0].envelope.context.target }),
       },
     ],
   ]);
 
   expect(f.sign).toHaveBeenCalledTimes(1);
   expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), f.pending.operationId);
+});
+
+it('rejects a flush if another operation is now queued', async () => {
+  const f = await fixture();
+
+  await expect(f.replica.flush(false, createOperationId(crypto))).rejects.toMatchObject({
+    code: 'revision-conflict',
+  });
+
+  expect(f.vault).not.toHaveBeenCalled();
+  expect(f.storage.acknowledged).not.toHaveBeenCalled();
 });
 
 it('installs the block layout when a synchronized index has the same contents as the local draft', () => {

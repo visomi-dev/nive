@@ -35,14 +35,14 @@ const checkpoint = encodeBytes(new Uint8Array(32));
 const signature = encodeBytes(new Uint8Array(64));
 const history = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
 
-function pending(protocol: 1 | 2 = 1): PendingWrite {
+function pending(count: 1 | 2 = 1): PendingWrite {
   const key = { ...binding.key, generation: 1 };
   const operationId = createOperationId(crypto);
   const write = () => ({
     expectedRevision: 0,
     envelope: {
       format: 'visomi.data',
-      version: 1,
+      version: 2,
       algorithm: 'A256GCM',
       nonce: encodeBytes(new Uint8Array(12)),
       ciphertext: encodeBytes(new Uint8Array(17)),
@@ -69,15 +69,11 @@ function pending(protocol: 1 | 2 = 1): PendingWrite {
   };
   const head = { cursor: 0, checkpoint: null };
 
-  if (protocol === 1) {
-    return { protocol, operationId, authorization, head, ...write() };
-  }
-
-  return { protocol, operationId, authorization, head, writes: [write(), write()] };
+  return { protocol: 2, operationId, authorization, head, writes: Array.from({ length: count }, write) };
 }
 
-function environment(protocol: 1 | 2 = 1) {
-  const value = pending(protocol);
+function environment(count: 1 | 2 = 1) {
+  const value = pending(count);
   let entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendingEntry']>> = { version: 2, value, seen: false };
   let draft: DataEnvelope | undefined;
   let receipt: Receipt = {
@@ -201,12 +197,12 @@ function environment(protocol: 1 | 2 = 1) {
 
     return recordRotation();
   });
-  const prepared = { ...pending(protocol), authorization: { ...value.authorization, deviceId: next.deviceId } };
+  const prepared = { ...pending(count), authorization: { ...value.authorization, deviceId: next.deviceId } };
   const id = crypto.randomUUID();
   const transport = {
     push: vi.fn(async (_write: PendingWrite) => undefined),
     pull: vi.fn(async () => ({
-      protocol,
+      protocol: 2,
       generation: pin.generation,
       epoch: pin.epoch,
       phase: 'ready',
@@ -292,8 +288,8 @@ function environment(protocol: 1 | 2 = 1) {
   };
 }
 
-it.each([1, 2] as const)('acknowledges a lost protocol %s response only after verified history', async (protocol) => {
-  const f = environment(protocol);
+it.each([1, 2] as const)('acknowledges a lost receipt for %s objects only after verified history', async (count) => {
+  const f = environment(count);
 
   f.options.pull.mockImplementationOnce(async () => {
     expect(f.storage.acknowledged).not.toHaveBeenCalled();
@@ -314,9 +310,9 @@ it.each([1, 2] as const)('acknowledges a lost protocol %s response only after ve
 });
 
 it.each([1, 2] as const)(
-  're-prepares unpublished protocol %s writes from their local-only generation',
-  async (protocol) => {
-    const f = environment(protocol);
+  're-prepares unpublished writes for %s objects from their local-only generation',
+  async (count) => {
+    const f = environment(count);
 
     await expect(f.run()).resolves.toMatchObject({ reviewing: false });
 

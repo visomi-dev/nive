@@ -14,6 +14,8 @@ import {
   createOperationId,
   dataAad,
   dataEnvelopeSchema,
+  syncBatchBody,
+  syncPushReceiptSchema,
   deviceActionMessage,
   deviceChallengeSchema,
   deviceDeliveryLabel,
@@ -131,7 +133,7 @@ export function signedPull(
     signedState?: true;
     capacity?: { count: number; bytes: number };
   } = {
-    protocol: 1,
+    protocol: 2,
     head: { cursor: 0, checkpoint: null },
   },
   { epoch = 1, target = key.scope }: { epoch?: number; target?: CryptoScope } = {},
@@ -257,6 +259,12 @@ export async function signedMembership(
   return { version: 2, payload, next, signature };
 }
 
+export function pushHead(input: unknown): SyncHead {
+  const { cursor, checkpoint } = syncPushReceiptSchema.parse(input);
+
+  return { cursor, checkpoint };
+}
+
 export function push(
   device: Identity,
   challenge: DeviceChallenge,
@@ -295,21 +303,25 @@ export function push(
   const cipher = createCipheriv('aes-256-gcm', rawDataKey, nonce);
 
   cipher.setAAD(Buffer.from(dataAad(context)));
-  const ciphertext = Buffer.concat([
-    cipher.update(plaintext ?? (kind === 'tombstone' ? Buffer.alloc(0) : Buffer.from('Synthetic secret payload'))),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ]).toString('base64url');
+  const value = plaintext ?? (kind === 'tombstone' ? Buffer.alloc(0) : Buffer.from('Synthetic secret payload'));
+  const padded = Buffer.alloc(Math.max(4096, 2 ** Math.ceil(Math.log2(value.length + 4))));
+
+  padded.writeUInt32BE(value.length);
+  value.copy(padded, 4);
+  const ciphertext = Buffer.concat([cipher.update(padded), cipher.final(), cipher.getAuthTag()]).toString('base64url');
   const envelope = dataEnvelopeSchema.parse({
     format: 'visomi.data',
-    version: 1,
+    version: 2,
     algorithm: 'A256GCM',
     context,
     nonce: nonce.toString('base64url'),
     ciphertext,
   });
   const operationId = createOperationId(globalThis.crypto);
-  const body = { protocol: 1 as const, operationId, expectedRevision: revision - 1, head, envelope };
+  const body = { protocol: 2 as const, operationId, writes: [{ expectedRevision: revision - 1, envelope }], head };
 
-  return { ...body, authorization: authorize(device, context.key, epoch, 'sync', { body, operationId, target }) };
+  return {
+    ...body,
+    authorization: authorize(device, context.key, epoch, 'sync', { body: syncBatchBody(body), operationId, target }),
+  };
 }

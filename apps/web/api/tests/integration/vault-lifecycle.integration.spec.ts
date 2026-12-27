@@ -4,7 +4,6 @@ import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
-  syncHeadSchema,
   verifyMembershipRecord,
 } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
@@ -28,6 +27,7 @@ import {
   vaultNotice,
 } from './support/persistence';
 import {
+  pushHead,
   boot,
   bootstrapBody,
   deliver,
@@ -191,7 +191,7 @@ it('requires a manifest grant for recovery and migrates existing personal and ho
 
   await expect(owner.call(`${vaultBase(target)}/sync/pull`, 'POST', read)).resolves.toMatchObject({
     status: 200,
-    body: { head: syncHeadSchema.parse(stored), events: [{ envelope: entry.envelope }] },
+    body: { head: pushHead(stored), events: [{ envelope: entry.writes[0].envelope }] },
   });
 
   await expect(owner.call('/vault/workspaces')).resolves.toMatchObject({
@@ -314,10 +314,10 @@ it('requires owner confirmation and resumes deletion after a staged object or in
         `${vaultBase(target)}/sync/push`,
         'POST',
         push(device, primary, {
-          head: syncHeadSchema.parse(stored.body),
+          head: pushHead(stored.body),
           epoch: 1,
           revision: 2,
-          id: write.envelope.context.objectId,
+          id: write.writes[0].envelope.context.objectId,
         }),
       ),
     ).resolves.toMatchObject({ status: 503 });

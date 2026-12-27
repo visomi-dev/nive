@@ -17,7 +17,6 @@ import {
   membershipRecipient,
   syncBatchBody,
   syncCheckpointMessage,
-  syncWriteBody,
   verifyMembershipRecord,
   type DataContext,
   type DataEnvelope,
@@ -121,7 +120,7 @@ async function fixture({ encrypted = false, pageSize = 3 } = {}) {
     } else {
       envelope = dataEnvelopeSchema.parse({
         format: 'visomi.data',
-        version: 1,
+        version: 2,
         algorithm: 'A256GCM',
         nonce,
         ciphertext: encodeBytes(new Uint8Array(24)),
@@ -158,11 +157,8 @@ async function fixture({ encrypted = false, pageSize = 3 } = {}) {
       writes.push(write);
     }
 
-    const protocol = writes.length === 1 ? 1 : 2;
-    const body =
-      protocol === 1
-        ? syncWriteBody({ protocol, operationId, head: base, ...writes[0] })
-        : syncBatchBody({ protocol, operationId, head: base, writes });
+    const protocol = 2;
+    const body = syncBatchBody({ protocol, operationId, head: base, writes });
     const bodyHash = await verifier.digest(JSON.stringify(body));
     const { signature, epoch } = await devices.signAction(identity, {
       key,
@@ -273,16 +269,13 @@ async function fixture({ encrypted = false, pageSize = 3 } = {}) {
   return { push, project, reader, events, membership, advanceEpoch, position: () => position };
 }
 
-const ledgerWrite = (ledger: typeof baseline, expectedRevision = 0) => ({
-  objectId: personalLedgerObjectId,
-  text: JSON.stringify(ledger),
-  expectedRevision,
-});
+const ledgerWrites = (ledger: typeof baseline, expectedRevision = 0) =>
+  diffPersonalLedger(undefined, ledger, expectedRevision, () => crypto.randomUUID()).publish;
 
 it('counts a staged import once, then attributes edits and voids to their own publishes', async () => {
   const { push, project } = await fixture();
 
-  await push([ledgerWrite(baseline)], false);
+  await push([...ledgerWrites(baseline)], false);
 
   const plan = diffPersonalLedger(undefined, posted, 1, () => crypto.randomUUID());
   const root = plan.publish.find(({ objectId }) => objectId === personalLedgerObjectId)!;
@@ -296,11 +289,11 @@ it('counts a staged import once, then attributes edits and voids to their own pu
   const edit = editMovement(posted, movement, { note: 'Synthetic correction' });
   const voided = voidMovement(edit, movement);
 
-  await push([ledgerWrite(edit, 2)]);
+  await push([...ledgerWrites(edit, 2)]);
 
-  await push([ledgerWrite(voided, 3)]);
+  await push([...ledgerWrites(voided, 3)]);
 
-  await push([ledgerWrite({ ...voided, bootstrapDigest: 'a'.repeat(64) }, 4)]);
+  await push([...ledgerWrites({ ...voided, bootstrapDigest: 'a'.repeat(64) }, 4)]);
 
   const result = await project({ revoked: true });
 
@@ -321,9 +314,9 @@ it('counts a staged import once, then attributes edits and voids to their own pu
 
 it('shows only a proven save when its prior state is unavailable', async () => {
   const { push, project } = await fixture();
-  const floor = await push([ledgerWrite(baseline)], false);
+  const floor = await push([...ledgerWrites(baseline)], false);
 
-  await push([ledgerWrite(posted, 1)]);
+  await push([...ledgerWrites(posted, 1)]);
 
   const result = await project({ floor });
 
@@ -337,7 +330,7 @@ it('shows only a proven save when its prior state is unavailable', async () => {
 it('withholds attribution when compaction removes the start of a signed publish', async () => {
   const { push, project, events } = await fixture();
 
-  await push([{ objectId: crypto.randomUUID(), text: 'Synthetic staged block' }, ledgerWrite(posted)]);
+  await push([{ objectId: crypto.randomUUID(), text: 'Synthetic staged block' }, ...ledgerWrites(posted)]);
 
   const { cursor, checkpoint } = events[0];
   const result = await project({ floor: { cursor, checkpoint } });
@@ -350,9 +343,9 @@ it('withholds attribution when compaction removes the start of a signed publish'
 it('withholds attribution for forged proofs and refuses a history outside the replica pin', async () => {
   const { push, project, events } = await fixture();
 
-  await push([ledgerWrite(posted)]);
+  await push([...ledgerWrites(posted)]);
 
-  events[0].proof!.signature = encodeBytes(new Uint8Array(64));
+  events.at(-1)!.proof!.signature = encodeBytes(new Uint8Array(64));
 
   await expect(project()).resolves.toMatchObject({ saves: [], earlierUnavailable: true });
 
@@ -370,9 +363,9 @@ it('withholds attribution for forged proofs and refuses a history outside the re
 it('shares a first read on demand, reads only new events while open, and restarts for a new epoch', async () => {
   const f = await fixture({ encrypted: true });
 
-  await f.push([ledgerWrite(baseline)], false);
+  await f.push([...ledgerWrites(baseline)], false);
 
-  await f.push([ledgerWrite(posted, 1)]);
+  await f.push([...ledgerWrites(posted, 1)]);
 
   const reader = f.reader();
   const cursor = signal(f.position().cursor);
@@ -437,21 +430,22 @@ it('shares a first read on demand, reads only new events while open, and restart
   await vi.waitFor(() => expect(activity.history()?.saves).toHaveLength(1));
 
   expect(reader.read.mock.calls).toEqual([[null]]);
-  expect(reader.open).toHaveBeenCalledTimes(2);
+  expect(reader.open).toHaveBeenCalledTimes(3);
 
   reader.read.mockClear();
   reader.open.mockClear();
+  const previousCursor = f.position().cursor;
   const next = editMovement(posted, movement, { note: 'Synthetic second save' });
 
-  await f.push([ledgerWrite(next, 2)]);
+  await f.push([...ledgerWrites(next, 2)]);
 
   cursor.set(f.position().cursor);
   TestBed.tick();
 
   await vi.waitFor(() => expect(activity.history()?.saves).toHaveLength(2));
 
-  expect(reader.read.mock.calls).toEqual([[2]]);
-  expect(reader.open).toHaveBeenCalledTimes(1);
+  expect(reader.read.mock.calls).toEqual([[previousCursor]]);
+  expect(reader.open).toHaveBeenCalledTimes(2);
 
   reader.read.mockClear();
   reader.open.mockClear();
@@ -463,8 +457,8 @@ it('shares a first read on demand, reads only new events while open, and restart
 
   await vi.waitFor(() => expect(activity.history()?.saves).toHaveLength(2));
 
-  expect(reader.read.mock.calls).toEqual([[null]]);
-  expect(reader.open).toHaveBeenCalledTimes(3);
+  expect(reader.read.mock.calls).toEqual([[null], [previousCursor]]);
+  expect(reader.open).toHaveBeenCalledTimes(5);
 
   const checkpoint = await load.mock.results.at(-1)!.value;
 
@@ -525,9 +519,9 @@ it('shares a first read on demand, reads only new events while open, and restart
 
 it('resumes after failure or cancellation, and rebuilds when the retained floor moves', async () => {
   const f = await fixture({ pageSize: 1 });
-  const floor = await f.push([ledgerWrite(baseline)], false);
+  const floor = await f.push([...ledgerWrites(baseline)], false);
 
-  await f.push([ledgerWrite(posted, 1)]);
+  await f.push([...ledgerWrites(posted, 1)]);
 
   const read = (
     reader: ReturnType<typeof f.reader>,
@@ -535,18 +529,20 @@ it('resumes after failure or cancellation, and rebuilds when the retained floor 
     previous?: ActivityCheckpoint,
   ) => readPersonalActivity(f.position(), f.membership(), { ...reader, signal: abort }, previous);
   const before = await read(f.reader());
+  const beforeCursor = f.position().cursor;
   const update = editMovement(posted, movement, { note: 'Synthetic in-flight edit' });
 
-  await f.push([ledgerWrite(update, 2)]);
+  await f.push([...ledgerWrites(update, 2)]);
 
-  await f.push([ledgerWrite(voidMovement(update, movement), 3)]);
+  await f.push([...ledgerWrites(voidMovement(update, movement), 3)]);
 
+  const updatedCursor = f.position().cursor;
   const controller = new AbortController();
   const interrupted = f.reader();
   const fetch = interrupted.read.getMockImplementation()!;
 
   interrupted.read.mockImplementation(async (after) => {
-    if (after === 3) {
+    if (after === beforeCursor + 2) {
       controller.abort();
     }
 
@@ -555,8 +551,8 @@ it('resumes after failure or cancellation, and rebuilds when the retained floor 
 
   await expect(read(interrupted, controller.signal, before)).rejects.toMatchObject({ name: 'AbortError' });
 
-  expect(interrupted.read.mock.calls).toEqual([[2], [3]]);
-  expect(interrupted.open).toHaveBeenCalledTimes(1);
+  expect(interrupted.read.mock.calls).toEqual([[beforeCursor], [beforeCursor + 1], [beforeCursor + 2]]);
+  expect(interrupted.open).toHaveBeenCalledTimes(2);
   expect(before.activity.saves).toHaveLength(1);
 
   const failed = f.reader();
@@ -567,24 +563,31 @@ it('resumes after failure or cancellation, and rebuilds when the retained floor 
 
   const resumed = await read(failed, undefined, before);
 
-  expect(failed.read.mock.calls).toEqual([[2], [2], [3]]);
-  expect(failed.open).toHaveBeenCalledTimes(2);
+  expect(failed.read.mock.calls).toEqual([
+    [beforeCursor],
+    [beforeCursor],
+    [beforeCursor + 1],
+    [beforeCursor + 2],
+    [beforeCursor + 3],
+  ]);
+
+  expect(failed.open).toHaveBeenCalledTimes(3);
   expect(resumed.activity.saves).toHaveLength(3);
 
   const compacted = f.reader({ floor });
   const rebuilt = await read(compacted, undefined, resumed);
 
-  expect(compacted.read.mock.calls).toEqual([[4], [null], [2], [3]]);
-  expect(compacted.open).toHaveBeenCalledTimes(3);
+  expect(compacted.read.mock.calls).toEqual([[updatedCursor], [null], [2], [3], [4], [5], [6]]);
+  expect(compacted.open).toHaveBeenCalledTimes(6);
   expect(rebuilt.activity.saves.at(-1)?.action.kind).toBe('saved');
   expect(rebuilt.activity.earlierUnavailable).toBe(true);
 });
 
-it('measures the first load of 1,000 synthetic encrypted signed events', async () => {
+it('measures the first load of 1,000 synthetic encrypted signed publishes', async () => {
   const f = await fixture({ encrypted: true, pageSize: 25 });
 
   for (let i = 0; i < 1000; i++) {
-    await f.push([ledgerWrite(editMovement(posted, movement, { note: `Synthetic save ${i}` }), i)]);
+    await f.push([...ledgerWrites(editMovement(posted, movement, { note: `Synthetic save ${i}` }), i)]);
   }
 
   const reader = f.reader();
@@ -596,12 +599,12 @@ it('measures the first load of 1,000 synthetic encrypted signed events', async (
   });
   const duration = performance.now() - started;
 
-  expect(reader.read).toHaveBeenCalledTimes(40);
-  expect(reader.open).toHaveBeenCalledTimes(1000);
+  expect(reader.read).toHaveBeenCalledTimes(80);
+  expect(reader.open).toHaveBeenCalledTimes(2000);
   expect(activity.saves).toHaveLength(1000);
 
   if (process.env['MEASURE_PERSONAL_ACTIVITY']) {
     // The fixture uses a local reader and real Web Crypto for signing, hashing and decryption.
-    console.info(`First Personal activity load: ${duration.toFixed(1)} ms, 40 pages, 1,000 decryptions`);
+    console.info(`First Personal activity load: ${duration.toFixed(1)} ms, 80 pages, 2,000 decryptions`);
   }
 }, 90_000);

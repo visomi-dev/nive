@@ -470,8 +470,6 @@ export class VaultResource {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
 
-    replica.requireWriteProtocol(objects.length > 1 ? 2 : 1);
-
     const pending = await storage.pending(id);
     const draft = await this.personalDraft(target, access)?.read();
 
@@ -831,16 +829,16 @@ export class VaultResource {
       if (
         pending &&
         (!pending.draft ||
-          pending.value.protocol !== 1 ||
+          pending.value.writes.length !== 1 ||
           pending.seen ||
           pending.needsRebase ||
           pending.value.operationId !== replaceDraft ||
-          pending.value.envelope.context.objectId !== target.objectId)
+          pending.value.writes[0].envelope.context.objectId !== target.objectId)
       ) {
         throw new PendingUploadError();
       }
 
-      return pending?.value.protocol === 1 ? pending.value : undefined;
+      return pending?.value;
     };
     const pending = await readPending();
 
@@ -848,7 +846,12 @@ export class VaultResource {
       throw new VaultError('revision-conflict');
     }
 
-    const base = await this.writeBaseRevision(target, access, value, pending ? pending.expectedRevision : revision);
+    const base = await this.writeBaseRevision(
+      target,
+      access,
+      value,
+      pending ? pending.writes[0].expectedRevision : revision,
+    );
     const object = { objectId: target.objectId, value, expectedRevision: base };
     const prepared = await prepareSyncWrite(access, this.vault, object, () => this.current(abortSignal));
 
@@ -861,7 +864,7 @@ export class VaultResource {
     authorize?.();
 
     try {
-      await replica.enqueue(prepared, authorize, replaceDraft);
+      await replica.enqueue(prepared, authorize, replaceDraft, undefined, true);
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict') {
         // Sync may have claimed the draft while the replacement was being prepared.
@@ -873,7 +876,7 @@ export class VaultResource {
 
     this.current(abortSignal);
 
-    await this.show(prepared.envelope, target, undefined, prepared.operationId);
+    await this.show(prepared.writes[0].envelope, target, undefined, prepared.operationId);
 
     this.current(abortSignal);
 
@@ -922,7 +925,6 @@ export class VaultResource {
     };
 
     current();
-    replica.requireWriteProtocol(2);
 
     const pending = await storage.pending(id);
 
@@ -1203,7 +1205,6 @@ export class VaultResource {
       objectId: target.objectId,
       flush,
       backed: this.completePull(target),
-      refreshWriteConflict: target.objectId === householdLedgerObjectId,
       current: () => this.current(access.signal),
       onPending: (envelope) => this.observePending(access.binding, flush, envelope),
       onConflict: (conflict) => this.conflictState.set(conflict),
@@ -1344,7 +1345,6 @@ export class VaultResource {
     }
 
     try {
-      replica.requireWriteProtocol(pending.protocol);
       const objects: SyncObjectWrite[] = [];
 
       for (const { envelope, expectedRevision } of members) {
@@ -1359,8 +1359,7 @@ export class VaultResource {
         });
       }
 
-      const householdBatch =
-        target.objectId === householdLedgerObjectId && pending.protocol === 2 && pending.householdBlocks === true;
+      const householdBatch = target.objectId === householdLedgerObjectId && pending.householdBlocks === true;
       const prepared = await this.reprepareObjectWrites(access, objects, householdBatch);
 
       await replica.resolve(pending.operationId, prepared, true);
@@ -1392,7 +1391,7 @@ export class VaultResource {
     }
 
     // An enabled block batch already targets the block format. Flush reconciles its exact receipt.
-    if (pending.protocol === 2 && pending.householdBlocks && this.householdBlocksEnabled()) {
+    if (pending.householdBlocks && this.householdBlocksEnabled()) {
       return false;
     }
 
@@ -1404,10 +1403,7 @@ export class VaultResource {
 
     current();
 
-    const blocked =
-      pending.protocol === 2 && pending.householdBlocks
-        ? !this.householdBlocksEnabled()
-        : committed.household?.version === 3;
+    const blocked = pending.householdBlocks ? !this.householdBlocksEnabled() : committed.household?.version === 3;
 
     if (!blocked) {
       return false;
@@ -1714,6 +1710,11 @@ export class VaultResource {
 
   private observePending(binding: WrappingContext, flush: boolean, envelope?: DataEnvelope): void {
     this.pendingState.set(Boolean(envelope));
+
+    if (envelope) {
+      this.synchronizedState.set(false);
+    }
+
     const object = this.objectState();
 
     if (flush && envelope && object?.draft) {
@@ -2134,7 +2135,7 @@ export class VaultResource {
 
     const pending = await storage.pending(id);
 
-    if (pending?.protocol === 2 && pending.householdBlocks) {
+    if (pending?.householdBlocks) {
       return { object, verified: undefined };
     }
 

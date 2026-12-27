@@ -2,19 +2,14 @@
 
 ## Upgrading
 
-Update the web app and the `nive` runtime together. Both read Personal ledger versions 1,
-2, 4 and 5. For single-object payloads, compatible legacy edits keep version 1. New ordinary
-ledgers and edits that need newer ordinary fields use version 2. CFDI settings, pending invoices,
-settlements, and CFDI receipt outcomes require version 4.
-Version 3 was reserved during development. The first save in this release publishes the indexed
-layout as version 5. The index points to encrypted monthly movement blocks with their totals
-and separate encrypted import receipt blocks. It retains ordinary and CFDI data, including
-pending invoices and settlement links. For a save that needs multiple sync batches, Nive checks
-scope capacity before writing any block and keeps the previous ledger readable until the new
-index commits.
-Opening the vault leaves its version intact. Runtime 0.2.0 and 0.1.1 report
-`ledger_upgrade_required` when opening version 5. The larger statement import needs the new
-runtime, and runtime 0.3.0 can open the saved ledger.
+Personal saves use the version 5 encrypted index with movement and import
+receipt blocks. The reader assembles version 2 for ordinary financial
+operations and version 4 where CFDI data is present. Before staging a large
+save, Nive checks scope capacity. The last published ledger stays readable
+until the new index commits.
+
+Use a runtime that supports sync v2 for every write. A 0.3.0 runtime can read
+the index but receives an update-required response for single-object writes.
 
 ## Import through the signed vault runtime
 
@@ -152,16 +147,14 @@ nive apply --plan review.json
 
 The terminal collects unresolved choices, then shows the final actions, account and budget effects,
 and the SHA-256 digest for confirmation. Declining or canceling leaves the ledger unchanged. If the
-ledger changes before apply, prepare a fresh plan. To replace an older export, save its embedded
-`batch` as a JSON file and prepare it with `nive import --batch`. Exports contain plaintext financial
+ledger changes before apply, prepare a fresh plan. Exports contain plaintext financial
 details and are created with owner-only permissions.
 
 The vault stores the request UUID and digest in the same encrypted write as the approved changes.
 It also stores the approved plan digest with new row outcomes and newly learned file identities.
 Retrying the identical approved plan returns `already_applied`. When preparing an import
 again, choose the account created by the earlier import. Nive names that account when you
-choose to create another one for the same source rows. When retrying an import saved before
-this version, select the existing account. A recorded request
+choose to create another one for the same source rows. A recorded request
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
 source rows can add a request receipt. Skipped CFDI rows can be reviewed again.
 

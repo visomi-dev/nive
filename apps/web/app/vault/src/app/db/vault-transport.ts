@@ -1,12 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
-  isTerminalSyncBatchRejection,
   SyncBatchRejected,
   syncBatchPushTimeoutMs,
-  syncNonceBudgetExhausted,
   syncProtocol,
-  syncProtocolSelectionSchema,
+  syncPushReceiptSchema,
   syncReadBody,
   syncWatchBody,
   syncStateBody,
@@ -41,7 +39,7 @@ import type { BrowserRealtimeSession } from '../shared/realtime/browser-realtime
 import { type VaultObject, type VaultTarget, validateVaultEnvelope } from './vault-contracts';
 import type { VaultResource } from './vault-resource';
 import type { VaultRoster, VerifiedMembership } from './example-membership';
-import { isSyncConflict } from './vault-sync-conflict';
+import { isSyncConflict, vaultPushRejection } from './vault-sync-conflict';
 
 export type TransportOptions = {
   api: Pick<DatabaseHttp, 'vault'> & Partial<Pick<DatabaseHttp, 'waitForLimit'>>;
@@ -196,8 +194,6 @@ export async function pullVaultPages(replica: SyncReplica, complete: boolean, cu
 }
 
 function vaultTransport(options: TransportOptions): ReplicaTransport {
-  const supported = syncProtocol.supported.filter((version) => version >= syncProtocol.minimum);
-
   return {
     async pull(head, signal, capacity) {
       const registry = options.registry();
@@ -207,7 +203,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       }
 
       const body = {
-        protocols: supported,
+        protocols: [syncProtocol],
         head,
         limit: registry.objectBackup ? 100 : 25,
         writerState: true as const,
@@ -221,54 +217,35 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       const pull = () => sendSyncRequest(options, 'pull', request, signal);
       const response = await retryVaultRequest(pull, signal, options.api.waitForLimit);
 
-      requireSyncProtocol(response, supported);
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        !('protocol' in response) ||
+        response.protocol !== syncProtocol
+      ) {
+        throw new VaultError('unsupported-version');
+      }
 
       return response;
     },
     async push(value, signal) {
-      requireSyncProtocol(value, supported);
-
-      const request = { ...value, protocols: [value.protocol] };
-
       if (value.authorization.deviceId !== options.binding.deviceId) {
         throw new VaultError('revision-conflict');
       }
 
-      const timeout = value.protocol === 2 ? syncBatchPushTimeoutMs : undefined;
-      const push = () => sendSyncRequest(options, 'push', request, signal, timeout);
+      const request = { ...value, protocols: [syncProtocol] };
+      const push = () => sendSyncRequest(options, 'push', request, signal, syncBatchPushTimeoutMs);
       const response = await retryVaultRequest(push, signal, options.api.waitForLimit).catch((error: unknown) => {
-        let rejection = error;
-
-        if (
-          error instanceof HttpErrorResponse &&
-          error.status === 409 &&
-          error.error?.error === syncNonceBudgetExhausted
-        ) {
-          rejection = new VaultError('nonce-budget-exhausted');
-        }
-
-        if (
-          value.protocol === 2 &&
-          error instanceof HttpErrorResponse &&
-          error.status === 400 &&
-          ['request_invalid', 'sync_protocol_unsupported', 'sync_protocol_mismatch'].includes(error.error?.error)
-        ) {
-          rejection = new VaultError('unsupported-version');
-        }
-
-        const terminalBatch =
-          value.protocol === 2 && error instanceof HttpErrorResponse && isTerminalSyncBatchRejection(error.status);
-
-        if (error instanceof HttpErrorResponse && (error.status === 413 || terminalBatch)) {
-          throw new SyncBatchRejected(rejection);
-        }
-
-        throw rejection;
+        throw vaultPushRejection(error);
       });
 
-      requireSyncProtocol(response, request.protocols);
+      const receipt = syncPushReceiptSchema.safeParse(response);
 
-      return response;
+      if (!receipt.success) {
+        throw new VaultError('unavailable');
+      }
+
+      return receipt.data;
     },
   };
 }
@@ -321,14 +298,6 @@ async function publishCheckpoint(options: TransportOptions, head: SyncHead, stat
   });
 }
 
-function requireSyncProtocol(response: unknown, offered: readonly number[]): void {
-  const selection = syncProtocolSelectionSchema.safeParse(response);
-
-  if (!selection.success || !offered.includes(selection.data.protocol)) {
-    throw new VaultError('unsupported-version');
-  }
-}
-
 type SyncSigner = Pick<TransportOptions, 'session' | 'crypto' | 'custody' | 'binding'>;
 
 export async function signedSyncAction(
@@ -363,7 +332,7 @@ export async function readLocalObject(storage: IndexedDbReplicaStorage, id: stri
 }
 
 function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendingEntry']>>) {
-  return entry?.draft && entry.value.protocol === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
+  return entry?.draft && entry.value.writes.length === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
 export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean; recovery?: true };
@@ -401,7 +370,6 @@ export async function synchronizeVaultReplica({
   objectId,
   flush,
   backed,
-  refreshWriteConflict = false,
   current,
   onPending,
   onConflict,
@@ -410,7 +378,6 @@ export async function synchronizeVaultReplica({
   objectId: string;
   flush: boolean;
   backed: boolean;
-  refreshWriteConflict?: boolean;
   current: () => void;
   onPending: (envelope?: DataEnvelope) => void;
   onConflict: (conflict: VaultWriteConflict) => void;
@@ -433,18 +400,17 @@ export async function synchronizeVaultReplica({
   }
 
   try {
-    await (pending
-      ? flushVaultWrite(access, pending, backed, current, refreshWriteConflict)
-      : pullVaultPages(replica, backed, current));
+    await (pending ? flushVaultWrite(access, pending, backed, current) : pullVaultPages(replica, backed, current));
 
     current();
   } catch (error) {
     current();
 
-    if (pending && isPendingWriteConflict(pending, error)) {
+    if (pending && isPendingWriteConflict(error)) {
       const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
 
       current();
+
       onConflict({ operationId: pending.operationId, outcomeUnknown, quota: isQuotaRejection(error) });
     }
 
@@ -462,11 +428,8 @@ export async function synchronizeVaultReplica({
   };
 }
 
-function isPendingWriteConflict(pending: PendingWrite, error: unknown): boolean {
-  const unsupported = error instanceof VaultError && error.code === 'unsupported-version';
-  const batchRejected = pending.protocol === 2 && (error instanceof SyncBatchRejected || unsupported);
-
-  return batchRejected || isQuotaRejection(error) || isSyncConflict(error);
+function isPendingWriteConflict(error: unknown): boolean {
+  return error instanceof SyncBatchRejected || isSyncConflict(error);
 }
 
 function isQuotaRejection(error: unknown): boolean {
@@ -474,10 +437,6 @@ function isQuotaRejection(error: unknown): boolean {
 }
 
 export async function batchOutcomeUnknown(storage: IndexedDbReplicaStorage, id: string, pending: PendingWrite) {
-  if (pending.protocol !== 2) {
-    return false;
-  }
-
   const pin = await storage.pin(id);
   const entry = await storage.pendingEntry(id);
 
@@ -489,7 +448,6 @@ async function flushVaultWrite(
   pending: PendingWrite,
   backed: boolean,
   current: () => void,
-  refreshWriteConflict: boolean,
 ) {
   const { operationId } = pending;
   const previouslySeen = await storage.pendingSeen(id, operationId);
@@ -505,14 +463,14 @@ async function flushVaultWrite(
 
   if (!needsRebase) {
     try {
-      await replica.flush(backed);
+      await replica.flush(backed, operationId);
 
       return;
     } catch (error) {
       // The server checks the signed head and object revision. Fetch the new base if it rejects them.
-      const refresh = (refreshWriteConflict || pending.protocol === 2) && isPendingWriteConflict(pending, error);
+      const refresh = isPendingWriteConflict(error);
 
-      if (!refresh && !isQuotaRejection(error)) {
+      if (!refresh) {
         throw error;
       }
 

@@ -5,18 +5,18 @@ Use them only in tests. The PKCS#8 private keys are intentionally public.
 The [persistence contract](../../../../docs/architecture/contracts/persistence-v1.md)
 specifies the protocol types, canonical bytes and failure classes.
 
-- `crypto-v1.json` contains the first data envelope and local DEK wrapper, with
+- `crypto-v1.json` contains a v2 data envelope and a v1 local DEK wrapper, with
   expected AAD strings, plaintext, DEK, wrapping secret and derived key.
 - `devices-v1.json` contains a device possession proof, RSA-OAEP delivery, exact
   message and label strings, and fixture private keys. `devices-history-v1.json`
   uses those keys for current and historical grants tied to a generation-two
   enrollment proof, with a label and expected DEK for each grant.
 - `pin-v1.json` contains the separate offline PIN profile's derivation vector.
-- `data-matrix-v1.json` is an array of cases keyed by `id`. `serialized` is the
+- `data-matrix-v2.json` is an array of cases keyed by `id`. `serialized` is the
   exact compact envelope JSON string and `aad` is the exact AAD string. Use
   UTF-8 for both. Decode `dataKeyHex` and `plaintextHex` as raw hex bytes.
   The matrix covers tenant, group and resource keys, each valid key/target scope
-  combination, sibling targets sharing a group key, and a tag-only envelope.
+  combination, sibling targets sharing a group key, and a padded empty tombstone.
   The original data vector also covers a resource directly under a tenant.
 - `negative-v1.json` has `data`, `wraps` and `deliveries` arrays. Each case has an
   `id` and expected `parse` and `open` results. Materialize the input as follows.
@@ -38,7 +38,7 @@ data open, local unwrap or device open.
 
 ## Sync transcripts
 
-`sync-v1.json` contains fixed, synthetic v1 wire exchanges and ordered replica
+`sync-v2.json` contains fixed, synthetic v2 wire exchanges and ordered replica
 steps. Start each `transcripts` entry with an empty replica. Use the key domain,
 target and object ID from `events.first.envelope.context`, and import the AES
 keys in `dataKeys` as raw hex by generation. `signing` is the device's base64url
@@ -61,13 +61,13 @@ validity window.
   resulting `pin` by name in `pins`, the stored `unit` by event name, and the
   `pending` write by push name. A `null` unit or pending write means it is absent.
 
-The transcripts cover legacy and negotiated signed pulls, negotiated pushes,
+The transcripts cover signed v2 pulls and pushes,
 unsupported and modified offers, duplicate pushes after receipt loss, stale
 history before acknowledgement, invalid checkpoints, AEAD tampering, replayed
 events, reordering, rollback, tombstones, and generation and epoch advances.
 The frontend DB suite replays all steps through the production replica, shared
 page verifier, WebCrypto and Chromium IndexedDB. The API suite checks the
-recorded requests with the production signature verifier and version selector.
+recorded requests with the production signature verifier.
 The transcripts are prepared for native client implementation and verification.
 
 ## Signed state checkpoints

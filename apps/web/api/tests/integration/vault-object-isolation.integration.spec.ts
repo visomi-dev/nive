@@ -1,5 +1,5 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { exampleWorkspaceTargetSchema, syncHeadSchema, syncPageSchema } from '@visomi-stack/shared-db';
+import { exampleWorkspaceTargetSchema, syncPageSchema } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import { BackupPayloads } from '../../src/db/backup-payload';
 
 import { base, enableBackupObjects, fixture, resource } from './support/persistence';
 import {
+  pushHead,
   boot,
   deliver,
   identity,
@@ -180,7 +181,7 @@ it.each(['get', 'put'] as const)(
       );
 
       expect(pulled.status).toBe(200);
-      expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(siblingWrite.envelope);
+      expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(siblingWrite.writes[0].envelope);
 
       const next = push(sibling.device, sibling.proof, { head: syncPageSchema.parse(pulled.body).head });
 
@@ -221,7 +222,7 @@ it.each(['pull', 'push'] as const)(
     const published = await f.owner.call(`${path}/push`, 'POST', original);
 
     expect(published.status).toBe(200);
-    const head = syncHeadSchema.parse(published.body);
+    const head = pushHead(published.body);
     const payload =
       action === 'pull'
         ? signedPull(f.owner.browserAuth.csrf, peer, proof.key, undefined, { epoch: 2 })
@@ -257,7 +258,7 @@ it.each(['pull', 'push'] as const)(
         'POST',
         signedPull(f.owner.browserAuth.csrf, device, proof.key, undefined, { epoch: 3 }),
       ),
-    ).resolves.toMatchObject({ status: 200, body: { head, events: [{ envelope: original.envelope }] } });
+    ).resolves.toMatchObject({ status: 200, body: { head, events: [{ envelope: original.writes[0].envelope }] } });
   },
   30_000,
 );

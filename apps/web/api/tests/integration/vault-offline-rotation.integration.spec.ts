@@ -1,12 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, it } from 'vitest';
-import { syncHeadSchema } from '@visomi-stack/shared-db';
 
 import { fixture } from './support/persistence';
 import { browserServer, type FixtureHost, type ProtocolBrowser } from './support/browser-server';
 import { connectBrowserReplica, initializeBrowserVault, installBrowserDelivery } from './support/browser-vault';
-import { boot, deliver, digest, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
+import {
+  pushHead,
+  boot,
+  deliver,
+  digest,
+  identity,
+  membershipHead,
+  push,
+  request,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 it('keeps an offline survivor write through rotation until an explicit rebase commits', async () => {
   const f = await fixture();
@@ -17,7 +27,7 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
   const seed = await f.owner.call(`${path}/sync/push`, 'POST', push(signer, first, { id: objectId }));
 
   expect(seed.status).toBe(200);
-  const firstHead = syncHeadSchema.parse(seed.body);
+  const firstHead = pushHead(seed.body);
   const temporary = await request(f.owner, f.target, identity());
   const approve = async (proof: typeof first) => {
     const previous = await membershipHead(f.owner, f.target);
@@ -83,7 +93,10 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
 
     expect(offline.pin).toEqual({ ...firstHead, generation: 1, epoch });
     expect(offline.pending).toEqual(pending);
-    expect(pending).toMatchObject({ head: firstHead, envelope: { context: { key: { generation: 1 }, revision: 2 } } });
+    expect(pending).toMatchObject({
+      head: firstHead,
+      writes: [{ envelope: { context: { key: { generation: 1 }, revision: 2 } } }],
+    });
 
     const beforeRevocation = await membershipHead(f.owner, f.target);
     const revoke = await transition(signer, beforeRevocation, {
@@ -117,7 +130,7 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
     );
 
     expect(remote.status).toBe(200);
-    const remoteHead = syncHeadSchema.parse(remote.body);
+    const remoteHead = pushHead(remote.body);
 
     await member.context.setOffline(false);
 
@@ -181,14 +194,18 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
     const replacement = await stageBrowserWrite(member, objectId);
 
     expect(replacement.operationId).not.toBe(pending.operationId);
-    expect(replacement.envelope.nonce).not.toBe(pending.envelope.nonce);
+    expect(replacement.writes[0].envelope.nonce).not.toBe(pending.writes[0].envelope.nonce);
     expect(replacement).toMatchObject({
       head: remoteHead,
-      expectedRevision: 2,
       authorization: { epoch: current, key: { generation: 2 } },
-      envelope: {
-        context: { objectId, key: { generation: 2 }, revision: 3, previousCheckpoint: remoteHead.checkpoint },
-      },
+      writes: [
+        {
+          expectedRevision: 2,
+          envelope: {
+            context: { objectId, key: { generation: 2 }, revision: 3, previousCheckpoint: remoteHead.checkpoint },
+          },
+        },
+      ],
     });
     const rebased = await state();
 
@@ -200,7 +217,7 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
 
     expect(after.pin).toMatchObject({ cursor: remoteHead.cursor + 1, generation: 2, epoch: current });
     expect(after.pending).toBeUndefined();
-    expect(after.unit).toEqual(replacement.envelope);
+    expect(after.unit).toEqual(replacement.writes[0].envelope);
 
     const cleartext = await member.page.evaluate(async (envelope) => {
       const { client } = globalThis as FixtureHost;
@@ -211,7 +228,7 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
       } finally {
         clear.fill(0);
       }
-    }, replacement.envelope);
+    }, replacement.writes[0].envelope);
 
     expect(cleartext).toBe('Synthetic survivor offline edit');
   } finally {
@@ -232,18 +249,20 @@ function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: str
       const unit = await client.storage.unit(id, targetObjectId);
       const pending = await client.storage.pending(id);
 
-      if (pending?.protocol === 2) {
-        throw new Error('Expected a v1 outbox');
+      if (pending && pending.writes.length > 1) {
+        throw new Error('Expected a one-object outbox');
       }
 
-      if (content === undefined ? pending?.envelope.context.objectId !== targetObjectId : pending !== undefined) {
+      if (
+        content === undefined ? pending?.writes[0]?.envelope.context.objectId !== targetObjectId : pending !== undefined
+      ) {
         throw new Error('synthetic_pending_write_mismatch');
       }
 
       let clear: Uint8Array;
 
       if (pending) {
-        const decrypted = await client.vault.decrypt(pending.envelope.context, pending.envelope);
+        const decrypted = await client.vault.decrypt(pending.writes[0].envelope.context, pending.writes[0].envelope);
 
         clear = decrypted;
       } else {
@@ -267,14 +286,13 @@ function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: str
           clear,
         );
         const operationId = contracts.createOperationId(crypto);
-        const body = contracts.syncWriteBody({
-          protocol: 1,
+        const body = {
+          protocol: 2 as const,
           operationId,
-          expectedRevision: revision - 1,
+          writes: [{ expectedRevision: revision - 1, envelope }],
           head,
-          envelope,
-        });
-        const bodyHash = await api.webCryptoDigest(crypto)(JSON.stringify(body));
+        };
+        const bodyHash = await api.webCryptoDigest(crypto)(JSON.stringify(contracts.syncBatchBody(body)));
         const authorization = await client.custody.sign({
           key: client.binding.key,
           target: envelope.context.target,
@@ -284,7 +302,7 @@ function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: str
           action: 'sync',
           bodyHash,
         });
-        const value = contracts.syncWriteSchema.parse({ ...body, authorization });
+        const value = contracts.syncBatchSchema.parse({ ...body, authorization });
 
         if (pending) {
           await replica.resolve(pending.operationId, value);

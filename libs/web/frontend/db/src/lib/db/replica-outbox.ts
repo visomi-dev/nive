@@ -3,19 +3,11 @@ import {
   dataEnvelopeSchema,
   maxSyncBatchWrites,
   operationIdSchema,
-  serializeDataEnvelope,
   syncPendingWriteSchema,
   VaultError,
-  type SyncEvent,
-  type SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
-import {
-  observePendingWrite,
-  outboxVersion,
-  recoverPendingWrite,
-  requireSameWriteTargets,
-} from '../sync/pending-write';
+import { outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
 import type { PendingWrite } from '../sync/replica';
 
 import type { ReplicaDatabase } from './database';
@@ -30,29 +22,6 @@ export const outboxSchema = z.strictObject({
 });
 
 export type StoredOutbox = z.output<typeof outboxSchema>;
-
-export function recoverBrowserOutbox(
-  entry: StoredOutbox,
-  units: readonly SyncStateUnit[],
-  events: readonly SyncEvent[],
-) {
-  const { value } = entry;
-
-  if (value.protocol === 2) {
-    return recoverPendingWrite(value, entry, units, events);
-  }
-
-  const unit = units.find(({ objectId }) => objectId === value.envelope.context.objectId);
-  const exactEnvelope =
-    unit?.envelope && serializeDataEnvelope(unit.envelope) === serializeDataEnvelope(value.envelope);
-
-  // Acknowledgment survives a snapshot only with authenticated evidence of the exact write.
-  if (entry.seen || exactEnvelope || observePendingWrite(value, events).seen) {
-    return { seen: true, observed: 1, needsRebase: undefined };
-  }
-
-  return { seen: false, observed: 0, needsRebase: true as const };
-}
 
 const draftAssociationSchema = z.strictObject({ operationId: operationIdSchema, draftId: z.uuid() });
 
@@ -88,12 +57,12 @@ export function requireEditableDraft(pending: StoredOutbox | undefined, write: P
   // A claimed operation may already have reached the server.
   if (
     !pending?.draft ||
-    pending.value.protocol !== 1 ||
-    write.protocol !== 1 ||
+    pending.value.writes.length !== 1 ||
+    write.writes.length !== 1 ||
     pending.seen ||
     pending.needsRebase ||
     pending.value.operationId !== operationId ||
-    pending.value.expectedRevision !== write.expectedRevision
+    pending.value.writes[0].expectedRevision !== write.writes[0].expectedRevision
   ) {
     throw new VaultError('revision-conflict');
   }

@@ -524,7 +524,7 @@ export class VaultAgent {
 
   private pinWrapping() {
     if (this.storage.enrollment && this.keychain) {
-      return { pinWrapping: this.storage.pinWrapping ?? ('pin-only-v1' as const) };
+      return { pinWrapping: this.storage.pinWrapping };
     }
 
     return undefined;

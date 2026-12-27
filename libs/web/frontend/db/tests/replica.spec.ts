@@ -33,11 +33,10 @@ describe('actual Chromium ciphertext replicas', () => {
             const operationId = contracts.createOperationId(crypto);
 
             return {
-              protocol: 1,
+              protocol: 2,
               operationId,
-              expectedRevision: envelope.context.revision - 1,
+              writes: [{ expectedRevision: envelope.context.revision - 1, envelope }],
               head,
-              envelope,
               authorization: {
                 key: envelope.context.key,
                 target: envelope.context.target,
@@ -59,7 +58,7 @@ describe('actual Chromium ciphertext replicas', () => {
               },
               async pull() {
                 return {
-                  protocol: 1,
+                  protocol: 2,
                   generation: 1,
                   epoch: 1,
                   phase: 'ready',
@@ -201,7 +200,7 @@ describe('actual Chromium ciphertext replicas', () => {
             async pull(pin: { cursor: number }) {
               const remaining = events.filter((event) => event.cursor > pin.cursor).slice(0, 1);
               const syncPage = {
-                protocol: 1,
+                protocol: 2,
                 generation: 1,
                 epoch: 1,
                 phase: 'ready',
@@ -380,11 +379,10 @@ describe('actual Chromium ciphertext replicas', () => {
           const checkpoint = api.encodeBytes(new Uint8Array(digest));
           const operationId = contracts.createOperationId(crypto);
           const pending: PendingWrite = {
-            protocol: 1,
+            protocol: 2,
             operationId,
-            expectedRevision: 0,
+            writes: [{ expectedRevision: 0, envelope }],
             head: { cursor: 0, checkpoint: null },
-            envelope,
             authorization: {
               key: context.key,
               target: context.target,
@@ -407,7 +405,7 @@ describe('actual Chromium ciphertext replicas', () => {
                 throw new Error('synthetic_offline');
               }
 
-              if (JSON.stringify(value) !== JSON.stringify(contracts.syncWriteSchema.parse(pending))) {
+              if (JSON.stringify(value) !== JSON.stringify(contracts.syncBatchSchema.parse(pending))) {
                 throw new Error('synthetic_changed_retry');
               }
 
@@ -415,7 +413,7 @@ describe('actual Chromium ciphertext replicas', () => {
             },
             async pull(head: { cursor: number }) {
               return {
-                protocol: 1,
+                protocol: 2,
                 generation: 1,
                 epoch: 1,
                 phase: 'ready',
@@ -442,13 +440,13 @@ describe('actual Chromium ciphertext replicas', () => {
           const draft: PendingWrite = {
             ...pending,
             operationId: draftId,
-            envelope: draftEnvelope,
+            writes: [{ ...pending.writes[0], envelope: draftEnvelope }],
             authorization: { ...pending.authorization, operationId: draftId },
           };
 
-          await replica.enqueue(draft);
+          await replica.enqueue(draft, undefined, undefined, undefined, true);
 
-          await replica.enqueue(pending, undefined, draftId);
+          await replica.enqueue(pending, undefined, draftId, undefined, true);
 
           const superseded = await replica.enqueue(draft, undefined, draftId).then(
             () => '',

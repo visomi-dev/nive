@@ -45,7 +45,7 @@ const secret = Uint8Array.from(Buffer.from(vectors.secretHex, 'hex'));
 const plaintext = Uint8Array.from(Buffer.from(vectors.plaintextHex, 'hex'));
 
 const matrix = JSON.parse(
-  readFileSync(new URL('../../../../../../shared/db/fixtures/data-matrix-v1.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../../../shared/db/fixtures/data-matrix-v2.json', import.meta.url), 'utf8'),
 ) as { id: string; dataKeyHex: string; plaintextHex: string; aad: string; serialized: string }[];
 const matrixById = Object.fromEntries(matrix.map((vector) => [vector.id, vector]));
 
@@ -109,7 +109,10 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     expect(serializeDataEnvelope(envelope)).toBe(vector.serialized);
     expect(dataAad(envelope.context)).toBe(vector.aad);
-    expect(decryptWithNode(key, vector.aad, envelope).toString('hex')).toBe(vector.plaintextHex);
+    const padded = decryptWithNode(key, vector.aad, envelope);
+
+    expect(padded.readUInt32BE()).toBe(vector.plaintextHex.length / 2);
+    expect(padded.subarray(4, 4 + padded.readUInt32BE()).toString('hex')).toBe(vector.plaintextHex);
 
     const operational = await cipher.importDataKey(key);
     const opened = await cipher.open(operational, envelope.context, envelope);
@@ -274,14 +277,14 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     expect(first.nonce).not.toBe(second.nonce);
     expect(first.version).toBe(2);
-    const padded = decryptWithNode(rawKey, dataAad(first.context, first.version), first);
+    const padded = decryptWithNode(rawKey, dataAad(first.context), first);
 
     expect(padded.length).toBe(4096);
     expect(padded.readUInt32BE()).toBe(plaintext.length);
     expect(padded.subarray(4, 4 + plaintext.length)).toEqual(Buffer.from(plaintext));
 
     await expect(cipher.open(key, data.context, { ...first, version: 1 })).rejects.toMatchObject({
-      code: 'integrity-failure',
+      code: 'unsupported-version',
     });
 
     expect(rawKey).toEqual(new Uint8Array(32).fill(7));
@@ -293,7 +296,7 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     expect(deserializeDataEnvelope(wire)).toEqual(data);
     expect(() => deserializeDataEnvelope(` ${wire}`)).toThrow();
-    expect(() => deserializeDataEnvelope(wire.replace('"version":1', '"version":1,"version":1'))).toThrow();
+    expect(() => deserializeDataEnvelope(wire.replace('"version":2', '"version":2,"version":2'))).toThrow();
     expect(() => deserializeDataEnvelope('{synthetic-private-marker')).toThrow('malformed');
     expect(() => deserializeDataEnvelope('x'.repeat(1_410_001))).toThrow('quota-exceeded');
     expect(wire).not.toContain(Buffer.from(plaintext).toString('utf8'));

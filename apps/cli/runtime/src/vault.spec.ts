@@ -20,7 +20,35 @@ import { RuntimeCustody } from './vault-custody';
 import { AccountCredentials } from './account-credential';
 import { ipcIdentityFile, pipePath, readIpcIdentity } from './ipc-identity';
 import { agentAvailable, callVault, socketPath, startVaultSocket } from './vault-socket';
+import { startAgent } from './start-agent';
+import { initialSnapshot } from './vault-snapshot';
 import { FileVaultStorage } from './vault-storage';
+
+it.each([
+  ['missing PIN wrapping', { pinWrapping: undefined }],
+  ['unversioned outbox', { outbox: { write: { protocol: 1, authorization: { target: {} } }, seen: false } }],
+  ['unbound outbox', { outbox: { write: { protocol: 1, authorization: {} }, seen: false } }],
+])('asks to link again and preserves the file for %s', async (_shape, fields) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-unsupported-snapshot-'));
+  const path = join(directory, 'vault.json');
+  const saved = JSON.stringify({ ...initialSnapshot(), ...fields });
+
+  try {
+    await writeFile(path, saved, { mode: 0o600 });
+
+    await expect(FileVaultStorage.open(directory)).rejects.toThrow('vault_relink_required');
+
+    await expect(startAgent(directory, origin, AbortSignal.timeout(1000))).rejects.toThrow('vault_relink_required');
+
+    await expect(readFile(path, 'utf8')).resolves.toBe(saved);
+
+    const original = await stat(path);
+
+    expect(original.mode & 0o777).toBe(0o600);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 const origin = 'http://localhost:8080';
 const pin = () => new TextEncoder().encode('024681');
@@ -139,7 +167,7 @@ it('wraps keys and identity, restores a device only with its PIN and erases wrap
 
       const unavailable: RuntimeKeychain = { read: async () => undefined, create: async () => undefined };
 
-      expect(reopened.pinWrapping).toBeUndefined();
+      expect(reopened.pinWrapping).toBe('pin-only-v1');
 
       await correct.protectPin(unavailable, signal);
 

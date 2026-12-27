@@ -16,7 +16,17 @@ import { membershipCrypto } from '../../src/db/device-proof';
 
 import { denied, household, invite, inviteEmail, unavailable } from './support/household';
 import { enableBackupObjects, resource } from './support/persistence';
-import { deliver, digest, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
+import {
+  pushHead,
+  deliver,
+  digest,
+  identity,
+  membershipHead,
+  push,
+  request,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 enableBackupObjects((objects) => objects);
 
@@ -64,7 +74,7 @@ it('rejects invitations and approvals beyond the existing signed history limit',
     );
 
     expect(written.status).toBe(200);
-    dataHead = syncHeadSchema.parse(written.body);
+    dataHead = pushHead(written.body);
 
     if (generation > retained) {
       break;

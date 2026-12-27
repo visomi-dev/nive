@@ -1,10 +1,8 @@
 import {
-  deviceActionSchema,
   maxSyncBatchWrites,
   SyncBatchRejected,
   syncPendingWriteSchema,
   syncWriteMembers,
-  syncWriteSchema,
   VaultError,
 } from '@visomi-stack/shared-db';
 import {
@@ -32,34 +30,15 @@ export const batchNotices = z.array(batchNotice).max(maxBatchNotices);
 export type BatchNotice = z.infer<typeof batchNotice>;
 export type BatchNoticeCode = BatchNotice['code'];
 
-const singleOutbox = z.strictObject({
-  write: syncWriteSchema,
-  seen: z.boolean(),
-  needsRebase: z.literal(true).optional(),
-});
-const runtimeOutbox = singleOutbox.extend({
+export const persistedRuntimeOutbox = z.strictObject({
   version: z.literal(outboxVersion),
   write: syncPendingWriteSchema,
+  seen: z.boolean(),
+  needsRebase: z.literal(true).optional(),
   observed: z.number().int().min(0).max(maxSyncBatchWrites).optional(),
   outcomeUnknown: z.literal(true).optional(),
   pushDeferred: z.literal(true).optional(),
 });
-const legacyOutbox = singleOutbox
-  .extend({
-    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
-  })
-  .transform(({ write, seen }): z.output<typeof runtimeOutbox> => ({
-    version: outboxVersion,
-    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
-    seen,
-    needsRebase: true as const,
-  }));
-
-export const persistedRuntimeOutbox = z.union([
-  runtimeOutbox,
-  singleOutbox.transform((entry): z.output<typeof runtimeOutbox> => ({ ...entry, version: outboxVersion })),
-  legacyOutbox,
-]);
 
 function reserveBatchNoticeSlots(notices: BatchNotice[], slots: number) {
   if (notices.length > maxBatchNotices - slots) {
@@ -76,7 +55,7 @@ export function addBatchNotice(notices: BatchNotice[], operationId: string, code
   notices.push({ id: crypto.randomUUID(), operationId, code });
 }
 
-type OutboxState = { outbox?: z.infer<typeof runtimeOutbox>; notices: BatchNotice[] };
+type OutboxState = { outbox?: z.infer<typeof persistedRuntimeOutbox>; notices: BatchNotice[] };
 
 function isProgressNotice({ code }: BatchNotice) {
   return code === 'sync_batch_pending' || code === 'sync_push_deferred';
@@ -118,7 +97,7 @@ export function deferPendingPush(state: OutboxState, operationId: string) {
 export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number } }, operationId: string) {
   const entry = state.outbox;
 
-  if (entry?.write.protocol !== 2 || entry.write.operationId !== operationId || entry.seen) {
+  if (entry?.write.operationId !== operationId || entry.seen) {
     throw new VaultError('revision-conflict');
   }
 
@@ -134,7 +113,7 @@ export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number
 export async function requireNoPendingBatch(storage: FileVaultStorage, id: string) {
   const pending = await storage.pending(id);
 
-  if (pending?.protocol === 2) {
+  if (pending) {
     throw new Error('sync_batch_pending');
   }
 }
@@ -165,25 +144,16 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
   const { storage, replica, id } = outbox;
 
   try {
-    await replica.flush(true);
+    await replica.flush(true, operationId);
   } catch (error) {
     const pending = await storage.pending(id);
     const needsRebase = await storage.requiresRebase(id, operationId);
 
-    if (
-      pending?.protocol === 1 &&
-      pending.operationId === operationId &&
-      error instanceof VaultHttpError &&
-      error.status === 413
-    ) {
-      throw new PendingWriteQuotaError(error);
+    if (pending?.operationId !== operationId) {
+      throw error;
     }
 
-    if (
-      pending?.protocol !== 2 ||
-      pending.operationId !== operationId ||
-      (!(error instanceof SyncBatchRejected) && !needsRebase)
-    ) {
+    if (!(error instanceof SyncBatchRejected) && !needsRebase) {
       throw error;
     }
 
@@ -192,22 +162,26 @@ export async function flushPendingWrite(outbox: Outbox, operationId: string) {
 
     const accepted = await acknowledgePending(storage, id, operationId);
 
-    if (!accepted) {
-      return pending.householdBlocks
-        ? settleHouseholdWrite(outbox, operationId, error)
-        : settleBatch(outbox, operationId);
+    if (accepted) {
+      return;
     }
+
+    const settled = await settleBatch(outbox, operationId);
+
+    if (error instanceof SyncBatchRejected) {
+      if (pending.householdBlocks && settled === 'sync_batch_discarded') {
+        throw error.cause;
+      }
+
+      const singleObject = !pending.householdBlocks && pending.writes.length === 1;
+
+      if (singleObject && error.cause instanceof VaultHttpError && error.cause.status === 413) {
+        throw new PendingWriteQuotaError(error.cause);
+      }
+    }
+
+    return settled;
   }
-}
-
-async function settleHouseholdWrite(outbox: Outbox, operationId: string, error: unknown) {
-  const settled = await settleBatch(outbox, operationId);
-
-  if (settled === 'sync_batch_discarded' && error instanceof SyncBatchRejected) {
-    throw error.cause;
-  }
-
-  return settled;
 }
 
 async function settleBatch({ storage, id, signal }: Outbox, operationId: string): Promise<BatchNoticeCode> {
@@ -228,7 +202,7 @@ function matchesPendingHead(pin: ReplicaPin, pending: PendingWrite) {
 }
 
 export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite) {
-  const { storage, replica, id, signal } = outbox;
+  const { storage, id, signal } = outbox;
   const { operationId } = pending;
   const accepted = await acknowledgePending(storage, id, operationId);
 
@@ -238,38 +212,23 @@ export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrit
 
   const [pin, needsRebase] = await Promise.all([storage.pin(id), storage.requiresRebase(id, operationId)]);
 
-  if (needsRebase && pending.protocol === 1) {
-    throw new Error('sync_conflict');
-  }
-
   if (!needsRebase && matchesPendingHead(pin, pending)) {
     try {
       await flushPendingWrite(outbox, operationId);
-
-      return;
     } catch (error) {
-      if (error instanceof RetryablePushError) {
-        signal.throwIfAborted();
-
-        await storage.recordDeferredPush(id, operationId);
-
-        return;
-      }
-
-      if (pending.protocol !== 1 || !(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
+      if (!(error instanceof RetryablePushError)) {
         throw error;
       }
-    }
-  }
 
-  if (pending.protocol === 2) {
-    await settleBatch(outbox, operationId);
+      signal.throwIfAborted();
+
+      await storage.recordDeferredPush(id, operationId);
+    }
 
     return;
   }
 
-  // The stream moved or the receipt expired. A new ledger write needs a fresh review.
-  await replica.resolve(operationId, null);
+  await settleBatch(outbox, operationId);
 }
 
 export async function publishLedgerWrite(outbox: Outbox, value: PendingWrite, current: () => void) {

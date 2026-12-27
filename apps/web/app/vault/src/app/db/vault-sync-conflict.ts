@@ -1,4 +1,32 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import {
+  isTerminalSyncBatchRejection,
+  SyncBatchRejected,
+  syncNonceBudgetExhausted,
+  VaultError,
+} from '@visomi-stack/shared-db';
+
+export function vaultPushRejection(error: unknown): unknown {
+  if (!(error instanceof HttpErrorResponse)) {
+    return error;
+  }
+
+  const code = error.error?.error;
+
+  if (error.status === 409 && code === syncNonceBudgetExhausted) {
+    return new SyncBatchRejected(new VaultError('nonce-budget-exhausted'));
+  }
+
+  if (error.status === 400 && ['request_invalid', 'sync_protocol_unsupported'].includes(code)) {
+    return new SyncBatchRejected(new VaultError('unsupported-version'));
+  }
+
+  if (isTerminalSyncBatchRejection(error.status)) {
+    return new SyncBatchRejected(error);
+  }
+
+  return error;
+}
 
 export function isSyncConflict(error: unknown): boolean {
   const code = error instanceof HttpErrorResponse ? error.error?.error : syncErrorCode(error);

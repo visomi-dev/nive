@@ -5,12 +5,11 @@ import {
   deviceActionSchema,
   deviceProofSchema,
   deviceActionMessage,
-  selectSyncProtocol,
   syncPushReceiptSchema,
   syncPushRequestSchema,
   syncReadBody,
   syncReadSchema,
-  syncWriteBody,
+  syncBatchBody,
   type DeviceAction,
 } from '@visomi-stack/shared-db';
 import { describe, expect, it } from 'vitest';
@@ -83,7 +82,7 @@ describe('server device proof verification', () => {
 });
 
 const sync = JSON.parse(
-  readFileSync(new URL('../../../../../libs/shared/db/fixtures/sync-v1.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../../libs/shared/db/fixtures/sync-v2.json', import.meta.url), 'utf8'),
 ) as {
   csrf: string;
   signing: string;
@@ -95,24 +94,17 @@ const sync = JSON.parse(
   pushes: Record<string, { request: unknown; response: { body: unknown } }>;
 };
 
-describe('public signed v1 sync transcript exchanges', () => {
-  const protocol = { supported: [1], minimum: 1 };
-
+describe('public signed v2 sync transcript exchanges', () => {
   it.each(Object.entries(sync.pushes))('verifies push %s', (_id, { request, response }) => {
     const write = syncPushRequestSchema.parse(request);
     const receipt = syncPushReceiptSchema.parse(response.body);
 
-    if ('writes' in write) {
-      throw new Error('Expected a v1 transcript');
-    }
-
-    expect(selectSyncProtocol(write.protocols ?? [write.protocol], protocol)).toBe(receipt.protocol);
     expect(write.protocol).toBe(receipt.protocol);
     const authorization = deviceActionSchema.parse(write.authorization);
-    const body = syncWriteBody(write);
+    const body = syncBatchBody(write);
 
     expect(authorization.operationId).toBe(write.operationId);
-    expect(authorization.target).toEqual(write.envelope.context.target);
+    expect(authorization.target).toEqual(write.writes[0].envelope.context.target);
     expect(() => verifyDeviceAction(sync.signing, authorization, body)).not.toThrow();
     expect(() =>
       verifyDeviceAction(
@@ -134,11 +126,11 @@ describe('public signed v1 sync transcript exchanges', () => {
     const original = syncReadSchema.parse(sync.requests[request]);
     const read = syncReadSchema.parse(protocols ? { ...original, protocols } : original);
     const offer = 'protocols' in read ? read.protocols : [read.protocol];
-    const selected = selectSyncProtocol(offer, protocol);
+    const selected = offer.includes(2) ? 2 : undefined;
     const authorization = read.authorization!;
 
     if (response.body.error === 'device_proof_invalid') {
-      expect(selected).toBe(protocol.minimum);
+      expect(selected).toBe(2);
       expect(() => verifyDeviceAction(sync.signing, authorization, syncReadBody(read, sync.csrf))).toThrow(
         response.body.error,
       );

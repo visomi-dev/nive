@@ -10,7 +10,6 @@ import {
   serializeDataEnvelope,
   syncBatchBody,
   syncCheckpointMessage,
-  syncHeadSchema,
   syncPageSchema,
   syncPushReceiptSchema,
   type SyncBatch,
@@ -33,6 +32,7 @@ import {
   vaultNotice,
 } from './support/persistence';
 import {
+  pushHead,
   authorize,
   boot,
   deliver,
@@ -97,7 +97,7 @@ function batch(
 ): SyncBatch {
   let position = head;
   const writes = inputs.map((options) => {
-    const { envelope, expectedRevision } = push(device, proof, { ...options, head: position });
+    const { envelope, expectedRevision } = push(device, proof, { ...options, head: position }).writes[0];
     const cursor = position.cursor + 1;
 
     position = { cursor, checkpoint: digest(syncCheckpointMessage(cursor, position.checkpoint, envelope)) };
@@ -120,16 +120,16 @@ function persisted(scopeId: string) {
   ]);
 }
 
-it('appends contiguous authenticated history with one receipt and preserves v1 writes', async () => {
+it('appends contiguous authenticated history with one receipt after a one-object v2 write', async () => {
   const f = await fixture();
   const device = identity();
   const proof = await boot(f, device);
   const path = `${vaultBase(f.target)}/sync`;
-  const v1 = push(device, proof);
-  const first = await f.owner.call(`${path}/push`, 'POST', v1);
-  const head = syncHeadSchema.parse(first.body);
-  const value = batch(device, proof, [{}, { id: v1.envelope.context.objectId, revision: 2 }], head);
-  const request = { ...value, protocols: [2, 1] };
+  const single = push(device, proof);
+  const first = await f.owner.call(`${path}/push`, 'POST', single);
+  const head = pushHead(first.body);
+  const value = batch(device, proof, [{}, { id: single.writes[0].envelope.context.objectId, revision: 2 }], head);
+  const request = { ...value, protocols: [2] };
 
   expect(first.status).toBe(200);
 
@@ -156,7 +156,7 @@ it('appends contiguous authenticated history with one receipt and preserves v1 w
   expect(commands.map(({ cursor }) => cursor).sort()).toEqual([1, 3]);
   expect(vaultNotice).toHaveBeenCalledTimes(2);
 
-  const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1, 2], head, writerState: true });
+  const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2], head, writerState: true });
   const pulled = await f.owner.call(`${path}/pull`, 'POST', read);
   const page = syncPageSchema.parse(pulled.body);
 
@@ -208,7 +208,7 @@ it('publishes a personal index revision with its new block and retires the old b
 
   expect(units.find(({ id }) => id === index)?.revision).toBe(2);
   expect(units.find(({ id }) => id === oldBlock)?.tombstone).toBe(true);
-  const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1, 2], head, writerState: true });
+  const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2], head, writerState: true });
   const pulled = await f.owner.call(`${vaultBase(f.target)}/sync/pull`, 'POST', read);
   const page = syncPageSchema.parse(pulled.body);
 
@@ -321,7 +321,7 @@ it('permits signed rotation when a batch needs more invocations than remain', as
   const proof = await boot(f, device);
   const sync = new OpaqueSync(new Access(resource.db, policy), undefined, undefined, 2);
   const receipt = await sync.write(f.owner.actor, f.target, domain, push(device, proof));
-  const head = { cursor: receipt.cursor, checkpoint: receipt.checkpoint };
+  const head = pushHead(receipt);
   const before = await persisted(f.target.scopeId);
 
   await expect(sync.write(f.owner.actor, f.target, domain, batch(device, proof, [{}, {}], head))).rejects.toMatchObject(
@@ -565,7 +565,7 @@ it.each(['retry', 'delete'] as const)('reclaims all expired staged IDs on vault 
       body: { publishedObjects: 3 },
     });
 
-    const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [1, 2], head: emptyHead });
+    const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2], head: emptyHead });
 
     await expect(f.owner.call(`${path}/sync/pull`, 'POST', read)).resolves.toMatchObject({
       status: 200,

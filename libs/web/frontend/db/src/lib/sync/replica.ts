@@ -42,11 +42,11 @@ export type ReplicaStorage = {
     id: string,
     value: PendingWrite,
     expected?: ReplicaPin,
-    options?: { current?: () => void; replaceDraft?: string; localDraftId?: string },
+    options?: { current?: () => void; replaceDraft?: string; localDraftId?: string; editable?: true },
   ) => Promise<void>;
   pending: (id: string) => Promise<PendingWrite | undefined>;
   /** Storage with editable drafts must freeze a write before returning it for transport. */
-  claimPending?: (id: string) => Promise<PendingWrite | undefined>;
+  claimPending?: (id: string, operationId?: string) => Promise<PendingWrite | undefined>;
   requiresRebase: (id: string, operationId: string) => Promise<boolean>;
   /** Delete only after commit observed the exact pending envelopes in authenticated history. */
   acknowledged: (id: string, operationId: string) => Promise<void>;
@@ -81,7 +81,6 @@ export class SyncReplica {
   private controller = new AbortController();
   private writerPin?: ReplicaPin;
   private writerReconciled = false;
-  private protocol?: SyncPage['protocol'];
 
   constructor(
     private readonly id: string,
@@ -141,8 +140,6 @@ export class SyncReplica {
 
     await this.reconcileAtHead(page, next, epoch);
 
-    this.protocol = page.protocol;
-
     const checkpoints = this.checkpoints;
 
     if (
@@ -163,8 +160,6 @@ export class SyncReplica {
   async checkWriteCapacity(capacity: SyncCapacity): Promise<number> {
     const pin = await this.requireWriter();
     const { cursor, checkpoint } = pin;
-
-    this.requireWriteProtocol(2);
 
     await this.transport.pull({ cursor, checkpoint }, this.controller.signal, capacity);
 
@@ -206,6 +201,7 @@ export class SyncReplica {
     current?: () => void,
     replaceDraft?: string,
     localDraftId?: string,
+    editable?: true,
   ): Promise<void> {
     const epoch = this.epoch;
     const value = await this.validateWrite(input);
@@ -213,22 +209,18 @@ export class SyncReplica {
     this.current(epoch);
     const pin = await (this.reconcileWriter ? this.requireWriter() : undefined);
 
-    this.requireWriteProtocol(value.protocol);
-
-    await this.store.enqueue(this.id, value, pin, { current, replaceDraft, localDraftId });
+    await this.store.enqueue(this.id, value, pin, { current, replaceDraft, localDraftId, editable });
   }
 
-  requireWriteProtocol(protocol: PendingWrite['protocol']): void {
-    if (protocol === 2 && this.protocol === 1) {
-      throw new VaultError('unsupported-version');
-    }
-  }
-
-  async flush(complete = false): Promise<void> {
+  async flush(complete = false, operationId?: string): Promise<void> {
     const epoch = this.epoch;
-    const pending = await (this.store.claimPending?.(this.id) ?? this.store.pending(this.id));
+    const pending = await (this.store.claimPending?.(this.id, operationId) ?? this.store.pending(this.id));
 
     this.current(epoch);
+
+    if (operationId !== undefined && pending?.operationId !== operationId) {
+      throw new VaultError('revision-conflict');
+    }
 
     if (!pending) {
       return;
@@ -236,7 +228,7 @@ export class SyncReplica {
 
     await this.requireRetryable(pending, epoch);
 
-    // Ack loss retries identical bytes. Conflicts/offline/rotation leave the outbox intact for explicit client rebase.
+    // An unanswered push leaves the exact signed operation in the outbox for retry.
     await this.transport.push(pending, this.controller.signal);
 
     this.current(epoch);
@@ -268,7 +260,6 @@ export class SyncReplica {
       const value = await this.validateWrite(replacement);
 
       this.current(epoch);
-      this.requireWriteProtocol(value.protocol);
 
       await this.store.resolve(this.id, operationId, value, automatic);
     } else {
@@ -299,19 +290,14 @@ export class SyncReplica {
     } of syncWriteMembers(value.data)) {
       const expected = { ...context, key: { ...this.key, generation: context.key.generation }, target: this.target };
 
-      if (
-        dataAad(expected) !== dataAad(context) ||
-        (value.data.protocol === 2 && context.previousCheckpoint !== checkpoint)
-      ) {
+      if (dataAad(expected) !== dataAad(context) || context.previousCheckpoint !== checkpoint) {
         throw new CryptoContractError('context-mismatch');
       }
 
-      if (value.data.protocol === 2) {
-        const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
-        const next = await this.digest(message);
+      const message = syncCheckpointMessage(++cursor, checkpoint, envelope);
+      const next = await this.digest(message);
 
-        checkpoint = next;
-      }
+      checkpoint = next;
     }
 
     return value.data;
