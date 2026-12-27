@@ -3,7 +3,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, signal, type Provider } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { NavigationStart, provideRouter, Router, RouterOutlet, type Route } from '@angular/router';
@@ -11,13 +11,20 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { emptyLedger, addAccount } from '@nive/finance';
 import { createHouseholdLedger, householdLedgerObjectId, type HouseholdLedger } from '@nive/household';
-import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  syntheticHybridPolicy,
+  VaultError,
+  type MembershipRecord,
+  type VaultState,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { Household } from '../household/household';
+import { HouseholdApi } from '../household/household-api';
 import { HouseholdDirectoryState } from '../household/household-directory';
 import { householdMatcher } from '../household/household-route';
 import { HouseholdStore } from '../household/household-store';
@@ -32,6 +39,8 @@ import { vaultRoutes } from '../vault/vault-routes';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
 import { HouseholdSaveDeferred, vaultLocalKey, type VaultObject } from './vault-contracts';
+import type { CheckedMembership } from './example-membership';
+import { membershipRemoval } from './vault-membership-removal';
 import { VaultWorkspace } from './vault-workspace';
 import { RecoveryEnrollmentStatus, keepAllRecoveryWords, recoveryBackupReady } from './recovery-enrollment-status';
 import { VaultProfile } from './vault-profile';
@@ -87,7 +96,7 @@ function fixture(
     },
     verified: {
       head: { key: enrollment.key, members: new Map(), pin: { checkpoint: 'synthetic-checkpoint' } },
-      records: [],
+      records: [] as MembershipRecord[],
     },
   };
   const lock = vi.fn(() => {
@@ -165,6 +174,7 @@ function fixture(
   const stopWatching = vi.fn();
   const personalTarget = vi.fn(async () => a);
   const householdTarget = vi.fn(async () => ({ target: a, hasPersonal: true, isDefault: true }));
+  const verifyRecoveryAccount = vi.fn<VaultWorkspaces['verifyRecoveryAccount']>(async () => undefined);
   const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
     queueMicrotask(() => notify(0));
 
@@ -226,6 +236,7 @@ function fixture(
       useValue: {
         personalTarget,
         householdTarget,
+        verifyRecoveryAccount,
         deleting: signal(null),
         loadFailure: signal(null),
         page: signal(null),
@@ -250,8 +261,9 @@ function fixture(
     stopWatching,
     personalTarget,
     householdTarget,
+    verifyRecoveryAccount,
     sessionVersion,
-    renderHousehold() {
+    renderHousehold(overrides: Provider[] = []) {
       householdRoute.component = Household;
       TestBed.overrideComponent(Household, {
         set: {
@@ -261,6 +273,7 @@ function fixture(
               provide: HouseholdDirectoryState,
               useValue: { directory: () => null, canManage: () => false, failure: () => false, refresh: vi.fn() },
             },
+            ...overrides,
           ],
         },
       });
@@ -1123,6 +1136,259 @@ async function reviewDeviceRemoval() {
 
   return { ...f, harness, page, dialog, confirm, cancel, id, startPull };
 }
+
+async function openHouseholdMembershipSettings(section: 'people' | 'backup') {
+  const f = fixture();
+  const resource = f.privateResource;
+  const target = { ...a, objectId: householdLedgerObjectId };
+  const memberId = b.tenantId;
+  const checkpoint = resource.membership()!.verified.head.pin.checkpoint;
+  const roster = signal({
+    role: 'owner',
+    self: a.tenantId,
+    members: [
+      { id: a.tenantId, label: 'Synthetic owner', role: 'owner' },
+      { id: memberId, label: 'Synthetic member', role: 'member' },
+    ],
+    invites: [],
+  });
+  const review = deferred<{ ids: string[]; checkpoint: string }>();
+  const request = vi.fn(() => review.promise);
+  const refresh = vi.fn(async () => {
+    roster.update((current) => ({ ...current, members: current.members.filter(({ id }) => id !== memberId) }));
+  });
+
+  f.renderHousehold([
+    { provide: HouseholdApi, useValue: { request } },
+    {
+      provide: HouseholdDirectoryState,
+      useValue: { directory: roster, canManage: () => true, failure: () => false, refresh },
+    },
+  ]);
+
+  TestBed.overrideTemplate(
+    Household,
+    section === 'people'
+      ? '<app-household-members ownerLabel="Synthetic owner" [ledgerReady]="true" />'
+      : '<app-household-recovery />',
+  );
+
+  f.householdTarget.mockResolvedValue({ target, hasPersonal: true, isDefault: true });
+  f.watchVault.mockReturnValue(f.stopWatching);
+  resource.verifiedCursor.set(1);
+
+  const harness = await RouterTestingHarness.create(`/household/settings/${section}`);
+  const page = harness.fixture.debugElement.query(By.directive(Household)).injector.get(VaultWorkspace);
+
+  await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  const button = (label: string) =>
+    [...harness.routeNativeElement!.querySelectorAll('button')].find((item) => item.textContent.trim() === label)!;
+  const startPull = (finish?: () => void) => {
+    const pull = deferred<undefined>();
+
+    resource.synchronize.mockImplementationOnce(async () => {
+      await pull.promise;
+
+      finish?.();
+      resource.synchronized.set(true);
+    });
+
+    f.watchVault.mock.lastCall![1](0);
+    TestBed.tick();
+
+    expect(page.busy()).toBe(true);
+    expect(page.interactiveBusy()).toBe(false);
+
+    return () => pull.resolve(undefined);
+  };
+
+  return { ...f, resource, target, memberId, checkpoint, review, request, refresh, page, harness, button, startPull };
+}
+
+it.each(['current review', 'cancel', 'leave', 'new checkpoint'] as const)(
+  'handles a confirmed Household removal during a background pull (%s)',
+  async (outcome) => {
+    const f = await openHouseholdMembershipSettings('people');
+    const { harness, checkpoint, memberId, resource, target, button } = f;
+    const review = { ids: [b.objectId], checkpoint };
+    const write = vi.fn();
+    const access = resource.membership()!;
+
+    resource.membership.set({
+      ...access,
+      verified: {
+        ...access.verified,
+        head: { ...access.verified.head, members: new Map([[b.objectId, { challenge: { ownerId: memberId } }]]) },
+      },
+    });
+
+    resource.changeAccess.mockImplementation(async (_target, decision) => {
+      membershipRemoval(resource.membership() as unknown as CheckedMembership, decision);
+      write();
+    });
+
+    button('Remove member').click();
+
+    await harness.fixture.whenStable();
+
+    button('Remove member and rotate key').click();
+    expect(f.request).toHaveBeenCalledOnce();
+
+    const finishPull = f.startPull(() => {
+      if (outcome !== 'new checkpoint') {
+        return;
+      }
+
+      const current = resource.membership()!;
+
+      resource.membership.set({
+        ...current,
+        verified: { ...current.verified, head: { ...current.verified.head, pin: { checkpoint: 'new-checkpoint' } } },
+      });
+    });
+
+    try {
+      f.review.resolve(review);
+
+      await vi.waitFor(() => expect(f.page.interactiveBusy()).toBe(true));
+
+      expect(resource.changeAccess).not.toHaveBeenCalled();
+
+      if (outcome === 'cancel') {
+        button('Cancel').click();
+      } else if (outcome === 'leave') {
+        await harness.navigateByUrl('/home');
+      }
+    } finally {
+      finishPull();
+    }
+
+    await vi.waitFor(() => expect(f.page.busy()).toBe(false));
+
+    await harness.fixture.whenStable();
+
+    if (outcome === 'current review') {
+      expect(resource.changeAccess).toHaveBeenCalledExactlyOnceWith(target, {
+        ...review,
+        householdMemberId: memberId,
+        retrySignal: expect.any(AbortSignal),
+      });
+
+      expect(write).toHaveBeenCalledOnce();
+      expect(f.refresh).toHaveBeenCalledOnce();
+      expect(harness.routeNativeElement!.querySelector('#household-remove-heading')).toBeNull();
+    } else {
+      expect(write).not.toHaveBeenCalled();
+      expect(f.refresh).not.toHaveBeenCalled();
+    }
+
+    if (outcome === 'new checkpoint') {
+      expect(resource.changeAccess).toHaveBeenCalledExactlyOnceWith(target, {
+        ...review,
+        householdMemberId: memberId,
+        retrySignal: expect.any(AbortSignal),
+      });
+
+      expect(harness.routeNativeElement!.querySelector('app-household-members [role="alert"]')?.textContent).toContain(
+        'We couldn’t remove this member. Try again.',
+      );
+    } else if (outcome !== 'current review') {
+      expect(resource.changeAccess).not.toHaveBeenCalled();
+    }
+  },
+);
+
+it.each(['stay', 'leave', 'cannot start', 'operation rejected'])(
+  'handles a reviewed Household backup retirement after account verification (%s)',
+  async (action) => {
+    const f = await openHouseholdMembershipSettings('backup');
+    const { harness, resource, checkpoint, memberId } = f;
+    const oldId = b.objectId;
+    const newId = b.scopeId;
+    const access = resource.membership()!;
+    const verification = deferred<undefined>();
+
+    resource.membership.set({
+      ...access,
+      registry: {
+        ...access.registry,
+        devices: [oldId, newId].map((id) => ({ id, ownerId: memberId, approvedAt: '2026-01-01T00:00:00Z' })),
+      },
+      verified: {
+        ...access.verified,
+        records: [oldId, newId].map((deviceId) => ({
+          payload: { change: { kind: 'approve', memberKind: 'recovery', proof: { deviceId } } },
+        })) as MembershipRecord[],
+      },
+    });
+
+    f.verifyRecoveryAccount.mockReturnValueOnce(verification.promise);
+    harness.detectChanges();
+
+    const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#household-old-backup')!;
+
+    select.value = oldId;
+    select.dispatchEvent(new Event('change'));
+    select.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(f.verifyRecoveryAccount).toHaveBeenCalledOnce();
+
+    if (action === 'cannot start') {
+      vi.spyOn(f.page, 'changeMembership').mockResolvedValueOnce(false);
+      verification.resolve(undefined);
+
+      await harness.fixture.whenStable();
+
+      expect(harness.routeNativeElement!.querySelector('app-household-recovery [role="alert"]')?.textContent).toContain(
+        'We couldn’t open your vault. Try again later.',
+      );
+
+      expect(select.value).toBe(oldId);
+      expect(resource.changeAccess).not.toHaveBeenCalled();
+
+      return;
+    }
+
+    if (action === 'operation rejected') {
+      resource.changeAccess.mockRejectedValueOnce(new VaultError('revision-conflict'));
+    }
+
+    const finishPull = f.startPull();
+
+    try {
+      verification.resolve(undefined);
+
+      await vi.waitFor(() => expect(f.page.interactiveBusy()).toBe(true));
+
+      expect(resource.changeAccess).not.toHaveBeenCalled();
+
+      if (action === 'leave') {
+        await harness.navigateByUrl('/home');
+      }
+    } finally {
+      finishPull();
+    }
+
+    await vi.waitFor(() => expect(f.page.busy()).toBe(false));
+
+    if (action === 'operation rejected') {
+      expect(f.page.notice()).toContain('There’s a newer encrypted change.');
+      expect(harness.routeNativeElement!.querySelector('app-household-recovery [role="alert"]')).toBeNull();
+    }
+
+    if (action === 'leave') {
+      expect(resource.changeAccess).not.toHaveBeenCalled();
+    } else {
+      expect(resource.changeAccess).toHaveBeenCalledExactlyOnceWith(f.target, {
+        recoveryReplacement: { oldId, newId, checkpoint, memberBackup: true },
+      });
+    }
+  },
+);
 
 it('honors a device removal tap as background reconciliation starts', async () => {
   const { privateResource, harness, dialog, confirm, id, startPull } = await reviewDeviceRemoval();

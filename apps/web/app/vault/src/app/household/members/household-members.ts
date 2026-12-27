@@ -379,7 +379,7 @@ export class HouseholdMembers {
         const committed = await this.workspace.changeMembership(
           { ...decision, householdMemberId: member.id, retrySignal: abortSignal },
           this.rotated(),
-          undefined,
+          stillReviewing,
           (error) => {
             failure = error;
           },
