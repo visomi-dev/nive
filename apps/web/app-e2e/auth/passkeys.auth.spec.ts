@@ -96,9 +96,13 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   await button(page, 'Use a PIN').click();
 
-  await page.goto('/en/vault/passkeys');
+  await expect(page).toHaveURL('/en/welcome');
 
-  await logout(page);
+  await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeVisible();
+
+  await button(page, 'Sign out').click();
+
+  await expect(page).toHaveURL(/\/passkey\/sign-in\?/);
 
   await signInWithoutRename(page);
 

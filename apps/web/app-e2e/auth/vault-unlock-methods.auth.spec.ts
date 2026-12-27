@@ -347,7 +347,16 @@ for (const primary of ['PIN', 'passkey']) {
       const alternateEdit = 'Synthetic edit with the alternate';
       const primaryEdit = 'Synthetic edit with the primary';
 
+      // The address can change between phases. Each phase also shares the account's vault window.
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(20);
+
       await publishLedgerAccount(page, original);
+
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(30);
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -365,10 +374,11 @@ for (const primary of ['PIN', 'passkey']) {
 
       await expectLedgerAccount(page, original);
 
-      await lockAndReload(page);
-
-      // Keep each phase within the gateway's per-address budget.
       await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(24);
+
+      await lockAndReload(page);
 
       await verifyAlternateRetry(page, pinPrimary);
 
@@ -410,6 +420,10 @@ for (const primary of ['PIN', 'passkey']) {
 
       await expectLedgerAccount(page, alternateEdit);
 
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
+
+      await waitForRequestWindow(24);
+
       await lockAndReload(page);
 
       await unlock(page, pinPrimary);
@@ -417,6 +431,8 @@ for (const primary of ['PIN', 'passkey']) {
       await expectLedgerAccount(page, alternateEdit);
 
       await publishLedgerAccount(page, primaryEdit);
+
+      await waitForRequestWindow(12);
 
       const storageState = await page.context().storageState();
       const peer = await browser.newContext({ extraHTTPHeaders: authClientHeaders(), storageState });
