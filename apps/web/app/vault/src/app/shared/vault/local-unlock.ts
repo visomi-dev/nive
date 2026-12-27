@@ -169,6 +169,7 @@ export async function openLocalVault(options: {
   ownerId: string;
   signal: AbortSignal;
   current: () => void;
+  accepted?: () => void;
 }) {
   const { vault, database, key, rpId, pin, allowPasskey, method, ownerId, signal, current } = options;
   const binding = await vault.localLatestBinding(key);
@@ -193,6 +194,7 @@ export async function openLocalVault(options: {
       explicit: requested !== undefined,
       pin,
       allowPasskey,
+      credentials: acceptedCredentials(options.view, options.accepted),
       signal,
       current,
     });
@@ -226,6 +228,33 @@ export async function openLocalVault(options: {
 
     throw error;
   }
+}
+
+function acceptedCredentials(view: Window | null | undefined, accepted?: () => void): CredentialsContainer | undefined {
+  if (!accepted) {
+    return undefined;
+  }
+
+  const credentials = view?.navigator?.credentials;
+
+  if (!credentials) {
+    return undefined;
+  }
+
+  return {
+    async get(options) {
+      const result = await credentials.get(options);
+
+      if (result?.type === 'public-key' && !options?.signal?.aborted) {
+        accepted();
+      }
+
+      return result;
+    },
+    create: (options) => credentials.create(options),
+    preventSilentAccess: () => credentials.preventSilentAccess(),
+    store: (value) => credentials.store(value),
+  };
 }
 
 async function completeLocalAlternate(

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { RequestHandler, Router } from 'express';
 
-import { handoffStyles } from './handoff-styles';
+import { handoffEntryButtonStyles, handoffStyles } from './handoff-styles';
 import { vaultDocumentReturn, vaultDocument } from './document-paths';
 
 export { vaultDocument } from './document-paths';
@@ -138,7 +138,7 @@ export function handoffRoutes(
   router: Router,
   origins: WebOrigins,
   surface: 'auth' | 'app' | 'vault',
-  directory?: string,
+  { directory, passkeyEntry }: { directory?: string; passkeyEntry?: boolean },
 ) {
   if (surface !== 'vault') {
     router.get('/handoff/start', (request, response, next) => {
@@ -241,7 +241,10 @@ export function handoffRoutes(
   }
 
   router.get('/handoff/entry.css', (_request, response) =>
-    response.type('css').set('cache-control', 'no-store').send(handoffStyles),
+    response
+      .type('css')
+      .set('cache-control', 'no-store')
+      .send(passkeyEntry ? handoffStyles + handoffEntryButtonStyles : handoffStyles),
   );
 
   if (directory) {

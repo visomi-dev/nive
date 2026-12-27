@@ -80,8 +80,29 @@
   }
 
   <div class="home-view" [hidden]="!!quickExpense" [attr.data-home-view]="quickExpense ? null : ''">
-    <header class="home-field" [class.home-field-unavailable]="unavailable">
-      <h1 appNavigationHeading [appHeadingFocus]="focusTitle()" i18n="@@authWelcome">Home</h1>
+    <header
+      #homeField
+      class="home-field"
+      [class.home-field-unavailable]="unavailable"
+      [class.home-field-branded]="openingEnabled && (opening.pending() || !!opening.header())"
+      [class.home-field-arriving]="opening.arriving()"
+    >
+      <ng-container #homeDock />
+
+      <div class="home-title">
+        @if (openingEnabled && !unavailable) {
+          <span #homeMark class="home-mark-slot" aria-hidden="true"></span>
+        }
+
+        <h1
+          appNavigationHeading
+          [appHeadingFocusOnRoute]="!opening.pending()"
+          [appHeadingFocus]="focusTitle()"
+          i18n="@@authWelcome"
+        >
+          Home
+        </h1>
+      </div>
 
       @if (unavailable) {
         <p class="home-prompt" role="status" i18n="@@homeUnavailable">We couldn’t load your data.</p>
@@ -117,7 +138,7 @@
       }
     </header>
 
-    <div class="home-body">
+    <div class="home-body" [class.home-body-arriving]="opening.arriving()">
       @if (unavailable) {
         <button
           appUI

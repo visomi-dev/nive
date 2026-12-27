@@ -76,3 +76,14 @@ export const handoffStyles = `
   a:hover { background: #14523c; }
   a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 `;
+
+export const handoffEntryButtonStyles = `
+  html { scrollbar-gutter: stable; }
+  .restart a {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.5rem;
+    font-weight: 500;
+  }
+`;

@@ -13,6 +13,7 @@ import { SignInRequired } from '@nive/web-angular/auth/shared/sign-in-required/s
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 
 import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/vault-navigation';
+import { HomeOpening } from '../../home/opening/home-opening';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { DatabaseHttp } from '../../shared/db/http';
 import { VaultSignOut } from '../../shared/vault/vault-sign-out';
@@ -52,6 +53,7 @@ type RoutedView = {
     AuthFeedback,
   ],
   providers: [Action, AuthHttp, Logout, VaultSignOut, DatabaseHttp, ExampleVaultPairingNotices],
+  host: { '[attr.inert]': "opening.carried() && opening.pending() ? '' : null" },
   templateUrl: './authenticated-layout.html',
   styleUrl: './authenticated-layout.css',
 })
@@ -64,6 +66,8 @@ export class AuthenticatedLayout {
   private readonly segments = computed(
     () => this.router.lastSuccessfulNavigation()?.finalUrl?.root.children[PRIMARY_OUTLET]?.segments,
   );
+
+  protected readonly opening = inject(HomeOpening);
 
   protected readonly sidebarCompact = signal(false);
 

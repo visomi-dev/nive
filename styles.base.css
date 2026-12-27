@@ -328,6 +328,14 @@ body:has(.document-startup-loader) {
   overflow-wrap: anywhere;
 }
 
+.passkey-entry-button[aria-busy]::after {
+  inset-inline-end: 1rem;
+}
+
+.entry-signup-google:not(:has([data-google-mount] > *, [data-google-skeleton], button, [role='alert'])) {
+  display: none;
+}
+
 :is(a, button).workspace-row:hover:not(:disabled) {
   background: color-mix(in srgb, var(--nive-brand) 8%, transparent);
 }

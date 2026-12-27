@@ -90,32 +90,34 @@
           />
         }
 
-        <a
-          appUI
-          routerLink="/auth/sign-in/password"
-          [queryParams]="navigation.returnQuery()"
-          data-vault-return
-          class="inline-flex min-h-11 items-center self-start"
-          [class.workspace-row]="navigation.passkeyEntry"
-          i18n="@@authSignInWithPassword"
-        >
-          Sign in with a password
-        </a>
-
         @if (navigation.passkeyEntry) {
-          <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')" data-vault-return>
-            <span i18n="@@authPhoneSignIn">Use your phone to sign in</span>
-
-            <svg
-              class="menu-chevron"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              aria-hidden="true"
+          <div>
+            <a
+              class="workspace-row ui-focus-ring"
+              routerLink="/auth/sign-in/password"
+              [queryParams]="navigation.returnQuery()"
+              data-vault-return
             >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
+              <ng-container [ngTemplateOutlet]="passwordLabel" />
+
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </a>
+
+            <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')" data-vault-return>
+              <span i18n="@@authPhoneSignIn">Use fingerprint, face or PIN</span>
+
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </a>
+          </div>
+        } @else {
+          <a
+            appUI
+            routerLink="/auth/sign-in/password"
+            [queryParams]="navigation.returnQuery()"
+            data-vault-return
+            class="inline-flex min-h-11 items-center self-start"
+          >
+            <ng-container [ngTemplateOutlet]="passwordLabel" />
           </a>
         }
       }
@@ -154,3 +156,13 @@
     </footer>
   }
 </section>
+
+<ng-template #passwordLabel>
+  <span i18n="@@authSignInWithPassword">Sign in with a password</span>
+</ng-template>
+
+<ng-template #chevron>
+  <svg class="menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+</ng-template>

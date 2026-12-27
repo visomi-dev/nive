@@ -13,7 +13,15 @@
     }
   </header>
 
-  <p appUI tone="muted" uiSize="sm" i18n="@@shortVerifyCode">Enter the 6-digit code.</p>
+  <p
+    appUI
+    tone="muted"
+    [uiSize]="navigation.passkeyEntry ? 'md' : 'sm'"
+    [class.-mt-2]="navigation.passkeyEntry"
+    i18n="@@shortVerifyCode"
+  >
+    Enter the 6-digit code.
+  </p>
 
   @if (session.snapshot().nextStep === 'add_email') {
     <app-email-entry [busy]="action.busy()" (confirmed)="request($event)" [loading]="action.pending() === 'request'" />

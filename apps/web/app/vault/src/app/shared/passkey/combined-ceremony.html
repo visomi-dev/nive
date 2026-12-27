@@ -1,102 +1,26 @@
 <app-auth-shell>
   @if (entry() && access() !== 'unverified') {
-    <section class="grid min-w-0 gap-4">
-      <header class="grid gap-2">
-        <h1 appUI appNavigationHeading i18n="@@passkeyEntryTitle">Sign in to Nive</h1>
-
-        <p appUI tone="muted" i18n="@@passkeyEntryDescription">Use your fingerprint, face or phone PIN.</p>
-      </header>
-
-      <button
-        appUI
-        class="min-h-12 w-full"
-        [disabled]="!ready() || (action.busy() && action.pending() !== 'sign-in')"
-        [uiBusy]="action.pending() === 'sign-in'"
-        (click)="signIn()"
-        i18n="@@passkeyEntryAction"
-      >
-        Sign in
-      </button>
-
-      <app-auth-feedback [action]="action" />
-
-      <ul>
-        <li>
-          <a
-            class="workspace-row ui-focus-ring"
-            [href]="navigation.authEntryLink('/auth/sign-in/other')"
-            data-vault-return
-            (click)="cancelEntryPrompt()"
-          >
-            <span class="menu-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect x="5" y="11" width="14" height="9" rx="2" />
-
-                <path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v1" />
-              </svg>
-            </span>
-
-            <span i18n="@@passkeyEntryOtherMethods">Google or password</span>
-
-            <ng-container [ngTemplateOutlet]="entryChevron" />
-          </a>
-        </li>
-
-        <li>
-          <a
-            class="workspace-row ui-focus-ring"
-            [href]="navigation.authEntryLink('/auth/recovery')"
-            data-vault-return
-            (click)="cancelEntryPrompt()"
-          >
-            <span class="menu-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-
-                <path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.2-1.7 2.7m0 3h.01" />
-              </svg>
-            </span>
-
-            <span i18n="@@passkeyEntryRecovery">I can’t get into my account</span>
-
-            <ng-container [ngTemplateOutlet]="entryChevron" />
-          </a>
-        </li>
-      </ul>
-
-      <div class="grid justify-items-start gap-2">
-        <p appUI tone="muted" i18n="@@passkeyEntryFirstVisit">New to Nive?</p>
-
-        <a
-          appUI="button"
-          variant="secondary"
-          class="min-h-11"
-          [href]="navigation.authEntryLink('/auth/sign-up')"
-          data-vault-return
-          (click)="cancelEntryPrompt()"
-          i18n="@@passkeyEntryCreate"
-        >
-          Create an account
-        </a>
-      </div>
-    </section>
+    <app-passkey-entry
+      [links]="entryLinks()"
+      [ready]="ready()"
+      [locked]="action.busy() && action.pending() !== 'sign-in'"
+      [busy]="action.pending() === 'sign-in'"
+      [entering]="opening.pending()"
+      [feedback]="action"
+      (submitted)="signIn()"
+      (leaving)="cancelEntryPrompt()"
+    />
   } @else {
-    <section data-signup-step class="flex min-w-0 flex-col gap-5">
-      <header class="grid grid-cols-[minmax(0,1fr)_min(22%,6rem)] items-center gap-3">
+    <section
+      data-signup-step
+      class="flex min-w-0 flex-col"
+      [class.gap-4]="navigation.passkeyEntry"
+      [class.gap-5]="!navigation.passkeyEntry"
+    >
+      <header
+        class="grid items-center gap-3"
+        [class]="navigation.passkeyEntry && !confirming() ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]'"
+      >
         @if (confirming()) {
           <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
 
@@ -104,11 +28,15 @@
         } @else if (access() === 'unverified') {
           <h1 appUI appNavigationHeading i18n="@@combinedVerifyEmail">Verify your email</h1>
 
-          <app-welcome-art kind="account" />
+          @if (!navigation.passkeyEntry) {
+            <app-welcome-art kind="account" />
+          }
         } @else if (signup && access() !== 'full') {
           <h1 appUI appNavigationHeading i18n="@@authSignUpHeading">Create your account</h1>
 
-          <app-welcome-art kind="account" />
+          @if (!navigation.passkeyEntry) {
+            <app-welcome-art kind="account" />
+          }
         } @else {
           <h1 appUI appNavigationHeading i18n="@@combinedPasskeyHeading">Your Nive passkey</h1>
 
@@ -119,7 +47,9 @@
       @if (ready()) {
         @if (access() === 'unverified') {
           @if (pending()) {
-            <p appUI tone="muted" i18n="@@combinedEmailCode">Enter the code we sent to your email.</p>
+            <p appUI tone="muted" [class.-mt-2]="navigation.passkeyEntry">
+              <span i18n="@@combinedEmailCode">Enter the code we sent to your email.</span>
+            </p>
 
             <app-code-entry
               auto-submit
@@ -237,9 +167,3 @@
     </section>
   }
 </app-auth-shell>
-
-<ng-template #entryChevron>
-  <svg class="menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-    <path d="m9 6 6 6-6 6" />
-  </svg>
-</ng-template>

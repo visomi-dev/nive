@@ -477,6 +477,7 @@ export function openVaultBinding({
   deferServer,
   pin,
   returnRequest,
+  accepted,
   refresh,
   current,
   unsupportedPrf,
@@ -490,6 +491,7 @@ export function openVaultBinding({
   deferServer: boolean;
   pin?: Uint8Array;
   returnRequest?: AbortSignal;
+  accepted?: () => void;
   refresh: () => Promise<void>;
   current: () => void;
   unsupportedPrf: () => void;
@@ -505,6 +507,7 @@ export function openVaultBinding({
         method: explicit ? method : undefined,
         ...(deferred && { deferred }),
         ...(returnRequest && { returnRequest }),
+        ...(accepted && { accepted }),
       }),
     refresh,
     current,

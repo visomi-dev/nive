@@ -209,7 +209,7 @@ describe('combined credential PRF', () => {
     });
 
     const passkey = TestBed.inject(CombinedPasskey);
-    const { id, evaluation } = await passkey.authenticate(view, signal, 'AQ', true);
+    const { id, evaluation } = await passkey.authenticate(view, signal, { only: 'AQ', accountOnly: true });
 
     expect(request).toHaveBeenNthCalledWith(1, 'POST', '/passkeys/combined/authentication/options', {}, signal);
     expect(get.mock.calls[0][0]?.publicKey?.allowCredentials).toEqual([{ id: raw, type: 'public-key' }]);
@@ -222,7 +222,7 @@ describe('combined credential PRF', () => {
     const { view } = authenticator(first);
 
     await expect(
-      getCombinedCredential(view, { rpId: origin, challenge: 'BA' }, signal, ['personal'], 'Ag'),
+      getCombinedCredential(view, { rpId: origin, challenge: 'BA' }, signal, ['personal'], { only: 'Ag' }),
     ).rejects.toMatchObject({ name: 'NotAllowedError' });
 
     expect(first).toEqual(new Uint8Array(32));

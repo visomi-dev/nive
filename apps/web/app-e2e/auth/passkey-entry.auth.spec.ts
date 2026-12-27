@@ -85,7 +85,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await expect(page.getByRole('button', { name: /llave de acceso/ })).toHaveCount(0);
 
-    await expect(page.getByRole('link', { name: 'Entrar con tu teléfono' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Usar huella, rostro o PIN' })).toHaveAttribute(
       'href',
       signInDestination('es', '/vault/words'),
     );
@@ -246,5 +246,29 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
     await expect(page.getByRole('heading', { name: 'Other ways to sign in' })).toBeVisible();
 
     await expect.poll(() => canceled).toBe(true);
+  });
+
+  test('keeps the entry and fallback choices available while offline', async ({ page, context }) => {
+    await page.goto(signInDestination());
+
+    const enter = page.getByRole('button', { name: 'Sign in', exact: true });
+
+    await expect(enter).toBeEnabled();
+
+    await context.setOffline(true);
+
+    try {
+      await enter.click();
+
+      await expect(page.getByRole('alert')).toBeVisible();
+
+      await expect(enter).toBeEnabled();
+
+      await expect(page.getByRole('link', { name: 'Google or password' })).toBeVisible();
+
+      await expect(page.locator('[data-opening-field], [data-opening-mark]')).toHaveCount(0);
+    } finally {
+      await context.setOffline(false);
+    }
   });
 });

@@ -12613,6 +12613,10 @@
         <source>We couldn’t sign you in. Try again or choose Google or password.</source>
         <target>No pudimos iniciar tu sesión. Intenta de nuevo o entra con Google o contraseña.</target>
       </trans-unit>
+      <trans-unit id="passkeyEntryEntering" datatype="html">
+        <source>Signing in…</source>
+        <target>Entrando…</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

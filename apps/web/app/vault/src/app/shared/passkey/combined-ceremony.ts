@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -20,10 +20,14 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
+import { HomeOpening } from '../../home/opening/home-opening';
+import { loadHome, loadHomeLayout } from '../../home/opening/home-loaders';
+
 import { clearCombinedPrf, preferCombinedPin, retainCombinedPrf } from './combined-prf';
 import { CombinedPasskey, type CombinedRegistration } from './combined-passkey';
 import type { CombinedEvaluation } from './combined-webauthn';
 import { knowsPasskey, rememberPasskey, shouldAskForPasskey, type PasskeyAttempt } from './passkey-entry-policy';
+import { PasskeyEntry } from './passkey-entry/passkey-entry';
 
 const registrationKey = 'nive:combined-registration:v1';
 const emailKey = 'nive:combined-email:v1';
@@ -32,7 +36,7 @@ const emailKey = 'nive:combined-email:v1';
   selector: 'app-combined-ceremony',
   imports: [
     AuthShell,
-    NgTemplateOutlet,
+    PasskeyEntry,
     WelcomeArt,
     NavigationHeading,
     Heading,
@@ -72,6 +76,7 @@ export class CombinedCeremony {
   protected readonly navigation = inject(AuthNavigation);
   protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
+  protected readonly opening = inject(HomeOpening);
 
   protected readonly ready = signal(false);
   protected readonly registered = signal<CombinedRegistration | null>(null);
@@ -79,6 +84,11 @@ export class CombinedCeremony {
   protected readonly restartAvailable = signal(false);
   protected readonly confirming = signal(false);
 
+  protected readonly entryLinks = computed(() => ({
+    other: this.navigation.authEntryLink('/auth/sign-in/other'),
+    recovery: this.navigation.authEntryLink('/auth/recovery'),
+    signup: this.navigation.authEntryLink('/auth/sign-up'),
+  }));
   protected readonly access = computed(() => this.session.snapshot().access);
 
   protected readonly signup = this.route.snapshot.data['signup'] === true;
@@ -209,15 +219,16 @@ export class CombinedCeremony {
     this.attempt = 'asked';
     this.run('sign-in', async (view, abortSignal) => {
       const destination = this.destination();
+      const returnTo = this.navigation.returnPath();
+      const enteringHome = this.entry() && !destination && (!returnTo || /^\/home(?:[?#]|$)/.test(returnTo));
+      const accepted = enteringHome ? () => this.opening.begin(this.entryLinks()) : undefined;
       let id: string;
 
       try {
-        const credential = await this.authenticate(
-          view,
-          abortSignal,
-          undefined,
-          Boolean(this.stepUpIntent ?? destination),
-        );
+        const credential = await this.authenticate(view, abortSignal, {
+          accountOnly: Boolean(this.stepUpIntent ?? destination),
+          accepted,
+        });
 
         id = credential;
       } catch (error) {
@@ -225,13 +236,16 @@ export class CombinedCeremony {
           throw error;
         }
 
+        const wasAccepted = this.opening.pending();
+
+        this.opening.cancel();
         this.discardFailedRequest(view, error, abortSignal);
 
         if (abortSignal.aborted) {
           return;
         }
 
-        if (automatic) {
+        if (automatic && !wasAccepted) {
           this.attempt = 'dismissed';
 
           return;
@@ -248,21 +262,32 @@ export class CombinedCeremony {
       this.signInCredential = id;
 
       if (this.session.snapshot().access === 'unverified') {
+        this.opening.cancel();
+
         await this.requestVerificationIfNeeded(view);
 
         return;
       }
 
-      await this.completeSignIn(view, id);
+      try {
+        await this.completeSignIn(view, id);
+      } catch (error) {
+        this.opening.cancel();
+
+        throw error;
+      }
     });
   }
 
   protected cancelEntryPrompt(): void {
     this.request?.abort();
+    this.opening.cancel();
   }
 
   private async completeSignIn(view: Window, id: string | undefined): Promise<void> {
     if (!this.session.full()) {
+      this.opening.cancel();
+
       return;
     }
 
@@ -283,7 +308,14 @@ export class CombinedCeremony {
     const fallback = this.entry() && !returnTo ? '/home' : '/vault?open=combined';
     const target = returnTo && (this.stepUpIntent || returnTo !== '/vault') ? returnTo : fallback;
 
-    await this.router.navigateByUrl(target, { replaceUrl: true });
+    this.opening.watch(this.session.cancellation());
+    this.opening.watchLock(this.session.user()?.id);
+
+    const navigated = await this.router.navigateByUrl(target, { replaceUrl: true });
+
+    if (!navigated) {
+      this.opening.cancel();
+    }
   }
 
   private run(name: string, work: (view: Window, abortSignal: AbortSignal) => Promise<void>): void {
@@ -346,10 +378,13 @@ export class CombinedCeremony {
   private async authenticate(
     view: Window,
     abortSignal: AbortSignal,
-    only?: string,
-    accountOnly = false,
+    options: string | { accountOnly?: boolean; accepted?: () => void },
   ): Promise<string> {
-    const { id, evaluation } = await this.keys.authenticate(view, abortSignal, only, accountOnly, this.stepUpIntent);
+    const requested = typeof options === 'string' ? { only: options } : options;
+    const { id, evaluation } = await this.keys.authenticate(view, abortSignal, {
+      ...requested,
+      intent: this.stepUpIntent,
+    });
 
     this.holdSecret(evaluation);
 
@@ -357,7 +392,7 @@ export class CombinedCeremony {
       rememberPasskey(view);
     }
 
-    if (only && this.access() === 'unverified') {
+    if (typeof options === 'string' && this.access() === 'unverified') {
       await this.requestVerificationIfNeeded(view);
     }
 
@@ -510,6 +545,25 @@ export class CombinedCeremony {
     this.evaluationSession = undefined;
   };
 
+  private warmHome(view: Window): void {
+    const preload = () => {
+      if (!this.lifetime.signal.aborted && view.navigator.onLine) {
+        // The entry uses lighter weights. Warm the balance face with the Home chunks.
+        void Promise.allSettled([loadHomeLayout(), loadHome(), this.document.fonts.load('800 1rem Manrope')]);
+      }
+    };
+
+    if (!view.requestIdleCallback) {
+      preload();
+
+      return;
+    }
+
+    const task = view.requestIdleCallback(preload);
+
+    this.destroyRef.onDestroy(() => view.cancelIdleCallback(task));
+  }
+
   private readonly initialize = afterNextRender(() => {
     const view = this.view;
 
@@ -554,9 +608,12 @@ export class CombinedCeremony {
 
       this.ready.set(true);
 
-      if (this.entry()) {
-        this.bindAutomaticSignIn(view);
+      if (!this.entry()) {
+        return;
       }
+
+      this.bindAutomaticSignIn(view);
+      this.warmHome(view);
     });
   });
 }

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -16,6 +17,7 @@ import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google
 @Component({
   selector: 'app-sign-in',
   imports: [
+    NgTemplateOutlet,
     NavigationHeading,
     Button,
     Heading,

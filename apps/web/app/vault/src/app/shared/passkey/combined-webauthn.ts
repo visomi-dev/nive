@@ -59,7 +59,7 @@ export async function getCombinedCredential(
   options: PublicKeyCredentialRequestOptionsJSON,
   signal: AbortSignal,
   uses?: VaultPrfUses,
-  only?: string,
+  { only, accepted }: { only?: string; accepted?: () => void } = {},
 ) {
   requireVault(view, options.rpId);
 
@@ -85,6 +85,9 @@ export async function getCombinedCredential(
     },
   });
   const key = credential(returned);
+
+  signal.throwIfAborted();
+  accepted?.();
   const outputs = takeVaultPrfResults(key.getClientExtensionResults(), uses);
 
   return importOutputs(view, outputs, uses, signal, () => {

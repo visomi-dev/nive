@@ -1,0 +1,36 @@
+@if (opening.carried() && opening.links(); as links) {
+  <div class="entry-cover" data-home-entry-cover inert aria-hidden="true">
+    <app-auth-shell>
+      <app-passkey-entry [links]="links" [entering]="true" [busy]="true" [ready]="true" />
+    </app-auth-shell>
+  </div>
+}
+
+<ng-container #stage />
+
+<ng-template #art>
+  <div
+    class="opening-field"
+    [class.docked]="docked()"
+    [class.arriving]="docked() && moving()"
+    animate.enter="opening-rise"
+    aria-hidden="true"
+    data-opening-field
+  ></div>
+
+  <svg
+    class="opening-mark"
+    [class.docked]="docked()"
+    [class.ui-loader]="!docked()"
+    [class.arriving]="docked() && moving()"
+    animate.enter="opening-mark-enter"
+    viewBox="0 0 72 72"
+    aria-hidden="true"
+    focusable="false"
+    data-opening-mark
+  >
+    <path
+      d="M5 57V15A9 9 0 0 1 21.29 9.72L46.65 44.76Q49 48 49 44.5V15A9 9 0 0 1 67 15V57A9 9 0 0 1 58 66H14A9 9 0 0 1 5 57Z"
+    />
+  </svg>
+</ng-template>

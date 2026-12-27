@@ -8,6 +8,10 @@
 
 <router-outlet />
 
+@if (documentLayer; as layer) {
+  <ng-container [ngComponentOutlet]="layer.component" />
+}
+
 @if (serverRendered) {
   <div class="fixed inset-x-4 top-4 z-[60] mx-auto max-w-xl" aria-live="assertive" aria-atomic="true">
     @if (starting() && navigation.initialRouteFailed()) {

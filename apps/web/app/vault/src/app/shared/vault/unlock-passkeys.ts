@@ -38,13 +38,9 @@ export async function evaluateVaultPasskey(
 
   await gesture(signal);
 
-  const result = await getCombinedCredential(
-    view,
-    { ...options, allowCredentials: [] },
-    signal,
-    uses,
-    credentialId,
-  ).catch((error: unknown) => {
+  const result = await getCombinedCredential(view, { ...options, allowCredentials: [] }, signal, uses, {
+    only: credentialId,
+  }).catch((error: unknown) => {
     if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)) {
       throw new VaultError('cancelled');
     }

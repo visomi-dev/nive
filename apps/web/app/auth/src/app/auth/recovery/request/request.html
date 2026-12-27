@@ -1,5 +1,5 @@
 <section class="flex min-w-0 flex-col gap-4">
-  <header class="space-y-3">
+  <header [class]="navigation.passkeyEntry ? 'space-y-2' : 'space-y-3'">
     <h1 appUI appNavigationHeading i18n="@@authRecoverTitle">Recover your account</h1>
 
     <p appUI tone="muted" i18n="@@authRecoveryUniform">If this email has a Nive account, we'll send a code.</p>

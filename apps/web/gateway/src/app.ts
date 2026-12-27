@@ -254,10 +254,11 @@ function registerHostPolicies({ site, auth, account, vault }: HostRouters, optio
   vault.use(rejectForeignOrigin(origins.vault));
 
   account.use(rejectForeignOrigin(origins.app));
-  handoffRoutes(account, origins, 'app', options.entryDirectory);
+  const handoff = { directory: options.entryDirectory, passkeyEntry: options.passkeyEntry };
 
-  handoffRoutes(auth, origins, 'auth', options.entryDirectory);
-  handoffRoutes(vault, origins, 'vault', options.entryDirectory);
+  handoffRoutes(account, origins, 'app', handoff);
+  handoffRoutes(auth, origins, 'auth', handoff);
+  handoffRoutes(vault, origins, 'vault', handoff);
 }
 
 function registerAngular(auth: Router, account: Router, vault: Router, options: GatewayOptions): void {
