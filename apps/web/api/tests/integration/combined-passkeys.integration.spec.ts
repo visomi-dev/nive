@@ -8,6 +8,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { generate } from 'otplib';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import { ChangeProof } from '../../src/auth/change-proof/service';
 import { EmailIdentity } from '../../src/auth/email/service';
 import { FirstPasskeyProof } from '../../src/auth/passkeys/first-proof';
 import { principal } from '../../src/auth/shared/identity';
@@ -16,6 +17,8 @@ import { authConfig } from '../../src/auth/shared/config';
 import { encryptSecret, totpSetup } from '../../src/auth/totp/secrets';
 import { digest } from '../../src/auth/shared/secrets';
 import { authService, sessionStore } from '../support/injection';
+
+import { passkeyChangeAuthorization } from './support/change-proof';
 
 const origin = 'https://vault.example.test';
 const authOrigin = 'https://auth.example.test';
@@ -47,12 +50,14 @@ afterAll(async () => {
   await postgres?.stop();
 }, 120000);
 
-async function session(): Promise<string> {
+async function session(current?: Express.User): Promise<string> {
   const sid = randomUUID();
   const store = sessionStore(resource.pool);
 
   await new Promise<void>((resolve, reject) =>
-    store.set(sid, { cookie: { maxAge: 60000 } } as never, (error) => (error ? reject(error) : resolve())),
+    store.set(sid, { cookie: { maxAge: 60000 }, ...(current && { passport: { user: current } }) } as never, (error) =>
+      error ? reject(error) : resolve(),
+    ),
   );
 
   return sid;
@@ -96,13 +101,26 @@ it('keeps combined registration replay-safe and verifies sign-in and vault use o
 
   await expect(passkeys.list(full)).resolves.toEqual([expect.objectContaining({ credentialId: response.id })]);
 
-  await expect(passkeys.revoke(sid, full, user.credentialId)).rejects.toMatchObject({
+  const removalSid = await session(full);
+  const authorization = await passkeyChangeAuthorization(
+    authService(ChangeProof, resource.db, config),
+    { sid: removalSid, current: full, origin },
+    device,
+    config.vaultRpId,
+    { action: 'remove-passkey', target: user.credentialId },
+  );
+
+  await expect(passkeys.revoke(removalSid, full, user.credentialId, authorization)).rejects.toMatchObject({
     code: 'last_access_method',
   });
 
   await resource.db.update(users).set({ passwordHash: 'synthetic-other-sign-in' }).where(eq(users.id, user.id));
 
-  await passkeys.revoke(sid, full, user.credentialId);
+  await expect(passkeys.revoke(removalSid, full, user.credentialId)).rejects.toMatchObject({
+    code: 'change_proof_required',
+  });
+
+  await passkeys.revoke(removalSid, full, user.credentialId, authorization);
 
   const [key] = await resource.db.select().from(credentials).where(eq(credentials.id, user.credentialId));
 
@@ -424,12 +442,13 @@ it.each(['password', 'google'] as const)(
       }),
     ).rejects.toMatchObject({ code: 'challenge_invalid' });
 
+    const otherDevice = authenticator();
     const results = await Promise.allSettled([
       passkeys.register(firstSid, a.challengeId, firstRegistration, context),
       passkeys.register(
         secondSid,
         b.challengeId,
-        authenticator().register(b.options.challenge, origin, config.vaultRpId),
+        otherDevice.register(b.options.challenge, origin, config.vaultRpId),
         context,
       ),
     ]);
@@ -453,9 +472,16 @@ it.each(['password', 'google'] as const)(
 
     expect(keys).toMatchObject([{ rpId: config.vaultRpId, purpose: 'combined' }]);
 
-    const nextSid = await session();
+    const nextSid = await session(current);
+    const authorization = await passkeyChangeAuthorization(
+      authService(ChangeProof, resource.db, config),
+      { sid: nextSid, current, origin },
+      results[0].status === 'fulfilled' ? device : otherDevice,
+      config.vaultRpId,
+      { action: 'remove-passkey', target: keys[0].id },
+    );
 
-    await passkeys.revoke(nextSid, current, keys[0].id);
+    await passkeys.revoke(nextSid, current, keys[0].id, authorization);
 
     const next = await proof.start(nextSid, current, 'en');
     const challenge = await options(nextSid, next.flowId, codes[3]);

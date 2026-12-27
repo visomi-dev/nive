@@ -67,16 +67,12 @@ describe('passkey capability authorization', () => {
     expect(fixture.database.transaction).not.toHaveBeenCalled();
   });
 
-  it('requires fresh authentication before changing credentials', async () => {
+  it('requires fresh authentication before renaming a credential', async () => {
     const database = { transaction: vi.fn(), select: vi.fn(), update: vi.fn() } as unknown as Database;
     const passkeys = authService(Passkeys, database, config);
     const stale = { id: 'synthetic-user', credentialId: 'synthetic-credential', authenticatedAt: Date.now() - 600000 };
 
     await expect(passkeys.rename('synthetic-session', stale, 'credential', 'label')).rejects.toMatchObject({
-      code: 'reauthentication_required',
-    });
-
-    await expect(passkeys.revoke('synthetic-session', stale, 'credential')).rejects.toMatchObject({
       code: 'reauthentication_required',
     });
 

@@ -4,6 +4,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 import { generate } from 'otplib';
 
+import { confirmChange } from './support/change-confirmation';
 import {
   address,
   authClientHeaders,
@@ -432,6 +433,8 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
     await expect(page).toHaveURL(surfacePath('app', '/en/security/totp'), { timeout: 15_000 });
 
     await button(page, 'Set up authenticator').click();
+
+    await confirmChange(page, { passkey: true });
 
     const manualKey = page.locator('app-manage-totp code');
 

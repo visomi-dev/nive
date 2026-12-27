@@ -18,6 +18,7 @@ import { firstValueFrom } from 'rxjs';
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
+import { clearChangeProofStorage } from '../shared/change-proof/storage';
 
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
@@ -184,7 +185,7 @@ export class BrowserSession implements Session {
     const fullOwner = isFullSession('ready', result) ? user?.id : undefined;
     const leavingOfflineVault = offlineOwner !== undefined && fullOwner !== offlineOwner;
 
-    this.observeSessionEnd(authenticated, Boolean(offlineOwner));
+    this.observeSessionEnd(authenticated, Boolean(offlineOwner), user);
     this.acceptTransition(result, broadcast, fullOwner);
 
     this.revision++;
@@ -260,6 +261,7 @@ export class BrowserSession implements Session {
   }
 
   private clearSession(): void {
+    clearChangeProofStorage(this.document.defaultView);
     this.cancelOperations();
     this.revision++;
     this.csrfToken = null;
@@ -273,10 +275,16 @@ export class BrowserSession implements Session {
     }
   }
 
-  private observeSessionEnd(authenticated: boolean, wasOffline: boolean): void {
+  private observeSessionEnd(authenticated: boolean, wasOffline: boolean, user: SessionView['user']): void {
+    const previous = this.value();
+
+    if (previous.user && previous.user.id !== user?.id) {
+      clearChangeProofStorage(this.document.defaultView);
+    }
+
     if (authenticated) {
       this.endReason.set(null);
-    } else if (this.value().authenticated || wasOffline) {
+    } else if (previous.authenticated || wasOffline) {
       this.endReason.update((reason) => reason ?? 'unknown');
     }
   }

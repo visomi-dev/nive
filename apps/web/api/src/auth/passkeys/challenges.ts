@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, ne } from 'drizzle-orm';
 
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { lockSession, type Transaction } from '../shared/identity';
@@ -12,6 +12,7 @@ const { challenges } = authSchema;
 
 type Challenge = typeof challenges.$inferSelect;
 export type ChallengePurpose = Challenge['purpose'];
+export const changeProofCeremony = 'account-change';
 type ChallengeContext = { subjectId?: string; email?: string; binding?: string; expiresAt?: Date };
 
 export const passkeyHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -58,7 +59,12 @@ export class PasskeyChallenges {
   ) {
     const id = randomUUID();
 
-    await tx.delete(challenges).where(eq(challenges.sessionId, sid));
+    const replaced =
+      purpose === changeProofCeremony
+        ? and(eq(challenges.purpose, purpose), eq(challenges.binding, context.binding!))
+        : ne(challenges.purpose, changeProofCeremony);
+
+    await tx.delete(challenges).where(and(eq(challenges.sessionId, sid), replaced));
 
     await tx.insert(challenges).values({
       id,

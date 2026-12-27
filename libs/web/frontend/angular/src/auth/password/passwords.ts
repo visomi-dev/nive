@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
 
+import type { ChangeProofRef } from '../shared/change-proof/change-proof';
 import { AuthHttp } from '../shared/http';
 import type { Factor, FactorPending, Pending, SessionResult, SessionView } from '../session/models';
 
@@ -45,11 +46,11 @@ export class Passwords {
     return this.http.request('POST', '/reauth/password/complete', { flowId, factor });
   }
 
-  save(password: string, exists: boolean): Promise<SessionResult> {
-    return this.http.request('POST', exists ? '/password/change' : '/password/add', { password });
+  save(password: string, exists: boolean, proof: ChangeProofRef): Promise<SessionResult> {
+    return this.http.request('POST', exists ? '/password/change' : '/password/add', { password, proof });
   }
 
-  remove(): Promise<SessionResult | null> {
-    return this.http.request('POST', '/password/remove', {});
+  remove(proof: ChangeProofRef): Promise<SessionResult | null> {
+    return this.http.request('POST', '/password/remove', { proof });
   }
 }

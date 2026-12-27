@@ -6,6 +6,8 @@ import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 
 import { normalizeEmail } from '../email/normalization';
+import type { ChangeAuthorization } from '../change-proof/reference';
+import { ChangeProof } from '../change-proof/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { Flows, unavailable } from '../shared/flows';
 import {
@@ -19,7 +21,6 @@ import {
   updatedPrincipal,
   type User,
 } from '../shared/identity';
-import { requireFresh } from '../shared/security';
 import { Factors, type Factor } from '../totp/service';
 
 import { hashPassword, verifyPassword } from './crypto';
@@ -28,6 +29,7 @@ const { users } = authSchema;
 
 export class Passwords {
   private readonly database = inject<Database>(DATABASE);
+  private readonly changeProof = inject(ChangeProof);
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
 
   readonly flows = inject(Flows);
@@ -233,9 +235,14 @@ export class Passwords {
     });
   }
 
-  async passwordChange(sid: string, current: Express.User, password: string | null, adding = false) {
+  async passwordChange(
+    sid: string,
+    current: Express.User,
+    password: string | null,
+    adding = false,
+    authorization?: ChangeAuthorization,
+  ) {
     requireFull(current);
-    requireFresh(current, this.config);
     let hash: string | null = null;
 
     if (password !== null) {
@@ -258,6 +265,16 @@ export class Passwords {
       if (!hash) {
         await lastMethod(tx, user, 'password', undefined, Boolean(this.config.googleClientId));
       }
+
+      let action: 'add-password' | 'change-password' | 'remove-password' = 'change-password';
+
+      if (adding) {
+        action = 'add-password';
+      } else if (!hash) {
+        action = 'remove-password';
+      }
+
+      await this.changeProof.consumeFor(tx, sid, current, { action }, authorization);
 
       await tx.update(users).set({ passwordHash: hash }).where(eq(users.id, user.id));
 

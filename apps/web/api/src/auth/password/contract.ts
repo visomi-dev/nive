@@ -1,12 +1,12 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofBody, proofField } from '../change-proof/reference';
 import { emailSchema } from '../email/schema';
 import { loginPasswordSchema, newPasswordSchema } from '../password/schema';
 import {
   commonErrors,
   csrfSecurity,
-  emptyBody,
   factorPendingSchema,
   factorSchema,
   identifierSchema,
@@ -117,11 +117,11 @@ export const passwordContracts = {
     tags: ['password'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ password: newPasswordSchema }) }),
+    request: z.object({ body: z.strictObject({ password: newPasswordSchema, ...proofField }) }),
     responses: {
       ...commonErrors,
       200: {
-        description: 'Password added after recent authentication.',
+        description: 'Password added after account-change proof.',
         content: { 'application/json': { schema: notifiedSessionSchema } },
       },
     },
@@ -135,7 +135,7 @@ export const passwordContracts = {
     tags: ['password'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ password: newPasswordSchema }) }),
+    request: z.object({ body: z.strictObject({ password: newPasswordSchema, ...proofField }) }),
     responses: {
       ...commonErrors,
       200: {
@@ -153,7 +153,7 @@ export const passwordContracts = {
     tags: ['password'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: emptyBody }),
+    request: z.object({ body: proofBody }),
     responses: {
       ...commonErrors,
       200: {

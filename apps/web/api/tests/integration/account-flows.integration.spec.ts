@@ -118,7 +118,11 @@ describe('account access through HTTP and PostgreSQL', () => {
 
   it('enforces TOTP, rejects email bypass and reuse, and consumes backups only once', async () => {
     const { browser, email } = await f.signup();
-    const setup = await browser.call('POST', '/totp/setup', {});
+    const setupProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+    const setup = await browser.call('POST', '/totp/setup', {
+      proof: setupProof,
+    });
 
     expect(setup.status).toBe(201);
     const code = await generate({ secret: setup.data.secret });
@@ -213,7 +217,17 @@ describe('account access through HTTP and PostgreSQL', () => {
     const result15 = await owner.call('POST', '/device-approval/review', { requestId });
 
     expect(result15.status).toBe(200);
-    const result16 = await owner.call('POST', '/device-approval/approve', { requestId, userCode });
+    const actionProof = await f.prove(
+      owner,
+      { action: 'approve-device', target: { requestId, kind: 'browser' } },
+      email,
+    );
+
+    const result16 = await owner.call('POST', '/device-approval/approve', {
+      requestId,
+      userCode,
+      proof: actionProof,
+    });
 
     expect(result16.status).toBe(204);
     const result17 = await browser.call('POST', '/device-approval/status', { requestId });
@@ -245,7 +259,7 @@ describe('account access through HTTP and PostgreSQL', () => {
     expect(result18.data.authenticated).toBe(false);
   });
 
-  it('requires fresh browser approval, confines the runtime session, and revokes it by its public handle', async () => {
+  it('requires action proof for browser approval, confines the runtime session, and revokes it by its public handle', async () => {
     const { browser: owner, email, userId } = await f.signup();
     const agent = await f.client();
     const approval = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
@@ -269,12 +283,19 @@ describe('account access through HTTP and PostgreSQL', () => {
 
     const stale = await owner.call('POST', '/device-approval/approve', proof);
 
-    expect(stale.status).toBe(401);
-    expect(stale.data.error).toBe('reauthentication_required');
+    expect(stale.status).toBe(400);
+    expect(stale.data.error).toBe('change_proof_required');
 
-    await setAuthenticationTime(Date.now());
+    const approvedProof = await f.prove(
+      owner,
+      { action: 'approve-device', target: { requestId, kind: 'local-agent' } },
+      email,
+    );
 
-    const approved = await owner.call('POST', '/device-approval/approve', proof);
+    const approved = await owner.call('POST', '/device-approval/approve', {
+      ...proof,
+      proof: approvedProof,
+    });
 
     expect(approved.status).toBe(204);
 
@@ -324,6 +345,14 @@ describe('account access through HTTP and PostgreSQL', () => {
     const listed = sessions.data.sessions.find((entry: { method: string }) => entry.method === 'local-agent');
 
     expect(listed).toMatchObject({ current: false, createdAt: expect.any(String) });
+
+    await expect(owner.call('DELETE', `/sessions/${listed.id}`)).resolves.toMatchObject({
+      status: 401,
+      data: { error: 'reauthentication_required' },
+    });
+
+    await setAuthenticationTime(Date.now());
+
     const revoked = await owner.call('DELETE', `/sessions/${listed.id}`);
 
     expect(revoked.status).toBe(204);
@@ -344,7 +373,19 @@ describe('account access through HTTP and PostgreSQL', () => {
     const { data } = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
     const proof = { requestId: data.requestId, userCode: data.userCode };
 
-    const approved = await owner.call('POST', '/device-approval/approve', proof);
+    const approvedProof = await f.prove(
+      owner,
+      {
+        action: 'approve-device',
+        target: { requestId: data.requestId, kind: 'local-agent' },
+      },
+      email,
+    );
+
+    const approved = await owner.call('POST', '/device-approval/approve', {
+      ...proof,
+      proof: approvedProof,
+    });
 
     expect(approved.status).toBe(204);
     const consumed = await agent.call('POST', '/device-approval/consume', proof);
@@ -366,7 +407,12 @@ describe('account access through HTTP and PostgreSQL', () => {
   it('changes email and password, hides real SIDs and closes selected sessions', async () => {
     const { browser, email } = await f.signup();
     const nextEmail = `${randomUUID()}@example.test`;
-    const change = await browser.call('POST', '/email/change/request', { email: nextEmail });
+    const changeProof = await f.prove(browser, { action: 'change-email', target: nextEmail }, email);
+
+    const change = await browser.call('POST', '/email/change/request', {
+      email: nextEmail,
+      proof: changeProof,
+    });
 
     expect(change.status).toBe(202);
     const updated = await browser.call('POST', '/email/change/verify', {
@@ -378,10 +424,15 @@ describe('account access through HTTP and PostgreSQL', () => {
     expect(
       f.messages.some((message) => message.to === email && message.text.includes('El correo de tu cuenta de Nive')),
     ).toBe(true);
+    const actionProof = await f.prove(browser, { action: 'change-password' }, nextEmail);
+
     const result19 = await browser.call(
       'POST',
       '/password/change',
-      { password: 'New synthetic password 56!' },
+      {
+        password: 'New synthetic password 56!',
+        proof: actionProof,
+      },
       { 'x-auth-locale': 'en', 'accept-language': 'es-MX' },
     );
 

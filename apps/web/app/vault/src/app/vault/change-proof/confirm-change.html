@@ -1,0 +1,34 @@
+<app-auth-shell>
+  <section class="flex min-w-0 flex-col gap-4">
+    <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@authReauthTitle">Confirm it’s you</h1>
+
+    @if (launch(); as change) {
+      <p appUI tone="muted">{{ label(change.action, change.kind) }}</p>
+
+      @if (!expired()) {
+        <button
+          appUI
+          class="min-h-11"
+          [uiBusy]="action.pending() === 'confirm'"
+          (click)="confirm()"
+          i18n="@@changeConfirmPasskey"
+        >
+          Confirm with a passkey
+        </button>
+      }
+    }
+
+    <app-auth-feedback [action]="action" />
+
+    <button
+      appUI
+      variant="secondary"
+      class="min-h-11"
+      [disabled]="action.busy()"
+      (click)="back()"
+      i18n="@@changeGoBack"
+    >
+      Go back
+    </button>
+  </section>
+</app-auth-shell>

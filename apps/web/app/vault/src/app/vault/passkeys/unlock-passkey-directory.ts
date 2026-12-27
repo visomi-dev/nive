@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
+import type { ChangeProofRef } from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
@@ -84,8 +85,8 @@ export class UnlockPasskeyDirectory {
     await this.http.vault(`/unlock-passkeys/${id}`, { label }, undefined, 'PATCH');
   }
 
-  async revoke(id: string): Promise<void> {
-    await this.http.vault(`/unlock-passkeys/${id}`, undefined, undefined, 'DELETE');
+  async revoke(id: string, proof: ChangeProofRef): Promise<void> {
+    await this.http.vault(`/unlock-passkeys/${id}`, { proof }, undefined, 'DELETE');
   }
 
   private async requiresBackup(

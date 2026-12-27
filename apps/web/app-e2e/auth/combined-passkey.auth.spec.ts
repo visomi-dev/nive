@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
+import { beginApproval, confirmChange } from './support/change-confirmation';
 import {
   button,
   combinedTags,
@@ -217,14 +218,21 @@ test(
 
       await expect(peer).toHaveURL(surfacePath('app', '/en/account'));
 
-      const app = new URL(peer.url()).origin;
-      const appHeaders = await sessionHeaders(peer, app);
-      const password = await fresh.request.post(`${app}/api/auth/password/add`, {
-        headers: appHeaders,
-        data: { password: 'Synthetic alternate login 333' },
-      });
+      const saved = peer.waitForResponse('**/api/auth/password/add');
 
-      expect(password.ok()).toBe(true);
+      await peer.goto(surfacePath('app', '/en/security/password'));
+
+      await button(peer, 'Add a password').click();
+
+      await confirmChange(peer, { passkey: true });
+
+      await peer.getByLabel('New password', { exact: true }).fill('Synthetic alternate login 333');
+
+      await button(peer, 'Save password').click();
+
+      const savedPassword = await saved;
+
+      expect(savedPassword.ok()).toBe(true);
 
       await signIn(peer, '/vault');
 
@@ -252,6 +260,8 @@ test(
       await button(peer, 'Remove passkey').click();
 
       await button(peer, 'Remove passkey').click();
+
+      await confirmChange(peer, { passkey: true, vault: true });
 
       await expect(peer.getByRole('alert').getByText('Save your 12 words before removing this passkey.')).toBeVisible();
 
@@ -367,6 +377,8 @@ test(
       await page.goto(reviewUrl);
 
       await button(page, 'Sign in').click();
+
+      await beginApproval(page, { passkey: true });
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -559,7 +571,6 @@ test(
     await expect(button(page, 'Use a PIN')).toBeVisible();
 
     const vault = new URL(surfacePath('vault', '/')).origin;
-    const app = new URL(surfacePath('app', '/')).origin;
     const request = context.request;
     const listed = await request.get(`${vault}/api/vault/unlock-passkeys`);
     const { credentials } = await listed.json();
@@ -579,26 +590,47 @@ test(
 
     await expect(page).toHaveURL(surfacePath('app', '/en/account'));
 
-    const appHeaders = await sessionHeaders(page, app);
-    const added = await request.post(`${app}/api/auth/password/add`, {
-      headers: appHeaders,
-      data: { password: 'Synthetic login password 333' },
-    });
+    const saved = page.waitForResponse('**/api/auth/password/add');
 
-    expect(added.ok()).toBe(true);
+    await page.goto(surfacePath('app', '/en/security/password'));
+
+    await button(page, 'Add a password').click();
+
+    await confirmChange(page, { passkey: true });
+
+    await page.getByLabel('New password', { exact: true }).fill('Synthetic login password 333');
+
+    await button(page, 'Save password').click();
+
+    const savedPassword = await saved;
+
+    expect(savedPassword.ok()).toBe(true);
 
     await signIn(page, '/vault');
 
     await expect(page).toHaveURL('/en/vault?open=combined');
 
-    const reauthenticated = await sessionHeaders(page, vault);
-    const removed = await request.delete(url, { headers: reauthenticated });
+    await page.goto(surfacePath('vault', '/en/vault/passkeys'));
 
-    expect(removed.status()).toBe(204);
+    await button(page, 'Remove passkey').click();
+
+    await button(page, 'Remove passkey').last().click();
+
+    const revoked = page.waitForResponse(
+      (response) => response.url() === url && response.request().method() === 'DELETE',
+    );
+
+    await confirmChange(page, { passkey: true, vault: true });
+
+    const removal = await revoked;
+
+    expect(removal.status()).toBe(204);
 
     const session = await request.get(`${vault}/api/auth/session`);
 
     await expect(session.json()).resolves.toMatchObject({ authenticated: false });
+
+    await expect(page).toHaveURL(/\/passkey\/sign-in/);
 
     const rejected = page.waitForResponse(verifyAssertion);
 

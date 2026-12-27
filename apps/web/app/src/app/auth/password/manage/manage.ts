@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
@@ -8,10 +7,15 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
-import { Journey } from '@nive/web-angular/auth/shared/journey';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Methods } from '@nive/web-angular/auth/session/methods';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
+import { ChangeConfirmation } from '@nive/web-angular/auth/shared/change-proof/confirmation';
+import {
+  ChangeProof,
+  changeProofError,
+  confirmationExpired,
+  type ConfirmedChange,
+} from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
 import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
@@ -32,8 +36,9 @@ import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
     RouterLink,
     AuthFeedback,
     Card,
+    ChangeConfirmation,
   ],
-  providers: [Action, AuthHttp, Passwords, Methods, Journey],
+  providers: [Action, AuthHttp, Passwords, Methods, ChangeProof],
   templateUrl: './manage.html',
 })
 export class ManagePassword {
@@ -48,7 +53,9 @@ export class ManagePassword {
   readonly model = signal({ password: '' });
   private readonly cleanup = this.destroyRef.onDestroy(() => this.model.set({ password: '' }));
 
-  protected readonly links = inject(SurfaceLinks);
+  protected readonly proof = inject(ChangeProof);
+
+  protected readonly authorized = signal<ConfirmedChange | null>(null);
 
   readonly action = inject(Action);
 
@@ -57,7 +64,7 @@ export class ManagePassword {
   readonly confirm = signal(false);
   readonly visible = signal(false);
   readonly attempted = signal(false);
-  readonly phase = signal<'edit' | 'verify' | 'saved'>('edit');
+  readonly phase = signal<'edit' | 'password' | 'saved'>('edit');
   readonly restoreFocus = signal(false);
 
   readonly fields = form(this.model, (path) => {
@@ -70,13 +77,11 @@ export class ManagePassword {
   readonly hideLabel = $localize`:@@authHidePassword:Hide`;
   readonly passwordLabel = $localize`:@@authNewPassword:New password`;
   readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters, with spaces if you like.`;
-  readonly confirmationTitle = $localize`:@@authPasswordConfirmTitle:Confirm your identity`;
-  readonly confirmationDescription = $localize`:@@authPasswordConfirmDescription:Confirm it’s you, then enter your new password.`;
 
   save(event: Event): void {
     event.preventDefault();
 
-    if (this.phase() !== 'edit') {
+    if (!this.authorized()) {
       return;
     }
 
@@ -88,6 +93,14 @@ export class ManagePassword {
   }
 
   cancelVerification(): void {
+    const change = this.authorized();
+
+    this.authorized.set(null);
+
+    if (change) {
+      this.proof.cancel(change.proof);
+    }
+
     this.fields().reset({ password: '' });
     this.attempted.set(false);
     this.visible.set(false);
@@ -106,10 +119,46 @@ export class ManagePassword {
     this.phase.set('edit');
   }
 
-  remove(): void {
+  protected begin(): void {
+    this.action.reset();
+    this.proof.begin({ action: this.exists() ? 'change-password' : 'add-password' });
+  }
+
+  protected confirmed(change: ConfirmedChange): void {
+    this.restoreFocus.set(true);
+
+    if (change.intent.action === 'remove-password') {
+      this.remove(change);
+
+      return;
+    }
+
+    this.authorized.set(change);
+    this.phase.set('password');
+  }
+
+  protected requestRemoval(): void {
+    this.confirm.set(false);
+    this.proof.begin({ action: 'remove-password' });
+  }
+
+  protected togglePasswordVisibility(): void {
+    this.visible.update((value) => !value);
+  }
+
+  protected cancelRemoval(trigger: HTMLButtonElement): void {
+    this.confirm.set(false);
+    trigger.focus();
+  }
+
+  protected toggleRemovalConfirmation(): void {
+    this.confirm.update((value) => !value);
+  }
+
+  private remove({ proof }: ConfirmedChange): void {
     void this.action.run(
       async () => {
-        const result = await this.api.remove();
+        const result = await this.api.remove(proof);
 
         this.confirm.set(false);
 
@@ -132,21 +181,10 @@ export class ManagePassword {
     );
   }
 
-  protected togglePasswordVisibility(): void {
-    this.visible.update((value) => !value);
-  }
-
-  protected cancelRemoval(trigger: HTMLButtonElement): void {
-    this.confirm.set(false);
-    trigger.focus();
-  }
-
-  protected toggleRemovalConfirmation(): void {
-    this.confirm.update((value) => !value);
-  }
-
   private async persist(): Promise<void> {
-    if (!this.session.full() || this.session.user()?.id !== this.owner) {
+    const change = this.authorized();
+
+    if (!change || !this.session.full() || this.session.user()?.id !== this.owner) {
       this.cancelVerification();
 
       throw new DOMException('Cancelled', 'AbortError');
@@ -154,7 +192,11 @@ export class ManagePassword {
 
     try {
       const cancellation = this.session.cancellation();
-      const result = await this.api.save(this.model().password, this.exists());
+      const result = await this.api.save(
+        this.model().password,
+        change.intent.action === 'change-password',
+        change.proof,
+      );
 
       if (cancellation.aborted || !this.session.full() || this.session.user()?.id !== this.owner) {
         this.cancelVerification();
@@ -162,6 +204,7 @@ export class ManagePassword {
         throw new DOMException('Cancelled', 'AbortError');
       }
 
+      this.authorized.set(null);
       this.exists.set(true);
       this.fields().reset({ password: '' });
       this.attempted.set(false);
@@ -173,19 +216,14 @@ export class ManagePassword {
           : '',
       );
     } catch (error) {
-      if (
-        error instanceof HttpErrorResponse &&
-        error.error?.error === 'reauthentication_required' &&
-        this.session.full()
-      ) {
+      if (changeProofError(error, 'change_proof_required')) {
         this.cancelVerification();
-        this.phase.set('verify');
-      } else {
-        this.phase.set('edit');
-        this.restoreFocus.set(false);
+        this.action.setError(confirmationExpired, true);
 
-        throw error;
+        return;
       }
+
+      throw error;
     }
   }
 

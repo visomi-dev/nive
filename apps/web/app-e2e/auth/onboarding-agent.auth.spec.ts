@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
+import { beginApproval } from './support/change-confirmation';
 import {
   authClientHeaders,
   copyAccountPasskey,
@@ -169,6 +170,8 @@ test(
       await expect(link(page, 'Review request')).toHaveCount(0);
 
       const [review] = await Promise.all([page.waitForEvent('popup'), reviewButton.click()]);
+
+      await beginApproval(review, { email });
 
       await review.getByLabel('Pairing code', { exact: true }).fill(code);
 

@@ -45,7 +45,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">138,141</context>
+          <context context-type="linenumber">140,143</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.html</context>
@@ -57,7 +57,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">89,92</context>
+          <context context-type="linenumber">91,94</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authDeviceApprovalDescription" datatype="html">
@@ -181,7 +181,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">125,129</context>
+          <context context-type="linenumber">127,131</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.html</context>
@@ -189,7 +189,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">76,80</context>
+          <context context-type="linenumber">78,82</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackSignIn" datatype="html">
@@ -215,11 +215,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">99</context>
+          <context context-type="linenumber">100</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.ts</context>
-          <context context-type="linenumber">100</context>
+          <context context-type="linenumber">174</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
@@ -248,11 +248,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">254</context>
+          <context context-type="linenumber">262</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">276</context>
+          <context context-type="linenumber">284</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/sign-in-required/sign-in-required.html</context>
@@ -282,7 +282,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
-          <context context-type="linenumber">16</context>
+          <context context-type="linenumber">18</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
@@ -419,7 +419,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
-          <context context-type="linenumber">28</context>
+          <context context-type="linenumber">30</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPassword" datatype="html">
@@ -437,7 +437,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">71</context>
+          <context context-type="linenumber">72</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
@@ -456,7 +456,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">67</context>
+          <context context-type="linenumber">68</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
@@ -475,7 +475,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">68</context>
+          <context context-type="linenumber">69</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
@@ -529,26 +529,15 @@
         <source>No additional code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">68,70</context>
+          <context context-type="linenumber">69,72</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">23,25</context>
+          <context context-type="linenumber">24,27</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authAuthenticator" datatype="html">
         <source>Authenticator app</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">70,72</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">25,27</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authBackupCode" datatype="html">
-        <source>Backup code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
           <context context-type="linenumber">72,74</context>
@@ -558,36 +547,47 @@
           <context context-type="linenumber">27,29</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authBackupCode" datatype="html">
+        <source>Backup code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">74,76</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authExtraFactorHint" datatype="html">
         <source> If you set up an authenticator app, enter its code or a backup code. The email code alone won’t work. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">77,80</context>
+          <context context-type="linenumber">79,82</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authResetPassword" datatype="html">
         <source> Reset password </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">118,120</context>
+          <context context-type="linenumber">120,122</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmailCode" datatype="html">
         <source>Email verification code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">66</context>
+          <context context-type="linenumber">67</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.ts</context>
-          <context context-type="linenumber">62</context>
+          <context context-type="linenumber">63</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authNewPassword" datatype="html">
         <source>New password</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">69</context>
+          <context context-type="linenumber">70</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
@@ -598,11 +598,11 @@
         <source>Additional verification</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">70</context>
+          <context context-type="linenumber">71</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.ts</context>
-          <context context-type="linenumber">63</context>
+          <context context-type="linenumber">64</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConfirmSignIn" datatype="html">
@@ -725,11 +725,11 @@
         <source> Verify </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">69,71</context>
+          <context context-type="linenumber">71,73</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
-          <context context-type="linenumber">46,49</context>
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.ts</context>
+          <context context-type="linenumber">28</context>
         </context-group>
       </trans-unit>
       <trans-unit id="passkeySystemPrompt" datatype="html">
@@ -772,7 +772,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">73,74</context>
+          <context context-type="linenumber">90,91</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">78,80</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReauthTitle" datatype="html">
@@ -780,6 +784,10 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
           <context context-type="linenumber">70</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">5,8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReauthDescription" datatype="html">
@@ -835,63 +843,86 @@
         <source>Manage Google</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">5,7</context>
+          <context context-type="linenumber">11,13</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authGoogleManageDescription" datatype="html">
         <source> Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">8,12</context>
+          <context context-type="linenumber">14,18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeGoogleEmailCode" datatype="html">
+        <source> Check your Google email </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">23,26</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authLinkGoogle" datatype="html">
         <source>Link Google</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">21,22</context>
+          <context context-type="linenumber">28,29</context>
         </context-group>
-      </trans-unit>
-      <trans-unit id="authGoogleUnavailable" datatype="html">
-        <source> You can’t sign in with Google right now. Go to Security to manage your other sign-in methods. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">33,37</context>
+          <context context-type="linenumber">40,42</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">213</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authGoogleLinked" datatype="html">
         <source>Google is linked to your account.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">39,42</context>
+          <context context-type="linenumber">45,48</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">56,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleUnavailable" datatype="html">
+        <source> You can’t sign in with Google right now. Go to Security to manage your other sign-in methods. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">50,54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUnlinkGoogle" datatype="html">
         <source> Unlink Google </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">51,52</context>
+          <context context-type="linenumber">68,69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">215</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authUnlinkGoogleConfirm" datatype="html">
         <source> Unlink Google? This ends sessions that use it. Keep another way to sign in. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">57,60</context>
+          <context context-type="linenumber">74,77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConfirmRemove" datatype="html">
         <source> Confirm removal </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">69,70</context>
+          <context context-type="linenumber">86,87</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackSecurity" datatype="html">
         <source> Back to security </source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
-          <context context-type="linenumber">89,92</context>
+          <context context-type="linenumber">106,109</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRemovePasskeyBackupFirst" datatype="html">
@@ -901,67 +932,85 @@
           <context context-type="linenumber">165</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="changeLastMethod" datatype="html">
+        <source>Add another way to sign in before removing this one.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">173</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeProofExpired" datatype="html">
+        <source>Confirmation expired. Confirm again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">177</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authRestrictedExpired" datatype="html">
         <source>This verification can’t continue. Sign out and start recovery again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">187</context>
+          <context context-type="linenumber">195</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCancelled" datatype="html">
         <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">258</context>
+          <context context-type="linenumber">266</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasskeyUnavailable" datatype="html">
         <source>This browser can&apos;t use passkeys. Sign in with a code by email instead.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">265</context>
+          <context context-type="linenumber">273</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authNetworkError" datatype="html">
         <source>We couldn’t connect to the sign-in service. Check your connection and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">272</context>
+          <context context-type="linenumber">280</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRateLimited" datatype="html">
         <source>Too many attempts. Wait a moment and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">280</context>
+          <context context-type="linenumber">288</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authCsrf" datatype="html">
         <source>Your session changed. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">284</context>
+          <context context-type="linenumber">292</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConflict" datatype="html">
         <source>We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">288</context>
+          <context context-type="linenumber">296</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authProofInvalid" datatype="html">
         <source>We couldn’t verify these details. Check them and try again, or start over if your request expired.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">291</context>
+          <context context-type="linenumber">299</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOperationFailed" datatype="html">
         <source>That didn&apos;t work. Try again or sign in another way.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
-          <context context-type="linenumber">294</context>
+          <context context-type="linenumber">302</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authOpeningNive" datatype="html">
@@ -982,18 +1031,186 @@
           <context context-type="linenumber">10</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authChangeEmail" datatype="html">
+        <source>Change email</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">199</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeAddPassword" datatype="html">
+        <source>Add a password</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changePassword" datatype="html">
+        <source>Change password</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">203</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRemovePassword" datatype="html">
+        <source>Remove password</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">205</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeManageAuthenticator" datatype="html">
+        <source>Manage authenticator app</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">207</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDisableTotp" datatype="html">
+        <source>Disable authenticator app</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">209</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReplaceCodes" datatype="html">
+        <source>Replace backup codes</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeRemovePasskey" datatype="html">
+        <source>Remove passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">217</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeApproveAssistant" datatype="html">
+        <source>Approve your AI assistant</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">220</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeApproveDevice" datatype="html">
+        <source>Approve device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/change-proof.ts</context>
+          <context context-type="linenumber">221</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeAuthenticatorPrompt" datatype="html">
+        <source>Enter the code from your app.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">13,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeCurrentEmailPrompt" datatype="html">
+        <source>Enter the code we sent to your current email.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">15,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeWaitForAuthenticator" datatype="html">
+        <source>Use your app after 24 hours, from a new sign-in.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">39,40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changePasskeyDevice" datatype="html">
+        <source>Use a device that can use your passkey.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">41,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeMethodsUnavailable" datatype="html">
+        <source> You can’t confirm this change right now. Check your sign-in methods in Security. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">44,46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeTryAgain" datatype="html">
+        <source>Try again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">47,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeAnotherMethod" datatype="html">
+        <source> Use another method </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">61,65</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeRecoverPasskey" datatype="html">
+        <source> Recover my passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.html</context>
+          <context context-type="linenumber">73,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeEmailContext" datatype="html">
+        <source>Confirm the change to <x id="email" equiv-text="intent.target"/>.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeConfirm" datatype="html">
+        <source>Confirm change</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeConfirmPasskey" datatype="html">
+        <source>Confirm with a passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeUseAuthenticator" datatype="html">
+        <source>Use my authenticator app</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">67</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeSendCurrentEmail" datatype="html">
+        <source>Send a code to my current email</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="changeCheckCode" datatype="html">
+        <source>Check the code and try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/change-proof/confirmation.ts</context>
+          <context context-type="linenumber">132</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authVerifyingCode" datatype="html">
         <source>Verifying code…</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
-          <context context-type="linenumber">56,60</context>
+          <context context-type="linenumber">49,53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authVerificationCode" datatype="html">
         <source>Verification code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.ts</context>
-          <context context-type="linenumber">45</context>
+          <context context-type="linenumber">47</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSaveRecoveryTitle" datatype="html">

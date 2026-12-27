@@ -74,8 +74,12 @@ it('keeps the verified session when a read of the previous session finishes afte
 it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey'])(
   'preserves authentication proof after %s management and requires reauthentication after five minutes',
   async (operation) => {
-    const { browser } = await f.signup();
-    const setup = await browser.call('POST', '/totp/setup', {});
+    const { browser, email } = await f.signup();
+    const setupProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+    const setup = await browser.call('POST', '/totp/setup', {
+      proof: setupProof,
+    });
     const code = await generate({ secret: setup.data.secret });
     const confirmed = await browser.call('POST', '/totp/confirm', {
       enrollmentId: setup.data.enrollmentId,
@@ -95,29 +99,52 @@ it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey
       [proofTime, browser.csrf],
     );
 
+    await f.establishTotp(browser, setup.data.enrollmentId);
+
     let result;
 
     switch (operation) {
       case 'password': {
-        const changed = await browser.call('POST', '/password/change', { password: 'Synthetic replacement password!' });
+        const changedProof = await f.prove(browser, { action: 'change-password' }, { totp: setup.data.secret });
+
+        const changed = await browser.call('POST', '/password/change', {
+          password: 'Synthetic replacement password!',
+          proof: changedProof,
+        });
 
         result = changed;
         break;
       }
       case 'backups': {
-        const changed = await browser.call('POST', '/recovery-codes/regenerate', {});
+        const changedProof = await f.prove(
+          browser,
+          { action: 'regenerate-recovery-codes' },
+          { totp: setup.data.secret },
+        );
+
+        const changed = await browser.call('POST', '/recovery-codes/regenerate', {
+          proof: changedProof,
+        });
 
         result = changed;
         break;
       }
       case 'remove-totp': {
-        const changed = await browser.call('DELETE', '/totp');
+        const changedProof = await f.prove(browser, { action: 'remove-totp' }, email);
+
+        const changed = await browser.call('DELETE', '/totp', {
+          proof: changedProof,
+        });
 
         result = changed;
         break;
       }
       case 'replace-totp': {
-        const next = await browser.call('POST', '/totp/setup', {});
+        const nextProof = await f.prove(browser, { action: 'setup-totp' }, email);
+
+        const next = await browser.call('POST', '/totp/setup', {
+          proof: nextProof,
+        });
 
         const nextCode = await generate({ secret: next.data.secret });
         const changed = await browser.call('POST', '/totp/confirm', {
@@ -130,7 +157,16 @@ it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey
       }
       case 'email': {
         const nextEmail = `${randomUUID()}@example.test`;
-        const next = await browser.call('POST', '/email/change/request', { email: nextEmail });
+        const nextProof = await f.prove(
+          browser,
+          { action: 'change-email', target: nextEmail },
+          { totp: setup.data.secret },
+        );
+
+        const next = await browser.call('POST', '/email/change/request', {
+          email: nextEmail,
+          proof: nextProof,
+        });
 
         const changed = await browser.call('POST', '/email/change/verify', {
           flowId: next.data.flowId,
@@ -190,19 +226,36 @@ it.each([false, true])(
     let targetEmail = email;
     const prefix = change ? '/email/change' : '/email';
 
+    let proofBody = {};
+    let competingProofBody = {};
+    let exhaustedProofBody = {};
+
     if (change) {
       await browser.call('POST', '/email/verify', { flowId: created.data.flowId, code: f.lastCode(email) });
 
       targetEmail = `${randomUUID()}@example.test`;
-      const pending = await browser.call('POST', `${prefix}/request`, { email: targetEmail });
+      const requestProof = await f.prove(browser, { action: 'change-email', target: targetEmail }, email);
 
+      proofBody = { proof: requestProof };
+      const pending = await browser.call('POST', `${prefix}/request`, { email: targetEmail, ...proofBody });
+
+      const cooldownProof = await f.prove(browser, { action: 'change-email', target: targetEmail }, email);
+
+      proofBody = { proof: cooldownProof };
+
+      const competingProof = await f.prove(browser, { action: 'change-email', target: targetEmail }, email);
+
+      competingProofBody = { proof: competingProof };
+      const exhaustedProof = await f.prove(browser, { action: 'change-email', target: targetEmail }, email);
+
+      exhaustedProofBody = { proof: exhaustedProof };
       pendingId = pending.data.flowId;
     }
 
     const originalId = pendingId;
     const [original] = await f.db.select().from(authSchema.flows).where(eq(authSchema.flows.id, originalId));
     const messages = f.messages.length;
-    const blocked = await browser.call('POST', `${prefix}/request`, { email: targetEmail });
+    const blocked = await browser.call('POST', `${prefix}/request`, { email: targetEmail, ...proofBody });
 
     expect(blocked.status).toBe(429);
     expect(blocked.data).toEqual({ error: 'resend_cooldown' });
@@ -217,8 +270,8 @@ it.each([false, true])(
       .where(eq(authSchema.flows.id, originalId));
 
     const replacements = await Promise.all([
-      browser.call('POST', `${prefix}/request`, { email: targetEmail }),
-      browser.call('POST', `${prefix}/request`, { email: targetEmail }),
+      browser.call('POST', `${prefix}/request`, { email: targetEmail, ...proofBody }),
+      browser.call('POST', `${prefix}/request`, { email: targetEmail, ...competingProofBody }),
     ]);
 
     expect(replacements.map((result) => result.status).sort()).toEqual([202, 429]);
@@ -246,7 +299,7 @@ it.each([false, true])(
       .set({ attempts: 5, lastSentAt: new Date(Date.now() - 61_000) })
       .where(eq(authSchema.flows.id, active[0].id));
 
-    const exhausted = await browser.call('POST', `${prefix}/request`, { email: targetEmail });
+    const exhausted = await browser.call('POST', `${prefix}/request`, { email: targetEmail, ...exhaustedProofBody });
 
     expect(exhausted.status).toBe(400);
     expect(exhausted.data).toEqual({ error: 'verification_failed' });
@@ -255,15 +308,22 @@ it.each([false, true])(
 );
 
 it('allows immediate email-request retry after a failed SMTP delivery', async () => {
-  const { browser } = await f.signup();
+  const { browser, email: oldEmail } = await f.signup();
   const email = `${randomUUID()}@example.test`;
 
+  const firstProof = await f.prove(browser, { action: 'change-email', target: email }, oldEmail);
+
   f.failDelivery();
-  const failed = await browser.call('POST', '/email/change/request', { email });
+  const failed = await browser.call('POST', '/email/change/request', { email, proof: firstProof });
 
   expect(failed.status).toBe(503);
   f.failDelivery(false);
-  const retry = await browser.call('POST', '/email/change/request', { email });
+  const retryProof = await f.prove(browser, { action: 'change-email', target: email }, oldEmail);
+
+  const retry = await browser.call('POST', '/email/change/request', {
+    email,
+    proof: retryProof,
+  });
 
   expect(retry.status).toBe(202);
   const verified = await browser.call('POST', '/email/change/verify', {

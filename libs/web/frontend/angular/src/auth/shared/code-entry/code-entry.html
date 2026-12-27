@@ -35,15 +35,8 @@
   </app-field>
 
   @if (!automatic()) {
-    <button
-      appUI
-      type="submit"
-      class="w-full"
-      [disabled]="busy() && !loading()"
-      [uiBusy]="loading()"
-      i18n="@@authVerify"
-    >
-      Verify
+    <button appUI type="submit" class="w-full" [disabled]="busy() && !loading()" [uiBusy]="loading()">
+      {{ submitLabel() }}
     </button>
   }
 </form>

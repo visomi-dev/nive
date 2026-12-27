@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -9,6 +9,7 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { afterAll, beforeAll, expect } from 'vitest';
 
 import { authConfig, createApp, createAuthentication, type AppOptions } from '../../../src/app';
+import type { ChangeIntent } from '../../../src/auth/change-proof/contract';
 import { replacementContracts } from '../../../src/auth/passkeys/contract';
 import { passkeyRecoveryContracts } from '../../../src/auth/passkeys/recovery-contract';
 
@@ -231,4 +232,48 @@ export async function stage(client: Browser, operationId: string, previous: Acco
       userId: previous.id,
     }),
   };
+}
+
+export async function appPasskeyProof(previous: Account, intent: ChangeIntent) {
+  const app = await browser(appOrigin);
+  const verifier = randomBytes(32).toString('base64url');
+  const issuedHandoff = await previous.owner.post('/handoff/issue', {
+    target: appOrigin,
+    challenge: createHash('sha256').update(verifier).digest('base64url'),
+  });
+
+  await expect(
+    app.post('/handoff/exchange', { code: issuedHandoff.body.handoffCode, verifier }),
+  ).resolves.toMatchObject({
+    status: 200,
+  });
+
+  await expect(app.call('GET', '/auth/session')).resolves.toMatchObject({ body: { access: 'full' } });
+
+  const started = await app.post('/change-proof/start', {
+    verifier,
+    method: 'passkey',
+    intent,
+  });
+
+  expect(started.status).toBe(200);
+  const launchRef = new URL(started.body.launchUrl).hash.slice(1);
+  const options = await previous.owner.post('/change-proof/vault/options', { launchRef });
+  const verified = await previous.owner.post('/change-proof/vault/verify', {
+    operationId: started.body.operationId,
+    challengeId: options.body.challengeId,
+    response: previous.device.authenticate(options.body.options.challenge, origin, config.vaultRpId, {
+      userId: previous.id,
+    }),
+  });
+  const proof = { operationId: started.body.operationId, verifier };
+
+  await expect(
+    app.post('/change-proof/verify', {
+      ...proof,
+      completion: new URL(verified.body.returnTo).hash.slice(1),
+    }),
+  ).resolves.toMatchObject({ status: 200 });
+
+  return { app, proof };
 }

@@ -16,6 +16,7 @@ import {
 import { webSurface } from '../../../shared/web-surface';
 import { Button, Loader } from '../../../ui';
 import type { Pending, SessionView } from '../../session/models';
+import type { ChangeProofRef } from '../../shared/change-proof/change-proof';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthHttp } from '../../shared/http';
@@ -61,6 +62,8 @@ export class GoogleButton {
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
   readonly requireEmail = input(false, { alias: 'require-email' });
+  readonly proof = input<ChangeProofRef>();
+  readonly failed = output<unknown>();
   readonly disabled = input(false);
   readonly completed = output<SessionView | (Pending & { factor: 'email' })>();
   readonly processing = output<boolean>();
@@ -72,31 +75,45 @@ export class GoogleButton {
     this.submitted.set(false);
 
     void this.action.run(
-      () =>
-        this.google.button(this.button().nativeElement, this.intent(), {
-          requireEmail: this.requireEmail(),
-          complete: (result) => {
-            this.submitted.set(true);
-            this.completed.emit(result);
+      async () => {
+        try {
+          await this.google.button(this.button().nativeElement, this.intent(), {
+            proof: this.proof(),
+            requireEmail: this.requireEmail(),
+            complete: (result) => {
+              this.submitted.set(true);
+              this.completed.emit(result);
+            },
+            failed: (error) => {
+              if (this.intent() === 'link') {
+                this.failed.emit(error);
 
-            if (this.intent() === 'link' && 'access' in result) {
-              this.render();
-            }
-          },
-          failed: (error) => {
-            void this.action.run(
-              async () => {
-                throw error;
-              },
-              { name: 'provider' },
-            );
-          },
-          allowed: () => !this.disabled(),
-          processing: (active) => {
-            this.pending.set(active);
-            this.processing.emit(active);
-          },
-        }),
+                return;
+              }
+
+              void this.action.run(
+                async () => {
+                  throw error;
+                },
+                { name: 'provider' },
+              );
+            },
+            allowed: () => !this.disabled(),
+            processing: (active) => {
+              this.pending.set(active);
+              this.processing.emit(active);
+            },
+          });
+        } catch (error) {
+          if (this.intent() === 'link') {
+            this.failed.emit(error);
+
+            return;
+          }
+
+          throw error;
+        }
+      },
       { name: retry ? 'retry' : 'load' },
     );
   }

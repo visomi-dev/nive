@@ -1,4 +1,4 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, input, linkedSignal, output, signal } from '@angular/core';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
 
 import { Button, Field, Input } from '../../../ui';
@@ -11,12 +11,14 @@ import { emailMessage, requiredMessage, focusInvalid } from '../form-errors';
   templateUrl: './email-entry.html',
 })
 export class EmailEntry {
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
+  readonly initialValue = input('', { alias: 'initial-value' });
   readonly busy = input(false);
   readonly loading = input(false);
   readonly label = input($localize`:@@authContinue:Continue`);
   readonly confirmed = output<string>();
 
-  readonly model = signal({ email: '' });
+  readonly model = linkedSignal(() => ({ email: this.initialValue() }));
   readonly attempted = signal(false);
 
   readonly fields = form(this.model, (path) => {

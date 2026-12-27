@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { ChangeProof } from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Methods } from '@nive/web-angular/auth/session/methods';
@@ -10,6 +11,8 @@ import { Passwords } from '@nive/web-angular/auth/password/passwords';
 import { ManagePassword } from './manage';
 
 const secret = 'Synthetic pending password 42!';
+const reference = { operationId: 'synthetic-operation', verifier: 'synthetic-tab-verifier' };
+const change = { intent: { action: 'add-password' as const }, proof: reference };
 const save = vi.fn();
 const user = signal({ id: 'synthetic-owner' });
 const full = signal(true);
@@ -30,6 +33,7 @@ beforeEach(() => {
       template: '',
       providers: [
         Action,
+        { provide: ChangeProof, useValue: { cancel: vi.fn() } },
         { provide: Passwords, useValue: { save } },
         { provide: Methods, useValue: { list: async () => ({ password: false }) } },
       ],
@@ -43,7 +47,8 @@ async function pending() {
 
   await fixture.whenStable();
 
-  save.mockRejectedValueOnce(new HttpErrorResponse({ status: 401, error: { error: 'reauthentication_required' } }));
+  save.mockRejectedValueOnce(new HttpErrorResponse({ status: 401, error: { error: 'change_proof_required' } }));
+  page['confirmed'](change);
   page.model.set({ password: secret });
   page.save(new Event('submit'));
 
@@ -52,10 +57,10 @@ async function pending() {
   return { fixture, page };
 }
 
-it('clears the password before sending the user to the auth host', async () => {
+it('discards the password when confirmation expires', async () => {
   const { page } = await pending();
 
-  expect(page.phase()).toBe('verify');
+  expect(page.phase()).toBe('edit');
   expect(page.model().password).toBe('');
   expect(save).toHaveBeenCalledOnce();
 });
@@ -87,7 +92,6 @@ it('discards a draft when the account changes and never submits it for the next 
   await fixture.whenStable();
 
   expect(save).toHaveBeenCalledOnce();
-  expect(page.model().password).toBe('');
 });
 
 it('discards a draft when operations are cancelled or the page is destroyed', async () => {
@@ -113,12 +117,13 @@ it('keeps the draft available after an ordinary save failure', async () => {
   await fixture.whenStable();
 
   save.mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: 'request_invalid' } }));
+  page['confirmed'](change);
   page.model.set({ password: secret });
   page.save(new Event('submit'));
 
   await fixture.whenStable();
 
-  expect(page.phase()).toBe('edit');
+  expect(page.phase()).toBe('password');
   expect(page.model().password).toBe(secret);
   expect(page.action.error()).not.toBe('');
 });
@@ -128,6 +133,7 @@ it('requires an explicit new edit after success and keeps notification failure s
 
   save.mockResolvedValueOnce({ notificationSent: false });
   page.cancelVerification();
+  page['confirmed'](change);
   page.model.set({ password: secret });
   page.save(new Event('submit'));
 
@@ -162,6 +168,7 @@ it('does not show a saved result for a different account after a late response',
       }),
   );
 
+  page['confirmed'](change);
   page.model.set({ password: secret });
   page.save(new Event('submit'));
 

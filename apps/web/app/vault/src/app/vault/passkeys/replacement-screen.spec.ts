@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { ChangeProof } from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import type { WrappingContext } from '@visomi-stack/shared-db';
@@ -98,6 +99,7 @@ async function setup(availability = { email: false, totp: false }) {
       set: {
         providers: [
           Action,
+          { provide: ChangeProof, useValue: { intent: () => null, restore: () => ({ fragment: '' }) } },
           {
             provide: UnlockPasskeyDirectory,
             useValue: {

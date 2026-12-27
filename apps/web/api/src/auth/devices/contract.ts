@@ -1,6 +1,7 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
+import { proofField } from '../change-proof/reference';
 import { emailSchema } from '../email/schema';
 import {
   codeSchema,
@@ -86,10 +87,10 @@ export const devicesContracts = {
     tags: ['devices'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: pairingBody }),
+    request: z.object({ body: pairingBody.extend(proofField) }),
     responses: {
       ...commonErrors,
-      204: { description: 'Approved with a matching pairing code and recent authentication.' },
+      204: { description: 'Approved with a matching pairing code and account-change proof.' },
     },
   }),
   deny: defineRoute({

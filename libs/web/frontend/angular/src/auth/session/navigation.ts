@@ -3,6 +3,7 @@ import { inject, REQUEST, RESPONSE_INIT } from '@angular/core';
 import {
   RedirectCommand,
   Router,
+  type ActivatedRouteSnapshot,
   type CanActivateFn,
   type CanMatchFn,
   type RouterStateSnapshot,
@@ -282,13 +283,17 @@ export const anonymousGuard: CanActivateFn = async (route, state) => {
 
   if (links.surface() === 'auth' && session.full()) {
     // The gateway resumes full sessions from the canonical sign-in URL.
-    return !request || route.routeConfig?.path === 'sign-in' || redirect(state, '/auth/sign-in');
+    return canRenderFullAuthRoute(route, request) || redirect(state, '/auth/sign-in');
   }
 
   return session.status() !== 'ready' || session.snapshot().access === 'anonymous'
     ? true
     : redirect(state, destination(session.snapshot()));
 };
+
+function canRenderFullAuthRoute(route: ActivatedRouteSnapshot, request: Request | null): boolean {
+  return !request || route.routeConfig?.path === 'sign-in' || route.data['allowFull'] === true;
+}
 
 export const vaultSignInRedirect: CanActivateFn = (route) => {
   const request = inject(REQUEST, { optional: true });

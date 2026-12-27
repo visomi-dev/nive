@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
+import { beginApproval, confirmChange } from './support/change-confirmation';
 import { authClientHeaders, expect, test, waitForRequestWindow } from './support/fixtures';
 import { type runtimeProcess } from './support/runtime';
 import { shortSignup } from './support/short-signup';
@@ -240,6 +241,18 @@ test(
     await capture(page, 'account-link');
 
     await reviewAccount(async (review, code, login) => {
+      await button(review, 'Aprobar solicitud').click();
+
+      await expect(button(review, 'Confirmar cambio')).toBeVisible();
+
+      await capture(review, 'account-confirm');
+
+      await confirmChange(review, { email }, 'es');
+
+      await expect(pairingCode(review)).toBeVisible();
+
+      await capture(review, 'account-code');
+
       await pairingCode(review).fill(code === '000000' ? '111111' : '000000');
 
       await button(review, 'Aprobar solicitud').click();
@@ -247,6 +260,10 @@ test(
       await expect(review.getByText(/No pudimos confirmar el código/)).toBeVisible();
 
       await capture(review, 'wrong-code');
+
+      await button(review, 'Cancelar').click();
+
+      await button(review, 'Rechazar solicitud').click();
 
       await pairingCode(review).fill(code);
 
@@ -260,6 +277,8 @@ test(
     });
 
     await reviewAccount(async (review, code, login) => {
+      await beginApproval(review, { email }, 'es');
+
       await pairingCode(review).fill(code);
 
       await button(review, 'Aprobar solicitud').click();
@@ -375,11 +394,11 @@ test(
         const [review] = await Promise.all([page.waitForEvent('popup'), reviewRequest.click()]);
 
         try {
-          await expect(pairingCode(review)).toBeVisible();
+          await expect(button(review, 'Aprobar solicitud')).toBeVisible();
 
           await review.reload();
 
-          await expect(pairingCode(review)).toBeVisible();
+          await expect(button(review, 'Aprobar solicitud')).toBeVisible();
 
           await capture(review, 'account-review');
 
@@ -525,6 +544,8 @@ test(
 
         const { code } = await terminalRequest(login, /^Pairing code: (\d{6})$/m);
 
+        await beginApproval(otherTab, { email }, 'es');
+
         await pairingCode(otherTab).fill(code);
 
         await button(otherTab, 'Aprobar solicitud').click();
@@ -557,11 +578,11 @@ test(
 
         await review.goto(url.toString());
 
-        await expect(pairingCode(review)).toBeVisible();
+        await expect(button(review, 'Aprobar solicitud')).toBeVisible();
 
         await perform(review, login);
 
-        await expect(pairingCode(review)).toHaveCount(0);
+        await expect(button(review, 'Aprobar solicitud')).toHaveCount(0);
       } finally {
         login.child.kill();
 

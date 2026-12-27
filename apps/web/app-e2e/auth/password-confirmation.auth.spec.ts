@@ -1,262 +1,182 @@
-import { readMailCode } from '@visomi-stack/dev-testing';
-
-import {
-  expect,
-  test,
-  signup,
-  expireAuthentication,
-  password as existingPassword,
-  surfacePath,
-} from './support/fixtures';
+import { confirmChange, confirmationCopy } from './support/change-confirmation';
+import { button } from './support/combined-passkey';
+import { expect, test, signup, expireAuthentication, surfacePath } from './support/fixtures';
 
 const area = { tag: '@pwd-auth' };
 
 for (const locale of ['en', 'es']) {
-  test(
-    `${locale} password confirmation keeps its context and discards a cancelled draft`,
-    area,
-    async ({ page }, info) => {
-      const email = await signup(page);
+  const spanish = locale === 'es';
+  const copy = {
+    ...confirmationCopy(locale),
+    change: spanish ? 'Cambiar contraseña' : 'Change password',
+    newPassword: spanish ? 'Nueva contraseña' : 'New password',
+    save: spanish ? 'Guardar contraseña' : 'Save password',
+    saved: spanish ? 'Contraseña guardada' : 'Password saved',
+    remove: spanish ? 'Eliminar contraseña' : 'Remove password',
+    back: spanish ? 'Volver a seguridad' : 'Back to security',
+    again: spanish ? 'Volver a cambiar la contraseña' : 'Change password again',
+    manage: spanish ? 'Administrar contraseña' : 'Manage password',
+  };
 
-      await expireAuthentication(email);
+  test(`${locale} password confirmation keeps context and discards a cancelled draft`, area, async ({ page }, info) => {
+    const email = await signup(page);
 
-      await page.setViewportSize({ width: 390, height: 844 });
+    await expireAuthentication(email);
 
-      await page.goto(surfacePath('app', `/${locale}/security/password`));
+    await page.setViewportSize({ width: 390, height: 844 });
 
-      const spanish = locale === 'es';
-      const password = page.getByLabel(spanish ? 'Nueva contraseña' : 'New password', { exact: true });
-      const draft = 'Synthetic cancelled password 42!';
+    await page.goto(surfacePath('app', `/${locale}/security/password`));
 
-      await password.fill(draft);
+    const password = page.getByLabel(copy.newPassword, { exact: true });
+    const draft = 'Synthetic cancelled password 42!';
+    const heading = page.getByRole('heading', { name: copy.heading, exact: true });
 
-      await page.getByRole('button', { name: spanish ? 'Guardar contraseña' : 'Save password', exact: true }).click();
+    await button(page, copy.change).click();
 
-      const heading = page.getByRole('heading', {
-        name: spanish ? 'Confirma tu identidad' : 'Confirm your identity',
-        exact: true,
-      });
+    await expect(heading).toBeFocused();
 
-      await expect(heading).toBeVisible();
+    await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
 
-      await expect(heading).toBeFocused();
+    await expect(password).toHaveCount(0);
 
-      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
+    await expect(page.locator('a[href*="/auth/reauthenticate"]')).toHaveCount(0);
 
-      await expect(password).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
 
-      await expect(page.locator('a[href*="/auth/reauthenticate"]')).toBeVisible();
+    const textFits = await heading.evaluate((element) => {
+      const range = document.createRange();
 
-      const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+      range.selectNodeContents(element);
+      const bounds = range.getBoundingClientRect();
 
-      expect(storage).not.toContain(draft);
+      return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
+    });
 
-      await page.evaluate(() => document.fonts.ready);
+    expect(textFits).toBe(true);
 
-      const textFits = await heading.evaluate((element) => {
-        const range = document.createRange();
+    await expect(button(page, copy.confirm)).toBeVisible();
 
-        range.selectNodeContents(element);
-        const bounds = range.getBoundingClientRect();
+    await page.screenshot({ path: info.outputPath(`password-confirmation-${locale}.png`), animations: 'disabled' });
 
-        return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
-      });
+    await confirmChange(page, { email }, locale);
 
-      expect(textFits).toBe(true);
+    await password.fill(draft);
 
-      await page.screenshot({ path: info.outputPath(`password-confirmation-${locale}.png`), animations: 'disabled' });
+    const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
 
-      await page.getByRole('button', { name: spanish ? 'Cancelar' : 'Cancel', exact: true }).click();
+    expect(storage).not.toContain(draft);
 
-      await expect(password).toHaveValue('');
+    await button(page, copy.cancel).click();
 
-      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(password).toHaveCount(0);
 
-      await page.reload();
+    await expect(page.getByRole('heading', { name: copy.manage })).toBeFocused();
 
-      await expect(password).toHaveValue('');
-    },
-  );
+    await page.reload();
 
-  test(
-    `${locale} separates identity confirmation, saving and the completed password change`,
-    area,
-    async ({ page }, info) => {
-      const email = await signup(page);
+    await expect(password).toHaveCount(0);
+  });
 
-      await expireAuthentication(email);
+  test(`${locale} separates confirmation, saving and the completed password change`, area, async ({ page }, info) => {
+    const email = await signup(page);
 
-      await page.setViewportSize({ width: 390, height: 844 });
+    await expireAuthentication(email);
 
-      await page.emulateMedia({ colorScheme: locale === 'es' ? 'dark' : 'light', reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
 
-      // An alternate method keeps the current-password form collapsed; verification and saving use the real API.
-      await page.route('**/auth/methods', async (route) => {
-        const response = await route.fetch();
-        const methods = await response.json();
+    await page.emulateMedia({ colorScheme: spanish ? 'dark' : 'light', reducedMotion: 'reduce' });
 
-        await route.fulfill({
-          response,
-          json: { ...methods, passkeys: [{ id: 'synthetic-passkey', label: 'Synthetic passkey' }] },
-        });
-      });
+    let changes = 0;
+    let release!: () => void;
+    const saving = new Promise<void>((resolve) => {
+      release = resolve;
+    });
 
-      let changes = 0;
-      let release!: () => void;
-      const saving = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+    await page.route('**/api/auth/password/change', async (route) => {
+      changes++;
 
-      await page.route('**/api/auth/password/change', async (route) => {
-        changes++;
+      await saving;
 
-        if (changes === 2) {
-          await saving;
-        }
+      await route.continue();
+    });
 
-        await route.continue();
-      });
+    await page.goto(surfacePath('app', `/${locale}/security/password`));
 
-      await page.goto(surfacePath('app', `/${locale}/security/password`));
+    const newPassword = page.getByLabel(copy.newPassword, { exact: true });
 
-      const copy = passwordCopy(locale);
-      const newPassword = page.getByLabel(copy.newPassword, { exact: true });
+    await button(page, copy.change).click();
 
-      await newPassword.fill('Synthetic updated password 42!');
+    await expect(page.getByRole('heading', { name: copy.heading, exact: true })).toBeFocused();
 
-      await page.getByRole('button', { name: copy.save, exact: true }).click();
+    await expect(newPassword).toHaveCount(0);
 
-      const confirm = page.locator('a[href*="/auth/reauthenticate"]');
+    expect(changes).toBe(0);
 
-      await expect(page.getByRole('heading', { name: copy.confirmIdentity, exact: true })).toBeFocused();
+    await confirmChange(page, { email }, locale);
 
-      await confirm.click();
+    await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
 
-      await expect(page).toHaveURL(
-        (url) =>
-          url.hostname === 'auth.nive.localhost' &&
-          url.pathname === `/${locale}/auth/reauthenticate` &&
-          url.searchParams.get('returnTo') === '/security/password',
-      );
+    await expect(page.getByRole('heading', { name: copy.newPassword, exact: true })).toBeFocused();
 
-      const currentPassword = page.getByLabel(copy.currentPassword, { exact: true });
+    await expect(newPassword).toHaveValue('');
 
-      await expect(currentPassword).toBeHidden();
+    await page.screenshot({ path: info.outputPath('password-entry.png'), animations: 'disabled' });
 
-      const choice = page.locator('app-reauthenticate summary');
+    await newPassword.fill('Synthetic updated password 42!');
 
-      await expect(choice).toHaveText(copy.useCurrentPassword);
+    try {
+      const save = button(page, copy.save);
 
-      await page.evaluate(() => document.fonts.ready);
+      await save.click();
 
-      await page.screenshot({ path: info.outputPath('choose-method.png'), animations: 'disabled' });
+      await expect(save).toBeDisabled();
 
-      await choice.focus();
+      await expect(save).toHaveAttribute('aria-busy', 'true');
+    } finally {
+      release();
+    }
 
-      await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: copy.saved, exact: true })).toBeFocused();
 
-      await page.keyboard.press('Tab');
+    await expect(button(page, copy.save)).toHaveCount(0);
 
-      await expect(currentPassword).toBeFocused();
+    await expect(button(page, copy.remove)).toHaveCount(0);
 
-      await currentPassword.fill(existingPassword);
+    await expect(newPassword).toHaveCount(0);
 
-      await page.getByRole('button', { name: copy.continue, exact: true }).click();
+    const back = page.getByRole('link', { name: copy.back, exact: true });
 
-      const verification = page.getByLabel(copy.verificationCode, { exact: true });
+    await expect(back).toHaveAttribute('href', `/${locale}/security`);
 
-      await expect(verification).toBeVisible();
+    const target = await back.boundingBox();
 
-      const code = await readMailCode(email);
+    expect(target!.height).toBeGreaterThanOrEqual(44);
+    expect(changes).toBe(1);
 
-      await verification.fill(code);
+    await page.screenshot({ path: info.outputPath('password-saved.png'), animations: 'disabled' });
 
-      await page.getByRole('button', { name: copy.verify, exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
 
-      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
+    await expect(page.locator('.dark')).toHaveCount(0);
 
-      await expect(newPassword).toHaveValue('');
+    await page.screenshot({ path: info.outputPath(`password-saved-${locale}-light.png`), animations: 'disabled' });
 
-      await newPassword.fill('Synthetic updated password 42!');
+    await button(page, copy.again).click();
 
-      await page.getByRole('button', { name: copy.save, exact: true }).click();
+    await expect(newPassword).toHaveCount(0);
 
-      try {
-        const saveButton = page.getByRole('button', { name: copy.save, exact: true });
+    await expect(page.getByRole('heading', { name: copy.manage, exact: true })).toBeFocused();
 
-        await expect(saveButton).toBeDisabled();
+    expect(changes).toBe(1);
 
-        await expect(saveButton).toHaveAttribute('aria-busy', 'true');
-      } finally {
-        release();
-      }
+    await button(page, copy.remove).click();
 
-      const success = page.getByRole('heading', {
-        name: copy.saved,
-        exact: true,
-      });
+    await page.screenshot({ path: info.outputPath(`password-removal-warning-${locale}.png`), animations: 'disabled' });
 
-      await expect(success).toBeFocused();
+    await button(page, spanish ? 'Confirmar' : 'Confirm removal').click();
 
-      await expect(page.getByRole('button', { name: copy.save, exact: true })).toHaveCount(0);
+    await expect(button(page, copy.confirm)).toBeVisible();
 
-      await expect(page.getByRole('button', { name: copy.remove, exact: true })).toHaveCount(0);
-
-      await expect(newPassword).toHaveCount(0);
-
-      const back = page.getByRole('link', { name: copy.back, exact: true });
-
-      await expect(back).toHaveAttribute('href', `/${locale}/security`);
-
-      const target = await back.boundingBox();
-
-      expect(target!.height).toBeGreaterThanOrEqual(44);
-
-      expect(changes).toBe(2);
-
-      await page.screenshot({ path: info.outputPath('password-saved.png'), animations: 'disabled' });
-
-      await page.getByRole('button', { name: copy.changeAgain, exact: true }).click();
-
-      await expect(newPassword).toHaveValue('');
-
-      await expect(page.getByRole('heading', { name: copy.manage, exact: true })).toBeFocused();
-
-      expect(changes).toBe(2);
-    },
-  );
-}
-
-function passwordCopy(locale: string) {
-  return locale === 'es'
-    ? {
-        newPassword: 'Nueva contraseña',
-        save: 'Guardar contraseña',
-        currentPassword: 'Contraseña actual',
-        confirmIdentity: 'Confirma tu identidad',
-        useCurrentPassword: 'Usar tu contraseña actual',
-        continue: 'Continuar',
-        verificationCode: 'Código de verificación',
-        verify: 'Verificar',
-        saved: 'Contraseña guardada',
-        remove: 'Eliminar contraseña',
-        back: 'Volver a seguridad',
-        changeAgain: 'Volver a cambiar la contraseña',
-        manage: 'Administrar contraseña',
-      }
-    : {
-        newPassword: 'New password',
-        save: 'Save password',
-        currentPassword: 'Current password',
-        confirmIdentity: 'Confirm your identity',
-        useCurrentPassword: 'Use your current password',
-        continue: 'Continue',
-        verificationCode: 'Verification code',
-        verify: 'Verify',
-        saved: 'Password saved',
-        remove: 'Remove password',
-        back: 'Back to security',
-        changeAgain: 'Change password again',
-        manage: 'Manage password',
-      };
+    await page.screenshot({ path: info.outputPath(`password-removal-confirm-${locale}.png`), animations: 'disabled' });
+  });
 }

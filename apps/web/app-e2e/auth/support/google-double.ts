@@ -15,16 +15,23 @@ const { OAuth2Client } = requireApi('google-auth-library') as typeof GoogleAuth;
 OAuth2Client.prototype.verifyIdToken = (async ({ idToken, audience }) => {
   const [prefix, nonce, id] = idToken.split('.');
 
-  if (audience !== clientId || prefix !== 'synthetic' || !/^[\w-]{43}$/.test(nonce) || !/^[\w-]{36}$/.test(id)) {
+  if (
+    audience !== clientId ||
+    !['synthetic', 'synthetic-email'].includes(prefix) ||
+    !/^[\w-]{43}$/.test(nonce) ||
+    !/^[\w-]{36}$/.test(id)
+  ) {
     throw new Error('synthetic_google_token_invalid');
   }
+
+  const domain = prefix === 'synthetic-email' ? 'example.test' : 'gmail.com';
 
   return {
     getPayload: () => ({
       iss: 'https://accounts.google.com',
       nonce,
       sub: id,
-      email: `${id}@gmail.com`,
+      email: `${id}@${domain}`,
       email_verified: true,
       exp: Math.floor(Date.now() / 1000) + 60,
     }),

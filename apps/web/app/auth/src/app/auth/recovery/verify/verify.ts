@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -43,7 +43,8 @@ export class RecoveryVerify {
   readonly journey = inject(Journey);
   readonly action = inject(Action);
 
-  readonly model = signal({ code: '', kind: 'none', factor: '' });
+  private readonly initialFactor = () => (this.authenticatorRequired() ? 'totp' : 'none');
+  readonly model = linkedSignal(() => ({ code: '', kind: this.initialFactor(), factor: '' }));
   readonly attempted = signal(false);
 
   readonly fields = form(
@@ -100,6 +101,8 @@ export class RecoveryVerify {
       onInvalid: focusInvalid,
     });
   }
+
+  protected readonly authenticatorRequired = () => this.journey.challenge()?.factor === 'totp';
 
   protected changeFactor(): void {
     this.fields.factor().reset('');

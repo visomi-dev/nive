@@ -19,7 +19,6 @@ import {
   type Transaction,
   type User,
 } from '../shared/identity';
-import { requireFresh } from '../shared/security';
 import { Factors, type Factor } from '../totp/service';
 
 const { users, flows } = authSchema;
@@ -53,7 +52,7 @@ export class Recovery {
   private readonly proofs = inject(Flows);
   private readonly factors = inject(Factors);
 
-  async request(sid: string, input: string, locale: MailLocale, reset = false, current?: Express.User) {
+  async request(sid: string, input: string, locale: MailLocale, reset = false) {
     const email = normalizeEmail(input);
 
     await this.proofs.limit(reset ? 'password-reset' : 'recovery', email, 5);
@@ -85,13 +84,6 @@ export class Recovery {
       user = eligible;
     }
 
-    let factorProven = false;
-
-    if (current?.id === user?.id && current?.level === 'full') {
-      requireFresh(current, this.config);
-      factorProven = true;
-    }
-
     let factor: Awaited<ReturnType<Factors['active']>>;
 
     if (user) {
@@ -110,7 +102,7 @@ export class Recovery {
           userId: user?.id,
           authVersion: user?.authVersion,
           email,
-          data: { requiredFactor: factor ? 'totp' : 'email', factorId: factor?.id, factorProven },
+          data: { requiredFactor: factor ? 'totp' : 'email', factorId: factor?.id },
         },
         true,
       ),
@@ -141,7 +133,7 @@ export class Recovery {
     sid: string,
     id: string,
     code: string,
-    { factor, resetPassword, current }: { factor?: Factor; resetPassword?: string; current?: Express.User } = {},
+    { factor, resetPassword }: { factor?: Factor; resetPassword?: string } = {},
   ) {
     const reserved = await this.proofs.reserve(sid, id, resetPassword === undefined ? 'recovery' : 'password_reset');
     let passwordHash: string | undefined;
@@ -168,17 +160,8 @@ export class Recovery {
 
       this.proofs.code(flow, code);
       const active = await this.factors.active(tx, user.id);
-      let proven = false;
 
-      if (current?.id === user.id && current.level === 'full') {
-        requireFresh(current, this.config);
-
-        await lockIdentity(tx, sid, current);
-
-        proven = true;
-      }
-
-      if (active && !proven) {
+      if (active) {
         if (flow.data.factorId !== active.id || flow.data.requiredFactor !== 'totp') {
           throw unavailable();
         }
@@ -195,7 +178,8 @@ export class Recovery {
 
         await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
 
-        await invalidate(tx, user.id);
+        // The response clears the requesting session after the reset commits.
+        await invalidate(tx, user.id, sid);
 
         return { user: null, email: user.email };
       }

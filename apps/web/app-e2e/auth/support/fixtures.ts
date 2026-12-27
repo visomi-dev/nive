@@ -530,8 +530,10 @@ export async function openAccount(page: Page): Promise<Locator> {
   return page.getByRole('main');
 }
 
-export async function logout(page: Page): Promise<void> {
-  const existing = page.getByRole('button', { name: 'Sign out', exact: true });
+export async function logout(page: Page, locale: 'en' | 'es' = 'en'): Promise<void> {
+  const name = locale === 'es' ? 'Cerrar sesión' : 'Sign out';
+  const heading = locale === 'es' ? 'Entra a Nive' : 'Sign in to Nive';
+  const existing = page.getByRole('button', { name, exact: true });
   const onAccountSurface = new URL(page.url()).hostname === 'app.nive.localhost';
 
   const directlyReachable = await existing.isVisible();
@@ -542,7 +544,7 @@ export async function logout(page: Page): Promise<void> {
 
   await existing.click();
 
-  await expect(page.getByRole('heading', { name: 'Sign in to Nive', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 }
 
 export async function requestRecoveryCode(
