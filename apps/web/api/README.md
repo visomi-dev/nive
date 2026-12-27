@@ -13,7 +13,7 @@ files, connect resources, migrate schemas or create seeds.
 | ---------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`               | PostgreSQL connection. Without it, public routes remain available and `/auth` returns 503.              |
 | `AUTH_ORIGIN`                | Password and Google sign-in origin in the gateway.                                                      |
-| `VAULT_ORIGIN`               | Exact Vault origin. Production requires `https://vault.gonive.com`. Its hostname is the WebAuthn RP ID. |
+| `VAULT_ORIGIN`               | Exact Vault origin, with a `vault.<parent>` hostname in production. Its hostname is the WebAuthn RP ID. |
 | `SESSION_SECRET`             | Shared high-entropy session/HMAC secret, at least 32 bytes.                                             |
 | `AUTH_TRUST_PROXY`           | Verified proxy CIDRs/addresses or explicit reviewed `1-hop`; unset/blank disables trust.                |
 | `SMTP_HOST`, `SMTP_PORT`     | SMTP server; port defaults to 587.                                                                      |

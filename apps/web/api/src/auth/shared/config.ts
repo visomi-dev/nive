@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { InjectionToken } from '@visomi-stack/backend-shared';
+import { validProductionVaultOrigins } from '@visomi-stack/web-backend-shared';
 
 export type AuthConfig = ReturnType<typeof authConfig>;
 
@@ -9,7 +10,7 @@ export const freshMaxAge = 5 * 60_000;
 export const AUTH_CONFIG = new InjectionToken<AuthConfig>('authentication config');
 
 export function authConfig(input: {
-  origin: string;
+  origin: string | undefined;
   authOrigin?: string;
   appOrigin?: string;
   siteOrigin?: string;
@@ -23,8 +24,13 @@ export function authConfig(input: {
 
   validateOrigins(surfaces);
 
-  if (process.env.NODE_ENV === 'production' && origin.origin !== 'https://vault.gonive.com') {
-    throw new Error('auth_configuration_invalid');
+  if (process.env.NODE_ENV === 'production') {
+    const auth = input.authOrigin === undefined ? undefined : parseOrigin(input.authOrigin);
+    const app = input.appOrigin === undefined ? undefined : parseOrigin(input.appOrigin);
+
+    if (!validProductionVaultOrigins(origin, auth, app)) {
+      throw new Error('auth_configuration_invalid');
+    }
   }
 
   validateTotpKey(input.totpKey);
@@ -35,6 +41,7 @@ export function authConfig(input: {
 
   return Object.freeze({
     ...input,
+    origin: origin.origin,
     vaultRpId: origin.hostname,
     appCookieName: origin.protocol === 'https:' ? '__Host-visomi.app' : 'visomi.app',
     authCookieName: origin.protocol === 'https:' ? '__Host-visomi.auth' : 'visomi.auth',
@@ -47,9 +54,9 @@ export function authConfig(input: {
   });
 }
 
-function parseOrigin(value: string): URL {
+function parseOrigin(value: string | undefined): URL {
   try {
-    return new URL(value);
+    return new URL(value ?? '');
   } catch {
     throw new Error('auth_configuration_invalid');
   }

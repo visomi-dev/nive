@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 
+import { validProductionVaultOrigins } from '@visomi-stack/web-backend-shared';
 import type { RequestHandler, Router } from 'express';
 
 import { handoffEntryButtonStyles, handoffStyles } from './handoff-styles';
@@ -41,7 +42,7 @@ export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOri
     new Set(urls.map((url) => url.hostname)).size !== urls.length ||
     auth.protocol !== vault.protocol ||
     app.protocol !== auth.protocol ||
-    (environment['NODE_ENV'] === 'production' && vault.origin !== 'https://vault.gonive.com')
+    (environment['NODE_ENV'] === 'production' && !validProductionVaultOrigins(vault, auth, app))
   ) {
     throw new Error('gateway_configuration_invalid');
   }
