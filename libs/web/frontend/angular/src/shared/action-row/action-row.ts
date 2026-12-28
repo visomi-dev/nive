@@ -14,6 +14,9 @@ const icons = {
   edit: 'M4 16v4h4L20 8l-4-4L4 16Zm9-9 4 4',
   settings: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-8 2v4',
   archive: 'M4 8h16V4H4v4Zm1 0v12h14V8m-10 4h6',
+  invite: 'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20a7 7 0 0 1 14 0m2-12v6m-3-3h6',
+  close: 'm6 6 12 12M18 6 6 18',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   details: 'M5 5h14v14H5zM8 9h8m-8 3h8m-8 3h5',
   statement: 'M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h8',
 } as const;

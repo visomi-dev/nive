@@ -57,6 +57,10 @@ export function formatLedgerRange(start: string, end: string, locale: string, in
   return locale.startsWith('es') ? range.replaceAll(' de ', ' ').replace('–', ' – ') : range;
 }
 
+export function ledgerCurrencyDisplay(accounts: readonly { currency: Currency }[]): 'code' | 'own' {
+  return new Set(accounts.map(({ currency }) => currency)).size > 1 ? 'code' : 'own';
+}
+
 export function formatLedgerMoney(
   minor: string,
   currency: Currency,

@@ -1,3 +1,4 @@
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
@@ -14,7 +15,7 @@ import { householdVaultScope } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { LedgerStore } from '../../finance/personal/ledger-store';
-import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 import { VaultUnlock } from '../../vault/unlock/vault-unlock';
 import { HouseholdDirectoryState } from '../household-directory';
 import { HouseholdStore } from '../household-store';
@@ -36,7 +37,18 @@ import {
 
 @Component({
   selector: 'app-household-copy-form',
-  imports: [Button, Heading, LedgerDate, LedgerMoney, NavigationHeading, NgTemplateOutlet, Select, Text, VaultUnlock],
+  imports: [
+    WelcomeArt,
+    Button,
+    Heading,
+    LedgerDate,
+    LedgerMoney,
+    NavigationHeading,
+    NgTemplateOutlet,
+    Select,
+    Text,
+    VaultUnlock,
+  ],
   providers: [...vaultWorkspaceProviders('personal'), LedgerStore, { provide: householdVaultScope, useValue: false }],
   templateUrl: './household-copy-form.html',
 })
@@ -59,7 +71,16 @@ export class HouseholdCopyForm {
   protected readonly error = signal(false);
   protected readonly capacityError = signal('');
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly initialDestination = input.required<HouseholdCopyDestination>({ alias: 'initial-destination' });
+
+  protected readonly currency = computed(() => this.initialDestination().currency);
+  protected readonly currencyDisplay = computed(() =>
+    ledgerCurrencyDisplay([...(this.personal.ledger()?.accounts ?? []), { currency: this.currency() }]),
+  );
+
   readonly household = input.required<VaultWorkspace>();
+
   protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));
   protected readonly ready = computed(() => {
     const workspace = this.active();
@@ -69,7 +90,6 @@ export class HouseholdCopyForm {
 
   readonly target = input.required<VaultTarget>();
   readonly movementId = input<string>();
-
   protected readonly rows = computed(() => {
     const ledger = this.personal.ledger();
     const only = this.movementId();
@@ -93,10 +113,6 @@ export class HouseholdCopyForm {
       return [{ entry, currency, reservedElsewhere }];
     });
   });
-
-  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly initialDestination = input.required<HouseholdCopyDestination>({ alias: 'initial-destination' });
-  protected readonly currency = computed(() => this.initialDestination().currency);
   protected readonly selected = computed(() => {
     const id = this.movementId();
     const row = this.rows()[0];

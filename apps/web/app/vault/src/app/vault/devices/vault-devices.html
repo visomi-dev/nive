@@ -11,12 +11,19 @@
   Devices
 </h1>
 
+<ng-content />
+
 <p appUI tone="muted">{{ vaultName() }}</p>
+
+@if (workspace.notice()) {
+  <p role="status">{{ workspace.notice() }}</p>
+}
 
 @if (workspace.canPair() && workspace.target()) {
   <a
     appUI="button"
-    class="min-h-11 w-fit"
+    class="min-h-11"
+    [class]="workspace.household ? 'w-full sm:w-fit' : 'w-fit'"
     routerLink="/vault/pairing"
     [queryParams]="workspace.pairingParams()"
     [state]="pairingReturn()"
@@ -91,10 +98,6 @@
   @if (!workspace.notice()) {
     <app-loading-skeleton delayed shape="rows" />
   }
-}
-
-@if (workspace.notice()) {
-  <p role="status">{{ workspace.notice() }}</p>
 }
 
 <ng-template #deviceRow let-device>

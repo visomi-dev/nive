@@ -162,6 +162,8 @@ export async function joinHousehold(
 
   await recipient.goto(url);
 
+  await recipient.getByText('What will I be able to see?', { exact: true }).click();
+
   await expect(recipient.getByText(/see the household’s full transaction history/)).toBeVisible(householdSync);
 
   await expect(recipient.locator('#household-view')).toHaveCount(0);
@@ -182,12 +184,12 @@ export async function joinHousehold(
 
   await expect(code).toHaveText(/^\d{4} \d{4}$/, { timeout: 20_000 });
 
-  await owner.getByRole('button', { name: 'Refresh members and invitations' }).click();
+  await owner.getByRole('button', { name: 'Refresh' }).click();
 
   await owner
     .getByRole('listitem')
     .filter({ hasText: name })
-    .getByRole('button', { name: 'Review enrollment' })
+    .getByRole('button', { name: 'Review and approve' })
     .click();
 
   const expectedCode = await code.innerText();
@@ -205,9 +207,7 @@ export async function joinHousehold(
 
   await owner.getByRole('button', { name: 'Approve device' }).click();
 
-  await expect(
-    owner.getByText('You approved the device. Ask the invitee to finish linking it.', { exact: true }),
-  ).toBeVisible({
+  await expect(owner.getByText(`Done. Ask ${name} to tap “Finish joining.”`, { exact: true })).toBeVisible({
     timeout: 35_000,
   });
 
@@ -233,11 +233,11 @@ export async function createHousehold(owner: Page, names?: { name: string; owner
     await owner.getByLabel('Household name', { exact: true }).fill(names.name);
   }
 
-  await owner.getByLabel('Display name', { exact: true }).fill(names?.owner ?? 'Synthetic owner');
+  await owner.getByLabel('Your name', { exact: true }).fill(names?.owner ?? 'Synthetic owner');
 
-  await owner.getByLabel('Household currency').selectOption('MXN');
+  await owner.getByLabel('Currency').selectOption('MXN');
 
-  await owner.getByRole('button', { name: 'Save household details' }).click();
+  await owner.getByRole('button', { name: 'Create my Household' }).click();
 
   await expect(owner.locator('#household-view')).toBeVisible();
 
@@ -251,9 +251,9 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   await row.getByRole('button', { name: 'Remove member' }).click();
 
-  await expect(owner.getByText(/still have copies of data or keys/)).toBeVisible();
+  await expect(owner.getByText(/keep copies of what they already received/)).toBeVisible();
 
-  await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
+  await owner.getByRole('button', { name: 'Remove from Household' }).click();
 
   await expect(row).toHaveCount(0, householdSync);
 
@@ -380,11 +380,11 @@ async function createPasskeyHousehold(page: Page) {
 
   await page.getByRole('button', { name: 'Use fingerprint or face', exact: true }).click();
 
-  await page.getByLabel('Display name').fill('Synthetic owner');
+  await page.getByLabel('Your name').fill('Synthetic owner');
 
-  await page.getByLabel('Household currency').selectOption('MXN');
+  await page.getByLabel('Currency').selectOption('MXN');
 
-  await page.getByRole('button', { name: 'Save household details', exact: true }).click();
+  await page.getByRole('button', { name: 'Create my Household', exact: true }).click();
 
   await expect(page.locator('#household-view')).toBeVisible();
 

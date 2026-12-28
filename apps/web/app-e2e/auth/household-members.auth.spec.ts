@@ -206,7 +206,7 @@ for (const [title, completeDuringClick] of [
         await route.fulfill({ response });
       });
 
-      await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
+      await owner.getByRole('button', { name: 'Remove from Household' }).click();
 
       const receipt = await committed.promise;
 

@@ -1237,7 +1237,7 @@ it.each(['current review', 'cancel', 'leave', 'new checkpoint'] as const)(
 
     await harness.fixture.whenStable();
 
-    button('Remove member and rotate key').click();
+    button('Remove from Household').click();
     expect(f.request).toHaveBeenCalledOnce();
 
     const finishPull = f.startPull(() => {

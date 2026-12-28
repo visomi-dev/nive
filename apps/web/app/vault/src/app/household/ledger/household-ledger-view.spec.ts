@@ -293,14 +293,17 @@ it('saves only once when two expense submits arrive before the queued write comp
 });
 
 it('edits, pauses and resumes a recurring expense and records it during background sync only after review', async () => {
-  const { backgroundSync, button, click, getLedger, host, input, open, render, save, submit } = setup();
+  const { backgroundSync, button, click, fixture, getLedger, host, input, open, render, save, submit } = setup();
+
+  fixture.componentRef.setInput('month', '2026-03');
 
   await open('expenses/recurring');
 
-  const month = input('Month');
+  host.querySelector<HTMLButtonElement>('button[aria-label="Previous month"]')!.click();
 
-  month.value = '2026-02';
-  month.dispatchEvent(new Event('change'));
+  await render();
+
+  expect(host.querySelector('.workspace-period [aria-live]')?.textContent).toContain('February 2026');
 
   await click('Add recurring expense');
 
@@ -335,9 +338,12 @@ it('edits, pauses and resumes a recurring expense and records it during backgrou
 
   const confirmation = host.querySelector('form')!;
 
-  expect(confirmation.textContent).toContain('$20.00');
-  expect(confirmation.textContent).toContain('20.00');
-  expect(confirmation.textContent).toContain('2026-02-08');
+  expect(confirmation.querySelector('dd')?.textContent?.trim()).toBe('$20');
+  expect(confirmation.querySelector('time')?.textContent?.trim()).toBe('Feb 8, 2026');
+  expect(confirmation.querySelector('time')?.dateTime).toBe('2026-02-08');
+  expect(button('Add recurring expense')).toBeUndefined();
+  expect(button('Edit')).toBeUndefined();
+  expect(button('Pause recurring expense')).toBeUndefined();
   expect(confirmation.textContent).toContain(owner.name);
   expect(save).toHaveBeenCalledTimes(4);
   expect(button('Record expense')?.disabled).toBe(false);

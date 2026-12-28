@@ -41,7 +41,20 @@
         @if (action() === 'import') {
           <ng-container i18n="@@personalImportStatement">Import bank statement</ng-container>
         } @else if (id() === 'add') {
-          <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+          @switch (addKind()) {
+            @case ('expense') {
+              <ng-container i18n="@@personalAddExpense">Add expense</ng-container>
+            }
+            @case ('income') {
+              <ng-container i18n="@@personalAddIncome">Add income</ng-container>
+            }
+            @case ('transfer') {
+              <ng-container i18n="@@personalAddTransfer">Add transfer</ng-container>
+            }
+            @default {
+              <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+            }
+          }
         } @else if (action() === 'edit') {
           <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
         } @else if (detail(); as entry) {

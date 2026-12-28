@@ -88,6 +88,7 @@ export class AccountSavings {
   readonly through = input<string>();
 
   readonly account = input.required<Pick<Ledger['accounts'][number], 'id' | 'name' | 'currency' | 'archived'>>();
+
   protected readonly data = computed(() => {
     const ledger = this.store.ledger();
 
@@ -96,6 +97,8 @@ export class AccountSavings {
   protected readonly latest = computed(() => this.data()?.valuations.at(-1));
   protected readonly prefix = computed(() => `personal-savings-${this.account().id}`);
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly showValuation = input(true, { alias: 'show-valuation' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
@@ -234,7 +237,8 @@ export class AccountSavings {
   ) {
     const confirmation = this.confirmation()!;
     const account = this.account();
-    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
+    const money = (minor: string) =>
+      formatLedgerMoney(minor, account.currency, this.locale, this.currencyDisplay(), true);
     const date = (value: string) => formatLedgerDate(value, this.locale);
 
     if (operation.kind === 'record_valuation') {

@@ -15,12 +15,14 @@
   @if (showValuation()) {
     @if (latest(); as value) {
       <p appUI i18n="@@personalLatestValuation">
-        Latest value {{ value.valueMinor | ledgerMoney: code : 'own' : true }} on {{ value.date | ledgerDate }}
+        Latest value {{ value.valueMinor | ledgerMoney: code : currencyDisplay() : true }} on
+        {{ value.date | ledgerDate }}
       </p>
 
       @if (data()?.latestReturn; as result) {
         <p appUI tone="muted" i18n="@@personalValuationReturn">
-          Return {{ result.returnMinor | ledgerMoney: code : 'own' : true }} from {{ result.fromDate | ledgerDate }} to
+          Return {{ result.returnMinor | ledgerMoney: code : currencyDisplay() : true }} from
+          {{ result.fromDate | ledgerDate }} to
           {{ result.throughDate | ledgerDate }}
         </p>
       } @else {
@@ -47,8 +49,8 @@
           </h3>
 
           <p appUI i18n="@@personalGoalProgress">
-            {{ item.progressMinor | ledgerMoney: code : 'own' : true }} of
-            {{ item.targetMinor | ledgerMoney: code : 'own' : true }} · Due
+            {{ item.progressMinor | ledgerMoney: code : currencyDisplay() : true }} of
+            {{ item.targetMinor | ledgerMoney: code : currencyDisplay() : true }} · Due
             {{ item.targetDate | ledgerDate }}
           </p>
         </li>

@@ -127,7 +127,7 @@
         <span aria-hidden="true">›</span>
       </button>
     </div>
-  } @else {
+  } @else if (id() !== 'add') {
     <p appUI tone="muted" uiSize="sm" i18n="@@budgetPeriodDates">
       {{ selected.start | ledgerDate }} to {{ selected.end | ledgerDate }}
     </p>

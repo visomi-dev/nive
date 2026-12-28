@@ -139,7 +139,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   const movementAmount = movements.getByLabel('Amount', { exact: true });
   const categoryField = movements.getByRole('textbox', { name: 'Category', exact: true });
   const noteField = movements.getByLabel('Note', { exact: true });
-  const add = async (amount: string, note: string, category = '') => {
+  const add = async (kind: 'expense' | 'transfer', amount: string, note: string, category = '') => {
     await movementAmount.fill(amount);
 
     await categoryField.fill(category);
@@ -158,7 +158,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
     await expect(noteField).toHaveValue('');
 
-    await expect(movements.getByRole('heading', { name: 'Add movement', level: 1 })).toBeFocused();
+    await expect(movements.getByRole('heading', { name: `Add ${kind}`, level: 1 })).toBeFocused();
 
     await personalTopic(page, 'movements');
 
@@ -175,7 +175,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movementDate.fill(today);
 
-  await add('12', 'Synthetic books', 'Books');
+  await add('expense', '12', 'Synthetic books', 'Books');
 
   await personalTopic(page, 'budget');
 
@@ -205,7 +205,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movementDate.fill(today);
 
-  await add('25', 'Synthetic transfer');
+  await add('transfer', '25', 'Synthetic transfer');
 
   await checkBalances('$63', '$25');
 
@@ -319,7 +319,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movementDate.fill('2025-06-15');
 
-  await add('5', 'Synthetic groceries', 'Groceries');
+  await add('expense', '5', 'Synthetic groceries', 'Groceries');
 
   await checkBalances('$77', 'No balance yet');
 

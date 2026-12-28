@@ -47,7 +47,14 @@ import { PersonalState } from '../personal-state';
 import { personalAccountBalances, totalsByCurrency } from '../personal-summary';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { debtPlanFragment, LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
+import {
+  debtPlanFragment,
+  LedgerDate,
+  LedgerMoney,
+  formatLedgerDate,
+  formatLedgerMoney,
+  ledgerCurrencyDisplay,
+} from '../ledger-view';
 
 import { AccountDebtPlan } from './account-debt-plan';
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
@@ -175,14 +182,7 @@ export class Accounts {
 
     return this.debts ? balances.filter(({ profile }) => profile?.kind === 'debt') : balances;
   });
-  protected readonly multipleCurrencies = computed(
-    () =>
-      new Set(
-        this.records()
-          .filter(({ withoutBalance }) => !withoutBalance)
-          .map((account) => account.currency),
-      ).size > 1,
-  );
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()?.accounts ?? []));
   protected readonly detail = computed(() => this.records().find(({ id }) => id === this.id()));
   protected readonly totals = computed(() =>
     totalsByCurrency(
@@ -458,7 +458,13 @@ export class Accounts {
         }
 
         const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
-        const balance = formatLedgerMoney(account.balanceMinor, account.currency, this.locale, 'own', true);
+        const balance = formatLedgerMoney(
+          account.balanceMinor,
+          account.currency,
+          this.locale,
+          ledgerCurrencyDisplay(ledger.accounts),
+          true,
+        );
 
         return this.confirmation().request(
           {
@@ -486,7 +492,8 @@ export class Accounts {
 
   private reviewProfile(updated: Ledger, id: string, commit: CommitLedgerChange, before?: Ledger) {
     const account = accountBalances(updated).find((entry) => entry.id === id)!;
-    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, 'own', true);
+    const display = ledgerCurrencyDisplay(updated.accounts);
+    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, display, true);
     const type = this.profileLabel(account);
     const balance = money(account.balanceMinor);
     const lines = [
@@ -505,7 +512,7 @@ export class Accounts {
     }
 
     if (profile?.kind === 'debt') {
-      lines.push(...this.describeDebt(profile, account.currency));
+      lines.push(...this.describeDebt(profile, account.currency, display));
     }
 
     return this.confirmation().request(
@@ -521,8 +528,12 @@ export class Accounts {
     );
   }
 
-  private describeDebt(profile: Extract<AccountProfile, { kind: 'debt' }>, code: Currency): string[] {
-    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale, 'own', true);
+  private describeDebt(
+    profile: Extract<AccountProfile, { kind: 'debt' }>,
+    code: Currency,
+    display: 'code' | 'own',
+  ): string[] {
+    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale, display, true);
     const rate = ratePercent(profile.annualRateBps);
     const lines = [
       $localize`:@@personalProfileReviewRate:Annual rate for estimates ${rate}:rate:% · Payment day ${profile.paymentDay}:day:`,

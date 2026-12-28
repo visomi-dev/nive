@@ -64,16 +64,16 @@
     @if (result.proposal; as plan) {
       <p appUI role="status" i18n="@@personalDebtPlanReviewed">
         Starts {{ plan.snapshot.startMonth | ledgerDate: true }} · Monthly cap
-        {{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency : 'own' : true }}
+        {{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency : currencyDisplay() : true }}
       </p>
 
       <ul class="grid gap-2">
         @for (debt of result.forecast.debts; track debt.accountId) {
           <li i18n="@@personalDebtPlanForecast">
             {{ debt.accountName }} · First payment
-            {{ debt.firstPaymentMinor | ledgerMoney: account().currency : 'own' : true }} · Estimated payoff
+            {{ debt.firstPaymentMinor | ledgerMoney: account().currency : currencyDisplay() : true }} · Estimated payoff
             {{ debt.estimatedPayoffDate! | ledgerDate }} · Estimated interest
-            {{ debt.estimatedInterestMinor! | ledgerMoney: account().currency : 'own' : true }}
+            {{ debt.estimatedInterestMinor! | ledgerMoney: account().currency : currencyDisplay() : true }}
           </li>
         }
       </ul>

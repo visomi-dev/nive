@@ -111,7 +111,17 @@ test(
     const recurring = 'Synthetic internet';
     const account = 'Synthetic personal cash';
     const movement = 'Synthetic personal groceries';
-    const month = '2026-02';
+    const previous = new Date();
+
+    previous.setUTCDate(1);
+    previous.setUTCMonth(previous.getUTCMonth() - 1);
+    const dueDate = new Date(previous);
+
+    dueDate.setUTCDate(8);
+    const dueDateLabel = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(dueDate);
+    const monthName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+      previous,
+    );
     const navigate = (name: string) =>
       page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true }).click();
 
@@ -133,23 +143,23 @@ test(
 
     await page.getByRole('button', { name: 'Create PIN' }).click();
 
-    await page.getByLabel('Display name').fill(owner);
+    await page.getByLabel('Your name').fill(owner);
 
-    await page.getByLabel('Household currency').selectOption('MXN');
+    await page.getByLabel('Currency').selectOption('MXN');
 
-    await page.getByRole('button', { name: 'Save household details' }).click();
+    await page.getByRole('button', { name: 'Create my Household' }).click();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.getByRole('link', { name: 'View all', exact: true }).click();
 
-    await page.getByLabel('Month', { exact: true }).fill(month);
+    await page.getByRole('button', { name: 'Previous month', exact: true }).click();
 
     await page.getByRole('link', { name: 'Recurring expenses', exact: true }).click();
 
     await expect(page).toHaveURL('/en/household/expenses/recurring');
 
-    await expect(page.getByLabel('Month', { exact: true })).toHaveValue(month);
+    await expect(page.locator('.workspace-period [aria-live]')).toHaveText(monthName);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
@@ -182,7 +192,7 @@ test(
 
     await expect(review.getByText('$24.50')).toBeVisible();
 
-    await expect(review.getByText(`${month}-08`)).toBeVisible();
+    await expect(review.getByText(dueDateLabel, { exact: true })).toBeVisible();
 
     await expect(review.getByText(owner)).toBeVisible();
 
@@ -292,7 +302,7 @@ test(
       new Date(date),
     );
 
-    await expect(share.getByText(`${movement} · ${displayDate} · MXN 16.75`, { exact: true })).toBeVisible();
+    await expect(share.getByText(`${movement} · ${displayDate} · $16.75`, { exact: true })).toBeVisible();
 
     await expect(share.getByRole('combobox', { name: 'Share as' })).toHaveValue('expense');
 

@@ -109,11 +109,11 @@ test(
 
     await page.getByLabel('Household name', { exact: true }).fill(household);
 
-    await page.getByLabel('Display name', { exact: true }).fill('Synthetic owner');
+    await page.getByLabel('Your name', { exact: true }).fill('Synthetic owner');
 
-    await page.getByLabel('Household currency').selectOption('MXN');
+    await page.getByLabel('Currency').selectOption('MXN');
 
-    await page.getByRole('button', { name: 'Save household details' }).click();
+    await page.getByRole('button', { name: 'Create my Household' }).click();
 
     await expect(page.getByRole('heading', { name: 'Invite members', exact: true })).toBeFocused();
 
@@ -215,7 +215,7 @@ test(
 
     await expect(page.locator('[data-household-paid]')).toHaveText('$16.25');
 
-    await expect(page.locator('[data-household-contributed]')).toHaveText('$35 contributed');
+    await expect(page.locator('[data-household-contributed]')).toHaveText('Contributed $35');
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
@@ -498,11 +498,11 @@ test(
 
     await page.getByLabel('Household name', { exact: true }).fill('Synthetic shared home');
 
-    await page.getByLabel('Display name', { exact: true }).fill('Synthetic owner');
+    await page.getByLabel('Your name', { exact: true }).fill('Synthetic owner');
 
-    await page.getByLabel('Household currency').selectOption('MXN');
+    await page.getByLabel('Currency').selectOption('MXN');
 
-    await button(page, 'Save household details').click();
+    await button(page, 'Create my Household').click();
 
     await expect(heading(page, 'Invite members')).toBeFocused();
 
@@ -522,7 +522,7 @@ test(
 
     await screenshot(page, '03-bring-expenses');
 
-    await bring.getByRole('checkbox', { name: /Synthetic groceries · Dec 14, 2026 · MXN 24.50/ }).check();
+    await bring.getByRole('checkbox', { name: 'Synthetic groceries · Dec 14, 2026 · $24.50', exact: true }).check();
 
     const transferRow = bring.getByRole('listitem').filter({ hasText: contribution });
 
@@ -546,7 +546,7 @@ test(
 
     await expect(page.locator('[data-household-paid]')).toHaveText('$24.50');
 
-    await expect(page.locator('[data-household-contributed]')).toHaveText('$2 contributed');
+    await expect(page.locator('[data-household-contributed]')).toHaveText('Contributed $2');
 
     await page.getByRole('link', { name: 'View all', exact: true }).click();
 

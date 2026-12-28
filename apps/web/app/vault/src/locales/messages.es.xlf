@@ -6097,8 +6097,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdProfile" datatype="html">
-        <source>Set up your household</source>
-        <target>Configura tu hogar</target>
+        <source> Name your Household </source>
+        <target>Ponle nombre a tu Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">174,177</context>
@@ -6106,7 +6106,7 @@
       </trans-unit>
       <trans-unit id="guidedHouseholdName" datatype="html">
         <source>Household name</source>
-        <target>Nombre del hogar</target>
+        <target>Nombre del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">179</context>
@@ -6122,14 +6122,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">66</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdCurrency" datatype="html">
-        <source>Household currency</source>
-        <target>Moneda del hogar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">190,191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCurrencyHelp" datatype="html">
@@ -6157,8 +6149,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdStartLedger" datatype="html">
-        <source> Save household details </source>
-        <target>Guardar datos del hogar</target>
+        <source> Create my Household </source>
+        <target>Crear mi Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">226,227</context>
@@ -6232,14 +6224,6 @@
           <context context-type="linenumber">42</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdJoinHeading" datatype="html">
-        <source>Join a household</source>
-        <target>Unirte a un hogar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">2,4</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdVerifyInviteEmail" datatype="html">
         <source>Verify the invited email address, then reopen the invitation.</source>
         <target>Verifica el correo electrónico de la invitación y vuelve a abrirla.</target>
@@ -6273,8 +6257,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdJoinApproved" datatype="html">
-        <source>Your device is approved</source>
-        <target>Tu dispositivo fue aprobado</target>
+        <source>You’ve been approved</source>
+        <target>Ya te aprobaron</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">27,30</context>
@@ -6306,7 +6290,7 @@
       </trans-unit>
       <trans-unit id="householdFinishJoining" datatype="html">
         <source> Finish joining </source>
-        <target>Terminar de unirte</target>
+        <target>Terminar de unirme</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">51,53</context>
@@ -6329,24 +6313,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingApproval" datatype="html">
-        <source> Waiting for device approval </source>
-        <target>Esperando aprobación del dispositivo</target>
+        <source>Give this code to your inviter</source>
+        <target>Dale este código a quien te invitó</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">72,75</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecipientCodeHelp" datatype="html">
-        <source> Give this code to the Household owner or co-admin while this page is open. </source>
-        <target>Dale este código a quien administra el hogar mientras esta página esté abierta.</target>
+        <source>Leave this page open.</source>
+        <target>Deja esta página abierta.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">77,80</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInvited" datatype="html">
-        <source>You’re invited to join a household</source>
-        <target>Te invitaron a unirte a un hogar</target>
+        <source>You’re invited to a Household</source>
+        <target>Te invitaron a un Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">90,93</context>
@@ -6369,8 +6353,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdSetupDevice" datatype="html">
-        <source> Choose how to unlock Household </source>
-        <target>Elige cómo desbloquear tu hogar</target>
+        <source>Join the Household</source>
+        <target>Entra al Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">109,112</context>
@@ -6477,8 +6461,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyEmpty" datatype="html">
-        <source>There are no expenses to bring.</source>
-        <target>No hay gastos para llevar.</target>
+        <source>Bring your Personal expenses into the Household.</source>
+        <target>Trae tus gastos de Personal al Hogar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
           <context context-type="linenumber">85,90</context>
@@ -6538,14 +6522,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.ts</context>
           <context context-type="linenumber">225</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdMonth" datatype="html">
-        <source>Month</source>
-        <target>Mes</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">18</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSpent" datatype="html">
@@ -6729,8 +6705,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdEmpty" datatype="html">
-        <source>There are no household transactions yet.</source>
-        <target>Todavía no hay movimientos del hogar.</target>
+        <source>See what everyone spends and contributes.</source>
+        <target>Ve cuánto gasta y aporta cada quien.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">302,305</context>
@@ -6818,8 +6794,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdNoRecurring" datatype="html">
-        <source>No recurring expenses yet.</source>
-        <target>Aún no hay gastos recurrentes.</target>
+        <source>Keep track of expenses that come up every month.</source>
+        <target>Lleva la cuenta de los gastos que se repiten cada mes.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">464,468</context>
@@ -7082,24 +7058,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveConfirm" datatype="html">
-        <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/> from this household? </source>
-        <target>¿Quitar a <x id="INTERPOLATION" equiv-text="{{ name(member) }}" /> de este hogar?</target>
+        <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/>? </source>
+        <target>¿Quitar a <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/>?</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">110,113</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemovalDisclosure" datatype="html">
-        <source> The household will rotate its key. This member will lose access to new changes. They may still have copies of data or keys they already received. </source>
-        <target>Se cambiará la clave del hogar. Esta persona perderá el acceso a los cambios nuevos. Puede conservar copias de los datos o las claves que ya recibió.</target>
+        <source> They won’t see new changes. They may keep copies of what they already received. </source>
+        <target>Ya no verá los cambios nuevos. Puede conservar copias de lo que ya recibió.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">114,118</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConfirmRemoval" datatype="html">
-        <source> Remove member and rotate key </source>
-        <target>Quitar integrante y cambiar la clave</target>
+        <source> Remove from Household </source>
+        <target>Quitar del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">132,134</context>
@@ -7114,8 +7090,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteCopyOnce" datatype="html">
-        <source>Copy the link before closing this window.</source>
-        <target>Copia el enlace antes de cerrar esta ventana.</target>
+        <source>This link is shown only once.</source>
+        <target>Este enlace solo se muestra una vez.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">146,148</context>
@@ -7130,8 +7106,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyInvite" datatype="html">
-        <source> Copy invitation link </source>
-        <target>Copiar enlace de invitación</target>
+        <source> Copy link </source>
+        <target>Copiar enlace</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">162,165</context>
@@ -7170,24 +7146,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdReviewEnrollment" datatype="html">
-        <source> Review enrollment </source>
-        <target>Revisar solicitud de vinculación</target>
+        <source> Review and approve </source>
+        <target>Revisar y aprobar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">224,225</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingInvitee" datatype="html">
-        <source>Waiting for invitee</source>
-        <target>Esperando a la persona invitada</target>
+        <source>Waiting to join</source>
+        <target>Esperando a que entre</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">227,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRevokeInvite" datatype="html">
-        <source> Revoke invitation </source>
-        <target>Revocar invitación</target>
+        <source> Cancel invitation </source>
+        <target>Cancelar invitación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">240,241</context>
@@ -7227,8 +7203,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRefreshMembers" datatype="html">
-        <source> Refresh members and invitations </source>
-        <target>Actualizar integrantes e invitaciones</target>
+        <source> Refresh </source>
+        <target>Actualizar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">346,350</context>
@@ -7275,8 +7251,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdMemberApproved" datatype="html">
-        <source>You approved the device. Ask the invitee to finish linking it.</source>
-        <target>Aprobaste el dispositivo. Pídele a la persona invitada que termine de vincularlo.</target>
+        <source>Done. Ask <x id="name" equiv-text="review.label"/> to tap “Finish joining.”</source>
+        <target>Listo. Pídele a <x id="name" equiv-text="review.label"/> que toque «Terminar de unirme».</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
           <context context-type="linenumber">303</context>
@@ -7496,14 +7472,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
           <context context-type="linenumber">191,193</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdNoOldBackups" datatype="html">
-        <source>There are no older backups to remove.</source>
-        <target>No hay respaldos anteriores que quitar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
-          <context context-type="linenumber">195,200</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdBackupRetired" datatype="html">
@@ -9585,6 +9553,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
           <context context-type="linenumber">48,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdReviewOnlyInvited" datatype="html">
+        <source>Approve only if you invited this person and they gave you the code.</source>
+        <target>Aprueba solo si tú invitaste a esta persona y te dio el código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
+          <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultReviewOnlyYours" datatype="html">
@@ -12003,8 +11979,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdPutIn" datatype="html">
-        <source><x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> contributed</source>
-        <target><x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> de aportación</target>
+        <source> Contributed <x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> </source>
+        <target>Aportó <x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">87,88</context>
@@ -13144,6 +13120,102 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
           <context context-type="linenumber">215,216</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCreateHeading" datatype="html">
+        <source> Create your Household </source>
+        <target>Crea tu Hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">32,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFullHistory" datatype="html">
+        <source>What will I be able to see?</source>
+        <target>¿Qué voy a poder ver?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">21,23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteShareError" datatype="html">
+        <source>We couldn’t share the link. Copy it to send it yourself.</source>
+        <target>No pudimos compartir el enlace. Cópialo para enviarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">199</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdProfileCurrency" datatype="html">
+        <source>Currency</source>
+        <target>Moneda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">288,289</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdProfileName" datatype="html">
+        <source>Your name</source>
+        <target>Tu nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">282</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSameUnlock" datatype="html">
+        <source>Open it the same way as your private space.</source>
+        <target>Lo abres igual que tu espacio personal.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
+          <context context-type="linenumber">116,117</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSendLink" datatype="html">
+        <source>Send this link to <x id="INTERPOLATION" equiv-text="{{ link.name }}"/>.</source>
+        <target>Mándale este enlace a <x id="INTERPOLATION" equiv-text="{{ link.name }}"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">229,230</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdShareInvite" datatype="html">
+        <source> Share link </source>
+        <target>Compartir enlace</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">239,242</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdWantsToJoin" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ inviteName(invite) }}"/> wants to join</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ inviteName(invite) }}"/> quiere entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddExpense" datatype="html">
+        <source>Add expense</source>
+        <target>Agregar gasto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddIncome" datatype="html">
+        <source>Add income</source>
+        <target>Agregar ingreso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddTransfer" datatype="html">
+        <source>Add transfer</source>
+        <target>Agregar transferencia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">52,54</context>
         </context-group>
       </trans-unit>
     </body>

@@ -1,3 +1,4 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterRenderEffect, computed, inject, signal, untracked } from '@angular/core';
@@ -25,6 +26,7 @@ type Setup = { replaceId?: string } & (
 @Component({
   selector: 'app-household-recovery',
   imports: [
+    ActionRow,
     Button,
     DatePipe,
     Field,

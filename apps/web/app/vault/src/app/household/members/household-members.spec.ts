@@ -56,6 +56,7 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
         useValue: {
           ledger: () => ({ members: [{ id: memberId, name: 'Synthetic member' }] }),
           blocksEnabled: () => false,
+          saveInviteLabel: vi.fn(),
         },
       },
       { provide: Session, useValue: { user: () => ({ id: ownerId }), cancellation: () => session.signal } },
@@ -140,9 +141,13 @@ it('discloses retained copies before removal and passes the scoped server decisi
 
   await fixture.whenStable();
 
-  expect(host.textContent).toContain('They may still have copies of data or keys they already received.');
-  expect(host.querySelector('#household-remove-heading')).toBe(fixture.nativeElement.ownerDocument.activeElement);
-  expect(button('Remove member and rotate key')?.disabled).toBe(true);
+  expect(host.textContent).toContain('They may keep copies of what they already received.');
+  const heading = host.querySelector('#household-remove-heading');
+
+  expect(heading).toBe(fixture.nativeElement.ownerDocument.activeElement);
+  expect(heading?.closest('li')?.textContent).toContain('Synthetic member');
+  expect(heading?.closest('li')?.textContent).not.toContain('Appoint co-admin');
+  expect(button('Remove from Household')?.disabled).toBe(true);
   expect(api).not.toHaveBeenCalled();
   expect(changeMembership).not.toHaveBeenCalled();
 
@@ -150,7 +155,7 @@ it('discloses retained copies before removal and passes the scoped server decisi
 
   await fixture.whenStable();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -188,7 +193,7 @@ it('keeps a rejected removal open and fetches a new decision on the next click',
 
   await fixture.whenStable();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -200,7 +205,7 @@ it('keeps a rejected removal open and fetches a new decision on the next click',
   expect(changeMembership).toHaveBeenCalledOnce();
   expect(refresh).not.toHaveBeenCalled();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -239,7 +244,7 @@ it('shows the retry message and keeps the review open when the workspace cannot 
 
   await fixture.whenStable();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -263,7 +268,7 @@ it('asks the user to check the list when the removal outcome is unknown', async 
 
   await fixture.whenStable();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -290,7 +295,7 @@ it.each(['leave', 'lock', 'sign out'])('stays silent on a pending removal failur
 
   await fixture.whenStable();
 
-  button('Remove member and rotate key')!.click();
+  button('Remove from Household')!.click();
 
   await fixture.whenStable();
 
@@ -373,3 +378,68 @@ it.each(['short', 'long', 'failure'] as const)('handles a %s roster request', as
     document.documentElement.style.removeProperty('--ui-loading-delay-ms');
   }
 });
+
+it.each(['unavailable', 'rejected', 'cancelled'] as const)(
+  'keeps copying available when sharing is %s',
+  async (outcome) => {
+    const { fixture, api, host, button } = await render('owner', 'invitations');
+    const share = vi
+      .fn()
+      .mockRejectedValue(new DOMException('', outcome === 'cancelled' ? 'AbortError' : 'NotAllowedError'));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const navigator = host.ownerDocument.defaultView!.navigator;
+
+    const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: outcome === 'unavailable' ? undefined : share,
+    });
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    try {
+      api.mockResolvedValue({ id: memberId, secret: 'A'.repeat(43) });
+      host.querySelector<HTMLInputElement>('input[name=label]')!.value = 'Synthetic invitee';
+      host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+      await fixture.whenStable();
+
+      const shareButton = button('Share link');
+
+      expect(share).not.toHaveBeenCalled();
+
+      if (outcome === 'unavailable') {
+        expect(shareButton).toBeUndefined();
+      } else {
+        shareButton!.click();
+
+        await fixture.whenStable();
+
+        expect(share).toHaveBeenCalledOnce();
+      }
+
+      expect(button('Share link') !== undefined).toBe(outcome === 'cancelled');
+      expect(host.querySelector('[role=alert]') !== null).toBe(outcome === 'rejected');
+      button('Copy link')!.click();
+
+      await fixture.whenStable();
+
+      expect(writeText).toHaveBeenCalledWith(host.querySelector<HTMLInputElement>('#household-invite-link')?.value);
+      expect(host.querySelector('[role=status]')?.textContent).toContain('Invitation link copied.');
+    } finally {
+      if (originalShare) {
+        Object.defineProperty(navigator, 'share', originalShare);
+      } else {
+        Reflect.deleteProperty(navigator, 'share');
+      }
+
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
+  },
+);

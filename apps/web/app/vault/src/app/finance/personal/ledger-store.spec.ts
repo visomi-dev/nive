@@ -1,3 +1,4 @@
+import { Session } from '@nive/web-angular/auth/session/session';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { addAccount, emptyLedger, LedgerUpgradeRequired, type Ledger } from '@nive/finance';
@@ -46,7 +47,15 @@ function setup() {
     privateResource: { object, readObject, guard: () => vaultReady },
   };
 
-  TestBed.configureTestingModule({ providers: [LedgerStore, { provide: VaultWorkspace, useValue: workspace }] });
+  const session = new AbortController();
+
+  TestBed.configureTestingModule({
+    providers: [
+      LedgerStore,
+      { provide: VaultWorkspace, useValue: workspace },
+      { provide: Session, useValue: { cancellation: () => session.signal } },
+    ],
+  });
 
   return {
     store: TestBed.inject(LedgerStore),

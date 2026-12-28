@@ -6,6 +6,8 @@
   }
 </h1>
 
+<ng-content select="[household-status]" />
+
 @if (capacityError(); as message) {
   <p appUI role="alert">{{ message }}</p>
 } @else if (busy() || active().interactiveBusy() || (active().busy() && !ready())) {
@@ -53,10 +55,7 @@
               {{ movement.date | ledgerDate }}
               @if (row.currency; as code) {
                 ·
-                {{
-                  movement.amountMinor
-                    | ledgerMoney: code : (movementId() && code === currency() ? 'own' : 'code') : !!movementId()
-                }}
+                {{ movement.amountMinor | ledgerMoney: code : currencyDisplay() : true }}
               }
             </ng-template>
           </div>
@@ -88,12 +87,23 @@
           }
         </li>
       } @empty {
-        <p appUI i18n="@@householdCopyEmpty">There are no expenses to bring.</p>
+        <li class="grid gap-3">
+          <app-welcome-art kind="spend" prefix="household-copy-empty" class="block w-full max-w-48" />
+
+          <p appUI i18n="@@householdCopyEmpty">Bring your Personal expenses into the Household.</p>
+        </li>
       }
     </ul>
   }
 } @else {
-  <button appUI type="button" variant="secondary" class="w-fit" (click)="reopen()" i18n="@@householdCopyRetryOpen">
+  <button
+    appUI
+    type="button"
+    variant="secondary"
+    class="w-full sm:w-fit"
+    (click)="reopen()"
+    i18n="@@householdCopyRetryOpen"
+  >
     Retry opening vault
   </button>
 }
@@ -105,7 +115,7 @@
 @let canShare = ready() && !capacityError() && !busy() && !active().interactiveBusy();
 <div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden sm:flex-row' : 'contents'">
   @if (canShare && (phase() !== 'personal' || selected().size)) {
-    <button appUI type="button" [class]="movementId() ? 'w-full sm:w-fit' : 'w-fit'" (click)="save()">
+    <button appUI type="button" class="w-full sm:w-fit" (click)="save()">
       @if (movementId()) {
         <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
       } @else {
@@ -119,7 +129,7 @@
       appUI
       type="button"
       [variant]="movementId() ? 'secondary' : 'ghost'"
-      [class]="movementId() ? 'w-full sm:w-fit' : 'w-fit ui-quiet-action'"
+      class="w-full sm:w-fit"
       (click)="skip()"
     >
       @if (movementId()) {
