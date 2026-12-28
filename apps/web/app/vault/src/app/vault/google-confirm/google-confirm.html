@@ -1,0 +1,41 @@
+<app-auth-shell>
+  <section class="flex min-w-0 flex-col gap-4">
+    <h1 appUI appNavigationHeading [appHeadingFocusOnDocumentEntry]="true" i18n="@@googleExistingAccount">
+      You have a Nive account
+    </h1>
+
+    @if (expired()) {
+      <div appUI="alert" tone="warning" role="status" i18n="@@googleConfirmationExpired">
+        This confirmation expired. Start again to connect Google.
+      </div>
+    } @else if (available()) {
+      <p appUI tone="muted" i18n="@@googleConfirmAccountHint">Confirm it’s you to connect Google.</p>
+
+      <button
+        appUI
+        type="button"
+        class="min-h-12 w-full"
+        [disabled]="action.busy()"
+        [uiBusy]="action.pending() === 'confirm'"
+        (click)="confirm()"
+        i18n="@@googleUsePasskey"
+      >
+        Use fingerprint or face
+      </button>
+    }
+
+    <app-auth-feedback [action]="action" />
+
+    <button
+      appUI
+      type="button"
+      variant="ghost"
+      class="min-h-11 ui-quiet-action self-start"
+      [disabled]="action.busy()"
+      (click)="returnToAuth()"
+      i18n="@@googleCancelConfirmation"
+    >
+      Cancel
+    </button>
+  </section>
+</app-auth-shell>

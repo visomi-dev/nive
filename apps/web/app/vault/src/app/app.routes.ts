@@ -7,6 +7,10 @@ import { householdMatcher } from './household/household-route';
 
 export const appRoutes: Routes = [
   {
+    path: 'vault/google-confirm',
+    loadComponent: () => import('./vault/google-confirm/google-confirm').then((m) => m.GoogleConfirmPasskey),
+  },
+  {
     path: 'vault/change-proof',
     loadComponent: () => import('./vault/change-proof/confirm-change').then((m) => m.ConfirmChange),
   },

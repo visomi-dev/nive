@@ -86,12 +86,17 @@ describe('Google configuration and proof races', () => {
   });
 });
 
-it('does not let a provider result skip an SMTP proof attached concurrently', async () => {
+it.each([
+  { proof: 'an SMTP proof', changes: { codeHash: 'requires-email' } },
+  { proof: 'existing-account confirmation', changes: { data: { nonce: 'synthetic', googleAccount: {} } } },
+])('does not let a provider result skip $proof discovered at the lock', async ({ changes }) => {
   const pending = { ...flow, purpose: 'google_login', data: { nonce: 'synthetic' } };
   const proofs = {
     reserveContinuation: vi.fn().mockResolvedValue(pending),
-    locked: vi.fn().mockResolvedValue({ ...pending, codeHash: 'requires-email' }),
-  } as unknown as Flows;
+    locked: vi.fn().mockResolvedValue({ ...pending, ...changes }),
+    consume: vi.fn(),
+    issue: vi.fn(),
+  };
   const f = storage([[], [], [], [user]]);
   const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload: () => ({
@@ -110,9 +115,50 @@ it('does not let a provider result skip an SMTP proof attached concurrently', as
         { provide: Flows, useValue: proofs },
       ]).complete(session.sid, flow.id, 'synthetic', 'en'),
     ).rejects.toMatchObject({ code: 'verification_failed' });
+
+    expect(proofs.locked).toHaveBeenCalledExactlyOnceWith(f.tx, session.sid, flow.id, 'google_login');
+    expect(proofs.consume).not.toHaveBeenCalled();
+    expect(proofs.issue).not.toHaveBeenCalled();
   } finally {
     verify.mockRestore();
   }
+});
+
+it.each([true, false])('offers only existing methods after proving Google email (passkey: %s)', async (passkey) => {
+  const candidate = {
+    ...flow,
+    purpose: 'google_login' as const,
+    data: { issuer: 'https://accounts.google.com', subject: 'synthetic-subject', providerEmail: user.email },
+  };
+  const account = { ...user, passwordHash: null, emailVerifiedAt: new Date() };
+  const pending = { ...candidate, id: 'synthetic-confirmation', data: { googleAccount: {} } };
+  const proofs = {
+    reserveContinuation: vi.fn().mockResolvedValue(candidate),
+    code: vi.fn(),
+    locked: vi.fn().mockResolvedValue(candidate),
+    consume: vi.fn(),
+    issue: vi.fn().mockResolvedValue({ flow: pending }),
+  };
+  const database = storage([[], [], [], [account], passkey ? [{ id: 'synthetic-key' }] : []]);
+  const google = authService(Google, database.db, config, [{ provide: Flows, useValue: proofs }]);
+
+  await expect(google.emailComplete(session.sid, candidate.id, '123456')).resolves.toEqual({
+    pending: {
+      flowId: pending.id,
+      expiresAt: pending.expiresAt,
+      factor: 'account',
+      methods: { passkey, password: false },
+    },
+  });
+
+  expect(proofs.issue).toHaveBeenCalledWith(
+    expect.anything(),
+    session.sid,
+    'google_login',
+    expect.objectContaining({ userId: user.id, authVersion: user.authVersion, email: user.email }),
+    false,
+  );
+  expect(proofs.consume).toHaveBeenCalledExactlyOnceWith(expect.anything(), candidate);
 });
 
 it.each([true, false])('locks the session once during login finish (active: %s)', async (active) => {
@@ -130,7 +176,7 @@ it.each([true, false])('locks the session once during login finish (active: %s)'
   const completion = google.emailComplete(session.sid, candidate.id, code);
 
   if (active) {
-    await expect(completion).resolves.toMatchObject({ id: user.id, method: 'google' });
+    await expect(completion).resolves.toMatchObject({ user: { id: user.id, method: 'google' } });
   } else {
     await expect(completion).rejects.toMatchObject({ code: 'session_expired' });
   }

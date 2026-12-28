@@ -1,158 +1,16 @@
-import { generateKeyPairSync, createSign, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { authSchema } from '@visomi-stack/backend-db';
-import { authenticator } from '@visomi-stack/dev-testing';
 import { eq } from 'drizzle-orm';
-import { OAuth2Client } from 'google-auth-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { digest } from '../../src/auth/shared/secrets';
 
-import { authenticationFixture } from './support/auth';
+import { googleAuthenticationFixture } from './support/google';
 
-const f = authenticationFixture();
-const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const cert = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+const { fixture: f, login, passkeyAccount, signed } = googleAuthenticationFixture();
 
-beforeEach(() => {
-  vi.spyOn(OAuth2Client.prototype, 'getFederatedSignonCertsAsync').mockResolvedValue({
-    certs: { synthetic: cert },
-    format: 'PEM',
-  } as never);
-});
-afterEach(() => vi.restoreAllMocks());
-
-function signed(nonce: string, email: string, sub: string, changes = {}) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'synthetic' })).toString('base64url');
-  const claims = Buffer.from(
-    JSON.stringify({
-      iss: 'https://accounts.google.com',
-      aud: f.runtime.config.googleClientId,
-      sub,
-      email,
-      email_verified: true,
-      nonce,
-      iat: now - 10,
-      exp: now + 600,
-      ...changes,
-    }),
-  ).toString('base64url');
-  const signer = createSign('RSA-SHA256');
-
-  signer.update(`${header}.${claims}`);
-
-  return `${header}.${claims}.${signer.sign(pair.privateKey).toString('base64url')}`;
-}
-
-async function login(email: string, sub: string, changes = {}) {
-  const browser = await f.client();
-  const start = await browser.call('POST', '/google/start', {});
-  const token = signed(start.data.nonce, email, sub, changes);
-  const result = await browser.call('POST', '/google/complete', { flowId: start.data.flowId, idToken: token });
-
-  return { browser, result, start, token };
-}
-
-async function passkeyAccount(email: string) {
-  const browser = await f.client();
-  const device = authenticator();
-  const options = await browser.call('POST', '/passkeys/combined/registration/options', { email });
-
-  expect(options.status).toBe(200);
-  const registered = await browser.call('POST', '/passkeys/combined/registration/verify', {
-    challengeId: options.data.challengeId,
-    response: device.register(options.data.options.challenge, f.origin, f.runtime.config.vaultRpId),
-  });
-
-  expect(registered.status).toBe(201);
-  expect(registered.data.access).toBe('unverified');
-  const verified = await browser.call('POST', '/email/verify', {
-    flowId: registered.data.flowId,
-    code: f.lastCode(email),
-  });
-
-  expect(verified.status).toBe(200);
-  expect(verified.data.access).toBe('full');
-  const before = await browser.call('GET', '/vault/unlock-passkeys');
-
-  expect(before.data.credentials).toHaveLength(1);
-
-  return { browser, device, userId: verified.data.user.id as string, credentials: before.data.credentials };
-}
-
-describe('Google identity verification and automatic account unification', () => {
-  it('unifies by verified email, retaining identity, password and existing methods', async () => {
-    const email = `${randomUUID()}@gmail.com`;
-    const { userId } = await f.signup(email);
-    const before = await f.db.select().from(authSchema.users).where(eq(authSchema.users.id, userId));
-    const { result } = await login(email, randomUUID());
-
-    expect(result.status).toBe(200);
-    expect(result.data.user.id).toBe(userId);
-    const after = await f.db.select().from(authSchema.users).where(eq(authSchema.users.email, email));
-
-    expect(after).toHaveLength(1);
-    expect(after[0].passwordHash).toBe(before[0].passwordHash);
-  });
-
-  it.each(['gmail.com', 'example.test'])(
-    'retains a verified passkey account through Google login for %s',
-    async (domain) => {
-      const email = `${randomUUID()}@${domain}`;
-      const account = await passkeyAccount(email);
-      const before = await f.db.select().from(authSchema.users).where(eq(authSchema.users.id, account.userId));
-
-      await account.browser.call('POST', '/logout', {});
-
-      const google = await login(email, randomUUID());
-      let result = google.result;
-
-      if (domain === 'example.test') {
-        expect(result.status).toBe(202);
-        const verified = await google.browser.call('POST', '/google/email/verify', {
-          flowId: result.data.flowId,
-          code: f.lastCode(email),
-        });
-
-        result = verified;
-      }
-
-      expect(result.status).toBe(200);
-      expect(result.data).toMatchObject({ access: 'full', method: 'google', user: { id: account.userId } });
-      const users = await f.db.select().from(authSchema.users).where(eq(authSchema.users.email, email));
-
-      expect(users).toHaveLength(1);
-      expect(users[0].emailVerifiedAt).toEqual(before[0].emailVerifiedAt);
-      expect(users[0].passwordHash).toBeNull();
-      const keys = await google.browser.call('GET', '/vault/unlock-passkeys');
-
-      expect(keys.data.credentials).toEqual(account.credentials);
-
-      await google.browser.call('POST', '/logout', {});
-
-      const returning = await f.client();
-      const challenge = await returning.call('POST', '/passkeys/combined/authentication/options', {});
-
-      expect(challenge.status).toBe(200);
-      const returned = await returning.call('POST', '/passkeys/combined/authentication/verify', {
-        challengeId: challenge.data.challengeId,
-        response: account.device.authenticate(challenge.data.options.challenge, f.origin, f.runtime.config.vaultRpId, {
-          userId: account.userId,
-        }),
-      });
-
-      expect(returned.status).toBe(200);
-      expect(returned.data).toMatchObject({ access: 'full', method: 'passkey', user: { id: account.userId } });
-      const identities = await f.db
-        .select()
-        .from(authSchema.federatedIdentities)
-        .where(eq(authSchema.federatedIdentities.userId, account.userId));
-
-      expect(identities).toHaveLength(1);
-    },
-  );
-
+describe('Google identity verification', () => {
   it('explicitly links Google from a fresh verified passkey session without replacing the passkey', async () => {
     const email = `${randomUUID()}@gmail.com`;
     const account = await passkeyAccount(email);

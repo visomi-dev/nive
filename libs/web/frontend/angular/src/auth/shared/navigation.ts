@@ -6,7 +6,8 @@ import { DocumentNavigation } from '../../shared/document-navigation';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { webSurface } from '../../shared/web-surface';
 import { Session } from '../session/session';
-import type { Notified, Pending, SessionView } from '../session/models';
+import type { GoogleResult } from '../google/google';
+import type { Notified } from '../session/models';
 import { destination, safeReturnTo } from '../session/navigation';
 
 import type { Journey } from './journey';
@@ -86,11 +87,18 @@ export class AuthNavigation {
     return this.router.navigateByUrl(target, { replaceUrl: Boolean(welcome) });
   }
 
-  async completeGoogle(result: SessionView | (Pending & { factor: 'email' }), journey: Journey): Promise<void> {
+  async completeGoogle(result: GoogleResult, journey: Journey): Promise<void> {
     let navigation: Promise<boolean>;
 
     if ('access' in result) {
       navigation = this.complete();
+    } else if (result.factor === 'account') {
+      journey.clear();
+      journey.googleAccount.set(result);
+      navigation = this.router.navigate(['/auth/google/confirm'], {
+        queryParams: this.returnQuery(),
+        replaceUrl: true,
+      });
     } else {
       journey.start('google', result);
       navigation = this.router.navigate(['/auth/google/verify-email'], { queryParams: this.returnQuery() });

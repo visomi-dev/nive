@@ -19,9 +19,9 @@ import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthNavigation } from '../../shared/navigation';
 import { Methods, type MethodsView } from '../../session/methods';
 import { Session } from '../../session/session';
-import type { Pending, SessionView } from '../../session/models';
+import type { Pending } from '../../session/models';
 import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { Google } from '../google';
+import { Google, type GoogleResult } from '../google';
 import { GoogleButton } from '../google-button/google-button';
 
 @Component({
@@ -71,13 +71,13 @@ export class ManageGoogle {
     await this.session.loadProviders();
   }
 
-  linked(result: SessionView | (Pending & { factor: 'email' })): void {
+  linked(result: GoogleResult): void {
     this.authorized.set(undefined);
 
     if ('access' in result) {
       this.linkedHere.set(true);
       void this.action.run(() => this.reload(), { name: 'load' });
-    } else {
+    } else if (result.factor === 'email') {
       this.pending.set(result);
     }
   }

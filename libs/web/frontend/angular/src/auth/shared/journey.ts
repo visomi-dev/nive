@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, inject, signal } from '@angular/core';
 
 import { DocumentNavigation } from '../../shared/document-navigation';
+import type { GoogleAccountPending } from '../google/google';
 import type { Pending, SessionSnapshot } from '../session/models';
 
 export type ChallengePurpose = 'password' | 'email' | 'google' | 'reset' | 'recovery';
@@ -17,6 +18,8 @@ export class Journey {
 
   // A successful registration response is the evidence that this identity is new.
   private registeredAccount: string | undefined;
+
+  readonly googleAccount = signal<GoogleAccountPending | null>(null);
 
   readonly challenge = this.current.asReadonly();
 
@@ -52,6 +55,7 @@ export class Journey {
 
   clear(): void {
     this.current.set(null);
+    this.googleAccount.set(null);
     this.registeredAccount = undefined;
   }
 }

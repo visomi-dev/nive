@@ -187,7 +187,7 @@ export const sourceTags = {
     '@recovery-codes',
   ],
   'apps/web/{app,app/auth}/src/app/auth/email/**': ['@otp'],
-  'apps/web/{app,app/auth}/src/app/auth/google/**': ['@google'],
+  'apps/web/app/{src/app/auth/google,auth/src/app/auth/google,vault/src/app/vault/google-confirm}/**': ['@google'],
   'libs/web/frontend/angular/src/auth/google/**': ['@google'],
   'libs/web/frontend/angular/src/auth/{google/manage,shared/change-proof}/**': ['@security-ui'],
   'libs/web/frontend/angular/src/auth/devices/**': ['@devices'],

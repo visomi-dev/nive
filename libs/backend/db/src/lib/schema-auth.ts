@@ -175,6 +175,12 @@ export type AuthFlowData = {
   methodId?: string;
   sourceApprovalId?: string;
   changeProofId?: string;
+  googleAccountId?: string;
+  googleAccount?: {
+    launch?: { digest: string; verifier: string };
+    vaultSid?: string;
+    completion?: { digest: string; credentialId: string; expiresAt: number };
+  };
   recoveryCredentialId?: string;
   changeProof?: {
     origin: string;

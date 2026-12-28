@@ -175,6 +175,14 @@ export class Flows {
 
       requireChangeContinuation(current);
 
+      if (current.data.googleAccountId) {
+        const account = await this.locked(tx, sid, current.data.googleAccountId, 'google_login');
+
+        if (!account.data.googleAccount) {
+          throw unavailable();
+        }
+      }
+
       if (
         !current.email ||
         !current.codeHash ||

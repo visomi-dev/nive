@@ -1,10 +1,15 @@
 # Angular web applications
 
-| Project     | Host               | Routes                                                                                                                                                       |
-| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `web-auth`  | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
-| `web-app`   | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                    |
-| `web-vault` | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                 |
+| Project     | Host               | Routes                                                                                                                                                                                |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web-auth`  | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google account confirmation and linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
+| `web-app`   | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                                             |
+| `web-vault` | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                                          |
+
+When someone first signs in with Google and the email already belongs to a
+verified Nive account, the auth app asks them to confirm with their existing
+passkey or password. Passkey confirmation runs on the Vault host and returns to
+the same auth tab. After connecting Google, they can sign in directly with it.
 
 The gateway handles cross-host handoff documents and redirects on their existing hosts.
 It loads the compiled auth, app, and vault SSR modules from

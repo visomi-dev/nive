@@ -9,7 +9,7 @@ import { normalizeEmail } from '../email/normalization';
 import type { ChangeAuthorization } from '../change-proof/reference';
 import { ChangeProof } from '../change-proof/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
-import { Flows, unavailable } from '../shared/flows';
+import { Flows, unavailable, type Flow } from '../shared/flows';
 import {
   invalidate,
   lastMethod,
@@ -19,6 +19,7 @@ import {
   principal,
   requireFull,
   updatedPrincipal,
+  type Transaction,
   type User,
 } from '../shared/identity';
 import { Factors, type Factor } from '../totp/service';
@@ -103,8 +104,9 @@ export class Passwords {
     const reserved = await this.flows.reserve(sid, id);
 
     if (
-      reserved.purpose !== 'password_login' &&
-      !(reserved.purpose === 'email_verify' && reserved.data.method === 'password')
+      reserved.data.googleAccountId ||
+      (reserved.purpose !== 'password_login' &&
+        !(reserved.purpose === 'email_verify' && reserved.data.method === 'password'))
     ) {
       throw unavailable();
     }
@@ -121,25 +123,7 @@ export class Passwords {
         throw unavailable();
       }
 
-      const enrollment = await this.factors.active(tx, user.id);
-
-      if (
-        enrollment
-          ? flow.data.requiredFactor !== 'totp' || flow.data.factorId !== enrollment.id
-          : flow.data.requiredFactor !== 'email'
-      ) {
-        throw unavailable();
-      }
-
-      if (enrollment) {
-        await this.factors.verify(tx, user, factor);
-      } else {
-        if (factor.kind !== 'email') {
-          throw unavailable();
-        }
-
-        this.flows.code(flow, factor.code);
-      }
+      await this.verifyLoginFactor(tx, user, flow, factor);
 
       let updated = user;
 
@@ -166,6 +150,24 @@ export class Passwords {
 
       return { ...principal(updated, 'password'), secondFactor: factor.kind };
     });
+  }
+
+  async verifyLoginFactor(tx: Transaction, user: User, flow: Flow, factor: Factor) {
+    const enrollment = await this.factors.active(tx, user.id);
+
+    if (enrollment) {
+      if (flow.data.requiredFactor !== 'totp' || flow.data.factorId !== enrollment.id) {
+        throw unavailable();
+      }
+
+      await this.factors.verify(tx, user, factor);
+    } else {
+      if (flow.data.requiredFactor !== 'email' || factor.kind !== 'email') {
+        throw unavailable();
+      }
+
+      this.flows.code(flow, factor.code);
+    }
   }
 
   async reauthStart(sid: string, current: Express.User, password: string, locale: MailLocale) {
