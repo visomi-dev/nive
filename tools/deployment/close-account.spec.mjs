@@ -1,0 +1,105 @@
+import { deepEqual, equal, notEqual, rejects, throws } from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { checkMemberships } from './close-account-db.mjs';
+import { backupKeys, closeArgs, closeEmail, closeToken } from './close-account.mjs';
+import { readTargets } from './data-operation-storage.mjs';
+
+const environment = {
+  NODE_ENV: 'test',
+  DATABASE_URL: 'postgresql://visomi_test:synthetic@127.0.0.1:15432/visomi_auth_test',
+  REALTIME_REDIS_URL: 'redis://127.0.0.1:16379/0',
+  PRIVATE_S3_ENDPOINT: 'http://127.0.0.1:18333',
+  PRIVATE_S3_BUCKET: 'visomi-test-vault-backups',
+  PRIVATE_S3_ACCESS_KEY: 'visomi_s3_test',
+  PRIVATE_S3_SECRET_KEY: 'synthetic',
+};
+const id = '4ee9de2f-a521-47cb-b4bf-8647c08e9b30';
+const targets = readTargets(environment);
+
+test('requires an exact account and target token with apply', () => {
+  const token = closeToken(targets, id);
+
+  equal(closeArgs([], targets), undefined);
+  equal(closeArgs(['--apply', '--confirm', token], targets), id);
+  notEqual(closeToken(targets, '8ee9de2f-a521-47cb-b4bf-8647c08e9b30'), token);
+
+  for (const args of [
+    ['--apply'],
+    ['--confirm', token],
+    ['--apply', '--confirm', token, '--confirm', token],
+    ['--apply', '--confirm', `${token} `],
+    ['synthetic@example.test'],
+    ['--email', 'synthetic@example.test'],
+  ]) {
+    throws(() => closeArgs(args, targets), /exact --confirm token/);
+  }
+
+  for (const changed of [
+    { ...targets, pg: new URL('postgresql://localhost:5432/visomi_auth_test') },
+    { ...targets, pg: new URL('postgresql://127.0.0.1:15432/another_db') },
+    { ...targets, bucket: 'another-bucket' },
+    { ...targets, s3: new URL('http://127.0.0.1:21000') },
+  ]) {
+    throws(() => closeArgs(['--apply', '--confirm', token], changed), /exact --confirm token/);
+  }
+});
+
+test('normalizes one address and rejects multiple lines and control characters', () => {
+  equal(closeEmail(' Synthetic@Example.Test \r\n'), 'synthetic@example.test');
+
+  for (const input of ['', 'invalid', '\nsynthetic@example.test', 'synthetic@example.test\n\n', 'a@x.test\nb@y.test']) {
+    throws(() => closeEmail(input), /address on stdin/);
+  }
+});
+
+test('rejects a wrong storage environment before connecting', () => {
+  for (const change of [
+    { NODE_ENV: 'production' },
+    { DATABASE_URL: `${environment.DATABASE_URL}?host=remote.example.test` },
+    { DATABASE_URL: environment.DATABASE_URL.replace('/visomi_auth_test', '/other') },
+    { PRIVATE_S3_BUCKET: 'wrong-bucket' },
+    { PRIVATE_S3_ENDPOINT: 'http://127.0.0.1:18333/path' },
+  ]) {
+    throws(() => readTargets({ ...environment, ...change }), /storage|isolated Compose/);
+  }
+});
+
+test('refuses administrator, active shared Household roles and owners with former members', () => {
+  throws(() => checkMemberships('admin', []), /Administrator accounts/);
+  const member = { vault_kind: 'family', revoked_at: null, other_active: true, other_members: true };
+
+  throws(() => checkMemberships('user', [{ ...member, owner: true }]), /Delete the Household in the app/);
+  throws(() => checkMemberships('user', [{ ...member, owner: false }]), /owner or a co-admin remove/);
+  throws(() => checkMemberships('user', [{ ...member, owner: true, other_active: false }]), /former members/);
+  checkMemberships('user', [{ ...member, owner: true, other_active: false, other_members: false }]);
+  checkMemberships('user', [{ ...member, owner: true, empty_household: true }]);
+  checkMemberships('user', [{ ...member, owner: false, revoked_at: new Date() }]);
+});
+
+test('requires exact scoped prefixes from object storage', async () => {
+  const prefix = `vault-backups/${id}/`;
+  const objects = {
+    async *listObjects(options) {
+      equal(options.prefix, prefix);
+
+      yield { key: `${prefix}synthetic` };
+    },
+  };
+
+  const keys = await backupKeys(objects, [id]);
+
+  deepEqual(keys, [`${prefix}synthetic`]);
+
+  await rejects(
+    backupKeys(
+      {
+        async *listObjects() {
+          yield { key: `vault-backups/${id}-other/synthetic` };
+        },
+      },
+      [id],
+    ),
+    /outside an account backup prefix/,
+  );
+});
