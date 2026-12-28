@@ -1229,7 +1229,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanReviewed" datatype="html">
-        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}"/> </source>
+        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> </source>
         <target>Empieza en <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}" /> · Tope mensual <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}" />
         </target>
         <context-group purpose="location">
@@ -1238,7 +1238,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanForecast" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}" /> · Primer pago <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}" /> · Liquidación estimada <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}" /> · Intereses estimados <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}" />
         </target>
@@ -1366,8 +1366,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalStandardAccount" datatype="html">
-        <source>Standard account</source>
-        <target>Cuenta estándar</target>
+        <source>Everyday account</source>
+        <target>Cuenta del día a día</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-profile-fields.ts</context>
           <context context-type="linenumber">30</context>
@@ -1558,7 +1558,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalLatestValuation" datatype="html">
-        <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}"/> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}"/> </source>
+        <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}"/> </source>
         <target>Último valor: <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}" /> al <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}" />
         </target>
         <context-group purpose="location">
@@ -1567,7 +1567,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationReturn" datatype="html">
-        <source> Return <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}"/> from <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}"/> to <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}"/> </source>
+        <source> Return <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> from <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}"/> to <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}"/> </source>
         <target>Rendimiento de <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}" /> del <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}" /> al <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}" />
         </target>
         <context-group purpose="location">
@@ -1592,7 +1592,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalProgress" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}"/> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}" /> · Fecha objetivo: <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}" />
         </target>
@@ -1602,7 +1602,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationRecord" datatype="html">
-        <source> Record account value </source>
+        <source>Record account value</source>
         <target>Registrar valor de la cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-savings/account-savings.html</context>
@@ -1642,7 +1642,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalAdd" datatype="html">
-        <source> Add goal </source>
+        <source>Add goal</source>
         <target>Agregar meta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-savings/account-savings.html</context>
@@ -1983,7 +1983,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodTotals" datatype="html">
-        <source> Balance breakdown </source>
+        <source>Balance breakdown</source>
         <target>Desglose de saldos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2023,7 +2023,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalAddDebt" datatype="html">
-        <source> Add debt </source>
+        <source>Add debt</source>
         <target state="translated">Agregar deuda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2043,7 +2043,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountAdd" datatype="html">
-        <source> Add account </source>
+        <source>Add account</source>
         <target>Agregar cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2176,7 +2176,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalRecordedOwed" datatype="html">
-        <source>· Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}"/></source>
+        <source> · Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency : &apos;own&apos; : true }}"/> </source>
         <target> · Monto adeudado <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}" />
         </target>
         <context-group purpose="location">
@@ -2292,14 +2292,6 @@
           <context context-type="linenumber">439,440</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalAccountEmpty" datatype="html">
-        <source>Add an account to get started.</source>
-        <target>Agrega una cuenta para empezar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">450,452</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalAddAnAccount" datatype="html">
         <source> Add an account </source>
         <target>Agrega una cuenta</target>
@@ -2386,14 +2378,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
           <context context-type="linenumber">179</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalDebtOpeningHelp" datatype="html">
-        <source>Enter the debt balance as a negative amount.</source>
-        <target>Escribe el saldo de la deuda como un monto negativo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalOpeningInvalid" datatype="html">
@@ -2742,20 +2726,8 @@
           <context context-type="linenumber">180,182</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalNothingHere" datatype="html">
-        <source>Nothing here yet.</source>
-        <target state="translated">Aún no hay nada.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">208,212</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
-          <context context-type="linenumber">151,155</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalBudgetFrequency" datatype="html">
-        <source> Change frequency </source>
+        <source>Change frequency</source>
         <target state="translated">Cambiar frecuencia</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -2807,7 +2779,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalContributionUnfunded" datatype="html">
-        <source> Your scheduled contributions ended <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}"/> short of your goal. Review the contribution. </source>
+        <source> Your scheduled contributions ended <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> short of your goal. Review the contribution. </source>
         <target>Terminaron las aportaciones y aún te faltan <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> para la meta. Revisa la aportación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -2847,7 +2819,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalProgressAmount" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}" />
         </target>
@@ -3248,8 +3220,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalNeedsAccount" datatype="html">
-        <source>Add a savings or investment account first.</source>
-        <target state="translated">Agregar primero una cuenta de ahorro o inversión.</target>
+        <source>Add a savings account first.</source>
+        <target>Primero agrega una cuenta de ahorro.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
           <context context-type="linenumber">102,104</context>
@@ -4208,7 +4180,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportHelp" datatype="html">
-        <source> File help </source>
+        <source>File help</source>
         <target state="translated">Ayuda con tu archivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.html</context>
@@ -4479,24 +4451,6 @@
           <context context-type="linenumber">93</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalCurrentRevision" datatype="html">
-        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ revision }}"/></source>
-        <target>Revisión actual <x id="INTERPOLATION" equiv-text="{{ entry().revision }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">3,6</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalRevisionNumber" datatype="html">
-        <source>Revision <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></source>
-        <target>Revisión <x id="INTERPOLATION" equiv-text="{{ record.revision }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalEarlierHistory" datatype="html">
         <source>Earlier revision details are unavailable.</source>
         <target>Los detalles de revisiones anteriores no están disponibles.</target>
@@ -4582,7 +4536,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementFields" datatype="html">
-        <source> Change note, account or date </source>
+        <source>Change note, account or date</source>
         <target state="translated">Cambiar nota, cuenta o fecha</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -4798,8 +4752,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportStatement" datatype="html">
-        <source> Import a statement </source>
-        <target state="translated">Importar estado de cuenta</target>
+        <source>Import bank statement</source>
+        <target>Importar estado de cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
           <context context-type="linenumber">136,138</context>
@@ -5036,7 +4990,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalRevisionHistory" datatype="html">
-        <source> Revision history </source>
+        <source>Revision history</source>
         <target>Historial de cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
@@ -5044,7 +4998,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportedFromFile" datatype="html">
-        <source> Imported from a file </source>
+        <source>Imported from a file</source>
         <target state="translated">Importado de un archivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
@@ -5504,7 +5458,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingEstimated" datatype="html">
-        <source>Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></source>
+        <source> Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> </source>
         <target>Estimación: <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}" />
         </target>
         <context-group purpose="location">
@@ -5513,7 +5467,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOverBudget" datatype="html">
-        <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : display : route.routed }}"/> </source>
+        <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> </source>
         <target>El gasto supera el presupuesto en <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency }}" />
         </target>
         <context-group purpose="location">
@@ -5522,7 +5476,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingAvailable" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency : display : route.routed }}"/> available in this budget </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> available in this budget </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}" /> disponibles en este presupuesto</target>
         <context-group purpose="location">
@@ -5531,7 +5485,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingUnder" datatype="html">
-        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency : display : route.routed }}"/> under what’s available. </source>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> under what’s available. </source>
         <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}" /> menos de lo disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
@@ -5539,7 +5493,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOver" datatype="html">
-        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency : display : route.routed }}"/> over what’s available. </source>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> over what’s available. </source>
         <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}" /> más de lo disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
@@ -12244,16 +12198,8 @@
           <context context-type="linenumber">291,293</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalOriginalMovement" datatype="html">
-        <source>Original movement</source>
-        <target>Movimiento original</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">16,19</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalActivityTitle" datatype="html">
-        <source> AI assistant activity </source>
+        <source>AI assistant activity</source>
         <target>Actividad de tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
@@ -13038,6 +12984,166 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/verify-heading/verify-heading.ts</context>
           <context context-type="linenumber">14,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalRevisionBefore" datatype="html">
+        <source>Before</source>
+        <target>Antes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalRevisionNow" datatype="html">
+        <source>Now</source>
+        <target>Ahora</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shoppingEmptyBenefit" datatype="html">
+        <source>Plan what to buy and see how much it may cost.</source>
+        <target>Planea qué comprar y calcula cuánto gastarás.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
+          <context context-type="linenumber">55,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBalanceInvalid" datatype="html">
+        <source>Enter a valid balance in this currency.</source>
+        <target>Escribe un saldo válido en esta moneda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">301</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMissingBalances" datatype="html">
+        <source>Balance missing for <x id="INTERPOLATION" equiv-text="{{ missingNames() }}"/>.</source>
+        <target>Falta el saldo de <x id="INTERPOLATION" equiv-text="{{ missingNames() }}"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">138,141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtAmount" datatype="html">
+        <source>How much do you owe?</source>
+        <target>¿Cuánto debes?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalSaveBalance" datatype="html">
+        <source> Save balance </source>
+        <target>Guardar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">280,281</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBackAddGoal" datatype="html">
+        <source>Back to Add goal</source>
+        <target>Volver a Agregar meta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddWhatYouHave" datatype="html">
+        <source>Add what you have</source>
+        <target>Agrega cuánto tienes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">56,57</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal-index/personal-index.ts</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalWithoutBalance" datatype="html">
+        <source>No balance yet</source>
+        <target>Sin saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalChangeBalance" datatype="html">
+        <source> Change balance </source>
+        <target>Cambiar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">265,268</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalGoalsEmpty" datatype="html">
+        <source>Set money aside for a goal and see your progress.</source>
+        <target>Aparta dinero para una meta y ve cuánto llevas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
+          <context context-type="linenumber">123,126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalTodayBalanceLabel" datatype="html">
+        <source>Today’s balance</source>
+        <target>Saldo de hoy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">271</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAccountsEmpty" datatype="html">
+        <source>See how much you have across your accounts.</source>
+        <target>Ve cuánto tienes entre todas tus cuentas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">52,54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBudgetEmptyBenefit" datatype="html">
+        <source>Plan what to spend and see what you have left.</source>
+        <target>Planea cuánto gastar y ve cuánto te queda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">139,142</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtEmpty" datatype="html">
+        <source>See how much you owe and plan your payments.</source>
+        <target>Ve cuánto debes y planea tus pagos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">50,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMovementsEmptyBenefit" datatype="html">
+        <source>See where your money goes as you add movements.</source>
+        <target>Agrega movimientos para ver en qué gastas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">199,201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddBalance" datatype="html">
+        <source> Add balance </source>
+        <target>Agregar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">59,61</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">218,220</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBalanceToday" datatype="html">
+        <source>How much do you have in this account today?</source>
+        <target>¿Cuánto tienes hoy en esta cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">215,216</context>
         </context-group>
       </trans-unit>
     </body>

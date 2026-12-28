@@ -1,5 +1,5 @@
 <div class="grid min-w-0 gap-3">
-  @if (!routed() || !original()) {
+  @if (!routed()) {
     <h2 #editorHeading appUI uiSize="sm" tabindex="-1">
       @if (original()) {
         <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
@@ -25,7 +25,8 @@
     <p appUI tone="muted" i18n="@@personalActiveAccountNeeded">Add an active account to record a movement.</p>
 
     <a
-      appUI
+      appUI="button"
+      class="w-full sm:w-fit"
       [routerLink]="routed() ? '/personal/accounts/add' : '/personal'"
       queryParamsHandling="preserve"
       [fragment]="routed() ? undefined : 'personal-account-form'"
@@ -36,7 +37,12 @@
   }
 
   @if (original() || activeAccounts().length || fields.accountId().value()) {
-    <form novalidate class="space-y-3" (submit)="submit($event)">
+    <form
+      novalidate
+      [attr.aria-labelledby]="routed() ? 'personal-movements-title' : null"
+      class="space-y-3"
+      (submit)="submit($event)"
+    >
       <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
         @if (original(); as movement) {
           <p appUI class="sm:col-span-2">{{ movementName(movement.movement.kind) }}</p>
@@ -101,12 +107,7 @@
           class="min-w-0 sm:col-span-2"
           [open]="!routed() || !!original() || transfer() || !!sourceError() || !!dateError()"
         >
-          <summary
-            class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
-            i18n="@@personalMovementFields"
-          >
-            Change note, account or date
-          </summary>
+          <summary app-action-row icon="settings" i18n="@@personalMovementFields">Change note, account or date</summary>
 
           <div class="grid min-w-0 gap-3 sm:grid-cols-2">
             <app-field
@@ -232,7 +233,7 @@
         </details>
       </fieldset>
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-col gap-2 sm:flex-row">
         @if (original()) {
           <button
             appUI
@@ -240,6 +241,7 @@
             [uiBusy]="saving()"
             [uiBusyPaused]="reviewing()"
             type="submit"
+            class="w-full sm:w-fit"
             [disabled]="!saving() && !canSubmit()"
             i18n="@@personalSaveMovementChanges"
           >
@@ -252,27 +254,28 @@
             [uiBusy]="saving()"
             [uiBusyPaused]="reviewing()"
             type="submit"
+            class="w-full sm:w-fit"
             [disabled]="!saving() && !canSubmit()"
             i18n="@@personalSaveMovement"
           >
             Save movement
           </button>
         }
+
+        @if (original()) {
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
+            [disabled]="!editable()"
+            (click)="cancelled.emit()"
+            i18n="@@personalCancel"
+          >
+            Cancel
+          </button>
+        }
       </div>
     </form>
-  }
-
-  @if (original()) {
-    <button
-      appUI
-      type="button"
-      variant="secondary"
-      class="justify-self-start"
-      [disabled]="!editable()"
-      (click)="cancelled.emit()"
-      i18n="@@personalCancel"
-    >
-      Cancel
-    </button>
   }
 </div>

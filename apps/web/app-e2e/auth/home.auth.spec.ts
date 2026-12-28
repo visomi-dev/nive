@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, expectNoVaultFrame, test, waitForRequestWindow } from './support/fixtures';
-import { personalTopic } from './support/ledger';
-import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
+import { personalTopic, vaultSync } from './support/ledger';
+import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
 async function setLedgerDay(page: Page, date: string) {
@@ -639,3 +639,67 @@ for (const locale of ['en', 'es'] as const) {
     },
   );
 }
+
+test('adds today’s balance after the first expense and keeps it on reload', { tag: '@personal' }, async ({ page }) => {
+  test.slow();
+
+  const journey = await shortSignup(page, 'pin', 'es', false);
+
+  await saveShortPlan(page, journey);
+
+  await saveShortExpense(page, journey);
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+
+  const indexAccount = page.getByRole('link', { name: 'Cuentas Agrega cuánto tienes' });
+
+  await expect(indexAccount).toBeVisible();
+
+  await expect(indexAccount).not.toContainText(/Tienes|-\$85/);
+
+  await indexAccount.click();
+
+  const accounts = page.getByRole('region', { name: 'Cuentas', exact: true });
+
+  await expect(accounts.getByRole('link', { name: /Cuenta principal.*Sin saldo/ })).toBeVisible();
+
+  await accounts.getByRole('link', { name: 'Agregar saldo', exact: true }).click();
+
+  const detail = page.getByRole('region', { name: 'Cuenta principal', exact: true });
+
+  await expect(detail.getByText('¿Cuánto tienes hoy en esta cuenta?', { exact: true })).toBeVisible();
+
+  await detail.getByRole('button', { name: 'Agregar saldo', exact: true }).click();
+
+  const balance = detail.getByLabel('Saldo de hoy', { exact: true });
+
+  await expect(balance).toBeFocused();
+
+  await balance.fill('1717.20');
+
+  await detail.getByRole('button', { name: 'Guardar saldo', exact: true }).click();
+
+  await expect(detail.getByText('$1,717.20', { exact: true })).toBeVisible();
+
+  await expect(vaultSync(page)).toHaveText('Tus datos están sincronizados');
+
+  await page.setExtraHTTPHeaders(authClientHeaders());
+
+  await page.reload();
+
+  await page.getByLabel(journey.copy.pin, { exact: true }).fill(pin);
+
+  await expect(detail.getByText('$1,717.20', { exact: true })).toBeVisible();
+
+  await detail.getByRole('link', { name: 'Volver a Cuentas', exact: true }).click();
+
+  await expect(accounts.getByText('Tienes', { exact: true })).toBeVisible();
+
+  await expect(accounts.getByText('$1,717.20', { exact: true }).filter({ visible: true })).toHaveCount(2);
+
+  await expect(accounts.getByRole('link', { name: /Cuenta principal/ })).toContainText('$1,717.20');
+
+  await personalTopic(page, 'movements');
+
+  await expect(page.getByRole('link', { name: /Demo.*-\$85/ })).toBeVisible();
+});

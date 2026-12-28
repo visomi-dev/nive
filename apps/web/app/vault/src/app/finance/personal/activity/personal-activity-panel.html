@@ -1,9 +1,7 @@
 @if (activity.visible()) {
   <div appUI="card" padding="sm" layout="plain" class="min-w-0">
     <details appPersonalActivity>
-      <summary class="min-h-11 cursor-pointer content-center font-medium ui-focus-ring" i18n="@@personalActivityTitle">
-        AI assistant activity
-      </summary>
+      <summary app-action-row icon="settings" i18n="@@personalActivityTitle">AI assistant activity</summary>
 
       <div class="mt-3 space-y-3">
         @if (activity.loading() && !activity.history()) {

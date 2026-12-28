@@ -2,7 +2,7 @@
   <ng-container *ngTemplateOutlet="importer" />
 } @else {
   <details appUI #details [open]="expanded()" (toggle)="toggle(details.open)">
-    <summary i18n="@@importLocal">Import a file on this device</summary>
+    <summary app-action-row icon="statement" i18n="@@importLocal">Import a file on this device</summary>
 
     <ng-container *ngTemplateOutlet="importer" />
   </details>
@@ -10,18 +10,29 @@
 
 <ng-template #importer>
   <div class="grid gap-3">
+    @if (skipped()) {
+      <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
+    }
+
+    @if (duplicate()) {
+      <p role="status" i18n="@@importAlreadyApplied">These transactions are already in your data.</p>
+    }
+
+    @if (saved()) {
+      <p role="status" i18n="@@personalSaved">Saved to your data.</p>
+    }
+
+    @if (rfcStatus() === 'saved') {
+      <p role="status" i18n="@@importRfcSaved">Your RFC was saved.</p>
+    }
+
     @if (request()) {
       <p appUI tone="muted" i18n="@@importLocalHelp">
         Review up to 2,000 rows before saving. The file is processed on this device.
       </p>
     } @else {
       <details>
-        <summary
-          class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
-          i18n="@@personalImportHelp"
-        >
-          File help
-        </summary>
+        <summary app-action-row icon="settings" i18n="@@personalImportHelp">File help</summary>
 
         <p appUI tone="muted" i18n="@@importLocalHelp">
           Review up to 2,000 rows before saving. The file is processed on this device.
@@ -52,11 +63,9 @@
           />
         </app-field>
 
-        <button appUI type="submit" [disabled]="busy()" i18n="@@importSaveRfc">Save RFC</button>
+        <button appUI type="submit" class="w-full sm:w-fit" [disabled]="busy()" i18n="@@importSaveRfc">Save RFC</button>
 
-        @if (rfcStatus() === 'saved') {
-          <p role="status" i18n="@@importRfcSaved">Your RFC was saved.</p>
-        } @else if (rfcStatus() === 'invalid') {
+        @if (rfcStatus() === 'invalid') {
           <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
         } @else if (rfcStatus() === 'error') {
           <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
@@ -222,7 +231,14 @@
               </select>
             </label>
 
-            <button appUI #reviewRows="appButton" uiBusyDelay="300" type="submit" i18n="@@importMap">
+            <button
+              appUI
+              #reviewRows="appButton"
+              uiBusyDelay="300"
+              type="submit"
+              class="w-full sm:w-fit"
+              i18n="@@importMap"
+            >
               Review assigned rows
             </button>
           </form>
@@ -232,18 +248,6 @@
 
     @if (error(); as message) {
       <p role="alert">{{ message }}</p>
-    }
-
-    @if (skipped()) {
-      <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
-    }
-
-    @if (duplicate()) {
-      <p role="status" i18n="@@importAlreadyApplied">These transactions are already in your data.</p>
-    }
-
-    @if (saved()) {
-      <p role="status" i18n="@@personalSaved">Saved to your data.</p>
     }
   </div>
 </ng-template>

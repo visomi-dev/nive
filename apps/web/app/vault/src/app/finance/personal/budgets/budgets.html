@@ -78,6 +78,8 @@
     </h2>
   }
 
+  <p appUI role="status" [class.sr-only]="!feedback()">{{ feedback() }}</p>
+
   @if (!route.routed) {
     <app-field control-id="budget-kind" label="How often" i18n-label="@@budgetKind">
       <select #periodKind appUI id="budget-kind" [value]="kind()" (change)="chooseKind(periodKind.value)">
@@ -133,27 +135,18 @@
 
   @if (route.routed && !id()) {
     @if (!budgets().length) {
-      @if (accounts().length) {
-        <ng-container [ngTemplateOutlet]="addBudget" />
-      } @else {
-        <a
-          appUI="button"
-          routerLink="/personal/accounts/add"
-          queryParamsHandling="preserve"
-          i18n="@@personalAccountAdd"
-        >
-          Add account
-        </a>
-      }
+      <app-welcome-art kind="spend" prefix="personal-budget-empty" class="block w-full max-w-48" />
+
+      <p appUI i18n="@@personalBudgetEmptyBenefit">Plan what to spend and see what you have left.</p>
     }
 
     @if (pending().length || hasDismissed()) {
       <a
-        appUI
+        app-action-row
+        icon="transfer"
         routerLink="/personal/budget/carryover"
         [queryParams]="periodParams()"
         queryParamsHandling="merge"
-        class="flex min-h-11 items-center font-medium underline underline-offset-4"
         i18n="@@budgetPendingCarryover"
       >
         Review what to carry over
@@ -204,22 +197,11 @@
             </span>
           </a>
         </li>
-      } @empty {
-        <li><p appUI i18n="@@personalNothingHere">Nothing here yet.</p></li>
       }
     </ul>
 
-    @if (budgets().length && accounts().length) {
-      <ng-container [ngTemplateOutlet]="addBudget" />
-    }
-
     <details>
-      <summary
-        class="flex min-h-11 cursor-pointer items-center font-medium ui-focus-ring"
-        i18n="@@personalBudgetFrequency"
-      >
-        Change frequency
-      </summary>
+      <summary app-action-row icon="settings" i18n="@@personalBudgetFrequency">Change frequency</summary>
 
       <app-field control-id="budget-kind" label="How often" i18n-label="@@budgetKind">
         <select #periodKind appUI id="budget-kind" [value]="kind()" (change)="chooseKind(periodKind.value)">
@@ -234,14 +216,28 @@
 
     @if (budgetView()?.debtPayments?.length || budgetView()?.goalContributions?.length) {
       <a
-        appUI
+        app-action-row
+        icon="account"
         routerLink="/personal/budget/payments"
         [queryParams]="periodParams()"
         queryParamsHandling="merge"
-        class="flex min-h-11 items-center"
         i18n="@@personalBudgetPayments"
       >
         Payments and savings
+      </a>
+    }
+
+    @if (accounts().length) {
+      <ng-container [ngTemplateOutlet]="addBudget" />
+    } @else if (!budgets().length) {
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        routerLink="/personal/accounts/add"
+        queryParamsHandling="preserve"
+        i18n="@@personalAccountAdd"
+      >
+        Add account
       </a>
     }
   }
@@ -257,15 +253,21 @@
             <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
               <dt i18n="@@budgetPlanned">Planned</dt>
 
-              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end">
+                {{ row.plannedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
 
               <dt i18n="@@budgetDebtPaid">Paid</dt>
 
-              <dd class="text-end">{{ row.paidMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end">
+                {{ row.paidMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
 
               <dt class="font-medium" i18n="@@budgetDebtRemaining">Remaining</dt>
 
-              <dd class="text-end font-medium">{{ row.remainingMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end font-medium">
+                {{ row.remainingMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
             </dl>
           </li>
         }
@@ -280,8 +282,9 @@
               </p>
             } @else if (row.unfundedMinor !== '0') {
               <p appUI tone="muted" i18n="@@budgetGoalContributionUnfunded">
-                Your scheduled contributions ended {{ row.unfundedMinor | ledgerMoney: row.currency }} short of your
-                goal. Review the contribution.
+                Your scheduled contributions ended
+                {{ row.unfundedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                short of your goal. Review the contribution.
               </p>
             } @else if (row.needsReview) {
               <p appUI tone="muted" i18n="@@budgetGoalContributionReview">
@@ -292,20 +295,27 @@
             <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
               <dt i18n="@@budgetPlanned">Planned</dt>
 
-              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end">
+                {{ row.plannedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
 
               <dt i18n="@@budgetGoalDeposited">Deposited</dt>
 
-              <dd class="text-end">{{ row.depositedMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end">
+                {{ row.depositedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
 
               <dt class="font-medium" i18n="@@budgetGoalRemaining">Remaining</dt>
 
-              <dd class="text-end font-medium">{{ row.remainingMinor | ledgerMoney: row.currency }}</dd>
+              <dd class="text-end font-medium">
+                {{ row.remainingMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              </dd>
 
               <dt i18n="@@budgetGoalProgress">Goal progress</dt>
 
               <dd class="text-end" i18n="@@budgetGoalProgressAmount">
-                {{ row.progressMinor | ledgerMoney: row.currency }} of {{ row.targetMinor | ledgerMoney: row.currency }}
+                {{ row.progressMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }} of
+                {{ row.targetMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
               </dd>
             </dl>
           </li>
@@ -370,7 +380,9 @@
               @if (!route.routed) {
                 <dt class="font-medium" i18n="@@budgetAvailable">Available</dt>
 
-                <dd class="text-end font-medium">{{ row.availableMinor | ledgerMoney: row.currency }}</dd>
+                <dd class="text-end font-medium">
+                  {{ row.availableMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                </dd>
               }
             </dl>
 
@@ -380,10 +392,7 @@
 
             @if (row.outgoing; as outgoing) {
               <details>
-                <summary
-                  class="flex min-h-11 cursor-pointer items-center ui-focus-ring"
-                  i18n="@@budgetApprovedCarryover"
-                >
+                <summary app-action-row icon="settings" i18n="@@budgetApprovedCarryover">
                   Approved for the next period
                 </summary>
 
@@ -394,21 +403,25 @@
             @if (row.budget?.basisMonths?.length) {
               @let basis = row.budget!.basisMonths;
               <details>
-                <summary class="flex min-h-11 cursor-pointer items-center ui-focus-ring" i18n="@@importEvidence">
-                  Source movements
-                </summary>
+                <summary app-action-row icon="settings" i18n="@@importEvidence">Source movements</summary>
 
                 <p appUI>
                   <span i18n="@@importObserved">Observed spending</span>
                   ({{ basis.join(', ') }}) ·
-                  {{ spending(ledger, row.accountId, row.category, basis) | ledgerMoney: row.currency }}
+                  {{
+                    spending(ledger, row.accountId, row.category, basis)
+                      | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true
+                  }}
                 </p>
 
                 <ul>
                   @for (entry of evidence(ledger, row.accountId, row.category, basis); track entry.id) {
                     <li>
                       {{ entry.movement.date | ledgerDate }} · {{ entry.movement.note }} ·
-                      {{ entry.movement.amountMinor | ledgerMoney: row.currency }}
+                      {{
+                        entry.movement.amountMinor
+                          | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true
+                      }}
                     </li>
                   }
                 </ul>
@@ -421,6 +434,7 @@
                 type="button"
                 [variant]="route.routed ? 'primary' : 'secondary'"
                 [class.mt-4]="route.routed"
+                class="w-full sm:w-fit"
                 [disabled]="!canWrite()"
                 (click)="edit(row)"
                 i18n="@@budgetEdit"
@@ -441,16 +455,18 @@
     <form
       class="grid gap-3"
       (submit)="saveBudget.track(save($event))"
-      aria-labelledby="budget-form-title"
+      [attr.aria-labelledby]="route.routed && id() === 'add' ? 'personal-budgets' : 'budget-form-title'"
       aria-describedby="budget-form-period"
     >
-      <h3 appUI uiSize="sm" id="budget-form-title">
-        @if (editing()) {
-          <ng-container i18n="@@budgetEdit">Edit budget</ng-container>
-        } @else {
-          <ng-container i18n="@@budgetSet">Set a budget</ng-container>
-        }
-      </h3>
+      @if (!route.routed || id() !== 'add') {
+        <h3 appUI uiSize="sm" id="budget-form-title">
+          @if (editing()) {
+            <ng-container i18n="@@budgetEdit">Edit budget</ng-container>
+          } @else {
+            <ng-container i18n="@@budgetSet">Set a budget</ng-container>
+          }
+        </h3>
+      }
 
       <p appUI tone="muted" id="budget-form-period" i18n="@@budgetFormPeriod">
         This budget covers {{ target.start | ledgerDate }} to {{ target.end | ledgerDate }}.
@@ -520,12 +536,13 @@
         </app-field>
       </div>
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-col gap-2 sm:flex-row">
         <button
           appUI
           #saveBudget="appButton"
           uiBusyDelay="300"
           type="submit"
+          class="w-full sm:w-fit"
           [disabled]="!saveBudget.pending() && !canWrite()"
           i18n="@@budgetSave"
         >
@@ -537,6 +554,7 @@
             appUI
             type="button"
             variant="secondary"
+            class="w-full sm:w-fit"
             [disabled]="busy()"
             (click)="cancel()"
             i18n="@@personalCancel"
@@ -549,18 +567,21 @@
   }
 
   @if ((!route.routed || id() === 'carryover') && (pending().length || hasDismissed())) {
-    <section class="space-y-3" aria-labelledby="budget-carryover-title">
-      <h3 appUI uiSize="sm" id="budget-carryover-title" i18n="@@budgetPendingCarryover">Review what to carry over</h3>
+    <section class="space-y-3" [attr.aria-labelledby]="route.routed ? 'personal-budgets' : 'budget-carryover-title'">
+      @if (!route.routed) {
+        <h3 appUI uiSize="sm" id="budget-carryover-title" i18n="@@budgetPendingCarryover">Review what to carry over</h3>
+      }
 
       <ul class="grid gap-3">
         @for (proposal of pending(); track proposal.digest) {
           <li class="grid min-w-0 gap-2 wrap-anywhere">
             <p appUI>{{ explanation(proposal) }}</p>
 
-            <div class="flex flex-wrap gap-2">
+            <div class="grid gap-2">
               <button
                 appUI
                 #approveBudget="appButton"
+                class="w-full sm:w-fit"
                 [uiBusyPaused]="!!ledgerReview.pending()"
                 uiBusyDelay="300"
                 type="button"
@@ -572,9 +593,9 @@
               </button>
 
               <button
-                appUI
+                app-action-row
+                icon="archive"
                 type="button"
-                variant="secondary"
                 (click)="dismiss(proposal)"
                 i18n="@@budgetCarryoverDismiss"
               >
@@ -600,8 +621,6 @@
   @if (error(); as message) {
     <p appUI role="alert">{{ message }}</p>
   }
-
-  <p appUI role="status" [class.sr-only]="!feedback()">{{ feedback() }}</p>
 </section>
 
 <ng-template #amountLeft let-row>
@@ -620,7 +639,7 @@
 <ng-template #addBudget>
   <a
     appUI="button"
-    [variant]="budgets().length ? 'secondary' : 'primary'"
+    class="w-full sm:w-fit"
     routerLink="/personal/budget/add"
     [queryParams]="periodParams()"
     queryParamsHandling="merge"

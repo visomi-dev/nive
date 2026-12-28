@@ -8,12 +8,13 @@ export function movementFacts(
   { accounts, goals = [] }: Pick<Ledger, 'accounts' | 'goals'>,
   entry: Snapshot,
   locale: string,
+  { omitEmpty = false } = {},
 ): { label: string; value: string; referenceId?: string }[] {
   const { movement, category } = entry;
   const source = accounts.find(({ id }) => id === movement.accountId)!;
   const destinationId = movement.kind === 'transfer' ? movement.destinationId : undefined;
   const destination = accounts.find(({ id }) => id === destinationId);
-  const empty = $localize`:@@personalEmptyValue:None`;
+  const empty = omitEmpty ? '' : $localize`:@@personalEmptyValue:None`;
   const goalId = movement.kind === 'transfer' ? movement.goalId : undefined;
   const goal = goals.find(({ id }) => id === goalId);
 
@@ -23,7 +24,7 @@ export function movementFacts(
     { label: $localize`:@@personalConfirmDestination:Destination`, value: destination?.name ?? empty },
     {
       label: $localize`:@@personalMovementAmount:Amount`,
-      value: formatLedgerMoney(movement.amountMinor, source.currency, locale),
+      value: formatLedgerMoney(movement.amountMinor, source.currency, locale, 'own', true),
     },
     { label: $localize`:@@personalMovementDate:Date`, value: formatLedgerDate(movement.date, locale) },
     { label: $localize`:@@personalCategory:Category`, value: category ?? empty },
@@ -37,5 +38,5 @@ export function movementFacts(
           },
         ]
       : []),
-  ];
+  ].filter(({ value }) => value);
 }

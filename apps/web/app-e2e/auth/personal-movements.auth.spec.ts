@@ -158,7 +158,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
     await expect(noteField).toHaveValue('');
 
-    await expect(movements.getByRole('heading', { name: 'Add movement', level: 2 })).toBeFocused();
+    await expect(movements.getByRole('heading', { name: 'Add movement', level: 1 })).toBeFocused();
 
     await personalTopic(page, 'movements');
 
@@ -235,11 +235,11 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movementDetail.getByText('Revision history').click();
 
-  await expect(movementDetail.getByText('Current revision 1')).toBeVisible();
+  await expect(movementDetail.getByText('Now', { exact: true })).toBeVisible();
 
-  await expect(movementDetail.getByText('Revision 0', { exact: true })).toBeVisible();
+  await expect(movementDetail.getByText('Before', { exact: true })).toBeVisible();
 
-  await expect(movementDetail.getByText('MXN 12.00', { exact: true })).toBeVisible();
+  await expect(movementDetail.getByText('$12', { exact: true })).toBeVisible();
 
   await checkBalances('$57', '$25');
 
@@ -259,7 +259,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const voidDialog = page.getByRole('dialog', { name: 'Void movement?' });
 
-  await expect(voidDialog.getByText('Amount: MXN 25.00')).toBeVisible();
+  await expect(voidDialog.getByText('Amount: $25')).toBeVisible();
 
   const cancelVoid = voidDialog.getByRole('button', { name: 'Cancel' });
 
@@ -285,7 +285,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(movementDetail.getByText('Void', { exact: true })).toBeVisible();
 
-  await checkBalances('$82', '$0');
+  await checkBalances('$82', 'No balance yet');
 
   await selectAccount('Savings');
 
@@ -295,7 +295,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const archiveDialog = page.getByRole('dialog', { name: 'Archive account?' });
 
-  await expect(archiveDialog.getByText('Savings · MXN 0.00')).toBeVisible();
+  await expect(archiveDialog.getByText('Savings · $0')).toBeVisible();
 
   await archiveDialog.getByRole('button', { name: 'Archive account', exact: true }).click();
 
@@ -303,7 +303,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(detail.getByText('Archived', { exact: true })).toBeVisible();
 
-  await expect(detail.getByText('$0', { exact: true })).toBeVisible();
+  await expect(detail.getByText('No balance yet', { exact: true })).toBeVisible();
 
   await beginMovement(page, 'Transfer');
 
@@ -321,7 +321,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await add('5', 'Synthetic groceries', 'Groceries');
 
-  await checkBalances('$77', '$0');
+  await checkBalances('$77', 'No balance yet');
 
   await personalTopic(page, 'movements');
 
@@ -343,19 +343,19 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(breakdown.locator('dt').nth(0)).toHaveText('Starting balance');
 
-  await expect(breakdown.locator('dd').nth(0)).toHaveText('MXN 95.00');
+  await expect(breakdown.locator('dd').nth(0)).toHaveText('$95');
 
   await expect(breakdown.locator('dt').nth(1)).toHaveText('Net change');
 
-  await expect(breakdown.locator('dd').nth(1)).toHaveText('-MXN 18.00');
+  await expect(breakdown.locator('dd').nth(1)).toHaveText('-$18');
 
   await expect(breakdown.locator('dt').nth(2)).toHaveText('Ending balance');
 
-  await expect(breakdown.locator('dd').nth(2)).toHaveText('MXN 77.00');
+  await expect(breakdown.locator('dd').nth(2)).toHaveText('$77');
 
   await expect(breakdown.locator('dt').nth(3)).toHaveText('From matching movements');
 
-  await expect(breakdown.locator('dd').nth(3)).toHaveText('-MXN 18.00');
+  await expect(breakdown.locator('dd').nth(3)).toHaveText('-$18');
 
   await personalTopic(page, 'movements');
 
@@ -385,7 +385,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(rows.getByText('Synthetic groceries')).toBeVisible();
 
-  await checkBalances('$95', '$0');
+  await checkBalances('$95', 'No balance yet');
 
   await personalTopic(page, 'movements');
 
@@ -405,7 +405,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await save.click();
 
-  await expect(editDialog.getByText('Amount: MXN 5.00 → MXN 6.00')).toBeVisible();
+  await expect(editDialog.getByText('Amount: $5 → $6')).toBeVisible();
 
   await editDialog.getByRole('button', { name: 'Cancel' }).click();
 
@@ -423,7 +423,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(groceries.getByRole('link')).toBeFocused();
 
-  await checkBalances('$94', '$0');
+  await checkBalances('$94', 'No balance yet');
 });
 
 test(

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
 import {
   accountSavings,
@@ -48,6 +50,8 @@ const goalForm: SchemaFn<GoalDraft> = (path) => {
   selector: 'app-account-savings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
+    ActionRow,
     Button,
     Field,
     FormField,
@@ -66,10 +70,10 @@ export class AccountSavings {
   private readonly changes = inject(LedgerChanges);
   private readonly locale = inject(LOCALE_ID);
 
-  private readonly confirmation = viewChild(LedgerConfirmation);
-
   private readonly valuationDraft = signal<ValuationDraft>({ value: '', date: localDate() });
   private readonly goalDraft = signal<GoalDraft>({ name: '', target: '', startDate: localDate(), targetDate: '' });
+
+  protected readonly confirmation = viewChild(LedgerConfirmation);
 
   protected readonly valuationErrors = signal<{ value?: string; date?: string }>({});
   protected readonly goalErrors = signal<{ name?: string; target?: string; startDate?: string; targetDate?: string }>(
@@ -96,6 +100,8 @@ export class AccountSavings {
   readonly showValuation = input(true, { alias: 'show-valuation' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly showGoals = input(true, { alias: 'show-goals' });
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly pageTitle = input('', { alias: 'page-title' });
   readonly editable = input.required<boolean>();
 
   protected async saveValuation(event: Event): Promise<void> {

@@ -67,7 +67,7 @@ export const ledgerAccount = (page: Page, name: string) =>
     .locator('section[aria-labelledby="personal-accounts"]')
     .getByRole('listitem')
     .filter({ has: page.getByText(name, { exact: true }) })
-    .filter({ has: page.getByText('$0', { exact: true }) });
+    .filter({ has: page.getByText('No balance yet', { exact: true }) });
 
 export function personalLedger(page: Page) {
   const accounts = page.getByRole('region', { name: 'Accounts', exact: true });

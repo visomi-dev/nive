@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { accountRecord, currency, signedTotalMinor, type Currency } from './accounts';
 import { budgetPeriodContaining } from './budget-period';
 import { movementKind } from './household-movements';
-import { listMovements, movementFilters, period, type Ledger } from './ledger';
+import { accountAmounts, listMovements, movementFilters, period, type Ledger } from './ledger';
 
 const balance = accountRecord.omit({ openingMinor: true }).extend({ balanceMinor: signedTotalMinor });
 
@@ -14,34 +14,7 @@ export const summarySchema = z.strictObject({
 });
 
 export function accountBalances(ledger: Ledger, asOf?: string): z.infer<typeof balance>[] {
-  const date = asOf === undefined ? undefined : z.iso.date().parse(asOf);
-  const amounts = new Map(ledger.accounts.map((account) => [account.id, BigInt(account.openingMinor)]));
-  const currencies = new Map(ledger.accounts.map((account) => [account.id, account.currency]));
-
-  for (const { movement, voided } of ledger.movements) {
-    if (voided || (date && movement.date > date)) {
-      continue;
-    }
-
-    const amount = BigInt(movement.amountMinor);
-    const source = amounts.get(movement.accountId);
-
-    if (source === undefined) {
-      throw new Error('account_missing');
-    }
-
-    amounts.set(movement.accountId, source + (movement.kind === 'income' ? amount : -amount));
-
-    if (movement.kind === 'transfer') {
-      const destination = amounts.get(movement.destinationId);
-
-      if (destination === undefined || currencies.get(movement.accountId) !== currencies.get(movement.destinationId)) {
-        throw new Error('transfer_invalid');
-      }
-
-      amounts.set(movement.destinationId, destination + amount);
-    }
-  }
+  const amounts = accountAmounts(ledger, asOf);
 
   return ledger.accounts.map(({ openingMinor: _openingMinor, ...account }) => ({
     ...account,

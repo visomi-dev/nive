@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import type { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
@@ -26,7 +27,7 @@ import {
   type Ledger,
   type MovementInput,
 } from '@nive/finance';
-import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Input, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges } from '../ledger-changes';
@@ -60,7 +61,7 @@ const movementForm: SchemaFn<MovementDraft> = (path) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
   selector: 'app-movement-editor',
-  imports: [Button, Field, FormField, Heading, Input, Link, RouterLink, Select, Text],
+  imports: [ActionRow, Button, Field, FormField, Heading, Input, LinkButton, RouterLink, Select, Text],
   templateUrl: './movement-editor.html',
 })
 export class MovementEditor {
@@ -158,6 +159,7 @@ export class MovementEditor {
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly initialKind = input<MovementInput['kind']>('expense', { alias: 'initial-kind' });
   readonly saved = output<string>();
+  readonly added = output();
   readonly cancelled = output();
   readonly reviewing = input(false);
 
@@ -231,7 +233,12 @@ export class MovementEditor {
       }
 
       this.fields().reset(this.nextDraft(draft));
-      this.focusNewEntry.set(true);
+
+      if (this.routed()) {
+        this.added.emit();
+      } else {
+        this.focusNewEntry.set(true);
+      }
     } finally {
       this.saving.set(false);
     }

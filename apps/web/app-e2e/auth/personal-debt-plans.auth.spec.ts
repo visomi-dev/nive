@@ -209,7 +209,7 @@ test(
       const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
 
       await expect(
-        accounts.getByRole('link', { name: new RegExp(checking) }).getByText('$0', { exact: true }),
+        accounts.getByRole('link', { name: new RegExp(checking) }).getByText('No balance yet', { exact: true }),
       ).toBeVisible();
 
       await personalTopic(page, 'budget');
@@ -224,7 +224,9 @@ test(
         has: page.getByRole('heading', { name: `Debt payment for ${loan}`, exact: true }),
       });
 
-      await expect(rows).toHaveText(['Nothing here yet.']);
+      await expect(rows).toHaveCount(0);
+
+      await expect(budgets.getByText('Plan what to spend and see what you have left.', { exact: true })).toBeVisible();
 
       await expect(budgets.getByRole('link', { name: 'Payments and savings' })).toHaveCount(0);
 
@@ -232,9 +234,9 @@ test(
 
       await showPayments();
 
-      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 0.00', 'MXN 40.00']);
+      await expect(cardRow.locator('dd')).toHaveText(['$40', '$0', '$40']);
 
-      await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
+      await expect(loanRow.locator('dd')).toHaveText(['$20', '$0', '$20']);
 
       const movements = page.locator('app-personal-movements');
 
@@ -258,9 +260,9 @@ test(
 
       await showPayments();
 
-      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 0.00', 'MXN 40.00']);
+      await expect(cardRow.locator('dd')).toHaveText(['$40', '$0', '$40']);
 
-      await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
+      await expect(loanRow.locator('dd')).toHaveText(['$20', '$0', '$20']);
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -272,9 +274,9 @@ test(
 
       await setLedgerDay(page, next.start);
 
-      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 25.00', 'MXN 15.00']);
+      await expect(cardRow.locator('dd')).toHaveText(['$40', '$25', '$15']);
 
-      await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
+      await expect(loanRow.locator('dd')).toHaveText(['$20', '$0', '$20']);
     } finally {
       await mcp?.close();
     }

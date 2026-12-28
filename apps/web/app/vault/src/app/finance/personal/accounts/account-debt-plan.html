@@ -10,6 +10,10 @@
     Payment plan for {{ account().name }}
   </h3>
 
+  @if (approved()) {
+    <p appUI role="status" i18n="@@personalDebtPlanSaved">Payment plan approved.</p>
+  }
+
   <p appUI tone="muted" i18n="@@personalDebtPlanScope">
     The plan includes active debt with a balance in {{ account().currency }}.
   </p>
@@ -45,9 +49,10 @@
     <button
       appUI
       #reviewPlan="appButton"
+      [variant]="preview()?.proposal ? 'secondary' : 'primary'"
       uiBusyDelay="300"
       type="submit"
-      class="justify-self-start"
+      class="w-full sm:w-fit"
       [disabled]="!reviewPlan.pending() && (!editable() || reviewing() || saving())"
       i18n="@@personalDebtPlanReview"
     >
@@ -59,15 +64,16 @@
     @if (result.proposal; as plan) {
       <p appUI role="status" i18n="@@personalDebtPlanReviewed">
         Starts {{ plan.snapshot.startMonth | ledgerDate: true }} · Monthly cap
-        {{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}
+        {{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency : 'own' : true }}
       </p>
 
       <ul class="grid gap-2">
         @for (debt of result.forecast.debts; track debt.accountId) {
           <li i18n="@@personalDebtPlanForecast">
-            {{ debt.accountName }} · First payment {{ debt.firstPaymentMinor | ledgerMoney: account().currency }} ·
-            Estimated payoff {{ debt.estimatedPayoffDate! | ledgerDate }} · Estimated interest
-            {{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}
+            {{ debt.accountName }} · First payment
+            {{ debt.firstPaymentMinor | ledgerMoney: account().currency : 'own' : true }} · Estimated payoff
+            {{ debt.estimatedPayoffDate! | ledgerDate }} · Estimated interest
+            {{ debt.estimatedInterestMinor! | ledgerMoney: account().currency : 'own' : true }}
           </li>
         }
       </ul>
@@ -79,6 +85,7 @@
       <button
         appUI
         #savePlan="appButton"
+        class="w-full sm:w-fit"
         [uiBusyPaused]="!!ledgerReview.pending()"
         uiBusyDelay="300"
         type="button"
@@ -97,10 +104,6 @@
 
   @if (feedback(); as message) {
     <p appUI role="alert">{{ message }}</p>
-  }
-
-  @if (approved()) {
-    <p appUI role="status" i18n="@@personalDebtPlanSaved">Payment plan approved.</p>
   }
 
   <app-ledger-confirmation #ledgerReview />
