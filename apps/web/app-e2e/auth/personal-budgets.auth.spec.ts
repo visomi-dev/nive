@@ -27,7 +27,7 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     const vaultPin = '048261';
 

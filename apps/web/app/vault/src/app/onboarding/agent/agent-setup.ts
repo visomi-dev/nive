@@ -31,6 +31,7 @@ import {
   Text,
 } from '@nive/web-angular/ui';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { webOrigin } from '@nive/web-angular/shared/web-surface';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
@@ -102,7 +103,7 @@ const progress: Record<Step, number> = {
   templateUrl: './agent-setup.html',
 })
 export class AgentSetup {
-  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -119,6 +120,7 @@ export class AgentSetup {
   private readonly origin = signal('');
   private readonly checkedVault = signal(false);
 
+  private readonly view = this.document.defaultView;
   private readonly sessionSignal = this.session.cancellation();
 
   private wake?: () => void;
@@ -218,7 +220,7 @@ export class AgentSetup {
 
   protected reviewAccount(event: Event, link: HTMLInputElement): void {
     event.preventDefault();
-    const origin = this.links.origin('app') ?? this.origin();
+    const origin = this.origin();
     const requestId = parseApprovalLink(link.value.trim(), origin);
 
     this.invalidLink.set(!requestId);
@@ -243,7 +245,7 @@ export class AgentSetup {
     event.preventDefault();
     const requestId = parseVaultApprovalLink(
       link.value.trim(),
-      this.links.origin('vault') ?? this.origin(),
+      [this.origin(), webOrigin(this.document, 'runtime-origin')],
       this.target(),
     );
 
@@ -427,7 +429,7 @@ function parseApprovalLink(value: string, origin: string): string | null {
     !url.username &&
     !url.password &&
     !url.hash &&
-    /^\/(en|es)\/security\/devices\/review$/.test(url.pathname) &&
+    /^\/(?:app\/)?(en|es)\/security\/devices\/review$/.test(url.pathname) &&
     url.searchParams.size === 1 &&
     requestId &&
     /^[a-f0-9-]{36}$/.test(requestId)
@@ -435,7 +437,11 @@ function parseApprovalLink(value: string, origin: string): string | null {
     : null;
 }
 
-function parseVaultApprovalLink(value: string, origin: string, target: ReturnType<VaultWorkspace['target']>) {
+function parseVaultApprovalLink(
+  value: string,
+  origins: (string | undefined)[],
+  target: ReturnType<VaultWorkspace['target']>,
+) {
   if (!target || !URL.canParse(value)) {
     return null;
   }
@@ -451,11 +457,11 @@ function parseVaultApprovalLink(value: string, origin: string, target: ReturnTyp
 
   if (
     !link.success ||
-    url.origin !== origin ||
+    !origins.includes(url.origin) ||
     url.username ||
     url.password ||
     url.hash ||
-    !/^\/(en|es)\/vault\/pairing$/.test(url.pathname) ||
+    !/^\/(?:app\/)?(en|es)\/vault\/pairing$/.test(url.pathname) ||
     params.size !== 5 ||
     params.get('sample') !== 'vault-backup' ||
     link.data.tenantId !== target.tenantId ||

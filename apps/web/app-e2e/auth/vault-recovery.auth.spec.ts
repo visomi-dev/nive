@@ -30,7 +30,7 @@ import {
   createAccountPasskey,
 } from './support/fixtures';
 
-const directory = '/en/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const legacyAccount = 'Synthetic legacy note';
 const localPin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
@@ -221,14 +221,10 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await passwordStart(peer, email);
 
         const emailCode = await readMailCode(email);
-        const [handoff] = await Promise.all([
-          peer.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange'),
-          completeAuthRequest(peer, 'password/verify', () =>
-            peer.getByLabel('Verification code', { exact: true }).fill(emailCode),
-          ),
-        ]);
 
-        expect(handoff.status()).toBe(200);
+        await completeAuthRequest(peer, 'password/verify', () =>
+          peer.getByLabel('Verification code', { exact: true }).fill(emailCode),
+        );
 
         await expectLockedHome(peer);
 
@@ -331,7 +327,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         const devices = new URL(owner.url);
 
-        devices.pathname = '/en/vault/devices';
+        devices.pathname = '/app/en/vault/devices';
 
         await page.goto(devices.href);
 
@@ -681,7 +677,7 @@ test(
 
         const destination = new URL(peer.url());
 
-        expect(destination.pathname).toBe('/en/vault/delete');
+        expect(destination.pathname).toBe('/app/en/vault/delete');
         expect(destination.search).toBe('');
         expect(destination.hash.endsWith(otherId)).toBe(true);
 
@@ -924,7 +920,7 @@ test(
 
       await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(peer).toHaveURL('/en/welcome');
+      await expect(peer).toHaveURL('/app/en/welcome');
 
       await expect(peer.getByRole('heading', { name: 'We’re setting up your vault', exact: true })).toBeVisible();
 
@@ -973,7 +969,7 @@ test(
       await expect(peer.getByRole('button', { name: 'Use a PIN', exact: true })).toBeVisible();
 
       const pairingPath = new URL(peer.url());
-      const returnTo = pairingPath.pathname.replace(/^\/en/, '') + pairingPath.search + pairingPath.hash;
+      const returnTo = pairingPath.pathname.replace(/^\/app\/en/, '') + pairingPath.search + pairingPath.hash;
 
       await create.click();
 

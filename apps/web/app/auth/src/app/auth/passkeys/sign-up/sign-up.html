@@ -1,15 +1,14 @@
-@let googlePending = action.pending() === 'provider';
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
 <section class="flex min-w-0 flex-col gap-4">
-  <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authOtherSignUpHeading">
-    Other ways to create your account
-  </h1>
+  <h1 appUI appNavigationHeading i18n="@@authOtherSignUpHeading">Other ways to create your account</h1>
+
+  @if (googleFailed) {
+    <p role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+  }
 
   <div class="relative">
-    <app-google-progress [active]="googlePending" />
-
-    <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+    <div class="flex min-w-0 flex-col gap-4">
       @if (showContinue) {
         <button
           appUI
@@ -23,10 +22,9 @@
       } @else {
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
           <app-google-button
+            entry="other-sign-up"
             [checking]="!session.providers()?.google?.enabled"
             [disabled]="action.busy()"
-            (processing)="action.setProcessing($event)"
-            (completed)="google($event)"
           />
         }
 
@@ -41,7 +39,12 @@
             Use a password
           </a>
 
-          <a app-action-row icon="passkey" [href]="navigation.combinedPasskeyLink('sign-up')" i18n="@@authPhoneSignIn">
+          <a
+            app-action-row
+            icon="passkey"
+            [routerLink]="navigation.combinedPasskeyRoute('sign-up')"
+            i18n="@@authPhoneSignIn"
+          >
             Use fingerprint, face or PIN
           </a>
         </div>
@@ -49,5 +52,5 @@
     </div>
   </div>
 
-  <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
+  <app-auth-feedback [action]="action" />
 </section>

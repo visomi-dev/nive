@@ -5,7 +5,7 @@
 
     <title>Nive</title>
 
-    <base href="/" />
+    <base href="/app/" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
@@ -26,21 +26,24 @@
 
   <body class="min-h-dvh">
     <app-root ngCspNonce="__VISOMI_CSP_NONCE__">
-      <main class="mx-auto min-h-dvh w-full max-w-xl px-4 py-8" aria-busy="true">
-        <h1 class="text-3xl font-semibold">Nive</h1>
-      </main>
-
-      <div class="account-startup-progress pointer-events-none fixed inset-x-0 top-0 h-1 bg-blue-600/15">
-        <progress class="sr-only" aria-label="Nive"></progress>
-
-        <div aria-hidden="true" class="h-full w-2/5 bg-blue-600"></div>
-      </div>
-
+      <span class="document-startup-loader grid min-h-dvh place-items-center" aria-hidden="true">
+        <span class="inline-block size-12 ui-loader"></span>
+      </span>
       <script nonce="__VISOMI_CSP_NONCE__">
         {
-          const [reveal] = document.currentScript.previousElementSibling.getAnimations();
+          const loader = document.currentScript.previousElementSibling;
+          const [reveal] = loader.getAnimations();
           if (reveal) {
             reveal.currentTime = performance.now();
+          }
+
+          try {
+            const scheme = localStorage.getItem('nive.theme');
+            if (scheme === 'dark' || scheme === 'light') {
+              loader.dataset.colorScheme = scheme;
+            }
+          } catch {
+            // Use the system scheme when storage is unavailable.
           }
         }
       </script>

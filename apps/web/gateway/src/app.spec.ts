@@ -36,8 +36,8 @@ function dispatch(
       inspectHeaders?.(response.getHeaders());
       Object.defineProperty(response, 'writableFinished', { value: true });
       response.emit('finish');
-      const css = String(response.getHeader('content-type')).startsWith('text/css');
-      const body = chunk && (css ? String(chunk) : JSON.parse(String(chunk)));
+      const text = String(response.getHeader('content-type')).startsWith('text/');
+      const body = chunk && (text ? String(chunk) : JSON.parse(String(chunk)));
 
       resolve({ status: response.statusCode, body });
 
@@ -56,52 +56,7 @@ function apiFixture(handler: RequestHandler = (request, response) => response.js
   } satisfies ApiModule;
 }
 
-const authPage: RequestHandler = (_request, response) => response.json({ rendered: true });
-const renderAuth = () => authPage;
-
 describe('gateway composition', () => {
-  it.each([false, true])('supplies the vault origin with split origins: %s', async (split) => {
-    const origins = split
-      ? {
-          site: 'https://www.example.test',
-          auth: 'https://auth.example.test',
-          app: 'https://app.example.test',
-          vault: 'https://vault.example.test',
-        }
-      : undefined;
-    const site = {
-      handler: vi.fn((_request: Request, response: Response) => response.json({ rendered: true })),
-      clientDirectory: '/synthetic/site/client',
-    };
-    const auth = { middleware: [], snapshot: vi.fn() };
-    const authApplication = {
-      clientDirectory: '/synthetic/auth/browser',
-      createApp: renderAuth,
-    };
-    const app = createGatewayApp({ api: apiFixture(), site, auth, authApplication, origins });
-
-    await dispatch(app, '/', undefined, split ? 'www.example.test' : undefined);
-
-    expect(site.handler).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.anything(), {
-      authOrigin: origins?.auth,
-      siteOrigin: origins?.site,
-      vaultOrigin: origins?.vault,
-    });
-
-    if (!split) {
-      return;
-    }
-
-    const signInMethods = await dispatch(app, '/es/auth/sign-in/other', undefined, 'auth.example.test');
-    const signUpMethods = await dispatch(app, '/es/auth/sign-up/other', undefined, 'auth.example.test');
-    const stylesheet = await dispatch(app, '/handoff/entry.css', undefined, 'vault.example.test');
-
-    expect(signInMethods.body).toEqual({ rendered: true });
-    expect(signUpMethods.body).toEqual({ rendered: true });
-    expect(auth.snapshot).toHaveBeenCalledOnce();
-    expect(String(stylesheet.body)).toContain('min-height: 3rem');
-  });
-
   it('serves disabled visitor configuration and mounts its optional gateway router', async () => {
     const api = apiFixture();
     const disabled = await dispatch(createGatewayApp({ api }), '/telemetry/visits/config');
@@ -213,15 +168,12 @@ describe('gateway composition', () => {
           (options: { authContext?: (request: Request) => unknown }) => (request: Request, response: Response) =>
             response.json(options.authContext?.(request)),
       };
-      const result = await dispatch(
-        createGatewayApp({ api: apiFixture(), auth, accountApplication: application }),
-        '/en/auth/sign-in',
-      );
+      const result = await dispatch(createGatewayApp({ api: apiFixture(), auth, application }), '/app/en/auth/sign-in');
 
       expect(result.body).toEqual({ available: false, session: null });
     },
   );
-  it('passes the current public snapshot to Angular and scopes Google policy to its documents', async () => {
+  it('passes the current public snapshot to Angular under the strict application policy', async () => {
     const snapshot = { authenticated: false, user: null, access: 'anonymous' as const, method: null, nextStep: null };
     const auth: EmbeddedAuthentication = {
       middleware: [(_request, _response, next) => next()],
@@ -238,7 +190,7 @@ describe('gateway composition', () => {
     const app = createGatewayApp({
       api: apiFixture(),
       auth,
-      authApplication: application,
+      application,
       origins: {
         site: 'https://www.example.test',
         auth: 'https://auth.example.test',
@@ -247,14 +199,14 @@ describe('gateway composition', () => {
       },
     });
     const documentHeaders = vi.fn();
-    const rendered = await dispatch(app, '/en/auth/reauthenticate', documentHeaders, 'auth.example.test');
+    const rendered = await dispatch(app, '/app/en/auth/reauthenticate', documentHeaders, 'www.example.test');
 
     expect(rendered.body).toEqual({ available: true, session: snapshot });
     expect(auth.snapshot).toHaveBeenCalledOnce();
-    expect(documentHeaders.mock.calls[0][0]['content-security-policy']).toContain('accounts.google.com');
+    expect(documentHeaders.mock.calls[0][0]['content-security-policy']).not.toContain('accounts.google.com');
     const apiHeaders = vi.fn();
 
-    await dispatch(app, '/api/', apiHeaders, 'vault.example.test');
+    await dispatch(app, '/api/', apiHeaders, 'www.example.test');
 
     expect(apiHeaders.mock.calls[0][0]['content-security-policy']).not.toContain('accounts.google.com');
   });
@@ -300,7 +252,7 @@ describe('gateway composition', () => {
       createGatewayApp({
         api: apiFixture(handler),
         auth: { middleware: [authenticate] },
-        accountApplication: { createApp: () => handler, clientDirectory: '/synthetic/app/browser' },
+        application: { createApp: () => handler, clientDirectory: '/synthetic/app/browser' },
         site: { handler, clientDirectory: '/synthetic/site/client' },
       }),
       `${path}?private=SYNTHETIC_PRIVATE_QUERY`,
@@ -353,23 +305,26 @@ describe('gateway composition', () => {
     const siteHandler = vi.fn<RequestHandler>((_request, response) => response.json({ page: 'site' }));
     const app = createGatewayApp({
       api: apiFixture(),
-      accountApplication: application,
+      application,
       auth,
       site: { handler: siteHandler, clientDirectory: '/synthetic/site/client' },
     });
     const inspect = vi.fn();
-    const rendered = await dispatch(app, '/es/', inspect);
+    const rendered = await dispatch(app, '/app/es/', inspect);
 
-    expect(rendered).toEqual({ status: 200, body: { path: '/es/', initialized: true } });
+    expect(rendered).toEqual({ status: 200, body: { path: '/app/es/', initialized: true } });
     expect(inspect.mock.calls[0][0]['content-security-policy']).toContain("'nonce-");
     expect(application.createApp).toHaveBeenCalledExactlyOnceWith({
       authContext: expect.any(Function),
       requiresSession: expect.any(Function),
+      origin: undefined,
+      runtimeOrigin: undefined,
+      trustProxy: undefined,
       observability: undefined,
       errorMode: 'inherited',
       helmetMode: 'inherited',
     });
-    const missing = await dispatch(app, '/es/missing');
+    const missing = await dispatch(app, '/app/es/missing');
 
     expect(missing).toEqual({ status: 404, body: { error: 'not_found' } });
     expect(siteHandler).not.toHaveBeenCalled();
@@ -377,11 +332,11 @@ describe('gateway composition', () => {
 
     expect(publicPage).toEqual({ status: 200, body: { page: 'site' } });
     expect(handler).toHaveBeenCalledTimes(2);
-    const manifest = await dispatch(app, '/es/ngsw.json');
+    const manifest = await dispatch(app, '/app/es/ngsw.json');
 
-    expect(manifest).toEqual({ status: 200, body: { path: '/es/ngsw.json' } });
+    expect(manifest).toEqual({ status: 200, body: { path: '/app/es/ngsw.json' } });
     handler.mockImplementation((_request, _response, next) => next(new Error('SYNTHETIC_PRIVATE_ANGULAR_FAILURE')));
-    const failed = await dispatch(app, '/en/');
+    const failed = await dispatch(app, '/app/en/');
 
     expect(failed).toEqual({ status: 500, body: { error: 'internal_error' } });
   });
@@ -391,7 +346,7 @@ describe('gateway composition', () => {
     const api = apiFixture((_request, _response, next) => next());
     const app = createGatewayApp({ api, site });
 
-    for (const path of ['/api/missing', '/app', '/es/missing']) {
+    for (const path of ['/api/missing', '/app', '/app/es/missing']) {
       const result = await dispatch(app, path);
 
       expect(result).toEqual({ status: 404, body: { error: 'not_found' } });
@@ -457,39 +412,6 @@ describe('gateway composition', () => {
       observability: undefined,
     });
     expect(api.createAuthentication).not.toHaveBeenCalled();
-  });
-
-  it('exposes account-change mutations on the three configured hosts and the assertion bridge only on Vault', async () => {
-    const origins = {
-      site: 'https://www.example.test',
-      auth: 'https://auth.example.test',
-      app: 'https://app.example.test',
-      vault: 'https://vault.example.test',
-    };
-    const api = apiFixture();
-    const app = createGatewayApp({ api, origins });
-    const host = (surface: keyof typeof origins) => new URL(origins[surface]).host;
-    const status = async (surface: keyof typeof origins, path: string, method = 'POST') => {
-      const prefix = surface === 'auth' ? '' : '/api';
-      const result = await dispatch(app, `${prefix}/auth/change-proof/${path}`, undefined, host(surface), method);
-
-      return result.status;
-    };
-
-    for (const surface of ['auth', 'app', 'vault'] as const) {
-      for (const path of ['start', 'verify', 'cancel']) {
-        await expect(status(surface, path)).resolves.toBe(200);
-
-        await expect(status(surface, path, 'GET')).resolves.toBe(404);
-      }
-      for (const path of ['launch', 'options', 'verify']) {
-        await expect(status(surface, `vault/${path}`)).resolves.toBe(surface === 'vault' ? 200 : 404);
-      }
-
-      await expect(status(surface, 'vault/unknown')).resolves.toBe(404);
-    }
-
-    await expect(status('site', 'start')).resolves.toBe(404);
   });
 
   it('leaves missing authentication to the API boundary and returns fixed 404s elsewhere', async () => {
@@ -563,7 +485,7 @@ describe('gateway composition', () => {
     const auth = { middleware: [(_request, _response, next) => next(error)] } as EmbeddedAuthentication;
     const api = apiFixture();
     const application = { createApp: () => vi.fn(), clientDirectory: '/synthetic/app/browser' };
-    const result = await dispatch(createGatewayApp({ api, auth, accountApplication: application }), '/en/');
+    const result = await dispatch(createGatewayApp({ api, auth, application }), '/app/en/');
 
     expect(result).toEqual({ status: 403, body: { error: 'access_denied' } });
   });
@@ -575,7 +497,7 @@ describe('gateway composition', () => {
       site,
       trustProxy: ['127.0.0.1'],
       auth: { middleware: [(_request, _response, next) => next()] },
-      accountApplication: {
+      application: {
         clientDirectory: '/synthetic/app/browser',
         createApp: () => errorPageApp,
       },
@@ -589,14 +511,14 @@ describe('gateway composition', () => {
 
     try {
       for (const [path, status, title] of [
-        ['/es/401', 401, 'Debes iniciar sesión'],
-        ['/en/418', 418, 'Could not open this page'],
-        ['/es/422', 422, 'No pudimos procesar la solicitud'],
-        ['/es/500', 500, 'Algo salió mal'],
-        ['/es/502', 502, 'No pudimos conectarnos con el servicio'],
-        ['/es/599', 599, 'No pudimos cargar esta página'],
-        ['/es/system-errors/422/index.html', 404, 'Página no encontrada'],
-        ['/es//system-errors/422/index.html', 404, 'Página no encontrada'],
+        ['/app/es/401', 401, 'Debes iniciar sesión'],
+        ['/app/en/418', 418, 'Could not open this page'],
+        ['/app/es/422', 422, 'No pudimos procesar la solicitud'],
+        ['/app/es/500', 500, 'Algo salió mal'],
+        ['/app/es/502', 502, 'No pudimos conectarnos con el servicio'],
+        ['/app/es/599', 599, 'No pudimos cargar esta página'],
+        ['/app/es/system-errors/422/index.html', 404, 'Página no encontrada'],
+        ['/app/es//system-errors/422/index.html', 404, 'Página no encontrada'],
       ] as const) {
         const response = await fetch(`${origin + path}?private=SYNTHETIC_PRIVATE_QUERY`, { headers });
         const html = await response.text();
@@ -605,7 +527,7 @@ describe('gateway composition', () => {
         expect(response.headers.get('content-type')).toContain('text/html');
         expect(response.headers.get('cache-control')).toBe('no-store');
         expect(response.headers.get('vary')).toContain('Accept');
-        expect(html).toContain(path.startsWith('/en/') ? '<html lang="en"' : '<html lang="es"');
+        expect(html).toContain(path.startsWith('/app/en/') ? '<html lang="en"' : '<html lang="es"');
         expect(html).toContain(title);
         expect(html).not.toContain('SYNTHETIC_PRIVATE');
       }
@@ -616,7 +538,7 @@ describe('gateway composition', () => {
 
       await expect(api.json()).resolves.toEqual({ error: 'request_invalid' });
 
-      const json = await fetch(`${origin}/es/502`, { headers: { accept: 'application/json' } });
+      const json = await fetch(`${origin}/app/es/502`, { headers: { accept: 'application/json' } });
 
       expect(json.status).toBe(502);
 

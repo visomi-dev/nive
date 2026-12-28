@@ -18,7 +18,7 @@ import {
   test,
   vaultUnlockUrl,
 } from './support/fixtures';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 
 test(
   'shows the vault list and keeps privacy copy out of the settings rows in both languages',
@@ -27,8 +27,8 @@ test(
     await signup(page);
 
     const copies = [
-      ['/en/vault', 'Set up my vault', 'Vaults', 'Personal vault'],
-      ['/es/vault', 'Configurar mi bóveda', 'Bóvedas', 'Bóveda personal'],
+      ['/app/en/vault', 'Set up my vault', 'Vaults', 'Personal vault'],
+      ['/app/es/vault', 'Configurar mi bóveda', 'Bóvedas', 'Bóveda personal'],
     ];
 
     for (const [path, setup, title] of copies) {
@@ -39,7 +39,7 @@ test(
       await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
     }
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -61,7 +61,7 @@ test(
   async ({ page }) => {
     await page.route('**/api/vault/policy', (route) => route.fulfill({ status: 404 }));
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await expect(page).toHaveURL(/\/passkey\/sign-in/);
 
@@ -104,7 +104,7 @@ test(
 
     await signupWithUnavailableBackup(page);
 
-    await page.goto('/es/vault');
+    await page.goto('/app/es/vault');
 
     const heading = page.getByRole('heading', { level: 1, name: /bóveda|vault/i });
 
@@ -129,7 +129,7 @@ test(
     test.slow();
     const email = await signup(page);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
     const pinOption = page.getByRole('button', { name: 'Use a PIN', exact: true });
@@ -269,9 +269,7 @@ test(
 
     await page.goto(workspace);
 
-    await openSignInMethods(page);
-
-    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+    await openPasswordSignIn(page);
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -289,7 +287,7 @@ test(
 
     await expect(pin).toBeVisible();
 
-    await page.goto('/en/db-example/cloud');
+    await page.goto('/app/en/db-example/cloud');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 

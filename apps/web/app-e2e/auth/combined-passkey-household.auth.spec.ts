@@ -181,7 +181,7 @@ async function returnToPersonal(page: Page, reload = false) {
 
   await signIn(page);
 
-  await expect(page).toHaveURL('/en/home');
+  await expect(page).toHaveURL('/app/en/home');
 
   await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 
@@ -399,7 +399,7 @@ test.describe('combined sign-up', () => {
 
     expect(requests).toEqual([[personalPrf, householdPrf]]);
 
-    await page.goto('/en/household');
+    await page.goto('/app/en/household');
 
     await expectHousehold(page);
 
@@ -451,7 +451,7 @@ test.describe('combined sign-up', () => {
     const other = await page.context().newPage();
 
     try {
-      await other.goto(surfacePath('vault', '/en/home'));
+      await other.goto(surfacePath('vault', '/app/en/home'));
 
       await other.evaluate((topic) => {
         const channel = new BroadcastChannel(topic);
@@ -464,7 +464,7 @@ test.describe('combined sign-up', () => {
         () => (window as unknown as Window & { syntheticLockReceived: Promise<void> }).syntheticLockReceived,
       );
 
-      await navigateWithinVault(page, '/en/household');
+      await navigateWithinVault(page, '/app/en/household');
 
       await expectHousehold(page);
 
@@ -641,7 +641,7 @@ test.describe('combined sign-up', () => {
       assertions.length = 0;
       requests.length = 0;
 
-      const returnTo = invitedHousehold.pathname.replace(/^\/en/, '') + invitedHousehold.search;
+      const returnTo = invitedHousehold.pathname.replace(/^\/app\/en/, '') + invitedHousehold.search;
 
       await signIn(member, returnTo);
 
@@ -654,11 +654,11 @@ test.describe('combined sign-up', () => {
 
       await waitForRequestWindow();
 
-      await member.goto('/en/household');
+      await member.goto('/app/en/household');
 
       await expectHousehold(member);
 
-      await expect(member).toHaveURL('/en/household');
+      await expect(member).toHaveURL('/app/en/household');
 
       expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf], [householdPrf]]);
       expect(assertions).toEqual([...registered, ...registered, ...registered]);
@@ -688,7 +688,7 @@ test.describe('combined sign-up', () => {
 
     await signIn(page);
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await pin(page).fill(householdPin);
 

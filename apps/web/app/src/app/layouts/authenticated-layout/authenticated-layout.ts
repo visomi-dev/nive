@@ -10,7 +10,6 @@ import { SignInRequired } from '@nive/web-angular/auth/shared/sign-in-required/s
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { AppShell, Button, Link, ThemeSwitcher } from '@nive/web-angular/ui';
 
 @Component({
@@ -37,7 +36,6 @@ export class AuthenticatedLayout {
   private readonly logout = inject(Logout);
   private readonly session = inject(Session);
 
-  protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
 
   protected readonly owner = computed(() => (this.session.full() ? this.session.user()?.id : undefined));

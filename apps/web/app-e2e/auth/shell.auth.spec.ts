@@ -152,7 +152,7 @@ for (const locale of ['en', 'es'] as const) {
 
     await navigation.getByRole('link', { name: copy.menu, exact: true }).press('Enter');
 
-    await expect(page).toHaveURL(`/${locale}/menu`);
+    await expect(page).toHaveURL(`/app/${locale}/menu`);
 
     await expect(main.getByRole('heading', { name: copy.menu, level: 1 })).toBeFocused();
 
@@ -260,7 +260,7 @@ test('locks from Security and returns to the same screen after PIN unlock', area
 
   await page.getByLabel('Your PIN', { exact: true }).fill('048261');
 
-  await expect(page).toHaveURL('/en/menu/security');
+  await expect(page).toHaveURL('/app/en/menu/security');
 
   await expect(heading(page, 'Security')).toBeFocused();
 
@@ -285,7 +285,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await words.press('Enter');
 
-  await expect(page).toHaveURL('/en/vault/words');
+  await expect(page).toHaveURL('/app/en/vault/words');
 
   await expect(heading(page, 'Your 12 words')).toBeFocused();
 
@@ -303,7 +303,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await main.getByRole('link', { name: 'Devices', exact: true }).press('Enter');
 
-  await expect(page).toHaveURL('/en/vault/devices');
+  await expect(page).toHaveURL('/app/en/vault/devices');
 
   await expect(heading(page, 'Devices')).toBeFocused();
 
@@ -335,7 +335,7 @@ test('reaches the vault backup, device linking and passkeys from Security', area
 
   await passkeys.press('Enter');
 
-  await expect(page).toHaveURL('/en/vault/passkeys');
+  await expect(page).toHaveURL('/app/en/vault/passkeys');
 
   await expect(heading(page, 'Passkey')).toBeFocused();
 });
@@ -357,10 +357,10 @@ test('keeps setup and deep-link redirects outside the app frame', area, async ({
       ['personal', '/personal'],
       ['household', '/household'],
     ] as const) {
-      await page.goto(`/${locale}/${route}`);
+      await page.goto(`/app/${locale}/${route}`);
 
       await expect(page).toHaveURL(
-        (url) => url.pathname === `/${locale}/welcome` && url.searchParams.get('returnTo') === returnTo,
+        (url) => url.pathname === `/app/${locale}/welcome` && url.searchParams.get('returnTo') === returnTo,
       );
 
       await expect(heading(page, labels[locale].payday)).toBeFocused();
@@ -421,14 +421,14 @@ test('keeps the language link and its query focused when Preferences hydrates', 
   });
 
   try {
-    await page.goto('/en/menu/preferences?source=synthetic', { waitUntil: 'commit' });
+    await page.goto('/app/en/menu/preferences?source=synthetic', { waitUntil: 'commit' });
 
     const theme = page.getByRole('button', { name: 'Dark theme' });
     const language = page.getByRole('link', { name: 'Español', exact: true });
 
     await expect(theme).toBeDisabled();
 
-    await expect(language).toHaveAttribute('href', '/es/menu/preferences?source=synthetic');
+    await expect(language).toHaveAttribute('href', '/app/es/menu/preferences?source=synthetic');
 
     await language.focus();
 
@@ -463,7 +463,7 @@ test('keeps the language link and its query focused when Preferences hydrates', 
 
     await language.press('Enter');
 
-    await expect(page).toHaveURL('/es/menu/preferences?source=synthetic');
+    await expect(page).toHaveURL('/app/es/menu/preferences?source=synthetic');
 
     await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText('Español');
   } finally {

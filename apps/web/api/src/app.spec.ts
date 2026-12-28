@@ -36,7 +36,7 @@ vi.mock('@visomi-stack/web-backend-shared', async (importOriginal) => {
 vi.mock('./auth/router', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthRouter>();
 
-  return { ...actual, createAuthRouter: vi.fn(() => Router()) };
+  return { ...actual, createAuthRouter: vi.fn(() => Router()), localAgentRouter: () => Router() };
 });
 
 vi.mock('./auth/passkeys/router', () => ({ createVaultPasskeyRouter: () => Router() }));

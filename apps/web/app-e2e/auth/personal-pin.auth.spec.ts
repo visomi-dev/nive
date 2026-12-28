@@ -11,7 +11,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
     const locked = page.getByRole('region', { name: 'Welcome back', exact: true });
@@ -31,7 +31,7 @@ test(
 
     await expect(account).toHaveCount(0);
 
-    await page.goto('/en/personal/movements#personal-movements');
+    await page.goto('/app/en/personal/movements#personal-movements');
 
     await page.reload();
 
@@ -59,7 +59,7 @@ test(
 
     await expect(history).toBeInViewport();
 
-    await expect(page).toHaveURL('/en/personal/movements#personal-movements');
+    await expect(page).toHaveURL('/app/en/personal/movements#personal-movements');
 
     await personalTopic(page, 'accounts');
 

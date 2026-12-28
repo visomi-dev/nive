@@ -111,6 +111,8 @@ export const googleContracts = {
     request: z.object({
       body: z.strictObject({
         requireEmail: z.boolean().optional(),
+        entry: z.enum(['sign-up', 'sign-in', 'other-sign-up', 'other-sign-in']).optional(),
+        returnTo: z.string().max(2048).optional(),
         ...proofField,
         intent: z.enum(['login', 'link', 'reauth'], { error: 'intent_invalid' }).nullish().transform(defaultIntent),
       }),
@@ -118,34 +120,29 @@ export const googleContracts = {
     responses: {
       ...commonErrors,
       201: {
-        description: 'Session-bound Google nonce; provider must be configured.',
-        content: { 'application/json': { schema: pendingSchema.extend({ nonce: z.string(), clientId: z.string() }) } },
+        description: 'Google authorization URL for a session-bound attempt.',
+        content: { 'application/json': { schema: z.object({ authorizationUrl: z.url() }) } },
       },
     },
   }),
-  completeGoogle: defineRoute({
+  pendingGoogle: defineRoute({
     validationErrors,
     method: 'post',
-    path: '/google/complete',
-    operationId: 'google_completeGoogle',
-    summary: 'Verify a Google ID token',
+    path: '/google/pending',
+    operationId: 'google_pendingGoogle',
+    summary: 'Read the pending Google verification in this session',
     tags: ['google'],
-    description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({
-      body: z.strictObject({ flowId: identifierSchema, idToken: z.string().min(1).max(16384) }),
-    }),
+    request: z.object({ body: z.strictObject({}) }),
     responses: {
       ...commonErrors,
       200: {
-        description: 'Authenticated session or explicitly linked provider.',
-        content: { 'application/json': { schema: sessionSchema } },
-      },
-      202: {
-        description: 'An external Google email or an existing account requires confirmation.',
+        description: 'Google verification status.',
         content: {
           'application/json': {
-            schema: z.union([pendingSchema.extend({ factor: z.literal('email') }), accountPending]),
+            schema: z.object({
+              pending: z.union([pendingSchema.extend({ factor: z.literal('email') }), accountPending]).nullable(),
+            }),
           },
         },
       },
@@ -195,6 +192,5 @@ export const googleContracts = {
 };
 
 export type StartGoogleInput = z.output<typeof googleContracts.startGoogle.request>;
-export type CompleteGoogleInput = z.output<typeof googleContracts.completeGoogle.request>;
 export type VerifyGoogleEmailInput = z.output<typeof googleContracts.verifyGoogleEmail.request>;
 export type UnlinkGoogleInput = z.output<typeof googleContracts.unlinkGoogle.request>;

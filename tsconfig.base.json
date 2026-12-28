@@ -15,6 +15,9 @@
     "skipDefaultLibCheck": true,
     "strict": true,
     "paths": {
+      "@nive/web-auth/*": ["./apps/web/app/auth/src/app/*"],
+      "@nive/web-vault/*": ["./apps/web/app/vault/src/app/*"],
+      "@nive/web-navigation": ["./libs/web/shared/navigation/src/index.ts"],
       "@nive/web-angular/*": ["./libs/web/frontend/angular/src/*"],
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
       "@nive/household": ["./libs/shared/household/src/index.ts"],

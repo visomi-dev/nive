@@ -15,7 +15,7 @@ import { createApp, createAuthentication, authConfig } from '../../../src/app';
 
 export const password = 'Synthetic password 42!';
 
-export function authenticationFixture() {
+export function authenticationFixture({ googleSecret = 'synthetic-google-secret' }: { googleSecret?: string } = {}) {
   let postgres: Awaited<ReturnType<typeof testPostgres>>;
   let resource: ReturnType<typeof createDatabase>;
   let server: Server;
@@ -38,6 +38,7 @@ export function authenticationFixture() {
       origin,
       secret: 'synthetic-session-secret-more-than-32-bytes',
       googleClientId: 'synthetic-client.apps.googleusercontent.com',
+      googleClientSecret: googleSecret,
       totpKey: Buffer.alloc(32, 7).toString('base64url'),
     });
 
@@ -83,6 +84,7 @@ export function authenticationFixture() {
     const call = async (method: string, path: string, input?: unknown, headers?: Record<string, string>) => {
       const response = await fetch(`${origin}${path.startsWith('/vault/') ? '' : '/auth'}${path}`, {
         method,
+        redirect: 'manual',
         headers: {
           cookie,
           origin,
@@ -100,7 +102,7 @@ export function authenticationFixture() {
 
       let data;
 
-      if (response.status !== 204) {
+      if (response.headers.get('content-type')?.includes('application/json')) {
         const received = await response.json();
 
         data = received;

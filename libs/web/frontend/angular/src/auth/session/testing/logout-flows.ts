@@ -12,7 +12,7 @@ import { AuthNavigation } from '../../shared/navigation';
 import type { SessionSnapshot } from '../models';
 import { anonymousSession, Session } from '../session';
 
-const vault = 'https://vault.example.test';
+const site = 'https://www.example.test';
 
 type LogoutFlow = {
   path: string;
@@ -45,7 +45,7 @@ async function openFlow(flow: LogoutFlow) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([flow]),
-      { provide: REQUEST_CONTEXT, useValue: { origins: { vault } } },
+      { provide: REQUEST_CONTEXT, useValue: { siteOrigin: site } },
       provideHttpClient(),
       provideHttpClientTesting(),
       Journey,
@@ -87,7 +87,7 @@ export function testLogoutFlows(flows: LogoutFlow[]): void {
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     await vi.waitFor(() =>
-      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${vault}/passkey/sign-in?signedOut=1`, { replace: true }),
+      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${site}/passkey/sign-in?signedOut=1`, { replace: true }),
     );
 
     expect(session.clear).toHaveBeenCalledOnce();
@@ -127,7 +127,7 @@ export function testLogoutAfterExpiredSession(flow: LogoutFlow): void {
     http.expectOne('/api/auth/logout').flush({ error: 'csrf_invalid' }, { status: 403, statusText: 'Forbidden' });
 
     await vi.waitFor(() =>
-      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${vault}/passkey/sign-in?signedOut=1`, { replace: true }),
+      expect(startDocument).toHaveBeenCalledExactlyOnceWith(`${site}/passkey/sign-in?signedOut=1`, { replace: true }),
     );
 
     expect(session.load).toHaveBeenCalledExactlyOnceWith(true);

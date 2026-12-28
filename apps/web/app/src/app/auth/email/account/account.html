@@ -60,12 +60,7 @@
 
     <app-auth-feedback [action]="action" />
 
-    <a
-      appUI
-      [href]="links.href('vault', '/vault/passkeys')"
-      i18n="@@accountManagePasskey"
-      class="inline-flex min-h-11 items-center"
-    >
+    <a appUI routerLink="/vault/passkeys" i18n="@@accountManagePasskey" class="inline-flex min-h-11 items-center">
       Manage passkey
     </a>
 

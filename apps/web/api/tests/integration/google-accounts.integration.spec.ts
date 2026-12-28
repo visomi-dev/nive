@@ -8,7 +8,14 @@ import { digest } from '../../src/auth/shared/secrets';
 
 import { googleAuthenticationFixture } from './support/google';
 
-const { fixture: f, login, passkeyAccount, signed } = googleAuthenticationFixture();
+const {
+  fixture: f,
+  login,
+  passkeyAccount,
+  complete,
+  authorization,
+  start: startGoogle,
+} = googleAuthenticationFixture();
 
 describe('Google identity verification', () => {
   it('explicitly links Google from a fresh verified passkey session without replacing the passkey', async () => {
@@ -20,16 +27,16 @@ describe('Google identity verification', () => {
       { device: account.device, userId: account.userId },
     );
 
-    const start = await account.browser.call('POST', '/google/start', {
+    const start = await startGoogle(account.browser, {
       intent: 'link',
       proof: startProof,
     });
-    const linked = await account.browser.call('POST', '/google/complete', {
-      flowId: start.data.flowId,
-      idToken: signed(start.data.nonce, email, randomUUID()),
-    });
+    const linked = await complete(
+      account.browser,
+      authorization(start.data.authorizationUrl, email, randomUUID()).path,
+    );
 
-    expect(linked.status).toBe(200);
+    expect(linked.outcome).toBe('signed-in');
     expect(linked.data.user.id).toBe(account.userId);
     const keys = await account.browser.call('GET', '/vault/unlock-passkeys');
 
@@ -41,14 +48,11 @@ describe('Google identity verification', () => {
     const subject = randomUUID();
     const { browser, result } = await login(email, subject);
     const proof = await f.prove(browser, { action: 'link-google' }, email);
-    const start = await browser.call('POST', '/google/start', { intent: 'link', proof });
+    const start = await startGoogle(browser, { intent: 'link', proof });
 
     await expect(
-      browser.call('POST', '/google/complete', {
-        flowId: start.data.flowId,
-        idToken: signed(start.data.nonce, email, subject),
-      }),
-    ).resolves.toMatchObject({ status: 200, data: { user: { id: result.data.user.id } } });
+      complete(browser, authorization(start.data.authorizationUrl, email, subject).path),
+    ).resolves.toMatchObject({ outcome: 'signed-in', data: { user: { id: result.data.user.id } } });
 
     const identities = await f.db
       .select()
@@ -63,7 +67,7 @@ describe('Google identity verification', () => {
     const first = await login(`${randomUUID()}@gmail.com`, subject);
     const next = await login(`${randomUUID()}@gmail.com`, subject);
 
-    expect(next.result.status).toBe(200);
+    expect(next.result.outcome).toBe('signed-in');
     expect(next.result.data.user.id).toBe(first.result.data.user.id);
     expect(next.result.data.user.email).toBe(first.result.data.user.email);
   });
@@ -74,7 +78,7 @@ describe('Google identity verification', () => {
     const pending = await attacker.call('POST', '/password/sign-up', { email, password: 'Synthetic planted password' });
     const owner = await login(email, randomUUID());
 
-    expect(owner.result.status).toBe(200);
+    expect(owner.result.outcome).toBe('signed-in');
     expect(owner.result.data.user.id).toBe(pending.data.user.id);
     const [user] = await f.db.select().from(authSchema.users).where(eq(authSchema.users.id, owner.result.data.user.id));
 
@@ -86,22 +90,22 @@ describe('Google identity verification', () => {
 
   it('requires SMTP verification for external email and burns tokens and verification codes', async () => {
     const email = `${randomUUID()}@example.test`;
-    const { browser, result, start, token } = await login(email, randomUUID());
+    const { browser, result, attempt } = await login(email, randomUUID());
 
-    expect(result.status).toBe(202);
+    expect(result).toMatchObject({ status: 303, outcome: 'pending', location: '/app/en/auth/google/verify-email' });
     const result2 = await browser.call('GET', '/session');
 
     expect(result2.data.authenticated).toBe(false);
-    const result3 = await browser.call('POST', '/google/complete', { flowId: start.data.flowId, idToken: token });
+    const replay = await complete(browser, attempt.path);
 
-    expect(result3.status).toBe(400);
-    const complete = await browser.call('POST', '/google/email/verify', {
+    expect(replay.outcome).toBe('failed');
+    const verified = await browser.call('POST', '/google/email/verify', {
       flowId: result.data.flowId,
       code: f.lastCode(email),
     });
 
-    expect(complete.status).toBe(200);
-    expect(complete.data.access).toBe('full');
+    expect(verified.status).toBe(200);
+    expect(verified.data.access).toBe('full');
     const result4 = await browser.call('POST', '/google/email/verify', {
       flowId: result.data.flowId,
       code: f.lastCode(email),
@@ -120,8 +124,7 @@ describe('Google identity verification', () => {
   ])('rejects signed tokens with invalid claims %j', async (claims) => {
     const { result } = await login(`${randomUUID()}@gmail.com`, randomUUID(), claims);
 
-    expect(result.status).toBe(401);
-    expect(result.data).toEqual({ error: 'google_token_invalid' });
+    expect(result).toMatchObject({ status: 303, outcome: 'failed', location: '/app/en/passkey/sign-in?google=failed' });
   });
 
   it('serializes concurrent unification without creating duplicate identities', async () => {
@@ -129,7 +132,7 @@ describe('Google identity verification', () => {
     const subject = randomUUID();
     const results = await Promise.all([login(email, subject), login(email, subject)]);
 
-    expect(results.every((result) => result.result.status === 200)).toBe(true);
+    expect(results.every((result) => result.result.outcome === 'signed-in')).toBe(true);
     expect(results[0].result.data.user.id).toBe(results[1].result.data.user.id);
     const identities = await f.db
       .select()
@@ -146,38 +149,29 @@ it('links, reauthenticates, unlinks and explicitly relinks Google without transf
   const email = `${randomUUID()}@gmail.com`;
   const linkProof = await f.prove(owner.browser, { action: 'link-google' }, owner.email);
 
-  const link = await owner.browser.call('POST', '/google/start', {
+  const link = await startGoogle(owner.browser, {
     intent: 'link',
     proof: linkProof,
   });
-  const linked = await owner.browser.call('POST', '/google/complete', {
-    flowId: link.data.flowId,
-    idToken: signed(link.data.nonce, email, subject),
-  });
+  const linked = await complete(owner.browser, authorization(link.data.authorizationUrl, email, subject).path);
 
-  expect(linked.status).toBe(200);
+  expect(linked.outcome).toBe('signed-in');
   const methods = await owner.browser.call('GET', '/methods');
   const identityId = methods.data.google[0].id;
-  const reauth = await owner.browser.call('POST', '/google/start', { intent: 'reauth' });
-  const refreshed = await owner.browser.call('POST', '/google/complete', {
-    flowId: reauth.data.flowId,
-    idToken: signed(reauth.data.nonce, email, subject),
-  });
+  const reauth = await startGoogle(owner.browser, { intent: 'reauth' });
+  const refreshed = await complete(owner.browser, authorization(reauth.data.authorizationUrl, email, subject).path);
 
-  expect(refreshed.status).toBe(200);
+  expect(refreshed).toMatchObject({ outcome: 'signed-in', location: '/app/en/security' });
   const foreign = await f.signup();
   const attemptProof = await f.prove(foreign.browser, { action: 'link-google' }, foreign.email);
 
-  const attempt = await foreign.browser.call('POST', '/google/start', {
+  const attempt = await startGoogle(foreign.browser, {
     intent: 'link',
     proof: attemptProof,
   });
-  const result1 = await foreign.browser.call('POST', '/google/complete', {
-    flowId: attempt.data.flowId,
-    idToken: signed(attempt.data.nonce, email, subject),
-  });
+  const result1 = await complete(foreign.browser, authorization(attempt.data.authorizationUrl, email, subject).path);
 
-  expect(result1.status).toBe(409);
+  expect(result1).toMatchObject({ outcome: 'failed', location: '/app/en/security/google?google=failed' });
   const result2 = await foreign.browser.call('DELETE', `/google/${identityId}`);
 
   expect(result2.status).toBe(404);
@@ -190,7 +184,7 @@ it('links, reauthenticates, unlinks and explicitly relinks Google without transf
   expect(removed.status).toBe(204);
   const revoked = await login(email, subject);
 
-  expect(revoked.result.status).toBe(409);
+  expect(revoked.result.outcome).toBe('failed');
   const newLogin = await owner.browser.call('GET', '/session');
 
   expect(newLogin.data.authenticated).toBe(false);
@@ -206,16 +200,13 @@ it('links, reauthenticates, unlinks and explicitly relinks Google without transf
 
   const relinkProof = await f.prove(owner.browser, { action: 'link-google' }, owner.email);
 
-  const relink = await owner.browser.call('POST', '/google/start', {
+  const relink = await startGoogle(owner.browser, {
     intent: 'link',
     proof: relinkProof,
   });
-  const result3 = await owner.browser.call('POST', '/google/complete', {
-    flowId: relink.data.flowId,
-    idToken: signed(relink.data.nonce, email, subject),
-  });
+  const result3 = await complete(owner.browser, authorization(relink.data.authorizationUrl, email, subject).path);
 
-  expect(result3.status).toBe(200);
+  expect(result3.outcome).toBe('signed-in');
 });
 
 it('unlinks Google while retaining a password-authenticated session', async () => {
@@ -223,15 +214,15 @@ it('unlinks Google while retaining a password-authenticated session', async () =
   const subject = randomUUID();
   const beginProof = await f.prove(account.browser, { action: 'link-google' }, account.email);
 
-  const begin = await account.browser.call('POST', '/google/start', {
+  const begin = await startGoogle(account.browser, {
     intent: 'link',
     proof: beginProof,
   });
 
-  await account.browser.call('POST', '/google/complete', {
-    flowId: begin.data.flowId,
-    idToken: signed(begin.data.nonce, `${randomUUID()}@gmail.com`, subject),
-  });
+  await complete(
+    account.browser,
+    authorization(begin.data.authorizationUrl, `${randomUUID()}@gmail.com`, subject).path,
+  );
 
   const methods = await account.browser.call('GET', '/methods');
   const start = await account.browser.call('POST', '/reauth/password/start', { password: 'Synthetic password 42!' });
@@ -269,15 +260,12 @@ it('can remove a password when Google remains and rejects password sign-in after
   const account = await f.signup(`${randomUUID()}@gmail.com`);
   const startProof = await f.prove(account.browser, { action: 'link-google' }, account.email);
 
-  const start = await account.browser.call('POST', '/google/start', {
+  const start = await startGoogle(account.browser, {
     intent: 'link',
     proof: startProof,
   });
 
-  await account.browser.call('POST', '/google/complete', {
-    flowId: start.data.flowId,
-    idToken: signed(start.data.nonce, account.email, randomUUID()),
-  });
+  await complete(account.browser, authorization(start.data.authorizationUrl, account.email, randomUUID()).path);
 
   const reauth = await account.browser.call('POST', '/reauth/password/start', { password: 'Synthetic password 42!' });
 
@@ -309,34 +297,25 @@ it.each([true, false])(
     const { browser, email } = account;
     const linkProof = await f.prove(browser, { action: 'link-google' }, email);
 
-    const link = await browser.call('POST', '/google/start', {
+    const link = await startGoogle(browser, {
       intent: 'link',
       proof: linkProof,
     });
     const otherProof = await f.prove(browser, { action: 'change-password' }, email);
     const address = `${randomUUID()}@${direct ? 'gmail.com' : 'example.test'}`;
     const subject = randomUUID();
-    const body = { flowId: link.data.flowId, idToken: signed(link.data.nonce, address, subject) };
+    const attempt = authorization(link.data.authorizationUrl, address, subject);
+    const [started] = await f.db.select().from(authSchema.flows).where(eq(authSchema.flows.id, attempt.flowId));
+    const callbacks = await Promise.all([complete(browser, attempt.path), complete(browser, attempt.path)]);
+    const success = callbacks.find(({ outcome }) => outcome !== 'failed');
 
-    if (direct) {
-      await f.forceRollback('insert', 'auth_federated_identities', () =>
-        browser.call('POST', '/google/complete', body),
-      );
-    }
-
-    const callbacks = await Promise.all([
-      browser.call('POST', '/google/complete', body),
-      browser.call('POST', '/google/complete', body),
-    ]);
-    const success = callbacks.find(({ status }) => status < 300);
-
-    expect(success?.status).toBe(direct ? 200 : 202);
-    expect([400, 401]).toContain(callbacks.find((result) => result !== success)?.status);
+    expect(success?.outcome).toBe(direct ? 'signed-in' : 'pending');
+    expect(callbacks.filter(({ outcome }) => outcome === 'failed')).toHaveLength(1);
 
     if (!direct) {
       const [pending] = await f.db.select().from(authSchema.flows).where(eq(authSchema.flows.id, success!.data.flowId));
 
-      expect(pending.expiresAt.toISOString()).toBe(link.data.expiresAt);
+      expect(pending.expiresAt.toISOString()).toBe(started.expiresAt.toISOString());
       const code = f.lastCode(address);
       const other = await f.signup();
 
@@ -412,11 +391,11 @@ it('rejects legacy Google provider and mailbox challenges without changing the a
   ]);
 
   await expect(
-    browser.call('POST', '/google/complete', { flowId: id, idToken: signed(nonce, email, subject) }),
-  ).resolves.toMatchObject({
-    status: 400,
-    data: { error: 'change_proof_required' },
-  });
+    complete(
+      browser,
+      `/google/callback?${new URLSearchParams({ state: `${id}.${'a'.repeat(43)}`, code: 'synthetic' })}`,
+    ),
+  ).resolves.toMatchObject({ status: 303, outcome: 'failed' });
 
   await expect(browser.call('POST', '/google/email/verify', { flowId: mailboxId, code })).resolves.toMatchObject({
     status: 400,

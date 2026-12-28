@@ -13,7 +13,7 @@ test(
     const email = await signup(page);
     const { credentialIds } = await virtualPasskey(page);
 
-    await page.goto('/en/vault/passkeys/create');
+    await page.goto('/app/en/vault/passkeys/create');
 
     const started = page.waitForResponse('**/auth/passkeys/change/start');
 
@@ -34,7 +34,7 @@ test(
     expect(result.status()).toBe(201);
     inspectCredential(result.request(), true);
 
-    await expect(page).toHaveURL('/en/vault/passkeys');
+    await expect(page).toHaveURL('/app/en/vault/passkeys');
 
     await expect(credentialIds()).resolves.toHaveLength(1);
   },

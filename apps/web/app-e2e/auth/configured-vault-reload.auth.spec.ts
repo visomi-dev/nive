@@ -29,7 +29,7 @@ import {
 } from './support/session-reload';
 
 const note = 'Synthetic note already opened before reload';
-const vaultPath = '/en/vault';
+const vaultPath = '/app/en/vault';
 const vaultApi = '/api/vault/';
 
 async function captureLockedScreen(page: Page, info: TestInfo, state: string): Promise<void> {
@@ -81,10 +81,10 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   expect(status).toBe(302);
   const auth = new URL(target);
 
-  auth.hostname = 'auth.nive.localhost';
+  auth.hostname = 'www.nive.localhost';
 
   expect(redirect.origin).toBe(auth.origin);
-  expect(redirect.pathname).toBe('/en/auth/sign-in');
+  expect(redirect.pathname).toBe('/app/en/auth/sign-in');
   expect(redirect.searchParams.get('returnTo')).toBe(
     target.pathname.endsWith('/home') ? '/home' : `/vault${target.search}`,
   );
@@ -94,7 +94,7 @@ function trackSignInVaultRequests(page: Page) {
   let signInReceived = false;
   let vaultRequests = 0;
   const markSignIn = (response: Response) => {
-    if (response.request().isNavigationRequest() && new URL(response.url()).pathname === '/en/auth/sign-in') {
+    if (response.request().isNavigationRequest() && new URL(response.url()).pathname === '/app/en/auth/sign-in') {
       signInReceived = true;
     }
   };
@@ -143,7 +143,7 @@ test(
 
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     const registered = credentials
-      .filter(({ rpId }) => rpId === 'vault.nive.localhost')
+      .filter(({ rpId }) => rpId === 'www.nive.localhost')
       .map(({ credentialId }) => credentialId);
 
     expect(registered).toHaveLength(1);
@@ -287,7 +287,7 @@ test(
 
     const beforeHome = assertions.length;
 
-    await page.goto('/en/home');
+    await page.goto('/app/en/home');
 
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
@@ -322,7 +322,7 @@ test(
     let assertions = 0;
 
     cdp.on('WebAuthn.credentialAsserted', () => assertions++);
-    const personal = surfacePath('vault', '/en/personal/movements#personal-movements');
+    const personal = surfacePath('vault', '/app/en/personal/movements#personal-movements');
 
     await expectAuthenticatedDocument(page, info, personal, note, () => page.goto(personal));
 
@@ -346,7 +346,7 @@ test(
 
     expect(assertions).toBe(1);
 
-    const home = surfacePath('vault', '/en/home');
+    const home = surfacePath('vault', '/app/en/home');
 
     await expectAuthenticatedDocument(page, info, home, note, () => page.goto(home));
 
@@ -397,7 +397,7 @@ test(
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/es/home');
+    await page.goto('/app/es/home');
 
     const locked = page.getByRole('region', { name: 'Hola de nuevo' });
 
@@ -437,7 +437,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
 
-    await expect(page).toHaveURL('/es/home');
+    await expect(page).toHaveURL('/app/es/home');
   },
 );
 
@@ -461,13 +461,13 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    const ids = await credentialIds('vault.nive.localhost');
+    const ids = await credentialIds('www.nive.localhost');
 
     expect(ids).toHaveLength(1);
 
     await cdp.send('WebAuthn.removeCredential', { authenticatorId, credentialId: ids[0] });
 
-    const remaining = await credentialIds('vault.nive.localhost');
+    const remaining = await credentialIds('www.nive.localhost');
 
     expect(remaining).toHaveLength(0);
 
@@ -501,7 +501,7 @@ test(
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/es/home');
+    await page.goto('/app/es/home');
 
     const locked = page.getByRole('region', { name: 'Hola de nuevo' });
     const unlock = locked.getByRole('button', { name: 'Desbloquear', exact: true });
@@ -582,8 +582,8 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    const unlockUrl = surfacePath('vault', '/es/vault/unlock');
-    const home = surfacePath('vault', '/es/home');
+    const unlockUrl = surfacePath('vault', '/app/es/vault/unlock');
+    const home = surfacePath('vault', '/app/es/home');
     const locked = page.getByRole('region', { name: 'Hola de nuevo' });
     const pin = locked.getByLabel('Tu PIN', { exact: true });
 
@@ -650,7 +650,7 @@ test(
     try {
       const returning = await peer.newPage();
 
-      await returning.goto(surfacePath('vault', '/en/home'));
+      await returning.goto(surfacePath('vault', '/app/en/home'));
 
       const locked = returning.getByRole('region', { name: 'Welcome back' });
 
@@ -704,9 +704,9 @@ test(
 
     await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
 
-    await page.goto('/en/home');
+    await page.goto('/app/en/home');
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/app/en/welcome');
 
     await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 
@@ -721,7 +721,7 @@ test(
   async ({ page, browser }) => {
     const email = await signup(page);
 
-    const homeUrl = surfacePath('vault', '/en/home');
+    const homeUrl = surfacePath('vault', '/app/en/home');
 
     await expireSession(email);
 

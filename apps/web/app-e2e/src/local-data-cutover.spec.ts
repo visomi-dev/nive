@@ -38,11 +38,19 @@ const currentDraft = `nive:g1:nive:welcome:${owner}`;
 const currentTabDraft = `nive:g1:nive:quick-expense:${owner}`;
 const retained = ['nive.theme', 'nive:handoff-verifier', 'nive:passkey-used-by-another-feature'];
 
-function surface(name: 'vault' | 'site' | 'app' | 'auth', path: string): string {
-  return `${String(test.info().project.metadata[`${name}Origin`])}${path}`;
+function sitePath(path: string): string {
+  return new URL(path, test.info().project.use.baseURL).href;
 }
 
-const entry = (locale = 'en') => surface('vault', `/${locale}/passkey/sign-in`);
+function formerHostFixture(name: string): string {
+  const url = new URL(sitePath('/cutover-fixture'));
+
+  url.hostname = `${name}.nive.localhost`;
+
+  return url.href;
+}
+
+const entry = (locale = 'en') => sitePath(`/app/${locale}/passkey/sign-in`);
 
 async function blank(context: BrowserContext, page: Page, url: string): Promise<void> {
   await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<html lang="en"></html>' }));
@@ -105,8 +113,29 @@ async function seededKeys(page: Page): Promise<void> {
   );
 }
 
-async function marker(page: Page): Promise<string | null> {
-  return page.evaluate((key) => localStorage.getItem(key), generation);
+async function expectStoredDatabases(page: Page, databases: string[]): Promise<void> {
+  const marker = await page.evaluate((key) => localStorage.getItem(key), generation);
+  const names = await dbNames(page);
+
+  expect(marker).toBeNull();
+  expect(names).toEqual([...databases].sort());
+}
+
+async function expectSharedStorage(page: Page): Promise<void> {
+  await expectStoredDatabases(page, [legacyReplica, otherDatabase, currentVault, legacyVault]);
+
+  const stored = await page.evaluate(
+    ({ local, tab }) => ({
+      local: local.map((key) => localStorage.getItem(key)),
+      tab: tab.map((key) => sessionStorage.getItem(key)),
+      retained: [localStorage.getItem('nive.theme'), localStorage.getItem('nive:passkey-used')],
+    }),
+    { local: [...legacyLocalKeys, ...retained, currentDraft], tab: [...legacyTabKeys, currentTabDraft] },
+  );
+
+  expect(stored.local.every((value) => value !== null)).toBe(true);
+  expect(stored.tab).toEqual([...legacyTabKeys, currentTabDraft].map(() => 'synthetic'));
+  expect(stored.retained).toEqual(['dark', 'true']);
 }
 
 async function expectEntry(page: Page, title = 'Sign in to Nive'): Promise<void> {
@@ -117,202 +146,124 @@ async function expectEntry(page: Page, title = 'Sign in to Nive'): Promise<void>
   await expect(page.locator('app-passkey-entry').getByRole('button')).toBeEnabled();
 }
 
-async function expectCleanupComplete(page: Page): Promise<void> {
-  await expect.poll(() => marker(page)).toBe('1');
-}
+test(
+  'preserves all stored data across shared app launches and keeps former host storage separate',
+  area,
+  async ({ context, page }) => {
+    for (const name of ['app', 'auth', 'vault']) {
+      await blank(context, page, formerHostFixture(name));
 
-test('retires only the Vault names and preserves current data on repeat opens', area, async ({ context, page }) => {
-  for (const name of ['site', 'app', 'auth'] as const) {
-    await blank(context, page, surface(name, '/cutover-fixture'));
+      await database(page, legacyVault);
 
-    await database(page, legacyVault);
+      await seededKeys(page);
+    }
+
+    await blank(context, page, sitePath('/cutover-fixture'));
+
+    for (const name of [legacyVault, legacyReplica, currentVault, otherDatabase]) {
+      await database(page, name);
+    }
 
     await seededKeys(page);
-  }
 
-  await blank(context, page, surface('vault', '/cutover-fixture'));
+    await page.goto(entry('es'));
 
-  for (const name of [legacyVault, legacyReplica, currentVault, otherDatabase]) {
-    await database(page, name);
-  }
+    await expectEntry(page, 'Entra a Nive');
 
-  await seededKeys(page);
+    await expectSharedStorage(page);
 
-  await page.goto(entry('es'));
+    await page.reload();
 
-  await expectEntry(page, 'Entra a Nive');
+    await expectEntry(page, 'Entra a Nive');
 
-  await expectCleanupComplete(page);
+    await expectSharedStorage(page);
 
-  const namesAfterReset = await dbNames(page);
+    for (const name of ['app', 'auth', 'vault']) {
+      const tab = await context.newPage();
 
-  expect(namesAfterReset).toEqual([otherDatabase, currentVault]);
-  const stored = await page.evaluate(
-    ({ local, tab }) => ({
-      local: local.map((key) => localStorage.getItem(key)),
-      tab: tab.map((key) => sessionStorage.getItem(key)),
-    }),
-    { local: legacyLocalKeys, tab: legacyTabKeys },
-  );
+      await blank(context, tab, formerHostFixture(name));
 
-  expect(stored).toEqual({ local: legacyLocalKeys.map(() => null), tab: legacyTabKeys.map(() => null) });
+      await expectStoredDatabases(tab, [legacyVault]);
 
-  await page.reload();
+      const hint = await tab.evaluate(() => localStorage.getItem('nive:passkey-used'));
 
-  await expectEntry(page, 'Entra a Nive');
+      expect(hint).toBe('true');
 
-  // Selective marker loss also leaves current data outside the deletion allowlist.
-  await page.evaluate((key) => localStorage.removeItem(key), generation);
-
-  await page.reload();
-
-  await expectEntry(page, 'Entra a Nive');
-
-  await expectCleanupComplete(page);
-
-  const namesAfterRepeat = await dbNames(page);
-
-  expect(namesAfterRepeat).toEqual([otherDatabase, currentVault]);
-  const preserved = await page.evaluate(
-    ({ keys, tab }) => [...keys.map((key) => localStorage.getItem(key)), sessionStorage.getItem(tab)],
-    { keys: [...retained, currentDraft], tab: currentTabDraft },
-  );
-
-  expect(preserved).toEqual(['dark', 'synthetic', 'synthetic', 'synthetic', 'synthetic']);
-
-  for (const [name, path] of [
-    ['site', '/en/'],
-    ['app', '/en/cutover-fixture'],
-    ['auth', '/en/auth/sign-in/password'],
-  ] as const) {
-    const tab = await context.newPage();
-
-    await tab.goto(surface(name, path));
-
-    const otherMarker = await marker(tab);
-
-    expect(otherMarker).toBeNull();
-    const otherNames = await dbNames(tab);
-
-    expect(otherNames).toEqual([legacyVault]);
-    const hint = await tab.evaluate(() => localStorage.getItem('nive:passkey-used'));
-
-    expect(hint).toBe('true');
-
-    await tab.close();
-  }
-});
+      await tab.close();
+    }
+  },
+);
 
 test(
-  'opens both tabs and uses current storage while a retired database blocks cleanup',
+  'opens both tabs and uses current storage while a former database remains open',
   area,
   async ({ context, page: old }) => {
-    await blank(context, old, surface('vault', '/cutover-fixture'));
+    await blank(context, old, sitePath('/cutover-fixture'));
 
     await database(old, legacyVault);
 
     await database(old, legacyReplica, true);
 
-    await seededKeys(old);
-
     const first = await context.newPage();
-
-    await first.addInitScript(() => sessionStorage.setItem('nive:combined-email:v1', 'synthetic'));
-
-    await first.goto(entry());
-
-    await expect(old.locator('html')).toHaveAttribute('data-version-change', 'requested');
-
-    await expectEntry(first);
-
-    const firstMarker = await marker(first);
-
-    expect(firstMarker).toBeNull();
-
     const second = await context.newPage();
 
-    await second.addInitScript(() => sessionStorage.setItem('nive:combined-email:v1', 'synthetic'));
+    for (const tab of [first, second]) {
+      await tab.goto(entry());
 
-    await second.goto(entry());
+      await expectEntry(tab);
 
-    await expectEntry(second);
+      const current = await database(tab, currentVault);
 
-    await expect.poll(() => dbNames(old)).toEqual([legacyReplica]);
+      expect(current).toBe('synthetic');
 
-    const secondMarker = await marker(second);
+      await expectStoredDatabases(tab, [legacyReplica, currentVault, legacyVault]);
+    }
 
-    expect(secondMarker).toBeNull();
-
-    const legacyValues = await second.evaluate(() => [
-      localStorage.getItem('nive:offline-eligibility'),
-      sessionStorage.getItem('nive:combined-email:v1'),
-    ]);
-
-    expect(legacyValues).toEqual([null, null]);
-    const currentValue = await database(second, currentVault);
-
-    expect(currentValue).toBe('synthetic');
-    const markerAfterWrite = await marker(second);
-
-    expect(markerAfterWrite).toBeNull();
-
-    await first.close();
+    await expect(old.locator('html')).not.toHaveAttribute('data-version-change');
 
     await old.evaluate(() => window.dispatchEvent(new Event('close-synthetic-db')));
 
-    await expectCleanupComplete(second);
-
-    const remainingNames = await dbNames(second);
-
-    expect(remainingNames).toEqual([currentVault]);
-    const retainedValue = await database(second, currentVault);
-
-    expect(retainedValue).toBe('synthetic');
+    await expectStoredDatabases(old, [legacyReplica, currentVault, legacyVault]);
   },
 );
 
-test('runs from the prefetched offline shell and records a clean browser silently', area, async ({ context, page }) => {
-  await page.goto(entry());
+test(
+  'opens a clean browser offline and preserves data across subsequent offline opens',
+  area,
+  async ({ context, page }) => {
+    await page.goto(entry());
 
-  await expectEntry(page);
+    await expectEntry(page);
 
-  await expectCleanupComplete(page);
+    await expectStoredDatabases(page, []);
 
-  const cleanNames = await dbNames(page);
+    await waitForAppShellPrefetch(page, 'en');
 
-  expect(cleanNames).toEqual([]);
+    // The first visit loaded its lazy route before the worker controlled the page.
+    await page.reload();
 
-  await waitForAppShellPrefetch(page, 'en');
+    await expectEntry(page);
 
-  // The first visit loaded its lazy route before the worker controlled the page.
-  await page.reload();
+    await database(page, legacyVault);
 
-  await expectEntry(page);
+    await seededKeys(page);
 
-  await database(page, legacyVault);
+    await context.setOffline(true);
 
-  await seededKeys(page);
+    await page.reload();
 
-  await page.evaluate((key) => localStorage.removeItem(key), generation);
+    await expectEntry(page);
 
-  await context.setOffline(true);
+    await expectStoredDatabases(page, [legacyVault]);
 
-  await page.reload();
+    const eligibility = await page.evaluate(() => localStorage.getItem('nive:offline-eligibility'));
 
-  await expectEntry(page);
-
-  await expectCleanupComplete(page);
-
-  const remainingNames = await dbNames(page);
-
-  expect(remainingNames).toEqual([]);
-  const legacyEligibility = await page.evaluate(() => localStorage.getItem('nive:offline-eligibility'));
-
-  expect(legacyEligibility).toBeNull();
-});
+    expect(eligibility).toContain(owner);
+  },
+);
 
 async function installWorker(page: Page, path: string): Promise<void> {
-  const url = surface('vault', path);
+  const url = sitePath(path);
 
   await page.evaluate(async (script) => {
     await navigator.serviceWorker.register(script, { updateViaCache: 'none' });
@@ -332,10 +283,10 @@ async function installWorker(page: Page, path: string): Promise<void> {
 async function replaceWorkerWithOpenDraft(page: Page) {
   await page.evaluate(() => Reflect.set(window, 'cutoverDraft', 'synthetic'));
 
-  await installWorker(page, '/en/app-shell-worker.js?replacement');
+  await installWorker(page, '/app/en/app-shell-worker.js?replacement');
 
   return page.evaluate(async () => {
-    const shell = await fetch('/en/index.csr.html');
+    const shell = await fetch('/app/en/index.csr.html');
 
     return { shellAvailable: shell.ok, draft: Reflect.get(window, 'cutoverDraft') as unknown };
   });
@@ -350,17 +301,13 @@ test('replacement of a retired worker reloads the open Vault document once', are
 
   await seededKeys(page);
 
-  await installWorker(page, '/en/ngsw-worker.js');
+  await installWorker(page, '/app/en/ngsw-worker.js');
 
-  await installWorker(page, '/en/app-shell-worker.js');
+  await installWorker(page, '/app/en/app-shell-worker.js');
 
   await expectEntry(page);
 
-  await expectCleanupComplete(page);
-
-  const remainingNames = await dbNames(page);
-
-  expect(remainingNames).toEqual([]);
+  await expectStoredDatabases(page, [legacyVault]);
 
   await waitForAppShellPrefetch(page, 'en');
 

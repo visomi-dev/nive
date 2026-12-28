@@ -13,6 +13,7 @@ export type EmbeddedAuthentication = {
   googleEnabled?: boolean;
   realtime?: {
     origin: string;
+    runtimeOrigin?: string;
     requireOriginHost?: boolean;
     readSession: RequestHandler;
     readUser: (serialized: unknown) => Promise<string | null>;
@@ -26,7 +27,6 @@ export type ApiModule = {
   createApp: (options: {
     observability?: Observability;
     basePath?: string;
-    surface?: 'auth' | 'app' | 'vault';
     auth?: EmbeddedAuthentication;
     authMode: 'managed';
     errorMode: 'inherited';
@@ -36,11 +36,10 @@ export type ApiModule = {
   }) => RequestHandler;
   authConfig: (input: {
     origin: string;
-    authOrigin?: string;
-    appOrigin?: string;
-    siteOrigin?: string;
+    runtimeOrigin?: string;
     secret: string;
     googleClientId?: string;
+    googleClientSecret?: string;
     totpKey?: string;
   }) => unknown;
   createAuthentication: (input: {

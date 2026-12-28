@@ -28,7 +28,7 @@ async function submitSetupPin(page: Page, label: 'Create PIN' | 'Confirm PIN' = 
 }
 
 async function startSetup(page: Page) {
-  await page.goto('/en/vault');
+  await page.goto('/app/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 

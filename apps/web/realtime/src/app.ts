@@ -11,6 +11,7 @@ import { attachVaultWatch, type VaultWatch } from './vault/watch';
 
 export type RealtimeAccess = DeviceApprovalAccess & {
   origin: string;
+  runtimeOrigin?: string;
   requireOriginHost?: boolean;
   readSession: RequestHandler;
   readUser: ReadSessionUser;
@@ -18,13 +19,19 @@ export type RealtimeAccess = DeviceApprovalAccess & {
 };
 
 export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess) {
-  const { origin, host } = new URL(access.origin);
+  const origins = [new URL(access.origin), ...(access.runtimeOrigin ? [new URL(access.runtimeOrigin)] : [])];
   const io = new Server(server, {
     path: '/socket.io',
     serveClient: false,
     transports: ['websocket'],
-    allowRequest: (request, next) =>
-      next(null, request.headers.origin === origin && (!access.requireOriginHost || request.headers.host === host)),
+    allowRequest: (request, next) => {
+      const allowed = origins.some(
+        ({ origin, host }) =>
+          request.headers.origin === origin && (!access.requireOriginHost || request.headers.host === host),
+      );
+
+      next(null, allowed);
+    },
     maxHttpBufferSize: 4096,
     connectTimeout: 5000,
   });

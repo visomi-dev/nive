@@ -36,7 +36,7 @@ export class DevicesController {
 
     response.status(201).json({
       ...pending,
-      ...(this.config.appOrigin && { reviewOrigin: this.config.appOrigin }),
+      ...(this.config.runtimeOrigin && kind === 'local-agent' && { reviewOrigin: this.config.origin }),
     });
   }
 
@@ -92,10 +92,8 @@ export class DevicesController {
   }
 
   private approvalKind(request: Request): 'browser' | 'local-agent' | undefined {
-    const auth = this.config.authOrigin;
-
-    if (auth) {
-      return request.get('origin') === auth ? 'browser' : 'local-agent';
+    if (this.config.runtimeOrigin) {
+      return request.get('origin') === this.config.runtimeOrigin ? 'local-agent' : 'browser';
     }
   }
 }

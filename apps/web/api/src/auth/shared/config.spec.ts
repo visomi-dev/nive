@@ -32,54 +32,37 @@ describe('trusted authentication configuration', () => {
 });
 
 describe('production authentication origins', () => {
-  const split = {
-    origin: 'https://vault.example.test:8443',
-    authOrigin: 'https://auth.example.test:8443',
-    appOrigin: 'https://app.example.test:8443',
+  const shared = {
+    origin: 'https://www.example.test:8443',
+    runtimeOrigin: 'https://vault.example.test:8443',
     secret,
   };
 
   beforeEach(() => vi.stubEnv('NODE_ENV', 'production'));
   afterEach(() => vi.unstubAllEnvs());
 
-  it('derives the RP ID from a matching Vault hostname and permits local container origins', () => {
-    expect(authConfig(split)).toMatchObject({
-      origin: split.origin,
-      vaultRpId: 'vault.example.test',
+  it('uses the exact site hostname as the RP ID and permits local container origins', () => {
+    expect(authConfig(shared)).toMatchObject({
+      origin: shared.origin,
+      vaultRpId: 'www.example.test',
       secure: true,
     });
     expect(
       authConfig({
-        origin: 'http://vault.nive.localhost:8080',
-        authOrigin: 'http://auth.nive.localhost:8080',
-        appOrigin: 'http://app.nive.localhost:8080',
+        origin: 'http://www.nive.localhost:8080',
+        runtimeOrigin: 'http://vault.nive.localhost:8080',
         secret,
       }),
-    ).toMatchObject({ vaultRpId: 'vault.nive.localhost', secure: false });
+    ).toMatchObject({ vaultRpId: 'www.nive.localhost', secure: false });
   });
 
   it.each([
-    { origin: 'https://other.example.test:8443' },
-    { origin: split.authOrigin, authOrigin: split.origin },
-    { origin: 'https://vault.other.test:8443' },
-    { origin: 'https://child.vault.example.test:8443' },
-    { origin: 'https://vault.example.test:9443' },
-    { origin: 'http://vault.example.test:8443' },
     { origin: undefined },
-    { authOrigin: undefined },
-    { appOrigin: undefined },
-    { appOrigin: '' },
-  ])('refuses invalid or incomplete split origins %j', (override) => {
-    expect(() => authConfig({ ...split, ...override })).toThrow('auth_configuration_invalid');
-  });
-
-  it('requires a valid explicit standalone Vault origin even when AUTH_ORIGIN is configured', () => {
-    vi.stubEnv('AUTH_ORIGIN', split.authOrigin);
-
-    expect(authConfig({ origin: split.origin, secret }).vaultRpId).toBe('vault.example.test');
-
-    for (const origin of [undefined, '', 'https://auth.example.test', 'http://127.0.0.1:8080']) {
-      expect(() => authConfig({ origin, secret })).toThrow('auth_configuration_invalid');
-    }
+    { origin: 'http://127.0.0.1:8080' },
+    { runtimeOrigin: shared.origin },
+    { runtimeOrigin: 'https://app.example.test' },
+    { runtimeOrigin: 'http://vault.nive.localhost' },
+  ])('refuses invalid configuration %j', (override) => {
+    expect(() => authConfig({ ...shared, ...override })).toThrow('auth_configuration_invalid');
   });
 });

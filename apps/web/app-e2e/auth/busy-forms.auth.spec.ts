@@ -42,7 +42,7 @@ async function localizePasswordChallenge(page: Page, locale: string, email: stri
   }
 
   // Changing locales restarts this sensitive step; request a fresh localized challenge.
-  await page.goto(surfacePath('auth', '/es/auth/sign-in/password'));
+  await page.goto(surfacePath('auth', '/app/es/auth/sign-in/password'));
 
   await page.locator('input[type="email"]').fill(email);
 

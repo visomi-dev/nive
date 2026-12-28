@@ -20,7 +20,7 @@ test(
 
       const email = await signup(member);
 
-      await owner.goto('/en/personal');
+      await owner.goto('/app/en/personal');
 
       await setupPersonalVault(owner, 'pin');
 

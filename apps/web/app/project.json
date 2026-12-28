@@ -4,7 +4,7 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/web/app/src",
-  "tags": ["scope:web-frontend", "scope:app", "type:app"],
+  "tags": ["scope:web-frontend", "type:app"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
@@ -19,6 +19,11 @@
             "glob": "*.{svg,png,webmanifest}",
             "input": "assets/brand",
             "output": "brand"
+          },
+          {
+            "glob": "app-shell-worker.js",
+            "input": "apps/web/app/vault/src",
+            "output": "."
           }
         ],
         "styles": ["apps/web/app/src/styles.css"],
@@ -28,16 +33,9 @@
         },
         "outputMode": "server",
         "security": {
-          "allowedHosts": [
-            "localhost",
-            "app.nive.localhost",
-            "vault.nive.localhost",
-            "127.0.0.1",
-            "nive.example.invalid",
-            "auth.nive.localhost"
-          ]
+          "allowedHosts": ["localhost", "www.nive.localhost", "127.0.0.1", "nive.example.invalid"]
         },
-        "baseHref": "/",
+        "baseHref": "/app/",
         "polyfills": ["@angular/localize/init"],
         "allowedCommonJsDependencies": ["qrcode", "dijkstrajs"]
       },
@@ -68,21 +66,22 @@
           ],
           "outputHashing": "all",
           "localize": true,
-          "i18nMissingTranslation": "error"
+          "i18nMissingTranslation": "error",
+          "serviceWorker": "apps/web/app/vault/ngsw-config.json"
         },
         "development": {
           "optimization": false,
           "extractLicenses": false,
           "sourceMap": true,
           "localize": ["en-US"],
-          "baseHref": "/en/"
+          "baseHref": "/app/en/"
         },
         "development-es": {
           "optimization": false,
           "extractLicenses": false,
           "sourceMap": true,
           "localize": ["es"],
-          "baseHref": "/es/"
+          "baseHref": "/app/es/"
         }
       },
       "inputs": [
@@ -195,7 +194,11 @@
     },
     "locales": {
       "es": {
-        "translation": "apps/web/app/src/locales/messages.es.xlf",
+        "translation": [
+          "apps/web/app/src/locales/messages.es.xlf",
+          "apps/web/app/auth/src/locales/messages.es.xlf",
+          "apps/web/app/vault/src/locales/messages.es.xlf"
+        ],
         "subPath": "es"
       }
     }

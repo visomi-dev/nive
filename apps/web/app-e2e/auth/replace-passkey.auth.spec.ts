@@ -15,7 +15,7 @@ import {
 import { createHousehold, householdHome } from './support/household';
 
 const directory = process.env['REPLACEMENT_SCREENSHOTS'];
-const path = '/es/vault/passkeys';
+const path = '/app/es/vault/passkeys';
 const endpoint = '**/auth/passkeys/change/replace';
 const pin = '048261';
 
@@ -44,7 +44,7 @@ test(
 
     await createAccountPasskey(page, email);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await button(page, 'Set up my vault').click();
 
@@ -277,11 +277,11 @@ test(
         credential: credentials[0],
       });
 
-      await peer.goto(surfacePath('vault', '/es/passkey/sign-in?returnTo=%2Fvault'));
+      await peer.goto(surfacePath('vault', '/app/es/passkey/sign-in?returnTo=%2Fvault'));
 
       await button(peer, 'Entrar').click();
 
-      await expect(peer).toHaveURL('/es/vault?open=combined');
+      await expect(peer).toHaveURL('/app/es/vault?open=combined');
 
       await expect(link(peer, 'Vincular un dispositivo')).toBeVisible();
 

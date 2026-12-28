@@ -10,9 +10,9 @@ const apexOrigin = process.argv[5] && new URL(process.argv[5]);
 const accountOrigin = process.argv[6] && new URL(process.argv[6]);
 const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
-async function request(path, { method = 'GET', check = 'gateway route', target = origin } = {}) {
+async function request(path, { method = 'GET', check = 'gateway route', target = origin, headers } = {}) {
   const url = new URL(path, target);
-  const response = await fetch(url, { method, redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(
+  const response = await fetch(url, { method, headers, redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(
     (error) => {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'request failed';
 
@@ -45,17 +45,28 @@ const foreignApi = await request('/api/auth/sessions', { target: vaultOrigin });
 
 assert.equal(foreignApi.status, 404);
 
-if (accountOrigin) {
-  const account = await request('/en/account', { target: accountOrigin });
+for (const former of [authOrigin, accountOrigin, vaultOrigin].filter(Boolean)) {
+  const account = await request('/en/account?via=menu', { target: former });
 
   assert.equal(account.status, 302);
-  assert.equal(new URL(account.headers.get('location'), accountOrigin).origin, authOrigin.origin);
-  assert.match(account.headers.get('content-security-policy'), /connect-src 'self'/);
+  assert.equal(account.headers.get('location'), new URL('/app/en/account?via=menu', origin).href);
+  const missing = await request('/en/missing', { target: former });
 
-  const foreignVault = await request('/api/vault/policy', { target: accountOrigin });
+  assert.equal(missing.status, 404);
+  const mutation = await request('/en/account', { target: former, method: 'POST' });
 
-  assert.equal(foreignVault.status, 404);
+  assert.equal(mutation.status, 404);
+  const worker = await request('/en/ngsw-worker.js', { target: former });
+
+  assert.equal(worker.status, 200);
+  const script = await worker.text();
+
+  assert.match(script, /self.registration.unregister/);
 }
+
+const crossedApi = await request('/api/auth/session', { target: vaultOrigin, headers: { origin: origin.origin } });
+
+assert.equal(crossedApi.status, 403);
 
 for (const locale of ['en', 'es']) {
   const response = await request(`/${locale}/`);
@@ -76,103 +87,39 @@ for (const locale of ['en', 'es']) {
   assert.match(asset.headers.get('content-type'), /text\/css/);
 }
 
-async function vaultEntry(locale) {
-  const chain = [
-    new URL(`/${locale}/`, vaultOrigin),
-    new URL(`/${locale}/auth/sign-in`, authOrigin),
-    new URL(`/${locale}/passkey/sign-in`, vaultOrigin),
-  ];
-  const visited = new Set();
-
-  for (const [index, url] of chain.entries()) {
-    visited.add(url.href);
-    const response = await request(url, { check: 'vault entry redirect chain' });
-    const location = response.headers.get('location');
-    const next = location && new URL(location, url).href;
-
-    assert.ok(!visited.has(next), `Vault entry redirect loop from ${url.href} to ${next}`);
-    const expected = chain[index + 1];
-
-    if (!expected) {
-      assert.equal(location, null);
-      assert.equal(response.status, 200);
-
-      return response;
-    }
-
-    assert.equal(response.status, 302);
-    assert.equal(next, expected.href);
-  }
-}
-
 for (const locale of ['en', 'es']) {
-  const entry = await vaultEntry(locale);
-  const chooser = await request(`/${locale}/auth/sign-in/other`, { target: authOrigin });
-  const signUpRedirect = await request(`/${locale}/auth/sign-up`, { target: authOrigin });
-  const signup = new URL(`/${locale}/passkey/sign-up`, vaultOrigin);
+  const scripts = new Set();
 
-  assert.equal(signUpRedirect.status, 302);
-  assert.equal(new URL(signUpRedirect.headers.get('location'), authOrigin).href, signup.href);
-
-  const signupEntry = await request(signup);
-  const missingVault = await request(`/${locale}/missing`, { target: vaultOrigin });
-  const documents = [
-    [entry, 'vault', 200],
-    [signupEntry, 'vault', 200],
-    [chooser, 'auth', 200],
-    [missingVault, 'vault', 404],
-  ];
-
-  if (accountOrigin) {
-    const handoff = await request(`/handoff/return?lang=${locale}`, { target: accountOrigin });
-    const missingApp = await request(`/${locale}/missing`, { target: accountOrigin });
-
-    documents.push([handoff, 'app', 200, 'handoff'], [missingApp, 'app', 404]);
-  }
-
-  const angularScripts = new Map();
-
-  for (const [response, surface, status, documentType] of documents) {
+  for (const path of ['passkey/sign-in', 'passkey/sign-up', 'auth/sign-in/other', 'missing']) {
+    const response = await request(`/app/${locale}/${path}`);
     const html = await response.text();
+    const policy = response.headers.get('content-security-policy');
 
-    assert.equal(response.status, status);
+    assert.equal(response.status, path === 'missing' ? 404 : 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.ok(!html.includes('__VISOMI_CSP_NONCE__'));
-    const handoff = documentType === 'handoff';
-    const nonce = html.match(handoff ? /<script nonce="([^"]+)"/ : /ngcspnonce="([^"]+)"/i)?.[1];
-
-    if (handoff) {
-      assert.ok(html.includes(`<html lang="${locale}"`));
-      assert.ok(html.includes(`<meta name="auth-origin" content="${authOrigin.origin}">`));
-      assert.ok(html.includes(`<meta name="handoff-target" content="${surface}">`));
-      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
-    } else {
-      assert.ok(html.includes('<app-root'));
-      assert.ok(html.includes(`<meta name="web-surface" content="${surface}">`));
-    }
+    assert.ok(html.includes('<app-root'));
+    assert.ok(!html.includes('<base '));
+    assert.ok(!html.includes('/_astro/'));
+    assert.match(policy, /connect-src 'self'/);
+    assert.match(policy, /frame-ancestors 'none'/);
+    assert.doesNotMatch(policy, /accounts\.google\.com| 'unsafe-inline'| 'unsafe-eval'/);
+    const nonce = html.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     assert.ok(nonce);
-    assert.ok(response.headers.get('content-security-policy').includes(`'nonce-${nonce}'`));
-    assert.equal(response.headers.get('cache-control'), 'no-store');
-    const stylesheet = html.match(/href="([^"]+\.css)"/);
+    assert.ok(policy.includes(`'nonce-${nonce}'`));
+    const stylesheet = html.match(/href="([^"]+\.css)"/)?.[1];
+    const main = html.match(/<script\b[^>]*\bsrc="([^"]*\/main-[^"]+\.js)"/)?.[1];
 
     assert.ok(stylesheet);
-    assert.ok(!html.includes('<base '));
-    assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/);
-    const asset = await request(new URL(stylesheet[1], response.url));
+    assert.ok(main?.startsWith(`/app/${locale}/`));
+    scripts.add(main);
+    const asset = await request(new URL(stylesheet, response.url));
 
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('content-type'), /text\/css/);
-    const main = html.match(
-      handoff ? /<script\b[^>]*\bsrc="(\/handoff\/entry\.js)"/ : /<script\b[^>]*\bsrc="([^"]*\/main-[^"]+\.js)"/,
-    )?.[1];
-
-    assert.ok(main, 'Document entry point must be linked');
-
-    if (!handoff) {
-      assert.equal(main, angularScripts.get(surface) ?? main);
-      angularScripts.set(surface, main);
-    }
 
     const script = await request(new URL(main, response.url));
 
@@ -180,7 +127,15 @@ for (const locale of ['en', 'es']) {
     assert.match(script.headers.get('content-type'), /(?:javascript|ecmascript)/);
   }
 
-  assert.equal(new Set(angularScripts.values()).size, accountOrigin ? 3 : 2);
+  assert.equal(scripts.size, 1);
+  const manifest = await request(`/app/${locale}/ngsw.json`);
+
+  assert.equal(manifest.status, 200);
+  const worker = await readJson(manifest, 'Angular worker manifest');
+
+  assert.equal(worker.index, `/app/${locale}/index.csr.html`);
+  assert.equal(worker.dataGroups.length, 0);
+  assert.ok(Object.keys(worker.hashTable).every((path) => path.startsWith(`/app/${locale}/`)));
 }
 
 const missingApi = await request('/api/missing', { target: vaultOrigin });
@@ -189,7 +144,7 @@ assert.equal(missingApi.status, 404);
 const missingApiBody = await readJson(missingApi, 'missing API route');
 
 assert.deepEqual(missingApiBody, { error: 'not_found' });
-const missingApplication = await request('/en/missing', { target: vaultOrigin });
+const missingApplication = await request('/app/en/missing');
 const missingApplicationHtml = await missingApplication.text();
 
 assert.equal(missingApplication.status, 404);

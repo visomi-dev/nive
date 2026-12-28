@@ -1,12 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, InjectionToken, Service, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 
-import { DocumentNavigation } from '../../../shared/document-navigation';
 import { Session } from '../../session/session';
 import { AuthHttp } from '../http';
 
-import { takeChangeFragment } from './fragment';
 import { changeProofStorageKey, clearChangeProofStorage } from './storage';
 
 export type ChangeIntent =
@@ -27,7 +26,7 @@ export type ConfirmedChange = { intent: ChangeIntent; proof: ChangeProofRef };
 export type ProofMethod = 'passkey' | 'email' | 'totp';
 
 type AvailableMethods = { methods: ProofMethod[]; waitingForAuthenticator: boolean; recoverPasskey: boolean };
-type Started = { operationId: string; launchUrl?: string; launchRef?: string };
+type Started = { operationId: string; launchRef?: string };
 type PendingChange = { intent: ChangeIntent; proof: ChangeProofRef };
 
 export const localPasskeyConfirmation = new InjectionToken<(launchRef: string) => Promise<unknown>>(
@@ -54,7 +53,7 @@ function createVerifier(view: Window): string {
 export class ChangeProof {
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly http = inject(AuthHttp);
-  private readonly navigation = inject(DocumentNavigation);
+  private readonly router = inject(Router);
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
   private readonly localPasskey = inject(localPasskeyConfirmation, { optional: true });
@@ -121,14 +120,19 @@ export class ChangeProof {
 
     this.active = proof;
 
-    if (started.launchUrl) {
-      view.sessionStorage.setItem(changeProofStorageKey, JSON.stringify({ intent, proof }));
-      this.navigation.start(started.launchUrl);
+    if (method === 'passkey') {
+      if (!started.launchRef) {
+        throw new Error('passkey_unavailable');
+      }
 
-      return null;
-    }
+      if (!this.localPasskey) {
+        view.sessionStorage.setItem(changeProofStorageKey, JSON.stringify({ intent, proof }));
 
-    if (started.launchRef && this.localPasskey) {
+        await this.router.navigate(['/vault/change-proof'], { state: { changeProofLaunch: started.launchRef } });
+
+        return null;
+      }
+
       await this.localPasskey(started.launchRef);
 
       await this.verify(proof);
@@ -137,18 +141,23 @@ export class ChangeProof {
     return proof;
   }
 
-  verify(proof: ChangeProofRef, evidence: { code?: string; completion?: string } = {}): Promise<unknown> {
+  verify(proof: ChangeProofRef, evidence: { code?: string } = {}): Promise<unknown> {
     return this.http.request('POST', '/change-proof/verify', { ...proof, ...evidence });
   }
 
-  restore(actions: readonly ChangeIntent['action'][]): { pending?: PendingChange; fragment: string } {
+  restore(actions: readonly ChangeIntent['action'][]): { pending?: PendingChange; outcome?: 'verified' | 'cancelled' } {
     const view = this.view;
 
     if (!view) {
-      return { fragment: '' };
+      return {};
     }
 
-    const fragment = takeChangeFragment(view);
+    const { changeProofOutcome, ...history } = view.history.state ?? {};
+
+    if (changeProofOutcome) {
+      view.history.replaceState(history, '');
+    }
+
     let pending: PendingChange | undefined;
 
     try {
@@ -161,10 +170,11 @@ export class ChangeProof {
 
     const matches = pending?.intent && pending?.proof && actions.includes(pending.intent.action);
 
-    return {
-      fragment: fragment || (matches ? 'change-cancelled' : ''),
-      pending: matches ? pending : undefined,
-    };
+    if (!matches) {
+      return {};
+    }
+
+    return { pending, outcome: changeProofOutcome === 'verified' ? 'verified' : 'cancelled' };
   }
 
   finish(): void {

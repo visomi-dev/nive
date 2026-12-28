@@ -30,8 +30,9 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
+import { formerVaultOrigin } from './auth-fixture-config';
 import { beginApproval } from './change-confirmation';
-import { authClientHeaders, expect, waitForRequestWindow } from './fixtures';
+import { authClientHeaders, expect, surfacePath, waitForRequestWindow } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
 const workspaceBundle = join(workspaceRoot, 'dist/apps/cli/runtime');
@@ -193,7 +194,7 @@ async function startRuntime(
       DISPLAY: undefined,
     }),
     NIVE_RUNTIME_DIR: directory,
-    NIVE_WEB_ORIGIN: origin,
+    NIVE_WEB_ORIGIN: formerVaultOrigin(origin),
     E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
     E2E_RUNTIME_DIAGNOSTICS_MARKER: diagnosticsMarker,
     E2E_RUNTIME_REVOKE_DIAGNOSTICS: String(captureRevokeDiagnostics),
@@ -489,9 +490,11 @@ export async function approveRuntimeAccount(page: Page, local: RuntimeFixture, e
     const code = /^Pairing code: (\d{6})$/m.exec(command.output())![1];
     const url = /^Approve at: (.+)$/m.exec(command.output())![1];
 
-    await page.goto(url, { waitUntil: 'commit' });
+    const approval = new URL(url);
 
-    await expect(page).toHaveURL(url, { timeout: 30_000 });
+    await page.goto(approval.href, { waitUntil: 'commit' });
+
+    await expect(page).toHaveURL(surfacePath('app', approval.pathname + approval.search), { timeout: 30_000 });
 
     await beginApproval(page, { email });
 

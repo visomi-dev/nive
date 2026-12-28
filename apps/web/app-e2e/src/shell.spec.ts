@@ -6,7 +6,7 @@ for (const width of [360, 1023, 1024, 1440]) {
 
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-    const response = await page.goto('/es/auth/sign-in/password');
+    const response = await page.goto('/app/es/auth/sign-in/password');
 
     expect(response?.ok()).toBe(true);
 

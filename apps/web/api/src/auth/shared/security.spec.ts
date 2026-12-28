@@ -57,7 +57,7 @@ describe('authentication request protections', () => {
     const request = {
       method,
       session: { csrf: 'token' },
-      get: (key: string) => (key === 'origin' ? origin : supplied),
+      get: (key: string) => ({ host: 'localhost', origin, 'x-csrf-token': supplied })[key],
     } as unknown as Request;
 
     csrf(config)(request, {} as Response, next);
@@ -187,13 +187,14 @@ it('requires a fresh passkey or a verified second factor to recover a vault', ()
 });
 
 it.each([
-  ['http://localhost', 'localhost', '/google/complete', undefined],
-  ['http://localhost', 'vault.localhost', '/google/complete', 'csrf_invalid'],
+  ['http://localhost', 'localhost', '/google/start', undefined],
+  ['http://localhost', 'vault.localhost', '/google/start', 'csrf_invalid'],
   ['http://localhost', 'localhost', '/logout', undefined],
-  ['http://other.localhost', 'localhost', '/google/complete', 'csrf_invalid'],
-])('accepts public-auth mutations only with its own host and origin', async (origin, host, path, code) => {
+  ['http://other.localhost', 'localhost', '/google/start', 'csrf_invalid'],
+  ['http://other.localhost', 'other.localhost', '/google/start', 'csrf_invalid'],
+] as const)('checks the configured host and origin for %s %s %s', async (origin, host, path, code) => {
   const headers: Record<string, string> = { origin, host, 'x-csrf-token': 'synthetic' };
-  const error = await invoke(csrf({ ...config, origin: 'http://vault.localhost', authOrigin: config.origin }), {
+  const error = await invoke(csrf(config), {
     method: 'POST',
     path,
     session: { csrf: 'synthetic' } as Request['session'],

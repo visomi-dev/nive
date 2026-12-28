@@ -16,8 +16,6 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
-import { SurfaceLinks } from '../../shared/surface-links';
-import { webSurface } from '../../shared/web-surface';
 import { clearChangeProofStorage } from '../shared/change-proof/storage';
 
 import { isSession } from './models';
@@ -36,7 +34,6 @@ export class BrowserSession implements Session {
   private readonly destroyRef = inject(DestroyRef);
   private readonly realtime = inject(SESSION_NOTICES, { optional: true });
   private readonly router = inject(Router, { optional: true });
-  private readonly links = inject(SurfaceLinks);
 
   private readonly value = signal<SessionSnapshot>(anonymousSession);
   private readonly state = signal<SessionStatus>('loading');
@@ -447,21 +444,13 @@ export class BrowserSession implements Session {
   }
 
   private leavePersonal(): void {
-    if (webSurface(this.document) === 'vault') {
-      if (this.state() === 'no-connection') {
-        void this.router?.navigate(['/vault/offline']);
+    if (this.state() === 'no-connection') {
+      void this.router?.navigate(['/vault/offline']);
 
-        return;
-      }
-
-      if (this.links.origin('auth')) {
-        this.document.defaultView?.location.replace(this.links.signIn('/personal'));
-
-        return;
-      }
+      return;
     }
 
-    void this.router?.navigate(['/auth/sign-in']);
+    void this.router?.navigate(['/auth/sign-in'], { queryParams: { returnTo: '/personal' } });
   }
 
   private readonly syncRealtime = effect((onCleanup) => {

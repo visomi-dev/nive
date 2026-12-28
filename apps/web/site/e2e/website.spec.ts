@@ -9,10 +9,6 @@ for (const locale of ['en', 'es']) {
       `the ${locale} website opens registration in the mounted app at ${width}px`,
       { tag: '@site-pages' },
       async ({ page, baseURL }) => {
-        const vault = new URL(baseURL!);
-
-        vault.hostname = 'vault.nive.localhost';
-
         await page.setViewportSize({ width, height: 900 });
 
         await page.goto(`/${locale}/`);
@@ -21,17 +17,17 @@ for (const locale of ['en', 'es']) {
         const label = locale === 'en' ? 'Create my account' : 'Crear mi cuenta';
         const link = header.getByRole('link', { name: label, exact: true });
 
-        await expect(link).toHaveAttribute('href', new URL(`/${locale}/passkey/sign-up`, vault).href);
+        await expect(link).toHaveAttribute('href', `/app/${locale}/passkey/sign-up`);
 
         if (width >= 640) {
           const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
 
-          await expect(signIn).toHaveAttribute('href', new URL(`/${locale}/passkey/sign-in`, vault).href);
+          await expect(signIn).toHaveAttribute('href', `/app/${locale}/passkey/sign-in`);
         }
 
         await link.click();
 
-        await expect(page).toHaveURL(new URL(`/${locale}/passkey/sign-up`, vault).href);
+        await expect(page).toHaveURL(new URL(`/app/${locale}/passkey/sign-up`, baseURL).href);
 
         await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en-US' : 'es');
 

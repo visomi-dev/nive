@@ -104,7 +104,7 @@ async function capturePersonalActivity(page: Page, movement: string) {
   for (const locale of ['en', 'es'] as const) {
     const copy = labels[locale];
 
-    await page.goto(`/${locale}/personal/movements`);
+    await page.goto(`/app/${locale}/personal/movements`);
 
     await page.getByLabel(copy.pin, { exact: true }).fill('048261');
 
@@ -257,7 +257,7 @@ test(
 
     await waitForRequestWindow(45);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: /^Personal vault/ }).click();
 
@@ -550,7 +550,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -594,6 +594,8 @@ test(
     await local.execute(['lock']);
 
     await expect(local.status()).resolves.toMatchObject({ stdout: `Vault locked.\n${protection}\n` });
+
+    await local.restart();
 
     const unlock = local.command(['unlock', '--for', '1m']);
 
@@ -681,7 +683,7 @@ test(
       const email = await signup(member);
       const guestEmail = await signup(guest);
 
-      await owner.goto('/en/personal');
+      await owner.goto('/app/en/personal');
 
       await setupPersonalVault(owner, 'pin');
 
@@ -786,7 +788,10 @@ test(
         const url = new URL(/^Approve at: (.+)$/m.exec(link.output())![1]);
         const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
 
-        expect(url.origin).toBe(new URL(baseURL!).origin);
+        const formerVault = new URL(baseURL!);
+
+        formerVault.hostname = 'vault.nive.localhost';
+        expect(url.origin).toBe(formerVault.origin);
         expect(url.pathname).toBe('/en/vault/pairing');
         expect(url.searchParams.get('scopeId')).toBe(workspace.scopeId);
         expect(url.searchParams.get('kind')).toBe('family');

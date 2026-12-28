@@ -31,13 +31,13 @@ test(
     ]) {
       await waitForRequestWindow();
 
-      await page.goto(`/en/vault/${screen}?open=personal`);
+      await page.goto(`/app/en/vault/${screen}?open=personal`);
 
-      await expect(page).toHaveURL(`/en/vault/${screen}/unlock?open=personal`, householdSync);
+      await expect(page).toHaveURL(`/app/en/vault/${screen}/unlock?open=personal`, householdSync);
 
       await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-      await expect(page).toHaveURL(`/en/vault/${screen}?open=personal`, householdSync);
+      await expect(page).toHaveURL(`/app/en/vault/${screen}?open=personal`, householdSync);
 
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeFocused(householdSync);
 
@@ -60,7 +60,7 @@ test(
 
     await main.getByRole('link', { name: 'Devices', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/household/settings/devices');
+    await expect(page).toHaveURL('/app/en/household/settings/devices');
 
     await expect(main.getByText('Household vault', { exact: true })).toBeVisible();
 
@@ -90,8 +90,7 @@ test(
   },
 );
 
-const host = 'vault';
-const mainModule = new RegExp(`https?://${host}\\.nive\\.localhost:[0-9]+/en/main(?:-[A-Z0-9]+)?\\.js$`, 'i');
+const mainModule = /\/app\/en\/main(?:-[A-Z0-9]+)?\.js$/i;
 const entry = '/passkey/sign-in';
 const passwordEntry = '/auth/sign-in/password?returnTo=%2Fvault%2Fwords';
 
@@ -124,11 +123,11 @@ test(
       try {
         const requested = other.waitForRequest(mainModule);
 
-        await other.goto(surfacePath('vault', '/en/vault/words'), { waitUntil: 'commit' });
+        await other.goto(surfacePath('vault', '/app/en/vault/words'), { waitUntil: 'commit' });
 
         await requested;
 
-        await expect(other).toHaveURL(surfacePath(host, `/en${entry}?returnTo=%2Fvault%2Fwords`));
+        await expect(other).toHaveURL(surfacePath('vault', `/en${entry}?returnTo=%2Fvault%2Fwords`));
 
         await expect(other.locator('app-root')).toHaveAttribute('ngh', /./);
 
@@ -151,7 +150,7 @@ test(
 
       await other.getByLabel('Verification code', { exact: true }).fill(code);
 
-      await expect(other).toHaveURL(surfacePath('vault', '/en/vault/words'), householdSync);
+      await expect(other).toHaveURL(surfacePath('vault', '/app/en/vault/words'), householdSync);
 
       await expect(other.getByRole('heading', { name: 'Your 12 words', level: 1, exact: true })).toBeVisible();
 
@@ -176,13 +175,13 @@ test(
       requests.push(url.pathname + url.search);
     });
 
-    const response = await page.goto(`/en/vault/unknown#${fragment}`);
+    const response = await page.goto(`/app/en/vault/unknown#${fragment}`);
 
     expect(response?.status()).toBe(404);
 
     await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
 
-    await expect(page).toHaveURL(`/en/vault/unknown#${fragment}`);
+    await expect(page).toHaveURL(`/app/en/vault/unknown#${fragment}`);
 
     expect(requests.every((url) => !url.includes(fragment))).toBe(true);
   },

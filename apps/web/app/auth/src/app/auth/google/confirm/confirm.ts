@@ -1,13 +1,11 @@
-import { DOCUMENT, Location } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
 import { disabled, form, FormField, required, submit } from '@angular/forms/signals';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Google, type GoogleAccountPending } from '@nive/web-angular/auth/google/google';
+import { Router, RouterLink } from '@angular/router';
+import { Google, type GooglePasskeyLaunch } from '@nive/web-angular/auth/google/google';
 import type { FactorPending } from '@nive/web-angular/auth/session/models';
-import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
 import { Action } from '@nive/web-angular/auth/shared/action';
-import { takeChangeFragment } from '@nive/web-angular/auth/shared/change-proof/fragment';
 import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { focusInvalid, requiredMessage } from '@nive/web-angular/auth/shared/form-errors';
@@ -16,14 +14,8 @@ import { Journey } from '@nive/web-angular/auth/shared/journey';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
-import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Alert, Button, Field, Heading, Input, Link, Text } from '@nive/web-angular/ui';
-
-const tabKey = 'nive.google-account';
-
-type TabProof = { pending: GoogleAccountPending; verifier: string; returnTo: string | null };
 
 @Component({
   selector: 'app-google-confirm',
@@ -52,10 +44,6 @@ export class GoogleConfirm {
   private readonly google = inject(Google);
   private readonly journey = inject(Journey);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
-  private readonly location = inject(Location);
-  private readonly documentNavigation = inject(DocumentNavigation);
-  private readonly links = inject(SurfaceLinks);
 
   protected readonly action = inject(Action);
   protected readonly navigation = inject(AuthNavigation);
@@ -99,12 +87,14 @@ export class GoogleConfirm {
         .replaceAll('=', '');
       const { launchRef } = await this.google.startAccountPasskey(pending.flowId, verifier);
 
-      view.sessionStorage.setItem(
-        tabKey,
-        JSON.stringify({ pending, verifier, returnTo: this.navigation.returnPath() }),
-      );
+      const info: GooglePasskeyLaunch = {
+        flowId: pending.flowId,
+        launchRef,
+        verifier,
+        returnTo: this.navigation.returnPath(),
+      };
 
-      this.documentNavigation.start(this.links.href('vault', `/vault/google-confirm#${launchRef}`), { replace: true });
+      await this.router.navigate(['/vault/google-confirm'], { info, replaceUrl: true });
     });
   }
 
@@ -197,18 +187,6 @@ export class GoogleConfirm {
     }
   }
 
-  private takeTabProof(view: Window): TabProof | null {
-    try {
-      const stored = view.sessionStorage.getItem(tabKey);
-
-      view.sessionStorage.removeItem(tabKey);
-
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  }
-
   private async restoreConfirmation() {
     const view = this.view;
 
@@ -216,21 +194,11 @@ export class GoogleConfirm {
       return;
     }
 
-    const fragment = takeChangeFragment(view);
-    const stored = this.takeTabProof(view);
-    const tab = fragment && !this.pending() ? stored : null;
+    if (!this.pending()) {
+      const result = await this.google.pending().catch(() => null);
 
-    if (tab) {
-      this.journey.googleAccount.set(tab.pending);
-
-      const returnTo = safeReturnTo(tab.returnTo, this.location.prepareExternalUrl('/'));
-
-      if (returnTo) {
-        await this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: { returnTo },
-          replaceUrl: true,
-        });
+      if (result?.pending?.factor === 'account') {
+        this.journey.googleAccount.set(result.pending);
       }
     }
 
@@ -251,16 +219,6 @@ export class GoogleConfirm {
     const timer = view.setTimeout(() => this.expired.set(true), remaining);
 
     this.destroyRef.onDestroy(() => view.clearTimeout(timer));
-
-    if (fragment === 'google-cancelled') {
-      this.leave('/auth/sign-in');
-    } else if (fragment && tab) {
-      await this.run('passkey', async () => {
-        await this.google.completeAccountPasskey(pending.flowId, tab.verifier, fragment);
-
-        await this.complete();
-      });
-    }
   }
 
   private readonly initialize = afterNextRender(() => {

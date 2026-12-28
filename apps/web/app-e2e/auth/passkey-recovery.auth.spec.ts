@@ -213,7 +213,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
 
       const resumed = await newRecoveryPage(context);
 
-      await resumed.goto(surfacePath('vault', '/es/passkey/recovery'));
+      await resumed.goto(surfacePath('vault', '/app/es/passkey/recovery'));
 
       const resume = button(resumed, 'Continuar la recuperación');
 
@@ -327,7 +327,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
 
       await unlocked.click();
 
-      await expect(resumed).toHaveURL(surfacePath('vault', '/es/personal'));
+      await expect(resumed).toHaveURL(surfacePath('vault', '/app/es/personal'));
 
       await expect(resumed.locator('app-personal-finance')).toBeVisible();
 
@@ -346,7 +346,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
   });
 
   test('offers a fresh code after exhausting attempts or letting the code expire', async ({ page }) => {
-    await page.goto(surfacePath('vault', '/es/passkey/recovery'));
+    await page.goto(surfacePath('vault', '/app/es/passkey/recovery'));
 
     await page.getByLabel(copy.es.email, { exact: true }).fill(address());
 
@@ -430,7 +430,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
 
     await signIn(page, '/security/totp');
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/security/totp'), { timeout: 15_000 });
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/security/totp'), { timeout: 15_000 });
 
     await button(page, 'Set up authenticator').click();
 
@@ -473,7 +473,7 @@ test.describe('Vault passkey recovery', { tag: ['@passkeys', '@recovery', '@totp
 
       await recovery.setViewportSize({ width: 390, height: 844 });
 
-      await recovery.goto(surfacePath('vault', '/es/passkey/recovery'));
+      await recovery.goto(surfacePath('vault', '/app/es/passkey/recovery'));
 
       await verify(recovery, code, 'es');
 

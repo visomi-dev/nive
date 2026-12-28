@@ -114,9 +114,9 @@ test(
 
     await confirmShortBackup(page, 'en');
 
-    await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
+    await expect(page).toHaveURL('/app/en/home', { timeout: 30_000 });
 
-    const vaultCredentials = await credentialIds('vault.nive.localhost');
+    const vaultCredentials = await credentialIds('www.nive.localhost');
     const allCredentials = await credentialIds();
 
     expect(vaultCredentials).toHaveLength(1);
@@ -133,7 +133,7 @@ test(
 
     inspectCredential(challengeRequest, false);
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await expect(button(page, 'Add expense')).toBeVisible({ timeout: 20_000 });
 
@@ -149,7 +149,7 @@ test(
     expect(replay.status()).toBe(400);
     expect(error).toEqual({ error: 'challenge_invalid' });
 
-    await page.goto('/en/menu/security');
+    await page.goto('/app/en/menu/security');
 
     await expect(page.getByText('Backup ready', { exact: true })).toBeVisible();
   },
@@ -178,9 +178,9 @@ test(
 
     await confirmShortBackup(page, 'en');
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
-    await page.goto('/en/vault/passkeys');
+    await page.goto('/app/en/vault/passkeys');
 
     await button(page, 'Remove passkey').click();
 
@@ -203,7 +203,7 @@ test(
 
       await signIn(peer);
 
-      await expect(peer).toHaveURL('/en/home');
+      await expect(peer).toHaveURL('/app/en/home');
 
       await expect(link(peer, 'Connect with another device')).toBeVisible();
 
@@ -212,11 +212,11 @@ test(
       // Add a separate account method, without creating a local vault binding in the fresh profile.
       await signIn(peer, '/account');
 
-      await expect(peer).toHaveURL(surfacePath('app', '/en/account'));
+      await expect(peer).toHaveURL(surfacePath('app', '/app/en/account'));
 
       const saved = peer.waitForResponse('**/api/auth/password/add');
 
-      await peer.goto(surfacePath('app', '/en/security/password'));
+      await peer.goto(surfacePath('app', '/app/en/security/password'));
 
       await button(peer, 'Add a password').click();
 
@@ -232,7 +232,7 @@ test(
 
       await signIn(peer, '/vault');
 
-      await expect(peer).toHaveURL('/en/vault?open=combined');
+      await expect(peer).toHaveURL('/app/en/vault?open=combined');
 
       const endpoint = surfacePath('vault', '/api/vault/unlock-passkeys');
       const listed = await fresh.request.get(endpoint);
@@ -251,7 +251,7 @@ test(
 
       expect(refusal).toMatchObject({ error: 'vault_backup_required' });
 
-      await peer.goto('/en/vault/passkeys');
+      await peer.goto('/app/en/vault/passkeys');
 
       await button(peer, 'Remove passkey').click();
 
@@ -359,7 +359,7 @@ test(
 
     await button(page, 'See my plan').click();
 
-    await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
+    await expect(page).toHaveURL('/app/en/home', { timeout: 30_000 });
 
     const local = await runtime(baseURL!, { publishedBundle });
     const login = local.process(['login', '--email', email]);
@@ -438,7 +438,9 @@ test(
 
     await enterSignup(page);
 
-    const sibling = new URL(surfacePath('auth', '/')).origin;
+    const sibling = new URL(page.url());
+
+    sibling.hostname = 'auth.nive.localhost';
     const deniedOrigin = page.waitForResponse(verifyRegistration);
 
     await page.route(
@@ -447,7 +449,7 @@ test(
         const data = route.request().postDataJSON();
         const clientData = JSON.parse(Buffer.from(data.response.response.clientDataJSON, 'base64url').toString('utf8'));
 
-        clientData.origin = sibling;
+        clientData.origin = sibling.origin;
         data.response.response.clientDataJSON = Buffer.from(JSON.stringify(clientData)).toString('base64url');
 
         return route.continue({ postData: data });
@@ -584,11 +586,11 @@ test(
 
     await signIn(page, '/account');
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/account'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/account'));
 
     const saved = page.waitForResponse('**/api/auth/password/add');
 
-    await page.goto(surfacePath('app', '/en/security/password'));
+    await page.goto(surfacePath('app', '/app/en/security/password'));
 
     await button(page, 'Add a password').click();
 
@@ -604,9 +606,9 @@ test(
 
     await signIn(page, '/vault');
 
-    await expect(page).toHaveURL('/en/vault?open=combined');
+    await expect(page).toHaveURL('/app/en/vault?open=combined');
 
-    await page.goto(surfacePath('vault', '/en/vault/passkeys'));
+    await page.goto(surfacePath('vault', '/app/en/vault/passkeys'));
 
     await button(page, 'Remove passkey').click();
 
@@ -663,9 +665,9 @@ test(
 
     await button(page, 'Use the same passkey').click();
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/app/en/welcome');
 
-    const keys = await credentialIds('vault.nive.localhost');
+    const keys = await credentialIds('www.nive.localhost');
 
     expect(keys).toHaveLength(1);
     expect(assertions).toEqual(keys);
@@ -694,7 +696,7 @@ test(
 
     await confirmShortBackup(page, 'en');
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await logout(page);
 
@@ -704,7 +706,7 @@ test(
 
     await expect(assertion.then((response) => response.ok())).resolves.toBe(true);
 
-    await expect(page).toHaveURL('/en/welcome/agent?signIn=2');
+    await expect(page).toHaveURL('/app/en/welcome/agent?signIn=2');
 
     await expect(page.getByRole('heading', { name: 'Open the account request', level: 1 })).toBeVisible();
   },

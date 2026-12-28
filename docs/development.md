@@ -24,16 +24,12 @@ Use Nx project names such as `web-api`, `web-gateway`, `web-auth`, `web-app`, `w
 The gateway listens on loopback and routes by hostname. Use the development
 port from `pnpm --silent ports dev`.
 
-| Local host             | Surface                                                                |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `www.nive.localhost`   | Public site                                                            |
-| `auth.nive.localhost`  | Sign-in, sign-up and recovery                                          |
-| `app.nive.localhost`   | Account, security, sessions, devices and admin                         |
-| `vault.nive.localhost` | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
-
-Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `APP_ORIGIN` and `VAULT_ORIGIN`
-with the correct port when overriding the defaults. Passkeys use the configured Vault hostname as their RP ID. The default is
-`vault.nive.localhost`.
+Open `http://www.nive.localhost:<port>/es/` for Astro and
+`http://www.nive.localhost:<port>/app/es/` for Angular. The API and realtime use
+the same origin at `/api` and `/socket.io/`. The default RP ID is
+`www.nive.localhost`. Set `SITE_ORIGIN` to override the site origin, and set
+the former host origins if their redirect or runtime compatibility routes
+need a custom local port.
 
 ## Database migrations
 
@@ -111,13 +107,12 @@ pnpm nx build web-gateway
 ```
 
 Serving watches the gateway source and builds its application dependencies first.
-The gateway serves Astro at the public site origin and Angular at the auth and
-vault origins. The site root redirects to `/es/`. Both Angular surfaces use
-`/en/` and `/es/` for locale prefixes. Rebuild a mounted application after
+The gateway serves Astro at the public site root and Angular under `/app`.
+The site root redirects to `/es/`. The app uses `/app/en/` and `/app/es/`. Rebuild a mounted application after
 changing its source, then restart the gateway to load the new artifact.
 
-Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, `AUTH_APP_PATH`,
-`APPLICATION_APP_PATH`, and `VAULT_APP_PATH` for
+Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, and
+`APPLICATION_APP_PATH` for
 source-mode serving. Compiled startup defaults to sibling artifacts
 `../api/app.js`, `../site/server/entry.mjs`, and `../app/server/server.mjs`,
 independent of the working directory. Explicit overrides must point to these
@@ -617,8 +612,7 @@ SSR apps and the Astro site, including themes and component checks.
 
 ## Authentication frontend
 
-The gateway serves the `web-auth`, `web-app`, and `web-vault` Angular builds on their
-respective origins. The gateway owns the PostgreSQL, SMTP, origin and session
+The gateway serves one `web-app` Angular build. Its Auth and Vault route libraries load within the localized app. The gateway owns the PostgreSQL, SMTP, origin and session
 configuration used by the full authentication suite.
 
 Run the browser suite with an owned synthetic database and mailbox:

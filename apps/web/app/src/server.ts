@@ -6,7 +6,7 @@ import { createAngularApp, type ServerOptions } from '@nive/web-angular/server/a
 export const clientDirectory = resolve(import.meta.dirname, '../browser');
 
 export function createApp(options: ServerOptions = {}) {
-  return createAngularApp(clientDirectory, 'app', options);
+  return createAngularApp(clientDirectory, options);
 }
 
 let defaultApp: Parameters<typeof createNodeRequestHandler>[0] | undefined;

@@ -100,7 +100,7 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   await button(page, 'Use a PIN').click();
 
-  await expect(page).toHaveURL('/en/welcome');
+  await expect(page).toHaveURL('/app/en/welcome');
 
   await expect(page.getByRole('heading', { name: 'Create a PIN', exact: true })).toBeVisible();
 
@@ -142,13 +142,13 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   await expect(page.getByRole('alert')).toContainText('Add another way to sign in before removing this one.');
 
-  await page.goto('/en/passkey/sign-in?to=auth&signedOut=1');
+  await page.goto('/app/en/passkey/sign-in?to=auth&signedOut=1');
 
   await button(page, 'Sign in').click();
 
-  await expect(page).toHaveURL('/en/welcome');
+  await expect(page).toHaveURL('/app/en/welcome');
 
-  await page.goto(surfacePath('app', '/en/security/password'));
+  await page.goto(surfacePath('app', '/app/en/security/password'));
 
   const newPassword = page.getByLabel('New password', { exact: true });
 
@@ -162,7 +162,7 @@ test('registers, renames and removes the one account passkey', area, async ({ pa
 
   await confirmChange(page, { passkey: true });
 
-  await expect(page).toHaveURL(surfacePath('app', '/en/security/password'));
+  await expect(page).toHaveURL(surfacePath('app', '/app/en/security/password'));
 
   await expect(newPassword).toHaveValue('');
 
@@ -224,7 +224,7 @@ test('sign-in preserves an existing passkey with a historical display name', are
 
   const ids = await credentialIds();
 
-  await page.goto('/en/vault/passkeys');
+  await page.goto('/app/en/vault/passkeys');
 
   await logout(page);
 
@@ -262,7 +262,7 @@ test('uses one virtual credential and rejects a mismatched assertion', area, asy
 
   page.on('request', observeScript);
 
-  await page.goto('/en/vault');
+  await page.goto('/app/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -273,7 +273,7 @@ test('uses one virtual credential and rejects a mismatched assertion', area, asy
   await expect(openPersonal(page)).toBeVisible();
 
   const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-  const unlock = result.credentials.find(({ rpId }) => rpId === 'vault.nive.localhost');
+  const unlock = result.credentials.find(({ rpId }) => rpId === 'www.nive.localhost');
 
   expect(unlock).toBeDefined();
   expect(result.credentials).toHaveLength(1);
@@ -303,7 +303,7 @@ test('uses one virtual credential and rejects a mismatched assertion', area, asy
 
   await expect(page.getByRole('button', { name: 'Unlock', exact: true })).toBeHidden();
 
-  await page.goto('/en/vault/passkeys');
+  await page.goto('/app/en/vault/passkeys');
 
   await expect(page.getByRole('heading', { name: 'Passkey', level: 1, exact: true })).toBeVisible();
 
@@ -372,7 +372,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await saveShortExpense(page, journey);
 
-      await expect(page).toHaveURL(`/${locale}/home`);
+      await expect(page).toHaveURL(`/app/${locale}/home`);
     },
   );
 }
@@ -425,7 +425,7 @@ test('protects the only passkey of an unbacked personal vault', { tag: '@passkey
 
   await saveShortPlan(page, journey);
 
-  await page.goto('/en/vault/passkeys');
+  await page.goto('/app/en/vault/passkeys');
 
   await page.getByRole('button', { name: 'Remove passkey', exact: true }).click();
 

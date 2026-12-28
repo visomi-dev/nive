@@ -60,11 +60,11 @@ async function prepareAgentVault(page: Page, browserName: string) {
 
     await copyAccountPasskey(keys, accountKeys);
 
-    await accountPage.goto(surfacePath('vault', '/en/passkey/sign-in?to=app'));
+    await accountPage.goto(surfacePath('vault', '/app/en/passkey/sign-in?signedOut=1&returnTo=%2Faccount'));
 
     await button(accountPage, 'Sign in').click();
 
-    await expect(accountPage).toHaveURL(surfacePath('app', '/en/account'));
+    await expect(accountPage).toHaveURL(surfacePath('app', '/app/en/account'));
   } finally {
     await accountPage.close();
   }
@@ -103,7 +103,7 @@ test(
 
     await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/app/en/welcome');
 
     const setup = page.getByRole('group', { name: 'Which AI assistant do you use?' });
     const command = page.getByRole('region', { name: 'Copy setup command' });
@@ -157,7 +157,7 @@ test(
 
       await expect(heading(page, 'Open the account request')).toBeFocused();
 
-      await expect(page).toHaveURL('/en/welcome?signIn=2');
+      await expect(page).toHaveURL('/app/en/welcome?signIn=2');
 
       await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
 
@@ -222,7 +222,7 @@ test(
       await expect(heading(page, 'Approve access to your vault')).toBeFocused();
 
       await expect(page).toHaveURL(
-        (url) => url.pathname === '/en/welcome' && [...url.searchParams.keys()].join() === 'requestId',
+        (url) => url.pathname === '/app/en/welcome' && [...url.searchParams.keys()].join() === 'requestId',
       );
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code);
@@ -242,7 +242,7 @@ test(
 
     await link(page, 'Go to Home').click();
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await link(page, 'Resume setup').click();
 
@@ -342,7 +342,7 @@ test(
       approve.child.kill();
     }
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await page.setExtraHTTPHeaders(authClientHeaders());
 
@@ -463,10 +463,10 @@ test(
 
     await register(page);
 
-    await page.goto('/en/personal?setup=web');
+    await page.goto('/app/en/personal?setup=web');
 
     await expect(page).toHaveURL(
-      (url) => url.pathname === '/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=web',
+      (url) => url.pathname === '/app/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=web',
     );
 
     await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
@@ -490,7 +490,7 @@ test(
 
     await button(page, 'Open personal finances').click();
 
-    await expect(page).toHaveURL('/en/personal?setup=web');
+    await expect(page).toHaveURL('/app/en/personal?setup=web');
 
     await expect(heading(page, 'Add your first movement')).toBeFocused();
 
@@ -510,7 +510,7 @@ test(
 
     await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/personal');
+    await expect(page).toHaveURL('/app/en/personal');
 
     await personalTopic(page, 'movements');
 
@@ -541,7 +541,7 @@ test('keeps the direct assistant route at a narrow desktop width', { tag: '@onbo
 
   await page.setViewportSize({ width: 650, height: 850 });
 
-  const path = '/en/welcome/agent?source=desktop';
+  const path = '/app/en/welcome/agent?source=desktop';
 
   await page.goto(path);
 

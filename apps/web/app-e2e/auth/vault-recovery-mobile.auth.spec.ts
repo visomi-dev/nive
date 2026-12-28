@@ -14,7 +14,7 @@ import {
   startVaultRecovery,
 } from './support/fixtures';
 
-const directory = '/en/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });

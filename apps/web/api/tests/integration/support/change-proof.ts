@@ -21,15 +21,14 @@ import { encryptSecret, totpSetup } from '../../../src/auth/totp/secrets';
 import { authService } from '../../support/injection';
 
 export const origin = 'https://vault.example.test';
-export const appOrigin = 'https://app.example.test';
+export const appOrigin = origin;
 export const authOrigin = 'https://auth.example.test';
 export const config = authConfig({
   origin,
-  appOrigin,
-  authOrigin,
   secret: 'synthetic-session-secret-with-32-bytes',
   totpKey: randomBytes(32).toString('base64url'),
   googleClientId: 'synthetic-google-client',
+  googleClientSecret: 'synthetic-google-secret',
 });
 const { federatedIdentities, sessions, totpEnrollments, users } = authSchema;
 const mail = { code: vi.fn<AuthMail['code']>().mockResolvedValue(undefined) };

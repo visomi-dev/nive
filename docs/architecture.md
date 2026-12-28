@@ -234,55 +234,45 @@ should be usable without starting a server, opening a database, or importing a
 frontend framework. Shared libraries should have clear owners and public entry
 points; their names and layout can be decided when needed.
 
-## Public and vault origins
+## Shared web origin
 
-One gateway executable serves Astro at `SITE_ORIGIN`, public Angular sign-in
-at `AUTH_ORIGIN`, account and security at `APP_ORIGIN`, and the vault Angular app, vault API and realtime at `VAULT_ORIGIN`. The three authenticated hosts share a revocable server session through individually signed host-only cookies.
-Auth uses `__Host-visomi.auth`, app uses `__Host-visomi.app`, and vault uses
-`__Host-visomi.sid` on HTTPS. The one-use handoff expires after 60 seconds
-and binds a cookie to its destination origin and browser proof. Signing out or
-revoking the server session invalidates all three cookies.
+The gateway serves Astro at the root of `SITE_ORIGIN`, Angular under
+`/app/en/` and `/app/es/`, the API under `/api`, and realtime under
+`/socket.io`. One Angular build lazily loads Auth and Vault routes. Account
+and Vault use the same revocable, host-only `__Host-visomi.sid` session on
+HTTPS. The API keeps its independent session, access-level, fresh-proof,
+exact-origin, CSRF, rate-limit and audit checks.
 
-The gateway matches the exact configured host and keeps session cookies and
-API traffic on their owning origins.
+Known documents on the former web hosts redirect to the same app paths.
+Those hosts also serve a retirement script for existing service workers. The
+former Vault host keeps the published runtime's explicit API and realtime
+surface. It checks the exact host and Origin, accepts that host's signed
+session and sends browser approvals to the shared application.
 
-The handoff document renders a localized progress state and a retry action on
-failure. Its stylesheet and brand assets load from the same origin, and the
-document uses no-store and no-referrer. Open tabs hide protected screens while
-checking the session. If the check cannot connect, they offer a retry. Tabs
-that receive an explicit logout notice show a signed-out confirmation. When
-the session ends without that notice, they show the general session-ended
-message. The sign-in link keeps the validated return path. Public auth flows
-keep their own results and next steps.
+Astro and Angular now share browser storage and script trust. Both restrict
+scripts to this origin and authorized nonces. The app retains the Vault CSP,
+including WebAssembly for its local cryptography. Astro owns browser telemetry
+and visits. Links between Astro and Angular load a new document. The app's
+service worker controls one locale path and does not handle the site's
+documents, API or realtime requests.
+
+Google sign-in uses an API authorization-code flow with PKCE. Its session-bound
+state and verifier expire and are consumed before exchange. The API discards
+Google tokens after checking the ID token and preserves the local account
+confirmation and email verification steps. [Google web server OAuth flow](https://developers.google.com/identity/protocols/oauth2/web-server)
 
 ### Combined passkey ceremonies
 
 The server issues one active passkey per account and PostgreSQL enforces that
-limit. The API binds every WebAuthn challenge to the session, ceremony, Vault RP
-ID and exact configured Vault origin. In production the Gateway requires
-`vault.<parent>` alongside the corresponding Auth and App origins. The API
-enforces user verification and uses the existing
-one-use challenge and authenticator counter controls. An anonymous combined
-registration consumes its challenge in the transaction that stores the account
-and credential. The browser can retry the pending registration while the same
-challenge is valid or authenticate with the selected credential if it was
-already registered.
+limit. WebAuthn binds each challenge to the session, ceremony, exact site origin
+and the `SITE_ORIGIN` hostname as the RP ID. The API enforces user verification
+and one-use challenges. An anonymous registration consumes its challenge in
+the transaction that stores the account and credential.
 
-Only the vault origin serves the combined ceremony and PRF code. The browser
-builds registration and assertion requests from signed WebAuthn fields. Their
-strict schemas reject client extension results and extra keys. The verifier
-checks the original signed authenticator data. It receives no PRF evaluation
-input or output. Vault CSP continues to constrain scripts, connections and
-embedding. The vault hostname must remain free of delegated child origins.
-[WebAuthn RP IDs and origin verification](https://www.w3.org/TR/webauthn-3/#relying-party-identifier).
-
-The browser uses separate Personal and Household PRF inputs. It passes each
-32-byte evaluation into HKDF and authenticated wrapping at enrollment or unlock. Resource
-and device wrappers retain separate context and authenticate their origin,
-account, credential, device and key scope. Account-only authentication does not
-request PRF. A verified vault-origin combined session can use the existing
-browser-verifier and CSRF handoff to auth or app. The receiving origin learns
-the session and its allowed return path.
+The browser sends only signed WebAuthn fields. The verifier receives no PRF
+evaluation input or output. Personal and Household use separate PRF inputs and
+authenticated key wrapping. Account-only authentication does not request PRF.
+[WebAuthn RP IDs and origin verification](https://www.w3.org/TR/webauthn-3/#relying-party-identifier)
 
 The Runtime device approval and signed vault membership protocols retain their
 wire formats. Account sign-in and vault unlock share revocation of the combined

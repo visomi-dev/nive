@@ -318,11 +318,11 @@ it.each([
   http.expectOne('/api/auth/providers').flush({ passkey: true });
   expect(session.snapshot().access).toBe('anonymous');
 
-  await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
+  await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in?returnTo=%2Fpersonal'));
 });
 
 it('drops offline custody on a broadcast session change, even before revalidation', async () => {
-  TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'auth/sign-in', component: CodeEntry }])] });
+  TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'vault/offline', component: CodeEntry }])] });
   localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: Date.now() }));
   const session = TestBed.inject(Session);
   const http = TestBed.inject(HttpTestingController);
@@ -350,7 +350,7 @@ it('drops offline custody on a broadcast session change, even before revalidatio
 
     await vi.waitFor(() => expect(session.status()).toBe('no-connection'));
 
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/vault/offline'));
   } finally {
     otherTab.close();
   }

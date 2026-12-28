@@ -8,7 +8,6 @@ import { Action, errorMessage } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
-import { webOrigin } from '@nive/web-angular/shared/web-surface';
 import { Devices, type DeviceRequest, type DeviceStatus } from '@nive/web-angular/auth/devices/devices';
 
 @Component({
@@ -51,7 +50,7 @@ export class DeviceApproval {
     }
 
     const path = this.location.prepareExternalUrl(this.router.serializeUrl(route));
-    const origin = webOrigin(this.document, 'app-origin') ?? this.document.location?.origin;
+    const origin = this.document.location?.origin;
 
     return origin ? new URL(path, origin).href : path;
   });

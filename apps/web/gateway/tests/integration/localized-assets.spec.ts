@@ -60,10 +60,10 @@ beforeAll(async () => {
 
   await writeFile(join(clientDirectory, 'es', 'ngsw-worker.js'), '// synthetic worker');
 
-  const application = (surface: 'auth' | 'app' | 'vault') => ({
+  const application = {
     clientDirectory,
-    createApp: (options: Parameters<typeof createAngularApp>[2]) => createAngularApp(clientDirectory, surface, options),
-  });
+    createApp: (options: Parameters<typeof createAngularApp>[1]) => createAngularApp(clientDirectory, options),
+  };
 
   render.mockImplementation(async (incoming) => {
     if (new URL(incoming.url).pathname.endsWith('/nope-AAAA.js')) {
@@ -75,9 +75,7 @@ beforeAll(async () => {
   server = createGatewayApp({
     api: { createApp: () => Router(), authConfig: vi.fn(), createAuthentication: vi.fn() },
     origins,
-    authApplication: application('auth'),
-    accountApplication: application('app'),
-    vaultApplication: application('vault'),
+    application,
     observability: telemetry,
   }).listen(0, '127.0.0.1');
 
@@ -98,7 +96,7 @@ afterAll(async () => {
   }
 });
 
-function request(surface: 'auth' | 'app' | 'vault', path: string, method = 'GET') {
+function request(path: string, method = 'GET') {
   const { port } = server.address() as AddressInfo;
 
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
@@ -108,7 +106,7 @@ function request(surface: 'auth' | 'app' | 'vault', path: string, method = 'GET'
         port,
         path,
         method,
-        headers: { host: new URL(origins[surface]).host, accept: 'text/html' },
+        headers: { host: new URL(origins.site).host, accept: 'text/html' },
       },
       (incoming) => {
         let body = '';
@@ -125,63 +123,62 @@ function request(surface: 'auth' | 'app' | 'vault', path: string, method = 'GET'
   });
 }
 
-it.each([
-  ['auth', '/auth/reauthenticate'],
-  ['app', '/index.html'],
-  ['vault', '/household/invite'],
-] as const)('returns localized asset misses on the %s host', async (surface, document) => {
-  render.mockClear();
-  spans.reset();
-  logs.length = 0;
+it.each(['/auth/reauthenticate', '/household/invite'] as const)(
+  'returns localized asset misses alongside %s',
+  async (document) => {
+    render.mockClear();
+    spans.reset();
+    logs.length = 0;
 
-  for (const locale of locales) {
-    const path = `/${locale}/nope-AAAA.js?private=synthetic_private_query`;
-    const missing = await request(surface, path);
+    for (const locale of locales) {
+      const path = `/app/${locale}/nope-AAAA.js?private=synthetic_private_query`;
+      const missing = await request(path);
 
-    expect(missing.status).toBe(404);
-    expect(missing.headers['cache-control']).toBe('no-store');
-    expect(JSON.parse(missing.body)).toEqual({ error: 'not_found' });
+      expect(missing.status).toBe(404);
+      expect(missing.headers['cache-control']).toBe('no-store');
+      expect(JSON.parse(missing.body)).toEqual({ error: 'not_found' });
 
-    const head = await request(surface, path, 'HEAD');
+      const head = await request(path, 'HEAD');
 
-    expect(head.status).toBe(404);
-    expect(head.headers['cache-control']).toBe('no-store');
-    expect(head.headers['content-type']).toBe(missing.headers['content-type']);
-    expect(head.body).toBe('');
+      expect(head.status).toBe(404);
+      expect(head.headers['cache-control']).toBe('no-store');
+      expect(head.headers['content-type']).toBe(missing.headers['content-type']);
+      expect(head.body).toBe('');
 
-    const existing = await request(surface, `/${locale}/chunk-existing.js`);
+      const existing = await request(`/app/${locale}/chunk-existing.js`);
 
-    expect(existing.status).toBe(200);
-    expect(existing.body).toBe('// synthetic chunk');
-  }
+      expect(existing.status).toBe(200);
+      expect(existing.body).toBe('// synthetic chunk');
+    }
 
-  expect(render).not.toHaveBeenCalled();
-  const misses = spans.getFinishedSpans().filter((span) => span.attributes['http.response.status_code'] === 404);
+    expect(render).not.toHaveBeenCalled();
+    const misses = spans.getFinishedSpans().filter((span) => span.attributes['http.response.status_code'] === 404);
 
-  expect(misses.map((span) => span.attributes['operation'])).toEqual(Array(4).fill('site.asset'));
-  expect(JSON.stringify(misses.map((span) => span.attributes))).not.toMatch(/nope-AAAA|synthetic_private_query/);
-  expect(logs.join('')).not.toMatch(/nope-AAAA|synthetic_private_query/);
+    expect(misses.map((span) => span.attributes['operation'])).toEqual(Array(4).fill('site.asset'));
+    expect(JSON.stringify(misses.map((span) => span.attributes))).not.toMatch(/nope-AAAA|synthetic_private_query/);
+    expect(logs.join('')).not.toMatch(/nope-AAAA|synthetic_private_query/);
 
-  const rendered = await request(surface, `/es${document}`);
+    const rendered = await request(`/app/es${document}`);
 
-  expect(rendered.status).toBe(200);
-  expect(rendered.body).toContain('Synthetic document');
-});
+    expect(rendered.status).toBe(200);
+    expect(rendered.body).toContain('Synthetic document');
+  },
+);
 
 it('preserves sign-in redirects, worker delivery, and server errors', async () => {
-  const redirect = await request('app', '/es/account');
+  const redirect = await request('/app/es/account');
 
   expect(redirect.status).toBe(302);
-  expect(redirect.headers.location).toBe(`${origins.auth}/es/auth/sign-in?returnTo=%2Faccount`);
+  expect(redirect.headers.location).toBe(`/app/es/auth/sign-in?returnTo=%2Faccount`);
 
-  const worker = await request('vault', '/es/ngsw-worker.js');
+  const worker = await request('/app/es/ngsw-worker.js');
 
   expect(worker.status).toBe(200);
   expect(worker.headers['cache-control']).toBe('no-cache');
   expect(worker.body).toBe('// synthetic worker');
 
   render.mockRejectedValueOnce(new Error('synthetic_real_document_failure'));
-  const failure = await request('auth', '/en/auth/reauthenticate');
+  const failure = await request('/app/en/auth/reauthenticate');
 
   expect(failure.status).toBe(500);
   expect(JSON.parse(failure.body)).toEqual({ error: 'internal_error' });

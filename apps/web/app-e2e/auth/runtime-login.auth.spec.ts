@@ -20,9 +20,12 @@ test(
     const email = await signup(page);
     const directory = await mkdtemp(join(tmpdir(), 'nive-auth-runtime-'));
     const resolver = join(workspaceRoot, 'libs/development/testing/src/loopback-origins.cjs');
+    const formerVault = new URL(baseURL!);
+
+    formerVault.hostname = 'vault.nive.localhost';
     const env = {
       NIVE_RUNTIME_DIR: directory,
-      NIVE_WEB_ORIGIN: baseURL,
+      NIVE_WEB_ORIGIN: formerVault.origin,
       NODE_OPTIONS: `--require=${JSON.stringify(resolver)}`,
     };
     const runtime = spawn(process.execPath, [cli, 'login', '--email', email], {
@@ -75,7 +78,7 @@ test(
 
       expect(signedIn.stdout).toMatch(/^Signed in as [a-f0-9]\*\*\*@example\.test since .+\.$/m);
 
-      await page.goto(surfacePath('app', '/en/security/sessions'));
+      await page.goto(surfacePath('app', '/app/en/security/sessions'));
 
       const card = page.locator('section:has(> dl)').filter({
         has: page.getByText('Nive local runtime', { exact: true }),

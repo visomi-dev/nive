@@ -11,13 +11,12 @@ import { defineConfig, devices } from '@playwright/test';
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
-const gatewayOrigin = `http://vault.nive.localhost:${ports.e2eAppGateway}`;
-const gatewayAuthOrigin = `http://auth.nive.localhost:${ports.e2eAppGateway}`;
-const authSuiteVaultOrigin = `http://vault.nive.localhost:${ports.e2eAuth}`;
+const gatewayOrigin = `http://www.nive.localhost:${ports.e2eAppGateway}`;
+const authSuiteOrigin = `http://www.nive.localhost:${ports.e2eAuth}`;
 
 const publicPages = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
-  use: { baseURL: gatewayAuthOrigin, trace: 'off', serviceWorkers: 'allow' },
+  use: { baseURL: gatewayOrigin, trace: 'off', serviceWorkers: 'allow' },
   webServer: [
     playwrightPortCheck('e2eAppGateway'),
     {
@@ -32,9 +31,7 @@ const publicPages = defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
-        AUTH_APP_PATH: '',
-        AUTH_ORIGIN: gatewayAuthOrigin,
-        VAULT_ORIGIN: gatewayOrigin,
+        SITE_ORIGIN: gatewayOrigin,
         AUTH_TRUST_PROXY: '127.0.0.1',
       },
       reuseExistingServer: false,
@@ -45,10 +42,10 @@ const publicPages = defineConfig({
       name: 'gateway-angular-chromium',
       metadata: {
         application: 'angular',
-        authOrigin: gatewayAuthOrigin,
-        appOrigin: `http://app.nive.localhost:${ports.e2eAppGateway}`,
+        authOrigin: gatewayOrigin,
+        appOrigin: gatewayOrigin,
         vaultOrigin: gatewayOrigin,
-        siteOrigin: `http://www.nive.localhost:${ports.e2eAppGateway}`,
+        siteOrigin: gatewayOrigin,
       },
       use: { ...devices['Desktop Chrome'] },
     },
@@ -81,7 +78,7 @@ export default defineConfig(
         // Tests using network routes need the browser's direct requests. Worker specs opt in.
         // Traces can include recovery words in the page and encrypted copies in HTTP bodies.
         use: {
-          baseURL: authSuiteVaultOrigin,
+          baseURL: authSuiteOrigin,
           trace: 'off',
           serviceWorkers: 'block',
         },

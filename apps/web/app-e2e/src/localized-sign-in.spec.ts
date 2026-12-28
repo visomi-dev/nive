@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures';
 
 function route(locale = 'en') {
-  return `/${locale}/auth/sign-in/password`;
+  return `/app/${locale}/auth/sign-in/password`;
 }
 
 for (const locale of ['en', 'es']) {
@@ -20,11 +20,11 @@ for (const locale of ['en', 'es']) {
 
       await expect(current).toHaveAttribute('aria-current', 'true');
 
-      await expect(alternate).toHaveAttribute('href', `/${destination}/auth/sign-in/password?returnTo=%2Faccount`);
+      await expect(alternate).toHaveAttribute('href', `/app/${destination}/auth/sign-in/password?returnTo=%2Faccount`);
 
       await alternate.click();
 
-      await expect(page).toHaveURL(`/${destination}/auth/sign-in/password?returnTo=%2Faccount`);
+      await expect(page).toHaveURL(`/app/${destination}/auth/sign-in/password?returnTo=%2Faccount`);
 
       await expect(page.locator('#account-password')).toBeVisible();
     },

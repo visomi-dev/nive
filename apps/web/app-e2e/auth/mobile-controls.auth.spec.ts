@@ -100,13 +100,13 @@ test(
   async ({ page, browser, baseURL }) => {
     await page.setViewportSize({ width: 360, height: 740 });
 
-    await page.goto(surfacePath('vault', '/es/passkey/sign-up'));
+    await page.goto(surfacePath('vault', '/app/es/passkey/sign-up'));
 
     await expectCenteredAction(page.getByRole('button', { name: 'Crear mi cuenta', exact: true }));
 
     const email = await signup(page);
 
-    await page.goto(surfacePath('vault', '/en/personal'));
+    await page.goto(surfacePath('vault', '/app/en/personal'));
 
     await setupPersonalVault(page, 'pin');
 
@@ -144,7 +144,7 @@ test(
 
       await expectLockedHome(recovery);
 
-      const recoveryUrl = surfacePath('vault', `/es/vault/pairing?${query}`);
+      const recoveryUrl = surfacePath('vault', `/app/es/vault/pairing?${query}`);
       const openRecovery = async () => {
         await recovery.goto(recoveryUrl);
 
@@ -176,7 +176,6 @@ test(
   async ({ page }) => {
     const email = await verifyPasswordSignup(page);
 
-    // The cross-origin handoff can outlast the default assertion timeout under shard load.
     await continueAfterSignup(page, { timeout: 15_000 });
 
     await page.setViewportSize({ width: 360, height: 740 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import { authSchema } from '@visomi-stack/backend-db';
 import { inject } from '@visomi-stack/backend-shared';
@@ -8,7 +8,7 @@ import type { Request, Response } from 'express';
 import { Cookie, type SessionData } from 'express-session';
 
 import { Recovery } from '../recovery/service';
-import { AUTH_CONFIG, cookieScope, surfaceOrigin, type AuthConfig } from '../shared/config';
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { destroySession, saveSession, sessionView } from '../shared/http';
 import type { Principal, Transaction } from '../shared/identity';
 
@@ -64,7 +64,7 @@ export class SessionResponses {
     };
   }
 
-  async establish(request: Request, user: Principal, intent?: string): Promise<void> {
+  async establish(request: Request, user: Principal): Promise<void> {
     const previous = request.sessionID;
     const totpEnrolled = request.user?.id === user.id ? request.session.totpEnrolled : undefined;
 
@@ -80,10 +80,6 @@ export class SessionResponses {
 
     if (totpEnrolled) {
       request.session.totpEnrolled = totpEnrolled;
-    }
-
-    if (intent) {
-      request.session.passkeyStepUp = createHash('sha256').update(intent).digest('base64url');
     }
 
     await saveSession(request);
@@ -106,9 +102,7 @@ export class SessionResponses {
     } else {
       await destroySession(request);
 
-      const { name } = cookieScope(this.config, surfaceOrigin(this.config, request.get('host')));
-
-      response.clearCookie(name, {
+      response.clearCookie(this.config.cookieName, {
         httpOnly: true,
         secure: this.config.secure,
         sameSite: 'lax',

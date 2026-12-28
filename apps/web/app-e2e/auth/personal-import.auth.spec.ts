@@ -103,10 +103,10 @@ test(
 
     await signUpForImport(page, method);
 
-    await page.goto('/en/personal?setup=local');
+    await page.goto('/app/en/personal?setup=local');
 
     await expect(page).toHaveURL(
-      (url) => url.pathname === '/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=local',
+      (url) => url.pathname === '/app/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=local',
     );
 
     await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
@@ -343,7 +343,7 @@ test(
         await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBe(0);
       });
 
-      await expect(page).toHaveURL('/en/personal/movements');
+      await expect(page).toHaveURL('/app/en/personal/movements');
 
       await expect(page.getByRole('link', { name: 'Back to Personal', exact: true })).toBeVisible();
     } finally {
@@ -380,7 +380,7 @@ test(
 
     await expect(lockedScreen(page)).toBeVisible();
 
-    await page.goto('/en/personal/movements');
+    await page.goto('/app/en/personal/movements');
 
     await unlock(page, method);
 
@@ -400,7 +400,7 @@ test(
 
     const email = await signUpForImport(page, method);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     const welcome = page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true });
     const locked = lockedScreen(page);
@@ -408,7 +408,7 @@ test(
 
     await expect(welcome).toBeVisible();
 
-    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
+    await expect(page).toHaveURL('/app/en/welcome?returnTo=%2Fpersonal');
 
     await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
 

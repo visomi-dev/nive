@@ -1,37 +1,36 @@
 # Web and Vault
 
-Sign up at `https://auth.gonive.com` and verify your email. On **Your plan**,
+Sign up at `https://www.gonive.com/app/es/passkey/sign-up` and verify your email. On **Your plan**,
 choose how often you get paid and enter what you want to spend. **See my plan**
 opens Home once your plan is saved. **Add expense** uses the plan’s account,
 budget category and today’s date. **More expense details** opens Personal finances.
 You can also start with your [AI assistant](runtime.md#onboarding) or upload a
 statement for review in your browser. Connecting your assistant requires a computer.
 
-Open **Vault** in Nive at `/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
+Open **Vault** in Nive at `/app/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
 The gateway serves the Vault API at `/api/vault`. The standalone API serves it at `/vault`. Both require a verified session. See [backup and restore](persistence.md#backup-and-restore) for the database and bucket recovery procedure.
 
 ## Browser origins
 
-The public site is at `https://www.gonive.com`. Sign in with a passkey at `https://vault.gonive.com` or with Google or a password at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
-Passkey sign-in opens the vault unlock step by default.
-Each of the three hosts has its own host-only cookie for the same revocable
-server session. A one-use handoff code lasts 60 seconds and requires the
-browser’s verifier and a CSRF token from the receiving origin.
+The Astro site and Angular app share `https://www.gonive.com`. Sign-in,
+account settings and finances are under `/app/en/` and `/app/es/`. The app
+uses one host-only session cookie. Each account can have one active passkey.
+The exact hostname `www.gonive.com` is its RP ID.
+[WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-3/#relying-party-identifier)
 
-Each account can have one active passkey. The Vault origin uses `vault.gonive.com` as the relying party. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
-
-The vault host serves the vault Angular app, vault API, and realtime. The CSP
-limits connections to the vault origin. It authorizes local scripts and styles
-with nonces, and allows WebAssembly for Argon2id. Google’s script runs on the
-auth host. Browser telemetry runs on the public site.
+The site and app share browser storage trust. The site can reach the origin's
+IndexedDB, so its script policy protects vault storage too. Both pages restrict
+scripts to local sources and authorized nonces, disallow inline handlers and
+deny framing. The app allows WebAssembly for Argon2id. Browser telemetry runs
+only on Astro, and a full document load separates the site from the app. The
+locale-scoped service worker caches only application assets.
 
 ### One passkey for sign-in and unlock
 
-Combined passkeys sign in and can unlock local vault custody. The browser runs
-both ceremonies on the top-level vault origin using its exact hostname as the
-RP ID. Account-only requests use the same credential without asking for vault keys and hand the
-session back to the requested origin.
+The browser uses the same credential for account sign-in and vault unlock.
+Account-only requests do not ask for vault keys. The API independently checks
+the session, origin, and authorization for each operation.
 
 A new signup uses one system prompt if creation returns a 32-byte PRF result.
 Otherwise **Use the same passkey** starts one more prompt after email
@@ -55,8 +54,7 @@ sessions authenticated with that credential. A device that is offline can still
 use previously authorized local custody until its existing offline eligibility
 ends or reconnects.
 
-The single-passkey release requires an account and local data reset. See the
-[real-device checklist](single-passkey-checklist.md).
+The shared-origin rollout uses the existing credential and Vault data formats.
 
 ## Storage availability
 

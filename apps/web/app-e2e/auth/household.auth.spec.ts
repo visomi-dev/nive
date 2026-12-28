@@ -23,7 +23,7 @@ test('retries an unanswered Household expense push and saves it once', { tag: ['
 
   await signup(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin');
 
@@ -71,9 +71,9 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/household');
+    await page.goto('/app/en/household');
 
-    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fhousehold');
+    await expect(page).toHaveURL('/app/en/welcome?returnTo=%2Fhousehold');
 
     await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeFocused();
 
@@ -135,7 +135,7 @@ test(
 
     await page.getByRole('button', { name: 'Open Household', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/household');
+    await expect(page).toHaveURL('/app/en/household');
 
     await expect(page.getByRole('heading', { name: household, level: 1 })).toBeVisible();
 

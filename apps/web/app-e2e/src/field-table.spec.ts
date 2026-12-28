@@ -7,7 +7,7 @@ for (const locale of ['en', 'es']) {
       tag: ['@shell', '@sign-up'],
     },
     async ({ page, request }) => {
-      const path = `/${locale}/auth/sign-up/password`;
+      const path = `/app/${locale}/auth/sign-up/password`;
       const response = await request.get(path);
       const html = await response.text();
 

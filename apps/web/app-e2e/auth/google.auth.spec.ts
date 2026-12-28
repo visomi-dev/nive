@@ -3,215 +3,106 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
 
+import { redirectGoogle } from './support/google-browser';
 import { sessionHeaders } from './support/combined-passkey';
 import { expect, password as syntheticPassword, test, surfacePath, verifyPasswordSignup } from './support/fixtures';
 
-const signIn = '/en/auth/sign-in/other';
+test('signs in on the shared origin with one session and no handoff', { tag: '@google' }, async ({ page, context }) => {
+  await redirectGoogle(page, randomUUID());
 
-test(
-  'signs in on the public host and exchanges the proof once on the vault host',
-  { tag: '@google' },
-  async ({ page, context, baseURL }) => {
-    const vault = new URL(baseURL!);
-    const main = new URL(vault);
+  const handoffs: string[] = [];
 
-    main.hostname = 'auth.nive.localhost';
-    const providerOrigins: string[] = [];
-
-    await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) => {
-      providerOrigins.push(new URL(route.request().frame().url()).origin);
-
-      return route.fulfill({
-        contentType: 'application/javascript',
-        body: `window.google = { accounts: { id: {
-        initialize(options) { this.options = options; },
-        cancel() {},
-        renderButton(node) {
-          const button = document.createElement('button');
-          button.textContent = 'Synthetic Google account';
-          button.onclick = () => this.options.callback({
-            credential: ['synthetic', this.options.nonce, crypto.randomUUID()].join('.')
-          });
-          node.append(button);
-        }
-      } } };`,
-      });
-    });
-
-    await page.goto(surfacePath('auth', signIn));
-
-    await expect(page).toHaveURL(new URL(signIn, main).href);
-
-    await expect(page.getByRole('button', { name: 'Synthetic Google account' })).toBeVisible();
-
-    const exchange = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange',
-    );
-
-    const handoff = page.waitForRequest((request) => new URL(request.url()).pathname === '/handoff/send');
-
-    await page.getByRole('button', { name: 'Synthetic Google account' }).click();
-
-    const sent = await handoff;
-
-    expect(new URL(sent.url()).searchParams.get('returnTo')).toBe('/en/home');
-
-    const response = await exchange;
-
-    expect(response.status()).toBe(200);
-    expect(new URL(response.url()).origin).toBe(vault.origin);
-
-    // Home sends an account without a vault to Welcome.
-    await expect(page).toHaveURL(new URL('/en/welcome', vault).href);
-
-    expect(providerOrigins).toEqual([main.origin]);
-    const [publicCookies, vaultCookies] = await Promise.all([
-      context.cookies(main.origin),
-      context.cookies(vault.origin),
-    ]);
-
-    expect(publicCookies.map(({ name }) => name)).toContain('visomi.auth');
-    expect(publicCookies.some((cookie) => cookie.name === 'visomi.sid')).toBe(false);
-    expect(vaultCookies.some((cookie) => cookie.name === 'visomi.auth')).toBe(false);
-    expect(vaultCookies.some((cookie) => cookie.name === 'visomi.sid')).toBe(true);
-
-    const proof = response.request().postDataJSON();
-
-    await context.clearCookies({ name: 'visomi.sid' });
-
-    const session = await context.request.get(new URL('/api/auth/session', vault).href);
-    const { csrfToken } = await session.json();
-    const replay = await context.request.post(response.url(), {
-      headers: { origin: vault.origin, 'x-csrf-token': csrfToken },
-      data: proof,
-    });
-    const wrongOrigin = await context.request.post(response.url(), {
-      headers: { origin: main.origin, 'x-csrf-token': csrfToken },
-      data: proof,
-    });
-
-    expect(replay.status()).toBe(401);
-    expect(wrongOrigin.status()).toBe(403);
-  },
-);
-
-test('keeps the sign-up links in place while Google draws its button', { tag: '@google' }, async ({ page }) => {
-  let draw!: () => void;
-  const measured = new Promise<void>((resolve) => {
-    draw = resolve;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.includes('/handoff/')) {
+      handoffs.push(request.method());
+    }
   });
 
-  await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, async (route) => {
-    await measured;
+  await googleEntry(page, 'en', '/home');
 
-    // Google fills its button some time after renderButton returns, so it stays empty here.
-    await route.fulfill({
-      contentType: 'application/javascript',
-      body: 'window.google = { accounts: { id: { initialize() {}, renderButton() {}, cancel() {} } } };',
-    });
-  });
+  await expect(page).toHaveURL(surfacePath('vault', '/app/en/welcome'));
 
-  const script = page.waitForRequest(/^https:\/\/accounts\.google\.com\/gsi\/client/);
+  const cookies = await context.cookies(new URL(page.url()).origin);
 
-  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
-
-  await expect(page).toHaveURL(surfacePath('vault', '/en/passkey/sign-up'));
-
-  await page.getByRole('link', { name: 'Google or password', exact: true }).click();
-
-  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-up/other'));
-
-  await script;
-
-  const password = page.getByRole('link', { name: 'Use a password', exact: true });
-  const before = await password.boundingBox();
-
-  draw();
-
-  await expect(page.locator('[data-google-skeleton]')).toHaveCount(0);
-
-  const after = await password.boundingBox();
-
-  expect(after).toEqual(before);
-
-  await password.click();
-
-  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-up/password'));
+  expect(cookies.filter(({ name }) => /^visomi\.(?:sid|auth|app)$/.test(name)).map(({ name }) => name)).toEqual([
+    'visomi.sid',
+  ]);
+  expect(handoffs).toEqual([]);
 });
 
-for (const action of ['sign-in', 'sign-up'] as const) {
-  for (const enabled of [false, true]) {
-    test(
-      `keeps one ${action} row when Google is ${enabled ? 'enabled' : 'disabled'}`,
-      { tag: '@google' },
-      async ({ page }) => {
-        let release!: () => void;
-        const pending = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        const providers = surfacePath('vault', '/api/auth/providers');
-        const returned = page.waitForResponse(providers);
-        const requests: string[] = [];
+for (const enabled of [false, true]) {
+  test(
+    `shows sign-in choices when Google is ${enabled ? 'enabled' : 'disabled'}`,
+    { tag: '@google' },
+    async ({ page }) => {
+      const providers = surfacePath('vault', '/api/auth/providers');
+      const returned = page.waitForResponse(providers);
 
-        page.on('request', (request) => {
-          if (new URL(request.url()).hostname === 'accounts.google.com') {
-            requests.push(request.url());
-          }
-        });
+      await page.route(providers, (route) =>
+        enabled
+          ? route.continue()
+          : route.fulfill({ json: { passkey: true, password: true, totp: true, google: { enabled: false } } }),
+      );
 
-        await page.route(providers, async (route) => {
-          await pending;
+      const query = '?returnTo=%2Fvault%2Fwords';
 
-          if (enabled) {
-            await route.continue();
-          } else {
-            await route.fulfill({ json: { passkey: true, password: true, totp: true, google: { enabled: false } } });
-          }
-        });
+      await page.goto(surfacePath('vault', `/app/en/passkey/sign-in${query}`));
 
-        await page.setViewportSize({ width: 320, height: 568 });
+      await returned;
 
-        const query = '?returnTo=%2Fvault%2Fwords';
+      await expect(page.getByRole('link', { name: 'Use a password', exact: true })).toHaveJSProperty(
+        'href',
+        surfacePath('auth', `/app/en/auth/sign-in/password${query}`),
+      );
 
-        await page.goto(surfacePath('auth', `/en/auth/${action}${query}`));
+      await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(enabled ? 1 : 0);
+    },
+  );
 
-        await expect(page).toHaveURL(surfacePath('vault', `/en/passkey/${action}${query}`));
+  test(
+    `shows the sign-up choices when Google is ${enabled ? 'enabled' : 'disabled'}`,
+    { tag: '@google' },
+    async ({ page }) => {
+      const providers = surfacePath('vault', '/api/auth/providers');
+      const returned = page.waitForResponse(providers);
+      const providerRequests: string[] = [];
 
-        const choice = page.getByRole('link', { name: /^(Use a password|Google or password)$/ });
-        const accountLink = page.getByRole('link', {
-          name: action === 'sign-up' ? 'Sign in' : 'Create an account',
-          exact: true,
-        });
+      page.on('request', (request) => {
+        if (new URL(request.url()).hostname === 'accounts.google.com') {
+          providerRequests.push(new URL(request.url()).pathname);
+        }
+      });
 
-        await expect(choice).toHaveText('Use a password');
+      await page.route(providers, (route) => {
+        if (enabled) {
+          return route.continue();
+        }
 
-        await expect(choice).toHaveAttribute('href', surfacePath('auth', `/en/auth/${action}/password${query}`));
+        return route.fulfill({ json: { passkey: true, password: true, totp: true, google: { enabled: false } } });
+      });
 
-        await page.evaluate(() => document.fonts.ready);
+      await page.setViewportSize({ width: 320, height: 568 });
 
-        const before = await choice.boundingBox();
-        const accountBefore = await accountLink.boundingBox();
+      const query = '?returnTo=%2Fvault%2Fwords';
 
-        release();
+      await page.goto(surfacePath('auth', `/app/en/auth/sign-up${query}`));
 
-        await returned;
+      await returned;
 
-        await expect(choice).toHaveText(enabled ? 'Google or password' : 'Use a password');
+      const google = page.getByRole('button', { name: 'Continue with Google' });
+      const password = page.getByRole('link', { name: 'Use a password', exact: true });
 
-        await expect(choice).toHaveAttribute(
-          'href',
-          surfacePath('auth', `/en/auth/${action}/${enabled ? 'other' : 'password'}${query}`),
-        );
+      await expect(password).toHaveJSProperty('href', surfacePath('auth', `/app/en/auth/sign-up/password${query}`));
 
-        const after = await choice.boundingBox();
-        const accountAfter = await accountLink.boundingBox();
+      await expect(page.getByText('Already have an account?')).toHaveCSS('text-align', 'center');
 
-        expect(after).toEqual(before);
-        expect(accountAfter).toEqual(accountBefore);
-        expect(requests).toEqual([]);
-      },
-    );
-  }
+      await expect(page.getByRole('button', { name: 'Create my account' })).toBeInViewport({ ratio: 1 });
+
+      await expect(google).toHaveCount(enabled ? 1 : 0);
+
+      expect(providerRequests).toEqual([]);
+    },
+  );
 }
 
 test('keeps sign-up controls fully visible at 320 × 568', { tag: '@sign-up' }, async ({ page }) => {
@@ -219,42 +110,36 @@ test('keeps sign-up controls fully visible at 320 × 568', { tag: '@sign-up' }, 
 
   const query = '?returnTo=%2Fvault%2Fwords';
 
-  await page.goto(surfacePath('auth', `/en/auth/sign-up${query}`));
+  await page.goto(surfacePath('auth', `/app/en/auth/sign-up${query}`));
 
   await expect(page.getByLabel('Email address', { exact: true })).toBeInViewport({ ratio: 1 });
 
   await expect(page.getByRole('button', { name: 'Create my account' })).toBeInViewport({ ratio: 1 });
 
-  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveJSProperty(
     'href',
-    surfacePath('vault', `/en/passkey/sign-in${query}`),
+    surfacePath('vault', `/app/en/passkey/sign-in${query}`),
   );
 });
 
-async function existingGoogle(page: Page, subject: string) {
-  await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body: `window.google = { accounts: { id: {
-        initialize(options) { this.options = options; },
-        cancel() {},
-        renderButton(node) {
-          const button = document.createElement('button');
-          button.textContent = 'Synthetic Google account';
-          button.onclick = () => this.options.callback({
-            credential: ['synthetic', this.options.nonce, ${JSON.stringify(subject)}].join('.')
-          });
-          node.append(button);
-        }
-      } } };`,
-    }),
+async function googleEntry(page: Page, locale: 'es' | 'en', returnTo = '/account') {
+  await page.goto(
+    surfacePath('auth', `/${locale}/passkey/sign-in?${new URLSearchParams({ returnTo, signedOut: '1' })}`),
   );
+
+  await page.getByRole('button', { name: locale === 'es' ? 'Continuar con Google' : 'Continue with Google' }).click();
+
+  await page.getByRole('link', { name: 'Choose account' }).click();
 }
 
-async function googleEntry(page: Page, locale: 'es' | 'en', returnTo = '/account') {
-  await page.goto(surfacePath('auth', `/${locale}/auth/sign-in/other?${new URLSearchParams({ returnTo })}`));
+async function redirectEntry(page: Page, locale: 'en' | 'es', returnTo?: string) {
+  const query = returnTo ? `?${new URLSearchParams({ returnTo })}` : '';
 
-  await page.getByRole('button', { name: 'Synthetic Google account' }).click();
+  await page.goto(surfacePath('vault', `/${locale}/passkey/sign-up${query}`));
+
+  await page.getByRole('button', { name: locale === 'es' ? 'Continuar con Google' : 'Continue with Google' }).click();
+
+  await expect(page.getByRole('link', { name: 'Choose account' })).toBeVisible();
 }
 
 test(
@@ -267,13 +152,15 @@ test(
 
     await verifyPasswordSignup(page, email);
 
-    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/welcome'));
 
     await page.context().clearCookies();
 
-    await existingGoogle(page, subject);
+    await redirectGoogle(page, subject);
 
-    await googleEntry(page, 'es');
+    await redirectEntry(page, 'es', '/account');
+
+    await page.getByRole('link', { name: 'Choose account' }).click();
 
     await expect(heading).toBeVisible();
 
@@ -293,19 +180,21 @@ test(
 
     await code.fill(emailCode);
 
-    await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/account'));
 
     await page.context().clearCookies();
 
-    await googleEntry(page, 'es');
+    await redirectEntry(page, 'es', '/account');
 
-    await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+    await page.getByRole('link', { name: 'Choose account' }).click();
+
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/account'));
 
     await expect(heading).toHaveCount(0);
   },
 );
 
-test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@google' }, async ({ page }) => {
+test('confirms a first Google sign-in by passkey through Angular navigation', { tag: '@google' }, async ({ page }) => {
   const subject = randomUUID();
   const email = `${subject}@gmail.com`;
   const origin = new URL(surfacePath('vault', '/')).origin;
@@ -350,10 +239,13 @@ test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@goo
   });
 
   await page.addInitScript(() => {
-    if (!location.pathname.endsWith('/vault/google-confirm')) {
+    const credentials = navigator.credentials;
+
+    if (!credentials) {
       return;
     }
 
+    const nativeGet = credentials.get.bind(credentials);
     const view = window as Window & {
       googleConfirmationAssertion?: (
         challenge: string,
@@ -364,35 +256,37 @@ test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@goo
     const decode = (value: string) =>
       Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 
-    Object.defineProperty(navigator, 'credentials', {
-      value: {
-        async get({ publicKey }: CredentialRequestOptions) {
-          if (publicKey?.userVerification !== 'required' || publicKey.extensions) {
-            throw new Error('unexpected_google_confirmation_options');
-          }
+    credentials.get = async (request) => {
+      if (!location.pathname.endsWith('/vault/google-confirm')) {
+        return nativeGet(request);
+      }
 
-          const challenge = btoa(String.fromCharCode(...new Uint8Array(publicKey.challenge as ArrayBuffer)))
-            .replaceAll('+', '-')
-            .replaceAll('/', '_')
-            .replaceAll('=', '');
-          const signed = await view.googleConfirmationAssertion!(challenge, publicKey.rpId!);
+      const publicKey = request?.publicKey;
 
-          if (!signed) {
-            throw new DOMException('Synthetic dismissal', 'NotAllowedError');
-          }
+      if (publicKey?.userVerification !== 'required' || publicKey.extensions) {
+        throw new Error('unexpected_google_confirmation_options');
+      }
 
-          return {
-            ...signed,
-            rawId: decode(signed.rawId),
-            response: Object.fromEntries(Object.entries(signed.response).map(([key, value]) => [key, decode(value)])),
-            getClientExtensionResults: () => ({}),
-          };
-        },
-      },
-    });
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(publicKey.challenge as ArrayBuffer)))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replaceAll('=', '');
+      const signed = await view.googleConfirmationAssertion!(challenge, publicKey.rpId!);
+
+      if (!signed) {
+        throw new DOMException('Synthetic dismissal', 'NotAllowedError');
+      }
+
+      return {
+        ...signed,
+        rawId: decode(signed.rawId),
+        response: Object.fromEntries(Object.entries(signed.response).map(([key, value]) => [key, decode(value)])),
+        getClientExtensionResults: () => ({}),
+      };
+    };
   });
 
-  await existingGoogle(page, subject);
+  await redirectGoogle(page, subject);
 
   await googleEntry(page, 'es');
 
@@ -402,9 +296,11 @@ test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@goo
 
   await expect(page.getByRole('button', { name: 'Usar contraseña' })).toHaveCount(0);
 
+  await page.evaluate(() => document.documentElement.setAttribute('data-google-confirmation-test', 'active'));
+
   await passkey.press('Enter');
 
-  await expect(page).toHaveURL(surfacePath('vault', '/es/vault/google-confirm'));
+  await expect(page).toHaveURL(surfacePath('vault', '/app/es/vault/google-confirm'));
 
   await expect.poll(() => dismiss).toBe(false);
 
@@ -412,43 +308,91 @@ test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@goo
 
   await passkey.press('Enter');
 
-  await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+  await expect(page).toHaveURL(surfacePath('app', '/app/es/account'));
+
+  await expect(page.locator('html')).toHaveAttribute('data-google-confirmation-test', 'active');
 
   await page.context().clearCookies();
 
   await googleEntry(page, 'es');
 
-  await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+  await expect(page).toHaveURL(surfacePath('app', '/app/es/account'));
 
   await expect(passkey).toHaveCount(0);
 });
 
-test('creates a new account directly from the Google sign-up screen', { tag: '@google' }, async ({ page }) => {
-  await existingGoogle(page, randomUUID());
+test(
+  'creates an account through the API callback and refuses a replay',
+  { tag: '@google' },
+  async ({ page, context }) => {
+    await redirectGoogle(page, randomUUID());
 
-  await page.goto(surfacePath('auth', '/en/auth/sign-up/other'));
+    await redirectEntry(page, 'en');
 
-  await page.getByRole('button', { name: 'Synthetic Google account' }).click();
+    const choose = page.getByRole('link', { name: 'Choose account' });
+    const callback = await choose.getAttribute('href');
+    const returned = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/auth/google/callback',
+    );
 
-  await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+    await choose.click();
+
+    const response = await returned;
+
+    expect(response.status()).toBe(303);
+    expect(response.headers()).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    expect(response.headers()['location']).toBe('/app/en/home');
+
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/welcome'));
+
+    const replay = await context.request.get(callback!, { maxRedirects: 0 });
+
+    expect(replay.status()).toBe(303);
+    expect(replay.headers()['location']).toBe('/app/en/passkey/sign-in?google=failed');
+  },
+);
+
+test('returns to the localized sign-up page when Google is cancelled', { tag: '@google' }, async ({ page }) => {
+  await redirectGoogle(page, randomUUID());
+
+  await redirectEntry(page, 'es', '/account');
+
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('vault', '/app/es/passkey/sign-up?google=failed&returnTo=%2Faccount'));
+
+  await expect(page.getByRole('status').filter({ hasText: 'No pudimos continuar con Google.' })).toBeVisible();
+});
+
+test('rejects a mismatched Google state', { tag: '@google' }, async ({ page }) => {
+  await redirectGoogle(page, randomUUID());
+
+  await redirectEntry(page, 'es');
+
+  await page.getByRole('link', { name: 'Wrong state', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('vault', '/app/en/passkey/sign-in?google=failed'));
+
+  await expect(page.getByRole('status').filter({ hasText: 'We couldn’t continue with Google.' })).toBeVisible();
 });
 
 test(
   'offers the methods the existing account has and ends an expired confirmation',
   { tag: '@google' },
   async ({ page }) => {
-    const endpoint = '**/auth/google/complete';
+    const endpoint = '**/api/auth/google/pending';
 
-    await existingGoogle(page, randomUUID());
+    await redirectGoogle(page, randomUUID());
 
     let methods = { passkey: true, password: true };
     let expiresAt = new Date(Date.now() + 120_000).toISOString();
 
+    await page.route('**/api/auth/google/callback?**', (route) =>
+      route.fulfill({ status: 303, headers: { location: '/app/es/auth/google/confirm?returnTo=%2Faccount' } }),
+    );
+
     await page.route(endpoint, (route) =>
-      route.fulfill({
-        status: 202,
-        json: { factor: 'account', flowId: randomUUID(), methods, expiresAt },
-      }),
+      route.fulfill({ json: { pending: { factor: 'account', flowId: randomUUID(), methods, expiresAt } } }),
     );
 
     await page.route('**/auth/google/account/password/start', (route) =>
@@ -494,7 +438,7 @@ test(
 
     await expect(page.getByRole('status').filter({ hasText: 'Esta confirmación venció' })).toBeVisible();
 
-    await page.goto(surfacePath('vault', '/es/vault/google-confirm'));
+    await page.goto(surfacePath('vault', '/app/es/vault/google-confirm'));
 
     await expect(page.getByRole('status').filter({ hasText: 'Esta confirmación venció' })).toBeVisible();
   },

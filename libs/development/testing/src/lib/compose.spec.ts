@@ -56,7 +56,7 @@ describe('test app build context', () => {
     {
       app: 'web-gateway',
       directory: 'gateway',
-      artifacts: ['gateway', 'api', 'app', 'auth', 'vault', 'site', 'realtime'],
+      artifacts: ['gateway', 'api', 'app', 'site', 'realtime'],
     },
   ] as const)('stages the host artifacts and preload for $app', async ({ app, directory, artifacts }) => {
     const context = await prepareTestAppBuild({ ...owner, app });
@@ -240,9 +240,9 @@ describe('test Compose command ownership', () => {
       TEST_IMAGE_TAG: expect.stringMatching(new RegExp(`^${app}-[0-9a-f]{20}$`)),
       TEST_APP_ROOT: app === 'web-api' ? 'apps/web/api' : 'apps/web/gateway',
       APP_PORT: app === 'web-api' ? '31014' : '31015',
-      AUTH_ORIGIN: app === 'web-api' ? 'http://127.0.0.1:31014' : 'http://auth.nive.localhost:31015',
-      VAULT_ORIGIN: app === 'web-api' ? 'http://127.0.0.1:31014' : 'http://vault.nive.localhost:31015',
-      SITE_ORIGIN: `http://www.nive.localhost:${app === 'web-api' ? '31014' : '31015'}`,
+      AUTH_ORIGIN: app === 'web-api' ? '' : 'http://auth.nive.localhost:31015',
+      VAULT_ORIGIN: app === 'web-api' ? '' : 'http://vault.nive.localhost:31015',
+      SITE_ORIGIN: app === 'web-api' ? 'http://127.0.0.1:31014' : 'http://www.nive.localhost:31015',
       POSTGRES_DB: 'visomi_auth_test',
       POSTGRES_PORT: '',
       TEST_S3_HOST_PORT: '',

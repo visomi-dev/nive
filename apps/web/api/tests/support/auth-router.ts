@@ -7,7 +7,7 @@ import express, { json } from 'express';
 import { MemoryStore } from 'express-rate-limit';
 import { vi } from 'vitest';
 
-import { createApp, type AppOptions } from '../../src/app';
+import { createApp } from '../../src/app';
 import { DevicesController } from '../../src/auth/devices/controller';
 import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
@@ -23,7 +23,7 @@ import { PasswordController } from '../../src/auth/password/controller';
 import { RecoveryController } from '../../src/auth/recovery/controller';
 import { authErrorHandler, createAuthRouter } from '../../src/auth/router';
 import type { AuthRuntime } from '../../src/auth/runtime';
-import { SessionHandoff } from '../../src/auth/sessions/handoff';
+import { PasskeyStepUp } from '../../src/auth/passkeys/step-up';
 import { SessionsController } from '../../src/auth/sessions/controller';
 import { Sessions } from '../../src/auth/sessions/service';
 import { Authorization } from '../../src/auth/shared/authorization';
@@ -74,7 +74,7 @@ export function routerFixture(
     origin: 'http://localhost',
     secret: 'synthetic-session-secret-with-32-bytes',
   }),
-  surface?: AppOptions['surface'],
+  includeApi = false,
 ) {
   const authenticatorSelection = { residentKey: 'required', userVerification: 'required' };
   const rpId = new URL(config.origin).hostname;
@@ -129,21 +129,19 @@ export function routerFixture(
     emailStart: vi.fn().mockResolvedValue({ flowId: challengeId }),
     resumeCombinedVerification: vi.fn().mockResolvedValue(undefined),
   };
-  const handoff = {
-    startStepUp: vi.fn((_request: Request, result: Response) => result.json({ intent: 'synthetic-intent' })),
-    readStepUp: vi.fn(() => ({ subjectId: user.id })),
-    requireStepUp: vi.fn(),
-    issueRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
-    exchangeRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
+  const stepUp = {
+    start: vi.fn((_request: Request, result: Response) => result.json({ intent: 'synthetic-intent' })),
+    read: vi.fn(() => ({ subjectId: user.id })),
+    require: vi.fn(),
   };
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
     { provide: FirstPasskeyProof, useValue: firstProof },
     { provide: PasskeyReplacement, useValue: replacement },
-    { provide: SessionHandoff, useValue: handoff },
+    { provide: PasskeyStepUp, useValue: stepUp },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
-    ...(surface
+    ...(includeApi
       ? [
           { provide: Devices, useValue: devices },
           { provide: Sessions, useValue: sessions },
@@ -170,14 +168,14 @@ export function routerFixture(
     requireInitialized,
     database,
     email,
-    handoff,
+    stepUp,
     notifications,
     requestLimits,
   } as unknown as AuthRuntime;
   const app = express();
 
-  if (surface) {
-    app.use(createApp({ auth, surface, authMode: 'inherited' }));
+  if (includeApi) {
+    app.use(createApp({ auth, authMode: 'inherited' }));
   } else {
     app.use('/auth', createAuthRouter(auth), authErrorHandler);
     app.use(
@@ -200,7 +198,7 @@ export function routerFixture(
     const data = options.raw ?? (body === undefined ? undefined : JSON.stringify(body));
 
     request.method = method;
-    request.url = surface || path.startsWith('/vault/') ? path : `/auth${path}`;
+    request.url = includeApi || path.startsWith('/vault/') ? path : `/auth${path}`;
     const origin = options.origin ?? config.origin;
 
     request.headers = { origin, host: new URL(origin).host, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
@@ -256,7 +254,7 @@ export function routerFixture(
     requireInitialized,
     requestLimits,
     email,
-    handoff,
+    stepUp,
     devices,
     sessions,
   };

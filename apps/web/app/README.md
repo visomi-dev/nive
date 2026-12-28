@@ -1,58 +1,35 @@
-# Angular web applications
+# Angular web application
 
-| Project     | Host               | Routes                                                                                                                                                                                |
-| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web-auth`  | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google account confirmation and linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
-| `web-app`   | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                                             |
-| `web-vault` | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                                          |
+The gateway loads one compiled Angular SSR module from `dist/apps/web/app` on
+`SITE_ORIGIN`. The app uses `/app/en/` and `/app/es/`. The nested `auth/`
+and `vault/` projects supply lazy routes to `web-app`, which owns the router
+and shared providers. Angular handles navigation between sign-in, account and
+Vault. Links from Astro open a new document.
 
-When someone first signs in with Google and the email already belongs to a
-verified Nive account, the auth app asks them to confirm with their existing
-passkey or password. Passkey confirmation runs on the Vault host and returns to
-the same auth tab. After connecting Google, they can sign in directly with it.
-
-The gateway handles cross-host handoff documents and redirects on their existing hosts.
-It loads the compiled auth, app, and vault SSR modules from
-`dist/apps/web/auth`, `dist/apps/web/app`, and `dist/apps/web/vault`.
-
-`web-app` owns `apps/web/app/src`. The nested `auth/` and `vault/` directories
-are separate Nx projects with their own sources and targets. Browser tests live
-in `apps/web/app-e2e` as `web-app-e2e`.
-
-The apps use Angular 22.2 standalone, zoneless rendering with SSR, hydration,
-native compile-time localization and cookie-backed authentication through the
-Express gateway. The gateway serves the compiled applications at `/en/` and
-`/es/`. The root directs the current session to sign-in, email verification,
-restricted recovery enrollment or the account page.
+Google returns an authorization code to `/api/auth/google/callback`. When a
+verified account already uses the returned email address, the existing passkey
+or password confirms that account before Google can sign in directly.
 
 ## Run and verify
 
-Run from the workspace root:
-
 ```sh
-pnpm nx serve web-auth
-pnpm nx serve web-app --configuration=development-es
-pnpm nx run-many -t build,test -p web-auth,web-app
-pnpm nx run web-auth:preview
-pnpm nx run web-app:preview
-pnpm nx run-many -t extract-i18n -p web-auth,web-app,web-vault
-pnpm nx e2e web-app-e2e
+pnpm nx serve web-gateway
+pnpm nx run-many -t test -p web-auth,web-app,web-vault
+pnpm nx run web-app:extract-i18n
 pnpm nx e2e web-app-e2e --configuration=auth
 ```
-
-Use the gateway to exercise flows that cross hosts or depend on the auth runtime.
 
 Authentication E2E uses a dedicated configuration, an isolated PostgreSQL database,
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
 resources belong to the test run and are closed on termination. It never reads a
 developer database URL. Tests use rootless Podman Compose locally and run at
-`auth.nive.localhost`, `app.nive.localhost`, and `vault.nive.localhost` with RP ID `nive.localhost`.
+`www.nive.localhost` with the same hostname as the RP ID. Published-runtime fixtures use the former Vault hostname.
 Chromium uses a virtual authenticator. Physical passkeys and actual Google
 accounts require separate manual validation.
 
 ## Platform observability
 
-The auth and app entrypoints merge their route configuration with providers
+The application entrypoint merges its route configuration with providers
 from `libs/web/frontend/angular`. The browser configuration registers `BrowserErrors` as `ErrorHandler`
 and Angular's global browser error listeners. It writes a fixed diagnostic to the
 local console. The public Astro site owns browser consent, capture, and manual
@@ -103,7 +80,7 @@ Effects and render hooks are named readonly properties, ordered after methods by
 ESLint. Computed values derive state and bindings without side effects. Element
 attributes belong to templates or directive host bindings, and view queries or
 host references identify owned elements. Native focus, dialog methods, QR canvas
-drawing and the fixed-URL Google SDK loader remain explicit browser integrations.
+drawing remain explicit browser integrations.
 The theme uses Angular host bindings on `app-root`; CSS propagates the document
 surface and color scheme. Backup-code downloads use a template-owned anchor and
 revocable browser Blob URLs.
@@ -121,8 +98,7 @@ surface; forms, methods and return navigation use explicit vertical gaps. Inline
 security confirmations retain their disclosure trigger and return focus to it on
 cancellation. The current language is marked as text; the alternate language uses
 a native link with a comfortable touch target. Form submissions use Signal Forms' `onInvalid`
-and bound-control focus; feedback owns its alert focus after rendering. Browser SDK
-and QR work use view queries and lifecycle cleanup. Page-scoped HTTP clients cancel
+and bound-control focus; feedback owns its alert focus after rendering. Browser integrations use view queries and lifecycle cleanup. Page-scoped HTTP clients cancel
 work when their view is destroyed. A scoped journey retains only pending challenge metadata between auth
 pages; it is destroyed when leaving the access layout. Passwords and codes are
 not stored in URLs, browser storage or transferred SSR state.
@@ -154,11 +130,10 @@ it only to the same-origin API. Sensitive mutations are never retried automatica
 
 - `auth/sign-in` and `auth/sign-up` redirect anonymous sessions to `passkey/sign-in`
   and `passkey/sign-up` on the vault origin, preserving an allowed return target.
-- `auth/sign-in/other` and `auth/sign-up/other` offer Google on the auth origin when
+- `auth/sign-in/other` and `auth/sign-up/other` also offer Google when
   enabled. `auth/sign-in/password` leads to the mandatory second factor at
   `auth/sign-in/verify`. Password registration starts at `auth/sign-up/password`.
-- `auth/verify-email` verifies email on the auth origin, including for older
-  identities without an email. Passkey registration verifies email on the vault origin.
+- `auth/verify-email` verifies account email, including for older identities without an email.
 - `auth/forgot-password`, `auth/reset-password`: uniform reset request and completion
   without automatically signing in.
 - `auth/google/verify-email`, `auth/reauthenticate`: provider verification and recent
@@ -176,12 +151,12 @@ it only to the same-origin API. Sensitive mutations are never retried automatica
   cancels the previous request; obsolete results cannot update the next review.
   Cancelling or restarting a requesting device also aborts its pending status
   query, so a late result cannot block polling the replacement request.
-- The app host serves `account`, `security` and its capability pages for verified
+- The app serves `account`, `security` and its capability pages for verified
   email, passkeys, password, Google linking, authenticator, backup codes, and
-  session revocation. The vault host serves `home`.
+  session revocation, and `home`.
 
-Pending challenge metadata remains in memory. Reloading a password factor, Google
-verification, reset or recovery proof requires restarting that step. A valid
+Google confirmation and email verification resume from the server session.
+Reloading a password factor, reset or recovery proof requires restarting that step. A valid
 unverified or restricted server session is still restored and directed to its
 permitted task. Switching language uses a stable route and does not carry proofs.
 
@@ -197,15 +172,14 @@ can be copied or downloaded explicitly. They are cleared on departure; a reload
 requires generating a replacement set. The client never sends QR content to an
 external service.
 
-The gateway opens the official Google button on a dedicated page on the auth
-origin. The vault exchanges a one-time handoff code for its own session after a
-full navigation. Vault documents use a CSP with local scripts and nonce-authorized
-styles, and browser capture is disabled. See [browser origins](../../../docs/vault.md#browser-origins).
+Angular documents use a CSP with local scripts and nonce-authorized styles.
+Browser capture stays on Astro. See [browser origins](../../../docs/vault.md#browser-origins).
 
 ## Localization and validation limits
 
-Each app extracts English messages into its own `src/locales/messages.xlf` and
-keeps its Spanish translations in `src/locales/messages.es.xlf`. Missing production translations fail the build.
+`web-app` extracts the combined set of English messages into
+`src/locales/messages.xlf`. Its build uses the Spanish catalogs for the app,
+Auth and Vault. Missing production translations fail the build.
 New passwords follow the backend's 12–128 Unicode-character policy after NFC
 normalization; login does not impose the new-password policy.
 
@@ -223,7 +197,7 @@ See [Web foundations](../../../docs/web-foundations.md) for the shared UI contra
 
 ## Vault
 
-The authenticated Vault at `/{en,es}/vault` starts setup only
+The authenticated Vault at `/app/{en,es}/vault` starts setup only
 when the visitor chooses **Set up my vault**. It asks the browser for an existing
 passkey for the current site and checks the credential's actual PRF result.
 Finishing setup verifies that same credential against the vault binding. If the

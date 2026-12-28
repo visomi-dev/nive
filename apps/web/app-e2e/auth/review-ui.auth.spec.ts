@@ -30,7 +30,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
-    await page.goto('/en/menu');
+    await page.goto('/app/en/menu');
 
     const sidebar = page.locator('app-sidebar');
     const navigation = sidebar.getByRole('navigation', { name: 'Primary navigation' });
@@ -41,21 +41,21 @@ test(
 
     await expect(brand).toHaveCount(1);
 
-    await expect(brand).toHaveAttribute('href', '/en/home');
+    await expect(brand).toHaveAttribute('href', '/app/en/home');
 
     await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal', 'Household', 'Menu']);
 
     await brand.press('Enter');
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/app/en/welcome');
 
     await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
-    await page.goto('/en/menu/security');
+    await page.goto('/app/en/menu/security');
 
     await main.getByRole('link', { name: 'Vaults', exact: true }).press('Enter');
 
-    await expect(page).toHaveURL('/en/vault');
+    await expect(page).toHaveURL('/app/en/vault');
 
     await expect(main.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
 
@@ -63,7 +63,7 @@ test(
 
     await menuLink.press('Enter');
 
-    await expect(page).toHaveURL('/en/menu');
+    await expect(page).toHaveURL('/app/en/menu');
 
     await expect(main.getByRole('heading', { level: 1, name: 'Menu', exact: true })).toBeFocused();
 
@@ -179,24 +179,21 @@ test(
       ['Google', '/security/google'],
       ['Two-step verification', '/security/totp'],
     ]) {
-      await expect(main.getByRole('link', { name, exact: true })).toHaveAttribute(
-        'href',
-        surfacePath('app', `/en${path}`),
-      );
+      await expect(main.getByRole('link', { name, exact: true })).toHaveAttribute('href', `/app/en${path}`);
     }
 
     await expect(main.getByRole('link', { name: 'Passkey', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('vault', '/en/vault/passkeys'),
+      '/app/en/vault/passkeys',
     );
 
     const sessions = main.getByRole('link', { name: 'Sessions', exact: true });
 
-    await expect(sessions).toHaveAttribute('href', surfacePath('app', '/en/security/sessions'));
+    await expect(sessions).toHaveAttribute('href', '/app/en/security/sessions');
 
     await sessions.press('Enter');
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/security/sessions'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/security/sessions'));
 
     await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveAttribute('aria-current', 'page');
 
@@ -208,7 +205,7 @@ test(
 
     await expect(mobileHeader.getByRole('link', { name: 'Back to menu', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('vault', '/en/menu'),
+      '/app/en/menu',
     );
 
     await expect(mobileHeader.getByRole('link')).toHaveCount(1);
@@ -217,7 +214,7 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/security/sessions'));
 
     await expect(page.getByRole('link', { name: 'Seguridad', exact: true })).toHaveAttribute('aria-current', 'page');
 
@@ -226,7 +223,7 @@ test(
     await page.getByRole('link', { name: 'Abre Nive', exact: true }).click();
 
     // WebKit can finish the click on a history update while the vault document is still pending.
-    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'), { timeout: 15_000 });
+    await expect(page).toHaveURL(surfacePath('vault', '/app/es/welcome'), { timeout: 15_000 });
 
     await expect(page.getByRole('navigation', { name: 'Navegación principal', exact: true })).toHaveCount(0);
 
@@ -234,7 +231,7 @@ test(
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/es/menu/help');
+    await page.goto('/app/es/menu/help');
 
     const mobileBack = main.getByRole('link', { name: 'Volver al menú', exact: true });
 
@@ -260,12 +257,12 @@ test(
 
     await expect(main.getByRole('link', { name: 'Verificación en dos pasos', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('app', '/es/security/totp'),
+      '/app/es/security/totp',
     );
 
     await main.getByRole('link', { name: 'Sesiones', exact: true }).press('Enter');
 
-    await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/security/sessions'));
 
     await expect(page.getByRole('link', { name: 'Seguridad', exact: true })).toHaveAttribute('aria-current', 'page');
   },
@@ -287,7 +284,7 @@ test(
 
     await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -305,11 +302,11 @@ test(
 
     await page.emulateMedia({ colorScheme: 'dark' });
 
-    await page.goto('/en/menu/preferences');
+    await page.goto('/app/en/menu/preferences');
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL('/es/menu/preferences');
+    await expect(page).toHaveURL('/app/es/menu/preferences');
 
     await page
       .getByRole('navigation', { name: 'Navegación principal' })
@@ -328,7 +325,7 @@ test(
       .getByRole('navigation', { name: 'Navegación principal' })
       .getByRole('link', { name: 'Personal', exact: true });
 
-    await expect(personal).toHaveAttribute('href', '/es/personal');
+    await expect(personal).toHaveAttribute('href', '/app/es/personal');
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -350,7 +347,7 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin');
 
@@ -370,7 +367,7 @@ test(
 
       await page.emulateMedia({ colorScheme: 'dark' });
 
-      await page.goto('/es/vault', { waitUntil: 'commit' });
+      await page.goto('/app/es/vault', { waitUntil: 'commit' });
 
       const main = page.getByRole('main');
 
@@ -381,7 +378,7 @@ test(
         .getByRole('link', { name: 'Personal', exact: true })
         .press('Enter');
 
-      await expect(page).toHaveURL('/es/personal');
+      await expect(page).toHaveURL('/app/es/personal');
 
       await expect(main.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
 
@@ -514,7 +511,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 850 });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in/password'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-in/password'));
 
     const language = page.getByRole('navigation', { name: 'Language', exact: true });
     const icon = language.locator('svg');
@@ -529,7 +526,7 @@ test(
     await spanish.press('Enter');
 
     await expect(page).toHaveURL(
-      (url) => url.hostname === 'auth.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+      (url) => url.hostname === 'www.nive.localhost' && url.pathname === '/app/es/auth/sign-in/password',
     );
 
     const localized = page.getByRole('navigation', { name: 'Idioma', exact: true });

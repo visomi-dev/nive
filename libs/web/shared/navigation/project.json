@@ -1,0 +1,6 @@
+{
+  "name": "web-navigation",
+  "projectType": "library",
+  "sourceRoot": "libs/web/shared/navigation/src",
+  "tags": ["scope:web-shared", "type:util"]
+}

@@ -4,9 +4,6 @@ import { Location } from '@angular/common';
 import { signal } from '@angular/core';
 import type { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 
-import { DocumentNavigation } from '../../shared/document-navigation';
-import { SurfaceLinks } from '../../shared/surface-links';
-
 import {
   destination,
   safeReturnTo,
@@ -140,7 +137,7 @@ it('guards share loaded state and distinguish identity from full access', async 
     ],
   });
   const router = TestBed.inject(Router);
-  const route = {} as ActivatedRouteSnapshot;
+  const route = { data: {}, queryParamMap: convertToParamMap({}) } as ActivatedRouteSnapshot;
   const state = { url: '/security/sessions' } as RouterStateSnapshot;
   const run = (guard: typeof fullGuard) => TestBed.runInInjectionContext(() => guard(route, state));
   const result1 = await run(fullGuard);
@@ -261,14 +258,10 @@ it.each([
   ['full', '/vault/words', undefined],
   ['unverified', '/vault/words', undefined],
 ] as const)('handles a client sign-up navigation for %s with %s', (access, requested, target) => {
-  const start = vi.fn();
-  const href = vi.fn((_surface: string, path: string) => `https://vault.example.test/es${path}`);
-
   TestBed.configureTestingModule({
     providers: [
       { provide: Session, useValue: { status: () => 'ready', snapshot: () => snapshot(access) } },
-      { provide: SurfaceLinks, useValue: { href } },
-      { provide: DocumentNavigation, useValue: { start } },
+      provideRouter([]),
       { provide: Location, useValue: { prepareExternalUrl: () => '/es/' } },
     ],
   });
@@ -279,12 +272,11 @@ it.each([
 
   const allowed = TestBed.runInInjectionContext(() => vaultSignInRedirect(route, {} as RouterStateSnapshot));
 
-  expect(allowed).toBe(target === undefined);
-
   if (target) {
-    expect(href).toHaveBeenCalledWith('vault', target);
-    expect(start).toHaveBeenCalledWith(`https://vault.example.test/es${target}`, { replace: true });
+    const router = TestBed.inject(Router);
+
+    expect(router.serializeUrl(allowed as ReturnType<Router['parseUrl']>)).toBe(target);
   } else {
-    expect(start).not.toHaveBeenCalled();
+    expect(allowed).toBe(true);
   }
 });

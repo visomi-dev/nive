@@ -196,7 +196,7 @@ test(
     page.on('request', observe);
     const email = await signup(page);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     const panel = page.locator('app-vault-page');
 
@@ -377,7 +377,7 @@ test(
       const ids = async () => {
         const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-        expect(result.credentials.map(({ rpId }) => rpId).sort()).toEqual(['vault.nive.localhost']);
+        expect(result.credentials.map(({ rpId }) => rpId).sort()).toEqual(['www.nive.localhost']);
 
         return result.credentials.map((c) => c.credentialId).sort();
       };

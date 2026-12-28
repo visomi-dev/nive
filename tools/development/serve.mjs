@@ -6,7 +6,7 @@ import { assertPortAvailable, resolvePorts } from '../../libs/development/testin
 try {
   const [service, command, ...args] = process.argv.slice(2);
   const { ports } = resolvePorts();
-  const framework = ['site', 'app', 'auth', 'vault'].includes(service);
+  const framework = ['site', 'app'].includes(service);
   const { values } = parseArgs({
     args: framework ? args : [],
     options: { host: { type: 'string' }, port: { type: 'string' } },
@@ -40,7 +40,7 @@ try {
       ...process.env,
       HOST: host,
       PORT: String(port),
-      AUTH_ORIGIN: process.env.AUTH_ORIGIN || `http://auth.nive.localhost:${port}`,
+      SITE_ORIGIN: process.env.SITE_ORIGIN || `http://www.nive.localhost:${port}`,
       ...(vaultOrigin && { VAULT_ORIGIN: vaultOrigin }),
     },
   });

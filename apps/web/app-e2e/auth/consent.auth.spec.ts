@@ -1,5 +1,5 @@
 import { expect, signup, test, surfacePath } from './support/fixtures';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -26,7 +26,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/menu/help');
+    await page.goto('/app/en/menu/help');
 
     const policy = page.getByRole('main').getByRole('link', {
       name: browserPrivacyCopy.en.privacy,
@@ -55,18 +55,16 @@ test(
 
     await page.emulateMedia({ colorScheme: 'dark' });
 
-    await page.goto(surfacePath('auth', '/es/auth/sign-in'));
+    await page.goto(surfacePath('auth', '/app/es/auth/sign-in'));
 
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 
-    await openSignInMethods(page, 'es');
-
-    await page.locator('a[href$="/auth/sign-in/password"]').click();
+    await openPasswordSignIn(page, 'es');
 
     await expect(page).toHaveURL(
-      (url) => url.hostname === 'auth.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+      (url) => url.hostname === 'www.nive.localhost' && url.pathname === '/app/es/auth/sign-in/password',
     );
 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
@@ -107,14 +105,15 @@ test(
 );
 
 test(
-  'keeps public visit collection and consent on the public origin',
+  'collects site visits after consent and keeps app pages quiet',
   {
     tag: ['@consent', '@telemetry'],
   },
   async ({ page, context, baseURL }) => {
     const main = new URL(baseURL!);
+    const former = new URL(main);
 
-    main.hostname = 'www.nive.localhost';
+    former.hostname = 'vault.nive.localhost';
 
     const site = await context.newPage();
     const marker = 'SYNTHETIC_PUBLIC_VISIT_QUERY';
@@ -128,11 +127,15 @@ test(
       }
     });
 
-    await page.goto('/es/missing-page');
+    await page.goto('/app/es/passkey/sign-in');
 
     await site.goto(new URL('/en/privacy/', main).href);
 
     await site.getByRole('button', { name: browserPrivacyCopy.en.accept, exact: true }).click();
+
+    const consent = await site.evaluate((key) => localStorage.getItem(key), browserConsentKey);
+
+    expect(consent).toMatch(/^accept:/);
 
     const visit = site.waitForResponse((response) => new URL(response.url()).pathname === '/telemetry/visits');
 
@@ -147,18 +150,18 @@ test(
     expect(headers).not.toHaveProperty('referer');
     const wrongOrigin = await site.request.post(new URL('/telemetry/visits', main).href, {
       data: { page: 'docs', locale: 'en' },
-      headers: { origin: new URL(baseURL!).origin },
+      headers: { origin: former.origin },
     });
 
     expect(wrongOrigin.status()).toBe(403);
 
     await page.reload();
 
-    await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+    await expect(page.getByRole('heading', { name: 'Entra a Nive' })).toBeVisible();
 
     const choice = await page.evaluate((key) => localStorage.getItem(key), browserConsentKey);
 
-    expect(choice).toBeNull();
+    expect(choice).toBe(consent);
     expect(requests).toEqual([]);
   },
 );

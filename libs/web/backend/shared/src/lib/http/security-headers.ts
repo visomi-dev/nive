@@ -11,7 +11,6 @@ export function securityHeaders(
   options: {
     production?: boolean;
     nonce?: boolean;
-    google?: boolean;
     wasm?: boolean;
     vault?: { migrationOrigin?: string; embeddedBy?: string };
   } = {},
@@ -27,31 +26,14 @@ export function securityHeaders(
       useDefaults: !vault,
       directives: {
         ...isolatedDirectives(vault),
-        styleSrc: [...sources, ...(options.google ? ['https://accounts.google.com/gsi/style'] : [])],
-        scriptSrc: [
-          ...sources,
-          ...(options.wasm ? ["'wasm-unsafe-eval'"] : []),
-          ...(options.google ? ['https://accounts.google.com/gsi/client'] : []),
-        ],
-        ...(options.google
-          ? {
-              connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
-              frameSrc: ["'self'", 'https://accounts.google.com/gsi/'],
-            }
-          : {}),
+        styleSrc: sources,
+        scriptSrc: [...sources, ...(options.wasm ? ["'wasm-unsafe-eval'"] : [])],
         upgradeInsecureRequests: production ? [] : null,
       },
     },
     // HTTPS policy must not pin local HTTP development or unrelated subdomains.
     strictTransportSecurity: production ? { maxAge: 31536000, includeSubDomains: false } : false,
     ...embeddingHeaders,
-    ...(options.google
-      ? {
-          crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' as const },
-          // GIS checks the embedding origin; never disclose a document's path or query.
-          referrerPolicy: { policy: 'strict-origin' as const },
-        }
-      : {}),
   });
 
   return (request, response, next) => {

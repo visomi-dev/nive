@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
 import { Session, anonymousSession } from '@nive/web-angular/auth/session/session';
 import { Action } from '@nive/web-angular/auth/shared/action';
@@ -37,7 +37,19 @@ const exhausted = $localize`:@@recoverPasskeyExhausted:Too many attempts. Ask fo
 
 @Component({
   selector: 'app-recovery-screen',
-  imports: [AuthShell, AuthFeedback, EmailEntry, CodeEntry, NavigationHeading, Button, Heading, Link, Loader, Text],
+  imports: [
+    RouterLink,
+    AuthShell,
+    AuthFeedback,
+    EmailEntry,
+    CodeEntry,
+    NavigationHeading,
+    Button,
+    Heading,
+    Link,
+    Loader,
+    Text,
+  ],
   providers: [Action, AuthHttp, CombinedPasskey, PasskeyRecovery],
   templateUrl: './recovery-screen.html',
 })
@@ -84,8 +96,8 @@ export class RecoveryScreen {
 
     return operation !== null && Date.parse(operation.expiresAt) <= this.now();
   });
-  protected readonly signIn = computed(() => this.navigation.combinedPasskeyLink('sign-in'));
-  protected readonly otherRecovery = computed(() => this.navigation.authEntryLink('/auth/recovery'));
+  protected readonly signIn = computed(() => this.navigation.combinedPasskeyRoute('sign-in'));
+  protected readonly otherRecovery = computed(() => this.navigation.authEntryRoute('/auth/recovery'));
 
   protected readonly sendLabel = $localize`:@@combinedSendCode:Send an email code`;
   protected readonly loading = delayedLoading(computed(() => this.step() === 'open' && this.action.busy()));

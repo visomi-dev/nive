@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
@@ -15,7 +15,7 @@ import {
 } from '../passkeys/combined-ceremony';
 import { combinedPasskey, linkedGoogle } from '../passkeys/recovery-eligibility';
 import { AUTH_CONFIG, freshMaxAge, type AuthConfig } from '../shared/config';
-import { Flows, unavailable, type Flow } from '../shared/flows';
+import { Flows, type Flow } from '../shared/flows';
 import {
   activeMethod,
   lockSession,
@@ -54,7 +54,7 @@ export class ChangeProof {
   async methods(browser: Browser, intent: ChangeIntent) {
     const { id, version } = requireFullBrowser(browser.current);
 
-    if (browser.origin !== this.sourceOrigin(intent.action)) {
+    if (browser.origin !== this.config.origin) {
       throw new AuthHttpError(403, 'permission_denied');
     }
 
@@ -93,7 +93,7 @@ export class ChangeProof {
     const { sid, origin } = browser;
     const { id, version } = requireFullBrowser(browser.current);
 
-    if (origin !== this.sourceOrigin(intent.action)) {
+    if (origin !== this.config.origin) {
       throw new AuthHttpError(403, 'permission_denied');
     }
 
@@ -156,26 +156,16 @@ export class ChangeProof {
       return result;
     }
 
-    const reference = `${flow.id}.${launchRef}`;
-
-    if (origin === this.config.origin) {
-      return { ...result, launchRef: reference };
-    }
-
-    return { ...result, launchUrl: `${this.config.origin}/${locale}/vault/change-proof#${reference}` };
+    return { ...result, launchRef: `${flow.id}.${launchRef}` };
   }
 
-  async verify(browser: Browser, { code, completion, ...ref }: ChangeProofBody<'verify'>) {
+  async verify(browser: Browser, { code, ...ref }: ChangeProofBody<'verify'>) {
     await this.flows.limit('change-proof-verify', requireFullBrowser(browser.current).id, 10);
 
     const result = await this.database.transaction(async (tx) => {
       const { flow, state, identity } = await this.sourceOperation(tx, browser, ref);
 
       await this.recheck(tx, flow, state, identity);
-
-      if (completion) {
-        return this.complete(tx, flow, state, completion);
-      }
 
       if (!code) {
         if (!state.proven) {
@@ -379,10 +369,6 @@ export class ChangeProof {
 
       const returnTo = this.returnTo(state);
 
-      if (state.origin !== this.config.origin) {
-        return this.issueCompletion(tx, flow, state, returnTo);
-      }
-
       const proven = await this.prove(tx, flow, state);
 
       return { ...proven, returnTo };
@@ -472,9 +458,9 @@ export class ChangeProof {
     if (
       state.method !== 'passkey' ||
       state.proven ||
-      state.completion ||
       flow.attempts >= 5 ||
-      (state.origin === this.config.origin && flow.sessionId !== sid)
+      state.origin !== this.config.origin ||
+      flow.sessionId !== sid
     ) {
       throw required();
     }
@@ -503,17 +489,6 @@ export class ChangeProof {
   ) {
     const { user } = await this.live(tx, reference.sid, reference.userId, reference.version);
 
-    if (sid !== reference.sid) {
-      const { sess } = await lockSession(tx, sid);
-      const stored = (sess as { passport?: { user?: unknown } }).passport?.user;
-
-      const accepted = await this.browserMethod(tx, user, stored);
-
-      if (stored !== undefined && !accepted) {
-        throw new AuthHttpError(403, 'permission_denied');
-      }
-    }
-
     const { flow, state } = await this.operation(tx, reference.sid, reference.operationId, user.id, user.authVersion);
 
     this.vaultBinding(sid, flow, state, input);
@@ -535,43 +510,6 @@ export class ChangeProof {
     }
   }
 
-  private async issueCompletion(tx: Transaction, flow: Flow, state: State, returnTo: string) {
-    const secret = randomBytes(32).toString('base64url');
-    const expiresAt = Math.min(flow.expiresAt.getTime(), Date.now() + 60_000);
-    const completion = { digest: this.completionDigest(flow.id, secret), expiresAt };
-
-    await tx
-      .update(flows)
-      .set({ data: { changeProof: { ...state, completion } } })
-      .where(eq(flows.id, flow.id));
-
-    return { expiresAt: new Date(expiresAt).toISOString(), returnTo: `${returnTo}#${secret}` };
-  }
-
-  private async complete(tx: Transaction, flow: Flow, state: State, secret: string) {
-    const pending = state.completion;
-
-    if (!pending) {
-      throw required();
-    }
-
-    await this.flows.reserve(flow.sessionId, flow.id, purpose, tx);
-
-    if (pending.expiresAt <= Date.now()) {
-      throw required();
-    }
-
-    if (!matches(this.completionDigest(flow.id, secret), pending.digest)) {
-      return unavailable();
-    }
-
-    return this.prove(tx, flow, state);
-  }
-
-  private completionDigest(id: string, secret: string) {
-    return digest(this.config.secret, `change-proof-completion:${id}`, secret);
-  }
-
   private async prove(tx: Transaction, flow: Flow, state: State) {
     const now = Date.now();
     const expiresAt = new Date(Math.min(flow.expiresAt.getTime(), now + freshMaxAge));
@@ -580,7 +518,7 @@ export class ChangeProof {
       throw required();
     }
 
-    const proven: State = { ...state, proven: true, completion: undefined };
+    const proven: State = { ...state, proven: true };
 
     await tx
       .update(flows)
@@ -588,18 +526,6 @@ export class ChangeProof {
       .where(eq(flows.id, flow.id));
 
     return { expiresAt: expiresAt.toISOString() };
-  }
-
-  private sourceOrigin(action: ChangeIntent['action']) {
-    if (action === 'link-google') {
-      return this.config.authOrigin ?? this.config.mainOrigin ?? this.config.origin;
-    }
-
-    if (action === 'remove-passkey') {
-      return this.config.origin;
-    }
-
-    return this.config.appOrigin ?? this.config.origin;
   }
 
   private returnTo(state: State) {

@@ -141,7 +141,7 @@ for (const copy of plans) {
 
       await completeAuthRequest(page, 'email/verify', () => code.fill(verifyCode));
 
-      await expect(page).toHaveURL(`/${copy.locale}/welcome`);
+      await expect(page).toHaveURL(`/app/${copy.locale}/welcome`);
 
       await resumeLegacyWelcome(page);
 
@@ -261,7 +261,7 @@ for (const copy of plans) {
 
       await button(page, copy.finish).click();
 
-      await expect(page).toHaveURL(`/${copy.locale}/home`);
+      await expect(page).toHaveURL(`/app/${copy.locale}/home`);
 
       await expect(heading(page, copy.home)).toBeFocused();
 
@@ -327,7 +327,7 @@ test(
 
     await register(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -339,7 +339,7 @@ test(
 
     await expect(heading(page, 'Welcome back')).toBeVisible();
 
-    await page.goto('/en/welcome');
+    await page.goto('/app/en/welcome');
 
     await expect(heading(page, 'Unlock your vault')).toBeFocused();
 
@@ -351,7 +351,7 @@ test(
 
     await button(page, 'Unlock with PIN').click();
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await expect(page.getByRole('link', { name: 'Resume setup' })).toHaveCount(0);
   },
@@ -364,7 +364,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await register(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', pin);
 
@@ -451,7 +451,7 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page).toHaveURL('/en/home');
+    await expect(page).toHaveURL('/app/en/home');
 
     await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
@@ -466,7 +466,7 @@ test(
     const href = await goalRow.getAttribute('href');
     const hash = new URL(href!, page.url()).hash;
 
-    await page.goto(`/en/personal/goals/detail${hash}`);
+    await page.goto(`/app/en/personal/goals/detail${hash}`);
 
     await page.reload();
 
@@ -474,7 +474,7 @@ test(
 
     await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
-    await expect(page).toHaveURL(`/en/personal/goals/detail${hash}`);
+    await expect(page).toHaveURL(`/app/en/personal/goals/detail${hash}`);
 
     await expect(heading(page, 'My savings goal')).toBeFocused();
 
@@ -605,7 +605,7 @@ test(
 
     await resumeLegacyWelcome(page);
 
-    const keys = await credentialIds('vault.nive.localhost');
+    const keys = await credentialIds('www.nive.localhost');
 
     expect(keys).toHaveLength(1);
 
@@ -631,7 +631,7 @@ test(
 
     await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
-    const retained = await credentialIds('vault.nive.localhost');
+    const retained = await credentialIds('www.nive.localhost');
 
     expect(retained).toEqual(keys);
   },
@@ -690,7 +690,7 @@ test('keeps Continue focused while a welcome vault refresh is pending', { tag: '
 
   await startHandoff(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', pin);
 

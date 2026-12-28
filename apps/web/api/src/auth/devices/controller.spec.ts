@@ -33,13 +33,13 @@ it('notifies only after the local agent session is saved and keeps delivery fail
 const approvalRequest = (origin: string) =>
   ({ get: () => origin, sessionID: 'synthetic-session' }) as unknown as Request;
 
-it('reserves browser approvals for public auth and local agent approvals for the vault', async () => {
-  const authOrigin = 'https://app.example.test';
-  const vaultOrigin = 'https://vault.example.test';
+it('reserves browser approvals for the application and local agent approvals for the runtime host', async () => {
+  const origin = 'https://app.example.test';
+  const runtimeOrigin = 'https://vault.example.test';
   const requestApproval = vi.fn().mockResolvedValue({});
   const controller = createInjector([
     DevicesController,
-    { provide: AUTH_CONFIG, useValue: { authOrigin } },
+    { provide: AUTH_CONFIG, useValue: { origin, runtimeOrigin } },
     { provide: Devices, useValue: { request: requestApproval } },
     { provide: SessionResponses, useValue: {} },
   ]).get<DevicesController>(DevicesController);
@@ -48,18 +48,18 @@ it('reserves browser approvals for public auth and local agent approvals for the
   const email = 'synthetic@example.test';
 
   await expect(
-    controller.requestApproval(approvalRequest(vaultOrigin), response, { body: { email } }),
+    controller.requestApproval(approvalRequest(runtimeOrigin), response, { body: { email } }),
   ).rejects.toMatchObject({
     status: 403,
   });
 
   await expect(
-    controller.requestApproval(approvalRequest(authOrigin), response, { body: { email, kind: 'local-agent' } }),
+    controller.requestApproval(approvalRequest(origin), response, { body: { email, kind: 'local-agent' } }),
   ).rejects.toMatchObject({ status: 403 });
 
-  await controller.requestApproval(approvalRequest(vaultOrigin), response, { body: { email, kind: 'local-agent' } });
+  await controller.requestApproval(approvalRequest(runtimeOrigin), response, { body: { email, kind: 'local-agent' } });
 
-  await controller.requestApproval(approvalRequest(authOrigin), response, { body: { email } });
+  await controller.requestApproval(approvalRequest(origin), response, { body: { email } });
 
   expect(requestApproval.mock.calls).toEqual([
     ['synthetic-session', email, 'local-agent'],

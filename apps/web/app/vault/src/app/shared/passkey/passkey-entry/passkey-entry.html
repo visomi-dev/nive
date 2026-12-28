@@ -23,14 +23,24 @@
     <app-auth-feedback [action]="action" />
   }
 
+  @if (googleFailed()) {
+    <p appUI role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+  }
+
+  @if (google()) {
+    <app-google-button />
+  }
+
   <ul>
     <li>
-      <a app-action-row icon="password" [href]="links().other" (click)="leaving.emit()">
-        @if (google()) {
-          <ng-container i18n="@@passkeyEntryOtherMethods">Google or password</ng-container>
-        } @else {
-          <ng-container i18n="@@shortSignupPassword">Use a password</ng-container>
-        }
+      <a
+        app-action-row
+        icon="password"
+        [routerLink]="links().other"
+        (click)="leaving.emit()"
+        i18n="@@shortSignupPassword"
+      >
+        Use a password
       </a>
     </li>
 
@@ -38,7 +48,7 @@
       <a
         app-action-row
         icon="recovery"
-        [href]="links().recovery"
+        [routerLink]="links().recovery"
         (click)="leaving.emit()"
         i18n="@@passkeyEntryRecovery"
       >
@@ -53,7 +63,7 @@
     <a
       appUI
       class="inline-flex min-h-11 items-center"
-      [href]="links().signup"
+      [routerLink]="links().signup"
       (click)="leaving.emit()"
       i18n="@@passkeyEntryCreate"
     >

@@ -269,31 +269,28 @@ it('allows mailbox proof for authenticator repair on password accounts and reche
   await expect(consume(browser, ref, removeTotp)).rejects.toMatchObject(required);
 });
 
-it('keeps normal passkey sign-in and requires the Vault return fragment to finish cross-host proof', async () => {
+it('keeps normal passkey sign-in independent of site-bound account change proof', async () => {
   const browser = await passkeyAccount();
-  const sid = await session();
+  const sid = browser.sid;
   const secret = verifier();
   const started = await fixture.proof.start(browser, { intent: password, method: 'passkey', verifier: secret }, 'en');
-  const url = new URL(started.launchUrl!);
-  const launch = { launchRef: url.hash.slice(1) };
+  const launch = { launchRef: started.launchRef! };
   const ref = { operationId: started.operationId, verifier: secret };
 
-  expect(url.origin + url.pathname).toBe(`${origin}/en/vault/change-proof`);
-  expect(url.search).toBe('');
-  expect(url.hash).not.toContain(secret);
+  expect(launch.launchRef).not.toContain(secret);
 
   const foreign = await account();
 
-  await expect(fixture.proof.launch(foreign.sid, launch)).rejects.toMatchObject({ status: 403 });
+  await expect(fixture.proof.launch(foreign.sid, launch)).rejects.toMatchObject(required);
 
   const restricted = { ...browser.current, level: 'passkey-recovery' as const };
   const restrictedSid = await session(restricted);
   const agent = { ...browser.current, method: 'local-agent' as const };
   const agentSid = await session(agent);
 
-  await expect(fixture.proof.launch(restrictedSid, launch)).rejects.toMatchObject({ status: 403 });
+  await expect(fixture.proof.launch(restrictedSid, launch)).rejects.toMatchObject(required);
 
-  await expect(fixture.proof.launch(agentSid, launch)).rejects.toMatchObject({ status: 403 });
+  await expect(fixture.proof.launch(agentSid, launch)).rejects.toMatchObject(required);
 
   await expect(
     fixture.proof.start(
@@ -311,10 +308,10 @@ it('keeps normal passkey sign-in and requires the Vault return fragment to finis
     ),
   ).rejects.toMatchObject({ status: 403 });
 
-  const crossOrigin = await post(sid, origin, 'vault/launch', launch, appOrigin);
+  const crossOrigin = await post(sid, origin, 'vault/launch', launch, authOrigin);
 
   expect(crossOrigin.status).toBe(403);
-  const wrongHost = await post(sid, appOrigin, 'vault/launch', launch);
+  const wrongHost = await post(sid, authOrigin, 'vault/launch', launch);
 
   expect(wrongHost.status).toBe(403);
   const launched = await post(sid, origin, 'vault/launch', launch);
@@ -322,7 +319,7 @@ it('keeps normal passkey sign-in and requires the Vault return fragment to finis
   expect(launched.status).toBe(200);
   expect(launched.json()).toMatchObject({
     action: 'add-password',
-    returnTo: `${appOrigin}/en/security/password`,
+    returnTo: `${appOrigin}/app/en/security/password`,
   });
 
   const options = await fixture.proof.options(sid, launch);
@@ -363,26 +360,13 @@ it('keeps normal passkey sign-in and requires the Vault return fragment to finis
   expect(verified.headers.get('set-cookie')).toBeNull();
   const result = verified.json() as { returnTo: string; expiresAt: string };
   const returned = new URL(result.returnTo);
-  const completion = returned.hash.slice(1);
 
   expect(Object.keys(result).sort()).toEqual(['expiresAt', 'returnTo']);
-  expect(returned.origin + returned.pathname).toBe(`${appOrigin}/en/security/password`);
+  expect(returned.origin + returned.pathname).toBe(`${appOrigin}/app/en/security/password`);
   expect(returned.search).toBe('');
-  expect(completion).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  const relayed = await post(browser.sid, appOrigin, 'verify', ref);
-
-  expect(relayed.status).toBe(400);
-
-  await expect(consume(browser, ref, password)).rejects.toMatchObject(required);
+  expect(returned.hash).toBe('');
 
   await expect(fixture.proof.assertion(sid, input)).rejects.toMatchObject(required);
-
-  const ambiguous = await post(browser.sid, appOrigin, 'verify', { ...ref, code: '123456', completion });
-
-  expect(ambiguous.status).toBe(400);
-  const completed = await post(browser.sid, appOrigin, 'verify', { ...ref, completion });
-
-  expect(completed.status).toBe(200);
 
   const resumed = await post(browser.sid, appOrigin, 'verify', ref);
 
@@ -398,13 +382,13 @@ it('keeps normal passkey sign-in and requires the Vault return fragment to finis
 
 it('rejects wrong RP, embedded ceremonies, stale keys and dead source sessions', async () => {
   const browser = await passkeyAccount();
-  const sid = await session(browser.current);
+  const sid = browser.sid;
   const started = await fixture.proof.start(
     browser,
     { intent: password, method: 'passkey', verifier: verifier() },
     'es',
   );
-  const launchRef = new URL(started.launchUrl!).hash.slice(1);
+  const launchRef = started.launchRef!;
   const options = await fixture.proof.options(sid, { launchRef });
   const operationId = started.operationId;
   const response = browser.device.authenticate(options.options.challenge, origin, 'other.example.test');
@@ -447,11 +431,11 @@ it('rejects wrong RP, embedded ceremonies, stale keys and dead source sessions',
   await expect(fixture.proof.options(sid, { operationId })).rejects.toMatchObject({ code: 'session_expired' });
 });
 
-it('keeps local Vault proof on its own session and routes Google linking back to Auth', async () => {
+it('keeps passkey proof on its originating session and returns to Google settings', async () => {
   const browser = await passkeyAccount();
   const secret = verifier();
   const intent = { action: 'remove-passkey', target: browser.current.credentialId };
-  const wrongHost = await post(browser.sid, appOrigin, 'start', { method: 'passkey', intent, verifier: secret });
+  const wrongHost = await post(browser.sid, authOrigin, 'start', { method: 'passkey', intent, verifier: secret });
 
   expect(wrongHost.status).toBe(403);
   const unknownHost = await post(
@@ -492,7 +476,7 @@ it('keeps local Vault proof on its own session and routes Google linking back to
   expect(expired.status).toBe(400);
 
   const linking = await fixture.proof.start(
-    { ...browser, origin: authOrigin },
+    browser,
     {
       method: 'passkey',
       intent: { action: 'link-google' },
@@ -500,19 +484,18 @@ it('keeps local Vault proof on its own session and routes Google linking back to
     },
     'es',
   );
-  const vaultSid = await session();
 
-  await expect(
-    fixture.proof.launch(vaultSid, { launchRef: new URL(linking.launchUrl!).hash.slice(1) }),
-  ).resolves.toMatchObject({ returnTo: `${authOrigin}/es/auth/google/link` });
+  await expect(fixture.proof.launch(browser.sid, { launchRef: linking.launchRef! })).resolves.toMatchObject({
+    returnTo: `${appOrigin}/app/es/security/google`,
+  });
 });
 
 it('caps passkey attempts and rejects an expired launch', async () => {
   const browser = await passkeyAccount();
-  const sid = await session();
+  const sid = browser.sid;
   const start = () => fixture.proof.start(browser, { intent: password, method: 'passkey', verifier: verifier() }, 'en');
   const expired = await start();
-  const expiredRef = new URL(expired.launchUrl!).hash.slice(1);
+  const expiredRef = expired.launchRef!;
   const [row] = await fixture.resource.db.select().from(flows).where(eq(flows.id, expired.operationId));
   const state = row.data.changeProof!;
 
@@ -527,7 +510,7 @@ it('caps passkey attempts and rejects an expired launch', async () => {
 
   const started = await start();
   const operationId = started.operationId;
-  const launchRef = new URL(started.launchUrl!).hash.slice(1);
+  const launchRef = started.launchRef!;
 
   await expect(fixture.proof.launch(sid, { launchRef: `${operationId}.${randomUUID()}` })).rejects.toMatchObject(
     required,
@@ -592,23 +575,6 @@ it('permits single-origin use and fails closed for an invalid bridge return acti
     service.start(local, { intent, method: 'passkey', verifier: verifier() }, 'en');
   const linking = await start({ action: 'link-google' });
   const started = await start(password);
-  const legacyAuth = authService(
-    ChangeProof,
-    fixture.resource.db,
-    authConfig({ origin, mainOrigin: authOrigin, secret: config.secret }),
-  );
-
-  await expect(
-    legacyAuth.start(
-      { ...browser, origin: authOrigin },
-      {
-        intent: { action: 'link-google' },
-        method: 'passkey',
-        verifier: verifier(),
-      },
-      'en',
-    ),
-  ).resolves.toHaveProperty('launchUrl');
 
   expect(linking.launchRef).toBeDefined();
 

@@ -1,5 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
-
 import {
   button,
   enterEmail,
@@ -19,7 +17,7 @@ import {
 } from './support/fixtures';
 
 test(
-  'hands a combined session to app and auth through a one-use destination-bound exchange',
+  'uses the same verified passkey session in account and vault',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context }) => {
     await context.credentials.install();
@@ -36,76 +34,23 @@ test(
 
     await expireAuthentication(email);
 
-    const vault = new URL(surfacePath('vault', '/')).origin;
-    const staleHeaders = await sessionHeaders(page, vault);
+    await page.goto('/app/en/passkey/sign-in?signedOut=1&returnTo=%2Faccount');
 
-    const stale = await context.request.post(`${vault}/api/auth/handoff/issue`, {
-      headers: staleHeaders,
-      data: { challenge: randomBytes(32).toString('base64url'), target: new URL(surfacePath('app', '/')).origin },
-    });
+    await button(page, 'Sign in').click();
 
-    expect(stale.status()).toBe(403);
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/account'));
 
-    for (const { destination, query, landing } of [
-      { destination: 'app', query: '?to=app&returnTo=%2Faccount', landing: surfacePath('app', '/en/account') },
-      { destination: 'auth', query: '?to=auth', landing: surfacePath('vault', '/en/welcome') },
-    ]) {
-      await page.route(
-        '**/auth/handoff/exchange',
-        async (route) => {
-          const request = route.request();
-          const origin = new URL(request.url()).origin;
-          const wrongOrigin = new URL(surfacePath('vault', '/')).origin;
-          const data = request.postDataJSON();
+    const session = await context.request.get('/api/auth/session');
 
-          const wrongDestinationHeaders = await sessionHeaders(page, wrongOrigin);
+    const body = await session.json();
+    const cookies = await context.cookies();
 
-          const wrongDestination = await context.request.post(`${wrongOrigin}/api/auth/handoff/exchange`, {
-            data,
-            headers: wrongDestinationHeaders,
-          });
-          const session = await context.request.get(request.url().replace('/handoff/exchange', '/session'));
-          const { csrfToken } = await session.json();
+    expect(body).toMatchObject({ authenticated: true, access: 'full', method: 'passkey' });
+    expect(cookies.filter(({ name }) => name === 'visomi.sid')).toHaveLength(1);
 
-          const wrongProof = await context.request.post(request.url(), {
-            data: { ...data, verifier: randomBytes(32).toString('base64url') },
-            headers: { origin, 'x-csrf-token': csrfToken },
-          });
+    await page.getByRole('link', { name: 'Open Nive', exact: true }).click();
 
-          expect([wrongDestination.status(), wrongProof.status()]).toEqual([401, 401]);
-
-          await route.continue();
-        },
-        { times: 1 },
-      );
-
-      const exchange = page.waitForResponse((response) => response.url().endsWith('/handoff/exchange'));
-
-      await page.goto(`/en/passkey/sign-in${query}`);
-
-      await button(page, 'Sign in').click();
-
-      const replied = await exchange;
-
-      expect(replied.ok()).toBe(true);
-      expect(new URL(replied.url()).hostname).toBe(`${destination}.nive.localhost`);
-
-      const request = replied.request();
-      const session = await context.request.get(request.url().replace('/handoff/exchange', '/session'));
-      const { csrfToken, authenticated, access } = await session.json();
-
-      expect(authenticated).toBe(true);
-      expect(access).toBe('full');
-
-      const replay = await context.request.post(request.url(), {
-        data: request.postDataJSON(),
-        headers: { origin: new URL(request.url()).origin, 'x-csrf-token': csrfToken },
-      });
-
-      expect(replay.status()).toBe(401);
-
-      await expect(page).toHaveURL(landing);
-    }
+    await expect(page).toHaveURL(/\/app\/en\/(home|welcome)$/);
   },
 );
 
@@ -183,7 +128,7 @@ test(
       };
     });
 
-    await page.goto('/en/vault/passkeys');
+    await page.goto('/app/en/vault/passkeys');
 
     const name = page.getByLabel('Name', { exact: true });
     const rename = button(page, 'Rename passkey');
@@ -200,7 +145,7 @@ test(
 
     await expect(steppedUp.then((response) => response.ok())).resolves.toBe(true);
 
-    await expect(page).toHaveURL('/en/vault/passkeys');
+    await expect(page).toHaveURL('/app/en/vault/passkeys');
 
     expect(requestedPrf).toEqual([false]);
 
@@ -215,7 +160,7 @@ test(
 );
 
 test(
-  'rejects a different account at the step-up destination after session expiry',
+  'binds a passkey step-up intent to the original session and account',
   { tag: ['@sign-in', '@sign-up', '@passkeys'] },
   async ({ page, context, browser }, info) => {
     await context.credentials.install();
@@ -230,18 +175,18 @@ test(
 
     await expect(button(page, 'Use a PIN')).toBeVisible();
 
-    await page.goto('/en/passkey/sign-in?to=app');
+    await page.goto('/app/en/passkey/sign-in?signedOut=1&returnTo=%2Faccount');
 
     await button(page, 'Sign in').click();
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/account'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/account'));
 
     const app = new URL(page.url()).origin;
     const startHeaders = await sessionHeaders(page, app);
 
-    const start = await context.request.post(`${app}/api/auth/handoff/step-up`, {
+    const start = await context.request.post(`${app}/api/auth/passkeys/combined/step-up/start`, {
       headers: startHeaders,
-      data: { target: 'app' },
+      data: {},
     });
 
     expect(start.ok()).toBe(true);
@@ -269,30 +214,28 @@ test(
 
       await expect(button(wrong, 'Use a PIN')).toBeVisible();
 
-      const verifier = randomBytes(32).toString('base64url');
-      const challenge = createHash('sha256')
-        .update(JSON.stringify([verifier, intent]))
-        .digest('base64url');
       const issueHeaders = await sessionHeaders(wrong, vault);
-
-      const issue = await other.request.post(`${vault}/api/auth/handoff/issue`, {
-        data: { challenge, target: app },
+      const options = `${app}/api/auth/passkeys/combined/step-up/options`;
+      const differentAccount = await other.request.post(options, {
+        data: { intent },
         headers: issueHeaders,
       });
 
-      expect(issue.ok()).toBe(true);
-      const { handoffCode } = await issue.json();
-      const exchangeHeaders = await sessionHeaders(page, app);
+      expect(differentAccount.status()).toBe(400);
+      const foreignResult = await differentAccount.json();
 
-      const exchange = await context.request.post(`${app}/api/auth/handoff/exchange`, {
-        data: { code: handoffCode, verifier, intent },
-        headers: exchangeHeaders,
+      expect(foreignResult).toEqual({ error: 'challenge_invalid' });
+
+      const expiredHeaders = await sessionHeaders(page, app);
+      const expired = await context.request.post(options, {
+        data: { intent },
+        headers: expiredHeaders,
       });
 
-      expect(exchange.status()).toBe(401);
-      const error = await exchange.json();
+      expect(expired.status()).toBe(400);
+      const expiredResult = await expired.json();
 
-      expect(error).toEqual({ error: 'authentication_required' });
+      expect(expiredResult).toEqual({ error: 'challenge_invalid' });
       const session = await context.request.get(`${app}/api/auth/session`);
 
       const status = await session.json();

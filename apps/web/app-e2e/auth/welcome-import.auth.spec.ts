@@ -36,7 +36,7 @@ async function startGuidedImport(page: Page, goal = 'Make it to payday'): Promis
 
   await completeGuidedPinSetup(page);
 
-  await expect(page).toHaveURL('/en/welcome');
+  await expect(page).toHaveURL('/app/en/welcome');
 
   await expect(heading(page, 'Import movements')).toBeFocused();
 }

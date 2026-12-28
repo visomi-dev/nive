@@ -1,9 +1,10 @@
+import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google-button';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { VerifyHeading } from '@nive/web-angular/auth/shared/verify-heading/verify-heading';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -16,9 +17,7 @@ import { Email } from '@nive/web-angular/auth/email/email';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
 import type { Pending } from '@nive/web-angular/auth/session/models';
 import { Session } from '@nive/web-angular/auth/session/session';
-import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
 
@@ -38,6 +37,7 @@ const emailKey = vaultStorageKey('nive:combined-email:v1');
 @Component({
   selector: 'app-combined-ceremony',
   imports: [
+    RouterLink,
     AuthShell,
     PasskeyEntry,
     WelcomeArt,
@@ -52,6 +52,7 @@ const emailKey = vaultStorageKey('nive:combined-email:v1');
     ResendCode,
     ActionRow,
     VerifyHeading,
+    GoogleButton,
   ],
   providers: [Action, AuthHttp, AuthNavigation, Email, Journey, CombinedPasskey],
   templateUrl: './combined-ceremony.html',
@@ -63,7 +64,6 @@ export class CombinedCeremony {
   private readonly keys = inject(CombinedPasskey);
   private readonly email = inject(Email);
   private readonly journey = inject(Journey);
-  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -79,7 +79,6 @@ export class CombinedCeremony {
   private signedOut = false;
 
   protected readonly navigation = inject(AuthNavigation);
-  protected readonly links = inject(SurfaceLinks);
   protected readonly action = inject(Action);
   protected readonly opening = inject(HomeOpening);
 
@@ -91,16 +90,11 @@ export class CombinedCeremony {
 
   protected readonly google = computed(() => this.session.providers()?.google?.enabled === true);
   protected readonly address = computed(() => this.session.user()?.email);
-  protected readonly signupAlternative = computed(() =>
-    this.navigation.authEntryLink(this.google() ? '/auth/sign-up/other' : '/auth/sign-up/password'),
-  );
   protected readonly entryLinks = computed(() => {
-    const query = new URLSearchParams(this.navigation.returnQuery());
-
     return {
-      other: this.navigation.authEntryLink(this.google() ? '/auth/sign-in/other' : '/auth/sign-in/password'),
-      recovery: this.links.href('vault', `/passkey/recovery${query.size ? `?${query}` : ''}`),
-      signup: this.navigation.combinedPasskeyLink('sign-up'),
+      other: this.navigation.authEntryRoute('/auth/sign-in/password'),
+      recovery: this.navigation.authEntryRoute('/passkey/recovery'),
+      signup: this.navigation.combinedPasskeyRoute('sign-up'),
     };
   });
   protected readonly access = computed(() => this.session.snapshot().access);
@@ -108,6 +102,7 @@ export class CombinedCeremony {
   protected readonly signup = this.route.snapshot.data['signup'] === true;
   protected readonly entry = computed(() => !this.signup && !this.confirming());
 
+  protected readonly googleFailed = this.route.snapshot.queryParamMap.get('google') === 'failed';
   protected readonly createLabel = $localize`:@@signupCreateAccount:Create my account`;
   protected readonly pending = this.journey.challenge;
 
@@ -231,15 +226,15 @@ export class CombinedCeremony {
 
     this.attempt = 'asked';
     this.run('sign-in', async (view, abortSignal) => {
-      const destination = this.destination();
       const returnTo = this.navigation.returnPath();
-      const enteringHome = this.entry() && !destination && (!returnTo || /^\/home(?:[?#]|$)/.test(returnTo));
+      const accountOnly = this.accountOnly(returnTo);
+      const enteringHome = this.entry() && !accountOnly && (!returnTo || /^\/home(?:[?#]|$)/.test(returnTo));
       const accepted = enteringHome ? () => this.opening.begin(this.entryLinks()) : undefined;
       let id: string;
 
       try {
         const credential = await this.authenticate(view, abortSignal, {
-          accountOnly: Boolean(this.stepUpIntent ?? destination),
+          accountOnly,
           accepted,
         });
 
@@ -305,16 +300,8 @@ export class CombinedCeremony {
     }
 
     const returnTo = this.navigation.returnPath();
-    const destination = this.destination();
 
-    if (destination) {
-      this.clearSecret();
-      this.handoff(view, destination, returnTo);
-
-      return;
-    }
-
-    if (id) {
+    if (id && !this.accountOnly(returnTo)) {
       this.transferSecret(view, id);
     }
 
@@ -430,17 +417,7 @@ export class CombinedCeremony {
       return;
     }
 
-    const destination = this.destination();
     const returnTo = this.navigation.returnPath();
-
-    if (destination) {
-      this.clearSecret();
-      view.sessionStorage.removeItem(registrationKey);
-      this.handoff(view, destination, returnTo);
-
-      return;
-    }
-
     const id = this.registered()?.response.id;
 
     if (id && this.evaluation?.keys.personal) {
@@ -454,33 +431,8 @@ export class CombinedCeremony {
     await this.router.navigateByUrl(returnTo ?? '/welcome', { replaceUrl: true });
   }
 
-  private destination(): 'auth' | 'app' | null {
-    const requested = this.route.snapshot.queryParamMap.get('to');
-
-    if (requested === 'auth') {
-      return 'auth';
-    }
-
-    const returnTo = this.navigation.returnPath();
-    const account = returnTo && /^\/(?:account|security|admin)(?:[/?]|$)/.test(returnTo);
-
-    return account || requested === 'app' ? 'app' : null;
-  }
-
-  private handoff(view: Window, destination: 'auth' | 'app', returnTo: string | null): void {
-    const origin = this.links.origin(destination);
-
-    if (!origin) {
-      return;
-    }
-
-    const lang = view.location.pathname.split('/')[1];
-    const path = destination === 'auth' ? '/auth/sign-in' : (returnTo ?? '/account');
-    const query = new URLSearchParams({ lang, from: 'vault', returnTo: `/${lang}${path}` });
-
-    const intent = this.stepUpIntent ? `#${this.stepUpIntent}` : '';
-
-    this.documentNavigation.start(`${origin}/handoff/start?${query}${intent}`, { replace: true });
+  private accountOnly(returnTo: string | null): boolean {
+    return Boolean(this.stepUpIntent ?? (returnTo && /^\/(?:account|security|admin)(?:[/?]|$)/.test(returnTo)));
   }
 
   private transferSecret(view: Window, credentialId: string): void {

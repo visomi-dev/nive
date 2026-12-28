@@ -163,3 +163,110 @@ test('reports browser failures without private data and keeps source maps privat
     expect(encodedMap.status()).toBe(404);
   }
 });
+
+test('keeps site telemetry out of the shared-origin app during a round trip', area, async ({ page }) => {
+  await page.addInitScript(() => {
+    const audit = { siteListeners: [] as string[], beacons: [] as string[], documentId: crypto.randomUUID() };
+
+    Object.defineProperty(window, 'telemetryBoundary', { value: audit });
+    const addListener = window.addEventListener.bind(window);
+    const sendBeacon = navigator.sendBeacon.bind(navigator);
+
+    window.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (['error', 'unhandledrejection'].includes(type) && new Error().stack?.includes('/_astro/')) {
+        audit.siteListeners.push(type);
+      }
+
+      addListener(type, listener, options);
+    }) as typeof window.addEventListener;
+    navigator.sendBeacon = (url, data) => {
+      audit.beacons.push(new URL(url, location.href).pathname);
+
+      return sendBeacon(url, data);
+    };
+  });
+
+  const inspect = () =>
+    page.evaluate(() => {
+      const audit = Reflect.get(window, 'telemetryBoundary');
+
+      return {
+        ...audit,
+        siteScripts: [...document.scripts].filter((script) => script.src.includes('/_astro/')).length,
+      } as { siteListeners: string[]; beacons: string[]; documentId: string; siteScripts: number };
+    });
+  const appRequests: string[] = [];
+
+  page.on('request', (request) => {
+    if (!new URL(page.url()).pathname.startsWith('/app/')) {
+      return;
+    }
+
+    const path = new URL(request.url()).pathname;
+
+    if (path.startsWith('/telemetry/') || path.startsWith('/_astro/')) {
+      appRequests.push(path);
+    }
+  });
+
+  const active = page.waitForResponse('**/telemetry/config');
+
+  await page.goto('/en/');
+
+  await active;
+
+  await expect
+    .poll(async () => {
+      const { siteListeners } = await inspect();
+
+      return siteListeners;
+    })
+    .toEqual(expect.arrayContaining(['error', 'unhandledrejection']));
+
+  const site = await inspect();
+
+  expect(site.siteScripts).toBeGreaterThan(0);
+
+  await page.locator('[data-site-header]').getByRole('link', { name: 'Create my account', exact: true }).click();
+
+  await expect(page).toHaveURL(/\/app\/en\/passkey\/sign-up$/);
+
+  await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new ErrorEvent('error', { error: new TypeError('Synthetic telemetry boundary') }));
+    window.dispatchEvent(
+      new PromiseRejectionEvent('unhandledrejection', {
+        promise: Promise.resolve(),
+        reason: new Error('Synthetic telemetry boundary'),
+      }),
+    );
+  });
+
+  const app = await inspect();
+
+  expect(app.documentId).not.toBe(site.documentId);
+  expect(app.siteScripts).toBe(0);
+  expect(app.siteListeners).toEqual([]);
+  expect(app.beacons).toEqual([]);
+  expect(appRequests).toEqual([]);
+
+  const returned = page.waitForResponse('**/telemetry/config');
+
+  await page
+    .locator('header a')
+    .filter({ has: page.locator('app-brand-mark') })
+    .click();
+
+  await expect(page).toHaveURL(/\/en\/$/);
+
+  await returned;
+
+  const returnedSite = await inspect();
+
+  expect(returnedSite.documentId).not.toBe(app.documentId);
+});

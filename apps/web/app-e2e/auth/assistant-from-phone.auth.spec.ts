@@ -129,7 +129,7 @@ test('opens the guide from the plan, Menu and Home on a phone', { tag: '@onboard
 
   await link(page, 'Volver al Menú').click();
 
-  await expect(page).toHaveURL('/es/menu');
+  await expect(page).toHaveURL('/app/es/menu');
 
   await link(page, copy.home).first().click();
 
@@ -202,7 +202,7 @@ test(
       await expect(pairingCode(page)).toBeVisible();
 
       await expect(page).toHaveURL(
-        (value) => value.pathname === '/es/welcome/agent' && [...value.searchParams.keys()].join() === 'requestId',
+        (value) => value.pathname === '/app/es/welcome/agent' && [...value.searchParams.keys()].join() === 'requestId',
       );
     }
 
@@ -379,7 +379,7 @@ test(
 
     await link(page, 'Ir a Inicio').click();
 
-    await expect(page).toHaveURL('/es/home');
+    await expect(page).toHaveURL('/app/es/home');
 
     async function reviewAccount(
       perform: (review: Page, code: string, login: ReturnType<typeof runtimeProcess>) => Promise<void>,
@@ -572,7 +572,7 @@ test(
         const account = await terminalRequest(login, /^Pairing code: (\d{6})$/m);
         const url = new URL(account.url);
 
-        url.pathname = '/es/security/devices/review';
+        url.pathname = '/app/es/security/devices/review';
 
         await review.clock.install();
 

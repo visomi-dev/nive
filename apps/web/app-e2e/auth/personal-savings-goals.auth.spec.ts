@@ -40,7 +40,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', browserPin);
 
@@ -279,7 +279,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', browserPin);
 
@@ -357,7 +357,7 @@ test(
 
     await page.mouse.up();
 
-    await expect(page).toHaveURL('/en/personal/movements');
+    await expect(page).toHaveURL('/app/en/personal/movements');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
   },

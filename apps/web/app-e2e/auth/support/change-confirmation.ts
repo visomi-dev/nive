@@ -49,7 +49,13 @@ export async function confirmChange(
   const copy = confirmationCopy(locale);
 
   if ('passkey' in source) {
+    const assertion = page.waitForResponse('**/change-proof/vault/verify');
+
     await button(page, copy.passkey).click();
+
+    const result = await assertion;
+
+    expect(result.ok()).toBe(true);
 
     return;
   }
@@ -88,4 +94,39 @@ export async function beginApproval(
   await button(page, confirmationCopy(locale).approve).click();
 
   await confirmChange(page, source, locale);
+}
+
+function interceptVaultPrompt() {
+  const credentials = navigator.credentials;
+
+  if (!credentials) {
+    return;
+  }
+
+  const get = credentials.get.bind(credentials);
+
+  credentials.get = async (options) => {
+    if (location.pathname.endsWith('/vault/change-proof')) {
+      const reject = (window as Window & { rejectVaultPrompt?: () => Promise<boolean> }).rejectVaultPrompt;
+      const refused = await reject?.();
+
+      if (refused) {
+        throw new DOMException('Synthetic refusal', 'NotAllowedError');
+      }
+    }
+
+    return get(options);
+  };
+}
+
+export async function rejectVaultPrompts(page: Page, count: number) {
+  let attempts = 0;
+
+  await page.exposeFunction('rejectVaultPrompt', () => ++attempts <= count);
+
+  await page.addInitScript(interceptVaultPrompt);
+
+  await page.evaluate(interceptVaultPrompt);
+
+  return () => attempts;
 }

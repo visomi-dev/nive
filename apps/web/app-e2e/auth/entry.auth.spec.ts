@@ -10,12 +10,12 @@ import {
   signInDestination,
   surfacePath,
 } from './support/fixtures';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 
 const entryCopy = {
   heading: 'Entra a Nive',
   primary: 'Entrar',
-  alternate: 'Google o contraseña',
+  alternate: 'Usar contraseña',
   englishPrimary: 'Sign in',
 };
 
@@ -41,7 +41,7 @@ test(
   async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto(surfacePath('auth', '/es/auth/sign-in'));
+    await page.goto(surfacePath('auth', '/app/es/auth/sign-in'));
 
     await expect(page.getByRole('heading', { name: entryCopy.heading, exact: true })).toBeVisible();
 
@@ -69,13 +69,11 @@ test(
 
     await page.screenshot({ path: info.outputPath('sign-in-es-mobile-dark.png'), animations: 'disabled' });
 
-    await openSignInMethods(page, 'es');
-
-    await page.getByRole('link', { name: 'Entrar con contraseña', exact: true }).click();
+    await openPasswordSignIn(page, 'es');
 
     await expect(page.getByRole('link', { name: 'English', exact: true })).toHaveAttribute(
       'href',
-      '/en/auth/sign-in/password',
+      '/app/en/auth/sign-in/password',
     );
 
     await page.getByRole('link', { name: 'English', exact: true }).click();
@@ -106,7 +104,7 @@ test(
 
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-in'));
 
     const lightSwitcher = page.getByRole('button', { name: 'Dark theme', exact: true });
 
@@ -148,7 +146,7 @@ test(
 
     await page.clock.install();
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-up/password'));
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -182,6 +180,6 @@ test(
 
     await continueAfterSignup(page);
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/app/en/welcome');
   },
 );

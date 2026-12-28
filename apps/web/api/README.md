@@ -9,20 +9,21 @@ and gateway each own their database pool, SMTP transport, listener and shutdown.
 Supply configuration to the owning executable; imports do not load environment
 files, connect resources, migrate schemas or create seeds.
 
-| Variable                     | Purpose                                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | PostgreSQL connection. Without it, public routes remain available and `/auth` returns 503.              |
-| `AUTH_ORIGIN`                | Password and Google sign-in origin in the gateway.                                                      |
-| `VAULT_ORIGIN`               | Exact Vault origin, with a `vault.<parent>` hostname in production. Its hostname is the WebAuthn RP ID. |
-| `SESSION_SECRET`             | Shared high-entropy session/HMAC secret, at least 32 bytes.                                             |
-| `AUTH_TRUST_PROXY`           | Verified proxy CIDRs/addresses or explicit reviewed `1-hop`; unset/blank disables trust.                |
-| `SMTP_HOST`, `SMTP_PORT`     | SMTP server; port defaults to 587.                                                                      |
-| `SMTP_SECURE`                | `true` for implicit TLS, usually port 465; otherwise STARTTLS is required.                              |
-| `SMTP_FROM`                  | Sender address.                                                                                         |
-| `SMTP_USER`, `SMTP_PASSWORD` | Optional paired SMTP credentials.                                                                       |
-| `SMTP_ALLOW_INSECURE_LOCAL`  | Test/development exception for loopback hosts only.                                                     |
-| `GOOGLE_AUTH_CLIENT_ID`      | Optional Google Identity Services client ID.                                                            |
-| `AUTH_TOTP_ENCRYPTION_KEY`   | Optional dedicated 32-byte key encoded as 43 base64url characters. Required to enroll/use TOTP.         |
+| Variable                     | Purpose                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | PostgreSQL connection. Without it, public routes remain available and `/auth` returns 503.      |
+| `SITE_ORIGIN`                | Exact application origin. Its hostname is the WebAuthn RP ID.                                   |
+| `VAULT_ORIGIN`               | Former Vault origin for published-runtime compatibility in the gateway.                         |
+| `SESSION_SECRET`             | Shared high-entropy session/HMAC secret, at least 32 bytes.                                     |
+| `AUTH_TRUST_PROXY`           | Verified proxy CIDRs/addresses or explicit reviewed `1-hop`; unset/blank disables trust.        |
+| `SMTP_HOST`, `SMTP_PORT`     | SMTP server; port defaults to 587.                                                              |
+| `SMTP_SECURE`                | `true` for implicit TLS, usually port 465; otherwise STARTTLS is required.                      |
+| `SMTP_FROM`                  | Sender address.                                                                                 |
+| `SMTP_USER`, `SMTP_PASSWORD` | Optional paired SMTP credentials.                                                               |
+| `SMTP_ALLOW_INSECURE_LOCAL`  | Test/development exception for loopback hosts only.                                             |
+| `GOOGLE_AUTH_CLIENT_ID`      | Optional Google OAuth web client ID. Requires the matching secret.                              |
+| `GOOGLE_AUTH_CLIENT_SECRET`  | Optional Google OAuth client secret, read only by the API.                                      |
+| `AUTH_TOTP_ENCRYPTION_KEY`   | Optional dedicated 32-byte key encoded as 43 base64url characters. Required to enroll/use TOTP. |
 
 Keep the TOTP key stable while enrollments exist. It is independent of the session
 secret; replacing it requires an explicit re-enrollment/key migration procedure.
@@ -42,17 +43,23 @@ GET navigations from other sites. API mutations require the configured origin
 and a CSRF token matched against the session. Loopback HTTP uses `visomi.sid`.
 Only configured proxy addresses may influence forwarded-protocol handling.
 
+Google requires both OAuth values. Its exact redirect URI is
+`<SITE_ORIGIN>/api/auth/google/callback`. The API stores a session-bound state,
+nonce and S256 verifier, consumes the attempt before exchanging the code, and
+discards the provider's tokens after verification. Pending account confirmation
+and email verification stay in the server session. [Google web server OAuth configuration](https://developers.google.com/identity/protocols/oauth2/web-server)
+
 ### Railway deployment
 
 `.railway/railway.ts` declares PostgreSQL and Redis with their volumes, the gateway's
-private database reference, authentication and Vault origins, ingress proxy
-allowlist and pre-deploy migration command. `preserve()` retains the session secret
-and SMTP configuration already held by Railway. Redis provides the private
+private database reference, public and former origins, ingress proxy allowlist
+and pre-deploy migration command. `preserve()` retains the session secret and
+the SMTP and Google settings already held by Railway. Redis provides the private
 realtime transport; authentication sessions remain in PostgreSQL. Revalidate the proxy allowlist when ingress networking
 changes; it is a deployment setting rather than a platform-wide guarantee.
 
 Provision PostgreSQL in the same project and environment as `web-gateway` and
-reference its private `DATABASE_URL`. Set `AUTH_ORIGIN` and `VAULT_ORIGIN` to their public HTTPS origins and generate a
+reference its private `DATABASE_URL`. Set `SITE_ORIGIN` to the shared public HTTPS origin and generate a
 high-entropy `SESSION_SECRET` directly
 through a secure variable workflow. Keep SMTP, Google and TOTP configuration
 independent; do not enable optional providers to work around missing persistence.
@@ -101,15 +108,15 @@ Registration asks for email before creating the initial passkey or password.
 A completed credential registration establishes an `unverified` session. It can
 inspect its state, request verification, verify its email and log out, but cannot
 enter protected account routes. Email verification enables a `full` session.
-The release starts with cleared account data. The Vault origin owns passkey
-signup, sign-in, step-up, enrollment, replacement, and recovery. PostgreSQL
+`SITE_ORIGIN` owns passkey signup, sign-in, step-up, enrollment, replacement,
+and recovery. Its exact hostname is the WebAuthn RP ID. PostgreSQL
 enforces one active credential per account. Attempts to add another return
 `409 active_passkey_exists`. A duplicate WebAuthn credential ID returns
 `400 passkey_invalid`.
 
 `GET /auth/session` retains `authenticated`, `user` and `csrfToken`, and adds
 `access`, `method` and `nextStep`. A non-anonymous session is not necessarily
-fully authorized. Protected hosts should use the runtime's
+fully authorized. Protected routes use the runtime's
 `requireVerifiedSession` guard rather than relying on `isAuthenticated()` alone.
 Passport rechecks the user's security version and current authentication method
 against PostgreSQL on every request.

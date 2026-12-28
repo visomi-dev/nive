@@ -7,6 +7,26 @@ export default [
   ...configs['flat/angular-template'],
   ...baseConfig,
   {
+    files: ['src/app/app.config*.ts'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          ...moduleBoundaryOptions,
+          // The app owns session lifecycle and first navigation while the workspace routes load on demand.
+          checkDynamicDependenciesExceptions: [
+            ...moduleBoundaryOptions.checkDynamicDependenciesExceptions,
+            '@nive/web-vault/home/opening/home-opening',
+            '@nive/web-vault/home/opening/home-opening-layer',
+            '@nive/web-vault/shared/db/http',
+            '@nive/web-vault/shared/realtime/browser-realtime-session',
+            '@nive/web-vault/shared/storage/local-data',
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/server.ts', 'src/standalone.ts'],
     settings: { 'import-x/internal-regex': '^@visomi-stack/(?:web-backend-shared|web-shared-observability)(?:/|$)' },
     rules: {

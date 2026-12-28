@@ -169,8 +169,6 @@ describe('passkey capability authorization', () => {
 it('binds combined enrollment to the vault RP and origin', async () => {
   const trusted = authConfig({
     origin: 'https://vault.example.test',
-    authOrigin: 'https://auth.example.test',
-    appOrigin: 'https://app.example.test',
     secret: config.secret,
   });
   const fixture = optionsFixture(trusted);

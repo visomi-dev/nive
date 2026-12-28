@@ -1,6 +1,6 @@
 import { Component, ViewContainerRef, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NavigationStart, Router } from '@angular/router';
+import { DefaultUrlSerializer, NavigationStart, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { HomeOpening } from './home-opening';
@@ -37,7 +37,14 @@ function setup() {
     fixture.detectChanges();
   };
   const begin = () => {
-    opening.begin({ other: '/other', signup: '/signup', recovery: '/recovery' });
+    const serializer = new DefaultUrlSerializer();
+
+    opening.begin({
+      other: serializer.parse('/other'),
+      signup: serializer.parse('/signup'),
+      recovery: serializer.parse('/recovery'),
+    });
+
     fixture.detectChanges();
   };
 

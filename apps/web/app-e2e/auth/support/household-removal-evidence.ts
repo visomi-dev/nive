@@ -68,7 +68,7 @@ export function householdRemovalEvidence(info: TestInfo) {
     async attach() {
       const contexts = await Promise.all(
         [...pages].map(async ([role, { page, socketErrors, vault429Ms }]) => {
-          const path = new URL(page.url()).pathname.replace(/^\/(en|es)\//, '/');
+          const path = new URL(page.url()).pathname.replace(/^\/app\/(en|es)\//, '/');
           const state = await pageState(page);
 
           return {

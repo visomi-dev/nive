@@ -38,7 +38,7 @@ test(
 
       const email = await signup(page);
 
-      await page.goto('/en/personal');
+      await page.goto('/app/en/personal');
 
       const checking = 'Synthetic funding';
       const card = 'Synthetic card';

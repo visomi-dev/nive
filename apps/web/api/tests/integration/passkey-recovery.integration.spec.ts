@@ -72,7 +72,7 @@ it('rotates twice, denies all other API routes and swaps only after the new asse
   const denied = [
     ...apiOperationContracts(vaultApiContracts),
     ...[replacement.start, replacement.proof].map(({ path }) => ({ method: 'post', path: `/auth${path}` })),
-    ...['step-up', 'issue', 'exchange'].map((step) => ({ method: 'post', path: `/auth/handoff/${step}` })),
+    { method: 'post', path: '/auth/passkeys/combined/step-up/start' },
     { method: 'get', path: '/vault/agent/status' },
     ...['request', 'status', 'cancel', 'consume'].map((step) => ({
       method: 'post',
@@ -574,33 +574,34 @@ it('denies ordinary routes after the grant expires and cannot extend the operati
   await expect(client.call('GET', '/auth/session')).resolves.toMatchObject({ body: { access: 'anonymous' } });
 });
 
-it.each(['vault', 'auth'] as const)(
-  'documents the enabled endpoints on the %s surface only when applicable',
-  async (surface) => {
-    const instance = await serve(surface);
+it('documents passkey recovery in the shared API', async () => {
+  const client = await browser();
+  const doc = await client.call('GET', '/openapi.json');
 
-    try {
-      const client = await browser(surface === 'vault' ? origin : authOrigin, instance);
-      const doc = await client.call('GET', '/openapi.json');
-
-      expect(doc.status).toBe(200);
-      expect(Boolean(doc.body.paths[`/auth${recovery.request.path}`])).toBe(surface === 'vault');
-    } finally {
-      await new Promise<void>((resolve) => instance.close(() => resolve()));
-    }
-  },
-);
+  expect(doc.status).toBe(200);
+  expect(doc.body.paths[`/auth${recovery.request.path}`]).toBeDefined();
+});
 
 it('blocks legacy recovery when Google is linked but disabled on the server', async () => {
   const owner = await account();
 
   await changes.google(owner);
 
-  const instance = await serve('auth', false);
+  const instance = await serve(false);
 
   try {
     const client = await browser(authOrigin, instance);
     const before = sent.length;
+
+    await expect(client.post('/google/start', { intent: 'login' })).resolves.toMatchObject({
+      status: 404,
+      body: { error: 'google_disabled' },
+    });
+
+    await expect(client.call('GET', '/auth/google/callback')).resolves.toMatchObject({
+      status: 404,
+      body: { error: 'google_disabled' },
+    });
 
     await expect(client.post('/recovery/request', { email: owner.email })).resolves.toMatchObject({ status: 202 });
 

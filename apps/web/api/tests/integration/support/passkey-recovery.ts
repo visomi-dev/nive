@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -8,20 +8,19 @@ import { authenticator } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { afterAll, beforeAll, expect } from 'vitest';
 
-import { authConfig, createApp, createAuthentication, type AppOptions } from '../../../src/app';
+import { authConfig, createApp, createAuthentication } from '../../../src/app';
 import type { ChangeIntent } from '../../../src/auth/change-proof/contract';
 import { replacementContracts } from '../../../src/auth/passkeys/contract';
 import { passkeyRecoveryContracts } from '../../../src/auth/passkeys/recovery-contract';
 
 export const origin = 'http://vault.nive.localhost';
-export const authOrigin = 'http://auth.nive.localhost';
+export const authOrigin = origin;
 export const appOrigin = 'http://app.nive.localhost';
 export const config = authConfig({
   origin,
-  authOrigin,
-  appOrigin,
   secret: 'synthetic-session-secret-for-recovery-tests',
   googleClientId: 'synthetic-client',
+  googleClientSecret: 'synthetic-secret',
   totpKey: Buffer.alloc(32, 7).toString('base64url'),
 });
 export const sent: Parameters<MailTransport['send']>[0][] = [];
@@ -34,11 +33,15 @@ let server: Server;
 
 let nextAddress = 2;
 
-export async function serve(surface?: AppOptions['surface'], googleEnabled = true) {
+export async function serve(googleEnabled = true) {
   const auth = createAuthentication({
     database: resource.db,
     pool: resource.pool,
-    config: { ...config, googleClientId: googleEnabled ? config.googleClientId : undefined },
+    config: {
+      ...config,
+      googleClientId: googleEnabled ? config.googleClientId : undefined,
+      googleClientSecret: googleEnabled ? config.googleClientSecret : undefined,
+    },
     mail: {
       async send(message) {
         if (mailState.fail) {
@@ -52,7 +55,7 @@ export async function serve(surface?: AppOptions['surface'], googleEnabled = tru
       close: () => undefined,
     },
   });
-  const instance = createServer(createApp({ auth, surface }));
+  const instance = createServer(createApp({ auth }));
 
   await new Promise<void>((resolve) => instance.listen(0, '127.0.0.1', resolve));
 
@@ -235,20 +238,8 @@ export async function stage(client: Browser, operationId: string, previous: Acco
 }
 
 export async function appPasskeyProof(previous: Account, intent: ChangeIntent) {
-  const app = await browser(appOrigin);
+  const app = previous.owner;
   const verifier = randomBytes(32).toString('base64url');
-  const issuedHandoff = await previous.owner.post('/handoff/issue', {
-    target: appOrigin,
-    challenge: createHash('sha256').update(verifier).digest('base64url'),
-  });
-
-  await expect(
-    app.post('/handoff/exchange', { code: issuedHandoff.body.handoffCode, verifier }),
-  ).resolves.toMatchObject({
-    status: 200,
-  });
-
-  await expect(app.call('GET', '/auth/session')).resolves.toMatchObject({ body: { access: 'full' } });
 
   const started = await app.post('/change-proof/start', {
     verifier,
@@ -257,7 +248,7 @@ export async function appPasskeyProof(previous: Account, intent: ChangeIntent) {
   });
 
   expect(started.status).toBe(200);
-  const launchRef = new URL(started.body.launchUrl).hash.slice(1);
+  const launchRef = started.body.launchRef;
   const options = await previous.owner.post('/change-proof/vault/options', { launchRef });
   const verified = await previous.owner.post('/change-proof/vault/verify', {
     operationId: started.body.operationId,
@@ -268,12 +259,9 @@ export async function appPasskeyProof(previous: Account, intent: ChangeIntent) {
   });
   const proof = { operationId: started.body.operationId, verifier };
 
-  await expect(
-    app.post('/change-proof/verify', {
-      ...proof,
-      completion: new URL(verified.body.returnTo).hash.slice(1),
-    }),
-  ).resolves.toMatchObject({ status: 200 });
+  expect(verified.status).toBe(200);
+
+  await expect(app.post('/change-proof/verify', proof)).resolves.toMatchObject({ status: 200 });
 
   return { app, proof };
 }

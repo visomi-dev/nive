@@ -28,7 +28,7 @@ for (const [locale, label, kind, never] of [
 
       await page.route('**/api/vault/unlock-passkeys', (route) => route.fulfill({ json: { credentials: [passkey] } }));
 
-      await page.goto(`/${locale}/vault/passkeys`);
+      await page.goto(`/app/${locale}/vault/passkeys`);
 
       await expect(page.getByRole('heading', { name: 'Travel key', exact: true })).toBeVisible();
 

@@ -8,6 +8,43 @@ import { digest } from '../shared/secrets';
 
 import { Google } from './service';
 
+it('exchanges only a valid claim, sends once on failure, and requires an ID token', async () => {
+  const google = authService(Google, storage().db, {
+    ...config,
+    googleClientId: 'synthetic',
+    googleClientSecret: 'synthetic-secret',
+  });
+  const transport = google['client'].transporter;
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ error: 'synthetic_unavailable' }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}));
+  const claim = {
+    id: flow.id,
+    redirect: { state: 'synthetic', verifier: 'synthetic-verifier', locale: 'en', entry: 'sign-in', returnTo: null },
+    valid: true,
+  } as const;
+
+  transport.defaults.fetchImplementation = fetch;
+
+  await expect(google.exchange(session.sid, { ...claim, valid: false }, 'synthetic-code')).rejects.toMatchObject({
+    code: 'verification_failed',
+  });
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(transport.defaults.timeout).toBe(5000);
+
+  await expect(google.exchange(session.sid, claim, 'synthetic-code')).rejects.toMatchObject({ status: 503 });
+
+  expect(fetch).toHaveBeenCalledOnce();
+
+  await expect(google.exchange(session.sid, claim, 'synthetic-code')).rejects.toMatchObject({
+    code: 'verification_failed',
+  });
+
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 describe('Google configuration and proof races', () => {
   it('disables provider operations without a configured audience', async () => {
     const f = storage();
@@ -25,7 +62,7 @@ describe('Google configuration and proof races', () => {
       const proofs = { reserveContinuation: vi.fn().mockResolvedValue(pending) } as unknown as Flows;
 
       await expect(
-        authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
+        authService(Google, f.db, { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' }, [
           { provide: Flows, useValue: proofs },
         ]).complete(session.sid, flow.id, 'synthetic', 'en'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
@@ -50,9 +87,12 @@ describe('Google configuration and proof races', () => {
 
     try {
       await expect(
-        authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
-          { provide: Flows, useValue: proofs },
-        ]).complete(session.sid, flow.id, 'synthetic', 'en'),
+        authService(
+          Google,
+          storage().db,
+          { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' },
+          [{ provide: Flows, useValue: proofs }],
+        ).complete(session.sid, flow.id, 'synthetic', 'en'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     } finally {
       verify.mockRestore();
@@ -68,9 +108,12 @@ describe('Google configuration and proof races', () => {
       const proofs = { reserveContinuation: vi.fn().mockResolvedValue(candidate), code: vi.fn() };
 
       await expect(
-        authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
-          { provide: Flows, useValue: proofs },
-        ]).emailComplete(session.sid, flow.id, '123456'),
+        authService(
+          Google,
+          storage().db,
+          { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' },
+          [{ provide: Flows, useValue: proofs }],
+        ).emailComplete(session.sid, flow.id, '123456'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
 
@@ -79,7 +122,7 @@ describe('Google configuration and proof races', () => {
     const proofs = { reserveContinuation: vi.fn().mockResolvedValue(candidate), code: vi.fn() };
 
     await expect(
-      authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
+      authService(Google, f.db, { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' }, [
         { provide: Flows, useValue: proofs },
       ]).emailComplete(session.sid, flow.id, '123456', current),
     ).rejects.toMatchObject({ code: 'verification_failed' });
@@ -111,7 +154,7 @@ it.each([
 
   try {
     await expect(
-      authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
+      authService(Google, f.db, { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' }, [
         { provide: Flows, useValue: proofs },
       ]).complete(session.sid, flow.id, 'synthetic', 'en'),
     ).rejects.toMatchObject({ code: 'verification_failed' });
@@ -186,18 +229,21 @@ it.each([true, false])('locks the session once during login finish (active: %s)'
 
 it('binds a recovery email verification requirement to the Google reauthentication flow', async () => {
   const create = vi.fn().mockResolvedValue(flow);
-  const google = authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
-    { provide: Flows, useValue: { create } },
-  ]);
+  const google = authService(
+    Google,
+    storage().db,
+    { ...config, googleClientId: 'synthetic', googleClientSecret: 'synthetic-secret' },
+    [{ provide: Flows, useValue: { create } }],
+  );
 
-  await google.start(session.sid, 'reauth', current, true);
+  await google.start(session.sid, 'reauth', current, { requireEmail: true });
 
   expect(create).toHaveBeenCalledWith(
     session.sid,
     'google_reauth',
     expect.objectContaining({
       userId: current.id,
-      data: { nonce: expect.any(String), requiredFactor: 'email' },
+      data: { nonce: expect.any(String), googleRedirect: expect.any(Object), requiredFactor: 'email' },
     }),
   );
 });

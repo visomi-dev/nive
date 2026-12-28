@@ -163,6 +163,13 @@ export const rateLimits = pgTable(
 
 export type AuthFlowData = {
   nonce?: string;
+  googleRedirect?: {
+    state: string;
+    verifier: string;
+    locale: 'en' | 'es';
+    entry: 'sign-up' | 'sign-in' | 'other-sign-up' | 'other-sign-in' | 'security' | 'reauthenticate';
+    returnTo: string | null;
+  };
   passwordHash?: string;
   requiredFactor?: 'email' | 'totp';
   factorId?: string;

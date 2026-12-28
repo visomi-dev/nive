@@ -47,7 +47,12 @@ RUN case "$APP_NAME" in \
       web-realtime) printf '%s\n' 'dist/apps/web/realtime/main.js' > app-entrypoint ;; \
       *) exit 1 ;; \
     esac \
-    && pnpm nx build "$APP_NAME"
+    && pnpm nx build "$APP_NAME" \
+    && if [ "$APP_NAME" = web-gateway ]; then \
+         test -f dist/apps/web/app/server/server.mjs \
+           && test -f dist/apps/web/app/browser/en/ngsw.json \
+           && test -f dist/apps/web/app/browser/es/ngsw.json; \
+       fi
 
 # The isolated test context supplies the host build and the local preload's sources.
 FROM deps AS test-runtime

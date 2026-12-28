@@ -1,4 +1,5 @@
 import { Component, afterNextRender, computed, inject, Injector, input, output, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Disclosure } from '@nive/web-angular/ui';
@@ -14,8 +15,7 @@ import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/for
 import { Methods, type MethodsView } from '@nive/web-angular/auth/session/methods';
 import { Session } from '@nive/web-angular/auth/session/session';
 import type { FactorPending, Pending } from '@nive/web-angular/auth/session/models';
-import { Google, type GoogleResult } from '@nive/web-angular/auth/google/google';
-import { GoogleProgress } from '@nive/web-angular/auth/google/google-progress/google-progress';
+import { Google } from '@nive/web-angular/auth/google/google';
 import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google-button';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
 
@@ -24,6 +24,7 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
 @Component({
   selector: 'app-reauthenticate',
   imports: [
+    RouterLink,
     LoadingSkeleton,
     NavigationHeading,
     Button,
@@ -38,7 +39,6 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
     CodeEntry,
     ResendCode,
     GoogleButton,
-    GoogleProgress,
   ],
   providers: [Action, AuthHttp, Methods, Passwords, Google],
   templateUrl: './reauthenticate.html',
@@ -50,11 +50,14 @@ export class Reauthenticate {
   private readonly googleApi = inject(Google);
   private readonly journey = inject(Journey);
 
+  protected readonly googleFailed = inject(ActivatedRoute).snapshot.queryParamMap.get('google') === 'failed';
+
   readonly methods = signal<MethodsView | null>(null);
 
   protected readonly hasPasskey = computed(() => Boolean(this.methods()?.passkeys.length));
 
   readonly session = inject(Session);
+
   protected readonly otherMethods = computed(
     () =>
       Boolean(this.hasPasskey()) ||
@@ -142,23 +145,12 @@ export class Reauthenticate {
     );
   }
 
-  google(result: GoogleResult): void {
-    if ('access' in result) {
-      void this.action.run(() => this.complete(), { name: 'provider' });
-    } else if (result.factor === 'email') {
-      this.pending.set({ ...result, method: 'google' });
-      this.backup.set(false);
-      this.journey.start('google', result);
-    }
-  }
-
   protected combined(): void {
     void this.action.run(
       async () => {
         const returnTo = this.navigation.returnPath() ?? '/security';
-        const target = /^\/(?:home|personal|household|welcome|vault)(?:[/?]|$)/.test(returnTo) ? 'vault' : 'app';
 
-        const started = await this.injector.get(CombinedStepUp).start(returnTo, target);
+        const started = await this.injector.get(CombinedStepUp).start(returnTo);
 
         if (!started) {
           throw new Error('passkey_unavailable');
@@ -206,6 +198,19 @@ export class Reauthenticate {
           await this.session.loadProviders();
 
           this.methods.set(methods);
+
+          if (this.embedded() || !methods.google.length || !this.session.providers()?.google?.enabled) {
+            return;
+          }
+
+          const { pending } = await this.googleApi.pending();
+
+          if (!(pending?.entry === 'reauthenticate' && pending.factor === 'email')) {
+            return;
+          }
+
+          this.pending.set({ ...pending, method: 'google' });
+          this.journey.start('google', pending);
         },
         { name: 'load' },
       ),

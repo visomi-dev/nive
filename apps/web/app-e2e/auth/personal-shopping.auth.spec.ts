@@ -6,7 +6,7 @@ test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, h
 test('records a partial shopping purchase as one budget expense', { tag: '@personal' }, async ({ page }) => {
   await signup(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', '048261');
 

@@ -62,7 +62,8 @@ it('requires the verified account password and email factor before linking and s
   const initialCookie = browser.cookie;
 
   expect(result).toMatchObject({
-    status: 202,
+    location: '/app/en/auth/google/confirm',
+    outcome: 'pending',
     data: { factor: 'account', methods: { passkey: false, password: true } },
   });
   expect(result.data.email).toBeUndefined();
@@ -110,11 +111,10 @@ it('requires the verified account password and email factor before linking and s
 
   const returningGoogle = await login(email, subject);
 
-  expect(returningGoogle.result).toMatchObject({ status: 200, data: { user: { id: userId } } });
+  expect(returningGoogle.result).toMatchObject({ outcome: 'signed-in', data: { user: { id: userId } } });
   const after = await f.db.select().from(authSchema.users).where(eq(authSchema.users.email, email));
 
-  expect(after).toHaveLength(1);
-  expect(after[0].passwordHash).toBe(before[0].passwordHash);
+  expect(after).toMatchObject([{ passwordHash: before[0].passwordHash }]);
 });
 
 it('rejects a password changed after verification and before the account lock', async () => {
@@ -187,7 +187,7 @@ it.each(['cancelled', 'provider-only'] as const)(
   async (parent) => {
     const { email } = await f.signup(`${randomUUID()}@gmail.com`);
     const subject = randomUUID();
-    const { browser, start, result } = await login(email, subject);
+    const { browser, attempt, result } = await login(email, subject);
     const factor = await startPassword(browser, result.data.flowId);
 
     expect(factor).toMatchObject({ status: 202, data: { factor: 'email' } });
@@ -197,7 +197,7 @@ it.each(['cancelled', 'provider-only'] as const)(
         browser.call('POST', `${accountPath}/cancel`, { flowId: result.data.flowId }),
       ).resolves.toMatchObject({ status: 200 });
     } else {
-      const data = { nonce: start.data.nonce };
+      const data = { nonce: attempt.nonce };
 
       await f.db.update(authSchema.flows).set({ data }).where(eq(authSchema.flows.id, result.data.flowId));
     }
@@ -232,10 +232,10 @@ it.each(['gmail.com', 'example.test'])(
 
     const subject = randomUUID();
     const google = await login(email, subject);
-    let pending = google.result;
+    let pending: { status: number; data: ReturnType<typeof JSON.parse> } = google.result;
 
     if (domain === 'example.test') {
-      expect(pending).toMatchObject({ status: 202, data: { factor: 'email' } });
+      expect(pending).toMatchObject({ status: 303, data: { factor: 'email' } });
       const verifiedEmail = await google.browser.call('POST', '/google/email/verify', {
         flowId: pending.data.flowId,
         code: f.lastCode(email),
@@ -245,7 +245,7 @@ it.each(['gmail.com', 'example.test'])(
     }
 
     expect(pending).toMatchObject({
-      status: 202,
+      status: domain === 'example.test' ? 202 : 303,
       data: { factor: 'account', methods: { passkey: true, password: false } },
     });
     const flowId = pending.data.flowId as string;
@@ -615,7 +615,8 @@ it('offers recovery when the verified account has no password or active passkey'
   const { browser, result } = await login(email, subject);
 
   expect(result).toMatchObject({
-    status: 202,
+    location: '/app/en/auth/google/confirm',
+    outcome: 'pending',
     data: { factor: 'account', methods: { passkey: false, password: false } },
   });
 

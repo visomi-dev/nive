@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { Component, afterNextRender, afterRenderEffect, inject, signal, untracked } from '@angular/core';
 import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
 import { Action } from '@nive/web-angular/auth/shared/action';
@@ -7,12 +7,10 @@ import {
   changeProofError,
   confirmationExpired,
 } from '@nive/web-angular/auth/shared/change-proof/change-proof';
-import { takeChangeFragment } from '@nive/web-angular/auth/shared/change-proof/fragment';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
-import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
+import { Router } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Heading, Text } from '@nive/web-angular/ui';
 
 import { canAutomaticallyAskForPasskey, type PasskeyAttempt } from '../../shared/passkey/passkey-entry-policy';
@@ -28,8 +26,8 @@ import { VaultChangeProof } from './passkey-confirmation';
 export class ConfirmChange {
   private readonly document = inject(DOCUMENT);
   private readonly proof = inject(VaultChangeProof);
-  private readonly navigation = inject(DocumentNavigation);
-  private readonly links = inject(SurfaceLinks);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
 
   private readonly view = this.document.defaultView;
 
@@ -64,7 +62,7 @@ export class ConfirmChange {
 
           const result = await this.proof.assert(options);
 
-          this.navigation.start(result.returnTo, { replace: true });
+          await this.returnToSettings(result.returnTo, 'verified');
         } catch (error) {
           if (changeProofError(error, 'change_proof_required', 'permission_denied')) {
             this.expired.set(true);
@@ -95,12 +93,26 @@ export class ConfirmChange {
     }
 
     if (this.returnTo) {
-      this.navigation.start(`${this.returnTo}#change-cancelled`, { replace: true });
+      void this.returnToSettings(this.returnTo, 'cancelled');
     } else if (view.history.length > 1) {
       view.history.back();
     } else {
-      this.navigation.start(this.links.href('app', '/security'), { replace: true });
+      void this.router.navigateByUrl('/security', { replaceUrl: true });
     }
+  }
+
+  private returnToSettings(value: string, outcome: 'verified' | 'cancelled') {
+    const base = this.location.prepareExternalUrl('/');
+    const target = new URL(value);
+
+    if (target.origin !== this.view?.location.origin || !target.pathname.startsWith(base)) {
+      throw new Error('invalid_return_path');
+    }
+
+    return this.router.navigateByUrl(`/${target.pathname.slice(base.length)}${target.search}`, {
+      replaceUrl: true,
+      state: { changeProofOutcome: outcome },
+    });
   }
 
   private askOnArrival(view: Window): void {
@@ -122,8 +134,11 @@ export class ConfirmChange {
       return;
     }
 
-    this.launchRef = takeChangeFragment(view);
-    this.returnTo = view.history.state?.changeReturnTo;
+    const { changeProofLaunch, ...history } = view.history.state ?? {};
+
+    this.launchRef = typeof changeProofLaunch === 'string' ? changeProofLaunch : '';
+    this.returnTo = history.changeReturnTo;
+    view.history.replaceState(history, '');
 
     if (!this.launchRef) {
       this.action.setError(confirmationExpired, true);

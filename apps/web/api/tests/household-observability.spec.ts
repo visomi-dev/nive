@@ -15,7 +15,7 @@ import { householdContracts } from '../src/household/contracts';
 vi.mock('../src/auth/router', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthRouter>();
 
-  return { ...actual, createAuthRouter: () => Router() };
+  return { ...actual, createAuthRouter: () => Router(), localAgentRouter: () => Router() };
 });
 
 vi.mock('../src/auth/passkeys/router', () => ({ createVaultPasskeyRouter: () => Router() }));
