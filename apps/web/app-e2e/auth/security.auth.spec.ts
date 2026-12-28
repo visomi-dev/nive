@@ -73,11 +73,14 @@ test(
 
     await expect(page.locator('app-totp-qr canvas')).toHaveJSProperty('width', 240);
 
-    const code = await generate({ secret, epoch: Math.floor(Date.now() / 1000) - 30 });
-
     const setupCode = page.getByLabel('Verification code', { exact: true });
 
     await expectOneTimeCode(setupCode);
+
+    // The previous code keeps the current one unused, but it expires at the next 30-second step.
+    await expect.poll(() => 30_000 - (Date.now() % 30_000), { timeout: 10_000 }).toBeGreaterThan(5_000);
+
+    const code = await generate({ secret, epoch: Math.floor(Date.now() / 1000) - 30 });
 
     await setupCode.fill(code);
 
