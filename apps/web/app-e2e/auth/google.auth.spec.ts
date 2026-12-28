@@ -1,4 +1,10 @@
-import { expect, test, surfacePath } from './support/fixtures';
+import { randomUUID } from 'node:crypto';
+
+import type { Page } from '@playwright/test';
+import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
+
+import { sessionHeaders } from './support/combined-passkey';
+import { expect, password as syntheticPassword, test, surfacePath, verifyPasswordSignup } from './support/fixtures';
 
 const signIn = '/en/auth/sign-in/other';
 
@@ -224,3 +230,272 @@ test('keeps sign-up controls fully visible at 320 × 568', { tag: '@sign-up' }, 
     surfacePath('vault', `/en/passkey/sign-in${query}`),
   );
 });
+
+async function existingGoogle(page: Page, subject: string) {
+  await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.google = { accounts: { id: {
+        initialize(options) { this.options = options; },
+        cancel() {},
+        renderButton(node) {
+          const button = document.createElement('button');
+          button.textContent = 'Synthetic Google account';
+          button.onclick = () => this.options.callback({
+            credential: ['synthetic', this.options.nonce, ${JSON.stringify(subject)}].join('.')
+          });
+          node.append(button);
+        }
+      } } };`,
+    }),
+  );
+}
+
+async function googleEntry(page: Page, locale: 'es' | 'en', returnTo = '/account') {
+  await page.goto(surfacePath('auth', `/${locale}/auth/sign-in/other?${new URLSearchParams({ returnTo })}`));
+
+  await page.getByRole('button', { name: 'Synthetic Google account' }).click();
+}
+
+test(
+  'confirms a first Google sign-in with the existing password and email code',
+  { tag: '@google' },
+  async ({ page }) => {
+    const subject = randomUUID();
+    const email = `${subject}@gmail.com`;
+    const heading = page.getByRole('heading', { name: 'Ya tienes cuenta en Nive' });
+
+    await verifyPasswordSignup(page, email);
+
+    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+
+    await page.context().clearCookies();
+
+    await existingGoogle(page, subject);
+
+    await googleEntry(page, 'es');
+
+    await expect(heading).toBeVisible();
+
+    await expect(heading).toBeFocused();
+
+    await expect(page.getByText(email, { exact: false })).toHaveCount(0);
+
+    await page.getByLabel('Contraseña', { exact: true }).fill(syntheticPassword);
+
+    await page.getByRole('button', { name: 'Verificar contraseña' }).press('Enter');
+
+    const code = page.getByLabel('Código de verificación', { exact: true });
+
+    await expect(code).toBeVisible();
+
+    const emailCode = await readMailCode(email);
+
+    await code.fill(emailCode);
+
+    await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+
+    await page.context().clearCookies();
+
+    await googleEntry(page, 'es');
+
+    await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+
+    await expect(heading).toHaveCount(0);
+  },
+);
+
+test('confirms a first Google sign-in on the Vault passkey origin', { tag: '@google' }, async ({ page }) => {
+  const subject = randomUUID();
+  const email = `${subject}@gmail.com`;
+  const origin = new URL(surfacePath('vault', '/')).origin;
+  const device = authenticator();
+  const registrationHeaders = await sessionHeaders(page, origin);
+  const registration = await page.request.post(`${origin}/api/auth/passkeys/combined/registration/options`, {
+    headers: registrationHeaders,
+    data: { email },
+  });
+
+  expect(registration.ok()).toBe(true);
+  const { options, challengeId } = await registration.json();
+  const credentialHeaders = await sessionHeaders(page, origin);
+  const registered = await page.request.post(`${origin}/api/auth/passkeys/combined/registration/verify`, {
+    headers: credentialHeaders,
+    data: { challengeId, response: device.register(options.challenge, origin, options.rp.id) },
+  });
+
+  expect(registered.status()).toBe(201);
+  const { flowId, user } = await registered.json();
+  const verificationHeaders = await sessionHeaders(page, origin);
+  const emailCode = await readMailCode(email);
+  const verified = await page.request.post(`${origin}/api/auth/email/verify`, {
+    headers: verificationHeaders,
+    data: { flowId, code: emailCode },
+  });
+
+  expect(verified.ok()).toBe(true);
+
+  await page.context().clearCookies();
+
+  let dismiss = true;
+
+  await page.exposeFunction('googleConfirmationAssertion', (challenge: string, rpId: string) => {
+    if (dismiss) {
+      dismiss = false;
+
+      return null;
+    }
+
+    return device.authenticate(challenge, origin, rpId, { userId: user.id });
+  });
+
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith('/vault/google-confirm')) {
+      return;
+    }
+
+    const view = window as Window & {
+      googleConfirmationAssertion?: (
+        challenge: string,
+        rpId: string,
+      ) => Promise<{ id: string; rawId: string; type: string; response: Record<string, string> } | null>;
+    };
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- The browser init script is serialized.
+    const decode = (value: string) =>
+      Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+
+    Object.defineProperty(navigator, 'credentials', {
+      value: {
+        async get({ publicKey }: CredentialRequestOptions) {
+          if (publicKey?.userVerification !== 'required' || publicKey.extensions) {
+            throw new Error('unexpected_google_confirmation_options');
+          }
+
+          const challenge = btoa(String.fromCharCode(...new Uint8Array(publicKey.challenge as ArrayBuffer)))
+            .replaceAll('+', '-')
+            .replaceAll('/', '_')
+            .replaceAll('=', '');
+          const signed = await view.googleConfirmationAssertion!(challenge, publicKey.rpId!);
+
+          if (!signed) {
+            throw new DOMException('Synthetic dismissal', 'NotAllowedError');
+          }
+
+          return {
+            ...signed,
+            rawId: decode(signed.rawId),
+            response: Object.fromEntries(Object.entries(signed.response).map(([key, value]) => [key, decode(value)])),
+            getClientExtensionResults: () => ({}),
+          };
+        },
+      },
+    });
+  });
+
+  await existingGoogle(page, subject);
+
+  await googleEntry(page, 'es');
+
+  const passkey = page.getByRole('button', { name: 'Usar huella o rostro' });
+
+  await expect(passkey).toBeEnabled();
+
+  await expect(page.getByRole('button', { name: 'Usar contraseña' })).toHaveCount(0);
+
+  await passkey.press('Enter');
+
+  await expect(page).toHaveURL(surfacePath('vault', '/es/vault/google-confirm'));
+
+  await expect.poll(() => dismiss).toBe(false);
+
+  await expect(passkey).toBeEnabled();
+
+  await passkey.press('Enter');
+
+  await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+
+  await page.context().clearCookies();
+
+  await googleEntry(page, 'es');
+
+  await expect(page).toHaveURL(surfacePath('app', '/es/account'));
+
+  await expect(passkey).toHaveCount(0);
+});
+
+test('creates a new account directly from the Google sign-up screen', { tag: '@google' }, async ({ page }) => {
+  await existingGoogle(page, randomUUID());
+
+  await page.goto(surfacePath('auth', '/en/auth/sign-up/other'));
+
+  await page.getByRole('button', { name: 'Synthetic Google account' }).click();
+
+  await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+});
+
+test(
+  'offers the methods the existing account has and ends an expired confirmation',
+  { tag: '@google' },
+  async ({ page }) => {
+    const endpoint = '**/auth/google/complete';
+
+    await existingGoogle(page, randomUUID());
+
+    let methods = { passkey: true, password: true };
+    let expiresAt = new Date(Date.now() + 120_000).toISOString();
+
+    await page.route(endpoint, (route) =>
+      route.fulfill({
+        status: 202,
+        json: { factor: 'account', flowId: randomUUID(), methods, expiresAt },
+      }),
+    );
+
+    await page.route('**/auth/google/account/password/start', (route) =>
+      route.fulfill({
+        status: 202,
+        json: { factor: 'totp', flowId: randomUUID(), expiresAt },
+      }),
+    );
+
+    await googleEntry(page, 'es');
+
+    const usePassword = page.getByRole('button', { name: 'Usar contraseña' });
+
+    await expect(usePassword).toBeEnabled();
+
+    await usePassword.press('Enter');
+
+    const confirm = page.getByRole('button', { name: 'Verificar contraseña' });
+
+    await expect(confirm).toBeEnabled();
+
+    await page.getByLabel('Contraseña', { exact: true }).fill(syntheticPassword);
+
+    await confirm.press('Enter');
+
+    const backup = page.getByRole('button', { name: /respaldo/i });
+
+    await expect(backup).toBeVisible();
+
+    await backup.press('Enter');
+
+    await expect(page.getByRole('button', { name: 'Usar la app autenticadora' })).toBeVisible();
+
+    methods = { passkey: false, password: false };
+
+    await googleEntry(page, 'es');
+
+    await expect(page.getByRole('button', { name: 'Recuperar mi cuenta' })).toBeEnabled();
+
+    expiresAt = new Date(Date.now() - 1000).toISOString();
+
+    await googleEntry(page, 'es');
+
+    await expect(page.getByRole('status').filter({ hasText: 'Esta confirmación venció' })).toBeVisible();
+
+    await page.goto(surfacePath('vault', '/es/vault/google-confirm'));
+
+    await expect(page.getByRole('status').filter({ hasText: 'Esta confirmación venció' })).toBeVisible();
+  },
+);

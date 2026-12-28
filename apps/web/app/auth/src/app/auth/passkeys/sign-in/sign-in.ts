@@ -9,8 +9,8 @@ import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
-import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
 import { GoogleProgress } from '@nive/web-angular/auth/google/google-progress/google-progress';
+import type { GoogleResult } from '@nive/web-angular/auth/google/google';
 import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google-button';
 
 @Component({
@@ -51,7 +51,7 @@ export class SignIn {
     );
   }
 
-  google(result: SessionView | (Pending & { factor: 'email' })): void {
+  google(result: GoogleResult): void {
     void this.action.run(() => this.navigation.completeGoogle(result, this.journey), { name: 'provider' });
   }
 }

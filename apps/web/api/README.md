@@ -142,10 +142,12 @@ label that happens to be exactly `Passkey`; legacy records have an unknown label
 
 Google tokens are verified by `google-auth-library`, including audience, issuer,
 expiry and a session-bound nonce. A linked `(issuer, subject)` always determines
-the identity, even when Google changes its email. Otherwise a proven matching
-email automatically links Google to the existing account, retaining its ID and
-verified methods. Gmail and Workspace may establish email ownership directly;
-external addresses also need our SMTP code. A previously unverified signup has
+the identity, even when Google changes its email. Without an existing link, a
+verified Nive account with the matching email must confirm with its existing
+passkey or its password and configured second factor. Google connects and signs
+in only after that confirmation. If both methods are unavailable, use account
+recovery. Gmail and Workspace may establish email ownership directly. External
+addresses also need our SMTP code before account confirmation. A previously unverified signup has
 its planted credentials and sessions revoked before Google enables access.
 A revoked Google identity requires explicit authenticated relinking; it cannot be
 silently transferred to another user.
@@ -179,40 +181,44 @@ First fetch `/session`, retain its cookie and send its `csrfToken` as
 the CSRF token after session rotation. Responses disable caching. JSON is bounded
 to 32 KiB and rejects unexpected fields.
 
-| Method       | Path                                                                            | Input / result                                                                  |
-| ------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| GET          | `/session`, `/providers`                                                        | Session state / public provider capabilities.                                   |
-| POST         | `/passkeys/combined/registration/options`                                       | `{email}` for anonymous signup.                                                 |
-| POST         | `/passkeys/combined/registration/verify`                                        | `{challengeId,response,resume?}`; session plus email challenge when unverified. |
-| POST         | `/passkeys/combined/authentication/options`                                     | `{credentialId?}`; discoverable or session-constrained WebAuthn options.        |
-| POST         | `/passkeys/combined/authentication/verify`                                      | `{challengeId,response}`; rotated session.                                      |
-| GET          | `/methods`, `/passkeys/vault-credentials`                                       | Active account methods and owned WebAuthn credential IDs.                       |
-| POST         | `/passkeys/combined/step-up/{options,verify}`                                   | Signed intent for recent account proof.                                         |
-| POST         | `/passkeys/change/{start,registration/options,registration/verify}`             | Independent proof and first passkey for a verified account.                     |
-| POST         | `/passkeys/change/replace/*`, `/passkeys/recovery/*`                            | Scoped replacement and passkey recovery.                                        |
-| POST         | `/password/sign-up`                                                             | `{email,password}`; unverified session and email challenge.                     |
-| POST         | `/password/sign-in`                                                             | `{email,password}`; pending `{flowId,factor,expiresAt}`.                        |
-| POST         | `/password/verify`                                                              | `{flowId,factor:{kind,code}}`; full session after proof.                        |
-| POST         | `/email/request`, `/email/verify`                                               | `{email?}` / `{flowId,code}`. Start or complete email verification.             |
-| POST         | `/email/change/request`, `/email/change/verify`                                 | `{email}` / `{flowId,code}`. Notify the previous address.                       |
-| POST         | `/challenges/resend`                                                            | `{flowId}`; replaces code without resetting attempt budget.                     |
-| POST         | `/reauth/password/start`, `/reauth/password/complete`                           | `{password}` / `{flowId,factor:{kind,code}}`.                                   |
-| POST         | `/password/add`, `/password/change`, `/password/remove`                         | `{password}` / `{password}` / `{}`.                                             |
-| POST         | `/google/start`                                                                 | `{intent?: 'login' \| 'link' \| 'reauth'}`; public client ID and nonce.         |
-| POST         | `/google/complete`, `/google/email/verify`                                      | `{flowId,idToken}` / `{flowId,code}` for external email.                        |
-| DELETE       | `/google/:id`                                                                   | Unlink owned provider identity.                                                 |
-| POST         | `/totp/setup`, `/totp/confirm`                                                  | `{}` / `{enrollmentId,code}`; confirmation returns one-time backup codes.       |
-| DELETE       | `/totp`                                                                         | Remove TOTP and invalidate backups.                                             |
-| POST         | `/recovery-codes/regenerate`                                                    | `{}`; replace backup set.                                                       |
-| POST         | `/password/reset/request`, `/password/reset/complete`                           | `{email}` / `{flowId,code,password,factor?}`; reset does not sign in.           |
-| POST         | `/recovery/request`, `/recovery/verify`                                         | `{email}` / `{flowId,code,factor?}`; restricted session.                        |
-| POST         | `/recovery/password`, `/recovery/password/complete`                             | `{password}` / `{flowId,password,factor}`; stage then prove replacement.        |
-| POST         | `/device-approval/request`                                                      | `{email}`; `{requestId,userCode,expiresAt}`.                                    |
-| POST         | `/device-approval/status`, `/device-approval/review`                            | `{requestId}`; requester / authenticated owner.                                 |
-| POST         | `/device-approval/approve`, `/device-approval/deny`, `/device-approval/consume` | `{requestId,userCode}`.                                                         |
-| POST         | `/device-approval/cancel`                                                       | `{requestId}` from the requester.                                               |
-| GET / DELETE | `/sessions`, `/sessions/:id`                                                    | Minimal sessions with opaque public handles / revoke selected session.          |
-| POST         | `/sessions/revoke-others`, `/logout`                                            | `{}`.                                                                           |
+| Method       | Path                                                                            | Input / result                                                                   |
+| ------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| GET          | `/session`, `/providers`                                                        | Session state / public provider capabilities.                                    |
+| POST         | `/passkeys/combined/registration/options`                                       | `{email}` for anonymous signup.                                                  |
+| POST         | `/passkeys/combined/registration/verify`                                        | `{challengeId,response,resume?}`; session plus email challenge when unverified.  |
+| POST         | `/passkeys/combined/authentication/options`                                     | `{credentialId?}`; discoverable or session-constrained WebAuthn options.         |
+| POST         | `/passkeys/combined/authentication/verify`                                      | `{challengeId,response}`; rotated session.                                       |
+| GET          | `/methods`, `/passkeys/vault-credentials`                                       | Active account methods and owned WebAuthn credential IDs.                        |
+| POST         | `/passkeys/combined/step-up/{options,verify}`                                   | Signed intent for recent account proof.                                          |
+| POST         | `/passkeys/change/{start,registration/options,registration/verify}`             | Independent proof and first passkey for a verified account.                      |
+| POST         | `/passkeys/change/replace/*`, `/passkeys/recovery/*`                            | Scoped replacement and passkey recovery.                                         |
+| POST         | `/password/sign-up`                                                             | `{email,password}`; unverified session and email challenge.                      |
+| POST         | `/password/sign-in`                                                             | `{email,password}`; pending `{flowId,factor,expiresAt}`.                         |
+| POST         | `/password/verify`                                                              | `{flowId,factor:{kind,code}}`; full session after proof.                         |
+| POST         | `/email/request`, `/email/verify`                                               | `{email?}` / `{flowId,code}`. Start or complete email verification.              |
+| POST         | `/email/change/request`, `/email/change/verify`                                 | `{email}` / `{flowId,code}`. Notify the previous address.                        |
+| POST         | `/challenges/resend`                                                            | `{flowId}`; replaces code without resetting attempt budget.                      |
+| POST         | `/reauth/password/start`, `/reauth/password/complete`                           | `{password}` / `{flowId,factor:{kind,code}}`.                                    |
+| POST         | `/password/add`, `/password/change`, `/password/remove`                         | `{password}` / `{password}` / `{}`.                                              |
+| POST         | `/google/start`                                                                 | `{intent?: 'login' \| 'link' \| 'reauth'}`; public client ID and nonce.          |
+| POST         | `/google/complete`, `/google/email/verify`                                      | `{flowId,idToken}` / `{flowId,code}` for external email.                         |
+| POST         | `/google/account/password/{start,verify}`                                       | Confirm the matched account with its password and email or authenticator factor. |
+| POST         | `/google/account/passkey/{start,complete}`                                      | Begin passkey confirmation and finish it in the originating auth session.        |
+| POST         | `/google/account/vault/{options,verify}`                                        | Vault-only assertion options and short-lived proof.                              |
+| POST         | `/google/account/cancel`                                                        | Cancel the originating session’s pending confirmation.                           |
+| DELETE       | `/google/:id`                                                                   | Unlink owned provider identity.                                                  |
+| POST         | `/totp/setup`, `/totp/confirm`                                                  | `{}` / `{enrollmentId,code}`; confirmation returns one-time backup codes.        |
+| DELETE       | `/totp`                                                                         | Remove TOTP and invalidate backups.                                              |
+| POST         | `/recovery-codes/regenerate`                                                    | `{}`; replace backup set.                                                        |
+| POST         | `/password/reset/request`, `/password/reset/complete`                           | `{email}` / `{flowId,code,password,factor?}`; reset does not sign in.            |
+| POST         | `/recovery/request`, `/recovery/verify`                                         | `{email}` / `{flowId,code,factor?}`; restricted session.                         |
+| POST         | `/recovery/password`, `/recovery/password/complete`                             | `{password}` / `{flowId,password,factor}`; stage then prove replacement.         |
+| POST         | `/device-approval/request`                                                      | `{email}`; `{requestId,userCode,expiresAt}`.                                     |
+| POST         | `/device-approval/status`, `/device-approval/review`                            | `{requestId}`; requester / authenticated owner.                                  |
+| POST         | `/device-approval/approve`, `/device-approval/deny`, `/device-approval/consume` | `{requestId,userCode}`.                                                          |
+| POST         | `/device-approval/cancel`                                                       | `{requestId}` from the requester.                                                |
+| GET / DELETE | `/sessions`, `/sessions/:id`                                                    | Minimal sessions with opaque public handles / revoke selected session.           |
+| POST         | `/sessions/revoke-others`, `/logout`                                            | `{}`.                                                                            |
 
 Factor kinds are `email`, `totp`, and `recovery_code`. Public session handles are
 not SIDs and cannot be used as cookies. No IP address or user agent is retained as

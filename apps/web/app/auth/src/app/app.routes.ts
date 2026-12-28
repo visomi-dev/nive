@@ -71,6 +71,10 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./auth/password/reset/reset').then((m) => m.PasswordReset),
       },
       {
+        path: 'google/confirm',
+        loadComponent: () => import('./auth/google/confirm/confirm').then((m) => m.GoogleConfirm),
+      },
+      {
         path: 'google/verify-email',
         loadComponent: () => import('./auth/google/verify/verify').then((m) => m.GoogleVerify),
       },

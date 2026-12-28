@@ -95,6 +95,17 @@ it('routes active Vault operations and returns 404 for retired ceremonies on eac
       }
     }
 
+    const publicConfirmation = '/auth/google/account/passkey/complete';
+    const vaultConfirmation = '/api/auth/google/account/vault/options';
+
+    await expect(status(origins.auth, publicConfirmation, 'POST')).resolves.toBe(204);
+
+    await expect(status(origins.vault, vaultConfirmation, 'POST')).resolves.toBe(204);
+
+    await expect(status(origins.vault, `/api${publicConfirmation}`, 'POST')).resolves.toBe(404);
+
+    await expect(status(origins.auth, vaultConfirmation.slice(4), 'POST')).resolves.toBe(404);
+
     const unlock = '/api/vault/unlock-passkeys';
 
     for (const method of ['GET', 'HEAD']) {

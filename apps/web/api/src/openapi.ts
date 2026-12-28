@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { changeProofContracts } from './auth/change-proof/contract';
 import { devicesContracts } from './auth/devices/contract';
 import { emailContracts } from './auth/email/contract';
-import { googleContracts } from './auth/google/contract';
+import { googleAccountContracts, googleContracts } from './auth/google/contract';
 import { methodsContracts } from './auth/methods/contract';
 import {
   combinedPasskeyContracts,
@@ -63,6 +63,7 @@ export const authContracts = [
   ...Object.values(passwordContracts),
   ...Object.values(emailContracts),
   ...Object.values(googleContracts),
+  ...Object.values(googleAccountContracts),
   ...Object.values(totpContracts),
   ...Object.values(recoveryContracts),
   ...Object.values(changeProofContracts),

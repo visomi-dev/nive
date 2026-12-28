@@ -1,0 +1,168 @@
+<section class="flex min-w-0 flex-col gap-4">
+  <header class="space-y-2">
+    <h1 appUI appNavigationHeading [appHeadingFocusOnDocumentEntry]="true" i18n="@@googleExistingAccount">
+      You have a Nive account
+    </h1>
+
+    @if (ready() && !expired()) {
+      <p appUI tone="muted" i18n="@@googleConfirmAccountHint">Confirm it’s you to connect Google.</p>
+    }
+  </header>
+
+  @if (ready()) {
+    @if (expired()) {
+      <div appUI="alert" tone="warning" role="status" i18n="@@googleConfirmationExpired">
+        This confirmation expired. Start again to connect Google.
+      </div>
+
+      <a
+        appUI
+        routerLink="/auth/sign-in"
+        [queryParams]="navigation.returnQuery()"
+        class="inline-flex min-h-11 items-center self-start"
+        i18n="@@authStartAgain"
+      >
+        Start again
+      </a>
+    } @else if (pending(); as account) {
+      @if (factor(); as proof) {
+        <h2 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@authConfirmSignIn">Confirm your sign-in</h2>
+
+        <p appUI tone="muted">{{ proof.factor === 'email' ? emailHint : totpHint }}</p>
+
+        <app-code-entry
+          [auto-submit]="proof.factor === 'email'"
+          [busy]="action.busy()"
+          [backup]="backup()"
+          (confirmed)="verify($event)"
+          [loading]="action.pending() === 'verify'"
+        />
+
+        @if (proof.factor === 'email') {
+          <app-resend-code />
+        } @else {
+          <button
+            appUI
+            variant="ghost"
+            class="ui-quiet-action self-start"
+            type="button"
+            [disabled]="action.busy()"
+            (click)="backup.set(!backup())"
+          >
+            {{ backup() ? useAuthenticator : useBackup }}
+          </button>
+        }
+      } @else if (account.methods.password && (usePassword() || !account.methods.passkey)) {
+        @if (account.methods.passkey) {
+          <h2 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@googleUsePassword">Use password</h2>
+        }
+
+        <form
+          novalidate
+          class="space-y-4"
+          [attr.data-submitted]="attempted() ? '' : null"
+          (submit)="sendPassword($event)"
+        >
+          <app-field
+            #passwordField="appField"
+            control-id="google-account-password"
+            [label]="passwordLabel"
+            [error]="fields.password().errors()[0]?.message ?? ''"
+          >
+            <div class="flex flex-wrap items-center gap-x-2">
+              <input
+                appUI
+                [formField]="fields.password"
+                id="google-account-password"
+                [type]="visible() ? 'text' : 'password'"
+                autocomplete="current-password"
+                placeholder=" "
+                class="min-w-0 flex-[1_1_8rem]"
+                [attr.aria-invalid]="fields.password().touched() && fields.password().invalid()"
+                [attr.aria-describedby]="passwordField.describedBy()"
+              />
+
+              <button
+                appUI
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="px-0 underline underline-offset-4"
+                aria-controls="google-account-password"
+                aria-label="Show or hide password"
+                i18n-aria-label="@@authTogglePassword"
+                [attr.aria-pressed]="visible()"
+                (click)="visible.set(!visible())"
+              >
+                {{ visible() ? hideLabel : showLabel }}
+              </button>
+            </div>
+          </app-field>
+
+          <button
+            appUI
+            type="submit"
+            class="min-h-12 w-full"
+            [disabled]="action.busy()"
+            [uiBusy]="action.pending() === 'password'"
+            i18n="@@googleVerifyPassword"
+          >
+            Verify password
+          </button>
+        </form>
+      } @else if (account.methods.passkey) {
+        <button
+          appUI
+          type="button"
+          class="min-h-12 w-full"
+          [disabled]="action.busy()"
+          [uiBusy]="action.pending() === 'passkey'"
+          (click)="passkey()"
+          i18n="@@googleUsePasskey"
+        >
+          Use fingerprint or face
+        </button>
+
+        @if (account.methods.password) {
+          <button
+            app-action-row
+            icon="password"
+            type="button"
+            [disabled]="action.busy()"
+            (click)="usePassword.set(true)"
+            i18n="@@googleUsePassword"
+          >
+            Use password
+          </button>
+        }
+      } @else {
+        <p appUI tone="muted" i18n="@@googleRecoverAccountHint">Recover access to your account to connect Google.</p>
+
+        <button
+          appUI
+          type="button"
+          class="min-h-12 w-full"
+          [disabled]="action.busy()"
+          (click)="leave('/auth/recovery')"
+          i18n="@@googleRecoverAccount"
+        >
+          Recover my account
+        </button>
+      }
+
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        class="min-h-11 ui-quiet-action self-start"
+        [disabled]="action.busy()"
+        (click)="leave('/auth/sign-in')"
+        i18n="@@googleCancelConfirmation"
+      >
+        Cancel
+      </button>
+    }
+  }
+
+  <app-auth-feedback [action]="action" />
+</section>

@@ -21,6 +21,7 @@ import { DevicesController } from './devices/controller';
 import { Devices } from './devices/service';
 import { EmailController } from './email/controller';
 import { EmailIdentity } from './email/service';
+import { GoogleAccountConfirmation } from './google/account';
 import { GoogleController } from './google/controller';
 import { SessionHandoff } from './sessions/handoff';
 import { Google } from './google/service';
@@ -38,7 +39,7 @@ import { Passwords } from './password/service';
 import { RecoveryController } from './recovery/controller';
 import { Recovery } from './recovery/service';
 import { SessionsController } from './sessions/controller';
-import { SessionResponses } from './sessions/response';
+import { serializePrincipal, SessionResponses } from './sessions/response';
 import { Sessions } from './sessions/service';
 import { SessionStore } from './sessions/store';
 import {
@@ -98,6 +99,7 @@ export function createAuthentication(options: {
     PasskeyRecoveryController,
     PasskeyChallenges,
     Google,
+    GoogleAccountConfirmation,
     SessionHandoff,
     Recovery,
     Devices,
@@ -118,19 +120,7 @@ export function createAuthentication(options: {
   const authorization = injector.get<Authorization>(Authorization);
   const owner = {};
 
-  passport.serializeUser<Express.User>((user, done) =>
-    done(null, {
-      id: user.id,
-      method: user.method,
-      methodId: user.methodId,
-      credentialId: user.credentialId,
-      authenticatedAt: user.authenticatedAt,
-      version: user.version,
-      level: user.level,
-      secondFactor: user.secondFactor,
-      grantId: user.grantId,
-    }),
-  );
+  passport.serializeUser<Express.User>((user, done) => done(null, serializePrincipal(user)));
   const sessionOptions: session.SessionOptions = {
     store,
     secret: config.secret,

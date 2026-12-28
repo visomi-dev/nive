@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
 import type { ChangeAuthorization } from '../change-proof/reference';
@@ -22,6 +22,8 @@ import {
   type Transaction,
   type User,
 } from '../shared/identity';
+
+import { activeGooglePasskeys, lockGoogleSubject } from './account';
 
 const { users, credentials, federatedIdentities } = authSchema;
 const googlePurposes = ['google_login', 'google_link', 'google_reauth'];
@@ -98,9 +100,7 @@ export class Google {
     const identity = { issuer: 'https://accounts.google.com', subject, providerEmail: email };
 
     if (authoritative && reserved.data.requiredFactor !== 'email') {
-      const user = await this.finish(sid, reserved, { nonce: reserved.data.nonce, identity }, current);
-
-      return { user };
+      return this.finish(sid, reserved, { nonce: reserved.data.nonce, identity }, current);
     }
 
     const pending = await this.database.transaction(async (tx) => {
@@ -133,7 +133,7 @@ export class Google {
 
     await this.proofs.deliver(pending.flow, pending.code, locale);
 
-    return { pending: { flowId: pending.flow.id, expiresAt: pending.flow.expiresAt, factor: 'email' } };
+    return { pending: { flowId: pending.flow.id, expiresAt: pending.flow.expiresAt, factor: 'email' as const } };
   }
 
   async emailComplete(sid: string, id: string, code: string, current?: Express.User) {
@@ -216,6 +216,10 @@ export class Google {
   }
 
   private checkCallback(flow: Flow, callback: Callback) {
+    if (flow.data.googleAccount) {
+      throw unavailable();
+    }
+
     if ('code' in callback) {
       this.proofs.code(flow, callback.code);
     } else if (flow.data.nonce !== callback.nonce || flow.codeHash) {
@@ -233,7 +237,7 @@ export class Google {
     // Email lock precedes every identity lock, including local email verification.
     return this.database.transaction(async (tx) => {
       // A provider subject can race across sessions with different provider emails.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${issuer}:${subject}`}, 1))`);
+      await lockGoogleSubject(tx, issuer, subject);
 
       await lockEmail(tx, email);
 
@@ -263,6 +267,35 @@ export class Google {
       const flow = await this.proofs.locked(tx, sid, candidate.id, candidate.purpose);
 
       this.checkCallback(flow, callback);
+
+      if (flow.purpose === 'google_login' && !linked && user?.emailVerifiedAt) {
+        const keys = await activeGooglePasskeys(tx, user.id, this.config.vaultRpId);
+
+        await this.proofs.consume(tx, flow);
+
+        const { flow: pending } = await this.proofs.issue(
+          tx,
+          sid,
+          'google_login',
+          {
+            userId: user.id,
+            authVersion: user.authVersion,
+            email,
+            expiresAt: new Date(Date.now() + Math.min(this.config.flowMaxAge, 300_000)),
+            data: { issuer, subject, googleAccount: {} },
+          },
+          false,
+        );
+
+        return {
+          pending: {
+            factor: 'account' as const,
+            flowId: pending.id,
+            expiresAt: pending.expiresAt,
+            methods: { passkey: keys.length > 0, password: Boolean(user.passwordHash) },
+          },
+        };
+      }
 
       if (!user) {
         const result5 = await tx
@@ -305,7 +338,12 @@ export class Google {
       // Invalidating an unverified identity also consumes its old flows; this login flow is still anonymous.
       await this.proofs.consume(tx, flow);
 
-      return { ...principal(user, 'google', linked.id), ...('code' in callback && { secondFactor: 'email' as const }) };
+      return {
+        user: {
+          ...principal(user, 'google', linked.id),
+          ...('code' in callback && { secondFactor: 'email' as const }),
+        },
+      };
     });
   }
 }

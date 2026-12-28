@@ -33,7 +33,13 @@ export class GoogleVerify {
 
     void this.action.run(
       async () => {
-        await this.google.verify(pending.flowId, code);
+        const result = await this.google.verify(pending.flowId, code);
+
+        if (!('access' in result)) {
+          await this.navigation.completeGoogle(result, this.journey);
+
+          return;
+        }
 
         try {
           await this.navigation.complete();
