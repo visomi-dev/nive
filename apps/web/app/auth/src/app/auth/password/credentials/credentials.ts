@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Link, Field, Input } from '@nive/web-angular/ui';
+import { Button, Heading, Link, Field, Input, Text } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -14,7 +14,7 @@ import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
 
 @Component({
   selector: 'app-password-credentials',
-  imports: [NavigationHeading, Button, Heading, Link, Field, Input, FormField, RouterLink, AuthFeedback],
+  imports: [NavigationHeading, Button, Heading, Link, Field, Input, Text, FormField, RouterLink, AuthFeedback],
   providers: [Action, AuthHttp, Passwords],
   templateUrl: './credentials.html',
 })

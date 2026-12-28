@@ -9,16 +9,8 @@ import perfectionist from 'eslint-plugin-perfectionist';
 import eslintPluginUnicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 
-import maxLogicalNesting from './tools/lint-rules/max-logical-nesting.mjs';
 import { scriptFiles, scriptLintConfig } from './tools/lint-rules/script-config.mjs';
-import templateSiblingNewlines from './tools/lint-rules/template-sibling-newlines.mjs';
-
-const workspacePlugin = {
-  rules: {
-    'max-logical-nesting': maxLogicalNesting,
-    'template-sibling-newlines': templateSiblingNewlines,
-  },
-};
+import { workspacePlugin } from './tools/lint-rules/workspace-plugin.mjs';
 
 const functionOrClassDeclaration = {
   selector:
@@ -350,6 +342,11 @@ export default [
     },
   },
   ...scriptLintConfig(import.meta.dirname),
+  {
+    basePath: import.meta.dirname,
+    files: ['apps/web/app/**/*.ts', 'libs/web/frontend/angular/**/*.ts'],
+    rules: { 'workspace/require-ui-imports': 'error' },
+  },
   {
     files: ['**/*.spec.ts', '**/*.test.ts'],
     rules: {

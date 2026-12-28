@@ -63,6 +63,7 @@
       "{workspaceRoot}/apps/web/app/eslint.config.mjs",
       "{workspaceRoot}/apps/web/app/auth/eslint.config.mjs",
       "{workspaceRoot}/apps/web/site/eslint.config.mjs",
+      "{workspaceRoot}/libs/web/frontend/angular/src/ui/**/*.ts",
       "{workspaceRoot}/libs/web/frontend/angular/src/shared/navigation.ts",
       "{workspaceRoot}/.prettierrc.json",
       "{workspaceRoot}/.vscode/settings.json",

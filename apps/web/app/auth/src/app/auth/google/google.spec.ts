@@ -95,6 +95,10 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
 
   fixture.detectChanges();
 
+  if (page === SignUp) {
+    expect(root.querySelector('a[appUI="button"]')?.classList.contains('bg-blue-600')).toBe(true);
+  }
+
   const start = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
 
   start.flush({ flowId: 'synthetic-flow', clientId: 'synthetic-client', nonce: 'synthetic-nonce' });
