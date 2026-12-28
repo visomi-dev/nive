@@ -1,17 +1,15 @@
-@let googlePending = action.pending() === 'provider';
-
 <section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-2">
-    <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authOtherSignInHeading">
-      Other ways to sign in
-    </h1>
+    <h1 appUI appNavigationHeading i18n="@@authOtherSignInHeading">Other ways to sign in</h1>
   </header>
 
-  <div class="relative">
-    <app-google-progress [active]="googlePending" />
+  @if (googleFailed) {
+    <p role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+  }
 
-    <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
-      @if (!googlePending && (session.status() === 'unavailable' || session.status() === 'no-connection')) {
+  <div class="relative">
+    <div class="flex min-w-0 flex-col gap-4">
+      @if (session.status() === 'unavailable' || session.status() === 'no-connection') {
         @if (session.status() === 'no-connection') {
           <div appUI="alert" tone="warning" role="status" i18n="@@authNoConnection">
             No connection. Go online to sign in.
@@ -32,7 +30,7 @@
         >
           Try again
         </button>
-      } @else if (!googlePending && session.snapshot().access !== 'anonymous') {
+      } @else if (session.snapshot().access !== 'anonymous') {
         <button
           appUI
           class="min-h-12 w-full"
@@ -45,10 +43,9 @@
       } @else {
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
           <app-google-button
+            entry="other-sign-in"
             [checking]="!session.providers()?.google?.enabled"
             [disabled]="action.busy()"
-            (processing)="action.setProcessing($event)"
-            (completed)="google($event)"
           />
         }
 
@@ -63,7 +60,12 @@
             Sign in with a password
           </a>
 
-          <a app-action-row icon="passkey" [href]="navigation.combinedPasskeyLink('sign-in')" i18n="@@authPhoneSignIn">
+          <a
+            app-action-row
+            icon="passkey"
+            [routerLink]="navigation.combinedPasskeyRoute('sign-in')"
+            i18n="@@authPhoneSignIn"
+          >
             Use fingerprint, face or PIN
           </a>
         </div>
@@ -71,5 +73,5 @@
     </div>
   </div>
 
-  <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
+  <app-auth-feedback [action]="action" />
 </section>

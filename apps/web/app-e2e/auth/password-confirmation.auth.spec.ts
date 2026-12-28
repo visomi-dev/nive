@@ -146,7 +146,7 @@ for (const locale of ['en', 'es']) {
 
     const back = page.getByRole('link', { name: copy.back, exact: true });
 
-    await expect(back).toHaveAttribute('href', `/${locale}/security`);
+    await expect(back).toHaveAttribute('href', `/app/${locale}/security`);
 
     const target = await back.boundingBox();
 

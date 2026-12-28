@@ -5,7 +5,7 @@ import { provideRouter, Router, RouterOutlet, type Routes } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '@nive/web-angular/auth/session/session';
 
-import { appRoutes } from '../app.routes';
+import { vaultRoutes as appRoutes } from '../app.routes';
 import { VaultProfile } from '../db/vault-profile';
 import { VaultResource } from '../db/vault-resource';
 import { VaultWorkspace } from '../db/vault-workspace';

@@ -9,7 +9,7 @@
     "e2e": {
       "dependsOn": [
         {
-          "projects": ["web-app", "web-auth"],
+          "projects": ["web-app"],
           "target": "standalone-build"
         },
         {
@@ -69,7 +69,7 @@
       "cache": false,
       "dependsOn": [
         {
-          "projects": ["web-app", "web-auth"],
+          "projects": ["web-app"],
           "target": "standalone-build"
         },
         {

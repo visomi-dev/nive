@@ -5,7 +5,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Router } from 'express';
 import { rateLimit as expressRateLimit } from 'express-rate-limit';
 
-import { freshMaxAge, surfaceOrigin, type AuthConfig } from './config';
+import { freshMaxAge, requestOrigin, type AuthConfig } from './config';
 import { requireFull } from './identity';
 import type { RequestLimitStore } from './request-limit-store';
 
@@ -20,9 +20,11 @@ export function csrf(config: AuthConfig): RequestHandler {
     const supplied = request.get('x-csrf-token');
     const expected = request.session?.csrf;
 
-    const origin = surfaceOrigin(config, request.get('host'));
+    const host = request.get('host');
+    const origin = requestOrigin(config, host);
 
     if (
+      host !== new URL(origin).host ||
       request.get('origin') !== origin ||
       !supplied ||
       !expected ||

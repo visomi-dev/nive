@@ -30,13 +30,13 @@ test(
       route.fulfill({ json: { requestId, status: 'pending', expiresAt: '2099-01-01T00:00:00.000Z' } }),
     );
 
-    await page.goto(surfacePath('auth', `/en/auth/reauthenticate?returnTo=${encodeURIComponent(destination)}`));
+    await page.goto(surfacePath('auth', `/app/en/auth/reauthenticate?returnTo=${encodeURIComponent(destination)}`));
 
     const cancel = page.getByRole('link', { name: 'Cancel', exact: true });
 
     const reviewUrl = surfacePath('app', `/en${destination}`);
 
-    await expect(cancel).toHaveAttribute('href', reviewUrl);
+    await expect(cancel).toHaveAttribute('href', `/app/en${destination}`);
 
     // Loading the sign-in methods changes the layout above Cancel.
     await expect(page.getByLabel('Current password', { exact: true })).toBeEditable();
@@ -59,7 +59,7 @@ test(
   async ({ page, context }, info) => {
     const email = await signup(page);
 
-    await page.goto(surfacePath('app', '/en/security/totp'));
+    await page.goto(surfacePath('app', '/app/en/security/totp'));
 
     await page.getByRole('button', { name: 'Set up authenticator', exact: true }).click();
 
@@ -88,7 +88,7 @@ test(
 
     await expect(page.locator('app-backup-display li')).toHaveCount(10);
 
-    const html = await context.request.get('/en/security/totp');
+    const html = await context.request.get('/app/en/security/totp');
     const result7 = await html.text();
 
     expect(result7).not.toContain(secret);
@@ -145,7 +145,7 @@ test(
       });
     }
 
-    await page.goto(surfacePath('app', '/es/security/recovery-codes'));
+    await page.goto(surfacePath('app', '/app/es/security/recovery-codes'));
 
     await page.getByRole('button', { name: 'Reemplazar códigos de respaldo', exact: true }).click();
 
@@ -215,7 +215,7 @@ test('confirms once before saving a password on the app host', { tag: '@pwd-auth
 
   await expireAuthentication(email);
 
-  await page.goto(surfacePath('app', '/en/security/password'));
+  await page.goto(surfacePath('app', '/app/en/security/password'));
 
   let mutations = 0;
 
@@ -239,7 +239,7 @@ test('confirms once before saving a password on the app host', { tag: '@pwd-auth
 
   await confirmChange(page, { email });
 
-  await expect(page).toHaveURL(surfacePath('app', '/en/security/password'));
+  await expect(page).toHaveURL(surfacePath('app', '/app/en/security/password'));
 
   await expect(page.getByLabel('New password', { exact: true })).toBeEmpty();
 
@@ -253,7 +253,7 @@ test('confirms once before saving a password on the app host', { tag: '@pwd-auth
 
   await page.getByRole('link', { name: 'Back to security', exact: true }).click();
 
-  await expect(page).toHaveURL(surfacePath('app', '/en/security'));
+  await expect(page).toHaveURL(surfacePath('app', '/app/en/security'));
 
   expect(mutations).toBe(1);
 });
@@ -266,7 +266,7 @@ test(
 
     const replacement = address();
 
-    await page.goto(surfacePath('app', '/en/account'));
+    await page.goto(surfacePath('app', '/app/en/account'));
 
     await page.getByLabel('Email address', { exact: true }).fill(replacement);
 
@@ -316,7 +316,7 @@ test(
 
       await expect.poll(() => subscribed).toBe(true);
 
-      await page.goto(surfacePath('app', '/en/security/sessions'));
+      await page.goto(surfacePath('app', '/app/en/security/sessions'));
 
       await expect(page.getByRole('heading', { name: 'Other session', exact: true })).toBeVisible();
 
@@ -341,20 +341,20 @@ test(
   'filters return targets before redirecting to sign-in and reauthentication',
   { tag: ['@session', '@sign-in'] },
   async ({ page }) => {
-    await page.goto(surfacePath('app', '/en/account?code=synthetic-proof'));
+    const unsafe = '/account?code=synthetic-proof';
 
-    await expect(page).toHaveURL(
-      (url) => url.hostname === 'vault.nive.localhost' && url.pathname === '/en/passkey/sign-in',
-    );
+    await page.goto(`/app/en${unsafe}`);
+
+    await expect(page).toHaveURL('/app/en/passkey/sign-in');
 
     await signup(page);
 
-    await page.goto(surfacePath('app', '/en/account?code=synthetic-proof'), { waitUntil: 'commit' });
+    await page.goto(`/app/en/auth/sign-in?returnTo=${encodeURIComponent(unsafe)}`, { waitUntil: 'commit' });
 
     // The unsafe target is dropped. Home then sends an account without a vault to Welcome.
-    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/welcome'));
 
-    await page.goto(surfacePath('app', '/en/security/sessions'));
+    await page.goto(surfacePath('app', '/app/en/security/sessions'));
 
     await page.route('**/api/auth/sessions/revoke-others', (route) =>
       route.fulfill({ status: 403, json: { error: 'reauthentication_required' } }),
@@ -364,11 +364,11 @@ test(
 
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('auth', '/en/auth/reauthenticate?returnTo=%2Fsecurity%2Fsessions'));
+    await expect(page).toHaveURL(surfacePath('auth', '/app/en/auth/reauthenticate?returnTo=%2Fsecurity%2Fsessions'));
 
     await expect(page.getByRole('link', { name: 'Cancel', exact: true })).toHaveAttribute(
       'href',
-      surfacePath('app', '/en/security/sessions'),
+      '/app/en/security/sessions',
     );
   },
 );

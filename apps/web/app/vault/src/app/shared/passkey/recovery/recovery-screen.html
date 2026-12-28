@@ -241,12 +241,17 @@
 
     @switch (step()) {
       @case ('open') {
-        <a appUI class="inline-flex min-h-11 w-fit items-center" [href]="signIn()" i18n="@@authBackSignIn">
+        <a appUI class="inline-flex min-h-11 w-fit items-center" [routerLink]="signIn()" i18n="@@authBackSignIn">
           Back to sign in
         </a>
       }
       @case ('email') {
-        <a appUI class="inline-flex min-h-11 w-fit items-center" [href]="otherRecovery()" i18n="@@recoverPasskeyOther">
+        <a
+          appUI
+          class="inline-flex min-h-11 w-fit items-center"
+          [routerLink]="otherRecovery()"
+          i18n="@@recoverPasskeyOther"
+        >
           Other ways to recover your account
         </a>
 
@@ -254,7 +259,7 @@
           appUI
           variant="muted"
           class="inline-flex min-h-11 w-fit items-center"
-          [href]="signIn()"
+          [routerLink]="signIn()"
           i18n="@@authBackSignIn"
         >
           Back to sign in

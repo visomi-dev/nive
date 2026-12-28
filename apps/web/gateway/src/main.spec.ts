@@ -85,7 +85,6 @@ beforeEach(() => {
   vi.stubEnv('API_APP_PATH', '/synthetic/compiled/api/app.js');
   vi.stubEnv('SITE_APP_PATH', '/synthetic/compiled/site/server/entry.mjs');
   vi.stubEnv('APPLICATION_APP_PATH', '/synthetic/compiled/app/server/server.mjs');
-  vi.stubEnv('AUTH_APP_PATH', '/synthetic/compiled/auth/server/server.mjs');
   vi.stubEnv('AUTH_TRUST_PROXY', '');
   vi.stubEnv('HOST', '127.0.0.1');
   vi.stubEnv('PORT', '3456');
@@ -206,14 +205,12 @@ describe('gateway executable ownership', () => {
 
   it('resolves the explicit public asset directory used by source-based development', async () => {
     vi.stubEnv('STATIC_ASSETS_PATH', '/synthetic/compiled/gateway/static');
-    vi.stubEnv('ENTRY_ASSETS_PATH', '/synthetic/compiled/gateway/entries');
 
     await start();
 
     expect(boundary.createGatewayApp).toHaveBeenCalledWith(
       expect.objectContaining({
         staticDirectory: '/synthetic/compiled/gateway/static',
-        entryDirectory: '/synthetic/compiled/gateway/entries',
       }),
     );
   });
@@ -384,7 +381,6 @@ describe('gateway executable ownership', () => {
     vi.stubEnv('API_APP_PATH', '');
     vi.stubEnv('SITE_APP_PATH', '');
     vi.stubEnv('APPLICATION_APP_PATH', '');
-    vi.stubEnv('AUTH_APP_PATH', '');
 
     await start();
 
@@ -392,8 +388,6 @@ describe('gateway executable ownership', () => {
     expect(boundary.loadApi.mock.calls[0][0].pathname).toMatch(/\/api\/app.js$/);
     expect(boundary.loadSite.mock.calls[0][0].pathname).toMatch(/\/site\/server\/entry.mjs$/);
     expect(boundary.loadApplication.mock.calls[0][0].pathname).toMatch(/\/app\/server\/server.mjs$/);
-    expect(boundary.loadApplication.mock.calls[1][0].pathname).toMatch(/\/auth\/server\/server.mjs$/);
-    expect(boundary.loadApplication.mock.calls[2][0].pathname).toMatch(/\/vault\/server\/server.mjs$/);
   });
 
   it.each([false, true])('does not fail startup if optional Nx readiness fails: %s', async (fails) => {
@@ -459,14 +453,11 @@ describe('gateway executable ownership', () => {
     expect(boundary.createGatewayApp).toHaveBeenCalledWith({
       api: boundary.api,
       site: boundary.site,
-      accountApplication: boundary.application,
-      authApplication: boundary.application,
-      vaultApplication: boundary.application,
+      application: boundary.application,
       auth: undefined,
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,
       staticDirectory: expect.stringMatching(/gateway\/src\/static\/$/),
-      entryDirectory: expect.stringMatching(/gateway\/src\/entries\/$/),
       origins: {
         site: 'http://www.nive.localhost:3456',
         auth: 'http://auth.nive.localhost:3456',

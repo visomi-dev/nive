@@ -1,11 +1,11 @@
+import { APP_BASE_HREF } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
-import { captureChangeFragment } from '@nive/web-angular/auth/shared/change-proof/fragment';
 import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
@@ -13,12 +13,12 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { ConfirmChange } from './confirm-change';
 import { VaultChangeProof } from './passkey-confirmation';
 
-const vaultPath = '/en/vault/change-proof';
-const returnTo = 'https://app.example.test/en/security/password';
+const vaultPath = '/app/en/vault/change-proof';
+const returnTo = `${window.location.origin}/app/en/security/password`;
 const launchRef = 'launch-reference';
 const launch = { operationId: 'operation', action: 'add-password', returnTo };
 const options = { operationId: launch.operationId, challengeId: 'challenge', options: { challenge: 'AQ' } };
-const completion = { returnTo: `${returnTo}#completion` };
+const completion = { returnTo };
 
 function setup({
   navigation = 'navigate',
@@ -29,8 +29,7 @@ function setup({
   fragment?: string;
   assert?: ReturnType<typeof vi.fn<VaultChangeProof['assert']>>;
 } = {}) {
-  window.history.replaceState({}, '', fragment ? `${vaultPath}#${fragment}` : vaultPath);
-  captureChangeFragment(window);
+  window.history.replaceState(fragment ? { changeProofLaunch: fragment } : {}, '', vaultPath);
   vi.spyOn(window.performance, 'getEntriesByType').mockReturnValue([
     { type: navigation } as PerformanceNavigationTiming,
   ]);
@@ -47,6 +46,7 @@ function setup({
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      { provide: APP_BASE_HREF, useValue: '/app/en/' },
       { provide: DocumentNavigation, useValue: { start, pending: signal(false) } },
       { provide: Navigation, useValue: { headingFocus: signal(null) } },
       { provide: SurfaceLinks, useValue: { href: (_surface: string, path: string) => path } },
@@ -57,6 +57,8 @@ function setup({
     .overrideComponent(ConfirmChange, {
       set: { providers: [Action, { provide: VaultChangeProof, useValue: proof }] },
     });
+
+  vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(start);
 
   const fixture = TestBed.createComponent(ConfirmChange);
   const host: HTMLElement = fixture.nativeElement;
@@ -96,7 +98,10 @@ it('asks once after showing the validated action and returns without a click', a
   await ready();
 
   expect(proof.options).toHaveBeenCalledExactlyOnceWith({ launchRef });
-  expect(start).toHaveBeenCalledExactlyOnceWith(completion.returnTo, { replace: true });
+  expect(start).toHaveBeenCalledExactlyOnceWith('/security/password', {
+    replaceUrl: true,
+    state: { changeProofOutcome: 'verified' },
+  });
 });
 
 it('leaves the manual button ready after an automatic refusal and retries with the bound operation', async () => {
@@ -115,7 +120,10 @@ it('leaves the manual button ready after an automatic refusal and retries with t
   await ready();
 
   expect(proof.options).toHaveBeenNthCalledWith(2, { operationId: launch.operationId });
-  expect(start).toHaveBeenCalledExactlyOnceWith(completion.returnTo, { replace: true });
+  expect(start).toHaveBeenCalledExactlyOnceWith('/security/password', {
+    replaceUrl: true,
+    state: { changeProofOutcome: 'verified' },
+  });
 });
 
 it('allows another manual try after cancelling and removes the button when the operation ends', async () => {

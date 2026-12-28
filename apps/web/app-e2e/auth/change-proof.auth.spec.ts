@@ -5,7 +5,13 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 import type { Page } from '@playwright/test';
 import { generate } from 'otplib';
 
-import { confirmationCopy, confirmChange, openPasskeyConfirmation } from './support/change-confirmation';
+import { redirectGoogle } from './support/google-browser';
+import {
+  confirmationCopy,
+  confirmChange,
+  openPasskeyConfirmation,
+  rejectVaultPrompts,
+} from './support/change-confirmation';
 import { button } from './support/combined-passkey';
 import {
   address,
@@ -44,33 +50,6 @@ async function startApp(page: Page, locale: 'en' | 'es' = 'en') {
   return email;
 }
 
-async function rejectVaultPrompts(page: Page, count: number) {
-  let attempts = 0;
-
-  await page.exposeFunction('rejectVaultPrompt', () => ++attempts <= count);
-
-  await page.addInitScript(() => {
-    if (!location.pathname.endsWith('/vault/change-proof')) {
-      return;
-    }
-
-    const get = navigator.credentials.get.bind(navigator.credentials);
-
-    navigator.credentials.get = async (options) => {
-      const reject = (window as Window & { rejectVaultPrompt?: () => Promise<boolean> }).rejectVaultPrompt;
-      const refused = await reject?.();
-
-      if (refused) {
-        throw new DOMException('Synthetic refusal', 'NotAllowedError');
-      }
-
-      return get(options);
-    };
-  });
-
-  return () => attempts;
-}
-
 async function rejectVaultAssertions(page: Page) {
   await page.route('**/change-proof/vault/verify', async (route) => {
     const body = route.request().postDataJSON();
@@ -81,240 +60,222 @@ async function rejectVaultAssertions(page: Page) {
 }
 
 for (const locale of ['en', 'es'] as const) {
-  test(
-    `returns from Vault to the App password step in ${locale}`,
-    area,
-    async ({ page, context, browserName }, info) => {
-      // eslint-disable-next-line playwright/no-skipped-test -- Chromium supplies a disposable platform authenticator.
-      test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn');
+  test(`returns from Vault to the App password step in ${locale}`, area, async ({ page, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- Chromium supplies a disposable platform authenticator.
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn');
 
-      const prompts: boolean[] = [];
-      const vaultWrites: string[] = [];
-      let releasePrompt!: () => void;
-      const prompt = new Promise<void>((resolve) => {
-        releasePrompt = resolve;
-      });
+    const prompts: boolean[] = [];
+    const vaultWrites: string[] = [];
+    let releasePrompt!: () => void;
+    const prompt = new Promise<void>((resolve) => {
+      releasePrompt = resolve;
+    });
 
-      await page.exposeFunction('recordChangeProofPrompt', async (prf: boolean) => {
-        prompts.push(prf);
+    await page.exposeFunction('recordChangeProofPrompt', async (prf: boolean) => {
+      prompts.push(prf);
 
-        await prompt;
-      });
+      await prompt;
+    });
 
-      await page.addInitScript(() => {
-        if (!location.pathname.endsWith('/vault/change-proof')) {
-          return;
-        }
+    await page.addInitScript(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
 
-        const get = navigator.credentials.get.bind(navigator.credentials);
-
-        navigator.credentials.get = async (options) => {
+      navigator.credentials.get = async (options) => {
+        if (location.pathname.endsWith('/vault/change-proof')) {
           const report = (window as Window & { recordChangeProofPrompt?: (prf: boolean) => Promise<void> })
             .recordChangeProofPrompt;
 
           await report?.(Boolean(options?.publicKey?.extensions?.prf));
-
-          return get(options);
-        };
-      });
-
-      page.on('request', (request) => {
-        if (new URL(request.url()).pathname.startsWith('/api/vault')) {
-          vaultWrites.push(request.method());
         }
-      });
 
-      await startApp(page, locale);
+        return get(options);
+      };
+    });
 
-      vaultWrites.length = 0;
-
-      if (locale === 'es') {
-        await context.clearCookies({ name: 'visomi.sid', domain: 'vault.nive.localhost' });
-
-        await page.setViewportSize({ width: 320, height: 740 });
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/vault')) {
+        vaultWrites.push(request.method());
       }
+    });
 
-      await openPasskeyConfirmation(page, locale);
+    await startApp(page, locale);
 
-      await expectNoVaultFrame(page);
+    vaultWrites.length = 0;
 
-      await expect(page.getByRole('heading', { name: confirmationCopy(locale).heading })).toBeFocused();
+    if (locale === 'es') {
+      await page.setViewportSize({ width: 320, height: 740 });
+    }
 
-      await noOverflow(page);
+    await openPasskeyConfirmation(page, locale);
 
-      if (locale === 'es') {
-        await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoVaultFrame(page);
 
-        await page.emulateMedia({ colorScheme: 'light' });
-      }
+    await expect(page.getByRole('heading', { name: confirmationCopy(locale).heading })).toBeFocused();
 
-      await expect.poll(() => prompts).toEqual([false]);
+    await noOverflow(page);
 
-      releasePrompt();
+    if (locale === 'es') {
+      await page.setViewportSize({ width: 390, height: 844 });
 
-      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
 
-      await expect(
-        page.getByRole('heading', { name: locale === 'es' ? 'Nueva contraseña' : 'New password' }),
-      ).toBeFocused();
+    await expect.poll(() => prompts).toEqual([false]);
 
-      if (locale === 'es') {
-        await page.screenshot({ path: info.outputPath('password-entry-390.png'), animations: 'disabled' });
-      }
+    releasePrompt();
 
-      expect(prompts).toEqual([false]);
-      expect(vaultWrites).toHaveLength(0);
-      const stored = await page.evaluate(() => sessionStorage.getItem('nive.change-proof'));
+    await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
 
-      expect(stored).toBeNull();
+    await expect(
+      page.getByRole('heading', { name: locale === 'es' ? 'Nueva contraseña' : 'New password' }),
+    ).toBeFocused();
 
-      await page.goBack();
+    if (locale === 'es') {
+      await page.screenshot({ path: info.outputPath('password-entry-390.png'), animations: 'disabled' });
+    }
 
-      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
+    expect(prompts).toEqual([false]);
+    expect(vaultWrites).toHaveLength(0);
+    const stored = await page.evaluate(() => sessionStorage.getItem('nive.change-proof'));
 
-      const hash = await page.evaluate(() => location.hash);
+    expect(stored).toBeNull();
 
-      expect(hash).toBe('');
-    },
-  );
+    const hash = await page.evaluate(() => location.hash);
+
+    expect(hash).toBe('');
+  });
 }
 
-test('returns to Auth before loading the Google button', area, async ({ page, browserName }, info) => {
-  test.slow();
-  // eslint-disable-next-line playwright/no-skipped-test -- Chromium supplies a disposable platform authenticator.
-  test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn');
+test(
+  'requires change proof before starting Google linking on the shared origin',
+  area,
+  async ({ page, browserName }, info) => {
+    test.slow();
+    // eslint-disable-next-line playwright/no-skipped-test -- Chromium supplies a disposable platform authenticator.
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn');
 
-  const { email } = await shortSignup(page, 'passkey', 'en', false);
+    const { email } = await shortSignup(page, 'passkey', 'en', false);
 
-  await page.goto(surfacePath('vault', '/en/passkey/sign-in?to=auth&signedOut=1'));
+    await page.goto(surfacePath('vault', '/app/en/passkey/sign-in?to=auth&signedOut=1'));
 
-  await button(page, 'Sign in').click();
+    await button(page, 'Sign in').click();
 
-  await expect(page).toHaveURL(/\/en\/welcome/);
+    await expect(page).toHaveURL(/\/en\/welcome/);
 
-  const providerId = randomUUID();
+    const providerId = randomUUID();
 
-  await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body: `window.google = { accounts: { id: {
-        initialize(options) { this.options = options; },
-        cancel() {},
-        renderButton(node) {
-          const button = document.createElement('button');
-          button.textContent = 'Synthetic Google account';
-          button.onclick = () => this.options.callback({
-            credential: ['synthetic-email', this.options.nonce, '${providerId}'].join('.')
-          });
-          node.append(button);
-        }
-      } } };`,
-    }),
-  );
+    await redirectGoogle(page, providerId, true);
 
-  await page.goto(surfacePath('auth', '/es/auth/google/link'));
+    await page.goto(surfacePath('app', '/app/es/security/google'));
 
-  let googleStarted = 0;
+    let googleStarted = 0;
 
-  page.on('request', (request) => {
-    if (request.url().endsWith('/google/start')) {
-      googleStarted++;
-    }
-  });
+    page.on('request', (request) => {
+      if (request.url().endsWith('/google/start')) {
+        googleStarted++;
+      }
+    });
 
-  await button(page, 'Vincular Google').click();
+    await button(page, 'Vincular Google').click();
 
-  expect(googleStarted).toBe(0);
+    expect(googleStarted).toBe(0);
 
-  await expect(button(page, 'Confirmar con llave de acceso')).toBeEnabled();
+    await expect(button(page, 'Confirmar con llave de acceso')).toBeEnabled();
 
-  await page.screenshot({ path: info.outputPath('google-link-confirm-390.png'), animations: 'disabled' });
+    await page.screenshot({ path: info.outputPath('google-link-confirm-390.png'), animations: 'disabled' });
 
-  const start = page.waitForResponse('**/google/start');
+    await confirmChange(page, { passkey: true }, 'es');
 
-  await confirmChange(page, { passkey: true }, 'es');
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/security/google'));
 
-  await expect(page).toHaveURL(surfacePath('auth', '/es/auth/google/link'));
+    expect(googleStarted).toBe(0);
 
-  const started = await start;
+    const provider = button(page, 'Continuar con Google');
 
-  expect(started.ok()).toBe(true);
-  expect(googleStarted).toBe(1);
-  const stored = await page.evaluate(() => sessionStorage.getItem('nive.change-proof'));
+    await expect(provider).toBeVisible();
 
-  expect(stored).toBeNull();
-  const provider = button(page, 'Synthetic Google account');
+    const stored = await page.evaluate(() => sessionStorage.getItem('nive.change-proof'));
 
-  await expect(provider).toBeVisible();
+    expect(stored).toBeNull();
 
-  await page.screenshot({ path: info.outputPath('google-link-390.png'), animations: 'disabled' });
+    await page.screenshot({ path: info.outputPath('google-link-390.png'), animations: 'disabled' });
 
-  await provider.click();
+    const start = page.waitForResponse('**/google/start');
 
-  await expect(page.getByRole('heading', { name: 'Revisa tu correo de Google', exact: true })).toBeFocused();
+    await provider.click();
 
-  await page.screenshot({ path: info.outputPath('google-code-390.png'), animations: 'disabled' });
+    const startResponse = await start;
 
-  const providerCode = await readMailCode(`${providerId}@example.test`);
+    expect(startResponse.ok()).toBe(true);
+    expect(googleStarted).toBe(1);
 
-  await page.getByLabel('Código de verificación', { exact: true }).fill(providerCode);
+    await page.getByRole('link', { name: 'Choose account' }).click();
 
-  await button(page, 'Verificar').click();
+    await expect(page.getByRole('heading', { name: 'Revisa tu correo de Google', exact: true })).toBeFocused();
 
-  await expect(page.getByText('Google está vinculado a tu cuenta.', { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('google-code-390.png'), animations: 'disabled' });
 
-  await page.goto(surfacePath('vault', '/es/vault/passkeys'));
+    const providerCode = await readMailCode(`${providerId}@example.test`);
 
-  const removePasskey = button(page, 'Quita la llave de acceso');
+    await page.getByLabel('Código de verificación', { exact: true }).fill(providerCode);
 
-  await removePasskey.click();
+    await button(page, 'Verificar').click();
 
-  await removePasskey.last().click();
+    await expect(page.getByRole('status').filter({ hasText: 'Google está vinculado a tu cuenta.' })).toBeVisible();
 
-  await expect(button(page, 'Confirmar con llave de acceso')).toBeVisible();
+    await page.goto(surfacePath('vault', '/app/es/vault/passkeys'));
 
-  const title = page.getByRole('heading', { name: 'Confirma que eres tú', exact: true });
+    const removePasskey = button(page, 'Quita la llave de acceso');
 
-  await expect(title).toHaveClass(/workspace-title/);
+    await removePasskey.click();
 
-  await page.screenshot({ path: info.outputPath('passkey-removal-confirm-390.png'), animations: 'disabled' });
+    await removePasskey.last().click();
 
-  await button(page, 'Cancelar').last().click();
+    await expect(button(page, 'Confirmar con llave de acceso')).toBeVisible();
 
-  const googleSettings = '/security/google';
+    const title = page.getByRole('heading', { name: 'Confirma que eres tú', exact: true });
 
-  await page.goto(signInDestination('es', googleSettings, true));
+    await expect(title).toHaveClass(/workspace-title/);
 
-  await button(page, 'Entrar').click();
+    await page.screenshot({ path: info.outputPath('passkey-removal-confirm-390.png'), animations: 'disabled' });
 
-  await expect(page).toHaveURL(surfacePath('app', '/es/security/google'));
+    await button(page, 'Cancelar').last().click();
 
-  await button(page, 'Desvincular Google').click();
+    const googleSettings = '/security/google';
 
-  await page.screenshot({ path: info.outputPath('google-unlink-warning-390.png'), animations: 'disabled' });
+    await page.goto(signInDestination('es', googleSettings, true));
 
-  await button(page, 'Confirmar').click();
+    await button(page, 'Entrar').click();
 
-  await expect(button(page, 'Confirmar con llave de acceso')).toBeVisible();
+    await expect(page).toHaveURL(surfacePath('app', '/app/es/security/google'));
 
-  await page.screenshot({ path: info.outputPath('google-unlink-confirm-390.png'), animations: 'disabled' });
+    await button(page, 'Desvincular Google').click();
 
-  await waitForRequestWindow();
+    await page.screenshot({ path: info.outputPath('google-unlink-warning-390.png'), animations: 'disabled' });
 
-  const unlinked = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'DELETE' && new URL(response.url()).pathname.startsWith('/api/auth/google/'),
-    { timeout: 15_000 },
-  );
+    await button(page, 'Confirmar').click();
 
-  await confirmChange(page, { email }, 'es');
+    await expect(button(page, 'Confirmar con llave de acceso')).toBeVisible();
 
-  const unlinkResponse = await unlinked;
+    await page.screenshot({ path: info.outputPath('google-unlink-confirm-390.png'), animations: 'disabled' });
 
-  expect(unlinkResponse.ok()).toBe(true);
+    await waitForRequestWindow();
 
-  await expect(button(page, 'Desvincular Google')).toHaveCount(0);
-});
+    const unlinked = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'DELETE' && new URL(response.url()).pathname.startsWith('/api/auth/google/'),
+      { timeout: 15_000 },
+    );
+
+    await confirmChange(page, { email }, 'es');
+
+    const unlinkResponse = await unlinked;
+
+    expect(unlinkResponse.ok()).toBe(true);
+
+    await expect(button(page, 'Desvincular Google')).toHaveCount(0);
+  },
+);
 
 for (const reason of ['cancel', 'reload', 'expired', 'another account', 'wrong passkey'] as const) {
   test(`returns to settings after ${reason} in Vault`, area, async ({ page, context, browser, browserName }) => {
@@ -335,8 +296,26 @@ for (const reason of ['cancel', 'reload', 'expired', 'another account', 'wrong p
         await signup(signedIn);
 
         const cookies = await other.cookies(surfacePath('vault', '/'));
+        const cookie = cookies.find(({ name }) => name === 'visomi.sid')!;
+        const otherSession = await other.request.get(surfacePath('app', '/api/auth/session'));
+        const { csrfToken } = await otherSession.json();
 
-        await context.addCookies(cookies.filter(({ name }) => name === 'visomi.sid'));
+        await page.route(
+          '**/change-proof/vault/launch',
+          async (route) => {
+            const rejection = await context.request.post(route.request().url(), {
+              data: route.request().postDataJSON(),
+              headers: {
+                origin: new URL(page.url()).origin,
+                cookie: `${cookie.name}=${cookie.value}`,
+                'x-csrf-token': csrfToken,
+              },
+            });
+
+            await route.fulfill({ response: rejection });
+          },
+          { times: 1 },
+        );
       } finally {
         await other.close();
       }
@@ -378,9 +357,7 @@ for (const reason of ['cancel', 'reload', 'expired', 'another account', 'wrong p
 
       await expect(button(page, 'Confirm with a passkey')).toBeEnabled();
     } else if (reason !== 'cancel') {
-      await expect(page.getByRole('alert')).toContainText(
-        reason === 'another account' ? 'This change belongs to another account' : 'Confirmation expired',
-      );
+      await expect(page.getByRole('alert')).toContainText('Confirmation expired');
     }
 
     if (reason === 'reload') {
@@ -391,7 +368,7 @@ for (const reason of ['cancel', 'reload', 'expired', 'another account', 'wrong p
 
     await button(page, 'Go back').click();
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/security/password'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/security/password'));
 
     await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
 
@@ -464,7 +441,7 @@ test('cancelling a manual prompt can be retried on the same Vault page', area, a
 
   await expect(passkey).toBeEnabled();
 
-  await expect(page).toHaveURL(surfacePath('vault', '/es/vault/change-proof'));
+  await expect(page).toHaveURL(surfacePath('vault', '/app/es/vault/change-proof'));
 
   await page.screenshot({ path: info.outputPath('vault-confirmation-retry-390.png'), animations: 'disabled' });
 
@@ -535,14 +512,14 @@ test(
 
     await expect(page.getByRole('heading', { name: 'New password', exact: true })).toBeFocused();
 
-    expect(returnTo).toMatch(/#[\w-]{43}$/);
+    expect(new URL(returnTo).hash).toBe('');
 
     const other = await context.newPage();
 
     try {
       await other.goto(returnTo);
 
-      await expect(other.getByRole('alert')).toContainText('Confirmation expired');
+      await expect(button(other, 'Add a password')).toBeEnabled();
 
       await expect(other.getByLabel('New password', { exact: true })).toHaveCount(0);
 
@@ -563,7 +540,7 @@ test('confirms with the current email before sending the new-address code', area
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
 
-  await page.goto(surfacePath('app', '/es/account'));
+  await page.goto(surfacePath('app', '/app/es/account'));
 
   await page.route(
     '**/email/change/request',
@@ -615,7 +592,7 @@ test(
     const requester = await requesterContext.newPage();
 
     try {
-      await requester.goto(surfacePath('auth', '/es/auth/device-approval'));
+      await requester.goto(surfacePath('auth', '/app/es/auth/device-approval'));
 
       await submitEmailEntry(requester, email);
 
@@ -624,16 +601,16 @@ test(
       await expect(request).toBeVisible();
 
       const requestLink = await request.getAttribute('href');
-      const review = new URL(requestLink!);
+      const review = new URL(requestLink!, requester.url());
       const code = await requester.locator('p.font-mono').innerText();
-      const reviewPath = review.pathname.replace(/^\/(?:en|es)/, '') + review.search;
+      const reviewPath = review.pathname.replace(/^\/app\/(?:en|es)/, '') + review.search;
 
       await page.goto(signInDestination('es', reviewPath, true));
 
       await button(page, 'Entrar').click();
 
       await expect(page).toHaveURL(
-        (url) => url.pathname === '/es/security/devices/review' && url.search === review.search,
+        (url) => url.pathname === '/app/es/security/devices/review' && url.search === review.search,
       );
 
       await button(page, 'Aprobar solicitud').click();
@@ -644,7 +621,7 @@ test(
 
       await confirmChange(page, { passkey: true }, 'es');
 
-      await expect(page).toHaveURL(surfacePath('app', '/es/security/devices/review'));
+      await expect(page).toHaveURL(surfacePath('app', '/app/es/security/devices/review'));
 
       const heading = page.getByRole('heading', { name: 'Escribe el código del otro dispositivo' });
 
@@ -682,7 +659,7 @@ test('sets up, replaces and removes an authenticator after confirming', area, as
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
 
-  await page.goto(surfacePath('app', '/es/security/totp'));
+  await page.goto(surfacePath('app', '/app/es/security/totp'));
 
   await button(page, 'Configurar app autenticadora').click();
 
@@ -724,7 +701,7 @@ test('sets up, replaces and removes an authenticator after confirming', area, as
     maskColor: '#a1a1aa',
   });
 
-  await page.goto(surfacePath('app', '/es/security/recovery-codes'));
+  await page.goto(surfacePath('app', '/app/es/security/recovery-codes'));
 
   await button(page, 'Reemplazar códigos de respaldo').click();
 
@@ -736,7 +713,7 @@ test('sets up, replaces and removes an authenticator after confirming', area, as
 
   await page.screenshot({ path: info.outputPath('authenticator-recent-390.png'), animations: 'disabled' });
 
-  await page.goto(surfacePath('app', '/es/security/totp'));
+  await page.goto(surfacePath('app', '/app/es/security/totp'));
 
   await button(page, 'Reemplazar app autenticadora').click();
 
@@ -771,7 +748,7 @@ test('sets up, replaces and removes an authenticator after confirming', area, as
 
   await expect(backupCodes).toHaveCount(10);
 
-  await page.goto(surfacePath('app', '/es/security/totp'));
+  await page.goto(surfacePath('app', '/app/es/security/totp'));
 
   await button(page, 'Desactivar app autenticadora').click();
 

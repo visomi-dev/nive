@@ -3,8 +3,6 @@ import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http'
 import { inject } from '@angular/core';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 
-import { webSurface } from '../../shared/web-surface';
-
 import { Session } from './session';
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
@@ -22,17 +20,12 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     return throwError(() => new HttpErrorResponse({ status: 0 }));
   }
 
-  const local =
-    webSurface(document) === 'auth' && url.pathname.startsWith('/api/auth/')
-      ? request.clone({ url: url.pathname.slice('/api'.length) + url.search })
-      : request;
-
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-    return next(local);
+    return next(request);
   }
 
   return from(session.token()).pipe(
-    switchMap((token) => next(local.clone({ setHeaders: { 'X-CSRF-Token': token } }))),
+    switchMap((token) => next(request.clone({ setHeaders: { 'X-CSRF-Token': token } }))),
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse && error.error?.error === 'csrf_invalid') {
         session.invalidateToken();

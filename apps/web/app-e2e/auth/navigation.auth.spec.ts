@@ -9,7 +9,7 @@ test.describe('navigation with classic scrollbars', area, () => {
   test('keeps content width stable across loading, taller pages and language changes', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in/other'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-in/other'));
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 

@@ -1,5 +1,8 @@
 @import '../../../../styles.base.css';
+@import '../vault/src/app/shared/workspace-canvas.css';
 @source './';
+@source '../auth/src';
+@source '../vault/src';
 @source '../../../../libs/web/frontend/ui/src';
 @source '../../../../libs/web/frontend/angular/src';
 
@@ -10,8 +13,16 @@
     scrollbar-gutter: stable;
   }
 
-  html:has(app-shell) {
+  html:has(app-shell, #mobile-navigation:modal, [data-home-entry-cover]) {
     scrollbar-gutter: auto;
+  }
+
+  html:has(app-shell:not(.account-shell)),
+  body:has(app-shell:not(.account-shell)) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -78,4 +89,13 @@
   to {
     visibility: visible;
   }
+}
+
+.setup-frame [data-slot='page-content'] {
+  padding-block: 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.setup-frame app-auth-feedback:empty {
+  display: none;
 }

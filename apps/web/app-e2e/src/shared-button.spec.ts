@@ -2,7 +2,7 @@ import { expect, test } from './support/fixtures';
 
 for (const locale of ['en', 'es']) {
   test(`reuses the password visibility button after SSR in ${locale}`, { tag: '@shell' }, async ({ page, request }) => {
-    const path = `/${locale}/auth/sign-in/password`;
+    const path = `/app/${locale}/auth/sign-in/password`;
     const response = await request.get(path);
     const html = await response.text();
 
@@ -59,7 +59,7 @@ test('serves the native password button without JavaScript', { tag: '@shell' }, 
   try {
     const page = await context.newPage();
 
-    await page.goto('/en/auth/sign-in/password');
+    await page.goto('/app/en/auth/sign-in/password');
 
     await expect(page.locator('button[aria-controls=account-password]')).toBeVisible();
 

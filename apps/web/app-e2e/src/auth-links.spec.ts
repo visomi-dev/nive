@@ -1,10 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { authSurface, expect, test } from './support/fixtures';
+import { expect, test } from './support/fixtures';
 
 type AuthLink = {
   href: string;
-  alignment?: 'row' | 'account';
+  alignment?: 'row' | 'center';
 };
 
 const row = (href: string): AuthLink => ({ href, alignment: 'row' });
@@ -15,26 +15,23 @@ for (const [locale, passwordLabel] of [
   ['en', 'Use a password'],
   ['es', 'Usar contraseña'],
 ]) {
-  const authPath = (path: string) => `/${locale}/auth/${path}`;
+  const vaultPath = (path: string) => `/app/${locale}/passkey/${path}`;
+  const authPath = (path: string) => `/app/${locale}/auth/${path}`;
 
   test(
     `${locale}: authentication links keep their hierarchy and destinations`,
     { tag: ['@sign-in', '@sign-up', '@i18n'] },
     async ({ page }, testInfo) => {
-      const surface = authSurface(testInfo);
-      const vault = String(testInfo.project.metadata['vaultOrigin']);
-      const authUrl = (path: string) => new URL(authPath(path), surface).href;
-      const vaultUrl = (path: string) => new URL(`/${locale}/passkey/${path}`, vault).href;
-      const signUp = vaultUrl('sign-up');
-      const entry = vaultUrl('sign-in');
-      const recovery = vaultUrl('recovery');
+      const signUp = vaultPath('sign-up');
+      const entry = vaultPath('sign-in');
+      const recovery = vaultPath('recovery');
       const main = page.getByRole('main');
       const title = main.getByRole('heading', { level: 1 });
       const links = main.getByRole('link');
       const submit = main.locator('button[type="submit"]');
 
       // Reuse same-origin client navigation so the visual matrix stays within the SSR request limit.
-      await page.goto(authUrl('sign-up'));
+      await page.goto(signUp);
 
       for (const theme of ['light', 'dark'] as const) {
         for (const width of [375, 1440]) {
@@ -75,18 +72,18 @@ for (const [locale, passwordLabel] of [
           await checkPage(
             signUp,
             'passkey-sign-up',
-            [row(authUrl('sign-up/password')), { href: entry, alignment: 'account' }],
+            [row(authPath('sign-up/password')), { href: entry, alignment: 'center' }],
             submit,
           );
 
           await expect(links.first()).toHaveAccessibleName(passwordLabel);
 
-          await followLink(page, authUrl('sign-up/password'));
+          await followLink(page, authPath('sign-up/password'));
 
           await checkPage(
-            authUrl('sign-up/password'),
+            authPath('sign-up/password'),
             'sign-up-password',
-            [row(signUp), { href: authPath('sign-in'), alignment: 'account' }],
+            [row(signUp), { href: authPath('sign-in'), alignment: 'center' }],
             submit,
           );
 
@@ -97,7 +94,7 @@ for (const [locale, passwordLabel] of [
           await checkPage(
             entry,
             'passkey-sign-in',
-            [row(authUrl('sign-in/password')), row(recovery), { href: signUp }],
+            [row(authPath('sign-in/password')), row(recovery), { href: signUp }],
             main.getByRole('button'),
           );
 
@@ -106,10 +103,10 @@ for (const [locale, passwordLabel] of [
           await followLink(page, recovery);
 
           // Vault recovery requires its API to offer the Auth link.
-          await page.goto(authUrl('recovery'));
+          await page.goto(authPath('recovery'));
 
           await checkPage(
-            authUrl('recovery'),
+            authPath('recovery'),
             'recovery',
             ['device-approval', 'forgot-password', 'sign-in'].map((path) => ({ href: authPath(path) })),
             submit,
@@ -118,19 +115,16 @@ for (const [locale, passwordLabel] of [
 
           await followLink(page, authPath('forgot-password'));
 
-          await checkPage(authUrl('forgot-password'), 'forgot-password', [{ href: authPath('sign-in') }], submit);
+          await checkPage(authPath('forgot-password'), 'forgot-password', [{ href: authPath('sign-in') }], submit);
 
           await followLink(page, authPath('sign-in'));
 
-          // With no session API the client guard cannot redirect, but the document request still must.
-          await page.reload();
+          await page.goto(entry);
 
-          await expect(page).toHaveURL(entry);
-
-          await followLink(page, authUrl('sign-in/password'));
+          await followLink(page, authPath('sign-in/password'));
 
           await checkPage(
-            authUrl('sign-in/password'),
+            authPath('sign-in/password'),
             'sign-in-password',
             [row(entry), row(authPath('forgot-password'))],
             submit,
@@ -138,16 +132,16 @@ for (const [locale, passwordLabel] of [
 
           await checkPasswordFocus(page, submit, links);
 
-          await expect(page).toHaveURL(authUrl('forgot-password'));
+          await expect(page).toHaveURL(authPath('forgot-password'));
 
-          await page.goto(authUrl('sign-in/other'));
+          await page.goto(authPath('sign-in/other'));
 
           // The sign-in chooser shows its retry state when the session API is unavailable.
-          await checkPage(authUrl('sign-in/other'), 'sign-in-other', []);
+          await checkPage(authPath('sign-in/other'), 'sign-in-other', []);
 
-          await page.goto(authUrl('sign-up/other'));
+          await page.goto(authPath('sign-up/other'));
 
-          await checkPage(authUrl('sign-up/other'), 'sign-up-other', [row(authPath('sign-up/password')), row(signUp)]);
+          await checkPage(authPath('sign-up/other'), 'sign-up-other', [row(authPath('sign-up/password')), row(signUp)]);
 
           await followLink(page, signUp);
         }
@@ -227,21 +221,20 @@ async function checkLinks(
 
     expect(box.height).toBeGreaterThanOrEqual(44);
 
-    if (alignment === 'account') {
-      const line = link.locator('..');
-      const lineBox = await visibleBox(line);
-      const text = await textBounds(line);
+    if (alignment === 'row') {
+      await expect(link).toHaveClass(/\bworkspace-row\b/);
 
-      expect(Math.abs(lineBox.x - titleX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.x - titleX)).toBeLessThanOrEqual(1);
+    } else if (alignment === 'center') {
+      const paragraph = link.locator('..');
+      const paragraphBox = await visibleBox(paragraph);
+      const contentBox = await textBounds(paragraph);
 
-      expect(Math.abs(text.left + text.width / 2 - (lineBox.x + lineBox.width / 2))).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(contentBox.left + contentBox.width / 2 - paragraphBox.x - paragraphBox.width / 2),
+      ).toBeLessThanOrEqual(1);
     } else {
-      if (alignment === 'row') {
-        await expect(link).toHaveClass(/\bworkspace-row\b/);
-      }
-
-      const text = await textBounds(link);
-      const linkX = alignment === 'row' ? box.x : text.left;
+      const { left: linkX } = await textBounds(link);
 
       expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
     }

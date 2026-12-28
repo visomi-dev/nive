@@ -1,8 +1,6 @@
-import { DOCUMENT } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 
-import { SurfaceLinks } from '../../../shared/surface-links';
-import { webSurface } from '../../../shared/web-surface';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { LoadingSkeleton, Button, Heading, Text, Link, Card, Alert } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
@@ -21,12 +19,13 @@ import { Methods, type MethodsView } from '../../session/methods';
 import { Session } from '../../session/session';
 import type { Pending } from '../../session/models';
 import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { Google, type GoogleResult } from '../google';
+import { Google } from '../google';
 import { GoogleButton } from '../google-button/google-button';
 
 @Component({
   selector: 'app-manage-google',
   imports: [
+    RouterLink,
     LoadingSkeleton,
     NavigationHeading,
     Button,
@@ -44,12 +43,11 @@ import { GoogleButton } from '../google-button/google-button';
   templateUrl: './manage.html',
 })
 export class ManageGoogle {
-  private readonly document = inject(DOCUMENT);
   private readonly google = inject(Google);
   private readonly api = inject(Methods);
   private readonly navigation = inject(AuthNavigation);
 
-  protected readonly links = inject(SurfaceLinks);
+  protected readonly googleFailed = inject(ActivatedRoute).snapshot.queryParamMap.get('google') === 'failed';
   protected readonly proof = inject(ChangeProof);
 
   protected readonly authorized = signal<ChangeProofRef | undefined>(undefined);
@@ -69,17 +67,6 @@ export class ManageGoogle {
     this.methods.set(methods);
 
     await this.session.loadProviders();
-  }
-
-  linked(result: GoogleResult): void {
-    this.authorized.set(undefined);
-
-    if ('access' in result) {
-      this.linkedHere.set(true);
-      void this.action.run(() => this.reload(), { name: 'load' });
-    } else if (result.factor === 'email') {
-      this.pending.set(result);
-    }
   }
 
   verify(code: string): void {
@@ -146,9 +133,6 @@ export class ManageGoogle {
     }
   }
 
-  protected readonly canLinkHere = () =>
-    webSurface(this.document) !== 'app' && !this.document.location?.pathname.includes('/security/google');
-
   protected cancelUnlink(trigger: HTMLButtonElement): void {
     this.confirm.set(null);
     trigger.focus();
@@ -181,5 +165,23 @@ export class ManageGoogle {
     );
   }
 
-  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload(), { name: 'load' }));
+  private readonly initialize = afterNextRender(
+    () =>
+      void this.action.run(
+        async () => {
+          await this.reload();
+
+          if (!this.session.providers()?.google?.enabled) {
+            return;
+          }
+
+          const { pending } = await this.google.pending();
+
+          if (pending?.entry === 'security' && pending.factor === 'email') {
+            this.pending.set(pending);
+          }
+        },
+        { name: 'load' },
+      ),
+  );
 }

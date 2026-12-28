@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 for (const [adapter, host, path] of [
   ['Astro', 'www.nive.localhost', '/en/'],
-  ['Angular', 'auth.nive.localhost', '/en/auth/sign-in/other'],
+  ['Angular', 'www.nive.localhost', '/app/en/auth/sign-in/other'],
 ]) {
   function pageUrl(): string {
     const url = new URL(path, test.info().project.use.baseURL);

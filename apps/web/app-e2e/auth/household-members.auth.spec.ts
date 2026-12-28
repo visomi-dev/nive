@@ -177,7 +177,7 @@ for (const [title, completeDuringClick] of [
 
       const memberEmail = await signup(member);
 
-      await owner.goto('/en/personal');
+      await owner.goto('/app/en/personal');
 
       await setupPersonalVault(owner, 'pin');
 
@@ -269,13 +269,13 @@ test(
       const memberEmail = await signup(member);
       const survivorEmail = await signup(survivor);
 
-      await survivor.goto('/en/personal');
+      await survivor.goto('/app/en/personal');
 
       const words = await setupPersonalVault(survivor, 'pin');
 
       await publishLedgerAccount(survivor, 'Synthetic survivor personal cash');
 
-      await owner.goto('/en/personal');
+      await owner.goto('/app/en/personal');
 
       await setupPersonalVault(owner, 'pin', '072461');
 

@@ -11,7 +11,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 import {
   addExpense,
   createHousehold,
@@ -107,7 +107,7 @@ test(
 
       await signup(page);
 
-      await page.goto('/en/personal');
+      await page.goto('/app/en/personal');
 
       await setupPersonalVault(page, 'pin', '072461');
 
@@ -242,7 +242,7 @@ test(
 
       const detail = new URL(page.url());
 
-      expect(detail.pathname).toBe('/en/household/expenses/detail');
+      expect(detail.pathname).toBe('/app/en/household/expenses/detail');
       expect(detail.search).toBe('');
       expect(detail.hash).toMatch(/^#expense-[a-f0-9-]{36}$/);
 
@@ -254,7 +254,7 @@ test(
 
       await page.getByRole('link', { name: 'Edit', exact: true }).click();
 
-      await expect(page).toHaveURL(`/en/household/expenses/edit${detail.hash}`);
+      await expect(page).toHaveURL(`/app/en/household/expenses/edit${detail.hash}`);
 
       await expect(page.getByLabel('Description', { exact: true })).toHaveValue('Despensa');
 
@@ -448,7 +448,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   await page.clock.install();
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', '072461');
 
@@ -460,7 +460,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-  await expect(page).toHaveURL('/en/personal');
+  await expect(page).toHaveURL('/app/en/personal');
 
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible(householdSync);
 
@@ -621,7 +621,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', '072461');
 
@@ -684,7 +684,7 @@ test(
 
     expect(attempts).toBe(1);
 
-    await expect(page).toHaveURL('/en/household/settings/delete');
+    await expect(page).toHaveURL('/app/en/household/settings/delete');
 
     await expect(page.getByText(/also lose the household changes that haven’t synced/)).toBeVisible();
 
@@ -706,7 +706,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', '072461');
 
@@ -722,7 +722,7 @@ test(
     const entryId = detail.hash.slice('#expense-'.length);
     const requests: string[] = [];
 
-    expect(detail.pathname).toBe('/en/household/expenses/detail');
+    expect(detail.pathname).toBe('/app/en/household/expenses/detail');
     expect(entryId).toMatch(/^[a-f0-9-]{36}$/);
 
     page.on('request', (request) => requests.push(request.url()));
@@ -733,18 +733,12 @@ test(
 
     await page.reload();
 
-    await openSignInMethods(page);
-
-    const passwordSignIn = page.getByRole('link', { name: 'Sign in with a password', exact: true });
-
-    await expect(passwordSignIn).toBeVisible(householdSync);
+    await openPasswordSignIn(page);
 
     const signIn = new URL(page.url());
 
     expect(signIn.searchParams.get('returnTo')).toBe('/household/expenses/detail');
     expect(signIn.href).not.toContain(entryId);
-
-    await passwordSignIn.click();
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 

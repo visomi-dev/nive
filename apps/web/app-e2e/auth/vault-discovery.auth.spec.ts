@@ -19,7 +19,7 @@ async function setupReturningVault(page: Page): Promise<void> {
 
   await signup(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', pin);
 
@@ -128,7 +128,7 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
   expect(lockBrand?.y).toBe(waitingTop);
 }
 
-for (const path of ['/en/home', '/en/personal']) {
+for (const path of ['/app/en/home', '/app/en/personal']) {
   test(
     `waits for ${path} vault discovery on both enrolled and new devices`,
     { tag: '@vault-unlock' },
@@ -166,7 +166,7 @@ test(
   async ({ page }) => {
     await setupReturningVault(page);
 
-    await page.goto('/en/menu');
+    await page.goto('/app/en/menu');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Menu', exact: true })).toBeVisible();
 
@@ -177,7 +177,7 @@ test(
       'Menu',
     ]);
 
-    const destination = surfacePath('vault', '/en/menu/security');
+    const destination = surfacePath('vault', '/app/en/menu/security');
 
     await expectQuietVaultDiscovery(page, destination, 'Your PIN');
 
@@ -195,7 +195,7 @@ test(
   async ({ page }) => {
     await setupReturningVault(page);
 
-    const destination = surfacePath('vault', '/en/welcome/agent?signIn=1');
+    const destination = surfacePath('vault', '/app/en/welcome/agent?signIn=1');
 
     await expectQuietVaultDiscovery(page, destination, 'Your PIN');
 
@@ -214,7 +214,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await page.route('**/api/vault/workspaces?*', (route) => route.fulfill({ status: 400 }), { times: 1 });
 
-  await page.goto('/en/home');
+  await page.goto('/app/en/home');
 
   await expect(page.getByRole('status').filter({ hasText: 'We couldn’t load your data.' })).toBeVisible();
 
@@ -240,7 +240,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeFocused();
 
-  await expect(page).toHaveURL('/en/home');
+  await expect(page).toHaveURL('/app/en/home');
 
   const personal = await holdVaultDirectory(page);
 

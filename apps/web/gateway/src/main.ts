@@ -134,14 +134,17 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
     );
   }
 
-  const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
+  const {
+    GOOGLE_AUTH_CLIENT_ID: googleClientId,
+    GOOGLE_AUTH_CLIENT_SECRET: googleClientSecret,
+    AUTH_TOTP_ENCRYPTION_KEY: totpKey,
+  } = process.env;
   const config = api.authConfig({
-    origin: origins.vault,
-    authOrigin: origins.auth,
-    appOrigin: origins.app,
-    siteOrigin: origins.site,
+    origin: origins.site,
+    runtimeOrigin: origins.vault,
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
+    googleClientSecret,
     totpKey: totpKey?.length ? totpKey : undefined,
   });
 
@@ -167,17 +170,13 @@ function resolveEntry(configured: string | undefined, fallback: string): URL {
 function configureApplication({
   api,
   site,
-  accountAngular,
-  authAngular,
-  vaultAngular,
+  angular,
   origins,
   siteAssets,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
-  accountAngular: Awaited<ReturnType<typeof loadApplication>>;
-  authAngular: Awaited<ReturnType<typeof loadApplication>>;
-  vaultAngular: Awaited<ReturnType<typeof loadApplication>>;
+  angular: Awaited<ReturnType<typeof loadApplication>>;
   origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
 }) {
@@ -199,16 +198,11 @@ function configureApplication({
 
   return createGatewayApp({
     origins,
-    entryDirectory: process.env.ENTRY_ASSETS_PATH
-      ? resolvePath(process.env.ENTRY_ASSETS_PATH)
-      : fileURLToPath(new URL('./entries/', import.meta.url)),
     visits,
     ...(backupObjects ? { backupObjects } : {}),
     api,
     site,
-    accountApplication: accountAngular,
-    authApplication: authAngular,
-    vaultApplication: vaultAngular,
+    application: angular,
     auth,
     observability,
     staticDirectory: process.env.STATIC_ASSETS_PATH
@@ -240,16 +234,8 @@ async function bootstrap() {
 
   const entry = resolveEntry(process.env.API_APP_PATH, '../api/app.js');
   const siteEntry = resolveEntry(process.env.SITE_APP_PATH, '../site/server/entry.mjs');
-  const accountEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
-  const authEntry = resolveEntry(process.env.AUTH_APP_PATH, '../auth/server/server.mjs');
-  const vaultEntry = resolveEntry(process.env.VAULT_APP_PATH, '../vault/server/server.mjs');
-  const [api, site, accountAngular, authAngular, vaultAngular] = await Promise.all([
-    loadApi(entry),
-    loadSite(siteEntry),
-    loadApplication(accountEntry),
-    loadApplication(authEntry),
-    loadApplication(vaultEntry),
-  ]);
+  const appEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
+  const [api, site, angular] = await Promise.all([loadApi(entry), loadSite(siteEntry), loadApplication(appEntry)]);
 
   if (stopping) {
     return;
@@ -272,9 +258,7 @@ async function bootstrap() {
   const application = configureApplication({
     api,
     site,
-    accountAngular,
-    authAngular,
-    vaultAngular,
+    angular,
     origins,
     siteAssets,
   });

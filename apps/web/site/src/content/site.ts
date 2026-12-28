@@ -20,13 +20,8 @@ export function sitePath(locale: SiteLocale, page: SitePage): string {
   return `/${locale}/${paths[page]}`;
 }
 
-export function applicationPath(locale: SiteLocale, locals: object, action: 'sign-in' | 'sign-up' = 'sign-in'): string {
-  const origin =
-    'vaultOrigin' in locals && typeof locals.vaultOrigin === 'string'
-      ? locals.vaultOrigin
-      : (import.meta.env.VAULT_ORIGIN ?? process.env.VAULT_ORIGIN ?? 'http://vault.nive.localhost:8080');
-
-  return new URL(`/${locale}/passkey/${action}`, origin).href;
+export function applicationPath(locale: SiteLocale, action: 'sign-in' | 'sign-up' = 'sign-in'): string {
+  return `/app/${locale}/passkey/${action}`;
 }
 
 export function isSiteLocale(value: string | undefined): value is SiteLocale {

@@ -9,7 +9,7 @@ import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 const area = { tag: ['@telemetry', '@consent', '@gateway'] };
 
 function missingPage(locale = 'en'): string {
-  return `${String(test.info().project.metadata['vaultOrigin'])}/${locale}/missing-page`;
+  return `${String(test.info().project.metadata['siteOrigin'])}/app/${locale}/missing-page`;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 
   await ensureAppWorkerControlsPage(page, 'en');
 
-  // A saved choice exercises initial document performance without collecting before opt-in.
+  // Site consent must not activate a browser producer in the app.
   await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 });
 
@@ -67,15 +67,13 @@ test('uses a fresh CSP nonce per response for SSR and hydration scripts', area, 
   expect(new Set(nonces).size).toBe(nonces.length);
 });
 
-test('keeps browser telemetry off on the vault origin with stored consent', area, async ({ page, request }) => {
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip(test.info().project.name !== 'gateway-angular-chromium', 'Exercises the split gateway.');
+test('keeps browser telemetry off in the app with stored site consent', area, async ({ page, request }) => {
   const observed: string[] = [];
 
   page.on('request', (outgoing) => {
     const path = new URL(outgoing.url()).pathname;
 
-    if (path.startsWith('/telemetry/')) {
+    if (path.includes('/telemetry/')) {
       observed.push(path);
     }
   });
@@ -85,12 +83,12 @@ test('keeps browser telemetry off on the vault origin with stored consent', area
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
   const [configuration, intake] = await Promise.all([
-    request.get(new URL('/telemetry/config', missingPage()).href),
-    request.post(new URL('/telemetry/errors', missingPage()).href, { data: {} }),
+    request.get(new URL('telemetry/config', missingPage()).href),
+    request.post(new URL('telemetry/errors', missingPage()).href, { data: {} }),
   ]);
 
   expect(observed).toEqual([]);
-  expect([configuration.status(), intake.status()]).toEqual([404, 404]);
+  expect([configuration.status(), intake.status()]).toEqual([404, 405]);
 });
 
 test('keeps Angular source maps private', area, async ({ request }) => {

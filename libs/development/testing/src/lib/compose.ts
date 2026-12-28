@@ -140,15 +140,7 @@ export async function prepareTestAppBuild(owner: TestCompose) {
   const entrypoints =
     owner.app === 'web-api'
       ? ['api/main.js']
-      : [
-          'gateway/main.js',
-          'api/app.js',
-          'app/server/server.mjs',
-          'auth/server/server.mjs',
-          'vault/server/server.mjs',
-          'site/server/entry.mjs',
-          'realtime/app.js',
-        ];
+      : ['gateway/main.js', 'api/app.js', 'app/server/server.mjs', 'site/server/entry.mjs', 'realtime/app.js'];
 
   for (const entrypoint of entrypoints) {
     try {
@@ -244,10 +236,10 @@ export function runTestCompose(
         MINIO_PORT: '',
         MINIO_CONSOLE_PORT: '',
         TEST_S3_HOST_PORT: '',
-        SITE_ORIGIN: `http://www.nive.localhost:${port}`,
+        SITE_ORIGIN: `http://${owner.app === 'web-gateway' ? 'www.nive.localhost' : '127.0.0.1'}:${port}`,
         APP_ORIGIN: owner.app === 'web-gateway' ? `http://app.nive.localhost:${port}` : '',
-        AUTH_ORIGIN: `http://${owner.app === 'web-gateway' ? 'auth.nive.localhost' : '127.0.0.1'}:${port}`,
-        VAULT_ORIGIN: `http://${owner.app === 'web-gateway' ? 'vault.nive.localhost' : '127.0.0.1'}:${port}`,
+        AUTH_ORIGIN: owner.app === 'web-gateway' ? `http://auth.nive.localhost:${port}` : '',
+        VAULT_ORIGIN: owner.app === 'web-gateway' ? `http://vault.nive.localhost:${port}` : '',
         APEX_ORIGIN: `http://nive.localhost:${port}`,
         SESSION_SECRET: 'synthetic-e2e-only-session-secret-32-bytes',
         TEST_TELEMETRY_DIR: owner.telemetryDirectory,

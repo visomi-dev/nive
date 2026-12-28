@@ -1,6 +1,6 @@
 <app-change-confirmation
   [parent-busy]="action.busy()"
-  [actions]="canLinkHere() ? ['link-google'] : ['unlink-google']"
+  [actions]="['link-google', 'unlink-google']"
   (confirmed)="confirmed($event)"
   (cancelled)="linkFocus.set(true)"
 />
@@ -24,17 +24,8 @@
         </h2>
 
         <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
-      } @else if (session.providers()?.google?.enabled && !canLinkHere()) {
-        <a appUI [href]="links.href('auth', '/auth/google/link')" i18n="@@authLinkGoogle">Link Google</a>
       } @else if (authorized(); as reference) {
-        <app-google-button
-          [disabled]="action.busy()"
-          (processing)="action.setProcessing($event)"
-          intent="link"
-          [proof]="reference"
-          (failed)="linkFailed($event)"
-          (completed)="linked($event)"
-        />
+        <app-google-button [disabled]="action.busy()" intent="link" [proof]="reference" />
       } @else if (session.providers()?.google?.enabled) {
         <button appUI type="button" [disabled]="action.busy()" (click)="link()" i18n="@@authLinkGoogle">
           Link Google
@@ -51,7 +42,7 @@
         </div>
       }
 
-      @for (provider of canLinkHere() ? [] : (methods()?.google ?? []); track provider.id) {
+      @for (provider of methods()?.google ?? []; track provider.id) {
         <section appUI="card">
           <p i18n="@@authGoogleLinked">Google is linked to your account.</p>
 
@@ -95,14 +86,13 @@
         </section>
       }
 
+      @if (googleFailed) {
+        <p role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+      }
+
       <app-auth-feedback [action]="action" />
 
-      <a
-        appUI
-        [href]="links.href('app', '/security')"
-        i18n="@@authBackSecurity"
-        class="inline-flex min-h-11 items-center"
-      >
+      <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
         Back to security
       </a>
     </div>

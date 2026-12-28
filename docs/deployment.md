@@ -299,27 +299,29 @@ Attach the public hosts to the existing `web-gateway` service on port 8080.
 Use `/healthz` as the Railway startup probe. Apply the gateway's values together
 when rolling out the image.
 
-| Gateway setting    | Value                                             | Purpose                                                    |
-| ------------------ | ------------------------------------------------- | ---------------------------------------------------------- |
-| `SITE_ORIGIN`      | `https://www.gonive.com`                          | Astro and public site telemetry                            |
-| `AUTH_ORIGIN`      | `https://auth.gonive.com`                         | Sign-in pages and same-origin `/auth` endpoints            |
-| `APP_ORIGIN`       | `https://app.gonive.com`                          | Account, security, devices and admin                       |
-| `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Angular, reserved `/api`, and Socket.IO                    |
-| `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site when the apex reaches the gateway |
-| `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                      |
+| Gateway setting    | Existing production value                         | Purpose                                                                                    |
+| ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `SITE_ORIGIN`      | `https://www.gonive.com`                          | Astro, Angular at `/app/{en,es}/`, API at `/api`, Socket.IO and browser telemetry on Astro |
+| `AUTH_ORIGIN`      | `https://auth.gonive.com`                         | Redirects former sign-in documents                                                         |
+| `APP_ORIGIN`       | `https://app.gonive.com`                          | Redirects former account documents                                                         |
+| `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Redirects former Vault documents and serves the published runtime's API and websocket      |
+| `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site                                                                   |
+| `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Existing value. The gateway explicitly supplies the site hostname to Angular SSR.          |
 
-The Railway profile lists the public site, auth, account and vault hostnames on
-this one service. Set Railway's reported CNAME and verification TXT
-records for each attached host. For the apex, use your DNS provider's flattened
-CNAME/ALIAS configuration or an existing HTTPS redirect to the site.
-When Google is enabled, authorize `https://auth.gonive.com` as its JavaScript
-origin. PostgreSQL, object storage and observability services keep their existing
-connection configuration. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
+The production profile retains the current host attachments and values.
+[Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
 
-The vault reserves `/api` because API namespaces such as `/vault` and `/auth`
-overlap Angular route names. Vault browser requests and realtime stay on the
-vault host. Sign-in pages call their own host. The public site sets no session
-cookie and the gateway rejects hosts outside this map.
+Optional Google authentication requires both `GOOGLE_AUTH_CLIENT_ID` and
+`GOOGLE_AUTH_CLIENT_SECRET`. Register the exact authorized redirect URI
+`https://www.gonive.com/api/auth/google/callback` for the production web
+client. The gateway and standalone API derive it from `SITE_ORIGIN`. Keep
+the secret in the runtime environment. If either value is blank, startup
+continues with Google disabled. [Google web server OAuth configuration](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+The app derives its WebAuthn RP ID from the site hostname. The published
+runtime continues to authenticate with a signed, host-only cookie on the
+former Vault host. The gateway checks the exact request host and Origin for
+that API and websocket surface.
 
 Provision a private PostgreSQL service and supply its connection through
 `DATABASE_URL`. Supply a random session secret
@@ -343,7 +345,7 @@ block format. Existing legacy Households keep their format and limits. When off,
 clients can still read block-format Households.
 Production sets it to `on` in [`.railway/railway.ts`](../.railway/railway.ts).
 
-Angular SSR has a separate origin policy. In production with HTTPS application origins, auth, app and vault document requests must carry exactly one matching `Host`,
+Angular SSR validates the shared origin in production. HTTPS app document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign
 hosts/ports and insecure protocols are rejected before rendering. Development,
 standalone rendering without a public origin and local HTTP test origins do not
@@ -359,7 +361,7 @@ context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
 Deploy each locale’s `app-shell-worker.js`, `ngsw-worker.js`, `ngsw.json`,
-`index.csr.html`, and hashed assets together under `/en/` and `/es/`.
+`index.csr.html`, and hashed assets together under `/app/en/` and `/app/es/`.
 Serve both worker scripts and the manifest with `Cache-Control: no-cache`.
 The entry script gives Angular only locale navigations and build assets. The
 browser sends API, realtime and cross-origin requests directly with
@@ -486,7 +488,7 @@ Auth, App and Vault origins to share a parent domain, protocol and port.
 
 | Store                            | Data                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, handoff and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                             |
+| PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, Google and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                              |
 | PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                                                         |
 | PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_sync_publish_proofs`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
 | PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                                                |
@@ -609,11 +611,9 @@ logs. Do not publish collector access details, raw captures or credentials.
 
 ### Auth and vault health report
 
-The report can show historical browser auth and vault health events from before
-the origin split. The event contract uses the signed report
-token, origin, payload-size and rate checks. Each accepted event starts a fresh
-trace. Browser measurements use `duration_ms` in whole milliseconds, capped at
-one hour.
+The report can show historical browser auth and vault health events. The current
+Angular application produces no browser telemetry. Historical events use
+`duration_ms` in whole milliseconds, capped at one hour.
 
 | Span                   | Allowed attributes                                                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -621,23 +621,9 @@ one hour.
 | `frontend.vault.phase` | `phase`, `outcome` and `duration_ms`. Optional `temperature` is `warm` or `cold` where prepared state is known. Optional `prf_outputs` is `none`, `first` or `both`, only for `webauthn_result`.                 |
 | `auth.session.lost`    | No custom span attributes. A consent-gated boolean in tab storage remembers authenticated state across reloads. Sign-in arrival consumes it, and explicit logout clears it.                                      |
 
-Signup succeeds when account creation returns. Email verification is a separate
-flow. Password and Google sign-in include a verification challenge when required.
-Google timing starts when its SDK returns a credential. Passkey autofill timing
-starts after selection. Recovery completes when full access is restored or a
-password reset is committed. Vault pairing succeeds on the recipient after key
-installation. Vault unlock completes after the selected local open and its
-required checks. Browser delivery is best effort during page exits and browser
-dialogs that close without an SDK callback produce no event.
-
-Vault phase names are `click_to_webauthn`, `webauthn_result`, `code_exchange`,
-`approval_to_install` and `first_verified_sync`. The first two time the click
-that releases the WebAuthn prompt and the subsequent browser call. Code exchange
-times the authenticated pairing-code relay. Approval timing starts when the device
-observes approval and ends after verified key installation. The sync timer runs
-from a vault open or warm resume until its first verified replica sync, including personal ledger sync. Warm describes
-reusable preparation or open custody at the measured stage. PRF output labels
-describe presence only. The browser never sends credential or PRF material.
+Historical Vault phase names are `click_to_webauthn`, `webauthn_result`,
+`code_exchange`, `approval_to_install` and `first_verified_sync`. PRF output
+labels describe presence only.
 
 From an authorized workstation, create an OpenSSH alias for the private Jaeger
 service and keep a loopback-only tunnel running. The Railway CLI supports alias
@@ -739,7 +725,7 @@ reporting endpoint is not proof of a human user or trustworthy error.
 The approved `frontend.error` span has only:
 
 - `operation=frontend.error`, `outcome=client_error` and the existing three resource fields.
-- `frontend.application`: `web-site` or `web-app`.
+- `frontend.application`: `web-site` for the gateway's current browser intake.
 - `frontend.error.code`: `unhandled_exception`, `unhandled_rejection`, `request_failed` or `startup_failed`.
 - `frontend.error.kind`: `Error`, `TypeError`, `RangeError`, `ReferenceError`, `SyntaxError` or `unknown`.
 - `frontend.screen`: `home`, `ui` or `unknown`; no raw route or history.
@@ -775,16 +761,14 @@ node tools/deployment/resolve-browser-error.mjs \
   --asset <code.asset> --line <code.line> --column <code.column>
 ```
 
-For Angular use the browser directory for the corresponding host under
-`dist/apps/web/{auth,app,vault}`. The command uses Node's built-in
-source-map reader and prints the original source path and line/column. It does not
-upload source maps or print source content. Keep source maps available only to
-operators with access to the private build artifact; review source paths before
-sharing resolved locations.
+The command uses Node's built-in source-map reader and prints the original source
+path and line and column. Keep source maps available only to operators with access
+to the private build artifact and review source paths before sharing resolved
+locations.
 
-Verification includes portable reporter tests, Angular adapter tests, real browser
-requests accepted by each executable and zero automatic requests without consent, denial of source-map HTTP access, intake
-privacy/authentication/abuse tests, and the pinned Jaeger integration check. The
+Verification includes reporter tests, real site requests, the site-to-app round
+trip, source-map access denial, intake privacy and abuse tests, and the pinned
+Jaeger integration check. The
 latter stores and inspects an accepted browser error linked to its backend request,
 then also checks restart persistence and collector outages. Initial failures before
 the reporting script starts and telemetry delivery after leaving a page remain
@@ -793,8 +777,8 @@ this initial implementation.
 
 ### Browser performance reporting
 
-Astro and Angular share the same revocable browser choice for automatic error
-and performance reporting. GPC and DNT take precedence. The performance module
+Astro uses a revocable browser choice for automatic error and performance
+reporting. GPC and DNT take precedence. The performance module
 loads only on a document that started with a valid grant, so accepting on an
 open page does not read that page's buffered measurements. Revocation disconnects
 the observers, clears their pending aggregates and prevents further sends.
@@ -804,32 +788,18 @@ initialize browser observers.
 Capture uses the pinned navigation timing instrument and disconnectable browser
 performance observers. A synchronous allowlist
 copies approved numbers before creating SDK records. Only CLS, FCP, INP, LCP,
-TTFB, DOM interactive, DOM content loaded, load completion, and Angular route
-transition durations are transmitted.
+TTFB, DOM interactive, DOM content loaded and load completion are transmitted.
 No URLs, query strings, metric IDs, client timestamps, DOM targets, attribution,
 interaction history, exception details, or arbitrary SDK records are sent.
 Timings are milliseconds, rounded to two decimals and capped at 300,000; CLS is
 dimensionless, rounded to four decimals and capped at 10. All values must be finite
-and nonnegative. Measurements use the document's initial screen category, including
-route transition reports; no source/destination screen history is exported.
-
-Angular observes its Router only after performance opt-in, measuring elapsed time
-from `NavigationStart` to completion, cancellation or failure. Fixed metric names
-`route_completed`, `route_cancelled` and `route_failed` encode the result, with
-milliseconds as the only value. Initial navigation and skipped navigations are
-excluded. Superseded/redirected attempts finish as cancellations; a new attempt is
-measured separately. Only the current operation's numeric ID and start time are
-held locally for matching; IDs, URLs, route names, parameters, fragments, router
-snapshots, cancellation reasons and exceptions are never passed to the SDK or sent.
-The adapter unsubscribes when Angular is destroyed and does not run on SSR. Timing
-covers router guards, resolvers, loading and activation, not final browser paint.
+and nonnegative. Measurements use the document's initial screen category.
 
 The browser sends strict reports to `/telemetry/performance`, using the same
 origin, permit, payload limit and credential/referrer omission as errors. Reports
-contain only the fixed application, fixed screen and up to eleven unique named
+contain only the fixed application, fixed screen and up to eight unique named
 measurements. The server independently rejects unknown fields, applications,
-categories, duplicates and out-of-range values. Route measurements are accepted only
-for Angular. Client trace context is not adopted.
+categories, duplicates and out-of-range values. Client trace context is ignored.
 A separate 12-attempt browser budget leaves the error budget intact. The server
 also uses a separate fixed 120-request performance budget per minute, preserving
 the existing 120-request error/configuration budget. Permit refresh, replica
@@ -837,9 +807,8 @@ limitations, no-retry behavior and best-effort unload delivery also apply to per
 
 The approved `frontend.performance` span contains `operation=frontend.performance`,
 `outcome=success`, `frontend.application`, `frontend.screen`, and numeric
-`frontend.performance.<name>` attributes for the eleven fixed names `cls`, `fcp`,
-`inp`, `lcp`, `ttfb`, `dom_interactive`, `dom_content_loaded`, `load`,
-`route_completed`, `route_cancelled`, and `route_failed`. Its random
+`frontend.performance.<name>` attributes for `cls`, `fcp`, `inp`, `lcp`, `ttfb`,
+`dom_interactive`, `dom_content_loaded` and `load`. Its random
 IDs are server-generated; its span duration measures ingestion, not browser work.
 The numeric attributes hold the actual browser measurements. These spans use the
 existing authenticated private OTLP tracing export and existing resource allowlist.

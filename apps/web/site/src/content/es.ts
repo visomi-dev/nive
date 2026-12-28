@@ -115,7 +115,7 @@ export const es = {
         'App en Angular',
         'Servidor de desarrollo Angular SSR, ejecutado de forma independiente.',
         'pnpm nx serve web-app --configuration=development-es',
-        'http://vault.nive.localhost:<app>/es/',
+        'http://www.nive.localhost:<app>/app/es/',
       ],
       [
         'Gateway en Express',

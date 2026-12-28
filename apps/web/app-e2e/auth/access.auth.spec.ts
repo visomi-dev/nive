@@ -19,7 +19,7 @@ import {
   surfacePath,
 } from './support/fixtures';
 import { completeShortPin } from './support/short-signup';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 
 test(
   'registers with a password, protects unverified access and restores SSR sessions',
@@ -27,7 +27,7 @@ test(
   async ({ page, context }) => {
     const email = address();
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-up/password'));
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -57,7 +57,7 @@ test(
 
     await continueAfterSignup(page);
 
-    const rendered = await context.request.get('/en/home');
+    const rendered = await context.request.get('/app/en/home');
     const homeDocument = await rendered.text();
 
     expect(rendered.status()).toBe(200);
@@ -72,7 +72,7 @@ test(
 
     await expect(page.getByRole('navigation', { name: 'Primary navigation', exact: true })).toHaveCount(0);
 
-    await page.goto('/en/menu');
+    await page.goto('/app/en/menu');
 
     for (const width of [360, 1023, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
@@ -94,19 +94,19 @@ test(
 
     await account.getByRole('link', { name: 'Email', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/account'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/account'));
 
     const accountNavigation = await openAccount(page);
 
     await accountNavigation.getByRole('link', { name: 'Security', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('app', '/en/security'));
+    await expect(page).toHaveURL(surfacePath('app', '/app/en/security'));
 
     await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
 
     const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
 
-    await expect(skip).toHaveAttribute('href', '/en/security#workspace-main');
+    await expect(skip).toHaveAttribute('href', '/app/en/security#workspace-main');
 
     await skip.focus();
 
@@ -116,7 +116,7 @@ test(
 
     await logout(page);
 
-    const blocked = await context.request.get(surfacePath('app', '/en/security'));
+    const blocked = await context.request.get(surfacePath('app', '/app/en/security'));
 
     expect(blocked.url()).toBe(signInDestination('en', '/security'));
   },
@@ -157,12 +157,12 @@ test(
 );
 
 for (const [label, query, surface, path, name] of [
-  ['opens Home after a password sign-in from the site', '', 'vault', '/en/home', 'Welcome back'],
+  ['opens Home after a password sign-in from the site', '', 'vault', '/app/en/home', 'Welcome back'],
   [
     'returns to the requested page after a password sign-in',
     '?returnTo=%2Fsecurity',
     'app',
-    '/en/security',
+    '/app/en/security',
     'Security',
   ],
 ] as const) {
@@ -177,11 +177,9 @@ for (const [label, query, surface, path, name] of [
 
     await logout(page);
 
-    await page.goto(surfacePath('auth', `/en/auth/sign-in${query}`));
+    await page.goto(surfacePath('auth', `/app/en/auth/sign-in${query}`));
 
-    await openSignInMethods(page);
-
-    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+    await openPasswordSignIn(page);
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -214,7 +212,7 @@ test(
 
     try {
       const secondEmail = await signup(otherPage);
-      const accountPath = surfacePath('app', '/en/account');
+      const accountPath = surfacePath('app', '/app/en/account');
 
       await Promise.all([page.goto(accountPath), otherPage.goto(accountPath)]);
 
@@ -296,7 +294,7 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
 
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
     'href',
-    '/en/auth/sign-in/password',
+    '/app/en/auth/sign-in/password',
   );
 
   const session = await context.request.get('/api/auth/session');
@@ -319,14 +317,8 @@ const publicAuthResumeCases = [
     label: 'Try again',
     prepare: async (page: Page) => {
       await page.route(
-        (url) => url.pathname === '/auth/session',
+        (url) => url.pathname === '/api/auth/session',
         async (route) => {
-          if (new URL(route.request().frame().url()).pathname.startsWith('/handoff/')) {
-            await route.continue();
-
-            return;
-          }
-
           const retryClicked = await page.evaluate(() => document.documentElement.hasAttribute('data-session-retry'));
 
           if (retryClicked) {
@@ -366,20 +358,15 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
 
       await prepare?.(page);
 
-      await page.goto(surfacePath('auth', `/en/auth/${resumeEntry}?returnTo=%2Fwelcome`));
+      await page.goto(surfacePath('auth', `/app/en/auth/${resumeEntry}?returnTo=%2Fwelcome`));
 
       await expect(page.getByRole('heading', { name: resumeTitle, exact: true })).toBeVisible();
 
       const account = await context.newPage();
 
-      // Leave the verified source session on public auth for the other tab to transfer.
-      await account.route('**/handoff/send?**', (route) =>
-        route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Verified</title>' }),
-      );
-
       await verifyPasswordSignup(account);
 
-      await account.waitForURL((url) => url.pathname === '/handoff/send');
+      await expect(account).toHaveURL(/\/app\/en\/welcome$/);
 
       await page.bringToFront();
 
@@ -389,14 +376,9 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
 
       await beforeClick?.(resume);
 
-      const [exchange] = await Promise.all([
-        page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange'),
-        resume.click(),
-      ]);
+      await resume.click();
 
-      expect(exchange.status()).toBe(200);
-
-      await expect(page).toHaveURL((url) => url.hostname === 'vault.nive.localhost');
+      await expect(page).toHaveURL(/\/app\/en\/welcome$/);
 
       await continueAfterSignup(page);
 

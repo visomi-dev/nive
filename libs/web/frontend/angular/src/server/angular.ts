@@ -48,37 +48,26 @@ function shellPolicy(shell: string, nonce?: string): string {
   ].join('; ');
 }
 
-type Origins = { site: string; auth: string; app: string; vault: string };
-
-function splitDocument(
+function applicationDocument(
   html: string,
   locale: string,
   nonce: string,
-  { origins, surface }: { origins: Origins; surface: 'auth' | 'app' | 'vault' },
+  { origin, runtimeOrigin }: ServerOptions,
 ): string {
-  // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
-  const base = `/${locale}/`;
-  const metadata = [
-    ['web-surface', surface],
-    ['web-site-origin', origins.site],
-    ['web-auth-origin', origins.auth],
-    ['web-app-origin', origins.app],
-    ['web-vault-origin', origins.vault],
-  ]
-    .filter(([, value]) => value)
-    .map(([name, value]) => `<meta name="${name}" content="${value}">`)
-    .join('');
+  const base = `/app/${locale}/`;
+  const runtime = runtimeOrigin ? `<meta name="web-runtime-origin" content="${runtimeOrigin}">` : '';
+  const site = origin ? `<meta name="web-site-origin" content="${origin}">` : '';
 
   return html
-    .replace(/<base [^>]*>/i, metadata)
+    .replace(/<base [^>]*>/i, site + runtime)
     .replaceAll(/(<(?:script|link)\b[^>]*?\s(?:src|href)=")(?![\w-]+:|\/|#)([^"]+)"/gi, `$1${base}$2"`)
     .replaceAll('__VISOMI_CSP_NONCE__', nonce);
 }
 
 export type ServerOptions = {
   observability?: Observability;
-  origins?: Origins;
-  surface?: 'auth' | 'app' | 'vault';
+  origin?: string;
+  runtimeOrigin?: string;
   errorMode?: 'managed' | 'inherited';
   helmetMode?: 'managed' | 'inherited';
   trustProxy?: string[] | 1;
@@ -87,76 +76,37 @@ export type ServerOptions = {
 };
 
 function protectedRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
-  if (!options.origins || auth.session?.access === 'full' || !options.requiresSession?.(request.path)) {
+  if (auth.session?.access === 'full' || !options.requiresSession?.(request.path)) {
     return undefined;
   }
 
-  const locale = request.path.split('/')[1];
+  const locale = request.path.split('/')[2];
   const path = auth.session ? authDestination(auth.session) : '/auth/sign-in';
-  const signIn = new URL(`/${locale}${path}`, options.origins.auth);
+  const query = new URLSearchParams();
 
   if (path === '/auth/sign-in') {
-    const returnTo = safeReturnTo(request.originalUrl, `/${locale}/`);
+    const returnTo = safeReturnTo(request.originalUrl, `/app/${locale}/`);
 
     if (returnTo) {
-      signIn.searchParams.set('returnTo', returnTo);
+      query.set('returnTo', returnTo);
     }
   }
 
-  return signIn.href;
+  return `/app/${locale}${path}${query.size ? `?${query}` : ''}`;
 }
 
-function vaultSignInRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
-  const entry = /^\/(en|es)\/auth\/(sign-in|sign-up)\/?$/.exec(request.path);
-
-  if (!options.origins || (auth.session && auth.session.access !== 'anonymous') || !entry) {
-    return undefined;
-  }
-
-  const [, locale, action] = entry;
-  const target = new URL(`/${locale}/passkey/${action}`, options.origins.vault);
-  const requested = request.query['returnTo'];
-  const returnTo = safeReturnTo(typeof requested === 'string' ? requested : null, `/${locale}/`);
-
-  if (returnTo) {
-    target.searchParams.set('returnTo', returnTo);
-  }
-
-  return target.href;
-}
-
-function documentRedirect(
-  request: Request,
-  auth: AuthRenderContext,
-  options: ServerOptions,
-  surface: NonNullable<ServerOptions['surface']>,
-): string | undefined {
-  const entry = surface === 'auth' ? vaultSignInRedirect(request, auth, options) : undefined;
-
-  return entry ?? protectedRedirect(request, auth, options);
-}
-
-export function createAngularApp(
-  clientDirectory: string,
-  defaultSurface: 'auth' | 'app' | 'vault',
-  options: ServerOptions,
-) {
+export function createAngularApp(clientDirectory: string, options: ServerOptions) {
   const app = express();
-  const surface = options.surface ?? defaultSurface;
   const proxyPolicy = createSsrProxyPolicy({
     ...process.env,
-    VAULT_ORIGIN: options.origins?.[surface] ?? process.env['VAULT_ORIGIN'],
+    VAULT_ORIGIN: options.origin ?? process.env['SITE_ORIGIN'],
   });
-  // The worker caches the CSR document and its CSP as one response. Keep its bytes stable
-  // for the manifest hash. SSR documents use their own fresh per-response nonces.
-  const shellNonce = options.origins && randomBytes(32).toString('base64');
+  // Angular hashes the shell in the service worker manifest. Use stable bytes per process.
+  const shellNonce = randomBytes(32).toString('base64');
   const splitShell = async (locale: string) => {
     const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');
 
-    return splitDocument(shell, locale, shellNonce!, {
-      origins: options.origins!,
-      surface,
-    });
+    return applicationDocument(shell, locale, shellNonce, options);
   };
   let engine: AngularNodeAppEngine | undefined;
 
@@ -171,7 +121,7 @@ export function createAngularApp(
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
-    app.use(securityHeaders({ nonce: true, wasm: surface === 'vault' }));
+    app.use(securityHeaders({ nonce: true, wasm: true, vault: {} }));
   }
 
   app.use((request, response, next) => {
@@ -196,13 +146,9 @@ export function createAngularApp(
 
   app.use('/static/brand', serveStatic(resolve(clientDirectory, 'en/brand'), { index: false, redirect: false }));
 
-  app.get('/', (_request, response) => response.redirect(302, '/en/'));
+  app.get(['/app', '/app/'], (_request, response) => response.redirect(302, '/app/en/'));
 
-  app.get(/^\/(en|es)\/ngsw\.json$/, async (request, response, next) => {
-    if (!options.origins || surface !== 'vault') {
-      return next();
-    }
-
+  app.get(/^\/app\/(en|es)\/ngsw\.json$/, async (request, response) => {
     const locale = request.params[0];
     const contents = await readFile(resolve(clientDirectory, locale, 'ngsw.json'), 'utf8');
     const manifest = JSON.parse(contents);
@@ -213,15 +159,13 @@ export function createAngularApp(
     return response.set('cache-control', 'no-cache').json(manifest);
   });
 
-  app.get(/^\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
-    if (surface !== 'vault' || request.get('sec-fetch-dest') !== 'empty') {
+  app.get(/^\/app\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
+    if (request.get('sec-fetch-dest') !== 'empty') {
       return next();
     }
 
     const locale = request.params[0];
-    const shell = await (
-      options.origins ? splitShell(locale) : readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8')
-    ).catch((error: NodeJS.ErrnoException) => {
+    const shell = await splitShell(locale).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') {
         throw error;
       }
@@ -248,7 +192,7 @@ export function createAngularApp(
     },
   });
 
-  app.use((request, response, next) => {
+  app.use('/app', (request, response, next) => {
     // The preceding guard validates encoding; HTML must pass through Angular and nonce substitution.
     if (decodeURIComponent(request.path).toLowerCase().endsWith('.html')) {
       next();
@@ -259,7 +203,7 @@ export function createAngularApp(
     serveAssets(request, response, next);
   });
 
-  app.get(/^\/(?:en|es)\/.*\.[a-zA-Z0-9]+$/, (request, response, next) => {
+  app.get(/^\/app\/(?:en|es)\/.*\.[a-zA-Z0-9]+$/, (request, response, next) => {
     // Keep Angular's index document alias and the service worker endpoints on their existing paths.
     if (/\/(?:index(?:\.csr)?\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(request.path)) {
       return next();
@@ -282,7 +226,7 @@ export function createAngularApp(
   const documents = Router();
 
   documents.use((request, response, next) => {
-    if (!/^\/(?:en|es)(?:\/|$)/.test(request.path)) {
+    if (!/^\/app\/(?:en|es)(?:\/|$)/.test(request.path)) {
       next('router');
 
       return;
@@ -336,18 +280,18 @@ export function createAngularApp(
       return;
     }
 
-    const configuredOrigin = options.origins?.[surface];
+    const configuredOrigin = options.origin;
     const host = configuredOrigin && new URL(configuredOrigin).hostname;
     const auth = options.authContext?.(request) ?? { available: false, session: null };
 
-    const redirect = documentRedirect(request, auth, options, surface);
+    const redirect = protectedRedirect(request, auth, options);
 
     if (redirect) {
-      const [, locale, ...segments] = request.path.split('/');
+      const [, locale, ...segments] = request.path.slice(1).split('/');
 
       // A document redirect cannot save a private fragment. Bootstrap on the vault
       // origin so the client guard can keep it in this tab before leaving for sign-in.
-      if (surface === 'vault' && isWorkspacePath(`/${segments.join('/')}`)) {
+      if (isWorkspacePath(`/${segments.join('/')}`)) {
         const shell = await splitShell(locale);
 
         response
@@ -372,8 +316,7 @@ export function createAngularApp(
     engine
       .handle(createSsrRequest(request, proxyPolicy?.engineOptions.trustProxyHeaders), {
         auth,
-        origins: options.origins,
-        surface,
+        siteOrigin: options.origin,
       })
       .then(async (rendered) => {
         if (!rendered) {
@@ -387,23 +330,6 @@ export function createAngularApp(
           rendered.headers.get('cache-control') === 'private, no-store' ? 'private, no-store' : 'no-store',
         );
 
-        if (options.origins) {
-          const target = rendered.headers.get('location');
-
-          if (surface !== 'auth' && target && /^\/(?:en|es)\/auth\//.test(target)) {
-            // Angular can reach the local wildcard while resolving a guard's cross-host redirect.
-            response.set('cache-control', 'no-store').redirect(302, options.origins.auth + target);
-
-            return;
-          }
-
-          if (surface === 'auth' && target && /^\/(en|es)\/account$/.test(target)) {
-            const locale = target.split('/')[1];
-
-            rendered.headers.set('location', `/handoff/send?lang=${locale}&returnTo=${encodeURIComponent(target)}`);
-          }
-        }
-
         rendered.headers.delete('etag');
         const nonce = response.locals['cspNonce'] as string | undefined;
 
@@ -413,13 +339,8 @@ export function createAngularApp(
           const headers = new Headers(rendered.headers);
 
           headers.delete('content-length');
-          const locale = request.path.split('/')[1];
-          const document = options.origins
-            ? splitDocument(html, locale, nonce, {
-                origins: options.origins,
-                surface,
-              })
-            : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
+          const locale = request.path.split('/')[2];
+          const document = applicationDocument(html, locale, nonce, options);
 
           rendered = new Response(document, {
             status: rendered.status,

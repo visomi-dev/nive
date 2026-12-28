@@ -4,13 +4,13 @@ import type { Request, Response } from 'express';
 
 import { changeAuthorization } from '../change-proof/reference';
 import { EmailIdentity } from '../email/service';
-import { SessionHandoff } from '../sessions/handoff';
 import { SessionResponses } from '../sessions/response';
 import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requireVaultOrigin } from '../shared/security';
 import { SecurityNotifications } from '../shared/notifications';
 
+import { PasskeyStepUp } from './step-up';
 import {
   registrationOptionsDto,
   replacementStartDto,
@@ -44,7 +44,7 @@ export class PasskeysController {
   private readonly passkeys = inject(Passkeys);
   private readonly email = inject(EmailIdentity);
   private readonly notifications = inject(SecurityNotifications);
-  private readonly handoff = inject(SessionHandoff);
+  private readonly stepUp = inject(PasskeyStepUp);
   private readonly responses = inject(SessionResponses);
 
   readonly recovery = inject(PasskeyRecoveryController);
@@ -83,7 +83,7 @@ export class PasskeysController {
       throw new HttpError(400, 'request_invalid');
     }
 
-    const subjectId = intent ? this.handoff.readStepUp(intent).subjectId : request.user?.id;
+    const subjectId = intent ? this.stepUp.read(request.sessionID, intent).subjectId : request.user?.id;
     const constraint = credentialId || intent ? { credentialId, intent, subjectId } : undefined;
     const options = await this.passkeys.authenticationOptions(request.sessionID, constraint);
 
@@ -102,14 +102,14 @@ export class PasskeysController {
     });
 
     if (intent) {
-      this.handoff.requireStepUp(intent, result);
+      this.stepUp.require(request.sessionID, intent, result);
     }
 
     if (request.user && request.user.id !== result.id) {
       throw new AuthHttpError(403, 'identity_mismatch');
     }
 
-    await this.responses.establish(request, result, intent);
+    await this.responses.establish(request, result);
 
     response.json(sessionView(request));
   }

@@ -14,7 +14,7 @@ import {
 } from './support/fixtures';
 
 const isApprovalStatusResponse = (response: Response) =>
-  new URL(response.url()).pathname === '/auth/device-approval/status' && response.ok();
+  new URL(response.url()).pathname === '/api/auth/device-approval/status' && response.ok();
 
 async function expectRecoveryEntry(request: APIRequestContext): Promise<void> {
   for (const locale of ['en', 'es']) {
@@ -144,7 +144,7 @@ test(
     await page.route('**/auth/device-approval/cancel', (route) => route.fulfill({ status: 204 }));
 
     try {
-      await page.goto(surfacePath('auth', '/en/auth/device-approval'));
+      await page.goto(surfacePath('auth', '/app/en/auth/device-approval'));
 
       await submitEmailEntry(page, 'demo@example.test');
 
@@ -194,7 +194,7 @@ test(
     const requester = await requesterContext.newPage();
 
     try {
-      await requester.goto(surfacePath('auth', '/en/auth/device-approval'));
+      await requester.goto(surfacePath('auth', '/app/en/auth/device-approval'));
 
       await requester.bringToFront();
 
@@ -214,7 +214,7 @@ test(
       const link = await review.getAttribute('href');
       const code = await requester.locator('p.font-mono').innerText();
 
-      expect(new URL(link!).hostname).toBe('app.nive.localhost');
+      expect(new URL(link!).hostname).toBe('www.nive.localhost');
       expect(link).not.toContain(code);
 
       await page.goto(link!);
@@ -244,10 +244,9 @@ test(
 
       await expectRecoveryEntry(requesterContext.request);
 
-      const vault = await requesterContext.request.get(surfacePath('vault', '/api/auth/session'));
-      const vaultSession = await vault.json();
+      const vault = await requesterContext.request.get('/api/vault/workspaces');
 
-      expect(vaultSession.access).toBe('anonymous');
+      expect(vault.status()).toBe(403);
     } finally {
       await requesterContext.close();
     }
@@ -263,7 +262,7 @@ test('cancels and denies device requests without granting access', { tag: '@devi
   const requester = await context.newPage();
 
   try {
-    await requester.goto(surfacePath('auth', '/en/auth/device-approval'));
+    await requester.goto(surfacePath('auth', '/app/en/auth/device-approval'));
 
     await submitEmailEntry(requester, email);
 

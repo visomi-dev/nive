@@ -74,7 +74,7 @@ export class Menu {
     { path: '/account', label: $localize`:@@menuEmail:Email` },
     { path: '/security/password', label: $localize`:@@authPassword:Password` },
     { path: '/security/sessions', label: $localize`:@@authSessions:Sessions` },
-    { path: '/vault/passkeys', label: $localize`:@@accountPasskey:Passkey`, surface: 'vault' as const },
+    { path: '/vault/passkeys', label: $localize`:@@accountPasskey:Passkey` },
     { path: '/security/google', label: 'Google' },
     { path: '/security/totp', label: $localize`:@@menuTwoStep:Two-step verification` },
   ];

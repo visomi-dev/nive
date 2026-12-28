@@ -14,7 +14,7 @@ import { authConfig } from './shared/config';
 
 afterEach(() => vi.restoreAllMocks());
 
-function fixture(authorize?: AuthorizationPolicy, mainOrigin?: string, origin = 'http://localhost') {
+function fixture(authorize?: AuthorizationPolicy, runtimeOrigin?: string, origin = 'http://localhost') {
   const pool = { query: vi.fn(), end: vi.fn() } as unknown as Pool;
   const database = { select: vi.fn() } as unknown as Database;
   const runtime = createAuthentication({
@@ -23,7 +23,7 @@ function fixture(authorize?: AuthorizationPolicy, mainOrigin?: string, origin = 
     database,
     config: authConfig({
       origin,
-      mainOrigin,
+      runtimeOrigin,
       secret: 'synthetic-session-secret-with-32-bytes',
     }),
   });

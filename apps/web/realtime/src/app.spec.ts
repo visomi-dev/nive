@@ -9,6 +9,7 @@ import { io, type Socket } from 'socket.io-client';
 import { attachRealtimeServer } from './app';
 
 const origin = 'https://app.example.test';
+const runtimeOrigin = 'https://vault.example.test';
 const requestId = '9aef148d-8d52-4e4d-aace-18eabaeec543';
 const vaultScope = 'a30fdb5e-a3f4-4392-89f0-dd2981992fb1';
 const vaultDomain = 'private-resources';
@@ -16,7 +17,7 @@ const secondDomain = 'private-notes';
 const ancestor = 'a7f1210d-51ef-409c-a263-45a9087a9d80';
 const secondScope = 'c14ee0fd-744e-4e9e-b95e-94b3257924fa';
 
-async function setup() {
+async function setup(requireOriginHost = false) {
   const app = express();
   const store = new MemoryStore();
   const readSession = session({ secret: 'synthetic-test-secret', store, resave: false, saveUninitialized: false });
@@ -35,6 +36,8 @@ async function setup() {
   });
   const realtime = attachRealtimeServer(server, {
     origin,
+    runtimeOrigin,
+    requireOriginHost,
     readSession,
     readUser: async (user) => (typeof user === 'string' ? user : null),
     watchExpiration: async (sid, id) => (owner === sid && id === requestId ? Date.now() + 60_000 : 0),
@@ -84,12 +87,12 @@ async function setup() {
 
       return { id: data.sessionId, cookie: response.headers.getSetCookie()[0].split(';')[0] };
     },
-    connect(cookie?: string, from = origin, namespace = '/') {
+    connect(cookie?: string, from = origin, namespace = '/', host?: string) {
       const socket = io(url + namespace, {
         autoConnect: false,
         reconnection: false,
         transports: ['websocket'],
-        extraHeaders: { origin: from, ...(cookie ? { cookie } : {}) },
+        extraHeaders: { origin: from, ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) },
         auth: { requestId, userId: 'forged-user', sessionId: 'forged-session' },
       });
 
@@ -111,6 +114,47 @@ async function setup() {
     },
   };
 }
+
+it('allows connections and reconnection only for matching site and former Vault host and origin pairs', async () => {
+  const fixture = await setup(true);
+
+  try {
+    const { cookie } = await fixture.newSession(true);
+    const siteHost = new URL(origin).host;
+    const runtimeHost = new URL(runtimeOrigin).host;
+
+    for (const [from, host] of [
+      [origin, siteHost],
+      [runtimeOrigin, runtimeHost],
+    ]) {
+      const allowed = fixture.connect(cookie, from, '/', host);
+
+      await once(allowed.connect(), 'connect');
+
+      allowed.disconnect();
+
+      await once(allowed.connect(), 'connect');
+
+      expect(allowed.connected).toBe(true);
+    }
+
+    for (const [from, host] of [
+      [origin, runtimeHost],
+      [runtimeOrigin, siteHost],
+    ]) {
+      const denied = fixture.connect(cookie, from, '/', host);
+      const error = new Promise<Error>((resolve) => denied.once('connect_error', resolve));
+
+      denied.connect();
+
+      await expect(error).resolves.toBeInstanceOf(Error);
+
+      expect(denied.connected).toBe(false);
+    }
+  } finally {
+    await fixture.close();
+  }
+});
 
 it('sends a payload-free hint to the owning anonymous session and disconnects it after revocation', async () => {
   const fixture = await setup();

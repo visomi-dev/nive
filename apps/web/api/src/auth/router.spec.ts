@@ -1,6 +1,6 @@
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   challengeId,
@@ -12,6 +12,7 @@ import {
 } from '../../tests/support/auth-router';
 
 import { authConfig } from './shared/config';
+import { Google } from './google/service';
 import { rateLimit } from './shared/security';
 import type * as AuthSecurity from './shared/security';
 
@@ -25,6 +26,18 @@ vi.mock('./shared/security', async (importOriginal) => {
 });
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
+
+function googleRouterFixture() {
+  return routerFixture(
+    authConfig({
+      origin: 'http://localhost',
+      secret: 'synthetic-session-secret-with-32-bytes',
+      googleClientId: 'synthetic-client',
+      googleClientSecret: 'synthetic-client-secret',
+    }),
+  );
+}
 
 describe('authentication router decisions and delegation', () => {
   it('keeps vault passkey ceremonies and management scoped to the vault purpose', async () => {
@@ -71,25 +84,12 @@ describe('authentication router decisions and delegation', () => {
     expect(passkeys.authenticate).not.toHaveBeenCalled();
   });
 
-  it('routes sign-in, handoff, and logout to their configured hosts', async () => {
-    const origin = 'https://vault.example.test';
-    const authOrigin = 'https://app.example.test';
-    const fixture = routerFixture(authConfig({ origin, authOrigin, secret: 'synthetic-session-secret-with-32-bytes' }));
+  it('clears the shared host-only cookie on sign-out', async () => {
+    const origin = 'https://www.example.test';
+    const fixture = routerFixture(authConfig({ origin, secret: 'synthetic-session-secret-with-32-bytes' }));
+    const signOut = await fixture.dispatch('POST', '/logout', {}, { origin, user });
 
-    await expect(fixture.dispatch('POST', '/password/sign-up', {})).resolves.toMatchObject({ status: 403 });
-
-    await expect(fixture.dispatch('POST', '/handoff/issue', {}, { origin: authOrigin, user })).resolves.toMatchObject({
-      status: 204,
-    });
-
-    await expect(fixture.dispatch('POST', '/handoff/exchange', {})).resolves.toMatchObject({ status: 204 });
-
-    expect(fixture.handoff.issueRequest).toHaveBeenCalledOnce();
-    expect(fixture.handoff.exchangeRequest).toHaveBeenCalledOnce();
-
-    const signOut = await fixture.dispatch('POST', '/logout', {}, { origin: authOrigin, user });
-
-    expect(signOut.headers['set-cookie']).toEqual(expect.stringMatching(/^__Host-visomi\.auth=;/));
+    expect(signOut.headers['set-cookie']).toEqual(expect.stringMatching(/^__Host-visomi\.sid=;/));
   });
 
   it('passes the app language to the email verification sender', async () => {
@@ -119,14 +119,15 @@ describe('authentication router decisions and delegation', () => {
     expect(second.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
   });
 
-  it('reports disabled providers and rejects unsupported Google intent', async () => {
+  it('reports disabled providers and leaves email enrollment available', async () => {
     const fixture = routerFixture();
     const providers = await fixture.dispatch('GET', '/providers');
 
     expect(providers.body).toMatchObject({ google: { enabled: false, clientId: null }, totp: false });
     const invalid = await fixture.dispatch('POST', '/google/start', { intent: 'unsupported' });
 
-    expect(invalid.status).toBe(403);
+    expect(invalid.status).toBe(404);
+    expect(invalid.body).toEqual({ error: 'google_disabled' });
     const pending = await fixture.dispatch(
       'POST',
       '/email/request',
@@ -138,7 +139,7 @@ describe('authentication router decisions and delegation', () => {
   });
 
   it('guards protected operations before validation or controller delegation', async () => {
-    const fixture = routerFixture();
+    const fixture = googleRouterFixture();
     const operations = [
       ['POST', '/reauth/password/start'],
       ['POST', '/reauth/password/complete'],
@@ -185,13 +186,16 @@ describe('authentication router decisions and delegation', () => {
   });
 
   it('selects Google access middleware by intent while leaving malformed requests to the contract', async () => {
-    const fixture = routerFixture();
+    const start = vi.spyOn(Google.prototype, 'start').mockResolvedValue({
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    });
+    const fixture = googleRouterFixture();
 
     for (const intent of [undefined, null, 'login']) {
       const anonymous = await fixture.dispatch('POST', '/google/start', { intent });
       const signedIn = await fixture.dispatch('POST', '/google/start', { intent }, { user });
 
-      expect(anonymous.status).toBe(404);
+      expect(anonymous.status).toBe(201);
       expect(signedIn.body).toEqual({ error: 'anonymous_session_required' });
     }
     for (const intent of ['link', 'reauth']) {
@@ -199,13 +203,14 @@ describe('authentication router decisions and delegation', () => {
       const signedIn = await fixture.dispatch('POST', '/google/start', { intent }, { user });
 
       expect(missing.status).toBe(401);
-      expect(signedIn.status).toBe(404);
+      expect(signedIn.status).toBe(201);
     }
     const missingBody = await fixture.dispatch('POST', '/google/start');
     const invalidIntent = await fixture.dispatch('POST', '/google/start', { intent: 42 });
 
     expect(missingBody.status).toBe(400);
     expect(invalidIntent.body).toEqual({ error: 'intent_invalid' });
+    expect(start).toHaveBeenCalledTimes(5);
   });
 
   it('uses the runtime database as the only rate-limit source', () => {
@@ -425,7 +430,6 @@ describe('combined passkey routes', () => {
     routerFixture(
       authConfig({
         origin,
-        authOrigin,
         secret: 'synthetic-session-secret-with-32-bytes',
       }),
     );

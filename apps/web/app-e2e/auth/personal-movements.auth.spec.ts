@@ -11,7 +11,7 @@ import {
   signup,
   test,
 } from './support/fixtures';
-import { openSignInMethods } from './support/sign-in-providers';
+import { openPasswordSignIn } from './support/sign-in-providers';
 import { beginMovement, lockPersonalVault, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 async function addAccount(page: Page, name: string, opening: string) {
@@ -57,7 +57,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await signup(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin');
 
@@ -435,7 +435,7 @@ test(
     const note = 'Synthetic private movement';
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -462,7 +462,7 @@ test(
     const requests = new Set<string>();
 
     expect(id).toMatch(/^[a-f0-9-]{36}$/i);
-    expect(detail.pathname).toBe('/en/personal/movements/detail');
+    expect(detail.pathname).toBe('/app/en/personal/movements/detail');
 
     page.context().on('request', (request) => {
       const { pathname, search } = new URL(request.url());
@@ -482,7 +482,7 @@ test(
 
     const edit = new URL(page.url());
 
-    expect(edit.pathname).toBe('/en/personal/movements/edit');
+    expect(edit.pathname).toBe('/app/en/personal/movements/edit');
     expect(edit.hash).toBe(detail.hash);
 
     await page.reload();
@@ -515,9 +515,7 @@ test(
 
     await page.goto(signInDetail.href);
 
-    await openSignInMethods(page);
-
-    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
+    await openPasswordSignIn(page);
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -539,7 +537,7 @@ test(
 
     await expect(page.getByRole('heading', { name: note, exact: true })).toBeVisible();
 
-    expect([...requests].some((url) => url.startsWith('/en/personal/movements/edit'))).toBe(true);
+    expect([...requests].some((url) => url.startsWith('/app/en/personal/movements/edit'))).toBe(true);
     expect([...requests].some((url) => url.includes(id))).toBe(false);
   },
 );

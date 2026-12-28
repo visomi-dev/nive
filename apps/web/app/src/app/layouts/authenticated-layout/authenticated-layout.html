@@ -9,7 +9,7 @@
     <header data-shell-header class="account-header flex flex-wrap items-center justify-between gap-x-4">
       <app-brand-mark />
 
-      <a appUI [href]="links.href('vault', '/menu')" class="inline-flex min-h-11 items-center gap-1">
+      <a appUI routerLink="/menu" class="inline-flex min-h-11 items-center gap-1">
         <svg
           class="size-4 shrink-0"
           viewBox="0 0 24 24"
@@ -72,9 +72,7 @@
           </a>
         }
 
-        <a appUI class="inline-flex min-h-11 items-center" [href]="links.href('vault', '/home')" i18n="@@authOpenVault">
-          Open Nive
-        </a>
+        <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@authOpenVault">Open Nive</a>
 
         <div class="w-full">
           <button

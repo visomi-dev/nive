@@ -83,7 +83,7 @@ async function setUpVault(page: Page, pinPrimary: boolean) {
     await createAccountPasskey(page, email);
   }
 
-  await page.goto('/en/vault');
+  await page.goto('/app/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -116,7 +116,7 @@ async function addAlternate(page: Page, pinPrimary: boolean, email?: string) {
       await expect(create).toBeVisible();
 
       const workspace = new URL(page.url());
-      const target = workspace.pathname.replace(/^\/en/, '') + workspace.search + workspace.hash;
+      const target = workspace.pathname.replace(/^\/app\/en/, '') + workspace.search + workspace.hash;
 
       await create.click();
 
@@ -461,7 +461,7 @@ test('reports vault discovery failure and retries the directory request', { tag:
     times: 1,
   });
 
-  await page.goto('/en/vault');
+  await page.goto('/app/en/vault');
 
   const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your vaults" });
 
@@ -594,7 +594,7 @@ test(
     const { email, words } = await setUpVault(page, true);
     const personal = page.url();
 
-    await page.goto('/en/household');
+    await page.goto('/app/en/household');
 
     await createHousehold(page);
 
@@ -655,7 +655,7 @@ test(
     const detail = new URL(page.url());
     const entryId = detail.hash.slice('#expense-'.length);
 
-    expect(detail.pathname).toBe('/en/household/expenses/detail');
+    expect(detail.pathname).toBe('/app/en/household/expenses/detail');
     expect(entryId).toMatch(/^[a-f0-9-]{36}$/);
 
     const requests: string[] = [];
@@ -670,7 +670,7 @@ test(
 
     await expect(page).toHaveURL(
       (reset) =>
-        reset.pathname === '/en/vault/pairing' && reset.hash === '#forgot-pin' && !reset.href.includes(entryId),
+        reset.pathname === '/app/en/vault/pairing' && reset.hash === '#forgot-pin' && !reset.href.includes(entryId),
     );
 
     await submitResetWords(page, words, email);

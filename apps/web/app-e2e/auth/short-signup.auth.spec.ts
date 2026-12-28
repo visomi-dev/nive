@@ -24,7 +24,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await saveShortExpense(page, journey);
 
-      await expect(page).toHaveURL(`/${locale}/home`);
+      await expect(page).toHaveURL(`/app/${locale}/home`);
     },
   );
 }
@@ -220,7 +220,7 @@ for (const locale of ['en', 'es'] as const) {
         }),
       ).toBeDisabled();
 
-      await expect(page).toHaveURL(`/${locale}/welcome`);
+      await expect(page).toHaveURL(`/app/${locale}/welcome`);
 
       await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
 
@@ -322,7 +322,7 @@ test(
 
     await page.getByRole('link', { name: 'More details', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/personal/movements');
+    await expect(page).toHaveURL('/app/en/personal/movements');
 
     await expect(heading(page, 'Movements')).toBeFocused();
 

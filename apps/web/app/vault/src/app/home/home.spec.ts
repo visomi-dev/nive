@@ -119,7 +119,13 @@ it('ends the opening at locked Home while retaining the Household passkey result
     loaded.set(true);
     target.set({});
     skipAutomaticPasskey.set(true);
-    opening.begin({ other: '/other', signup: '/signup', recovery: '/recovery' });
+    const router = TestBed.inject(Router);
+
+    opening.begin({
+      other: router.parseUrl('/other'),
+      signup: router.parseUrl('/signup'),
+      recovery: router.parseUrl('/recovery'),
+    });
 
     await fixture.whenStable();
 

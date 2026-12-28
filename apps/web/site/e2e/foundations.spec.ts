@@ -88,15 +88,11 @@ for (const locale of ['en', 'es']) {
 
       expect(missing0.status()).toBe(404);
       const appPath = '/es/missing';
-      const vaultPage = new URL(appPath, response.url());
-
-      vaultPage.hostname = 'vault.nive.localhost';
-
       const redirect = await request.get(appPath, { maxRedirects: 0 });
 
       expect(redirect.status()).toBe(404);
       expect(redirect.headers()['location']).toBeUndefined();
-      const missingVault = await request.get(vaultPage.href);
+      const missingVault = await request.get(`/app${appPath}`);
 
       expect(missingVault.status()).toBe(404);
 

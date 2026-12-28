@@ -154,6 +154,7 @@ export default defineRailway((context) => {
       // One Railway HTTP ingress and only trusted private-network callers.
       AUTH_TRUST_PROXY: '1-hop',
       GOOGLE_AUTH_CLIENT_ID: preserve(),
+      GOOGLE_AUTH_CLIENT_SECRET: preserve(),
       SMTP_HOST: preserve(),
       SMTP_PORT: preserve(),
       SMTP_SECURE: preserve(),

@@ -1,7 +1,7 @@
 import { DOCUMENT, Location } from '@angular/common';
 import { REQUEST_CONTEXT, Service, inject } from '@angular/core';
 
-import { webOrigin, webSurface } from './web-surface';
+import { webOrigin } from './web-surface';
 
 export type WebSurface = 'site' | 'auth' | 'app' | 'vault';
 
@@ -10,26 +10,20 @@ export class SurfaceLinks {
   private readonly document = inject(DOCUMENT);
   private readonly location = inject(Location);
   private readonly context = inject(REQUEST_CONTEXT, { optional: true }) as {
-    surface?: WebSurface;
-    origins?: Partial<Record<WebSurface, string>>;
+    siteOrigin?: string;
   } | null;
 
-  surface(): string | undefined {
-    return this.context?.surface ?? webSurface(this.document);
-  }
-
-  origin(surface: WebSurface): string | undefined {
-    return this.context?.origins?.[surface] ?? webOrigin(this.document, `${surface}-origin`);
-  }
-
   href(surface: WebSurface, path: string): string {
-    return (this.origin(surface) ?? '') + this.location.prepareExternalUrl(path);
+    const local = this.location.prepareExternalUrl(path);
+    const origin = this.context?.siteOrigin ?? webOrigin(this.document, 'site-origin') ?? '';
+    const target = surface === 'site' ? local.replace(/^\/app(?=\/)/, '') : local;
+
+    return origin + target;
   }
 
   signIn(returnTo?: string | null, signedOut = false): string {
     const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
-    // The auth entry can resume an auth session that the other hosts cannot read yet.
     if (signedOut) {
       query.set('signedOut', '1');
 

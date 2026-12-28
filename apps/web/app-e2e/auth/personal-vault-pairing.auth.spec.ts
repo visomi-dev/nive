@@ -114,7 +114,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin');
 

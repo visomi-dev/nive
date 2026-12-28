@@ -256,11 +256,12 @@ export function planSelection(changedFiles: readonly string[], full = false, evi
     const { before, after } = evidence;
     const sourceCatalog = file.replace(/messages[^/]*\.xlf$/, 'messages.xlf');
     const localized = file !== sourceCatalog;
+    const combinedCatalog = 'apps/web/app/src/locales/messages.xlf';
     const units = changedTranslations(
       before.read(file),
       after.read(file),
-      localized ? () => before.read(sourceCatalog) : undefined,
-      localized ? () => after.read(sourceCatalog) : undefined,
+      localized ? () => before.read(sourceCatalog) ?? before.read(combinedCatalog) : undefined,
+      localized ? () => after.read(sourceCatalog) ?? after.read(combinedCatalog) : undefined,
     );
 
     if (!units.length) {

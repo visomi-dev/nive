@@ -6,7 +6,6 @@ import { securityHeaders } from './security-headers';
 function headers(
   production?: boolean,
   nonce = false,
-  google = false,
   wasm = false,
   vault?: { migrationOrigin?: string; embeddedBy?: string },
 ) {
@@ -18,7 +17,7 @@ function headers(
   };
   const next = vi.fn();
 
-  securityHeaders({ production, nonce, google, wasm, vault })({} as Request, response as unknown as Response, next);
+  securityHeaders({ production, nonce, wasm, vault })({} as Request, response as unknown as Response, next);
 
   return { values, next, response };
 }
@@ -26,20 +25,6 @@ function headers(
 afterEach(() => vi.unstubAllEnvs());
 
 describe('shared Helmet policy', () => {
-  it('permits the configured Google integration while retaining nonce and attribute protections', () => {
-    const { values, response } = headers(false, true, true);
-    const csp = values.get('content-security-policy');
-
-    expect(csp).toContain('https://accounts.google.com/gsi/client');
-    expect(csp).toContain('https://accounts.google.com/gsi/style');
-    expect(csp).toContain("connect-src 'self' https://accounts.google.com/gsi/");
-    expect(csp).toContain("frame-src 'self' https://accounts.google.com/gsi/");
-    expect(csp).toContain(`'nonce-${response.locals['cspNonce']}'`);
-    expect(csp).toContain("script-src-attr 'none'");
-    expect(csp).not.toContain('unsafe-inline');
-    expect(values.get('cross-origin-opener-policy')).toBe('same-origin-allow-popups');
-    expect(values.get('referrer-policy')).toBe('strict-origin');
-  });
   it('applies browser isolation and content protections without legacy product permissions', () => {
     const { values, next, response } = headers(false);
     const csp = values.get('content-security-policy');
@@ -94,7 +79,7 @@ describe('shared Helmet policy', () => {
 });
 
 it('permits WebAssembly only for the opted-in application while still rejecting JavaScript eval and inline handlers', () => {
-  const enabled = headers(false, true, false, true).values.get('content-security-policy')!;
+  const enabled = headers(false, true, true).values.get('content-security-policy')!;
   const defaults = headers(false).values.get('content-security-policy')!;
 
   expect(enabled).toContain("'wasm-unsafe-eval'");
@@ -107,8 +92,8 @@ it('permits WebAssembly only for the opted-in application while still rejecting 
 it('permits only the configured migration frame and enforces the inverse ancestry on the migration document', () => {
   const main = 'https://nive.example.test';
   const isolated = 'https://vault.nive.example.test';
-  const vault = headers(false, true, false, true, { migrationOrigin: main }).values;
-  const migration = headers(false, false, false, false, { embeddedBy: isolated }).values;
+  const vault = headers(false, true, true, { migrationOrigin: main }).values;
+  const migration = headers(false, false, false, { embeddedBy: isolated }).values;
 
   expect(vault.get('content-security-policy')).toContain(`frame-src ${main}`);
   expect(vault.get('content-security-policy')).toContain("frame-ancestors 'none'");

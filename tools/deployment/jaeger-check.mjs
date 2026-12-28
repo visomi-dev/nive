@@ -209,7 +209,7 @@ try {
   }
   const configurationResponse = await fetch(`${gateway.main}/telemetry/config`);
   const browserConfiguration = await configurationResponse.json();
-  const vaultRequest = await fetch(`${gateway.origin}/api/auth/session`);
+  const vaultRequest = await fetch(`${gateway.origin}/api/auth/session`, { headers: { origin: gateway.origin } });
 
   assert.equal(vaultRequest.status, 503);
   assert.ok(!vaultRequest.headers.has('x-telemetry-context'), 'Vault responses must omit browser correlation.');

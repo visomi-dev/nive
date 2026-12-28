@@ -68,7 +68,7 @@ export async function signIn(page: Page, returnTo?: string) {
   // Suppress the automatic prompt so the test controls when the passkey is requested.
   await page.goto(signInDestination('en', returnTo, true));
 
-  await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/en\/passkey\/sign-in/);
+  await expect(page).toHaveURL(/www\.nive\.localhost:\d+\/app\/en\/passkey\/sign-in/);
 
   await button(page, 'Sign in').click();
 }

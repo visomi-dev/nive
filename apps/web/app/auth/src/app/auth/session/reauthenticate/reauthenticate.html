@@ -1,16 +1,12 @@
-@let googlePending = action.pending() === 'provider';
-
 <section class="flex min-w-0 flex-col gap-4">
   <header class="space-y-3">
-    <h1 appUI appNavigationHeading [appHeadingFocus]="embedded() || googlePending">{{ heading() }}</h1>
+    <h1 appUI appNavigationHeading [appHeadingFocus]="embedded()">{{ heading() }}</h1>
 
     <p appUI tone="muted">{{ description() }}</p>
   </header>
 
   <div class="relative">
-    <app-google-progress [active]="googlePending" intent="reauth" />
-
-    <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+    <div class="flex min-w-0 flex-col gap-4">
       @if (action.loading()) {
         <app-loading-skeleton delayed shape="form" />
       } @else if (pending()) {
@@ -58,9 +54,7 @@
           <app-google-button
             [require-email]="requirePasskeyOrFactor() || recoveryTarget()"
             [disabled]="action.busy()"
-            (processing)="action.setProcessing($event)"
             intent="reauth"
-            (completed)="google($event)"
           />
         }
 
@@ -125,6 +119,10 @@
         }
       }
 
+      @if (googleFailed) {
+        <p role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+      }
+
       <app-auth-feedback [action]="action" />
 
       @if (embedded()) {
@@ -132,7 +130,7 @@
           Cancel
         </button>
       } @else {
-        <a appUI [href]="navigation.returnLink()" i18n="@@authCancel" class="inline-flex min-h-11 items-center">
+        <a appUI [routerLink]="navigation.returnRoute()" i18n="@@authCancel" class="inline-flex min-h-11 items-center">
           Cancel
         </a>
       }

@@ -1,8 +1,6 @@
-export const personalPath =
-  /^\/personal(?:\/(?:movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?\/?$/;
+import { householdPath, personalPath } from '@nive/web-navigation';
 
-export const householdPath =
-  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?\/?$/;
+export { householdPath, personalPath } from '@nive/web-navigation';
 
 export const vaultSettingsPath = /^\/vault\/(?:devices|words|delete)$/;
 

@@ -1,4 +1,5 @@
-import { Component, input } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, inject, input } from '@angular/core';
 
 @Component({
   selector: 'app-brand-mark',
@@ -20,15 +21,17 @@ import { Component, input } from '@angular/core';
   `,
 })
 export class BrandMark {
+  private readonly location = inject(Location);
+
   protected readonly marks = [
     {
-      isotype: '/static/brand/isotype.svg',
-      logotype: '/static/brand/logotype.svg',
+      isotype: this.location.prepareExternalUrl('/brand/isotype.svg'),
+      logotype: this.location.prepareExternalUrl('/brand/logotype.svg'),
       themeClass: 'block dark:hidden',
     },
     {
-      isotype: '/static/brand/isotype-dark.svg',
-      logotype: '/static/brand/logotype-dark.svg',
+      isotype: this.location.prepareExternalUrl('/brand/isotype-dark.svg'),
+      logotype: this.location.prepareExternalUrl('/brand/logotype-dark.svg'),
       themeClass: 'hidden dark:block',
     },
   ];

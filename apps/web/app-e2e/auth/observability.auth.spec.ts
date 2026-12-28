@@ -7,7 +7,7 @@ import {
 import { expect, setAccountRole, signup, test, surfacePath } from './support/fixtures';
 
 const api = '/api/admin/observability';
-const pagePath = '/en/admin/observability';
+const pagePath = '/app/en/admin/observability';
 const area = { tag: '@observability' };
 
 test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page, request }, info) => {
@@ -24,7 +24,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await setAccountRole(email, 'admin');
 
-  await page.goto(surfacePath('app', '/en/account'));
+  await page.goto(surfacePath('app', '/app/en/account'));
 
   await expect(page.locator('app-account')).toBeVisible();
 
@@ -306,7 +306,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
-  const rendered = await page.goto(surfacePath('app', '/es/admin/observability'));
+  const rendered = await page.goto(surfacePath('app', '/app/es/admin/observability'));
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
@@ -352,7 +352,7 @@ test('hides the route from regular users and denies access after revocation', ar
 
   await expect(page.getByRole('link', { name: 'Observability', exact: true })).toHaveCount(0);
 
-  await page.goto(surfacePath('app', '/en/account'));
+  await page.goto(surfacePath('app', '/app/en/account'));
 
   await expect(page.locator('app-account')).toBeVisible();
 

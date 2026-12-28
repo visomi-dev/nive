@@ -5,7 +5,7 @@ import { emailSchema } from '../email/schema';
 import { authenticationResponseSchema, passkeyRequest, replacementAssertionDto } from '../passkeys/contract';
 import { commonErrors, csrfSecurity, expirySchema, identifierSchema, validationErrors } from '../shared/contracts';
 
-import { changeVerifierSchema, proofRef } from './reference';
+import { proofRef } from './reference';
 
 export const changeIntent = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('change-email'), target: emailSchema }),
@@ -43,7 +43,7 @@ const destinations: Record<ChangeIntent['action'], string> = {
   'add-password': '/security/password',
   'change-password': '/security/password',
   'remove-password': '/security/password',
-  'link-google': '/auth/google/link',
+  'link-google': '/security/google',
   'unlink-google': '/security/google',
   'remove-passkey': '/vault/passkeys',
   'approve-device': '/security/devices/review',
@@ -54,7 +54,7 @@ export function changeSettings(action: string, locale: 'en' | 'es') {
     return undefined;
   }
 
-  return `/${locale}${destinations[action as ChangeIntent['action']]}`;
+  return `/app/${locale}${destinations[action as ChangeIntent['action']]}`;
 }
 
 export function changeTarget(intent: ChangeIntent) {
@@ -72,7 +72,7 @@ const operation = { operationId: identifierSchema };
 const launchRef: z.ZodType<string> = z.templateLiteral([z.uuidv4(), '.', z.uuidv4()]);
 const launch = z.strictObject({ launchRef });
 const expiry = { expiresAt: expirySchema };
-const started = z.object({ ...operation, ...expiry, launchRef: launchRef.optional(), launchUrl: z.url().optional() });
+const started = z.object({ ...operation, ...expiry, launchRef: launchRef.optional() });
 
 export type ChangeProofStarted = z.output<typeof started>;
 export const changeProofOptionsDto = replacementAssertionDto.extend(operation);
@@ -116,15 +116,12 @@ export const changeProofContracts = {
   ),
   verify: mutation(
     'verify',
-    proofRef
-      .extend({
-        code: z
-          .string()
-          .regex(/^[0-9]{6}$/)
-          .optional(),
-        completion: changeVerifierSchema.optional(),
-      })
-      .refine(({ code, completion }) => !code || !completion),
+    proofRef.extend({
+      code: z
+        .string()
+        .regex(/^[0-9]{6}$/)
+        .optional(),
+    }),
     'Verify or resume account-change proof',
     z.object(expiry),
   ),

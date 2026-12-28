@@ -19,7 +19,8 @@ const projectRoots = [
   'apps/web/realtime',
   'apps/web/site',
   'apps/web/app',
-  'apps/web/app/auth',
+  'libs/web/frontend/angular',
+  'libs/web/shared/navigation',
   'libs/backend/shared',
   'libs/backend/db',
   'libs/shared/db',
@@ -154,8 +155,6 @@ export function runtimeEnvironment(env) {
     API_APP_PATH: '',
     SITE_APP_PATH: '',
     APPLICATION_APP_PATH: '',
-    AUTH_APP_PATH: '',
-    VAULT_APP_PATH: '',
   };
 }
 
@@ -421,7 +420,7 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
                 hostname: '127.0.0.1',
                 port: upstreamPort,
                 path: '/healthz',
-                headers: { host: new URL(runtime.AUTH_ORIGIN).host },
+                headers: { host: new URL(runtime.SITE_ORIGIN).host },
                 signal: AbortSignal.timeout(500),
               },
               (result) => {

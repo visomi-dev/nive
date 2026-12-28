@@ -5,7 +5,7 @@ import type { Request, Response } from 'express';
 
 import { SessionResponses } from '../sessions/response';
 import { Sessions } from '../sessions/service';
-import { AUTH_CONFIG, cookieScope, surfaceOrigin, type AuthConfig } from '../shared/config';
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requirePrincipal, saveSession, sessionView } from '../shared/http';
 
 import type { CloseSessionInput } from './contract';
@@ -31,9 +31,12 @@ export class SessionsController {
     const self = await this.sessions.closeSessions(request.sessionID, requirePrincipal(request), input.params.id);
 
     if (self) {
-      const { name } = cookieScope(this.config, surfaceOrigin(this.config, request.get('host')));
-
-      response.clearCookie(name, { path: '/', secure: this.config.secure, sameSite: 'lax', httpOnly: true });
+      response.clearCookie(this.config.cookieName, {
+        path: '/',
+        secure: this.config.secure,
+        sameSite: 'lax',
+        httpOnly: true,
+      });
     }
 
     response.status(204).end();

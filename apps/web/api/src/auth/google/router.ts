@@ -14,11 +14,25 @@ export function createGoogleRouter(
   const router = Router();
   const full = authenticated();
 
+  router.use('/google', (_request, _response, next) => {
+    controller.requireEnabled();
+    next();
+  });
+  router.all(/^\/google\/callback$/, (request, response) => {
+    if (request.method !== 'GET') {
+      response.set('allow', 'GET').sendStatus(405);
+
+      return;
+    }
+
+    return controller.callback(request, response);
+  });
+
   routes.register(
     router,
     [
       { contract: googleContracts.startGoogle, handler: controller.startGoogle, beforeValidation: [startAccess] },
-      { contract: googleContracts.completeGoogle, handler: controller.completeGoogle },
+      { contract: googleContracts.pendingGoogle, handler: controller.pendingGoogle },
       { contract: googleContracts.verifyGoogleEmail, handler: controller.verifyGoogleEmail },
       { contract: account.cancel, handler: controller.cancel },
       { contract: account.passwordStart, handler: controller.passwordStart },

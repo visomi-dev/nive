@@ -7,7 +7,6 @@ export const appRoutes: Routes = [
     path: '',
     pathMatch: 'full',
     canActivate: [entryGuard],
-    data: { landing: '/account' },
     component: NotFound,
   },
   {
@@ -50,5 +49,8 @@ export const appRoutes: Routes = [
       },
     ],
   },
+  { path: 'security/passkeys', pathMatch: 'full', redirectTo: 'vault/passkeys' },
+  { path: '', loadChildren: () => import('@nive/web-auth/app').then((m) => m.authRoutes) },
+  { path: '', loadChildren: () => import('@nive/web-vault/app').then((m) => m.vaultRoutes) },
   { path: '**', component: NotFound },
 ];

@@ -24,19 +24,11 @@ test(
         const target = new URL(response.url());
 
         expect(response.status(), `${locale}/auth/${path} returned ${body.length} body bytes`).toBe(200);
-        expect(target.origin + target.pathname).toBe(surfacePath('vault', '/handoff/start'));
-        expect(target.searchParams.get('returnTo')).toBe(`/${locale}/home`);
+        expect(target.origin + target.pathname).toBe(surfacePath('vault', `/${locale}/home`));
       }
 
       // Password reset and recovery stay available to a signed-in person; the server asks for the authenticator.
-      for (const path of [
-        'forgot-password',
-        'reset-password',
-        'recovery',
-        'recovery/verify',
-        'google/link',
-        'reauthenticate',
-      ]) {
+      for (const path of ['forgot-password', 'reset-password', 'recovery', 'recovery/verify', 'reauthenticate']) {
         const response = await context.request.get(surfacePath('auth', `/${locale}/auth/${path}`), { maxRedirects: 0 });
         const html = await response.text();
 
@@ -47,11 +39,11 @@ test(
 
     for (const [requested, surface, target] of [
       ['/security', 'app', '/es/security'],
-      ['/es/welcome', 'vault', '/es/welcome'],
+      ['/app/es/welcome', 'vault', '/es/welcome'],
       ['/account', 'app', '/es/account'],
-      // Home sends an account without a vault to Welcome.
-      ['https://external.example.test', 'vault', '/es/welcome'],
-      ['//external.example.test', 'vault', '/es/welcome'],
+      // Invalid destinations fall back to the application home route.
+      ['https://external.example.test', 'vault', '/es/home'],
+      ['//external.example.test', 'vault', '/es/home'],
     ] as const) {
       await page.goto(surfacePath('auth', `/es/auth/sign-up?${new URLSearchParams({ returnTo: requested })}`), {
         waitUntil: 'commit',
@@ -74,7 +66,7 @@ test(
     ] as const) {
       const response = await context.request.get(surfacePath(surface, path), { maxRedirects: 0 });
       const body = await response.body();
-      const target = surfacePath('auth', `/en/auth/sign-in?${new URLSearchParams({ returnTo })}`);
+      const target = `/app/en/passkey/sign-in?${new URLSearchParams({ returnTo })}`;
 
       expect.soft(response.status(), `${surface} returned ${body.length} body bytes`).toBe(302);
       expect.soft(response.headers()['location']).toBe(target);
@@ -82,8 +74,8 @@ test(
   },
 );
 
-test('renders visible not-found pages on every host', { tag: '@session' }, async ({ page }) => {
-  for (const surface of ['auth', 'app', 'vault', 'site'] as const) {
+test('renders localized not-found pages for the site and app', { tag: '@session' }, async ({ page }) => {
+  for (const surface of ['app', 'site'] as const) {
     const response = await page.goto(surfacePath(surface, '/es/unknown-page'));
 
     expect(response?.status()).toBe(404);
@@ -93,7 +85,7 @@ test('renders visible not-found pages on every host', { tag: '@session' }, async
 });
 
 test(
-  'shares one revocable session across the auth, account, and vault hosts',
+  'shares one revocable session across sign-in, account and vault',
   { tag: '@session' },
   async ({ page, context }) => {
     for (const [path, returnTo] of [
@@ -103,7 +95,7 @@ test(
       const redirect = await context.request.get(path, { maxRedirects: 0 });
 
       expect(redirect.status()).toBe(302);
-      const signIn = new URL(redirect.headers()['location']);
+      const signIn = new URL(redirect.headers()['location'], path);
 
       expect(signIn.origin + signIn.pathname).toBe(surfacePath('auth', '/en/auth/sign-in'));
       expect(signIn.searchParams.get('returnTo')).toBe(returnTo);
@@ -134,7 +126,7 @@ test(
 
     const accountNav = page.getByRole('navigation', { name: 'Primary navigation' });
 
-    await expect(accountNav.getByRole('link', { name: 'Open Nive', exact: true })).toHaveAttribute(
+    await expect(accountNav.getByRole('link', { name: 'Open Nive', exact: true })).toHaveJSProperty(
       'href',
       surfacePath('vault', '/en/home'),
     );
@@ -170,7 +162,7 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
 
   // Angular consumes the root hydration annotation before the lazy layout finishes loading.
   await page.route(
-    (url) => url.origin === origin && /^\/en\/main-[^/]+\.js$/.test(url.pathname),
+    (url) => url.origin === origin && /^\/app\/en\/main-[^/]+\.js$/.test(url.pathname),
     async (route) => {
       await hydration;
 
@@ -222,7 +214,9 @@ for (const locale of ['en', 'es'] as const) {
         });
 
         expect(response.status()).toBe(302);
-        expect(response.headers()['location']).toBe(surfacePath('vault', `/${locale}/passkey/sign-up${expected}`));
+        expect(new URL(response.headers()['location'], response.url()).href).toBe(
+          surfacePath('vault', `/${locale}/passkey/sign-up${expected}`),
+        );
       }
     },
   );

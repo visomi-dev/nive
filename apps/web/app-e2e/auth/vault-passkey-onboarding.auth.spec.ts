@@ -84,7 +84,7 @@ test(
 
     await page.getByRole('button', { name: 'Use a PIN', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/en/welcome'));
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/welcome'));
 
     expect(first.gap).toBeGreaterThan(0);
     expect(second.gap).toBeCloseTo(first.gap, 0);
@@ -92,13 +92,13 @@ test(
     expect(first.overflowing).toBe(false);
     expect(second.overflowing).toBe(false);
 
-    await page.goto('/en/vault/passkeys');
+    await page.goto('/app/en/vault/passkeys');
 
     await logout(page);
 
     await signup(page);
 
-    await page.goto('/en/vault/passkeys/create');
+    await page.goto('/app/en/vault/passkeys/create');
 
     const setup = page.getByRole('button', { name: 'Confirm it’s you', exact: true });
 
@@ -152,7 +152,7 @@ test(
 
     expect(vaultKeys).toHaveLength(1);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -162,7 +162,7 @@ test(
 
     await expect(openPersonal(page)).toBeVisible();
 
-    const retainedKeys = await credentialIds('vault.nive.localhost');
+    const retainedKeys = await credentialIds('www.nive.localhost');
 
     expect(retainedKeys).toEqual(vaultKeys);
 
@@ -200,7 +200,7 @@ test(
 
     await expect(unlock).toBeEnabled();
 
-    expect(documents.filter((path) => path.startsWith('/en/passkey/'))).toEqual(['/en/passkey/sign-in']);
+    expect(documents.filter((path) => path.startsWith('/app/en/passkey/'))).toEqual(['/app/en/passkey/sign-in']);
 
     await page.evaluate(() => {
       const get = CredentialsContainer.prototype.get.bind(navigator.credentials);
@@ -258,7 +258,7 @@ test(
 
 async function trySetupWithPasskey(page: Page, email: string, fallback: string) {
   if (fallback === 'skipped') {
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 

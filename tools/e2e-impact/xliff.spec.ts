@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import type { Snapshot } from './import-graph';
 import { planSelection } from './impact';
 
-const sourceCatalog = 'apps/web/app/auth/src/locales/messages.xlf';
+const sourceCatalog = 'apps/web/app/src/locales/messages.xlf';
 const localized = 'apps/web/app/auth/src/locales/messages.es.xlf';
 const signInSource = 'apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html';
 const financeSource = 'apps/web/app/src/app/finance/personal/import-review/import-review.html';
@@ -58,7 +58,7 @@ describe('XLIFF impact', () => {
 
   test('uses same-revision canonical locations when translated targets omit them', () => {
     const before = snapshot({
-      [sourceCatalog]: catalog(unit('title', '<source>Title</source>', signInSource)),
+      'apps/web/app/auth/src/locales/messages.xlf': catalog(unit('title', '<source>Title</source>', signInSource)),
       [localized]: catalog(unit('title', '<source>Title</source><target>Título</target>')),
     });
     const after = snapshot({

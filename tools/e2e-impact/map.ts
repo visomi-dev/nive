@@ -374,7 +374,6 @@ export const sourceTags = {
     '@session',
     '@personal',
   ],
-  'apps/web/gateway/src/entries/entry.ts': ['@google', '@session'],
   'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],
   'apps/web/app/src/bootstrap.ts': ['@shell', '@telemetry'],
   'apps/web/gateway/src/assets/**': ['@gateway'],
@@ -441,7 +440,7 @@ export const sourceTags = {
 
 // These entry points can affect execution outside the reverse spec import graph.
 const testEntrypoints = [
-  'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host,network-gate}.ts',
+  'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host,network-gate,google-double}.ts',
   'libs/backend/shared/tests/support/mail-double.ts',
   'apps/web/{api,gateway,site}/e2e/support/{serve,teardown,telemetry-preload}.*',
   '**/playwright.config.*',
@@ -450,9 +449,10 @@ const testEntrypoints = [
 export const globalEntrypoints = [
   'apps/web/{app,app/auth}/src/app/app.*',
   'apps/web/app/src/app/shared/{navigation*,web-surface}.ts',
-  'apps/web/gateway/src/{document-paths,web-origins,entries/**}.ts',
-  'apps/web/api/src/auth/sessions/handoff.ts',
-  'apps/web/{app,app/auth}/src/{index.html,bootstrap.ts,main*.ts,standalone.ts,server.ts}',
+  'apps/web/gateway/src/{document-paths,web-origins,legacy-runtime}.ts',
+  'apps/web/api/src/auth/passkeys/step-up.ts',
+  'libs/web/shared/navigation/**',
+  'apps/web/app/src/{index.html,bootstrap.ts,main*.ts,standalone.ts,server.ts}',
   'libs/web/frontend/angular/src/{shared/{application,browser}-config,server/{angular,render-config,standalone}}.ts',
   'apps/web/{api,gateway,realtime}/src/{app,main,server}*.ts',
   ...testEntrypoints,

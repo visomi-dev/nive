@@ -38,7 +38,7 @@ beforeEach(() => {
           return {
             complete,
             returnPath: () => '/security/password',
-            returnLink: () => router.parseUrl('/security/password'),
+            returnRoute: () => router.parseUrl('/security/password'),
           };
         },
       },
@@ -92,7 +92,7 @@ it('can retry a cancelled vault step-up without completing reauthentication loca
 
   await vi.waitFor(() => expect(startStepUp).toHaveBeenCalledTimes(2));
 
-  expect(startStepUp).toHaveBeenLastCalledWith('/security/password', 'app');
+  expect(startStepUp).toHaveBeenLastCalledWith('/security/password');
   expect(completed).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
 });
@@ -108,7 +108,8 @@ it('cancels an in-place confirmation and discards its factor challenge', async (
 
   await fixture.whenStable();
 
-  page.google(pending);
+  page.pending.set({ ...pending, method: 'google' });
+  TestBed.inject(Journey).start('google', pending);
   page.cancel();
   expect(journey.challenge()).toBeNull();
   expect(cancelled).toHaveBeenCalledOnce();
@@ -122,7 +123,8 @@ it('keeps a Google email challenge and verifies it before completing reauthentic
 
   await fixture.whenStable();
 
-  page.google(pending);
+  page.pending.set({ ...pending, method: 'google' });
+  TestBed.inject(Journey).start('google', pending);
 
   await fixture.whenStable();
 
@@ -151,7 +153,8 @@ it('keeps failed Google verification available for correction without granting r
 
   await fixture.whenStable();
 
-  page.google(pending);
+  page.pending.set({ ...pending, method: 'google' });
+  TestBed.inject(Journey).start('google', pending);
   page.verify('001234');
 
   await fixture.whenStable();

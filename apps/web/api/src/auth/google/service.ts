@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
 import { inject, type MailLocale } from '@visomi-stack/backend-shared';
@@ -16,6 +16,7 @@ import {
   lastMethod,
   lockEmail,
   lockIdentity,
+  lockSession,
   principal,
   requireFull,
   updatedPrincipal,
@@ -25,8 +26,17 @@ import {
 
 import { activeGooglePasskeys, lockGoogleSubject } from './account';
 
-const { users, credentials, federatedIdentities } = authSchema;
+const { users, credentials, federatedIdentities, flows } = authSchema;
 const googlePurposes = ['google_login', 'google_link', 'google_reauth'];
+
+export type GoogleRedirect = NonNullable<Flow['data']['googleRedirect']>;
+export type GoogleNavigation = Omit<GoogleRedirect, 'state' | 'verifier'>;
+export type GooglePending = {
+  flowId: string;
+  expiresAt: string;
+} & ({ factor: 'email' } | { factor: 'account'; methods: { password: boolean; passkey: boolean } });
+
+const statePattern = /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.([\w-]{43})$/;
 
 type ProviderIdentity = { issuer: string; subject: string; providerEmail: string };
 type Callback = { nonce: string; identity: ProviderIdentity } | { code: string };
@@ -37,24 +47,37 @@ export class Google {
   private readonly proofs = inject(Flows);
   private readonly changeProof = inject(ChangeProof);
 
-  private readonly client = new OAuth2Client(this.config.googleClientId);
+  private readonly redirectUri = new URL('/api/auth/google/callback', this.config.origin).href;
+  private readonly client = this.createClient();
+
+  requireEnabled(): string {
+    if (!this.config.googleClientId || !this.config.googleClientSecret) {
+      throw new HttpError(404, 'google_disabled');
+    }
+
+    return this.config.googleClientId;
+  }
 
   async start(
     sid: string,
     intent: 'login' | 'link' | 'reauth',
     current?: Express.User,
-    requireEmail = false,
-    authorization?: ChangeAuthorization,
+    {
+      requireEmail = false,
+      authorization,
+      navigation = { entry: 'sign-in', locale: 'en', returnTo: null },
+    }: { requireEmail?: boolean; authorization?: ChangeAuthorization; navigation?: GoogleNavigation } = {},
   ) {
-    if (!this.config.googleClientId) {
-      throw new HttpError(404, 'google_disabled');
-    }
+    const clientId = this.requireEnabled();
 
     if (intent !== 'login') {
       requireFull(current);
     }
 
     const nonce = randomBytes(32).toString('base64url');
+    const state = randomBytes(32).toString('base64url');
+    const verifier = randomBytes(32).toString('base64url');
+    const googleRedirect = { state, verifier, ...navigation };
     const binding = intent === 'login' ? {} : { userId: current!.id, authVersion: current!.version };
     const flow = await (intent === 'link'
       ? this.database.transaction(async (tx) => {
@@ -67,7 +90,7 @@ export class Google {
               userId: proof.userId,
               authVersion: proof.authVersion,
               expiresAt: proof.expiresAt,
-              data: { nonce, changeProofId: proof.id },
+              data: { nonce, googleRedirect, changeProofId: proof.id },
             },
             false,
           );
@@ -76,24 +99,103 @@ export class Google {
         })
       : this.proofs.create(sid, `google_${intent}`, {
           ...binding,
-          data: { nonce, ...(intent === 'reauth' && requireEmail && { requiredFactor: 'email' }) },
+          data: { nonce, googleRedirect, ...(intent === 'reauth' && requireEmail && { requiredFactor: 'email' }) },
         }));
 
-    return { flowId: flow.id, nonce, clientId: this.config.googleClientId, expiresAt: flow.expiresAt };
+    const authorizationUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+
+    authorizationUrl.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: this.redirectUri,
+      response_type: 'code',
+      scope: 'openid email',
+      prompt: 'select_account',
+      nonce,
+      state: `${flow.id}.${state}`,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      hl: navigation.locale,
+    }).toString();
+
+    return { authorizationUrl: authorizationUrl.href };
   }
 
-  async complete(sid: string, id: string, idToken: string, locale: MailLocale, current?: Express.User) {
-    if (!this.config.googleClientId) {
-      throw new HttpError(404, 'google_disabled');
-    }
+  async claimRedirect(sid: string, value: string, current?: Express.User) {
+    this.requireEnabled();
+    const match = statePattern.exec(value);
 
-    const reserved = await this.proofs.reserveContinuation(sid, id);
-
-    if (!googlePurposes.includes(reserved.purpose) || !reserved.data.nonce) {
+    if (!match) {
       throw unavailable();
     }
 
-    const payload = await this.verifyToken(idToken, this.config.googleClientId, reserved.data.nonce);
+    const [, id, state] = match;
+
+    return this.database.transaction(async (tx) => {
+      await lockSession(tx, sid);
+
+      const [flow] = await tx
+        .select()
+        .from(flows)
+        .where(and(eq(flows.id, id), eq(flows.sessionId, sid), isNull(flows.consumedAt)))
+        .for('update');
+      const redirect = flow?.data.googleRedirect;
+
+      if (
+        !redirect ||
+        !googlePurposes.includes(flow.purpose) ||
+        !timingSafeEqual(Buffer.from(redirect.state), Buffer.from(state))
+      ) {
+        throw unavailable();
+      }
+
+      const matchesSession =
+        flow.purpose === 'google_login'
+          ? !current
+          : current?.level === 'full' && flow.userId === current.id && flow.authVersion === current.version;
+      const valid = matchesSession && flow.expiresAt.getTime() > Date.now();
+
+      // Remove the state and verifier under the lock before the network request.
+      await tx
+        .update(flows)
+        .set({ data: { ...flow.data, googleRedirect: undefined } })
+        .where(eq(flows.id, id));
+
+      return { id, redirect, valid };
+    });
+  }
+
+  async exchange(
+    sid: string,
+    claim: Awaited<ReturnType<Google['claimRedirect']>>,
+    code: string,
+    current?: Express.User,
+  ) {
+    if (!claim.valid) {
+      throw unavailable();
+    }
+
+    const { tokens } = await this.client.getToken({
+      code,
+      codeVerifier: claim.redirect.verifier,
+      redirect_uri: this.redirectUri,
+    });
+
+    if (!tokens.id_token) {
+      throw unavailable();
+    }
+
+    return this.complete(sid, claim.id, tokens.id_token, claim.redirect.locale, current);
+  }
+
+  async complete(sid: string, id: string, idToken: string, locale: MailLocale, current?: Express.User) {
+    const audience = this.requireEnabled();
+    const reserved = await this.proofs.reserveContinuation(sid, id);
+
+    if (!googlePurposes.includes(reserved.purpose) || !reserved.data.nonce || reserved.data.googleRedirect) {
+      throw unavailable();
+    }
+
+    const payload = await this.verifyToken(idToken, audience, reserved.data.nonce);
     const { sub: subject } = payload;
     const email = normalizeEmail(payload.email);
     const authoritative = email.endsWith('@gmail.com') || Boolean(payload.hd);
@@ -180,6 +282,22 @@ export class Google {
 
       return current.method === 'google' && current.methodId === identityId ? null : updatedPrincipal(updated, current);
     });
+  }
+
+  private createClient(): OAuth2Client {
+    const client = new OAuth2Client({
+      clientId: this.config.googleClientId,
+      clientSecret: this.config.googleClientSecret,
+      redirectUri: this.redirectUri,
+      transporterOptions: { timeout: 5000 },
+    });
+
+    // The SDK supplies a per-request retry policy for the token exchange.
+    client.transporter.interceptors.request.add({
+      resolved: async (options) => ({ ...options, retry: false, retryConfig: { retry: 0 } }),
+    });
+
+    return client;
   }
 
   private async verifyToken(idToken: string, audience: string, nonce: string) {

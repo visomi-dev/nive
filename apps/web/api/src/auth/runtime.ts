@@ -23,7 +23,7 @@ import { EmailController } from './email/controller';
 import { EmailIdentity } from './email/service';
 import { GoogleAccountConfirmation } from './google/account';
 import { GoogleController } from './google/controller';
-import { SessionHandoff } from './sessions/handoff';
+import { PasskeyStepUp } from './passkeys/step-up';
 import { Google } from './google/service';
 import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
@@ -49,7 +49,7 @@ import {
   denyPermissions,
   type AuthorizationPolicy,
 } from './shared/authorization';
-import { AUTH_CONFIG, cookieScope, surfaceOrigin, type AuthConfig } from './shared/config';
+import { applicationSessionSecret, AUTH_CONFIG, requestOrigin, type AuthConfig } from './shared/config';
 import { Flows } from './shared/flows';
 import { sessionView } from './shared/http';
 import { readPrincipal } from './shared/identity';
@@ -78,7 +78,7 @@ export function createAuthentication(options: {
     { provide: DATABASE_POOL, useValue: pool },
     { provide: AUTH_CONFIG, useValue: config },
     { provide: MAIL_TRANSPORT, useValue: options.mail },
-    { provide: MAIL_ORIGIN, useValue: config.siteOrigin ?? config.authOrigin ?? config.mainOrigin ?? config.origin },
+    { provide: MAIL_ORIGIN, useValue: config.origin },
     { provide: REALTIME_PUBLISHER, useValue: options.realtimePublisher },
     { provide: AUTHORIZATION_POLICY, useValue: options.authorize ?? denyPermissions },
     Authorization,
@@ -100,7 +100,7 @@ export function createAuthentication(options: {
     PasskeyChallenges,
     Google,
     GoogleAccountConfirmation,
-    SessionHandoff,
+    PasskeyStepUp,
     Recovery,
     Devices,
     RequestLimitStore,
@@ -123,30 +123,21 @@ export function createAuthentication(options: {
   passport.serializeUser<Express.User>((user, done) => done(null, serializePrincipal(user)));
   const sessionOptions: session.SessionOptions = {
     store,
-    secret: config.secret,
     name: config.cookieName,
+    secret: applicationSessionSecret(config),
     resave: false,
     saveUninitialized: false,
     // SSR needs the session on cross-site top-level navigations. CSRF tokens guard mutations.
     cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
   };
   const readSession = session(sessionOptions);
-  const surfaces = new Map<string, RequestHandler>([[config.origin, readSession]]);
+  const readLegacySession = config.runtimeOrigin && session({ ...sessionOptions, secret: config.secret });
+  const readHttpSession: RequestHandler = (request, response, next) => {
+    const origin = requestOrigin(config, request.headers.host);
+    const read = readLegacySession && origin === config.runtimeOrigin ? readLegacySession : readSession;
 
-  for (const origin of [config.authOrigin ?? config.mainOrigin, config.appOrigin]) {
-    if (origin) {
-      surfaces.set(origin, session({ ...sessionOptions, ...cookieScope(config, origin) }));
-    }
-  }
-
-  const readHttpSession: RequestHandler =
-    surfaces.size === 1
-      ? readSession
-      : (request, response, next) => {
-          const origin = surfaceOrigin(config, request.get('host'));
-
-          return surfaces.get(origin)!(request, response, next);
-        };
+    read(request, response, next);
+  };
   const middleware: RequestHandler[] = [
     readHttpSession,
     passport.initialize(),
@@ -177,7 +168,7 @@ export function createAuthentication(options: {
 
   return {
     changeProof: injector.get<ChangeProof>(ChangeProof),
-    handoff: injector.get<SessionHandoff>(SessionHandoff),
+    stepUp: injector.get<PasskeyStepUp>(PasskeyStepUp),
     controllers: {
       devices: injector.get<DevicesController>(DevicesController),
       password: injector.get<PasswordController>(PasswordController),
@@ -196,8 +187,9 @@ export function createAuthentication(options: {
     middleware,
     realtime: {
       origin: config.origin,
-      requireOriginHost: Boolean(config.authOrigin ?? config.mainOrigin),
-      readSession,
+      runtimeOrigin: config.runtimeOrigin,
+      requireOriginHost: true,
+      readSession: readHttpSession,
       watchVault: createVaultWatch(database),
       async readUser(serialized: unknown) {
         const principal = await readPrincipal(database, serialized);

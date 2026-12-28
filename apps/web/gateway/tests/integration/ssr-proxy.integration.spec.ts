@@ -24,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpHeaders, path = '/en/auth/sign-in') {
+function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpHeaders, path = '/app/en/auth/sign-in') {
   const rawHeaders = Object.entries(headers).flatMap(([name, value]) =>
     value === undefined ? [] : (Array.isArray(value) ? value : [value]).flatMap((entry) => [name, String(entry)]),
   );
@@ -53,12 +53,12 @@ function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpH
   });
 }
 
-async function application(surface: 'app' | 'auth') {
+async function application() {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('AUTH_ORIGIN', canonical);
-  vi.stubEnv('NG_ALLOWED_HOSTS', 'app.example.test');
+  vi.stubEnv('SITE_ORIGIN', canonical);
+  vi.stubEnv('NG_ALLOWED_HOSTS', 'former.example.test');
 
-  return loadApplication(new URL(`../../../../../dist/apps/web/${surface}/server/server.mjs`, import.meta.url));
+  return loadApplication(new URL(`../../../../../dist/apps/web/app/server/server.mjs`, import.meta.url));
 }
 
 describe('SSR canonical proxy policy', () => {
@@ -108,12 +108,12 @@ describe('compiled SSR forwarded-header boundary', () => {
   ] as const)(
     'handles %s without logging the original claims',
     async (_label, overrides, expected) => {
-      const module = await application('auth');
+      const module = await application();
       const parent = express();
       const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      parent.use(module.createApp({ errorMode: 'inherited', helmetMode: 'inherited' }));
+      parent.use(module.createApp({ origin: canonical, errorMode: 'inherited', helmetMode: 'inherited' }));
       parent.use(httpErrorHandler);
       const server = parent.listen(0, '127.0.0.1');
 
@@ -147,7 +147,7 @@ describe('compiled SSR forwarded-header boundary', () => {
   );
 
   it('preserves original Express headers and per-request authentication during concurrent rendering', async () => {
-    const module = await application('app');
+    const module = await application();
     const seen: { cookie?: string; ip?: string; xff?: string | string[] }[] = [];
     const authContext = (incoming: express.Request) => {
       seen.push({ cookie: incoming.headers.cookie, ip: incoming.ip, xff: incoming.headers['x-forwarded-for'] });
@@ -163,12 +163,6 @@ describe('compiled SSR forwarded-header boundary', () => {
       return { available: true, session };
     };
     const parent = express();
-    const origins = {
-      site: 'https://www.example.test',
-      auth: 'https://auth.example.test',
-      app: canonical,
-      vault: 'https://vault.example.test',
-    };
 
     parent.use(
       module.createApp({
@@ -176,9 +170,8 @@ describe('compiled SSR forwarded-header boundary', () => {
         helmetMode: 'inherited',
         trustProxy: ['loopback'],
         authContext,
-        origins,
-        surface: 'app',
-        requiresSession: (path) => path === '/en/account',
+        origin: canonical,
+        requiresSession: (path) => path === '/app/en/account',
       }),
     );
     parent.use(httpErrorHandler);
@@ -195,17 +188,17 @@ describe('compiled SSR forwarded-header boundary', () => {
             cookie: 'session=synthetic_owner_secret',
             'x-forwarded-for': '192.0.2.123',
           },
-          '/en/account',
+          '/app/en/account',
         ),
-        request(server, canonicalHeaders, '/en/account'),
-        request(server, { ...canonicalHeaders, cookie: 'session=synthetic_other_secret' }, '/en/account'),
+        request(server, canonicalHeaders, '/app/en/account'),
+        request(server, { ...canonicalHeaders, cookie: 'session=synthetic_other_secret' }, '/app/en/account'),
       ]);
 
       expect(owner.status).toBe(200);
       expect(owner.body).toContain('synthetic-owner-id');
       expect(owner.body).not.toContain('synthetic_owner_secret');
       expect(anonymous.status).toBe(302);
-      expect(anonymous.headers.location).toBe(`${origins.auth}/en/auth/sign-in?returnTo=%2Faccount`);
+      expect(anonymous.headers.location).toBe('/app/en/auth/sign-in?returnTo=%2Faccount');
       expect(anonymous.body).not.toContain('synthetic-owner-id');
       expect(other.body).not.toContain('synthetic-owner-id');
       expect(seen).toContainEqual({ cookie: 'session=synthetic_owner_secret', ip: '192.0.2.123', xff: '192.0.2.123' });

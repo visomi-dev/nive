@@ -54,7 +54,7 @@ async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promi
 
     await settings.click();
 
-    await expect(page).toHaveURL('/en/household/settings');
+    await expect(page).toHaveURL('/app/en/household/settings');
 
     await page.getByRole('link', { name: 'Household backup', exact: true }).click();
   } finally {
@@ -127,7 +127,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', personalPin);
 
@@ -157,7 +157,7 @@ test(
 
     await page.getByRole('link', { name: 'Recurring expenses', exact: true }).click();
 
-    await expect(page).toHaveURL('/en/household/expenses/recurring');
+    await expect(page).toHaveURL('/app/en/household/expenses/recurring');
 
     await expect(page.locator('.workspace-period [aria-live]')).toHaveText(monthName);
 
@@ -281,7 +281,7 @@ test(
 
     const url = new URL(page.url());
 
-    expect(url.pathname).toBe('/en/household/expenses/copy');
+    expect(url.pathname).toBe('/app/en/household/expenses/copy');
     expect(url.search).toBe('');
     expect(url.hash).toMatch(/^#[a-f0-9-]{36}$/);
     const historyHasMovement = await page.evaluate(() =>
@@ -343,7 +343,7 @@ test(
 
     await allExpenses.click();
 
-    await expect(page).toHaveURL('/en/household/expenses');
+    await expect(page).toHaveURL('/app/en/household/expenses');
 
     const entry = activity.getByRole('link', { name: new RegExp(movement) });
 

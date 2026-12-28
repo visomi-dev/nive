@@ -29,14 +29,15 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-    await page.goto(surfacePath('auth', '/es/auth/sign-in?returnTo=%2Fvault%2Fwords'));
+    await page.goto(surfacePath('auth', '/app/es/auth/sign-in?returnTo=%2Fvault%2Fwords'));
 
     await expect(page).toHaveURL(signInDestination('es', '/vault/words'));
 
     await expect(page.getByRole('heading', { name: 'Entra a Nive' })).toBeVisible();
 
     const enter = page.getByRole('button', { name: 'Entrar', exact: true });
-    const other = page.getByRole('link', { name: 'Google o contraseña' });
+    const google = page.getByRole('button', { name: 'Continuar con Google' });
+    const other = page.getByRole('link', { name: 'Usar contraseña' });
     const recovery = page.getByRole('link', { name: 'No puedo entrar a mi cuenta' });
     const signup = page.getByRole('link', { name: 'Crear una cuenta' });
 
@@ -54,13 +55,17 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
     expect(sizing.scroll).toBeLessThanOrEqual(sizing.client);
     expect(googleRequests).toEqual([]);
 
-    for (const target of [other, recovery, signup]) {
+    for (const target of [google, other, recovery, signup]) {
       const box = await target.boundingBox();
 
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
 
     await enter.focus();
+
+    await page.keyboard.press('Tab');
+
+    await expect(google).toBeFocused();
 
     await page.keyboard.press('Tab');
 
@@ -78,20 +83,14 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await other.click();
 
-    await expect(page).toHaveURL(surfacePath('auth', '/es/auth/sign-in/other?returnTo=%2Fvault%2Fwords'));
-
-    await expect(page.getByRole('heading', { name: 'Otras formas de entrar' })).toBeVisible();
+    await expect(page).toHaveURL(surfacePath('auth', '/app/es/auth/sign-in/password?returnTo=%2Fvault%2Fwords'));
 
     await expect(page.getByRole('button', { name: /llave de acceso/ })).toHaveCount(0);
 
     await expect(page.getByRole('link', { name: 'Usar huella, rostro o PIN' })).toHaveAttribute(
       'href',
-      signInDestination('es', '/vault/words'),
+      '/app/es/passkey/sign-in?returnTo=%2Fvault%2Fwords',
     );
-
-    await page.getByRole('link', { name: 'Entrar con contraseña' }).click();
-
-    await expect(page).toHaveURL(surfacePath('auth', '/es/auth/sign-in/password?returnTo=%2Fvault%2Fwords'));
 
     await page.setViewportSize({ width: 640, height: 400 });
 
@@ -104,7 +103,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await page.goBack();
 
-    await page.goto(surfacePath('auth', '/es/auth/sign-in?returnTo=https%3A%2F%2Foutside.test'));
+    await page.goto(surfacePath('auth', '/app/es/auth/sign-in?returnTo=https%3A%2F%2Foutside.test'));
 
     await expect(page).toHaveURL(signInDestination('es'));
   });
@@ -193,7 +192,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     await button.click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/en/home'));
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/home'));
 
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
@@ -250,9 +249,9 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
     expect(calls).toBe(1);
 
-    await page.getByRole('link', { name: 'Google or password' }).click();
+    await page.getByRole('link', { name: 'Use a password' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Other ways to sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in with a password' })).toBeVisible();
 
     await expect.poll(() => canceled).toBe(true);
   });
@@ -273,7 +272,7 @@ test.describe('one passkey entry', { tag: ['@sign-in', '@session'] }, () => {
 
       await expect(enter).toBeEnabled();
 
-      await expect(page.getByRole('link', { name: 'Google or password' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Use a password' })).toBeVisible();
 
       await expect(page.locator('[data-opening-field], [data-opening-mark]')).toHaveCount(0);
     } finally {

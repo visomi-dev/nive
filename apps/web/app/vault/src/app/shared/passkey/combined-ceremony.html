@@ -3,6 +3,7 @@
     <app-passkey-entry
       [links]="entryLinks()"
       [google]="google()"
+      [google-failed]="googleFailed"
       [ready]="ready()"
       [locked]="action.busy() && action.pending() !== 'sign-in'"
       [busy]="action.pending() === 'sign-in'"
@@ -155,7 +156,7 @@
           <a
             appUI
             class="inline-flex min-h-11 items-center self-start"
-            [href]="navigation.authEntryLink('/auth/sign-in/other')"
+            [routerLink]="navigation.authEntryRoute('/auth/sign-in/other')"
             i18n="@@combinedOtherSignIn"
           >
             See other sign-in options
@@ -166,12 +167,16 @@
       <app-auth-feedback [action]="action" />
 
       @if (signup && access() === 'anonymous') {
-        <a app-action-row icon="password" [href]="signupAlternative()">
-          @if (google()) {
-            <ng-container i18n="@@passkeyEntryOtherMethods">Google or password</ng-container>
-          } @else {
-            <ng-container i18n="@@shortSignupPassword">Use a password</ng-container>
-          }
+        @if (googleFailed) {
+          <p appUI role="status" i18n="@@signupGoogleFailed">We couldn’t continue with Google. Try again.</p>
+        }
+
+        @if (google()) {
+          <app-google-button entry="sign-up" />
+        }
+
+        <a app-action-row icon="password" [routerLink]="navigation.authEntryRoute('/auth/sign-up/password')">
+          <ng-container i18n="@@shortSignupPassword">Use a password</ng-container>
         </a>
 
         <p appUI tone="muted" class="text-center">
@@ -180,7 +185,7 @@
           <a
             appUI
             class="inline-flex min-h-11 items-center"
-            [href]="navigation.combinedPasskeyLink('sign-in')"
+            [routerLink]="navigation.combinedPasskeyRoute('sign-in')"
             i18n="@@authSignIn"
           >
             Sign in

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, afterNextRender, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading, Text, LinkButton, Alert } from '@nive/web-angular/ui';
@@ -50,4 +50,19 @@ export class GoogleVerify {
       { name: 'verify' },
     );
   }
+
+  private readonly restore = afterNextRender(() => {
+    if (!this.journey.challenge()) {
+      void this.action.run(
+        async () => {
+          const { pending } = await this.google.pending();
+
+          if (pending?.factor === 'email') {
+            this.journey.start('google', pending);
+          }
+        },
+        { name: 'load', queueBeforeReady: true },
+      );
+    }
+  });
 }

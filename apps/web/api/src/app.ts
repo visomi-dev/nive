@@ -51,14 +51,13 @@ export type AppOptions = {
   helmetMode?: 'managed' | 'inherited';
   trustProxy?: string[] | 1;
   basePath?: string;
-  surface?: 'auth' | 'app' | 'vault';
   backupObjects?: BackupObjects;
 };
 
 export function createApp(options: AppOptions = {}) {
   const householdBlocks = householdBlocksEnabled();
   const app = express();
-  const vaultContracts = surfaceContracts(options);
+  const vaultContracts = apiContracts(options);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
   const observability = options.observability ?? currentObservability();
 
@@ -113,7 +112,7 @@ function passkeyRoutes() {
   ];
 
   // Give unknown passkey paths a 404 before session and CSRF guards run.
-  router.all(supported, (_request, _response, next) => next('router'));
+  router.all([...supported, '/auth/passkeys/combined/step-up/start'], (_request, _response, next) => next('router'));
 
   router.use(['/auth/passkeys', unlockPath], (_request, response) => {
     response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
@@ -128,16 +127,8 @@ function registerSurface(
   householdBlocks: boolean,
   observability?: Observability,
 ): void {
-  const accountSurface = options.surface === undefined || options.surface === 'app';
-  const vaultSurface = options.surface === undefined || options.surface === 'vault';
-
-  if (vaultSurface) {
-    app.use(createRuntimeIntake(observability));
-  }
-
-  if (accountSurface) {
-    app.use(observabilityPath, privateObservability);
-  }
+  app.use(createRuntimeIntake(observability));
+  app.use(observabilityPath, privateObservability);
 
   if (options.auth) {
     if ((options.authMode ?? 'managed') === 'managed') {
@@ -147,17 +138,9 @@ function registerSurface(
     app.use(restrictPasskeyRecovery);
     app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
 
-    if (accountSurface) {
-      app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
-    }
-
-    if (vaultSurface) {
-      if (options.auth.config?.appOrigin) {
-        app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
-      }
-
-      app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
-    }
+    app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
+    app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }
@@ -217,8 +200,8 @@ function operationRoutes(contracts: readonly RouteContract[]) {
   return router;
 }
 
-function surfaceContracts({ auth, surface }: AppOptions) {
-  if (!auth || (surface !== undefined && surface !== 'vault')) {
+function apiContracts({ auth }: AppOptions) {
+  if (!auth) {
     return [];
   }
 

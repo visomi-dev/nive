@@ -23,13 +23,13 @@ async function openLockedPersonal(page: Page) {
 
   await signup(page);
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   await setupPersonalVault(page, 'pin', pin);
 
   await page.clock.install();
 
-  await page.goto('/en/personal');
+  await page.goto('/app/en/personal');
 
   const input = page.getByLabel('Your PIN', { exact: true });
 
@@ -172,7 +172,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -235,11 +235,11 @@ test(
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
-    await page.goto('/en/household');
+    await page.goto('/app/en/household');
 
     await createHousehold(page);
 

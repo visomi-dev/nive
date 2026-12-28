@@ -1,5 +1,4 @@
 import { type Routes } from '@angular/router';
-import { NotFound } from '@nive/web-angular/not-found/not-found';
 import {
   anonymousGuard,
   enrollmentGuard,
@@ -8,8 +7,7 @@ import {
   unverifiedGuard,
 } from '@nive/web-angular/auth/session/navigation';
 
-export const appRoutes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'auth/sign-in' },
+export const authRoutes: Routes = [
   {
     path: 'auth',
     loadComponent: () => import('./auth/layouts/auth-layout/auth-layout').then((m) => m.AuthLayout),
@@ -80,9 +78,8 @@ export const appRoutes: Routes = [
       },
       {
         path: 'google/link',
-        canActivate: [fullGuard],
-        data: { sessionBound: true },
-        loadComponent: () => import('./auth/google/link/link').then((m) => m.ManageGoogle),
+        redirectTo: '/security/google',
+        pathMatch: 'full',
       },
       {
         path: 'reauthenticate',
@@ -116,5 +113,4 @@ export const appRoutes: Routes = [
       },
     ],
   },
-  { path: '**', component: NotFound },
 ];

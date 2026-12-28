@@ -17,11 +17,8 @@ import { encryptSecret, totpSetup } from '../../src/auth/totp/secrets';
 import { authService, sessionStore } from '../support/injection';
 
 const origin = 'https://vault.example.test';
-const authOrigin = 'https://auth.example.test';
 const config = authConfig({
   origin,
-  authOrigin,
-  appOrigin: 'https://app.example.test',
   secret: 'synthetic-session-secret-with-32-bytes',
 });
 const { credentials, flows, users } = authSchema;

@@ -5,7 +5,7 @@ import type { createAngularApp } from './angular';
 import { httpConnectionDrainer, initializeObservability, proxyConfiguration } from '@visomi-stack/web-backend-shared';
 
 export function startStandalone(
-  createApp: (options: Parameters<typeof createAngularApp>[2]) => ReturnType<typeof createAngularApp>,
+  createApp: (options: Parameters<typeof createAngularApp>[1]) => ReturnType<typeof createAngularApp>,
   defaultPort: number,
 ): void {
   const telemetry = initializeObservability({

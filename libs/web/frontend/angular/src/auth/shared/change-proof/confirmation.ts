@@ -183,15 +183,9 @@ export class ChangeConfirmation {
   }
 
   private readonly initialize = afterNextRender(() => {
-    const { pending, fragment } = this.proof.restore(this.actions());
+    const { pending, outcome } = this.proof.restore(this.actions());
 
-    if (!fragment) {
-      return;
-    }
-
-    if (!pending) {
-      this.action.setError(confirmationExpired, true);
-
+    if (!pending || !outcome) {
       return;
     }
 
@@ -201,7 +195,7 @@ export class ChangeConfirmation {
     void this.action.run(
       async () => {
         try {
-          if (fragment === 'change-cancelled') {
+          if (outcome === 'cancelled') {
             await this.proof.cancelPending(pending.proof);
 
             this.restored.emit(pending.intent);
@@ -211,7 +205,7 @@ export class ChangeConfirmation {
             return;
           }
 
-          await this.proof.verify(pending.proof, { completion: fragment });
+          await this.proof.verify(pending.proof);
 
           this.restored.emit(pending.intent);
           this.complete(pending.intent, pending.proof);

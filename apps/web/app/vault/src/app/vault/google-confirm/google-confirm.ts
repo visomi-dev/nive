@@ -1,14 +1,13 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { Google, type GooglePasskeyLaunch } from '@nive/web-angular/auth/google/google';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
-import { takeChangeFragment } from '@nive/web-angular/auth/shared/change-proof/fragment';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
-import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Alert, Button, Heading, Text } from '@nive/web-angular/ui';
 
 import { canAutomaticallyAskForPasskey } from '../../shared/passkey/passkey-entry-policy';
@@ -18,15 +17,16 @@ import { GooglePasskey } from './google-passkey';
 @Component({
   selector: 'app-google-confirm-passkey',
   imports: [Alert, AuthShell, AuthFeedback, Button, Heading, NavigationHeading, Text],
-  providers: [Action, AuthHttp, GooglePasskey],
+  providers: [Action, AuthHttp, Google, GooglePasskey],
   templateUrl: './google-confirm.html',
 })
 export class GoogleConfirmPasskey {
   private readonly document = inject(DOCUMENT);
+  private readonly google = inject(Google);
   private readonly passkey = inject(GooglePasskey);
-  private readonly navigation = inject(DocumentNavigation);
-  private readonly links = inject(SurfaceLinks);
+  private readonly router = inject(Router);
 
+  private readonly launch = this.router.currentNavigation()?.extras.info as GooglePasskeyLaunch | undefined;
   private readonly view = this.document.defaultView;
 
   private reference: { launchRef: string } | { operationId: string } | undefined;
@@ -39,8 +39,9 @@ export class GoogleConfirmPasskey {
   protected confirm(automatic = false): void {
     const view = this.view;
     const reference = this.reference;
+    const launch = this.launch;
 
-    if (!view || !reference || this.expired() || (!automatic && this.action.busy())) {
+    if (!view || !reference || !launch || this.expired() || (!automatic && this.action.busy())) {
       return;
     }
 
@@ -53,7 +54,9 @@ export class GoogleConfirmPasskey {
 
           const { completion } = await this.passkey.assert(options);
 
-          this.returnToAuth(completion);
+          await this.google.completeAccountPasskey(launch.flowId, launch.verifier, completion);
+
+          await this.router.navigateByUrl(launch.returnTo ?? '/home', { replaceUrl: true });
         } catch (error) {
           if (error instanceof HttpErrorResponse && error.error?.error === 'google_confirmation_expired') {
             this.expired.set(true);
@@ -73,8 +76,37 @@ export class GoogleConfirmPasskey {
     );
   }
 
-  protected returnToAuth(fragment = 'google-cancelled'): void {
-    this.navigation.start(this.links.href('auth', `/auth/google/confirm#${fragment}`), { replace: true });
+  protected cancel(): void {
+    void this.action.run(
+      async () => {
+        let flowId = this.launch?.flowId;
+
+        if (!flowId) {
+          const result = await this.google.pending().catch(() => null);
+          const pending = result?.pending;
+
+          flowId = pending?.factor === 'account' ? pending.flowId : undefined;
+        }
+
+        if (flowId) {
+          try {
+            await this.google.cancelAccountConfirmation(flowId);
+          } catch (error) {
+            if (!(error instanceof HttpErrorResponse && error.error?.error === 'google_confirmation_expired')) {
+              throw error;
+            }
+          }
+        }
+
+        const returnTo = this.launch?.returnTo;
+
+        await this.router.navigate(['/auth/sign-in'], {
+          queryParams: returnTo ? { returnTo } : {},
+          replaceUrl: true,
+        });
+      },
+      { name: 'cancel' },
+    );
   }
 
   private readonly initialize = afterNextRender(() => {
@@ -84,7 +116,7 @@ export class GoogleConfirmPasskey {
       return;
     }
 
-    const launchRef = takeChangeFragment(view);
+    const launchRef = this.launch?.launchRef;
 
     if (!launchRef) {
       this.expired.set(true);

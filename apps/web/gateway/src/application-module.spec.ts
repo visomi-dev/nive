@@ -40,17 +40,17 @@ describe('compiled Angular boundary', () => {
     await expect(loadApplication(new URL(entry))).rejects.toThrow('application_entry_invalid');
   });
 
-  it.each(['app', 'auth'])(
-    'imports the compiled %s factory without opening a runtime or adding shutdown handlers',
-    async (surface) => {
+  it(
+    'imports the compiled application factory without opening a runtime or adding shutdown handlers',
+    async () => {
       const signals = [process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')];
       const runtime = (globalThis as Record<symbol, unknown>)[Symbol.for('visomi-stack.observability.v1')];
       const application = await loadApplication(
-        new URL(`../../../../dist/apps/web/${surface}/server/server.mjs`, import.meta.url),
+        new URL('../../../../dist/apps/web/app/server/server.mjs', import.meta.url),
       );
 
       expect(typeof application.createApp).toBe('function');
-      expect(application.clientDirectory).toMatch(new RegExp(`/dist/apps/web/${surface}/browser$`));
+      expect(application.clientDirectory).toMatch(/\/dist\/apps\/web\/app\/browser$/);
       expect([process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')]).toEqual(signals);
       expect((globalThis as Record<symbol, unknown>)[Symbol.for('visomi-stack.observability.v1')]).toBe(runtime);
     },
@@ -60,7 +60,7 @@ describe('compiled Angular boundary', () => {
     'rejects private host material without logging it and leaves process failures with the executable',
     async () => {
       const application = await loadApplication(
-        new URL('../../../../dist/apps/web/auth/server/server.mjs', import.meta.url),
+        new URL('../../../../dist/apps/web/app/server/server.mjs', import.meta.url),
       );
       const before = [process.listenerCount('unhandledRejection'), process.listenerCount('uncaughtException')];
       const parent = express();
@@ -76,7 +76,7 @@ describe('compiled Angular boundary', () => {
       const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
       try {
-        const rendered = await fetch(`${origin}/en/auth/sign-in`);
+        const rendered = await fetch(`${origin}/app/en/auth/sign-in`);
 
         await rendered.text();
 
@@ -86,7 +86,7 @@ describe('compiled Angular boundary', () => {
         );
         const rejected = await new Promise<{ status: number; body: string }>((resolve, reject) => {
           const request = nodeRequest(
-            `${origin}/en/?private=SYNTHETIC_PRIVATE_QUERY`,
+            `${origin}/app/en/?private=SYNTHETIC_PRIVATE_QUERY`,
             {
               headers: { host: 'SYNTHETIC_PRIVATE_HOST.example.test' },
             },

@@ -37,15 +37,19 @@ export function authClientHeaders(): Record<string, string> {
 export function surfaceURL(baseURL: string, surface: 'auth' | 'app' | 'vault' | 'site' | 'apex', path: string): string {
   const origin = new URL(baseURL);
 
-  origin.hostname = {
-    auth: 'auth.nive.localhost',
-    app: 'app.nive.localhost',
-    vault: 'vault.nive.localhost',
-    site: 'www.nive.localhost',
-    apex: 'nive.localhost',
-  }[surface];
+  if (surface === 'apex') {
+    origin.hostname = 'nive.localhost';
+  }
 
-  return new URL(path, origin).href;
+  if (surface === 'site' || surface === 'apex' || path === '/') {
+    return new URL(path, origin).href;
+  }
+
+  if (/^\/(?:en|es)(?:\/|$)/.test(path)) {
+    return new URL(`/app${path}`, origin).href;
+  }
+
+  return new URL(path.startsWith('/auth/') ? `/api${path}` : path, origin).href;
 }
 
 export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: string): string {
@@ -491,7 +495,7 @@ export async function register(page: Page, email = address()): Promise<string> {
 export { register as signup };
 
 export async function continueAfterSignup(page: Page, navigation?: { timeout: number }): Promise<void> {
-  await expect(page).toHaveURL('/en/welcome', navigation);
+  await expect(page).toHaveURL('/app/en/welcome', navigation);
 
   await expect(page.getByRole('heading', { name: /^(Your plan|Create your vault|Create a PIN)$/ })).toBeVisible();
 }
@@ -519,7 +523,7 @@ export async function openVaultSecurity(page: Page): Promise<Locator> {
 }
 
 export async function openAccount(page: Page): Promise<Locator> {
-  if (new URL(page.url()).hostname === 'app.nive.localhost') {
+  if (/^\/app\/(?:en|es)\/(?:account|security|admin)(?:\/|$)/.test(new URL(page.url()).pathname)) {
     return page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
   }
 
@@ -534,7 +538,7 @@ export async function logout(page: Page, locale: 'en' | 'es' = 'en'): Promise<vo
   const name = locale === 'es' ? 'Cerrar sesión' : 'Sign out';
   const heading = locale === 'es' ? 'Entra a Nive' : 'Sign in to Nive';
   const existing = page.getByRole('button', { name, exact: true });
-  const onAccountSurface = new URL(page.url()).hostname === 'app.nive.localhost';
+  const onAccountSurface = /^\/app\/(?:en|es)\/(?:account|security|admin)(?:\/|$)/.test(new URL(page.url()).pathname);
 
   const directlyReachable = await existing.isVisible();
 

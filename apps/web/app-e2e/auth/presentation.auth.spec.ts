@@ -50,7 +50,7 @@ test(
   'keeps access actions separated, password controls usable and language changes explicit',
   { tag: ['@sign-in', '@sign-up', '@pwd-auth'] },
   async ({ page }) => {
-    await page.goto(surfacePath('auth', '/es/auth/sign-up/password'));
+    await page.goto(surfacePath('auth', '/app/es/auth/sign-up/password'));
 
     await expect(page.getByRole('navigation', { name: 'Idioma', exact: true }).getByRole('link')).toHaveText('English');
 
@@ -82,7 +82,7 @@ test(
       await expect(input).toHaveAttribute('type', 'password');
     });
 
-    await page.goto(surfacePath('auth', '/en/auth/reset-password'));
+    await page.goto(surfacePath('auth', '/app/en/auth/reset-password'));
 
     await expect(page.getByRole('status').filter({ hasText: 'We couldn’t resume verification.' })).toContainText(
       'We couldn’t resume verification.',
@@ -94,7 +94,7 @@ test(
       expect(bounds?.height).toBeGreaterThanOrEqual(44);
     });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
+    await page.goto(surfacePath('auth', '/app/en/auth/sign-up/password'));
 
     const email = address();
 
@@ -150,7 +150,7 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.goto(surfacePath('app', '/en/security'));
+    await page.goto(surfacePath('app', '/app/en/security'));
 
     await reviewSizes(page, async () => {
       const hierarchy = await page.locator('main').evaluate((main) => {
@@ -169,7 +169,7 @@ test(
       ['recovery-codes', 'button', 'Replace backup codes'],
       ['password', 'button', 'Remove password'],
     ] as const) {
-      await page.goto(surfacePath('app', `/en/security/${path}`));
+      await page.goto(surfacePath('app', `/app/en/security/${path}`));
 
       const primaryAction = page.getByRole(role, { name: action, exact: true });
 
@@ -192,15 +192,15 @@ test(
       });
     }
 
-    await page.goto(surfacePath('app', '/en/security'));
+    await page.goto(surfacePath('app', '/app/en/security'));
 
     await page.getByRole('link', { name: 'Manage passkey', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/en/vault/passkeys'));
+    await expect(page).toHaveURL(surfacePath('vault', '/app/en/vault/passkeys'));
 
     await expect(page.getByRole('link', { name: 'Create my passkey', exact: true })).toHaveAttribute(
       'href',
-      '/en/vault/passkeys/create',
+      '/app/en/vault/passkeys/create',
     );
 
     await page.route('**/api/auth/providers', (route) =>
@@ -209,13 +209,13 @@ test(
       }),
     );
 
-    await page.goto(surfacePath('app', '/en/security/google'));
+    await page.goto(surfacePath('app', '/app/en/security/google'));
 
     await expect(
       page.getByRole('status').filter({ hasText: 'You can’t sign in with Google right now.' }),
     ).toContainText('You can’t sign in with Google right now.');
 
-    await page.goto(surfacePath('app', '/en/security/recovery-codes'));
+    await page.goto(surfacePath('app', '/app/en/security/recovery-codes'));
 
     await page.getByRole('button', { name: 'Replace backup codes', exact: true }).click();
 

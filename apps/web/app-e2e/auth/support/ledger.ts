@@ -98,7 +98,7 @@ export async function setLedgerDay(page: Page, date: string): Promise<void> {
 
 export async function personalTopic(page: Page, topic: string) {
   const target = `/personal/${topic}`;
-  const pathname = () => new URL(page.url()).pathname.replace(/^\/(en|es)/, '');
+  const pathname = () => new URL(page.url()).pathname.replace(/^\/app\/(en|es)/, '');
   const indexBack = page.getByRole('link', { name: /^(Back to Personal|Volver a Personal)$/ });
   const parent = /^\/personal\/([^/]+)\//.exec(pathname())?.[1];
 
@@ -333,7 +333,8 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', pin = '048261') {
   await expect(page).toHaveURL(
     (url) =>
-      /^\/(en|es)\/welcome$/.test(url.pathname) && /^\/personal(?:[?#]|$)/.test(url.searchParams.get('returnTo') ?? ''),
+      /^\/app\/(en|es)\/welcome$/.test(url.pathname) &&
+      /^\/personal(?:[?#]|$)/.test(url.searchParams.get('returnTo') ?? ''),
   );
 
   // Use the direct vault setup screen when the test needs an empty ledger.

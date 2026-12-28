@@ -34,13 +34,9 @@ it('accepts explicitly configured sibling production origins and the loopback co
 });
 
 it.each([
-  { VAULT_ORIGIN: 'https://other.example.test:8443' },
-  { VAULT_ORIGIN: production.AUTH_ORIGIN, AUTH_ORIGIN: production.VAULT_ORIGIN },
-  { AUTH_ORIGIN: production.APP_ORIGIN, APP_ORIGIN: production.AUTH_ORIGIN },
-  { VAULT_ORIGIN: 'https://vault.other.test:8443' },
-  { VAULT_ORIGIN: 'https://vault.child.example.test:8443' },
-  { VAULT_ORIGIN: 'https://child.vault.example.test:8443' },
-  { VAULT_ORIGIN: 'https://vault.example.test:9443' },
+  { VAULT_ORIGIN: production.SITE_ORIGIN },
+  { APP_ORIGIN: production.AUTH_ORIGIN },
+  { SITE_ORIGIN: 'https://www.example.test:8443/path' },
   { VAULT_ORIGIN: 'http://vault.example.test:8443' },
   { VAULT_ORIGIN: undefined },
   { AUTH_ORIGIN: undefined },
@@ -60,7 +56,7 @@ const api = {
   createAuthentication: vi.fn(),
 };
 
-it('routes active Vault operations and returns 404 for retired ceremonies on each host', async () => {
+it('keeps browser authentication on the app origin and reserves the published client routes on the former Vault', async () => {
   const origins = webOrigins({}, 3000);
   const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
 
@@ -71,7 +67,7 @@ it('routes active Vault operations and returns 404 for retired ceremonies on eac
     new Promise<number>((resolve, reject) => {
       const host = new URL(origin).host;
 
-      request({ hostname: '127.0.0.1', port, path, method, headers: { host } }, (response) => {
+      request({ hostname: '127.0.0.1', port, path, method, headers: { host, origin } }, (response) => {
         response.resume();
         resolve(response.statusCode!);
       })
@@ -80,45 +76,23 @@ it('routes active Vault operations and returns 404 for retired ceremonies on eac
     });
 
   try {
-    for (const origin of [origins.auth, origins.app, origins.vault, origins.site]) {
-      const auth = origin === origins.auth ? '/auth' : '/api/auth';
+    for (const path of [
+      '/api/auth/google/account/passkey/complete',
+      '/api/auth/google/account/vault/options',
+      '/api/vault/unlock-passkeys/authentication/options',
+    ]) {
+      await expect(status(origins.site, path, 'POST')).resolves.toBe(204);
 
-      for (const path of [
-        `${auth}/passkeys/registration/options`,
-        `${auth}/passkeys/registration/verify`,
-        `${auth}/passkeys/authentication/options`,
-        `${auth}/passkeys/authentication/verify`,
-        '/api/vault/unlock-passkeys/registration/options',
-        '/api/vault/unlock-passkeys/registration/verify',
-      ]) {
-        await expect(status(origin, path, 'POST')).resolves.toBe(404);
+      for (const former of [origins.auth, origins.app, origins.vault]) {
+        await expect(status(former, path, 'POST')).resolves.toBe(404);
       }
     }
 
-    const publicConfirmation = '/auth/google/account/passkey/complete';
-    const vaultConfirmation = '/api/auth/google/account/vault/options';
+    await expect(status(origins.vault, '/api/vault/workspaces', 'GET')).resolves.toBe(204);
 
-    await expect(status(origins.auth, publicConfirmation, 'POST')).resolves.toBe(204);
+    await expect(status(origins.vault, '/api/vault/unlock-passkeys', 'GET')).resolves.toBe(404);
 
-    await expect(status(origins.vault, vaultConfirmation, 'POST')).resolves.toBe(204);
-
-    await expect(status(origins.vault, `/api${publicConfirmation}`, 'POST')).resolves.toBe(404);
-
-    await expect(status(origins.auth, vaultConfirmation.slice(4), 'POST')).resolves.toBe(404);
-
-    const unlock = '/api/vault/unlock-passkeys';
-
-    for (const method of ['GET', 'HEAD']) {
-      await expect(status(origins.vault, unlock, method)).resolves.toBe(204);
-    }
-
-    await expect(status(origins.vault, `${unlock}/authentication/options`, 'POST')).resolves.toBe(204);
-
-    await expect(status(origins.vault, `${unlock}/synthetic`, 'PATCH')).resolves.toBe(204);
-
-    await expect(status(origins.vault, `${unlock}/unknown`, 'GET')).resolves.toBe(404);
-
-    await expect(status(origins.vault, unlock, 'DELETE')).resolves.toBe(404);
+    await expect(status(origins.vault, '/api/vault/workspaces', 'DELETE')).resolves.toBe(404);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

@@ -11,26 +11,19 @@ export const AUTH_CONFIG = new InjectionToken<AuthConfig>('authentication config
 
 export function authConfig(input: {
   origin: string | undefined;
-  authOrigin?: string;
-  appOrigin?: string;
-  siteOrigin?: string;
-  mainOrigin?: string;
+  runtimeOrigin?: string;
   secret: string;
   googleClientId?: string;
+  googleClientSecret?: string;
   totpKey?: string;
 }) {
   const origin = parseOrigin(input.origin);
-  const surfaces = [input.origin, input.authOrigin, input.appOrigin].filter((value): value is string => Boolean(value));
+  const surfaces = [input.origin, input.runtimeOrigin].filter((value): value is string => Boolean(value));
 
   validateOrigins(surfaces);
 
   if (process.env.NODE_ENV === 'production') {
-    const auth = input.authOrigin === undefined ? undefined : parseOrigin(input.authOrigin);
-    const app = input.appOrigin === undefined ? undefined : parseOrigin(input.appOrigin);
-
-    if (!validProductionVaultOrigins(origin, auth, app)) {
-      throw new Error('auth_configuration_invalid');
-    }
+    validateProductionOrigins(origin, input.runtimeOrigin);
   }
 
   validateTotpKey(input.totpKey);
@@ -39,12 +32,16 @@ export function authConfig(input: {
     throw new Error('auth_configuration_invalid');
   }
 
+  const clientId = input.googleClientId?.trim();
+  const clientSecret = input.googleClientSecret?.trim();
+  const googleEnabled = Boolean(clientId && clientSecret);
+
   return Object.freeze({
     ...input,
+    googleClientId: googleEnabled ? clientId : undefined,
+    googleClientSecret: googleEnabled ? clientSecret : undefined,
     origin: origin.origin,
     vaultRpId: origin.hostname,
-    appCookieName: origin.protocol === 'https:' ? '__Host-visomi.app' : 'visomi.app',
-    authCookieName: origin.protocol === 'https:' ? '__Host-visomi.auth' : 'visomi.auth',
     secure: origin.protocol === 'https:',
     cookieName: origin.protocol === 'https:' ? '__Host-visomi.sid' : 'visomi.sid',
     flowMaxAge: 10 * 60_000,
@@ -70,6 +67,16 @@ function validateOrigins(surfaces: string[]): void {
   }
 }
 
+function validateProductionOrigins(origin: URL, runtimeOrigin?: string): void {
+  const runtime = runtimeOrigin && parseOrigin(runtimeOrigin);
+  const siteAllowed = origin.protocol === 'https:' || origin.hostname.endsWith('.localhost');
+  const runtimeAllowed = !runtime || (validProductionVaultOrigins(runtime) && runtime.protocol === origin.protocol);
+
+  if (!siteAllowed || !runtimeAllowed) {
+    throw new Error('auth_configuration_invalid');
+  }
+}
+
 function validateTotpKey(key?: string): void {
   if (key !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(key) || Buffer.from(key, 'base64url').length !== 32)) {
     throw new Error('auth_configuration_invalid');
@@ -90,24 +97,14 @@ function validOrigin(origin: URL, configured: string): boolean {
   );
 }
 
-export function cookieScope(config: AuthConfig, origin: string) {
-  if (origin === (config.authOrigin ?? config.mainOrigin)) {
-    return { name: config.authCookieName, secret: sessionSecret(config, origin) };
-  }
+export function requestOrigin(config: AuthConfig, host?: string): string {
+  const legacy = config.runtimeOrigin;
 
-  if (origin === config.appOrigin) {
-    return { name: config.appCookieName, secret: sessionSecret(config, origin) };
-  }
-
-  return { name: config.cookieName, secret: config.secret };
+  return legacy && new URL(legacy).host === host ? legacy : config.origin;
 }
 
-function sessionSecret(config: AuthConfig, origin: string): string {
-  return createHmac('sha256', config.secret).update(origin).digest('base64url');
-}
-
-export function surfaceOrigin(config: AuthConfig, host?: string): string {
-  const origins = [config.authOrigin ?? config.mainOrigin, config.appOrigin];
-
-  return origins.find((origin) => origin && new URL(origin).host === host) ?? config.origin;
+export function applicationSessionSecret(config: AuthConfig): string {
+  return config.runtimeOrigin
+    ? createHmac('sha256', config.secret).update(config.origin).digest('base64url')
+    : config.secret;
 }

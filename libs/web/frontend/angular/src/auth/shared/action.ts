@@ -1,10 +1,9 @@
-import { DOCUMENT, Location, isPlatformBrowser } from '@angular/common';
+import { Location, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, afterNextRender, computed, Injector, inject, signal, PLATFORM_ID } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { DocumentNavigation } from '../../shared/document-navigation';
-import { webSurface } from '../../shared/web-surface';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
 import { destination, safeReturnTo } from '../session/navigation';
@@ -19,7 +18,6 @@ type ActionOptions = {
 
 @Service({ autoProvided: false })
 export class Action {
-  private readonly document = inject(DOCUMENT);
   private readonly documentNavigation = inject(DocumentNavigation);
   private readonly links = inject(SurfaceLinks);
   private readonly router = inject(Router);
@@ -216,14 +214,12 @@ export class Action {
   }
 
   private async startStepUp(returnTo: string | null): Promise<boolean> {
-    const surface = webSurface(this.document);
-
-    if ((surface !== 'vault' && surface !== 'app') || !returnTo) {
+    if (!returnTo) {
       return false;
     }
 
     try {
-      const started = await this.injector.get(CombinedStepUp).start(returnTo, surface);
+      const started = await this.injector.get(CombinedStepUp).start(returnTo);
 
       return started;
     } catch (failure) {
@@ -235,15 +231,6 @@ export class Action {
   }
 
   private async navigate(path: string): Promise<void> {
-    const view = this.document.defaultView;
-    const origin = this.links.origin('auth');
-
-    if (view && origin && origin !== view.location.origin && path.startsWith('/auth/')) {
-      this.documentNavigation.start(this.links.href('auth', path));
-
-      return;
-    }
-
     await this.router.navigateByUrl(path);
   }
 

@@ -9,7 +9,7 @@ import { EmailController } from '../../src/auth/email/controller';
 import { EmailIdentity } from '../../src/auth/email/service';
 import { GoogleAccountConfirmation } from '../../src/auth/google/account';
 import { GoogleController } from '../../src/auth/google/controller';
-import { SessionHandoff } from '../../src/auth/sessions/handoff';
+import { PasskeyStepUp } from '../../src/auth/passkeys/step-up';
 import { Google } from '../../src/auth/google/service';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { Methods } from '../../src/auth/methods/service';
@@ -53,7 +53,7 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     ChangeProof,
     Google,
     GoogleAccountConfirmation,
-    SessionHandoff,
+    PasskeyStepUp,
     { provide: DATABASE_POOL, useValue: {} },
     Recovery,
     Devices,

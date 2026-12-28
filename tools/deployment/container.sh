@@ -38,7 +38,7 @@ trap '"$engine" compose -p "$project" -f "$fixture" down --volumes >/dev/null; r
 container=$("$engine" compose -p "$project" -f "$fixture" ps -q gateway)
 
 for attempt in $(seq 1 60); do
-  if curl --fail --silent --resolve "vault.nive.localhost:$port:127.0.0.1" "$vault_origin/healthz" >/dev/null; then
+  if curl --fail --silent --resolve "www.nive.localhost:$port:127.0.0.1" "$origin/healthz" >/dev/null; then
     break
   fi
   sleep 1
@@ -50,11 +50,12 @@ node --require ./libs/development/testing/src/loopback-origins.cjs tools/deploym
   import { spawnSync } from "node:child_process";
   import { existsSync } from "node:fs";
   assert.notEqual(process.getuid(), 0);
-  for (const surface of ["auth", "app", "vault"]) {
-    assert.ok(existsSync(`dist/apps/web/${surface}/server/server.mjs`));
-    for (const locale of ["en", "es"]) {
-      assert.ok(existsSync(`dist/apps/web/${surface}/browser/${locale}`));
-    }
+  assert.ok(existsSync("dist/apps/web/app/server/server.mjs"));
+  for (const locale of ["en", "es"]) {
+    assert.ok(existsSync(`dist/apps/web/app/browser/${locale}/ngsw.json`));
+  }
+  for (const former of ["auth", "vault"]) {
+    assert.equal(existsSync(`dist/apps/web/${former}/server/server.mjs`), false);
   }
   for (const entrypoint of ["libs/backend/db/tools/migrate.mjs", "libs/backend/shared/tools/database/migrate.mjs"]) {
     const result = spawnSync(process.execPath, [entrypoint], { env: { ...process.env, DATABASE_URL: "" }, encoding: "utf8" });

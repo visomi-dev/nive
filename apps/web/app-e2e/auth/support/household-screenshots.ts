@@ -54,7 +54,7 @@ export async function captureSpanishHousehold(page: Page, scene: 'no-household' 
 
   await waitForRequestWindow();
 
-  await page.goto('/es/household');
+  await page.goto('/app/es/household');
 
   if (scene === 'no-expenses') {
     const pin = page.getByLabel('Tu PIN', { exact: true });
@@ -74,7 +74,7 @@ export async function captureSpanishHousehold(page: Page, scene: 'no-household' 
 
   await waitForRequestWindow();
 
-  await page.goto('/en/household');
+  await page.goto('/app/en/household');
 
   if (scene === 'no-expenses') {
     await openHousehold(page, householdPin);
@@ -101,7 +101,7 @@ export async function captureSpanishTopics(page: Page): Promise<void> {
   ]) {
     await page.getByRole('link', { name, exact: true }).click();
 
-    await expect(page).toHaveURL(`/es/household/expenses/${path}`);
+    await expect(page).toHaveURL(`/app/es/household/expenses/${path}`);
 
     await expect(page.locator('#household-view')).toBeVisible(householdSync);
 
@@ -109,7 +109,7 @@ export async function captureSpanishTopics(page: Page): Promise<void> {
 
     await page.getByRole('link', { name: 'Gastos y aportaciones', exact: true }).click();
 
-    await expect(page).toHaveURL('/es/household/expenses');
+    await expect(page).toHaveURL('/app/es/household/expenses');
   }
 }
 

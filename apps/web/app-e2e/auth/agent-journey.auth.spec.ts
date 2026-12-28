@@ -158,7 +158,7 @@ test(
 
         const address = await signup(page);
 
-        await page.goto('/en/personal');
+        await page.goto('/app/en/personal');
 
         await setupPersonalVault(page, 'pin', browserPin);
 
@@ -510,7 +510,7 @@ test(
             .click(),
         );
 
-        await expect(page).toHaveURL('/en/personal');
+        await expect(page).toHaveURL('/app/en/personal');
 
         await personalTopic(page, 'accounts');
 

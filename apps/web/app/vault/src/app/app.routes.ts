@@ -1,11 +1,10 @@
 import type { Routes } from '@angular/router';
-import { NotFound } from '@nive/web-angular/not-found/not-found';
-import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
+import { fullGuard } from '@nive/web-angular/auth/session/navigation';
 
 import { loadHome, loadHomeLayout } from './home/opening/home-loaders';
 import { householdMatcher } from './household/household-route';
 
-export const appRoutes: Routes = [
+export const vaultRoutes: Routes = [
   {
     path: 'vault/google-confirm',
     loadComponent: () => import('./vault/google-confirm/google-confirm').then((m) => m.GoogleConfirmPasskey),
@@ -31,12 +30,6 @@ export const appRoutes: Routes = [
   {
     path: 'passkey/recovery',
     loadComponent: () => import('./shared/passkey/recovery/recovery-screen').then((m) => m.RecoveryScreen),
-  },
-  {
-    path: '',
-    pathMatch: 'full',
-    canActivate: [entryGuard],
-    component: NotFound,
   },
   {
     path: 'vault/offline',
@@ -116,5 +109,4 @@ export const appRoutes: Routes = [
       { path: 'vault', loadChildren: () => import('./vault/vault-routes').then((m) => m.vaultRoutes) },
     ],
   },
-  { path: '**', component: NotFound },
 ];

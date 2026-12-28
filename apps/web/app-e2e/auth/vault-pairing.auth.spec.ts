@@ -71,7 +71,7 @@ test(
     page.on('request', observe);
     const email = await signup(page);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -238,7 +238,7 @@ test(
 
     await createAccountPasskey(page, email);
 
-    await page.goto('/en/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault' }).click();
 
@@ -514,7 +514,7 @@ for (const extraOutput of [false, true]) {
 
       await createAccountPasskey(page, email);
 
-      await page.goto('/en/vault');
+      await page.goto('/app/en/vault');
 
       await page.getByRole('button', { name: 'Set up my vault' }).click();
 

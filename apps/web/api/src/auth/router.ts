@@ -22,6 +22,10 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   const router = Router();
 
   router.use(disableCaching);
+  router.all(/^\/google\/callback$/, (_request, response, next) => {
+    response.set('referrer-policy', 'no-referrer');
+    next();
+  });
 
   router.use(auth.requireInitialized);
   router.use(restrictLocalAgent);
@@ -42,28 +46,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   router.use(csrf(auth.config));
   router.use(json({ limit: '32kb' }));
 
-  if (auth.config.authOrigin) {
-    router.use((request, _response, next) => {
-      const host = request.get('host');
-      const vaultHost = new URL(auth.config.origin).host;
-      const appHost = auth.config.appOrigin && new URL(auth.config.appOrigin).host;
-      const signInOnly = publicSignInOnly.has(request.path);
-      const onVault = host === vaultHost;
-      const onApp = host === appHost;
-      const loginDenied = signInOnly && (onApp || onVault);
-
-      if (loginDenied) {
-        next(new AuthHttpError(403, 'permission_denied'));
-
-        return;
-      }
-
-      next();
-    });
-    router.post('/handoff/step-up', (request, response) => auth.handoff.startStepUp(request, response));
-    router.post('/handoff/issue', (request, response) => auth.handoff.issueRequest(request, response));
-    router.post('/handoff/exchange', (request, response) => auth.handoff.exchangeRequest(request, response));
-  }
+  router.post('/passkeys/combined/step-up/start', (request, response) => auth.stepUp.start(request, response));
 
   router.use(createChangeProofRouter(auth.changeProof, auth.config));
   router.use(createPasswordRouter(auth.controllers.password, auth.authenticated));
@@ -78,16 +61,6 @@ export function createAuthRouter(auth: AuthRuntime): Router {
 
   return router;
 }
-
-const publicSignInOnly = new Set([
-  '/password/sign-up',
-  '/password/sign-in',
-  '/password/verify',
-  '/password/reset/request',
-  '/password/reset/complete',
-  '/recovery/request',
-  '/recovery/verify',
-]);
 
 function restrictLocalAgent(request: Request, _response: Response, next: NextFunction): void {
   const readsSession = request.method === 'GET' && request.path === '/session';

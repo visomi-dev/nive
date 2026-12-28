@@ -93,7 +93,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 test.use({ serviceWorkers: 'allow' });
 
 async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void> {
-  const root = new URL(`/${locale}/`, page.url());
+  const root = new URL(`/app/${locale}/`, page.url());
   const manifestResponse = await page.request.get(new URL('ngsw.json', root).href);
 
   expect(manifestResponse.ok()).toBe(true);
@@ -201,7 +201,7 @@ async function saveOfflineWhileGoingBack(page: Page, save: Locator): Promise<voi
 
   await page.mouse.up();
 
-  await expect(page).toHaveURL('/en/personal/movements');
+  await expect(page).toHaveURL('/app/en/personal/movements');
 }
 
 test(
@@ -231,13 +231,13 @@ test(
       );
     });
 
-    await page.goto('/en/missing-page');
+    await page.goto('/app/en/missing-page');
 
     await expectCachedShell(page, 'en');
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -262,7 +262,7 @@ test(
       expect(headers).not.toHaveProperty('ngsw-bypass');
     }
 
-    const personal = new URL('/en/personal', page.url()).href;
+    const personal = new URL('/app/en/personal', page.url()).href;
     const movements = page.locator('app-personal-movements');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
@@ -415,7 +415,7 @@ test(
 
     await setOffline(true);
 
-    await page.goto('/en/home');
+    await page.goto('/app/en/home');
 
     await page.reload();
 
@@ -432,7 +432,7 @@ test(
     const stored = await inspectCache(page, [email, account, category, note]);
 
     expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
-    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/en/index.csr.html']);
+    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
     expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
   },
 );
@@ -445,13 +445,13 @@ test(
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await page.goto('/en/missing-page');
+    await page.goto('/app/en/missing-page');
 
     await expectCachedShell(page, 'en');
 
     await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -620,13 +620,13 @@ test(
   async ({ page, setOffline }) => {
     test.slow();
 
-    await page.goto('/es/missing-page');
+    await page.goto('/app/es/missing-page');
 
     await expectCachedShell(page, 'es');
 
     await setOffline(true);
 
-    await page.goto('/es/personal');
+    await page.goto('/app/es/personal');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
@@ -648,7 +648,7 @@ test.describe('PIN reset with a failed upload', () => {
 
       const email = await signup(page);
 
-      await page.goto('/en/personal');
+      await page.goto('/app/en/personal');
 
       const words = await setupPersonalVault(page, 'pin', pin);
 
@@ -700,13 +700,13 @@ test(
   async ({ page, setOffline }) => {
     test.slow();
 
-    await page.goto('/en/missing-page');
+    await page.goto('/app/en/missing-page');
 
     await expectCachedShell(page, 'en');
 
     const email = await signup(page);
 
-    await page.goto('/en/personal');
+    await page.goto('/app/en/personal');
 
     const words = await setupPersonalVault(page, 'pin', pin);
     const initialName = 'Synthetic account before offline';

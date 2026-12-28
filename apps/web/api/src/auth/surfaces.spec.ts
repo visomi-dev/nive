@@ -1,119 +1,76 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { challengeId, routerFixture, user } from '../../tests/support/auth-router';
 
 import { authConfig } from './shared/config';
 
-const origin = 'https://vault.example.test';
-const authOrigin = 'https://auth.example.test';
-const appOrigin = 'https://app.example.test';
-const config = authConfig({
-  origin,
-  authOrigin,
-  appOrigin,
-  secret: 'synthetic-session-secret-with-32-bytes',
+const origin = 'https://www.example.test';
+const runtimeOrigin = 'https://vault.example.test';
+const config = authConfig({ origin, runtimeOrigin, secret: 'synthetic-session-secret-with-32-bytes' });
+
+it('keeps vault, admin and anonymous-only routes under their existing authorization', async () => {
+  const app = routerFixture(config, true);
+  const unlock = '/vault/unlock-passkeys';
+  const admin = '/admin/observability';
+  const unverified = { ...user, level: 'unverified' as const, emailVerified: false };
+
+  await expect(app.dispatch('GET', unlock)).resolves.toMatchObject({ status: 401 });
+
+  await expect(app.dispatch('GET', unlock, undefined, { user: unverified })).resolves.toMatchObject({ status: 403 });
+
+  await expect(app.dispatch('GET', unlock, undefined, { user })).resolves.toMatchObject({ status: 200 });
+
+  expect(app.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
+
+  await expect(app.dispatch('GET', admin, undefined, { user })).resolves.toMatchObject({
+    status: 403,
+    headers: { 'cache-control': 'private, no-store' },
+  });
+
+  const registration = '/auth/passkeys/combined/registration/options';
+
+  await expect(app.dispatch('POST', registration, { email: user.email })).resolves.toMatchObject({ status: 200 });
+
+  await expect(app.dispatch('POST', '/auth/password/sign-in', {}, { user })).resolves.toMatchObject({
+    status: 403,
+    body: { error: 'anonymous_session_required' },
+  });
 });
 
-describe('split API surfaces', () => {
-  it('mounts observability on app and unlock passkeys on vault', async () => {
-    const app = routerFixture(config, 'app');
-    const vault = routerFixture(config, 'vault');
-    const auth = routerFixture(config, 'auth');
-    const unlockPath = '/vault/unlock-passkeys';
-    const observabilityPath = '/admin/observability';
+it('reports whether a local agent session exists and directs runtime approval to the site', async () => {
+  const app = routerFixture(config, true);
+  const endpoint = '/vault/agent/status';
 
-    await expect(auth.dispatch('GET', unlockPath, undefined, { origin: authOrigin })).resolves.toMatchObject({
-      status: 404,
+  await expect(app.dispatch('GET', endpoint)).resolves.toMatchObject({ status: 401 });
+
+  app.sessions.listSessions
+    .mockResolvedValueOnce([{ method: 'passkey' }])
+    .mockResolvedValueOnce([{ method: 'passkey' }, { method: 'local-agent' }]);
+
+  for (const signedIn of [false, true]) {
+    await expect(app.dispatch('GET', endpoint, undefined, { user })).resolves.toMatchObject({
+      status: 200,
+      headers: { 'cache-control': 'no-store' },
+      body: { signedIn },
     });
+  }
 
-    await expect(app.dispatch('GET', unlockPath, undefined, { origin: appOrigin, user })).resolves.toMatchObject({
-      status: 404,
-    });
+  const approval = '/vault/agent/device-approval/request';
+  const email = 'synthetic@example.test';
+  const pending = { requestId: challengeId, userCode: '000001', expiresAt: new Date().toISOString() };
 
-    await expect(vault.dispatch('GET', unlockPath)).resolves.toMatchObject({ status: 401 });
+  app.devices.request.mockResolvedValue(pending);
 
-    await expect(vault.dispatch('GET', unlockPath, undefined, { user })).resolves.toMatchObject({ status: 200 });
-
-    expect(vault.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
-
-    await expect(app.dispatch('GET', observabilityPath, undefined, { origin: appOrigin, user })).resolves.toMatchObject(
-      {
-        status: 403,
-        headers: { 'cache-control': 'private, no-store' },
-      },
-    );
-
-    await expect(vault.dispatch('GET', observabilityPath, undefined, { user })).resolves.toMatchObject({ status: 404 });
-
-    await expect(auth.dispatch('GET', observabilityPath, undefined, { origin: authOrigin })).resolves.toMatchObject({
-      status: 404,
-    });
+  await expect(app.dispatch('POST', approval, { email }, { origin: runtimeOrigin })).resolves.toMatchObject({
+    status: 403,
   });
 
-  it('reserves passkey ceremonies for Vault and password sign-in for Auth', async () => {
-    const app = routerFixture(config, 'app');
-    const vault = routerFixture(config, 'vault');
-    const registration = '/auth/passkeys/combined/registration/options';
-    const body = { email: user.email };
-
-    await expect(app.dispatch('POST', registration, body, { origin: appOrigin })).resolves.toMatchObject({
-      status: 403,
-    });
-
-    await expect(app.dispatch('POST', registration, body, { origin: appOrigin, user })).resolves.toMatchObject({
-      status: 403,
-    });
-
-    await expect(vault.dispatch('POST', registration, body)).resolves.toMatchObject({ status: 200 });
-
-    await expect(
-      app.dispatch('POST', '/auth/password/sign-in', {}, { origin: appOrigin, user }),
-    ).resolves.toMatchObject({
-      status: 403,
-      body: { error: 'permission_denied' },
-    });
+  await expect(
+    app.dispatch('POST', approval, { email, kind: 'local-agent' }, { origin: runtimeOrigin }),
+  ).resolves.toMatchObject({
+    status: 201,
+    body: { ...pending, reviewOrigin: origin },
   });
 
-  it('reports only whether a local agent session exists and keeps browser approval on auth', async () => {
-    const vault = routerFixture(config, 'vault');
-    const app = routerFixture(config, 'app');
-    const endpoint = '/vault/agent/status';
-
-    await expect(app.dispatch('GET', endpoint, undefined, { origin: appOrigin, user })).resolves.toMatchObject({
-      status: 404,
-    });
-
-    await expect(vault.dispatch('GET', endpoint)).resolves.toMatchObject({ status: 401 });
-
-    vault.sessions.listSessions
-      .mockResolvedValueOnce([{ method: 'passkey' }])
-      .mockResolvedValueOnce([{ method: 'passkey' }, { method: 'local-agent' }]);
-
-    for (const signedIn of [false, true]) {
-      await expect(vault.dispatch('GET', endpoint, undefined, { user })).resolves.toMatchObject({
-        status: 200,
-        headers: { 'cache-control': 'no-store' },
-        body: { signedIn },
-      });
-    }
-
-    const approval = '/vault/agent/device-approval/request';
-    const email = 'synthetic@example.test';
-    const pending = { requestId: challengeId, userCode: '000001', expiresAt: new Date().toISOString() };
-
-    vault.devices.request.mockResolvedValue(pending);
-
-    await expect(vault.dispatch('POST', approval, { email })).resolves.toMatchObject({ status: 403 });
-
-    await expect(vault.dispatch('POST', approval, { email, kind: 'local-agent' })).resolves.toMatchObject({
-      status: 201,
-      body: { ...pending, reviewOrigin: appOrigin },
-    });
-
-    await expect(
-      vault.dispatch('POST', '/vault/agent/device-approval/approve', { requestId: challengeId }, { user }),
-    ).resolves.toMatchObject({ status: 404 });
-
-    expect(vault.devices.request).toHaveBeenCalledExactlyOnceWith('synthetic-session', email, 'local-agent');
-  });
+  expect(app.devices.request).toHaveBeenCalledExactlyOnceWith('synthetic-session', email, 'local-agent');
 });

@@ -327,8 +327,8 @@ export class HouseholdJoin {
         return;
       }
 
-      if (this.link && this.session.status() === 'ready' && this.links.origin('auth')) {
-        this.view?.location.replace(this.links.signIn(route));
+      if (this.link && this.session.status() === 'ready' && this.session.snapshot().access === 'anonymous') {
+        await this.router.navigate(['/passkey/sign-in'], { queryParams: { returnTo: route }, replaceUrl: true });
       }
     } catch (error) {
       this.error.set(vaultWorkspaceNotice(error, true, false));

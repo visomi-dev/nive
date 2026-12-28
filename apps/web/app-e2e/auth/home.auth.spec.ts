@@ -499,7 +499,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await list.getByRole('link', { name: labels.all, exact: true }).click();
 
-      await expect(page).toHaveURL(`/${locale}/personal/movements`);
+      await expect(page).toHaveURL(`/app/${locale}/personal/movements`);
 
       await expect(page.locator('#personal-movements-title')).toBeFocused({ timeout: 20_000 });
 
@@ -525,7 +525,7 @@ for (const locale of ['en', 'es'] as const) {
 
       const setPlan = page.getByRole('link', { name: labels.setPlan, exact: true });
 
-      await expect(setPlan).toHaveAttribute('href', `/${locale}/personal/budget`);
+      await expect(setPlan).toHaveAttribute('href', `/app/${locale}/personal/budget`);
 
       await expect(page.locator('.home-balance')).toHaveCount(0);
 
@@ -537,7 +537,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await setPlan.click();
 
-      await expect(page).toHaveURL(`/${locale}/personal/budget`);
+      await expect(page).toHaveURL(`/app/${locale}/personal/budget`);
 
       await expect(page.locator('#personal-budgets')).toBeFocused();
 
@@ -588,7 +588,7 @@ for (const locale of ['en', 'es'] as const) {
 
       await page.route(vaultDirectory, (route) => route.fulfill({ json: { unavailable: true } }));
 
-      await page.goto(`/${locale}/home`);
+      await page.goto(`/app/${locale}/home`);
 
       await expect(page.getByRole('status').filter({ hasText: copy.unavailable, visible: true })).toHaveCount(1);
 

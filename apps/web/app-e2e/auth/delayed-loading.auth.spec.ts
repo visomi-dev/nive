@@ -171,7 +171,7 @@ async function sessionsChunk(): Promise<string> {
     const source = await readFile(join(accountOutput, file), 'utf8');
 
     if (source.includes('app-sessions')) {
-      return `/en/${file}`;
+      return `/app/en/${file}`;
     }
   }
 
@@ -191,7 +191,7 @@ async function serveAccountShell(route: Route) {
 
   const body = shell
     .replaceAll('__VISOMI_CSP_NONCE__', nonce)
-    .replaceAll(/(<script\b[^>]*\ssrc=")(?!\/)([^"]+)"/gi, '$1/en/$2"');
+    .replaceAll(/(<script\b[^>]*\ssrc=")(?!\/)([^"]+)"/gi, '$1/app/en/$2"');
 
   await route.fulfill({ response, body: rendered.replace(/<body\b[^>]*>[\s\S]*<\/body>/i, () => body) });
 }
@@ -205,7 +205,7 @@ function startupLayout(page: Page) {
 }
 
 async function checkStartup(page: Page, info: TestInfo, delivery: 'server-rendered' | 'client-shell', failed: boolean) {
-  const url = surfacePath('app', '/en/security/sessions');
+  const url = surfacePath('app', '/app/en/security/sessions');
   const origin = new URL(url).origin;
   const chunk = await sessionsChunk();
   const routeChunk = (candidate: URL) => candidate.origin === origin && candidate.pathname === chunk;
@@ -215,8 +215,7 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
   const pendingChunk = new Promise<void>((resolve) => (finishChunk = resolve));
 
   if (delivery === 'client-shell') {
-    // Establish the Account session using the browser's normal cross-surface handoff first.
-    const landing = surfacePath('app', '/en/account');
+    const landing = surfacePath('app', '/app/en/account');
 
     await page.goto(landing);
 
@@ -228,7 +227,7 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
   }
 
   await page.route(
-    (candidate) => candidate.origin === origin && /^\/en\/main-[^/]+\.js$/.test(candidate.pathname),
+    (candidate) => candidate.origin === origin && /^\/app\/en\/main-[^/]+\.js$/.test(candidate.pathname),
     async (route) => {
       await bootstrap;
 
@@ -254,13 +253,19 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
   try {
     await page.goto(url, { waitUntil: 'commit' });
 
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    if (delivery === 'server-rendered') {
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    } else {
+      await expect(page.locator('.document-startup-loader')).toBeAttached();
+    }
 
     const initialLayout = await startupLayout(page);
 
     before = initialLayout;
 
-    expect(before).toMatchObject({ mains: 1, headings: [title] });
+    expect(before).toMatchObject(
+      delivery === 'server-rendered' ? { mains: 1, headings: [title] } : { mains: 0, headings: [] },
+    );
 
     const requested = page.waitForRequest((request) => routeChunk(new URL(request.url())));
 
@@ -270,11 +275,17 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
 
     await expect(loader).toBeVisible({ timeout: 4000 });
 
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+
     const waitingLayout = await startupLayout(page);
 
     during = waitingLayout;
 
-    expect.soft(during).toEqual(before);
+    if (delivery === 'server-rendered') {
+      expect.soft(during).toEqual(before);
+    } else {
+      expect(during).toMatchObject({ mains: 1, headings: [title] });
+    }
   } finally {
     startBootstrap();
     finishChunk();
@@ -349,14 +360,14 @@ for (const theme of ['light', 'dark'] as const) {
         const screens: Screen[] = [
           {
             area: 'account-sessions',
-            url: surfacePath('app', '/en/security/sessions'),
+            url: surfacePath('app', '/app/en/security/sessions'),
             endpoint: /\/api\/auth\/sessions$/,
             heading: 'Sessions',
             content: page.getByRole('heading', { name: 'Current session', exact: true }),
           },
           {
             area: 'household-join',
-            url: surfacePath('vault', `/en/household/invite#${invitation}`),
+            url: surfacePath('vault', `/app/en/household/invite#${invitation}`),
             endpoint: /\/devices\/household\/invites\/[^/]+\/enrollment$/,
             heading: 'You’re invited to a Household',
             content: page.getByRole('button', { name: 'Accept invitation' }),

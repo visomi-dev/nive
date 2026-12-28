@@ -10,7 +10,6 @@ const routes = () =>
   routerFixture(
     authConfig({
       origin: 'https://vault.example.test',
-      authOrigin: 'https://auth.example.test',
       secret: 'synthetic-session-secret-with-32-bytes',
     }),
   );
@@ -50,7 +49,7 @@ describe('combined registration resumption and step-up routes', () => {
 
   it('wires combined step-up intent through assertion options and verification', async () => {
     const fixture = routes();
-    const start = await fixture.dispatch('POST', '/handoff/step-up', { target: 'vault' }, { user });
+    const start = await fixture.dispatch('POST', `${path}/step-up/start`, {}, { user });
 
     expect(start.body).toEqual({ intent: 'synthetic-intent' });
 
@@ -87,7 +86,7 @@ describe('combined registration resumption and step-up routes', () => {
       fixture.dispatch('POST', `${path}/step-up/verify`, { challengeId, response, intent }),
     ).resolves.toMatchObject({ status: 200 });
 
-    expect(fixture.handoff.requireStepUp).toHaveBeenCalledWith(intent, user);
+    expect(fixture.stepUp.require).toHaveBeenCalledWith('synthetic-session', intent, user);
   });
 });
 
