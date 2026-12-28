@@ -380,7 +380,8 @@ test(
 
       await expect(page).toHaveURL('/app/es/personal');
 
-      await expect(main.getByRole('img', { name: 'Nive', exact: true })).toBeVisible();
+      // Both theme logos are exposed until the new document applies its styles.
+      await expect(main.getByRole('img', { name: 'Nive', exact: true })).toHaveCount(1);
 
       await expect(main.getByRole('heading', { level: 1, name: 'Personal', exact: true })).toHaveCount(0);
 

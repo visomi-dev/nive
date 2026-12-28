@@ -31,8 +31,8 @@ export class MenuSecurity {
 
   protected readonly settingsReady = signal(false);
 
-  protected readonly canLock = computed(
-    () => !this.workspace.loading() && this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
+  protected readonly canLock = computed(() =>
+    this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
   );
   protected readonly wordsAvailable = computed(() => {
     const membership = this.workspace.privateResource.membership();
@@ -68,6 +68,19 @@ export class MenuSecurity {
     this.vault.lockExplicitly();
   }
 
+  private async detectVault(): Promise<void> {
+    const lockVersion = this.vault.explicitLockVersion();
+
+    await this.workspace.detectPersonal().catch(() => undefined);
+
+    // Locking cancels discovery, which the unlock screen still needs.
+    if (lockVersion !== this.vault.explicitLockVersion()) {
+      return this.detectVault();
+    }
+
+    this.settingsReady.set(true);
+  }
+
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 
   private readonly loadVault = effect(() => {
@@ -76,11 +89,6 @@ export class MenuSecurity {
     }
 
     this.started = true;
-    untracked(() => {
-      void this.workspace
-        .detectPersonal()
-        .catch(() => undefined)
-        .finally(() => this.settingsReady.set(true));
-    });
+    untracked(() => void this.detectVault());
   });
 }
