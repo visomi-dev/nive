@@ -109,6 +109,12 @@ test('keeps the sign-up links in place while Google draws its button', { tag: '@
 
   await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
+  await expect(page).toHaveURL(surfacePath('vault', '/en/passkey/sign-up'));
+
+  await page.getByRole('link', { name: 'Google or password', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-up/other'));
+
   await script;
 
   const password = page.getByRole('link', { name: 'Use a password', exact: true });
@@ -125,4 +131,96 @@ test('keeps the sign-up links in place while Google draws its button', { tag: '@
   await password.click();
 
   await expect(page).toHaveURL(surfacePath('auth', '/en/auth/sign-up/password'));
+});
+
+for (const action of ['sign-in', 'sign-up'] as const) {
+  for (const enabled of [false, true]) {
+    test(
+      `keeps one ${action} row when Google is ${enabled ? 'enabled' : 'disabled'}`,
+      { tag: '@google' },
+      async ({ page }) => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const providers = surfacePath('vault', '/api/auth/providers');
+        const returned = page.waitForResponse(providers);
+        const requests: string[] = [];
+
+        page.on('request', (request) => {
+          if (new URL(request.url()).hostname === 'accounts.google.com') {
+            requests.push(request.url());
+          }
+        });
+
+        await page.route(providers, async (route) => {
+          await pending;
+
+          if (enabled) {
+            await route.continue();
+          } else {
+            await route.fulfill({ json: { passkey: true, password: true, totp: true, google: { enabled: false } } });
+          }
+        });
+
+        await page.setViewportSize({ width: 320, height: 568 });
+
+        const query = '?returnTo=%2Fvault%2Fwords';
+
+        await page.goto(surfacePath('auth', `/en/auth/${action}${query}`));
+
+        await expect(page).toHaveURL(surfacePath('vault', `/en/passkey/${action}${query}`));
+
+        const choice = page.getByRole('link', { name: /^(Use a password|Google or password)$/ });
+        const accountLink = page.getByRole('link', {
+          name: action === 'sign-up' ? 'Sign in' : 'Create an account',
+          exact: true,
+        });
+
+        await expect(choice).toHaveText('Use a password');
+
+        await expect(choice).toHaveAttribute('href', surfacePath('auth', `/en/auth/${action}/password${query}`));
+
+        await page.evaluate(() => document.fonts.ready);
+
+        const before = await choice.boundingBox();
+        const accountBefore = await accountLink.boundingBox();
+
+        release();
+
+        await returned;
+
+        await expect(choice).toHaveText(enabled ? 'Google or password' : 'Use a password');
+
+        await expect(choice).toHaveAttribute(
+          'href',
+          surfacePath('auth', `/en/auth/${action}/${enabled ? 'other' : 'password'}${query}`),
+        );
+
+        const after = await choice.boundingBox();
+        const accountAfter = await accountLink.boundingBox();
+
+        expect(after).toEqual(before);
+        expect(accountAfter).toEqual(accountBefore);
+        expect(requests).toEqual([]);
+      },
+    );
+  }
+}
+
+test('keeps sign-up controls fully visible at 320 × 568', { tag: '@sign-up' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+
+  const query = '?returnTo=%2Fvault%2Fwords';
+
+  await page.goto(surfacePath('auth', `/en/auth/sign-up${query}`));
+
+  await expect(page.getByLabel('Email address', { exact: true })).toBeInViewport({ ratio: 1 });
+
+  await expect(page.getByRole('button', { name: 'Create my account' })).toBeInViewport({ ratio: 1 });
+
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+    'href',
+    surfacePath('vault', `/en/passkey/sign-in${query}`),
+  );
 });

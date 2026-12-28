@@ -118,6 +118,7 @@ type RestoreOptions = Pick<
   returnRequest?: AbortSignal;
 };
 type UnlockOptions = {
+  heldPasskeyOnly?: boolean;
   mode?: OpenMode;
   method?: WrappingContext['method'];
   deferred?: boolean;
@@ -1615,6 +1616,7 @@ export class VaultResource {
       mode = 'sync',
       method,
       deferred,
+      heldPasskeyOnly,
       abortSignal,
       returnRequest,
       accepted,
@@ -1674,6 +1676,7 @@ export class VaultResource {
       backedSample: this.backupPage,
       use: this.use,
       deferred,
+      heldPasskeyOnly,
       recovery: this.recovery,
       signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
       current: () => this.current(abortSignal),

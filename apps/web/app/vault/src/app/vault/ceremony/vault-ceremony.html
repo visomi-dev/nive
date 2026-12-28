@@ -6,17 +6,33 @@
     class="mx-auto grid w-full max-w-md gap-4"
     aria-labelledby="vault-recovery-heading"
   >
-    <div class="grid grid-cols-[minmax(0,1fr)_min(22%,5rem)] items-center gap-3">
-      <h1 appUI id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+    <div class="grid items-center gap-3" [class]="shortSetup() ? '' : 'grid-cols-[minmax(0,1fr)_min(22%,5rem)]'">
+      <h1
+        appUI
+        [class.text-3xl]="shortSetup()"
+        [class.leading-tight]="shortSetup()"
+        id="vault-recovery-heading"
+        tabindex="-1"
+        #recoveryHeading
+        i18n="@@vaultSaveRecoveryTitle"
+      >
         Save your 12 words
       </h1>
 
-      <app-welcome-art kind="words" />
+      @if (!shortSetup()) {
+        <app-welcome-art kind="words" />
+      }
     </div>
 
-    <p appUI tone="muted" i18n="@@vaultSetupRecoveryHelp">
-      Save them in order to recover your vault if you lose your devices.
-    </p>
+    <div class="grid gap-2">
+      @if (shortSetup()) {
+        <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
+      }
+
+      <p appUI tone="muted" i18n="@@vaultSetupRecoveryHelp">
+        Save them in order to recover your vault if you lose your devices.
+      </p>
+    </div>
 
     <ol
       role="list"
@@ -67,7 +83,8 @@
     <button
       appUI
       type="button"
-      class="min-h-11 w-full"
+      class="w-full"
+      [class]="shortSetup() ? 'min-h-12' : 'min-h-11'"
       [disabled]="!recovery.wordsSaved()"
       (click)="confirmRecovery()"
       i18n="@@vaultConfirmRecovery"
@@ -94,9 +111,11 @@
     }
 
     @if (workspace.showPrf() && !enteringPin) {
-      <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
+      @if (!shortSetup()) {
+        <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
+      }
 
-      <p appUI tone="muted" uiSize="sm" id="vault-passkey-help" i18n="@@passkeySystemPrompt">
+      <p appUI tone="muted" [uiSize]="shortSetup() ? 'md' : 'sm'" id="vault-passkey-help" i18n="@@passkeySystemPrompt">
         Your device will ask for your fingerprint, face or PIN.
       </p>
 
@@ -109,6 +128,7 @@
           uiBusyDelay="300"
           type="button"
           class="w-full"
+          [class.min-h-12]="shortSetup()"
           #passkeySetupButton
           aria-describedby="vault-passkey-help"
           [disabled]="!setupPasskey.pending() && workspace.busy()"
@@ -119,27 +139,33 @@
       }
 
       @if (!workspace.hasBinding()) {
-        @if (!guided()) {
-          <div class="flex items-center gap-3">
-            <hr appUI class="flex-1" aria-hidden="true" />
+        @if (shortSetup()) {
+          <button app-action-row icon="pin" type="button" [disabled]="workspace.busy()" (click)="choosePinSetup()">
+            <ng-container i18n="@@vaultAlternativePin">Use a PIN</ng-container>
+          </button>
+        } @else {
+          @if (!guided()) {
+            <div class="flex items-center gap-3">
+              <hr appUI class="flex-1" aria-hidden="true" />
 
-            <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
+              <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
 
-            <hr appUI class="flex-1" aria-hidden="true" />
-          </div>
+              <hr appUI class="flex-1" aria-hidden="true" />
+            </div>
+          }
+
+          <button
+            appUI
+            type="button"
+            [variant]="guided() ? 'ghost' : 'secondary'"
+            class="w-fit"
+            [class.ui-quiet-action]="guided()"
+            [disabled]="workspace.busy()"
+            (click)="choosePinSetup()"
+          >
+            <span i18n="@@vaultAlternativePin">Use a PIN</span>
+          </button>
         }
-
-        <button
-          appUI
-          type="button"
-          [variant]="guided() ? 'ghost' : 'secondary'"
-          class="w-fit"
-          [class.ui-quiet-action]="guided()"
-          [disabled]="workspace.busy()"
-          (click)="choosePinSetup()"
-        >
-          <span i18n="@@vaultAlternativePin">Use a PIN</span>
-        </button>
       }
     } @else if (enteringPin || workspace.showPin()) {
       @if (enteringPin) {
@@ -147,12 +173,15 @@
           <p appUI tone="muted" i18n="@@shortPinPurpose">Use it to open your data on this device.</p>
         }
 
-        <div appUI="alert" tone="warning" id="vault-pin-warning">
-          <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
-          &ngsp;
-
-          <app-vault-pin-help-link />
-        </div>
+        @if (shortSetup()) {
+          <p appUI tone="muted" uiSize="sm" id="vault-pin-warning">
+            <ng-container [ngTemplateOutlet]="pinRisk" />
+          </p>
+        } @else {
+          <div appUI="alert" tone="warning" id="vault-pin-warning">
+            <ng-container [ngTemplateOutlet]="pinRisk" />
+          </div>
+        }
 
         @if (!networkOnline()) {
           <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">Go online to create a PIN.</p>
@@ -183,6 +212,7 @@
             uiBusyDelay="300"
             type="submit"
             class="w-full"
+            [class.min-h-12]="shortSetup()"
             [disabled]="!setupPinButton.pending() && workspace.busy()"
           >
             @if (workspace.resumingPinSetup()) {
@@ -194,26 +224,39 @@
         </form>
 
         @if (workspace.showPrf() && !preparePin()) {
-          <button
-            appUI
-            type="button"
-            variant="ghost"
-            uiSize="sm"
-            class="ui-quiet-action justify-self-start"
-            [disabled]="workspace.busy()"
-            (click)="choosePasskeySetup()"
-            i18n="@@vaultAlternativePasskey"
-          >
-            Use a passkey instead
-          </button>
+          @if (shortSetup()) {
+            <button
+              app-action-row
+              icon="passkey"
+              type="button"
+              [disabled]="workspace.busy()"
+              (click)="choosePasskeySetup()"
+            >
+              <ng-container i18n="@@vaultPrfSetup">Use fingerprint or face</ng-container>
+            </button>
+          } @else {
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              uiSize="sm"
+              class="ui-quiet-action justify-self-start"
+              [disabled]="workspace.busy()"
+              (click)="choosePasskeySetup()"
+              i18n="@@vaultAlternativePasskey"
+            >
+              Use a passkey instead
+            </button>
+          }
         }
       } @else {
         <button
           appUI
           type="button"
-          class="w-full sm:w-fit"
-          [variant]="guided() ? 'ghost' : 'primary'"
-          [class.ui-quiet-action]="guided()"
+          class="w-full"
+          [class]="shortSetup() ? 'min-h-12' : 'sm:w-fit'"
+          [variant]="guided() && !shortSetup() ? 'ghost' : 'primary'"
+          [class.ui-quiet-action]="guided() && !shortSetup()"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >
@@ -223,6 +266,12 @@
     }
   </section>
 }
+
+<ng-template #pinRisk>
+  <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
+  &ngsp;
+  <app-vault-pin-help-link />
+</ng-template>
 
 <ng-template #localPin>
   <app-field

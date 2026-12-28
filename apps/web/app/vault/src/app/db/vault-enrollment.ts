@@ -42,6 +42,7 @@ export async function openWorkspaceDevice(options: {
   rpId: string;
   signal: AbortSignal;
   existing?: WrappingContext;
+  heldPasskeyOnly?: boolean;
   pin?: Uint8Array;
   initialKey?: Uint8Array;
   enrolled: boolean;
@@ -113,6 +114,7 @@ async function createVaultBinding({
   pin,
   use,
   auth,
+  heldPasskeyOnly,
 }: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: BrowserVaultUnlock }> {
   const context = {
     key,
@@ -137,6 +139,11 @@ async function createVaultBinding({
     if (evaluated) {
       return { binding, evaluated };
     }
+  }
+
+  // The retained result can expire while enrollment checks which credentials are registered.
+  if (heldPasskeyOnly) {
+    throw new VaultError('unavailable');
   }
 
   const prf = browserPrfUnlock(view, rpId);
@@ -294,6 +301,7 @@ type InitializeVaultOptions = {
   backedSample: boolean;
   use: VaultPasskeyUse;
   deferred?: boolean;
+  heldPasskeyOnly?: boolean;
   recovery: ExampleRecoverySetup;
   signal: AbortSignal;
   current: () => void;
@@ -314,6 +322,10 @@ async function initializeVaultLocked(options: InitializeVaultOptions) {
   const existing = await vault.localBinding(key);
 
   current();
+
+  if (options.heldPasskeyOnly && (existing || registry)) {
+    throw new VaultError('unavailable');
+  }
 
   if (!existing && registry) {
     throw new VaultError('device-approval-required');
@@ -476,6 +488,7 @@ export function openVaultBinding({
   deferred,
   deferServer,
   pin,
+  heldPasskeyOnly,
   returnRequest,
   accepted,
   refresh,
@@ -490,6 +503,7 @@ export function openVaultBinding({
   deferred?: boolean;
   deferServer: boolean;
   pin?: Uint8Array;
+  heldPasskeyOnly?: boolean;
   returnRequest?: AbortSignal;
   accepted?: () => void;
   refresh: () => Promise<void>;
@@ -506,6 +520,7 @@ export function openVaultBinding({
         mode: deferServer ? 'local' : syncMode,
         method: explicit ? method : undefined,
         ...(deferred && { deferred }),
+        ...(heldPasskeyOnly && { heldPasskeyOnly }),
         ...(returnRequest && { returnRequest }),
         ...(accepted && { accepted }),
       }),

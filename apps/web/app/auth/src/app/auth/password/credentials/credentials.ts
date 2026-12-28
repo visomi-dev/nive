@@ -1,3 +1,4 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
@@ -14,7 +15,19 @@ import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
 
 @Component({
   selector: 'app-password-credentials',
-  imports: [NavigationHeading, Button, Heading, Link, Field, Input, Text, FormField, RouterLink, AuthFeedback],
+  imports: [
+    NavigationHeading,
+    Button,
+    Heading,
+    Link,
+    Field,
+    Input,
+    Text,
+    FormField,
+    RouterLink,
+    AuthFeedback,
+    ActionRow,
+  ],
   providers: [Action, AuthHttp, Passwords],
   templateUrl: './credentials.html',
 })

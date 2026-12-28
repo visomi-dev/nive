@@ -158,17 +158,13 @@
 
         @switch (draft.step) {
           @case ('plan') {
-            <div class="short-plan-header">
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortPlanTitle">
-                Your plan
-              </h1>
-
-              <app-welcome-art kind="spend" prefix="short-plan" />
-            </div>
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@shortPlanTitle">
+              Your plan
+            </h1>
 
             <form class="decision" novalidate (submit)="submitPlan($event)">
               <fieldset class="options plan-cadences">
-                <legend class="mb-2 font-medium" i18n="@@guidedPeriodTitle">How often do you get paid?</legend>
+                <legend class="mb-2 text-muted" i18n="@@guidedPeriodTitle">How often do you get paid?</legend>
 
                 @for (choice of choicesFor('period'); track choice.value) {
                   <label appUI="radio-card">
@@ -214,18 +210,19 @@
                 </p>
               }
 
-              <button appUI class="primary-action" type="submit" [disabled]="advanceBusy" i18n="@@shortPlanSubmit">
+              <button appUI class="min-h-12 w-full" type="submit" [disabled]="advanceBusy" i18n="@@shortPlanSubmit">
                 See my plan
               </button>
             </form>
 
-            <div class="grid justify-items-start">
+            <div>
+              <p appUI tone="muted" uiSize="sm" i18n="@@shortPlanAlternatives">Or start with</p>
+
               @for (choice of choicesFor('method'); track choice.value) {
                 @if (choice.value === 'agent' || choice.value === 'import') {
                   <button
-                    appUI
-                    class="ui-quiet-action"
-                    variant="ghost"
+                    app-action-row
+                    [icon]="choice.value === 'agent' ? 'assistant' : 'statement'"
                     type="button"
                     [disabled]="advanceBusy"
                     (click)="startShort(choice.value === 'agent' ? 'agent' : 'import')"
@@ -285,8 +282,12 @@
             @let creatingPin =
               draft.short && (awaitsInitialPin() || workspace.pinSetupSelected() || workspace.resumingPinSetup());
 
-            @if (!savingWords()) {
-              <div class="short-plan-header">
+            @if (operation() === 'initialize' && !savingWords()) {
+              <h1 appUI id="welcome-title" class="sr-only" i18n="@@guidedCreate">Create your vault</h1>
+
+              <app-loading-skeleton delayed shape="form" />
+            } @else {
+              @if (!savingWords()) {
                 <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
                   @if (workspace.resumingPinSetup()) {
                     <ng-container i18n="@@vaultResumePinTitle">Enter your PIN</ng-container>
@@ -296,33 +297,33 @@
                     <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
                   }
                 </h1>
+              }
 
-                @if (draft.short) {
-                  <app-welcome-art [kind]="creatingPin ? 'pin' : 'passkey'" />
+              @if (awaitsInitialPin() || workspace.canInitialize() || savingWords()) {
+                <app-vault-ceremony
+                  [guided]="true"
+                  [short-setup]="!!draft.short"
+                  [prepare-pin]="awaitsInitialPin() ? prepareInitialPin : undefined"
+                />
+
+                @if (offerFirstPasskey()) {
+                  <app-create-passkey-link row />
                 }
-              </div>
-            }
 
-            @if (awaitsInitialPin() || workspace.canInitialize() || savingWords()) {
-              <app-vault-ceremony
-                [guided]="true"
-                [short-setup]="!!draft.short"
-                [prepare-pin]="awaitsInitialPin() ? prepareInitialPin : undefined"
-              />
-
-              @if (offerFirstPasskey()) {
-                <app-create-passkey-link />
+                @if (workspace.notice()) {
+                  <p appUI role="status">{{ workspace.notice() }}</p>
+                }
+              } @else if (!error()) {
+                @if (draft.short) {
+                  <app-loading-skeleton delayed shape="form" />
+                } @else {
+                  <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
+                }
               }
 
-              @if (workspace.notice()) {
-                <p appUI role="status">{{ workspace.notice() }}</p>
+              @if (!savingWords()) {
+                <ng-container *ngTemplateOutlet="backAction" />
               }
-            } @else if (!error()) {
-              <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
-            }
-
-            @if (!savingWords()) {
-              <ng-container *ngTemplateOutlet="backAction" />
             }
           }
           @case ('agent-plan') {

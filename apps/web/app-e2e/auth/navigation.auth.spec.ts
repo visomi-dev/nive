@@ -85,7 +85,7 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await page.evaluate(() => document.fonts.ready);
 
-    await page.getByRole('link', { name: 'Choose another method', exact: true }).click();
+    await page.getByRole('link', { name: 'Use fingerprint, face or PIN', exact: true }).click();
 
     await expect(page).toHaveURL(/\/en\/passkey\/sign-in$/);
 

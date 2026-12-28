@@ -76,7 +76,7 @@ export function hasHost(request: IncomingMessage, origin?: string): boolean {
 }
 
 export function publicAuthDocument(path: string): boolean {
-  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify|other))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|google\/link|device-approval)\/?$/.test(
+  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify|other))?|sign-up(?:\/(?:password|other))?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|google\/link|device-approval)\/?$/.test(
     path,
   );
 }

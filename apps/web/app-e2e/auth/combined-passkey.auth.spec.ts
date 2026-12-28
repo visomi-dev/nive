@@ -112,8 +112,6 @@ test(
 
     await button(page, 'See my plan').click();
 
-    await button(page, 'Use fingerprint or face').click();
-
     await confirmShortBackup(page, 'en');
 
     await expect(page).toHaveURL('/en/home', { timeout: 30_000 });
@@ -177,8 +175,6 @@ test(
     await finishPrfSignup(page);
 
     await button(page, 'See my plan').click();
-
-    await button(page, 'Use fingerprint or face').click();
 
     await confirmShortBackup(page, 'en');
 
@@ -695,8 +691,6 @@ test(
     await finishPrfSignup(page);
 
     await button(page, 'See my plan').click();
-
-    await button(page, 'Use fingerprint or face').click();
 
     await confirmShortBackup(page, 'en');
 

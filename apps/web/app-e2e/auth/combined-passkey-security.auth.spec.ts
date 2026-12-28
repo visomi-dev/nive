@@ -145,7 +145,7 @@ test(
 
     await expect(button(page, 'Resume account setup')).toHaveCount(0);
 
-    await expect(button(page, 'Create my passkey')).toBeVisible();
+    await expect(button(page, 'Create my account')).toBeVisible();
   },
 );
 

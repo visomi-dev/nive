@@ -1,15 +1,9 @@
 <section class="flex min-w-0 flex-col gap-4">
-  <header class="grid items-center gap-3">
-    <h1 appUI appNavigationHeading i18n="@@shortVerifyTitle">Check your email</h1>
-  </header>
-
-  <p appUI tone="muted" uiSize="md" class="-mt-2" i18n="@@shortVerifyCode">Enter the 6-digit code.</p>
+  <app-verify-heading [email]="session.user()?.email" />
 
   @if (session.snapshot().nextStep === 'add_email') {
     <app-email-entry [busy]="action.busy()" (confirmed)="request($event)" [loading]="action.pending() === 'request'" />
   } @else {
-    <p class="text-sm font-medium break-all">{{ session.user()?.email }}</p>
-
     @if (pending()) {
       <app-code-entry
         auto-submit
@@ -24,7 +18,7 @@
 
       <button
         appUI
-        class="w-full"
+        class="min-h-12 w-full"
         [disabled]="action.busy() && !(action.pending() === 'request')"
         (click)="request()"
         i18n="@@authRequestCode"

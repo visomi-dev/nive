@@ -1,6 +1,6 @@
+import { VerifyHeading } from '@nive/web-angular/auth/shared/verify-heading/verify-heading';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
-import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Heading, Text } from '@nive/web-angular/ui';
+import { Button, Text } from '@nive/web-angular/ui';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Logout } from '@nive/web-angular/auth/session/logout';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -15,7 +15,7 @@ import { Email } from '@nive/web-angular/auth/email/email';
 
 @Component({
   selector: 'app-email-verify',
-  imports: [NavigationHeading, Button, Heading, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
+  imports: [VerifyHeading, Button, Text, AuthFeedback, CodeEntry, EmailEntry, ResendCode],
   providers: [Action, AuthHttp, Email, Logout],
   templateUrl: './verify.html',
 })

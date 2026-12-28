@@ -141,8 +141,6 @@ async function signup(page: Page, email: string, prf: 'normal' | 'assertion-only
   await button(page, 'See my plan').click();
 
   if (prf !== 'none') {
-    await button(page, 'Use fingerprint or face').click();
-
     await confirmShortBackup(page, 'en');
   }
 

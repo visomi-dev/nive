@@ -2,21 +2,39 @@ import type { Locator, Page } from '@playwright/test';
 
 import { authSurface, expect, test } from './support/fixtures';
 
+type AuthLink = {
+  href: string;
+  alignment?: 'row' | 'account';
+};
+
+const row = (href: string): AuthLink => ({ href, alignment: 'row' });
+
 test.use({ serviceWorkers: 'block' });
 
-for (const locale of ['en', 'es']) {
+for (const [locale, passwordLabel] of [
+  ['en', 'Use a password'],
+  ['es', 'Usar contraseña'],
+]) {
+  const authPath = (path: string) => `/${locale}/auth/${path}`;
+
   test(
     `${locale}: authentication links keep their hierarchy and destinations`,
     { tag: ['@sign-in', '@sign-up', '@i18n'] },
     async ({ page }, testInfo) => {
       const surface = authSurface(testInfo);
       const vault = String(testInfo.project.metadata['vaultOrigin']);
-      const authPath = (path: string) => `/${locale}/auth/${path}`;
       const authUrl = (path: string) => new URL(authPath(path), surface).href;
-      const entry = new URL(`/${locale}/passkey/sign-in`, vault).href;
+      const vaultUrl = (path: string) => new URL(`/${locale}/passkey/${path}`, vault).href;
+      const signUp = vaultUrl('sign-up');
+      const entry = vaultUrl('sign-in');
+      const recovery = vaultUrl('recovery');
+      const main = page.getByRole('main');
+      const title = main.getByRole('heading', { level: 1 });
+      const links = main.getByRole('link');
+      const submit = main.locator('button[type="submit"]');
 
-      // Reuse native client navigation so the visual matrix stays within the SSR request limit.
-      await page.goto(authUrl('sign-up/password'));
+      // Reuse same-origin client navigation so the visual matrix stays within the SSR request limit.
+      await page.goto(authUrl('sign-up'));
 
       for (const theme of ['light', 'dark'] as const) {
         for (const width of [375, 1440]) {
@@ -24,10 +42,16 @@ for (const locale of ['en', 'es']) {
 
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
-          const checkPage = async (url: string, name: string) => {
+          const checkPage = async (
+            url: string,
+            name: string,
+            destinations: readonly AuthLink[],
+            primary?: Locator,
+            minimumGap = 0,
+          ) => {
             await expect(page).toHaveURL(url);
 
-            await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+            await expect(title).toBeVisible();
 
             await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
@@ -37,177 +61,205 @@ for (const locale of ['en', 'es']) {
 
             expect(fits).toBe(true);
 
-            return () =>
-              page.screenshot({
-                path: testInfo.outputPath(`${locale}-${theme}-${width}-${name}.png`),
-                fullPage: true,
-              });
+            await expect(main.locator('form').getByRole('link')).toHaveCount(0);
+
+            await checkLinks(title, links, destinations, primary, minimumGap);
+
+            await page.screenshot({
+              path: testInfo.outputPath(`${locale}-${theme}-${width}-${name}.png`),
+              fullPage: true,
+            });
           };
-          const footer = page.locator('section > footer').getByRole('link');
 
-          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
+          // Without a session API, both vault entry pages retain their password-only alternative.
+          await checkPage(
+            signUp,
+            'passkey-sign-up',
+            [row(authUrl('sign-up/password')), { href: entry, alignment: 'account' }],
+            submit,
+          );
 
-          for (const [path, next] of [
-            ['sign-up/password', 'sign-up'],
-            ['sign-up', 'sign-in'],
-          ]) {
-            const capture = await checkPage(authUrl(path), path.replace('/', '-'));
+          await expect(links.first()).toHaveAccessibleName(passwordLabel);
 
-            await checkLinks(page, footer, [authPath(next)], true);
+          await followLink(page, authUrl('sign-up/password'));
 
-            await capture();
+          await checkPage(
+            authUrl('sign-up/password'),
+            'sign-up-password',
+            [row(signUp), { href: authPath('sign-in'), alignment: 'account' }],
+            submit,
+          );
 
-            await followLink(page, authPath(next));
-          }
+          await followLink(page, signUp);
 
-          // This gateway has no session API. Exercise the document redirect independently of the client guard.
-          await page.reload();
+          await followLink(page, entry);
 
-          const captureEntry = await checkPage(entry, 'passkey-sign-in');
-          const entryLinks = page.locator('app-passkey-entry').getByRole('link');
-          const recoveryPath = new URL(`/${locale}/passkey/recovery`, vault).href;
+          await checkPage(
+            entry,
+            'passkey-sign-in',
+            [row(authUrl('sign-in/password')), row(recovery), { href: signUp }],
+            main.getByRole('button'),
+          );
 
-          await checkLinks(page, entryLinks, [authUrl('sign-in/other'), recoveryPath, authUrl('sign-up')]);
+          await expect(links.first()).toHaveAccessibleName(passwordLabel);
 
-          await captureEntry();
+          await followLink(page, recovery);
 
-          await followLink(page, authUrl('sign-in/other'));
-
-          const captureChooser = await checkPage(authUrl('sign-in/other'), 'sign-in-other');
-
-          await captureChooser();
-
-          await page.goBack();
-
-          await expect(page).toHaveURL(entry);
-
-          await followLink(page, recoveryPath);
-
-          // Vault recovery only offers the Auth link once its recovery API is available.
+          // Vault recovery requires its API to offer the Auth link.
           await page.goto(authUrl('recovery'));
 
-          const captureRecovery = await checkPage(authUrl('recovery'), 'recovery');
-
-          await checkLinks(page, footer, ['device-approval', 'forgot-password', 'sign-in'].map(authPath), true, 12);
-
-          await captureRecovery();
+          await checkPage(
+            authUrl('recovery'),
+            'recovery',
+            ['device-approval', 'forgot-password', 'sign-in'].map((path) => ({ href: authPath(path) })),
+            submit,
+            12,
+          );
 
           await followLink(page, authPath('forgot-password'));
 
-          const captureForgot = await checkPage(authUrl('forgot-password'), 'forgot-password');
-
-          await checkLinks(page, footer, [authPath('sign-in')], true);
-
-          await captureForgot();
-
-          await page.goto(authUrl('sign-in/password'));
-
-          const capturePassword = await checkPage(authUrl('sign-in/password'), 'sign-in-password');
-
-          await checkLinks(page, footer, ['forgot-password', 'sign-in'].map(authPath), true);
-
-          await capturePassword();
-
-          const password = page.locator('#account-password');
-          const email = page.locator('#password-email');
-          const recovery = footer.first();
-          const submit = page.locator('button[type="submit"]');
-
-          await email.fill('synthetic@example.test');
-
-          await password.fill('synthetic test passphrase');
-
-          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
-
-          await expect(recovery).toHaveAttribute('href', `/${locale}/auth/forgot-password`);
-
-          const fieldBox = await password.boundingBox();
-          const recoveryBox = await recovery.boundingBox();
-          const submitBox = await submit.boundingBox();
-
-          expect(submitBox!.y - (fieldBox!.y + fieldBox!.height)).toBeGreaterThanOrEqual(12);
-          expect(recoveryBox!.y - (submitBox!.y + submitBox!.height)).toBeGreaterThanOrEqual(0);
-
-          await password.focus();
-
-          await page.keyboard.press('Tab');
-
-          await page.keyboard.press('Tab');
-
-          await expect(submit).toBeFocused();
-
-          await page.keyboard.press('Tab');
-
-          await expect(recovery).toBeFocused();
-
-          const outlineWidth = await recovery.evaluate((element) =>
-            Number.parseFloat(getComputedStyle(element).outlineWidth),
-          );
-
-          expect(outlineWidth).toBeGreaterThan(0);
-
-          await expect(email).toHaveValue('synthetic@example.test');
-
-          await expect(password).toHaveValue('synthetic test passphrase');
-
-          await page.keyboard.press('Enter');
-
-          await expect(page).toHaveURL(new URL(`/${locale}/auth/forgot-password`, surface).href);
+          await checkPage(authUrl('forgot-password'), 'forgot-password', [{ href: authPath('sign-in') }], submit);
 
           await followLink(page, authPath('sign-in'));
 
+          // With no session API the client guard cannot redirect, but the document request still must.
           await page.reload();
 
           await expect(page).toHaveURL(entry);
 
-          await followLink(page, authUrl('sign-up'));
+          await followLink(page, authUrl('sign-in/password'));
 
-          await followLink(page, authPath('sign-up/password'));
+          await checkPage(
+            authUrl('sign-in/password'),
+            'sign-in-password',
+            [row(entry), row(authPath('forgot-password'))],
+            submit,
+          );
+
+          await checkPasswordFocus(page, submit, links);
+
+          await expect(page).toHaveURL(authUrl('forgot-password'));
+
+          await page.goto(authUrl('sign-in/other'));
+
+          // The sign-in chooser shows its retry state when the session API is unavailable.
+          await checkPage(authUrl('sign-in/other'), 'sign-in-other', []);
+
+          await page.goto(authUrl('sign-up/other'));
+
+          await checkPage(authUrl('sign-up/other'), 'sign-up-other', [row(authPath('sign-up/password')), row(signUp)]);
+
+          await followLink(page, signUp);
         }
       }
     },
   );
 }
 
+async function checkPasswordFocus(page: Page, submit: Locator, links: Locator): Promise<void> {
+  const password = page.locator('#account-password');
+  const email = page.locator('#password-email');
+
+  await email.fill('synthetic@example.test');
+
+  await password.fill('synthetic test passphrase');
+
+  const fieldBox = await visibleBox(password);
+  const submitBox = await visibleBox(submit);
+
+  expect(submitBox.y - (fieldBox.y + fieldBox.height)).toBeGreaterThanOrEqual(12);
+
+  await password.focus();
+
+  await page.keyboard.press('Tab');
+
+  await expect(page.locator('button[aria-controls="account-password"]')).toBeFocused();
+
+  await page.keyboard.press('Tab');
+
+  await expect(submit).toBeFocused();
+
+  const orderedLinks = await links.all();
+
+  for (const link of orderedLinks) {
+    await page.keyboard.press('Tab');
+
+    await expect(link).toBeFocused();
+
+    const outlineWidth = await link.evaluate((element) => Number.parseFloat(getComputedStyle(element).outlineWidth));
+
+    expect(outlineWidth).toBeGreaterThan(0);
+
+    await expect(link).toHaveCSS('outline-style', 'solid');
+  }
+
+  await expect(email).toHaveValue('synthetic@example.test');
+
+  await expect(password).toHaveValue('synthetic test passphrase');
+
+  await page.keyboard.press('Enter');
+}
+
 async function checkLinks(
-  page: Page,
+  title: Locator,
   links: Locator,
-  destinations: readonly string[],
-  alignedFooter = false,
+  destinations: readonly AuthLink[],
+  primary?: Locator,
   minimumGap = 0,
 ): Promise<void> {
   await expect(links).toHaveCount(destinations.length);
 
-  const titleX = await textLeft(page.getByRole('heading', { level: 1 }));
+  const titleX = await textLeft(title);
   let previousBottom: number | undefined;
 
-  for (const [index, destination] of destinations.entries()) {
+  if (primary) {
+    const primaryBox = await visibleBox(primary);
+
+    previousBottom = primaryBox.y + primaryBox.height;
+  }
+
+  for (const [index, { href, alignment }] of destinations.entries()) {
     const link = links.nth(index);
 
-    await expect(link).toHaveAttribute('href', destination);
+    await expect(link).toHaveAttribute('href', href);
 
-    await expect(link).toBeVisible();
-
-    const box = await link.boundingBox();
-
-    if (!box) {
-      throw new Error('Authentication link is missing');
-    }
+    const box = await visibleBox(link);
 
     expect(box.height).toBeGreaterThanOrEqual(44);
 
-    if (alignedFooter) {
-      const linkX = await textLeft(link);
+    let linkX: number;
 
-      expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
+    if (alignment === 'row') {
+      await expect(link).toHaveClass(/\bworkspace-row\b/);
 
-      if (previousBottom !== undefined) {
-        expect(box.y - previousBottom).toBeGreaterThanOrEqual(minimumGap);
-      }
+      linkX = box.x;
+    } else {
+      const alignedLink = alignment === 'account' ? link.locator('..') : link;
+      const textX = await textLeft(alignedLink);
+
+      linkX = textX;
+    }
+
+    expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
+
+    if (previousBottom !== undefined) {
+      expect(box.y - previousBottom).toBeGreaterThanOrEqual(index === 0 ? 0 : minimumGap);
     }
 
     previousBottom = box.y + box.height;
   }
+}
+
+async function visibleBox(locator: Locator) {
+  await expect(locator).toBeVisible();
+
+  const box = await locator.boundingBox();
+
+  if (!box) {
+    throw new Error('Authentication control has no layout box');
+  }
+
+  return box;
 }
 
 function textLeft(locator: Locator): Promise<number> {
@@ -223,7 +275,7 @@ function textLeft(locator: Locator): Promise<number> {
 async function followLink(page: Page, href: string): Promise<void> {
   const destination = new URL(href, page.url()).href;
 
-  await page.locator(`section a[href="${href}"]`).click();
+  await page.getByRole('main').locator(`a[href="${href}"]`).click();
 
   await expect(page).toHaveURL(destination);
 }

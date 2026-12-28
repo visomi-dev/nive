@@ -20,7 +20,6 @@ const labels = {
     manual: 'Continue by hand',
     assistant: 'With my AI assistant',
     statement: 'Upload my bank statement',
-    vault: 'Use fingerprint or face',
     pin: 'Your PIN',
     repeatPin: 'Repeat your PIN',
     submitPin: 'Create PIN',
@@ -50,7 +49,6 @@ const labels = {
     manual: 'Seguir a mano',
     assistant: 'Con mi asistente de IA',
     statement: 'Subir mi estado de cuenta',
-    vault: 'Usar huella o rostro',
     pin: 'Tu PIN',
     repeatPin: 'Repite tu PIN',
     submitPin: 'Crear PIN',
@@ -125,6 +123,8 @@ export async function shortSignup(
       return;
     }
 
+    await page.mouse.move(0, 0);
+
     for (const colorScheme of ['light', 'dark'] as const) {
       const folder = join(dir, method, locale, colorScheme);
 
@@ -132,10 +132,13 @@ export async function shortSignup(
 
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
 
+      await page.evaluate(() => document.fonts.ready);
+
       await page.screenshot({
         path: join(folder, `${step}.png`),
         animations: 'disabled',
         mask: [page.locator('[data-vault-recovery-words]')],
+        maskColor: colorScheme === 'light' ? '#dce6e1' : '#24302b',
       });
     }
   };
@@ -145,6 +148,14 @@ export async function shortSignup(
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
   const keys = await (method === 'passkey' ? virtualPasskey(page) : undefined);
+
+  if (method === 'pin') {
+    await page.route(
+      surfacePath('vault', '/api/auth/providers'),
+      (route) => route.fulfill({ json: { passkey: true, password: true, totp: true, google: { enabled: false } } }),
+      { times: 1 },
+    );
+  }
 
   if (dir) {
     await page.goto(surfacePath('site', `/${locale}/`));
@@ -158,19 +169,19 @@ export async function shortSignup(
     await take('00-site');
 
     await start.click();
+
+    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/passkey/sign-up`));
   } else {
-    await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
+    await enterSignup(page, locale);
   }
 
-  await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+  await expect(page.getByLabel(copy.email, { exact: true })).toBeEnabled({ timeout: 15_000 });
 
-  await expect(page.getByRole('link', { name: copy.password, exact: true })).toBeVisible();
+  await expect(heading(page, locale === 'es' ? 'Crea tu cuenta' : 'Create your account')).toBeVisible();
 
   await take('01-account');
 
   if (keys) {
-    await enterSignup(page, locale);
-
     await enterEmail(page, email, locale);
 
     await expect(page.getByLabel(copy.code, { exact: true })).toBeVisible();
@@ -235,7 +246,7 @@ export async function shortSignup(
 
   await take('05-plan');
 
-  return { copy, email, keys, take, locale };
+  return { copy, email, keys, take, locale, capturing: Boolean(dir) };
 }
 
 export const bootstrapPath = '**/devices/bootstrap';
@@ -331,12 +342,6 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
   await button(page, copy.submitPlan).click();
 
   if (keys) {
-    await expect(button(page, copy.vault)).toBeVisible();
-
-    await take('06-vault-assertion');
-
-    await button(page, copy.vault).click();
-
     await confirmShortBackup(page, locale, take);
 
     const credentials = await keys.credentialIds();
@@ -356,7 +361,7 @@ export async function saveShortPlan(page: Page, journey: Awaited<ReturnType<type
 }
 
 export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<typeof shortSignup>>) {
-  const { copy, take } = journey;
+  const { copy, take, locale, capturing } = journey;
 
   await button(page, copy.add).click();
 
@@ -381,4 +386,27 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
   await expect(button(page, copy.viewWords)).toHaveCount(0);
 
   await take('09-expense-saved');
+
+  if (!capturing) {
+    return;
+  }
+
+  const navigation = page.getByRole('navigation');
+  const household = locale === 'es' ? 'Hogar' : 'Household';
+
+  await navigation.getByRole('link', { name: household, exact: true }).click();
+
+  await expect(button(page, locale === 'es' ? 'Crear el Hogar' : 'Create Household')).toBeVisible();
+
+  await take('10-household');
+
+  await navigation.getByRole('link', { name: 'Personal', exact: true }).click();
+
+  await expect(heading(page, 'Personal')).toBeVisible();
+
+  await expect(page.getByRole('link', { name: /^(Movements|Movimientos)/ })).toBeVisible();
+
+  await take('11-personal');
+
+  await navigation.getByRole('link', { name: copy.home, exact: true }).click();
 }

@@ -42,6 +42,27 @@ nav[appUI='navbar'] {
   padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
+app-shell:has(.short-welcome) .setup-header {
+  width: 100%;
+  max-width: 30rem;
+  min-height: auto;
+  margin-inline: auto;
+  border: 0;
+  background: transparent;
+  padding-block: max(0.75rem, env(safe-area-inset-top)) 0;
+}
+
+app-shell:has(.short-welcome) .setup-header app-brand-mark {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+app-shell:has(.short-welcome) .setup-header button {
+  padding-inline: 0;
+  color: var(--nive-muted);
+}
+
 app-shell:has([data-vault-setup-recovery]) .setup-header [data-slot='actions'] {
   display: none;
 }

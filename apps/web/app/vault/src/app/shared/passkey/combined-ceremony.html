@@ -2,6 +2,7 @@
   @if (entry() && access() !== 'unverified') {
     <app-passkey-entry
       [links]="entryLinks()"
+      [google]="google()"
       [ready]="ready()"
       [locked]="action.busy() && action.pending() !== 'sign-in'"
       [busy]="action.pending() === 'sign-in'"
@@ -12,29 +13,29 @@
     />
   } @else {
     <section data-signup-step class="flex min-w-0 flex-col gap-4">
-      <header class="grid items-center gap-3" [class]="confirming() ? 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]' : ''">
-        @if (confirming()) {
-          <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
+      @if (access() === 'unverified') {
+        <app-verify-heading [email]="address()" />
+      } @else {
+        <header class="grid items-center gap-2" [class]="confirming() ? 'grid-cols-[minmax(0,1fr)_min(22%,6rem)]' : ''">
+          @if (confirming()) {
+            <h1 appUI appNavigationHeading i18n="@@authReauthTitle">Confirm it’s you</h1>
 
-          <app-welcome-art kind="passkey" />
-        } @else if (access() === 'unverified') {
-          <h1 appUI appNavigationHeading i18n="@@combinedVerifyEmail">Verify your email</h1>
-        } @else if (signup && access() !== 'full') {
-          <h1 appUI appNavigationHeading i18n="@@authSignUpHeading">Create your account</h1>
-        } @else {
-          <h1 appUI appNavigationHeading i18n="@@combinedPasskeyHeading">Your Nive passkey</h1>
+            <app-welcome-art kind="passkey" />
+          } @else if (signup && access() !== 'full') {
+            <h1 appUI appNavigationHeading i18n="@@authSignUpHeading">Create your account</h1>
 
-          <app-welcome-art kind="passkey" />
-        }
-      </header>
+            <p appUI tone="muted" i18n="@@passkeySignupDescription">
+              Use your email and your fingerprint, face or phone PIN.
+            </p>
+          } @else {
+            <h1 appUI appNavigationHeading i18n="@@combinedPasskeyHeading">Your Nive passkey</h1>
+          }
+        </header>
+      }
 
-      @if (ready()) {
+      @if (ready() || (signup && access() === 'anonymous')) {
         @if (access() === 'unverified') {
           @if (pending()) {
-            <p appUI tone="muted" class="-mt-2">
-              <span i18n="@@combinedEmailCode">Enter the code we sent to your email.</span>
-            </p>
-
             <app-code-entry
               auto-submit
               [busy]="action.busy()"
@@ -44,75 +45,97 @@
 
             <app-resend-code (sent)="saveResentCode()" />
           } @else {
-            <button appUI type="button" [disabled]="action.busy()" (click)="requestCode()" i18n="@@combinedSendCode">
+            <button
+              appUI
+              class="min-h-12 w-full"
+              type="button"
+              [disabled]="action.busy()"
+              (click)="requestCode()"
+              i18n="@@combinedSendCode"
+            >
               Send an email code
             </button>
           }
         } @else if (signup && access() === 'full') {
-          @if (!action.busy()) {
+          @if (!action.busy() || action.pending() === 'evaluate' || action.pending() === 'pin') {
             @if (usePin()) {
               <p appUI tone="muted" i18n="@@combinedPinFallback">
                 Use your passkey to sign in and a PIN to unlock your vault.
               </p>
+
+              <button
+                appUI
+                class="min-h-12 w-full"
+                type="button"
+                [disabled]="action.busy() && action.pending() !== 'pin'"
+                [uiBusy]="action.pending() === 'pin'"
+                (click)="finishWithPin()"
+                i18n="@@combinedUsePin"
+              >
+                Use a PIN
+              </button>
             } @else {
               <p appUI tone="muted" i18n="@@combinedCheckPasskeyHelp">
                 Use the same passkey once more to set up vault unlock.
               </p>
 
-              <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-                Your device will ask for your fingerprint, face or PIN.
-              </p>
-
-              <button appUI type="button" [disabled]="action.busy()" (click)="evaluate()" i18n="@@combinedCheckPasskey">
+              <button
+                appUI
+                class="min-h-12 w-full"
+                type="button"
+                [disabled]="action.busy() && action.pending() !== 'evaluate'"
+                [uiBusy]="action.pending() === 'evaluate'"
+                (click)="evaluate()"
+                i18n="@@combinedCheckPasskey"
+              >
                 Use the same passkey
               </button>
-            }
 
-            <button
-              appUI
-              [variant]="usePin() ? 'primary' : 'ghost'"
-              [class.self-start]="!usePin()"
-              [class.ui-quiet-action]="!usePin()"
-              type="button"
-              [disabled]="action.busy()"
-              (click)="finishWithPin()"
-              i18n="@@combinedUsePin"
-            >
-              Use a PIN
-            </button>
+              <button
+                app-action-row
+                icon="pin"
+                type="button"
+                [disabled]="action.busy()"
+                (click)="finishWithPin()"
+                i18n="@@combinedUsePin"
+              >
+                Use a PIN
+              </button>
+            }
           }
         } @else if (signup) {
           @if (restartAvailable()) {
-            <button appUI type="button" [disabled]="action.busy()" (click)="startOver()" i18n="@@combinedStartOver">
+            <button
+              appUI
+              class="min-h-12 w-full"
+              type="button"
+              [disabled]="action.busy()"
+              (click)="startOver()"
+              i18n="@@combinedStartOver"
+            >
               Start over
             </button>
           } @else if (registered()) {
-            <button appUI type="button" [disabled]="action.busy()" (click)="resume()" i18n="@@combinedResume">
+            <button
+              appUI
+              class="min-h-12 w-full"
+              type="button"
+              [disabled]="action.busy() && action.pending() !== 'resume'"
+              [uiBusy]="action.pending() === 'resume'"
+              (click)="resume()"
+              i18n="@@combinedResume"
+            >
               Resume account setup
             </button>
           } @else {
-            <p appUI tone="muted" i18n="@@combinedCreateHelp">Sign in and unlock with one passkey.</p>
-
             <app-email-entry
-              [busy]="action.busy()"
+              class="[&_button]:min-h-12"
+              [busy]="!ready() || action.busy()"
               [label]="createLabel"
               (confirmed)="register($event)"
               [loading]="action.pending() === 'register'"
             />
-
-            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-              Your device will ask for your fingerprint, face or PIN.
-            </p>
           }
-
-          <a
-            appUI
-            class="inline-flex min-h-11 items-center self-start"
-            [href]="links.href('auth', '/auth/sign-up/password')"
-            i18n="@@shortSignupPassword"
-          >
-            Use a password
-          </a>
         } @else {
           <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
             Your device will ask for your fingerprint, face or PIN.
@@ -120,6 +143,7 @@
 
           <button
             appUI
+            class="min-h-12 w-full"
             type="button"
             [disabled]="action.busy() && action.pending() !== 'sign-in'"
             [uiBusy]="action.pending() === 'sign-in'"
@@ -140,6 +164,29 @@
       }
 
       <app-auth-feedback [action]="action" />
+
+      @if (signup && access() === 'anonymous') {
+        <a app-action-row icon="password" [href]="signupAlternative()">
+          @if (google()) {
+            <ng-container i18n="@@passkeyEntryOtherMethods">Google or password</ng-container>
+          } @else {
+            <ng-container i18n="@@shortSignupPassword">Use a password</ng-container>
+          }
+        </a>
+
+        <p appUI tone="muted">
+          <ng-container i18n="@@signupExistingAccount">Already have an account?</ng-container>
+          &ngsp;
+          <a
+            appUI
+            class="inline-flex min-h-11 items-center"
+            [href]="navigation.combinedPasskeyLink('sign-in')"
+            i18n="@@authSignIn"
+          >
+            Sign in
+          </a>
+        </p>
+      }
     </section>
   }
 </app-auth-shell>

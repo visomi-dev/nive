@@ -106,7 +106,13 @@ export default defineConfig(
           },
         ],
         projects: [
-          { name: 'auth-chromium', use: { ...devices['Desktop Chrome'] } },
+          {
+            name: 'auth-chromium',
+            use: {
+              ...devices['Desktop Chrome'],
+              ...(process.env['VIS331_SCREENSHOTS_DIR'] && { deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
+            },
+          },
           {
             name: 'auth-firefox',
             testIgnore: ['**/passkeys.auth.spec.ts'],
