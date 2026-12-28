@@ -1,3 +1,5 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { VerifyHeading } from '@nive/web-angular/auth/shared/verify-heading/verify-heading';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
@@ -48,6 +50,8 @@ const emailKey = vaultStorageKey('nive:combined-email:v1');
     CodeEntry,
     AuthFeedback,
     ResendCode,
+    ActionRow,
+    VerifyHeading,
   ],
   providers: [Action, AuthHttp, AuthNavigation, Email, Journey, CombinedPasskey],
   templateUrl: './combined-ceremony.html',
@@ -85,13 +89,18 @@ export class CombinedCeremony {
   protected readonly restartAvailable = signal(false);
   protected readonly confirming = signal(false);
 
+  protected readonly google = computed(() => this.session.providers()?.google?.enabled === true);
+  protected readonly address = computed(() => this.session.user()?.email);
+  protected readonly signupAlternative = computed(() =>
+    this.navigation.authEntryLink(this.google() ? '/auth/sign-up/other' : '/auth/sign-up/password'),
+  );
   protected readonly entryLinks = computed(() => {
     const query = new URLSearchParams(this.navigation.returnQuery());
 
     return {
-      other: this.navigation.authEntryLink('/auth/sign-in/other'),
+      other: this.navigation.authEntryLink(this.google() ? '/auth/sign-in/other' : '/auth/sign-in/password'),
       recovery: this.links.href('vault', `/passkey/recovery${query.size ? `?${query}` : ''}`),
-      signup: this.navigation.authEntryLink('/auth/sign-up'),
+      signup: this.navigation.combinedPasskeyLink('sign-up'),
     };
   });
   protected readonly access = computed(() => this.session.snapshot().access);
@@ -99,7 +108,7 @@ export class CombinedCeremony {
   protected readonly signup = this.route.snapshot.data['signup'] === true;
   protected readonly entry = computed(() => !this.signup && !this.confirming());
 
-  protected readonly createLabel = $localize`:@@combinedCreatePasskey:Create my passkey`;
+  protected readonly createLabel = $localize`:@@signupCreateAccount:Create my account`;
   protected readonly pending = this.journey.challenge;
 
   protected register(email: string): void {
@@ -256,7 +265,7 @@ export class CombinedCeremony {
         }
 
         this.action.setError(
-          $localize`:@@passkeyEntryFailed:We couldn’t sign you in. Try again or choose Google or password.`,
+          $localize`:@@passkeyEntryFailed:We couldn’t sign you in. Try again or use another way to sign in.`,
           true,
         );
 

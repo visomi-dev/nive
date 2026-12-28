@@ -92,10 +92,12 @@ describe('gateway composition', () => {
       return;
     }
 
-    const otherMethods = await dispatch(app, '/es/auth/sign-in/other', undefined, 'auth.example.test');
+    const signInMethods = await dispatch(app, '/es/auth/sign-in/other', undefined, 'auth.example.test');
+    const signUpMethods = await dispatch(app, '/es/auth/sign-up/other', undefined, 'auth.example.test');
     const stylesheet = await dispatch(app, '/handoff/entry.css', undefined, 'vault.example.test');
 
-    expect(otherMethods.body).toEqual({ rendered: true });
+    expect(signInMethods.body).toEqual({ rendered: true });
+    expect(signUpMethods.body).toEqual({ rendered: true });
     expect(auth.snapshot).toHaveBeenCalledOnce();
     expect(String(stylesheet.body)).toContain('min-height: 3rem');
   });

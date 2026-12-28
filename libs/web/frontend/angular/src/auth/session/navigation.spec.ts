@@ -1,13 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { convertToParamMap, provideRouter, Router } from '@angular/router';
+import { Location } from '@angular/common';
 import { signal } from '@angular/core';
 import type { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
+
+import { DocumentNavigation } from '../../shared/document-navigation';
+import { SurfaceLinks } from '../../shared/surface-links';
 
 import {
   destination,
   safeReturnTo,
   firstPasskeyReturnTo,
   anonymousGuard,
+  vaultSignInRedirect,
   fullGuard,
   unverifiedGuard,
   enrollmentGuard,
@@ -248,4 +253,38 @@ it('returns from first passkey creation to allowlisted setup and pairing screens
   expect(firstPasskeyReturnTo('/household/invite#private-invitation')).toBeNull();
   expect(firstPasskeyReturnTo('/vault?returnTo=%2F%2Fexternal.example')).toBeNull();
   expect(firstPasskeyReturnTo('/welcome?returnTo=%2Fhome&code=123456')).toBeNull();
+});
+
+it.each([
+  ['anonymous', '/es/vault/words', '/passkey/sign-up?returnTo=%2Fvault%2Fwords'],
+  ['anonymous', '//outside.example.test', '/passkey/sign-up'],
+  ['full', '/vault/words', undefined],
+  ['unverified', '/vault/words', undefined],
+] as const)('handles a client sign-up navigation for %s with %s', (access, requested, target) => {
+  const start = vi.fn();
+  const href = vi.fn((_surface: string, path: string) => `https://vault.example.test/es${path}`);
+
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Session, useValue: { status: () => 'ready', snapshot: () => snapshot(access) } },
+      { provide: SurfaceLinks, useValue: { href } },
+      { provide: DocumentNavigation, useValue: { start } },
+      { provide: Location, useValue: { prepareExternalUrl: () => '/es/' } },
+    ],
+  });
+  const route = {
+    routeConfig: { path: 'sign-up' },
+    queryParamMap: convertToParamMap({ returnTo: requested, ignored: 'synthetic' }),
+  } as ActivatedRouteSnapshot;
+
+  const allowed = TestBed.runInInjectionContext(() => vaultSignInRedirect(route, {} as RouterStateSnapshot));
+
+  expect(allowed).toBe(target === undefined);
+
+  if (target) {
+    expect(href).toHaveBeenCalledWith('vault', target);
+    expect(start).toHaveBeenCalledWith(`https://vault.example.test/es${target}`, { replace: true });
+  } else {
+    expect(start).not.toHaveBeenCalled();
+  }
 });

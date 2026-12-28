@@ -64,7 +64,7 @@ test(
     await reviewSizes(page, async () => {
       await expectActionAligned(
         page.getByRole('heading', { level: 1 }),
-        page.getByRole('link', { name: 'Elegir otro método', exact: true }),
+        page.getByRole('link', { name: 'Usar huella, rostro o PIN', exact: true }),
       );
 
       const bounds = await toggle.boundingBox();

@@ -309,7 +309,9 @@ export const vaultSignInRedirect: CanActivateFn = (route) => {
   const returnTo = safeReturnTo(route.queryParamMap.get('returnTo'), location.prepareExternalUrl('/'));
   const query = new URLSearchParams(returnTo ? { returnTo } : {});
 
-  navigation.start(links.href('vault', `/passkey/sign-in${query.size ? `?${query}` : ''}`), { replace: true });
+  const action = route.routeConfig?.path === 'sign-up' ? 'sign-up' : 'sign-in';
+
+  navigation.start(links.href('vault', `/passkey/${action}${query.size ? `?${query}` : ''}`), { replace: true });
 
   return false;
 };

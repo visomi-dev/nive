@@ -116,9 +116,12 @@ formatting remain application-specific compositions. The catalog does not port
 Nive's product logic or authentication flows. Native controls compose with the
 application's Signal Forms or Reactive Forms model.
 
-The shared Angular welcome art supplies the illustrations used by sign-up,
-the pay cadence radio cards and vault recovery. It remains decorative, follows
-the current theme and respects reduced motion.
+Authentication and short setup use native links or buttons with the shared Angular
+action row for alternatives. Both email verification screens use the same heading
+and address layout with the existing code and resend controls.
+
+The shared Angular welcome art remains available to guided setup and vault
+recovery. It is decorative, follows the current theme and respects reduced motion.
 
 ## Shell reference refactor
 

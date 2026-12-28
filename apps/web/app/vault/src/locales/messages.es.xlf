@@ -9473,14 +9473,6 @@
           <context context-type="linenumber">15,16</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="combinedVerifyEmail" datatype="html">
-        <source>Verify your email</source>
-        <target>Verifica tu correo</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">9,11</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
         <source>Create your account</source>
         <target>Crea tu cuenta</target>
@@ -9561,14 +9553,6 @@
           <context context-type="linenumber">81,82</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="combinedCreateHelp" datatype="html">
-        <source>Sign in and unlock with one passkey.</source>
-        <target>Una llave para tu cuenta y tu bóveda.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
-          <context context-type="linenumber">84,87</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shortSignupPassword" datatype="html">
         <source> Use a password </source>
         <target state="translated">Usar contraseña</target>
@@ -9591,14 +9575,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
           <context context-type="linenumber">125,128</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="combinedCreatePasskey" datatype="html">
-        <source>Create my passkey</source>
-        <target>Crear mi llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
-          <context context-type="linenumber">76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceDevice" datatype="html">
@@ -12581,8 +12557,8 @@
         <target>Crear una cuenta</target>
       </trans-unit>
       <trans-unit id="passkeyEntryFailed" datatype="html">
-        <source>We couldn’t sign you in. Try again or choose Google or password.</source>
-        <target>No pudimos iniciar tu sesión. Intenta de nuevo o entra con Google o contraseña.</target>
+        <source>We couldn’t sign you in. Try again or use another way to sign in.</source>
+        <target>No pudimos entrar. Inténtalo otra vez o usa otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="passkeyEntryEntering" datatype="html">
         <source>Signing in…</source>
@@ -12817,8 +12793,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="recoverPasskeyOther" datatype="html">
-        <source> Google or password help </source>
-        <target>Ayuda con Google o contraseña</target>
+        <source> Other ways to recover your account </source>
+        <target>Otras formas de recuperar tu cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/recovery/recovery-screen.html</context>
           <context context-type="linenumber">252,255</context>
@@ -13015,6 +12991,54 @@
       <trans-unit id="changePasskeyDevice" datatype="html">
         <source>Use a device that can use your passkey.</source>
         <target>Usa un dispositivo que acepte tu llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="shortPlanAlternatives" datatype="html">
+        <source>Or start with</source>
+        <target>O empieza así</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">219,221</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="passkeySignupDescription" datatype="html">
+        <source> Use your email and your fingerprint, face or phone PIN. </source>
+        <target>Usa tu correo y la huella, el rostro o el PIN de tu teléfono.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">28,30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="signupExistingAccount" datatype="html">
+        <source>Already have an account?</source>
+        <target>¿Ya tienes cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.html</context>
+          <context context-type="linenumber">147,149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="signupCreateAccount" datatype="html">
+        <source>Create my account</source>
+        <target>Crear mi cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/passkey/combined-ceremony.ts</context>
+          <context context-type="linenumber">112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortVerifyTitle" datatype="html">
+        <source>Check your email</source>
+        <target>Revisa tu correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/verify-heading/verify-heading.ts</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortVerifyCodeSent" datatype="html">
+        <source>Enter the 6-digit code we sent to:</source>
+        <target>Escribe el código de 6 dígitos que enviamos a:</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/verify-heading/verify-heading.ts</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

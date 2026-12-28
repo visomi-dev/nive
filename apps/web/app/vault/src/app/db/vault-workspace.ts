@@ -556,7 +556,7 @@ export class VaultWorkspace {
     return Boolean(view && binding && combinedPrfUnavailable(view, binding));
   }
 
-  async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal): Promise<void> {
+  async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal, heldPasskeyOnly = false): Promise<void> {
     if (!initialize && this.unlockRetryPending()) {
       return;
     }
@@ -567,7 +567,7 @@ export class VaultWorkspace {
       }
 
       this.unlockRetryAt.set(null);
-      const opening = this.openSelectedVault(abortSignal, initialize, undefined, returnRequest);
+      const opening = this.openSelectedVault(abortSignal, initialize, undefined, returnRequest, heldPasskeyOnly);
 
       try {
         await opening;
@@ -869,6 +869,7 @@ export class VaultWorkspace {
     initialize: boolean,
     pin?: Uint8Array,
     returnRequest?: AbortSignal,
+    heldPasskeyOnly = false,
   ) {
     const deferServer =
       !initialize && !this.syncAvailable() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
@@ -884,6 +885,7 @@ export class VaultWorkspace {
         deferServer,
         pin,
         returnRequest,
+        heldPasskeyOnly,
         accepted:
           !initialize && this.route.snapshot.routeConfig?.path === 'home' ? () => this.beginHomeUnlock() : undefined,
         refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),

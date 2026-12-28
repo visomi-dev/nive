@@ -147,10 +147,13 @@ it only to the same-origin API. Sensitive mutations are never retried automatica
 
 ## Routes and recovery behavior
 
-- `auth/sign-in`, `auth/sign-in/password`, `auth/sign-in/verify`: direct passkey or
-  Google entry, password entry and its mandatory second factor.
-- `auth/sign-up`, `auth/sign-up/password`, `auth/verify-email`: registration and
-  pending email verification, including older identities without an email.
+- `auth/sign-in` and `auth/sign-up` redirect anonymous sessions to `passkey/sign-in`
+  and `passkey/sign-up` on the vault origin, preserving an allowed return target.
+- `auth/sign-in/other` and `auth/sign-up/other` offer Google on the auth origin when
+  enabled. `auth/sign-in/password` leads to the mandatory second factor at
+  `auth/sign-in/verify`. Password registration starts at `auth/sign-up/password`.
+- `auth/verify-email` verifies email on the auth origin, including for older
+  identities without an email. Passkey registration verifies email on the vault origin.
 - `auth/forgot-password`, `auth/reset-password`: uniform reset request and completion
   without automatically signing in.
 - `auth/google/verify-email`, `auth/reauthenticate`: provider verification and recent

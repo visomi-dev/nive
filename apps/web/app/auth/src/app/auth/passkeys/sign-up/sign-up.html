@@ -1,65 +1,53 @@
 @let googlePending = action.pending() === 'provider';
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
-<section data-signup-step class="flex min-w-0 flex-col gap-4">
-  <header class="grid items-center gap-2">
-    <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create your account</h1>
+<section class="flex min-w-0 flex-col gap-4">
+  <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authOtherSignUpHeading">
+    Other ways to create your account
+  </h1>
 
-    <p appUI tone="muted" i18n="@@authCreateEntryHint">Use your email address to create your account.</p>
-  </header>
-
-  <div class="relative flex min-w-0 flex-col gap-2">
+  <div class="relative">
     <app-google-progress [active]="googlePending" />
 
-    @if (showContinue) {
-      <button appUI class="w-full" [uiBusy]="action.departing()" (click)="navigation.complete()" i18n="@@authContinue">
-        Continue
-      </button>
-    } @else {
-      <a appUI="button" [href]="navigation.combinedPasskeyLink('sign-up')" i18n="@@combinedCreatePasskey">
-        Create my passkey
-      </a>
-    }
+    <div class="flex min-w-0 flex-col gap-4" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
+      @if (showContinue) {
+        <button
+          appUI
+          class="min-h-12 w-full"
+          [uiBusy]="action.departing()"
+          (click)="navigation.complete()"
+          i18n="@@authContinue"
+        >
+          Continue
+        </button>
+      } @else {
+        @if (session.providers()?.google?.enabled || session.providersLoading()) {
+          <app-google-button
+            [checking]="!session.providers()?.google?.enabled"
+            [disabled]="action.busy()"
+            (processing)="action.setProcessing($event)"
+            (completed)="google($event)"
+          />
+        }
+
+        <div>
+          <a
+            app-action-row
+            icon="password"
+            routerLink="/auth/sign-up/password"
+            [queryParams]="navigation.returnQuery()"
+            i18n="@@shortSignupPassword"
+          >
+            Use a password
+          </a>
+
+          <a app-action-row icon="passkey" [href]="navigation.combinedPasskeyLink('sign-up')" i18n="@@authPhoneSignIn">
+            Use fingerprint, face or PIN
+          </a>
+        </div>
+      }
+    </div>
   </div>
 
-  @if (!showContinue) {
-    @if (session.providers()?.google?.enabled || session.providersLoading()) {
-      <app-google-button
-        [checking]="!session.providers()?.google?.enabled"
-        [disabled]="action.busy()"
-        (processing)="action.setProcessing($event)"
-        (completed)="google($event)"
-        [class.invisible]="googlePending"
-        [attr.inert]="googlePending ? '' : null"
-      />
-    }
-
-    <a
-      appUI
-      routerLink="/auth/sign-up/password"
-      [queryParams]="navigation.returnQuery()"
-      class="inline-flex min-h-11 items-center self-start"
-      [class.invisible]="googlePending"
-      [attr.inert]="googlePending ? '' : null"
-      i18n="@@shortSignupPassword"
-    >
-      Use a password
-    </a>
-  }
-
-  <footer class="flex flex-col items-start" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
-    <a
-      appUI
-      routerLink="/auth/sign-in"
-      [queryParams]="navigation.returnQuery()"
-      class="inline-flex min-h-11 items-center self-start"
-      i18n="@@authSignIn"
-    >
-      Sign in
-    </a>
-  </footer>
-
-  @if (action.error() || action.notice()) {
-    <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
-  }
+  <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 </section>

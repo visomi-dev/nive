@@ -95,9 +95,12 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
 
   fixture.detectChanges();
 
-  if (page === SignUp) {
-    expect(root.querySelector('a[appUI="button"]')?.classList.contains('bg-blue-600')).toBe(true);
-  }
+  const alternatives = [...root.querySelectorAll('a[app-action-row]')];
+
+  expect(alternatives.map((row) => row.textContent?.trim())).toEqual([
+    page === SignUp ? 'Use a password' : 'Sign in with a password',
+    'Use fingerprint, face or PIN',
+  ]);
 
   const start = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
 
@@ -118,6 +121,7 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
   const expectProgress = () => {
     expect(status()?.textContent?.trim()).toBe('Signing in with Google…');
     expect(root.querySelector('app-google-button')?.closest('[inert]')?.classList.contains('invisible')).toBe(true);
+    expect(root.querySelectorAll('[inert] a[app-action-row]')).toHaveLength(alternatives.length);
     expect(document.activeElement).toBe(root.querySelector('h1'));
   };
 

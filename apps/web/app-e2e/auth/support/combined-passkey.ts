@@ -10,18 +10,19 @@ export const verifyAssertion = '**/auth/passkeys/combined/authentication/verify'
 export const combinedTags = ['@sign-in', '@sign-up', '@passkeys', '@vault-setup', '@vault-unlock', '@runtime'];
 
 export const copy = {
-  en: { create: 'Create my passkey', email: 'Email address', code: 'Verification code' },
-  es: { create: 'Crear mi llave de acceso', email: 'Correo electrónico', code: 'Código de verificación' },
+  en: { create: 'Create my account', email: 'Email address', code: 'Verification code' },
+  es: { create: 'Crear mi cuenta', email: 'Correo electrónico', code: 'Código de verificación' },
 } as const;
 
 export async function enterSignup(page: Page, locale: 'en' | 'es' = 'en') {
-  await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
+  const destination = surfacePath('vault', `/${locale}/passkey/sign-up`);
+  const response = await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
 
-  await link(page, copy[locale].create).click();
+  expect(response?.request().redirectedFrom()?.url()).toBe(surfacePath('auth', `/${locale}/auth/sign-up`));
 
-  await expect(page).toHaveURL(/vault\.nive\.localhost:\d+\/(?:en|es)\/passkey\/sign-up/);
+  await expect(page).toHaveURL(destination);
 
-  await expect(button(page, copy[locale].create)).toBeVisible();
+  await expect(button(page, copy[locale].create)).toBeEnabled({ timeout: 15_000 });
 }
 
 export async function enterEmail(page: Page, email: string, locale: 'en' | 'es' = 'en') {

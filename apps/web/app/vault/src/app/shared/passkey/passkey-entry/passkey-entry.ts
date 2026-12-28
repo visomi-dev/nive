@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { Component, input, output } from '@angular/core';
 import type { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
@@ -9,11 +9,12 @@ export type PasskeyEntryLinks = { other: string; recovery: string; signup: strin
 
 @Component({
   selector: 'app-passkey-entry',
-  imports: [AuthFeedback, Button, Heading, Link, Text, NavigationHeading, NgTemplateOutlet],
+  imports: [AuthFeedback, Button, Heading, Link, Text, NavigationHeading, ActionRow],
   templateUrl: './passkey-entry.html',
 })
 export class PasskeyEntry {
   readonly links = input.required<PasskeyEntryLinks>();
+  readonly google = input(false);
   readonly feedback = input<Action>();
   readonly ready = input(false);
   readonly locked = input(false);

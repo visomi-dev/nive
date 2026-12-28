@@ -24,7 +24,7 @@
 
         <button
           appUI
-          class="w-full"
+          class="min-h-12 w-full"
           (click)="retry()"
           [disabled]="action.busy() && !(action.pending() === 'retry')"
           [uiBusy]="action.pending() === 'retry'"
@@ -35,7 +35,7 @@
       } @else if (!googlePending && session.snapshot().access !== 'anonymous') {
         <button
           appUI
-          class="w-full"
+          class="min-h-12 w-full"
           [uiBusy]="action.departing()"
           (click)="navigation.complete()"
           i18n="@@authContinue"
@@ -54,19 +54,17 @@
 
         <div>
           <a
-            class="workspace-row ui-focus-ring"
+            app-action-row
+            icon="password"
             routerLink="/auth/sign-in/password"
             [queryParams]="navigation.returnQuery()"
+            i18n="@@authSignInWithPassword"
           >
-            <ng-container [ngTemplateOutlet]="passwordLabel" />
-
-            <ng-container [ngTemplateOutlet]="chevron" />
+            Sign in with a password
           </a>
 
-          <a class="workspace-row ui-focus-ring" [href]="navigation.combinedPasskeyLink('sign-in')">
-            <span i18n="@@authPhoneSignIn">Use fingerprint, face or PIN</span>
-
-            <ng-container [ngTemplateOutlet]="chevron" />
+          <a app-action-row icon="passkey" [href]="navigation.combinedPasskeyLink('sign-in')" i18n="@@authPhoneSignIn">
+            Use fingerprint, face or PIN
           </a>
         </div>
       }
@@ -75,13 +73,3 @@
 
   <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 </section>
-
-<ng-template #passwordLabel>
-  <span i18n="@@authSignInWithPassword">Sign in with a password</span>
-</ng-template>
-
-<ng-template #chevron>
-  <svg class="menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-    <path d="m9 6 6 6-6 6" />
-  </svg>
-</ng-template>

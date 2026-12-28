@@ -107,16 +107,14 @@ function protectedRedirect(request: Request, auth: AuthRenderContext, options: S
 }
 
 function vaultSignInRedirect(request: Request, auth: AuthRenderContext, options: ServerOptions): string | undefined {
-  if (
-    !options.origins ||
-    (auth.session && auth.session.access !== 'anonymous') ||
-    !/^\/(en|es)\/auth\/sign-in\/?$/.test(request.path)
-  ) {
+  const entry = /^\/(en|es)\/auth\/(sign-in|sign-up)\/?$/.exec(request.path);
+
+  if (!options.origins || (auth.session && auth.session.access !== 'anonymous') || !entry) {
     return undefined;
   }
 
-  const locale = request.path.split('/')[1];
-  const target = new URL(`/${locale}/passkey/sign-in`, options.origins.vault);
+  const [, locale, action] = entry;
+  const target = new URL(`/${locale}/passkey/${action}`, options.origins.vault);
   const requested = request.query['returnTo'];
   const returnTo = safeReturnTo(typeof requested === 'string' ? requested : null, `/${locale}/`);
 
@@ -133,9 +131,9 @@ function documentRedirect(
   options: ServerOptions,
   surface: NonNullable<ServerOptions['surface']>,
 ): string | undefined {
-  const signIn = surface === 'auth' ? vaultSignInRedirect(request, auth, options) : undefined;
+  const entry = surface === 'auth' ? vaultSignInRedirect(request, auth, options) : undefined;
 
-  return signIn ?? protectedRedirect(request, auth, options);
+  return entry ?? protectedRedirect(request, auth, options);
 }
 
 export function createAngularApp(

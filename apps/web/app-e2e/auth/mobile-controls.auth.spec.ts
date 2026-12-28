@@ -102,7 +102,7 @@ test(
 
     await page.goto(surfacePath('vault', '/es/passkey/sign-up'));
 
-    await expectCenteredAction(page.getByRole('button', { name: 'Crear mi llave de acceso', exact: true }));
+    await expectCenteredAction(page.getByRole('button', { name: 'Crear mi cuenta', exact: true }));
 
     const email = await signup(page);
 

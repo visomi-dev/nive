@@ -108,9 +108,17 @@ async function vaultEntry(locale) {
 for (const locale of ['en', 'es']) {
   const entry = await vaultEntry(locale);
   const chooser = await request(`/${locale}/auth/sign-in/other`, { target: authOrigin });
+  const signUpRedirect = await request(`/${locale}/auth/sign-up`, { target: authOrigin });
+  const signup = new URL(`/${locale}/passkey/sign-up`, vaultOrigin);
+
+  assert.equal(signUpRedirect.status, 302);
+  assert.equal(new URL(signUpRedirect.headers.get('location'), authOrigin).href, signup.href);
+
+  const signupEntry = await request(signup);
   const missingVault = await request(`/${locale}/missing`, { target: vaultOrigin });
   const documents = [
     [entry, 'vault', 200],
+    [signupEntry, 'vault', 200],
     [chooser, 'auth', 200],
     [missingVault, 'vault', 404],
   ];

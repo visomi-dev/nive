@@ -9,6 +9,7 @@ test(
     for (const locale of ['es', 'en']) {
       for (const path of [
         'sign-up',
+        'sign-up/other',
         'sign-in',
         'sign-in/other',
         'sign-up/password',
@@ -204,3 +205,25 @@ test('signs out once when clicked before account hydration finishes', { tag: '@s
 
   expect(requests).toBe(1);
 });
+
+for (const locale of ['en', 'es'] as const) {
+  test(
+    `redirects anonymous ${locale} sign-up to the vault with only an allowed return`,
+    { tag: '@sign-up' },
+    async ({ context }) => {
+      for (const [requested, expected] of [
+        ['/vault/words', '?returnTo=%2Fvault%2Fwords'],
+        ['https://outside.example.test', ''],
+        ['//outside.example.test', ''],
+      ]) {
+        const query = new URLSearchParams({ returnTo: requested, ignored: 'synthetic' });
+        const response = await context.request.get(surfacePath('auth', `/${locale}/auth/sign-up?${query}`), {
+          maxRedirects: 0,
+        });
+
+        expect(response.status()).toBe(302);
+        expect(response.headers()['location']).toBe(surfacePath('vault', `/${locale}/passkey/sign-up${expected}`));
+      }
+    },
+  );
+}

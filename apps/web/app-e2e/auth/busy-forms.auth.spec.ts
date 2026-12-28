@@ -259,7 +259,7 @@ for (const locale of ['en', 'es']) {
 
           const button = page.locator('button[type="submit"]');
 
-          await expect(button).toHaveText(locale === 'es' ? 'Crear mi llave de acceso' : 'Create my passkey');
+          await expect(button).toHaveText(locale === 'es' ? 'Crear mi cuenta' : 'Create my account');
 
           const before = await button.boundingBox();
 

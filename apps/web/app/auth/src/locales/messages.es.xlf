@@ -306,14 +306,6 @@
           <context context-type="linenumber">61</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authSignUpHeading" datatype="html">
-        <source>Create your account</source>
-      <target>Crea tu cuenta</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authSignIn" datatype="html">
         <source> Sign in </source>
       <target>Entrar</target>
@@ -348,22 +340,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
           <context context-type="linenumber">104,105</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authForgotPassword" datatype="html">
-        <source> Forgot your password? </source>
-      <target>¿Olvidaste tu contraseña?</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
-          <context context-type="linenumber">72,75</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authOtherMethod" datatype="html">
-        <source> Choose another method </source>
-      <target>Elegir otro método</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
-          <context context-type="linenumber">100,103</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordSignInTitle" datatype="html">
@@ -1094,28 +1070,12 @@
           <context context-type="linenumber">6,7</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="shortVerifyCode" datatype="html">
-        <source>Enter the 6-digit code.</source>
-        <target state="translated">Escribe el código de 6 dígitos.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">10,12</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="shortPasswordTitle" datatype="html">
         <source>Choose a password</source>
         <target state="translated">Elige una contraseña</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
           <context context-type="linenumber">5,6</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="combinedCreatePasskey" datatype="html">
-        <source> Create my passkey </source>
-        <target>Crear mi llave de acceso</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
-          <context context-type="linenumber">18,21</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRemovePasskeyBackupFirst" datatype="html">
@@ -1197,10 +1157,6 @@
       <trans-unit id="authPasswordEntryHint" datatype="html">
         <source>Use your email address and password.</source>
         <target>Usa tu correo y tu contraseña.</target>
-      </trans-unit>
-      <trans-unit id="authCreateEntryHint" datatype="html">
-        <source>Use your email address to create your account.</source>
-        <target>Usa tu correo para crear tu cuenta.</target>
       </trans-unit>
       <trans-unit id="authChoosePasswordHint" datatype="html">
         <source>Enter your email and choose a password.</source>
@@ -1317,6 +1273,38 @@
       <trans-unit id="changePasskeyDevice" datatype="html">
         <source>Use a device that can use your passkey.</source>
         <target>Usa un dispositivo que acepte tu llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="authOtherSignUpHeading" datatype="html">
+        <source> Other ways to create your account </source>
+        <target>Otras formas de crear tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">5,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authForgotPasswordRow" datatype="html">
+        <source> I forgot my password </source>
+        <target>Olvidé mi contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">94,99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="signupExistingAccount" datatype="html">
+        <source>Already have an account?</source>
+        <target>¿Ya tienes cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">101,103</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shortVerifyCodeSent" datatype="html">
+        <source>Enter the 6-digit code we sent to:</source>
+        <target>Escribe el código de 6 dígitos que enviamos a:</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/verify-heading/verify-heading.ts</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

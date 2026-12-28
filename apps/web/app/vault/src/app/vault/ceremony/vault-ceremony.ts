@@ -1,3 +1,4 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
@@ -22,6 +23,7 @@ import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
   selector: 'app-vault-ceremony',
   host: { '(window:pagehide)': 'hideRecoveryWords()' },
   imports: [
+    ActionRow,
     CreatePasskeyLink,
     Alert,
     Button,

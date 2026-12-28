@@ -28,6 +28,11 @@ export const appRoutes: Routes = [
       {
         path: 'sign-up',
         pathMatch: 'full',
+        canActivate: [anonymousGuard, vaultSignInRedirect],
+        loadComponent: () => import('./auth/passkeys/sign-up/sign-up').then((m) => m.SignUp),
+      },
+      {
+        path: 'sign-up/other',
         canActivate: [anonymousGuard],
         loadComponent: () => import('./auth/passkeys/sign-up/sign-up').then((m) => m.SignUp),
       },

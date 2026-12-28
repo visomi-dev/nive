@@ -67,13 +67,13 @@ test(
 
     await enterSignup(page);
 
-    const first = await signupLayout(page, 'Sign in and unlock with one passkey.');
+    const first = await signupLayout(page, 'Use your email and your fingerprint, face or phone PIN.');
 
     await enterEmail(page, email);
 
-    await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
 
-    const second = await signupLayout(page, 'Enter the code we sent to your email.');
+    const second = await signupLayout(page, 'Enter the 6-digit code we sent to:');
     const input = page.getByLabel('Verification code', { exact: true });
 
     await expectOneTimeCode(input);

@@ -377,6 +377,47 @@ for (const locale of ['en', 'es'] as const) {
   );
 }
 
+for (const { unavailable, simulate, expectedLookups } of [
+  {
+    unavailable: 'lost on reload',
+    simulate: (page: Page) => page.reload(),
+    expectedLookups: 0,
+  },
+  {
+    unavailable: 'credential lookup failed',
+    simulate: (page: Page, recordLookup: () => void) =>
+      page.route('**/api/auth/passkeys/vault-credentials', async (route) => {
+        recordLookup();
+
+        await route.abort();
+      }),
+    expectedLookups: 1,
+  },
+]) {
+  test(`offers manual vault setup if the held passkey is ${unavailable}`, { tag: '@passkeys' }, async ({ page }) => {
+    const journey = await shortSignup(page, 'passkey', 'en', false);
+    let assertions = 0;
+    let lookups = 0;
+
+    journey.keys!.cdp.on('WebAuthn.credentialAsserted', () => assertions++);
+
+    await simulate(page, () => lookups++);
+
+    await button(page, journey.copy.submitPlan).click();
+
+    await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeVisible();
+
+    await expect(button(page, 'Use fingerprint or face')).toBeEnabled();
+
+    await expect(button(page, 'Use a PIN')).toHaveClass(/workspace-row/);
+
+    await expect(page.locator('[data-vault-recovery-words]')).toHaveCount(0);
+
+    expect(assertions).toBe(0);
+    expect(lookups).toBe(expectedLookups);
+  });
+}
+
 test('protects the only passkey of an unbacked personal vault', { tag: '@passkeys' }, async ({ page }) => {
   await useDeferredRecoveryFixture(page);
 

@@ -30,11 +30,12 @@ import {
   Text,
 } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { CopyCode } from '@nive/web-angular/shared/copy-code/copy-code';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
-import { combinedPinSetup } from '../../shared/passkey/combined-prf';
+import { combinedPinSetup, pendingCombinedCredential } from '../../shared/passkey/combined-prf';
 import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 import { canTryPrf } from '../../shared/vault/unlock-capabilities';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -88,6 +89,7 @@ type WelcomeStep = WelcomeCheckpoint['step'];
 @Component({
   selector: 'app-welcome',
   imports: [
+    ActionRow,
     CenteredLoader,
     LoadingSkeleton,
     AgentSetup,
@@ -144,6 +146,7 @@ export class Welcome {
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
+  private triedHeldPasskey = false;
   private pendingLimit: string | undefined;
 
   protected readonly workspace = inject(VaultWorkspace);
@@ -151,7 +154,7 @@ export class Welcome {
   protected readonly draft = signal<WelcomeCheckpoint | null>(null);
   protected readonly debtReview = signal<WelcomeDebtAccount | null>(null);
   protected readonly hasCheckpoint = signal(false);
-  protected readonly operation = signal<'secure' | 'save' | 'navigate' | null>(null);
+  protected readonly operation = signal<'secure' | 'initialize' | 'save' | 'navigate' | null>(null);
   protected readonly error = signal('');
   protected readonly planAmount = signal('6000');
   protected readonly unlockPin = signal('');
@@ -675,9 +678,7 @@ export class Welcome {
     }
 
     if (state !== 'empty' && state !== 'existing') {
-      if (!this.awaitsInitialPin()) {
-        void this.secure();
-      }
+      this.prepareShortVault(draft);
 
       return;
     }
@@ -693,6 +694,40 @@ export class Welcome {
       void this.finish();
     } else if (draft.step === 'create' && !this.error()) {
       this.completeShortSetup(draft);
+    }
+  }
+
+  private prepareShortVault(draft: WelcomeCheckpoint): void {
+    if (this.canInitializeWithHeldPasskey(draft)) {
+      void this.initializeWithHeldPasskey();
+    } else if (!this.awaitsInitialPin()) {
+      void this.secure();
+    }
+  }
+
+  private canInitializeWithHeldPasskey(draft: WelcomeCheckpoint): boolean {
+    return Boolean(
+      !this.triedHeldPasskey &&
+      draft.step === 'create' &&
+      draft.security !== 'pin' &&
+      !this.workspace.pinSetupSelected() &&
+      !this.workspace.hasBinding() &&
+      this.workspace.canInitialize() &&
+      this.workspace.showPrf() &&
+      this.view &&
+      this.ownerId &&
+      pendingCombinedCredential(this.view, this.ownerId, 'personal'),
+    );
+  }
+
+  private async initializeWithHeldPasskey(): Promise<void> {
+    this.triedHeldPasskey = true;
+    this.operation.set('initialize');
+
+    try {
+      await this.workspace.unlock(true, false, undefined, true);
+    } finally {
+      this.operation.set(null);
     }
   }
 
