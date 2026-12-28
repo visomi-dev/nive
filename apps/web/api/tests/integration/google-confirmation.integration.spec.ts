@@ -3,7 +3,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { authSchema } from '@visomi-stack/backend-db';
 import { eq, sql } from 'drizzle-orm';
 import { generate } from 'otplib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+import * as passwordCrypto from '../../src/auth/password/crypto';
 
 import { password } from './support/auth';
 import { googleAuthenticationFixture } from './support/google';
@@ -12,6 +14,8 @@ const { fixture: f, login, passkeyAccount } = googleAuthenticationFixture();
 
 type Browser = Awaited<ReturnType<typeof f.client>>;
 const accountPath = '/google/account';
+const expired = { status: 400, data: { error: 'google_confirmation_expired' } };
+const unavailable = { status: 400, data: { error: 'verification_failed' } };
 
 function session(browser: Browser) {
   return browser.call('GET', '/session');
@@ -29,18 +33,24 @@ async function identities(subject: string) {
   return f.db.select().from(authSchema.federatedIdentities).where(eq(authSchema.federatedIdentities.subject, subject));
 }
 
-async function passkeyOptions(browser: Browser, vault: Browser, flowId: string) {
+async function launchPasskey(browser: Browser, flowId: string) {
   const verifier = randomBytes(32).toString('base64url');
   const launch = await browser.call('POST', `${accountPath}/passkey/start`, { flowId, verifier });
 
   expect(launch.status).toBe(200);
-  const options = await vault.call('POST', `${accountPath}/vault/options`, { launchRef: launch.data.launchRef });
+
+  return { verifier, launchRef: launch.data.launchRef as string };
+}
+
+async function passkeyOptions(browser: Browser, vault: Browser, flowId: string) {
+  const { verifier, launchRef } = await launchPasskey(browser, flowId);
+  const options = await vault.call('POST', `${accountPath}/vault/options`, { launchRef });
 
   expect(options.status).toBe(200);
   expect(options.data.options).toMatchObject({ userVerification: 'required' });
   expect(options.data.options.extensions).toBeUndefined();
 
-  return { verifier, options: options.data, launchRef: launch.data.launchRef as string };
+  return { verifier, options: options.data, launchRef };
 }
 
 it('requires the verified account password and email factor before linking and signs in directly on return', async () => {
@@ -64,6 +74,20 @@ it('requires the verified account password and email factor before linking and s
   const factor = await startPassword(browser, result.data.flowId);
 
   expect(factor).toMatchObject({ status: 202, data: { factor: 'email' } });
+
+  await f.db
+    .update(authSchema.flows)
+    .set({ lastSentAt: new Date(Date.now() - 61_000) })
+    .where(eq(authSchema.flows.id, factor.data.flowId));
+
+  const sentBeforeResend = f.messages.length;
+
+  await expect(browser.call('POST', '/challenges/resend', { flowId: factor.data.flowId })).resolves.toMatchObject({
+    status: 202,
+    data: { flowId: factor.data.flowId, expiresAt: factor.data.expiresAt },
+  });
+
+  expect(f.messages.slice(sentBeforeResend).map((message) => message.to)).toEqual([email]);
   const code = f.lastCode(email);
 
   await expect(
@@ -92,6 +116,110 @@ it('requires the verified account password and email factor before linking and s
   expect(after).toHaveLength(1);
   expect(after[0].passwordHash).toBe(before[0].passwordHash);
 });
+
+it('rejects a password changed after verification and before the account lock', async () => {
+  const { email, userId } = await f.signup(`${randomUUID()}@gmail.com`);
+  const subject = randomUUID();
+  const { browser, result } = await login(email, subject);
+  const replacement = await passwordCrypto.hashPassword('Synthetic replacement password 52!');
+  const verifyPassword = passwordCrypto.verifyPassword;
+  const verify = vi.spyOn(passwordCrypto, 'verifyPassword').mockImplementationOnce(async (value, hash) => {
+    const valid = await verifyPassword(value, hash);
+
+    expect(valid).toBe(true);
+
+    await f.db.update(authSchema.users).set({ passwordHash: replacement }).where(eq(authSchema.users.id, userId));
+
+    return valid;
+  });
+  const sent = f.messages.length;
+
+  await expect(startPassword(browser, result.data.flowId)).resolves.toMatchObject(expired);
+
+  expect(verify).toHaveBeenCalledOnce();
+  expect(f.messages).toHaveLength(sent);
+
+  await expect(identities(subject)).resolves.toEqual([]);
+
+  await expect(session(browser)).resolves.toMatchObject({ data: { access: 'anonymous' } });
+});
+
+it('rejects a standalone password login proof at the Google confirmation endpoint', async () => {
+  const { email } = await f.signup(`${randomUUID()}@gmail.com`);
+  const subject = randomUUID();
+  const { browser } = await login(email, subject);
+  const standalone = await browser.call('POST', '/password/sign-in', { email, password });
+
+  expect(standalone).toMatchObject({ status: 202, data: { factor: 'email' } });
+
+  await expect(completePassword(browser, standalone.data.flowId, f.lastCode(email))).resolves.toMatchObject(
+    unavailable,
+  );
+
+  await expect(identities(subject)).resolves.toEqual([]);
+
+  await expect(session(browser)).resolves.toMatchObject({ data: { access: 'anonymous' } });
+});
+
+it('rejects a second factor from an older account version even when the confirmation is current', async () => {
+  const { email, userId } = await f.signup(`${randomUUID()}@gmail.com`);
+  const { flows, users } = authSchema;
+
+  await f.db.update(users).set({ authVersion: 2 }).where(eq(users.id, userId));
+
+  const subject = randomUUID();
+  const { browser, result } = await login(email, subject);
+  const factor = await startPassword(browser, result.data.flowId);
+
+  expect(factor).toMatchObject({ status: 202, data: { factor: 'email' } });
+
+  await f.db.update(flows).set({ authVersion: 1 }).where(eq(flows.id, factor.data.flowId));
+
+  await expect(completePassword(browser, factor.data.flowId, f.lastCode(email))).resolves.toMatchObject(expired);
+
+  await expect(identities(subject)).resolves.toEqual([]);
+
+  await expect(session(browser)).resolves.toMatchObject({ data: { access: 'anonymous' } });
+});
+
+it.each(['cancelled', 'provider-only'] as const)(
+  'does not resend a password factor when its parent confirmation is %s',
+  async (parent) => {
+    const { email } = await f.signup(`${randomUUID()}@gmail.com`);
+    const subject = randomUUID();
+    const { browser, start, result } = await login(email, subject);
+    const factor = await startPassword(browser, result.data.flowId);
+
+    expect(factor).toMatchObject({ status: 202, data: { factor: 'email' } });
+
+    if (parent === 'cancelled') {
+      await expect(
+        browser.call('POST', `${accountPath}/cancel`, { flowId: result.data.flowId }),
+      ).resolves.toMatchObject({ status: 200 });
+    } else {
+      const data = { nonce: start.data.nonce };
+
+      await f.db.update(authSchema.flows).set({ data }).where(eq(authSchema.flows.id, result.data.flowId));
+    }
+
+    const [before] = await f.db
+      .update(authSchema.flows)
+      .set({ lastSentAt: new Date(Date.now() - 61_000) })
+      .where(eq(authSchema.flows.id, factor.data.flowId))
+      .returning();
+    const sent = f.messages.length;
+
+    await expect(browser.call('POST', '/challenges/resend', { flowId: factor.data.flowId })).resolves.toMatchObject(
+      unavailable,
+    );
+
+    expect(f.messages).toHaveLength(sent);
+
+    await expect(
+      f.db.select().from(authSchema.flows).where(eq(authSchema.flows.id, factor.data.flowId)),
+    ).resolves.toEqual([before]);
+  },
+);
 
 it.each(['gmail.com', 'example.test'])(
   'retains a verified passkey account through Google login for %s',
@@ -124,6 +252,14 @@ it.each(['gmail.com', 'example.test'])(
     const vault = await f.client();
     const { verifier, options, launchRef } = await passkeyOptions(google.browser, vault, flowId);
     const other = await f.client();
+
+    await expect(
+      google.browser.call('POST', `${accountPath}/passkey/complete`, {
+        flowId,
+        verifier,
+        completion: randomBytes(32).toString('base64url'),
+      }),
+    ).resolves.toMatchObject(expired);
 
     await expect(other.call('POST', `${accountPath}/vault/options`, { launchRef })).resolves.toMatchObject({
       status: 400,
@@ -332,7 +468,7 @@ it('requires the configured TOTP factor after the existing password', async () =
   });
 });
 
-it('rejects assertions without user verification or from a different account or frame', async () => {
+it('rejects invalid assertions and closes the passkey confirmation after five failed attempts', async () => {
   const email = `${randomUUID()}@gmail.com`;
   const account = await passkeyAccount(email);
   const other = await passkeyAccount(`${randomUUID()}@gmail.com`);
@@ -340,14 +476,17 @@ it('rejects assertions without user verification or from a different account or 
   const { browser, result } = await login(email, subject);
   const vault = await f.client();
   const flowId = result.data.flowId as string;
-  const { options } = await passkeyOptions(browser, vault, flowId);
+  const { verifier, options } = await passkeyOptions(browser, vault, flowId);
   const { operationId } = options;
   let current = options;
 
-  for (const failure of ['user verification', 'credential', 'frame'] as const) {
+  const failures = ['user verification', 'credential', 'frame', 'user handle', 'challenge'] as const;
+
+  for (const failure of failures) {
     const device = failure === 'credential' ? other.device : account.device;
-    const response = device.authenticate(current.options.challenge, f.origin, f.runtime.config.vaultRpId, {
-      userId: account.userId,
+    const challenge = failure === 'challenge' ? randomBytes(32).toString('base64url') : current.options.challenge;
+    const response = device.authenticate(challenge, f.origin, f.runtime.config.vaultRpId, {
+      userId: failure === 'user handle' ? other.userId : account.userId,
       verified: failure !== 'user verification',
       assertion: { crossOrigin: failure === 'frame' },
     });
@@ -361,9 +500,106 @@ it('rejects assertions without user verification or from a different account or 
     expect(asserted).toMatchObject({ status: 400, data: { error: 'passkey_invalid' } });
     const retry = await vault.call('POST', `${accountPath}/vault/options`, { operationId });
 
-    expect(retry.status).toBe(200);
-    current = retry.data;
+    if (failure === 'challenge') {
+      expect(retry).toMatchObject(expired);
+    } else {
+      expect(retry.status).toBe(200);
+      current = retry.data;
+    }
   }
+
+  await expect(browser.call('POST', `${accountPath}/passkey/start`, { flowId, verifier })).resolves.toMatchObject(
+    expired,
+  );
+
+  await expect(identities(subject)).resolves.toEqual([]);
+
+  await expect(session(browser)).resolves.toMatchObject({ data: { access: 'anonymous' } });
+});
+
+it('requires the launch secret and binds Vault options to an eligible session exactly once', async () => {
+  const email = `${randomUUID()}@gmail.com`;
+  const owner = await passkeyAccount(email);
+  const other = await f.signup();
+  const subject = randomUUID();
+  const { browser, result } = await login(email, subject);
+  const flowId = result.data.flowId as string;
+  const { launchRef } = await launchPasskey(browser, flowId);
+  const optionsPath = `${accountPath}/vault/options`;
+  const operation = { operationId: flowId };
+
+  await expect(owner.browser.call('POST', optionsPath, operation)).resolves.toMatchObject(expired);
+
+  await expect(
+    owner.browser.call('POST', optionsPath, { launchRef: `${flowId}.${randomBytes(32).toString('base64url')}` }),
+  ).resolves.toMatchObject(expired);
+
+  await expect(other.browser.call('POST', optionsPath, { launchRef })).resolves.toMatchObject(expired);
+
+  await expect(owner.browser.call('POST', optionsPath, { launchRef })).resolves.toMatchObject({
+    status: 200,
+    data: operation,
+  });
+
+  await expect(owner.browser.call('POST', optionsPath, { launchRef })).resolves.toMatchObject(expired);
+
+  await expect(owner.browser.call('POST', optionsPath, operation)).resolves.toMatchObject({
+    status: 200,
+    data: operation,
+  });
+
+  await expect(identities(subject)).resolves.toEqual([]);
+
+  await expect(session(browser)).resolves.toMatchObject({ data: { access: 'anonymous' } });
+});
+
+it('refuses passkey options and a new launch after the account credential is revoked', async () => {
+  const email = `${randomUUID()}@gmail.com`;
+  const { userId } = await passkeyAccount(email);
+  const subject = randomUUID();
+  const { browser, result } = await login(email, subject);
+  const flowId = result.data.flowId as string;
+  const vault = await f.client();
+  const { verifier, launchRef } = await launchPasskey(browser, flowId);
+
+  await f.db
+    .update(authSchema.credentials)
+    .set({ revokedAt: new Date() })
+    .where(eq(authSchema.credentials.userId, userId));
+
+  await expect(vault.call('POST', `${accountPath}/vault/options`, { launchRef })).resolves.toMatchObject(expired);
+
+  await expect(browser.call('POST', `${accountPath}/passkey/start`, { flowId, verifier })).resolves.toMatchObject(
+    expired,
+  );
+
+  await expect(identities(subject)).resolves.toEqual([]);
+});
+
+it('rejects a valid Vault completion proof after its credential is revoked', async () => {
+  const email = `${randomUUID()}@gmail.com`;
+  const { userId, device } = await passkeyAccount(email);
+  const subject = randomUUID();
+  const { browser, result } = await login(email, subject);
+  const flowId = result.data.flowId as string;
+  const vault = await f.client();
+  const { verifier, options } = await passkeyOptions(browser, vault, flowId);
+  const proved = await vault.call('POST', `${accountPath}/vault/verify`, {
+    operationId: options.operationId,
+    challengeId: options.challengeId,
+    response: device.authenticate(options.options.challenge, f.origin, f.runtime.config.vaultRpId, { userId }),
+  });
+
+  expect(proved.status).toBe(200);
+
+  await f.db
+    .update(authSchema.credentials)
+    .set({ revokedAt: new Date() })
+    .where(eq(authSchema.credentials.userId, userId));
+
+  await expect(
+    browser.call('POST', `${accountPath}/passkey/complete`, { flowId, verifier, completion: proved.data.completion }),
+  ).resolves.toMatchObject(expired);
 
   await expect(identities(subject)).resolves.toEqual([]);
 

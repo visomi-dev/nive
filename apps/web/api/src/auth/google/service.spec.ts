@@ -86,12 +86,17 @@ describe('Google configuration and proof races', () => {
   });
 });
 
-it('does not let a provider result skip an SMTP proof attached concurrently', async () => {
+it.each([
+  { proof: 'an SMTP proof', changes: { codeHash: 'requires-email' } },
+  { proof: 'existing-account confirmation', changes: { data: { nonce: 'synthetic', googleAccount: {} } } },
+])('does not let a provider result skip $proof discovered at the lock', async ({ changes }) => {
   const pending = { ...flow, purpose: 'google_login', data: { nonce: 'synthetic' } };
   const proofs = {
     reserveContinuation: vi.fn().mockResolvedValue(pending),
-    locked: vi.fn().mockResolvedValue({ ...pending, codeHash: 'requires-email' }),
-  } as unknown as Flows;
+    locked: vi.fn().mockResolvedValue({ ...pending, ...changes }),
+    consume: vi.fn(),
+    issue: vi.fn(),
+  };
   const f = storage([[], [], [], [user]]);
   const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload: () => ({
@@ -110,6 +115,10 @@ it('does not let a provider result skip an SMTP proof attached concurrently', as
         { provide: Flows, useValue: proofs },
       ]).complete(session.sid, flow.id, 'synthetic', 'en'),
     ).rejects.toMatchObject({ code: 'verification_failed' });
+
+    expect(proofs.locked).toHaveBeenCalledExactlyOnceWith(f.tx, session.sid, flow.id, 'google_login');
+    expect(proofs.consume).not.toHaveBeenCalled();
+    expect(proofs.issue).not.toHaveBeenCalled();
   } finally {
     verify.mockRestore();
   }
