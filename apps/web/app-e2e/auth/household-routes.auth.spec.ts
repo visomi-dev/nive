@@ -76,11 +76,14 @@ async function expectMemberActions(page: Page, roleLabel: string, removeLabel: s
 
   await expectReflow(page, role, remove);
 
-  const buttons = role.or(remove);
-  const tops = await buttons.evaluateAll((actions) => actions.map((action) => action.getBoundingClientRect().top));
+  const roleBox = await role.boundingBox();
+  const removeBox = await remove.boundingBox();
 
-  expect(tops).toHaveLength(2);
-  expect(tops[0]).toBe(tops[1]);
+  expect(roleBox).not.toBeNull();
+  expect(removeBox).not.toBeNull();
+  expect(removeBox!.x).toBe(roleBox!.x);
+  expect(removeBox!.width).toBe(roleBox!.width);
+  expect(removeBox!.y).toBe(roleBox!.y + roleBox!.height);
 }
 
 function recordVaultRequests(requests: Map<string, number>, peakPerMinute: number): void {
@@ -245,7 +248,7 @@ test(
 
       await expect(page.getByRole('heading', { name: 'Expense', level: 1 })).toBeFocused();
 
-      await expect(page.getByText('$740.00', { exact: true })).toBeVisible();
+      await expect(page.getByText('$740', { exact: true })).toBeVisible();
 
       await captureHousehold(page, 'detail');
 

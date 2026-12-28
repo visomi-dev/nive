@@ -203,7 +203,7 @@ async function checkLinks(
 ): Promise<void> {
   await expect(links).toHaveCount(destinations.length);
 
-  const titleX = await textLeft(title);
+  const { left: titleX } = await textBounds(title);
   let previousBottom: number | undefined;
 
   if (primary) {
@@ -228,20 +228,13 @@ async function checkLinks(
     } else if (alignment === 'center') {
       const paragraph = link.locator('..');
       const paragraphBox = await visibleBox(paragraph);
-      const contentBox = await paragraph.evaluate((element) => {
-        const range = document.createRange();
-
-        range.selectNodeContents(element);
-        const { left, width } = range.getBoundingClientRect();
-
-        return { left, width };
-      });
+      const contentBox = await textBounds(paragraph);
 
       expect(
         Math.abs(contentBox.left + contentBox.width / 2 - paragraphBox.x - paragraphBox.width / 2),
       ).toBeLessThanOrEqual(1);
     } else {
-      const linkX = await textLeft(link);
+      const { left: linkX } = await textBounds(link);
 
       expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
     }
@@ -266,13 +259,15 @@ async function visibleBox(locator: Locator) {
   return box;
 }
 
-function textLeft(locator: Locator): Promise<number> {
+function textBounds(locator: Locator): Promise<{ left: number; width: number }> {
   return locator.evaluate((element) => {
     const range = document.createRange();
 
     range.selectNodeContents(element);
 
-    return range.getBoundingClientRect().left;
+    const { left, width } = range.getBoundingClientRect();
+
+    return { left, width };
   });
 }
 

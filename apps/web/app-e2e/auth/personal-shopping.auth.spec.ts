@@ -101,7 +101,13 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await personalTopic(page, 'movements');
 
-  await expect(movements.getByText('No movements yet.')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Movements', exact: true })
+      .getByText('See where your money goes as you add movements.', { exact: true }),
+  ).toBeVisible();
+
+  await expect(movements.getByRole('listitem')).toHaveCount(0);
 
   await personalTopic(page, 'shopping');
 

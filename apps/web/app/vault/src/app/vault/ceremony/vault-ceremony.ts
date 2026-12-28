@@ -54,6 +54,8 @@ export class VaultCeremony {
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly networkOnline = inject(VaultSyncStatus).networkOnline;
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly householdSetupHeading = input('', { alias: 'household-setup-heading' });
   readonly guided = input(false);
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly shortSetup = input(false, { alias: 'short-setup' });

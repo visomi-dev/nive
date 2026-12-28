@@ -1,3 +1,5 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   Component,
   LOCALE_ID,
@@ -67,6 +69,8 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
 @Component({
   selector: 'app-household-ledger-view',
   imports: [
+    ActionRow,
+    WelcomeArt,
     Alert,
     Button,
     Field,
@@ -269,10 +273,8 @@ export class HouseholdLedgerView {
     return formatMoney(value, this.ledger().currency);
   }
 
-  protected money(value: string, exact = false): string {
-    const currency = this.ledger().currency;
-
-    return formatLedgerMoney(value, currency, this.locale, currency === 'MXN' ? 'narrowSymbol' : 'code', !exact);
+  protected money(value: string): string {
+    return formatLedgerMoney(value, this.ledger().currency, this.locale, 'own', true);
   }
 
   protected participant(entry: Entry | undefined): string {

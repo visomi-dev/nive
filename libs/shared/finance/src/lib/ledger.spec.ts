@@ -13,13 +13,15 @@ import {
   postMovement,
   renameAccount,
   setBudget,
+  setAccountBalance,
+  archiveAccount,
   LedgerUpgradeRequired,
   type AccountProfile,
   type Ledger,
   type MovementInput,
 } from './ledger';
 import { LedgerMovementLimit, maxLedgerMovements, remainingLedgerMovements } from './ledger-capacity';
-import { summarize } from './ledger-queries';
+import { accountBalances, summarize } from './ledger-queries';
 
 const first = '8010c7b7-d62f-4471-8163-c208e75666d1';
 const second = '8010c7b7-d62f-4471-8163-c208e75666d2';
@@ -39,6 +41,52 @@ const movement = {
 const payload = (input: Ledger) => JSON.parse(JSON.stringify(ledgerSchema.parse(input))) as unknown;
 
 describe('personal ledger', () => {
+  it.each([
+    ['JPY', '9007199254740993', '9007199254741017'],
+    ['KWD', '-24', '0'],
+    ['KWD', '-25', '-1'],
+  ] as const)(
+    'sets today’s %s balance exactly without editing movements, budgets, or receipts',
+    (currency, entered, expected) => {
+      const account = addAccount(emptyLedger(), first, { ...opening, currency });
+      let ledger = postMovement(account, movementId, movement, 'Books');
+
+      ledger = postMovement(ledger, incomeId, { ...movement, kind: 'income', date: '2024-03-01' });
+      ledger = setBudget(ledger, {
+        accountId: first,
+        month: '2024-02',
+        category: 'Books',
+        limitMinor: '52',
+        basisMonths: [],
+      });
+
+      const saved = setAccountBalance(ledger, first, entered, movement.date);
+
+      expect(saved.accounts[0].openingMinor).toBe(expected);
+      expect(accountBalances(saved, movement.date)[0].balanceMinor).toBe(entered);
+      expect(saved.movements).toBe(ledger.movements);
+      expect(saved.budgets).toBe(ledger.budgets);
+      expect(saved.imports).toBe(ledger.imports);
+      expect(parseLedger(payload(saved))).toEqual(saved);
+      expect(setAccountBalance(saved, first, entered, movement.date)).toBe(saved);
+    },
+  );
+
+  it('rejects archived, missing and debt accounts and invalid balances', () => {
+    const ordinary = addAccount(emptyLedger(), first, opening);
+    const ledger = addAccount(ordinary, second, {
+      ...opening,
+      profile: { kind: 'debt', subtype: 'fixed_loan', annualRateBps: 0, paymentDay: 1, fixedPaymentMinor: '1' },
+    });
+
+    expect(() => setAccountBalance(ledger, second, '0', movement.date)).toThrow('account_debt');
+    expect(() => setAccountBalance(ledger, third, '0', movement.date)).toThrow('account_missing');
+    expect(() => setAccountBalance(archiveAccount(ledger, first), first, '0', movement.date)).toThrow(
+      'account_archived',
+    );
+    expect(() => setAccountBalance(ledger, first, '1.25', movement.date)).toThrow(z.ZodError);
+  });
+
   it('counts voided records toward the movement limit and still allows edits and retries at capacity', () => {
     const account = addAccount(emptyLedger(), first, opening);
     const movements = Array.from({ length: maxLedgerMovements - 1 }, (_, index) => ({

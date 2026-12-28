@@ -29,6 +29,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { importCapacityMessage, ledgerChangeError } from '../ledger-changes';
@@ -51,7 +52,7 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [Loader, Button, Disclosure, Field, Input, Select, Text, ImportReview, NgTemplateOutlet],
+  imports: [ActionRow, Loader, Button, Disclosure, Field, Input, Select, Text, ImportReview, NgTemplateOutlet],
   templateUrl: './local-import.html',
 })
 export class LocalImport {

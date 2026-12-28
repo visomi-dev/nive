@@ -238,6 +238,61 @@ export function renameAccount(ledger: Ledger, id: string, name: string): Ledger 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }
 
+export function setAccountBalance(ledger: Ledger, id: string, balanceMinor: string, today: string): Ledger {
+  const account = ledgerAccount(ledger, id);
+
+  requireActiveAccount(account);
+
+  if (account.profile?.kind === 'debt') {
+    throw new Error('account_debt');
+  }
+
+  const entered = BigInt(signedTotalMinor.parse(balanceMinor));
+  const current = accountAmounts(ledger, today).get(id)!;
+  const openingMinor = (entered - (current - BigInt(account.openingMinor))).toString();
+
+  if (openingMinor === account.openingMinor) {
+    return ledger;
+  }
+
+  const updated = accountRecord.parse({ ...account, openingMinor });
+
+  return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
+}
+
+export function accountAmounts(ledger: Ledger, asOf?: string): ReadonlyMap<string, bigint> {
+  const date = asOf === undefined ? undefined : z.iso.date().parse(asOf);
+  const amounts = new Map(ledger.accounts.map((account) => [account.id, BigInt(account.openingMinor)]));
+  const currencies = new Map(ledger.accounts.map((account) => [account.id, account.currency]));
+
+  for (const { movement, voided } of ledger.movements) {
+    if (voided || (date && movement.date > date)) {
+      continue;
+    }
+
+    const amount = BigInt(movement.amountMinor);
+    const source = amounts.get(movement.accountId);
+
+    if (source === undefined) {
+      throw new Error('account_missing');
+    }
+
+    amounts.set(movement.accountId, source + (movement.kind === 'income' ? amount : -amount));
+
+    if (movement.kind === 'transfer') {
+      const destination = amounts.get(movement.destinationId);
+
+      if (destination === undefined || currencies.get(movement.accountId) !== currencies.get(movement.destinationId)) {
+        throw new Error('transfer_invalid');
+      }
+
+      amounts.set(movement.destinationId, destination + amount);
+    }
+  }
+
+  return amounts;
+}
+
 export function archiveAccount(ledger: Ledger, id: string, today?: string): Ledger {
   const { archivedOn = today, ...account } = ledgerAccount(ledger, id);
   const updated = { ...account, archived: true, ...(archivedOn && { archivedOn }) };

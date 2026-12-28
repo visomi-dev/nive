@@ -6,6 +6,8 @@
   }
 </h1>
 
+<ng-content select="[household-status]" />
+
 @if (capacityError(); as message) {
   <p appUI role="alert">{{ message }}</p>
 } @else if (busy() || active().interactiveBusy() || (active().busy() && !ready())) {
@@ -52,7 +54,8 @@
               }
               {{ movement.date | ledgerDate }}
               @if (row.currency; as code) {
-                · {{ movement.amountMinor | ledgerMoney: code }}
+                ·
+                {{ movement.amountMinor | ledgerMoney: code : currencyDisplay() : true }}
               }
             </ng-template>
           </div>
@@ -84,22 +87,23 @@
           }
         </li>
       } @empty {
-        <p appUI i18n="@@householdCopyEmpty">There are no expenses to bring.</p>
+        <li class="grid gap-3">
+          <app-welcome-art kind="spend" prefix="household-copy-empty" class="block w-full max-w-48" />
+
+          <p appUI i18n="@@householdCopyEmpty">Bring your Personal expenses into the Household.</p>
+        </li>
       }
     </ul>
   }
-
-  @if (phase() !== 'personal' || selected().size) {
-    <button appUI type="button" class="w-fit" (click)="save()">
-      @if (movementId()) {
-        <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
-      } @else {
-        <ng-container i18n="@@householdCopySave">Bring expenses to household</ng-container>
-      }
-    </button>
-  }
 } @else {
-  <button appUI type="button" variant="secondary" class="w-fit" (click)="reopen()" i18n="@@householdCopyRetryOpen">
+  <button
+    appUI
+    type="button"
+    variant="secondary"
+    class="w-full sm:w-fit"
+    (click)="reopen()"
+    i18n="@@householdCopyRetryOpen"
+  >
     Retry opening vault
   </button>
 }
@@ -108,12 +112,31 @@
   <p appUI role="alert" i18n="@@householdCopyFailed">We couldn’t finish sharing. Try again.</p>
 }
 
-@if (!busy()) {
-  <button appUI type="button" variant="ghost" class="w-fit ui-quiet-action" (click)="skip()">
-    @if (movementId()) {
-      <ng-container i18n="@@householdCopyCancel">Cancel sharing</ng-container>
-    } @else {
-      <ng-container i18n="@@householdCopySkip">Finish without bringing expenses</ng-container>
-    }
-  </button>
-}
+@let canShare = ready() && !capacityError() && !busy() && !active().interactiveBusy();
+<div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden sm:flex-row' : 'contents'">
+  @if (canShare && (phase() !== 'personal' || selected().size)) {
+    <button appUI type="button" class="w-full sm:w-fit" (click)="save()">
+      @if (movementId()) {
+        <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
+      } @else {
+        <ng-container i18n="@@householdCopySave">Bring expenses to household</ng-container>
+      }
+    </button>
+  }
+
+  @if (!busy()) {
+    <button
+      appUI
+      type="button"
+      [variant]="movementId() ? 'secondary' : 'ghost'"
+      class="w-full sm:w-fit"
+      (click)="skip()"
+    >
+      @if (movementId()) {
+        <ng-container i18n="@@householdCopyCancel">Cancel sharing</ng-container>
+      } @else {
+        <ng-container i18n="@@householdCopySkip">Finish without bringing expenses</ng-container>
+      }
+    </button>
+  }
+</div>

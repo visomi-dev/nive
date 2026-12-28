@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal, output, resource, signal } from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, input, linkedSignal, output, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   accountInput,
@@ -30,6 +30,7 @@ import {
 import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
 
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
+import { formatLedgerDate, formatLedgerMoney, LedgerDate } from '../ledger-view';
 
 type DraftRow = {
   id: string;
@@ -57,10 +58,12 @@ type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan 
 
 @Component({
   selector: 'app-import-account',
-  imports: [FormsModule, Button, Card, Field, Input, Select],
+  imports: [LedgerDate, FormsModule, Button, Card, Field, Input, Select],
   templateUrl: './import-account.html',
 })
 export class ImportAccount {
+  private readonly locale = inject(LOCALE_ID);
+
   private readonly edits = signal(0);
 
   readonly before = input.required<Ledger>();
@@ -180,7 +183,6 @@ export class ImportAccount {
 
   protected readonly positive = positiveMinor;
   protected readonly currencies = currency.options;
-  protected readonly format = formatMoney;
   protected readonly spending = categorySpending;
   protected readonly budgetPeriod = budgetLinePeriod;
   protected readonly reasons: Record<ImportReconciliationRow['reason'], string> = {
@@ -222,6 +224,18 @@ export class ImportAccount {
 
     return this.groupValue();
   });
+
+  protected format(amount: string, code: Currency): string {
+    const currencies = new Set(
+      this.draft()
+        .rows.map((row) => row.code)
+        .filter(Boolean),
+    );
+
+    currencies.add(code);
+
+    return formatLedgerMoney(amount, code, this.locale, currencies.size > 1 ? 'code' : 'own', true);
+  }
 
   protected accountLabel(account: Ledger['accounts'][number]): string {
     return importAccountLabel(this.before().accounts, account);
@@ -282,9 +296,10 @@ export class ImportAccount {
   ): string {
     const bank = $localize`:@@importBankReference:Bank reference`;
     const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
+    const movementDate = formatLedgerDate(date, this.locale);
 
     return [
-      labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${date}` : date,
+      labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${movementDate}` : movementDate,
       showAmount && amountMinor && this.displayMinor(amountMinor),
       note,
       transfer && `${transfer.from} → ${transfer.to}`,
@@ -316,7 +331,7 @@ export class ImportAccount {
     const code =
       this.account() === 'new' ? this.draft().code : this.accounts().find(({ id }) => id === this.account())?.currency;
 
-    return code ? `${code} ${formatMoney(amount, code)}` : amount;
+    return code ? this.format(amount, code) : amount;
   }
 
   protected paymentAmount(total: string, settlementAmountMinor?: string): string {

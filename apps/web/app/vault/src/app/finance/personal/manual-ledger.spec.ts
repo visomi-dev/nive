@@ -91,7 +91,7 @@ it('clears account entry fields, retains its selected currency, and announces an
   const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
   const status = host.querySelector('[role="status"]');
 
-  expect(host.querySelector(`[id="${accountId}"]`)?.textContent).toContain('Synthetic account · MXN\u00a088.00');
+  expect(host.querySelector(`[id="${accountId}"]`)?.textContent).toContain('Synthetic account · $88');
 
   fill('personal-account-name', 'Synthetic dollars');
   fill('personal-account-currency', 'USD');
@@ -185,8 +185,8 @@ it('validates and reviews card terms and edits installment schedules without cha
     },
   });
 
-  expect(host.querySelector(`[id="${card.id}"]`)?.textContent).toContain(
-    'Synthetic card · Amount owed MXN\u00a0700.00',
+  expect(host.querySelector(`[id="${card.id}"]`)?.textContent?.replaceAll(/\s+/g, ' ')).toContain(
+    'Synthetic card · Amount owed $700',
   );
 
   const row = host.querySelector(`[id="${card.id}"]`)!;
@@ -481,7 +481,7 @@ it('edits a recent movement directly, updates the balance, and renders the prior
     revisions: [{ movement: { amountMinor: '1200' } }],
   });
 
-  expect(host.querySelector('app-movement-history')?.textContent).toContain('MXN\u00a012.00');
+  expect(host.querySelector('app-movement-history')?.textContent).toContain('$12');
   expect(host.querySelector('#personal-edit-amount')).toBeNull();
   expect(document.activeElement?.id).toBe(movementId);
 });
@@ -498,7 +498,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(dialog()?.textContent).toContain('MXN\u00a012.00 → MXN\u00a015.00');
+  expect(dialog()?.textContent).toContain('$12 → $15');
   button('Cancel', dialog()!).click();
 
   await fixture.whenStable();
@@ -524,7 +524,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(dialog()?.textContent).toContain('MXN\u00a013.00 → MXN\u00a015.00');
+  expect(dialog()?.textContent).toContain('$13 → $15');
   button('Save changes', dialog()!).click();
 
   await fixture.whenStable();

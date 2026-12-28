@@ -45,6 +45,7 @@ export class AccountDebtPlan {
   protected readonly approved = signal(false);
 
   readonly account = input.required<Pick<Ledger['accounts'][number], 'id' | 'name' | 'currency'>>();
+
   protected readonly anchor = computed(() => debtPlanFragment(this.account().id));
   protected readonly earliestMonth = computed(() =>
     nextBudgetPeriod(budgetPeriodContaining('monthly', this.today())).start.slice(0, 7),
@@ -53,6 +54,8 @@ export class AccountDebtPlan {
   protected readonly saving = this.changes.busy;
   protected readonly preview = signal<Awaited<ReturnType<typeof proposeDebtPlan>> | null>(null);
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
   readonly editable = input.required<boolean>();
 
   protected clearPreview(): void {

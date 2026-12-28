@@ -41,7 +41,7 @@ test(
     const movements = page.locator('app-personal-movements');
     const movementList = movements.getByRole('list', { name: 'Movement list' });
     const amounts = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem').locator('dd');
-    const pending = budgets.locator('section[aria-labelledby="budget-carryover-title"]');
+    const pending = budgets.locator(':scope > section > section[aria-labelledby="personal-budgets"]');
     const openBudget = () => personalTopic(page, 'budget');
     const openBooks = async () => {
       await openBudget();
@@ -119,7 +119,9 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movementList.getByText('No movements yet.', { exact: true })).toBeVisible();
+    await expect(movements.getByText('See where your money goes as you add movements.', { exact: true })).toBeVisible();
+
+    await expect(movementList.getByRole('listitem')).toHaveCount(0);
 
     await beginMovement(page, 'Expense');
 
@@ -151,8 +153,7 @@ test(
 
     await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
 
-    const calculation =
-      'planned MXN 100.00 plus incoming carryover MXN 0.00 minus spent MXN 40.00 equals MXN 60.00 carried to';
+    const calculation = 'planned $100 plus incoming carryover $0 minus spent $40 equals $60 carried to';
 
     await openCarryover();
 
@@ -222,9 +223,17 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /Synthetic cash/ })).toContainText(
-      '-$40',
-    );
+    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+
+    await expect(accounts.getByRole('link', { name: /Synthetic cash/ })).toContainText('No balance yet');
+
+    const breakdown = accounts.locator('details').filter({ has: page.getByText('Balance breakdown', { exact: true }) });
+
+    await breakdown.locator('summary').click();
+
+    const cash = breakdown.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Synthetic cash' }) });
+
+    await expect(cash.locator('dd').nth(2)).toHaveText('-$40');
 
     await openBudget();
 

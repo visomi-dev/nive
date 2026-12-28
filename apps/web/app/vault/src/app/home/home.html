@@ -50,24 +50,24 @@
           <p role="alert" class="sr-only">{{ expenseError() }}</p>
         }
 
-        <button
-          appUI
-          class="home-primary"
-          type="submit"
-          [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
-          [uiBusy]="savingExpense()"
-          [disabled]="savingExpense() || !canSaveExpense()"
-          i18n="@@shortExpenseSave"
-        >
-          Save expense
-        </button>
-
-        <div class="quiet-actions">
-          <a appUI class="quiet-link" routerLink="/personal/movements" i18n="@@shortExpenseDetails">More details</a>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <button
+            appUI
+            class="home-primary sm:w-fit!"
+            type="submit"
+            [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
+            [uiBusy]="savingExpense()"
+            [disabled]="savingExpense() || !canSaveExpense()"
+            i18n="@@shortExpenseSave"
+          >
+            Save expense
+          </button>
 
           <button
-            class="quiet-link ui-focus-ring"
+            appUI
             type="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
             [disabled]="savingExpense()"
             (click)="cancelExpense()"
             i18n="@@shortExpenseCancel"
@@ -75,6 +75,8 @@
             Cancel
           </button>
         </div>
+
+        <a app-action-row icon="details" routerLink="/personal/movements" i18n="@@shortExpenseDetails">More details</a>
       </form>
     </section>
   }

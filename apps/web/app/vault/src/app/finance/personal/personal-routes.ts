@@ -25,7 +25,7 @@ export const personalRoutes: Routes = [
     loadComponent: () => import('./movements/movements').then((m) => m.Movements),
   },
   {
-    matcher: topicMatcher('accounts', ['add', 'detail']),
+    matcher: topicMatcher('accounts', ['add', 'add/savings', 'detail']),
     data: offlinePersonal,
     loadComponent: () => import('./accounts/accounts').then((m) => m.Accounts),
   },

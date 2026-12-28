@@ -6,6 +6,7 @@ import {
   LedgerUpgradeRequired,
   parseLedger,
   personalLedgerObjectId,
+  setAccountBalance,
   type Ledger,
 } from './ledger';
 import { LedgerMovementLimit, maxLedgerMovements } from './ledger-capacity';
@@ -75,6 +76,27 @@ it('preserves movement order, Unicode, other ledger fields and totals through pa
       revision: 2,
     })),
   ).rejects.toThrow(LedgerBlockRevisionConflict);
+});
+
+it('publishes a corrected opening in the existing index without replacing movement or receipt blocks', () => {
+  const value = {
+    ...ledger([movement(1)]),
+    imports: [{ id: id(4), digest: 'a'.repeat(64), finalPlanDigest: 'b'.repeat(64) }],
+  };
+  const allocate = ids();
+  const previous = splitPersonalLedger(value, allocate);
+  const updated = setAccountBalance(value, cash, '171720', '2026-01-01');
+  const { stage, publish, retire } = diffPersonalLedger(previous, updated, 7, allocate);
+
+  expect(stage).toEqual([]);
+  expect(retire).toEqual([]);
+  expect(publish).toHaveLength(1);
+  expect(publish[0]).toMatchObject({ objectId: personalLedgerObjectId, expectedRevision: 7 });
+
+  const index = parsePersonalLedgerIndex(publish[0].text);
+
+  expect(index.blocks).toEqual(previous.index.blocks);
+  expect(joinPersonalLedger(index, previous.blocks)).toEqual(updated);
 });
 
 it('splits a busy month by UTF-8 bytes and accepts the full personal movement cap', () => {

@@ -1,12 +1,15 @@
-import { Service, computed, inject } from '@angular/core';
+import { Service, computed, effect, inject } from '@angular/core';
 import { emptyLedger, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 
+import { PersonalCurrency } from './personal-currency';
+
 @Service({ autoProvided: false })
 export class LedgerStore {
   private readonly workspace = inject(VaultWorkspace);
+  private readonly personalCurrency = inject(PersonalCurrency);
 
   private readonly resource = this.workspace.privateResource;
 
@@ -163,4 +166,12 @@ export class LedgerStore {
 
     return { ledger, revision: object.revision, object };
   }
+
+  private readonly rememberCurrency = effect(() => {
+    const ledger = this.ledger();
+
+    if (ledger) {
+      this.personalCurrency.remember(ledger.accounts);
+    }
+  });
 }

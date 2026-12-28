@@ -316,7 +316,7 @@ test(
         .getByRole('listitem')
         .filter({ has: page.getByRole('heading', { name: `Debt payment for ${card}` }) });
 
-      await expect(payment.locator('dd')).toHaveText(['MXN 15.00', 'MXN 7.25', 'MXN 7.75']);
+      await expect(payment.locator('dd')).toHaveText(['$15', '$7.25', '$7.75']);
 
       await personalTopic(page, 'movements');
 
@@ -400,9 +400,22 @@ test(
       // Every imported expense has the same amount, so the balance counts all 3,001 expenses and the one transfer.
       await personalTopic(page, 'accounts');
 
-      const funding = page.locator('app-personal-accounts').getByRole('link', { name: /Synthetic funding/ });
+      const accountsPage = page.getByRole('region', { name: 'Accounts', exact: true });
+      const funding = accountsPage.getByRole('link', { name: /Synthetic funding/ });
 
-      await expect(funding).toContainText('-$3,698.48');
+      await expect(funding).toContainText('No balance yet');
+
+      const breakdown = accountsPage
+        .locator('details')
+        .filter({ has: page.getByText('Balance breakdown', { exact: true }) });
+
+      await breakdown.locator('summary').click();
+
+      const balance = breakdown.getByRole('listitem').filter({
+        has: page.getByRole('heading', { name: 'Synthetic funding', exact: true }),
+      });
+
+      await expect(balance.locator('dd').nth(2)).toHaveText('-$3,698.48');
 
       await personalTopic(page, 'movements');
 

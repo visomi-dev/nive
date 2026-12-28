@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { RouterLink } from '@angular/router';
 import { isSavingsDestination, listGoals } from '@nive/finance';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -10,7 +12,6 @@ import { LedgerChanges } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney } from '../ledger-view';
-import { PersonalActionRow } from '../personal-action-row';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { totalsByCurrency } from '../personal-summary';
@@ -19,7 +20,8 @@ import { totalsByCurrency } from '../personal-summary';
   selector: 'app-personal-goals',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    PersonalActionRow,
+    ActionRow,
+    WelcomeArt,
     WorkspaceBackLink,
     AccountSavings,
     Field,

@@ -35,11 +35,34 @@ export function currentBudgetKind(ledger: Ledger | null | undefined, today: stri
   return (['monthly', 'biweekly', 'weekly'] as const).find((kind) => currentKinds.has(kind)) ?? 'monthly';
 }
 
+export function personalAccountBalances(ledger: Ledger, today: string) {
+  const incoming = new Set<string>();
+
+  for (const { movement, voided } of ledger.movements) {
+    if (!voided && movement.date <= today) {
+      if (movement.kind === 'income') {
+        incoming.add(movement.accountId);
+      } else if (movement.kind === 'transfer') {
+        incoming.add(movement.destinationId);
+      }
+    }
+  }
+
+  return accountBalances(ledger, today).map((account, index) => ({
+    ...account,
+    withoutBalance:
+      !account.profile &&
+      ledger.accounts[index].openingMinor === '0' &&
+      BigInt(account.balanceMinor) <= 0n &&
+      !incoming.has(account.id),
+  }));
+}
+
 export function personalSummary(ledger: Ledger, today: string) {
   const budgets = budgetPeriodKind.options.flatMap((kind) =>
     budgetsForPeriod(ledger, budgetPeriodContaining(kind, today), today),
   );
-  const accounts = accountBalances(ledger, today);
+  const accounts = personalAccountBalances(ledger, today);
   const goals = listGoals(ledger, today);
 
   return {
@@ -47,9 +70,10 @@ export function personalSummary(ledger: Ledger, today: string) {
       ({ voided, movement }) => !voided && movement.date <= today,
     ).length,
     accounts: totalsByCurrency(
-      accounts.filter(({ archived }) => !archived),
+      accounts.filter(({ archived, withoutBalance }) => !archived && !withoutBalance),
       ({ balanceMinor }) => balanceMinor,
     ),
+    missingBalances: accounts.some(({ archived, withoutBalance }) => !archived && withoutBalance),
     budgets: totalsByCurrency(
       budgets.filter(({ archived }) => !archived),
       ({ availableMinor }) => availableMinor,

@@ -222,7 +222,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await personalTopic(page, 'accounts');
 
-      await expect(page.getByText('Add an account to get started.')).toBeVisible();
+      await expect(page.getByText('See how much you have across your accounts.')).toBeVisible();
     },
   );
 

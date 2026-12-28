@@ -29,4 +29,6 @@ export class PairingRequestDetails {
 
     return country && new Intl.DisplayNames([this.locale], { type: 'region', fallback: 'none' }).of(country);
   });
+
+  readonly invited = input(false);
 }

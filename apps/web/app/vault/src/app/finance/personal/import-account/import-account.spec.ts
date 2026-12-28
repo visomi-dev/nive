@@ -227,8 +227,8 @@ it('labels the statement and movement dates when previewing a link to an archive
 
   const preview = host.querySelector('li')?.textContent?.replaceAll(/\s+/g, ' ');
 
-  expect(preview).toContain('Statement date 2026-11-04');
-  expect(preview).toContain('Movement date 2026-11-02');
+  expect(preview).toContain('Statement date Nov 4, 2026');
+  expect(preview).toContain('Movement date Nov 2, 2026');
 });
 
 it('offers a CFDI link to a planned bank post with its date and note, even when the invoice comes first', async () => {
@@ -249,7 +249,7 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
 
   const link = labels().find((label) => label.textContent?.includes('Link to transaction'));
 
-  expect(link?.textContent).toContain('2026-11-04 · Synthetic purchase');
+  expect(link?.textContent).toContain('Nov 4, 2026 · Synthetic purchase');
   expect(link?.querySelector('input')?.checked).toBe(false);
   link!.querySelector('input')!.click();
 
@@ -304,7 +304,7 @@ it.each([false, true])('shows the expense settlement with link confirmation = %s
       .querySelector('input')!;
   const link = radio('Link to transaction');
 
-  expect(link.labels?.[0].textContent).toContain('MXN 25.50');
+  expect(link.labels?.[0].textContent).toContain('$25.50');
   expect(link.checked).toBe(false);
   expect(radio('Save payment without a link').checked).toBe(true);
   expect(host.textContent).not.toContain('Add invoice payment as a transaction');
@@ -350,8 +350,8 @@ it('names each link radio with its bank and CFDI references and shows the select
   const name = (radio: HTMLInputElement) => radio.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim();
 
   expect(radios.map(name)).toEqual([
-    'Link to transaction 1 · 2026-11-04 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
-    'Link to transaction 2 · 2026-11-04 · Synthetic purchase · Bank reference TEST-2',
+    'Link to transaction 1 · Nov 4, 2026 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
+    'Link to transaction 2 · Nov 4, 2026 · Synthetic purchase · Bank reference TEST-2',
   ]);
 
   radios[1].click();
@@ -519,7 +519,7 @@ it('shows the amount to settle out of the full payment before and after reviewin
     },
   };
   const { fixture, host, reviewed } = setup(ledger, [payment], []);
-  const amount = 'Settle MXN 12.50 of MXN 24.50';
+  const amount = 'Settle $12.50 of $24.50';
 
   await fixture.whenStable();
 

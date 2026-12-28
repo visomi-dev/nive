@@ -71,7 +71,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   expect(list.querySelector('h2')).toBe(document.activeElement);
   expect(host.querySelector('#shopping-create-category')?.getAttribute('list')).toBe('shopping-categories');
-  expect(list.textContent).toMatch(/MXN\s50\.00 available/);
+  expect(list.textContent).toMatch(/\$50 available/);
   expect(list.textContent).not.toContain('Estimate');
 
   button('Add item', list).click();
@@ -85,7 +85,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await submit('shopping-item-name');
 
   expect(list.textContent).toContain('1 item has no estimate');
-  expect(list.textContent).toMatch(/MXN\s50\.00 available/);
+  expect(list.textContent).toMatch(/\$50 available/);
   expect(list.textContent).not.toMatch(/Estimated|Your estimate is/);
 
   button('Add item', list).click();
@@ -117,8 +117,8 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   await fixture.whenStable();
 
-  expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
-  expect(list.textContent).toMatch(/Your estimate is MXN\s38\.00 under what’s available/);
+  expect(list.textContent).toMatch(/Estimated \$12/);
+  expect(list.textContent).toMatch(/Your estimate is \$38 under what’s available/);
   expect(ledger().movements).toEqual([]);
 
   button('Record purchase', list).click();
@@ -164,7 +164,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   await fixture.whenStable();
 
-  expect(list.textContent).toMatch(/Over budget by MXN\s10\.00/);
+  expect(list.textContent).toMatch(/Over budget by \$10/);
   expect(list.textContent).not.toContain('Estimate');
 
   ledger.update((current) => voidMovement(current, current.movements[0].id));
@@ -172,8 +172,8 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await fixture.whenStable();
 
   expect(list.querySelector('[aria-label="Pending items"]')?.textContent).toContain('Notebook');
-  expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
-  expect(list.textContent).toMatch(/Your estimate is MXN\s22\.00 over what’s available/);
+  expect(list.textContent).toMatch(/Estimated \$12/);
+  expect(list.textContent).toMatch(/Your estimate is \$22 over what’s available/);
   expect(list.querySelector('a')).toBeNull();
 });
 

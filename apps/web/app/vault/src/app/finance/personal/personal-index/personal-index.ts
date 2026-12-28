@@ -19,7 +19,13 @@ export class PersonalIndex {
   private readonly today = inject(LedgerDay).today;
 
   protected readonly multipleCurrencies = computed(
-    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
+    () =>
+      new Set(
+        this.store
+          .ledger()
+          ?.accounts.filter(({ archived }) => !archived)
+          .map(({ currency }) => currency),
+      ).size > 1,
   );
   protected readonly rows = computed(() => {
     const ledger = this.store.ledger();
@@ -43,7 +49,9 @@ export class PersonalIndex {
         path: 'accounts',
         title: $localize`:@@personalTopicAccounts:Accounts`,
         meaning: $localize`:@@personalIndexYouHave:You have`,
-        empty: $localize`:@@personalAccountAdd:Add account`,
+        empty: summary.missingBalances
+          ? $localize`:@@personalAddWhatYouHave:Add what you have`
+          : $localize`:@@personalAccountAdd:Add account`,
         amounts: summary.accounts,
         icon: 'M20 8V5L4 8v12h17V8H4m17 4h-6v4h6',
       },

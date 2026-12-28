@@ -56,7 +56,7 @@ test(
 
       await member.getByRole('link', { name: 'View all', exact: true }).click();
 
-      await member.getByLabel('Month', { exact: true }).fill(moved.slice(0, 7));
+      await member.getByRole('button', { name: 'Previous month', exact: true }).click();
 
       await expect(member.getByText(description, { exact: true })).toBeVisible(householdSync);
     } finally {

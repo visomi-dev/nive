@@ -57,8 +57,8 @@ export function formatLedgerRange(start: string, end: string, locale: string, in
   return locale.startsWith('es') ? range.replaceAll(' de ', ' ').replace('–', ' – ') : range;
 }
 
-function ownCurrencyDisplay(currency: Currency): 'narrowSymbol' | 'code' {
-  return currency === 'MXN' ? 'narrowSymbol' : 'code';
+export function ledgerCurrencyDisplay(accounts: readonly { currency: Currency }[]): 'code' | 'own' {
+  return new Set(accounts.map(({ currency }) => currency)).size > 1 ? 'code' : 'own';
 }
 
 export function formatLedgerMoney(
@@ -72,7 +72,7 @@ export function formatLedgerMoney(
   const display = new Intl.NumberFormat(financeLocale(locale), {
     style: 'currency',
     currency,
-    currencyDisplay: currencyDisplay === 'own' ? ownCurrencyDisplay(currency) : currencyDisplay,
+    currencyDisplay: currencyDisplay === 'own' ? 'narrowSymbol' : currencyDisplay,
     ...(stripWholeFraction && /\.0+$/.test(decimal) && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   });
 
@@ -98,7 +98,7 @@ export class LedgerMoney implements PipeTransform {
 export class LedgerDate implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
 
-  transform(value: string, month = false): string {
-    return formatLedgerDate(value, this.locale, month);
+  transform(value: string | null, month = false): string {
+    return value ? formatLedgerDate(value, this.locale, month) : '';
   }
 }
