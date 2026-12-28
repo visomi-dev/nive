@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 import {
   authClientHeaders,
@@ -27,27 +27,34 @@ async function setupReturningVault(page: Page): Promise<void> {
 }
 
 async function holdVaultDirectory(page: Page) {
-  let release!: () => void;
+  const directory = '**/api/vault/workspaces?*';
+  let resume!: () => void;
   let requestStarted!: () => void;
+  let handled: Promise<void> | undefined;
   const responseHeld = new Promise<void>((resolve) => {
-    release = resolve;
+    resume = resolve;
   });
   const started = new Promise<void>((resolve) => {
     requestStarted = resolve;
   });
+  const respond = async (route: Route) => {
+    requestStarted();
+    const response = await route.fetch();
 
-  await page.route(
-    '**/api/vault/workspaces?*',
-    async (route) => {
-      requestStarted();
-      const response = await route.fetch();
+    await responseHeld;
 
-      await responseHeld;
+    await route.fulfill({ response });
+  };
+  const hold = (route: Route) => (handled = respond(route));
 
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
+  await page.route(directory, hold, { times: 1 });
+
+  // Finish the held response, or stop waiting for one, before the journey can end.
+  const release = async () => {
+    resume();
+
+    await (handled ?? page.unroute(directory, hold));
+  };
 
   return { release, started };
 }
@@ -103,7 +110,7 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
 
     await expect(page.getByText('Here’s where your money stands today.', { exact: true })).toBeHidden();
   } finally {
-    release();
+    await release();
   }
 
   const locked = page.getByRole('region', { name: 'Welcome back', exact: true });
@@ -231,7 +238,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
     await expectNoVaultFrame(page);
   } finally {
-    retry.release();
+    await retry.release();
   }
 
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeFocused();
@@ -254,7 +261,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
     await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
   } finally {
-    personal.release();
+    await personal.release();
   }
 
   await personalTopic(page, 'accounts');
@@ -274,7 +281,7 @@ test('offers a retry when Home cannot discover the vault', { tag: '@vault-unlock
 
     await expect(page.locator('[data-vault-return-waiting]')).toHaveCount(0);
   } finally {
-    settings.release();
+    await settings.release();
   }
 
   await expect(page.getByRole('button', { name: 'Lock now', exact: true })).toBeVisible();

@@ -9,12 +9,19 @@ import { VaultReturnScreen } from './vault-return-screen';
 
 afterEach(() => vi.restoreAllMocks());
 
-async function screen({ visible = true, passkey = true, pin = false, binding = true, household = false } = {}) {
+async function screen({
+  visible = true,
+  passkey = true,
+  pin = false,
+  binding = true,
+  household = false,
+  locksSinceEntry = 0,
+} = {}) {
   let visibility: DocumentVisibilityState = visible ? 'visible' : 'hidden';
 
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
 
-  const lockVersion = signal(0);
+  const lockVersion = signal(locksSinceEntry);
   const workspace = {
     household,
     awaitingHouseholdVerification: signal(false),
@@ -58,6 +65,7 @@ async function screen({ visible = true, passkey = true, pin = false, binding = t
   const fixture = TestBed.createComponent(VaultReturnScreen);
 
   fixture.componentRef.setInput('workspace', workspace);
+  fixture.componentRef.setInput('entryLockVersion', 0);
   const root: HTMLElement = fixture.nativeElement;
   const render = async () => {
     fixture.detectChanges();
@@ -106,6 +114,22 @@ it('waits for the binding and tries once per visible return, without looping aft
   await setVisibility('visible');
 
   expect(workspace.unlock).toHaveBeenCalledTimes(2);
+});
+
+it('stays locked when it first appears after an explicit lock', async () => {
+  const { workspace, root, render } = await screen({ locksSinceEntry: 1 });
+
+  workspace.bindingLoaded.set(true);
+
+  await render();
+
+  expect(workspace.unlock).not.toHaveBeenCalled();
+
+  button(root, 'Unlock')?.click();
+
+  await render();
+
+  expect(workspace.unlock).toHaveBeenCalledExactlyOnceWith(false, false, expect.any(AbortSignal));
 });
 
 it('waits for directory policy and does not prompt after an explicit lock until return', async () => {
