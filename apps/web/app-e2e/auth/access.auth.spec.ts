@@ -64,7 +64,7 @@ test(
     expect(homeDocument).toMatch(/<app-home\b/);
     expect(homeDocument).not.toContain('Set up spending');
     expect(homeDocument).not.toContain('Left to spend');
-    expect(rendered.headers()['cache-control']).toBe('no-store');
+    expect(rendered.headers()['cache-control']).toBe('no-store, no-transform');
 
     await page.reload();
 
@@ -231,8 +231,8 @@ test(
       ]);
       const [firstHtml, secondHtml] = await Promise.all([firstResponse.text(), secondResponse.text()]);
 
-      expect(firstResponse.headers()['cache-control']).toBe('no-store');
-      expect(secondResponse.headers()['cache-control']).toBe('no-store');
+      expect(firstResponse.headers()['cache-control']).toBe('no-store, no-transform');
+      expect(secondResponse.headers()['cache-control']).toBe('no-store, no-transform');
       expect(firstHtml).toContain(firstEmail);
       expect(firstHtml).not.toContain(secondEmail);
       expect(firstHtml).not.toContain(firstSession.csrfToken);

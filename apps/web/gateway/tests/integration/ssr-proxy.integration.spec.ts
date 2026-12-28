@@ -129,7 +129,7 @@ describe('compiled SSR forwarded-header boundary', () => {
 
         if (expected === 200) {
           expect(response.body).toContain('ng-server-context="ssr"');
-          expect(response.headers['cache-control']).toBe('no-store');
+          expect(response.headers['cache-control']).toBe('no-store, no-transform');
           expect(response.headers.etag).toBeUndefined();
         } else {
           expect(JSON.parse(response.body)).toEqual({ error: 'request_invalid' });

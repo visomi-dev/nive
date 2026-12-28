@@ -41,7 +41,7 @@ test('renders sign-in through Angular with a fresh nonce and working hydration',
     expect(nonce).toBeTruthy();
     expect(nonce).not.toBe('__VISOMI_CSP_NONCE__');
     expect(response.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`);
-    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(response.headers()['cache-control']).toBe('no-store, no-transform');
     expect(html).not.toContain('__VISOMI_CSP_NONCE__');
     expect(html).toContain('data-button-progress');
     expect(html).not.toContain('url("/media/');
@@ -62,7 +62,7 @@ test('renders sign-in through Angular with a fresh nonce and working hydration',
       });
 
       expect(forwarded.status()).toBe(200);
-      expect(forwarded.headers()['cache-control']).toBe('no-store');
+      expect(forwarded.headers()['cache-control']).toBe('no-store, no-transform');
       expect(forwarded.headers()['content-security-policy']).not.toContain(`'nonce-${nonce}'`);
     }
 
@@ -79,7 +79,7 @@ test('renders sign-in through Angular with a fresh nonce and working hydration',
     const navigationNonce = navigatedHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     expect(navigation?.status()).toBe(200);
-    expect(navigation?.headers()['cache-control']).toBe('no-store');
+    expect(navigation?.headers()['cache-control']).toBe('no-store, no-transform');
     expect(navigationNonce).toBeTruthy();
     expect(navigationNonce).not.toBe(nonce);
     expect(navigation?.headers()['content-security-policy']).toContain(`'nonce-${navigationNonce}'`);

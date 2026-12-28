@@ -391,7 +391,7 @@ test(
 
     const rendered = await page.reload();
 
-    expect(rendered?.headers()['cache-control']).toBe('no-store');
+    expect(rendered?.headers()['cache-control']).toBe('no-store, no-transform');
     const renderedHtml = await rendered?.text();
     const nonce = renderedHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 

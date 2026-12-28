@@ -91,14 +91,18 @@ for (const locale of ['en', 'es']) {
   const scripts = new Set();
 
   for (const path of ['passkey/sign-in', 'passkey/sign-up', 'auth/sign-in/other', 'missing']) {
-    const response = await request(`/app/${locale}/${path}`);
+    // The edge only edits pages for requests that look like browser navigation.
+    const response = await request(`/app/${locale}/${path}`, {
+      headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0' },
+    });
     const html = await response.text();
     const policy = response.headers.get('content-security-policy');
 
     assert.equal(response.status, path === 'missing' ? 404 : 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.equal(response.headers.get('x-robots-tag'), 'noindex');
-    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('cache-control'), 'no-store, no-transform');
+    assert.doesNotMatch(html, /<script\b[^>]*\bsrc="(?!\/app\/)/i, 'The app must only load its own scripts.');
     assert.ok(!html.includes('__VISOMI_CSP_NONCE__'));
     assert.ok(html.includes('<app-root'));
     assert.ok(!html.includes('<base '));

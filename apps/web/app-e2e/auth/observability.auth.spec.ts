@@ -308,7 +308,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   const rendered = await page.goto(surfacePath('app', '/app/es/admin/observability'));
 
-  expect(rendered?.headers()['cache-control']).toBe('private, no-store');
+  expect(rendered?.headers()['cache-control']).toBe('private, no-store, no-transform');
 
   await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true, level: 1 })).toBeVisible();
 
@@ -363,7 +363,7 @@ test('hides the route from regular users and denies access after revocation', ar
   const rendered = await page.goto(surfacePath('app', pagePath));
 
   expect(rendered?.status()).toBe(404);
-  expect(rendered?.headers()['cache-control']).toBe('private, no-store');
+  expect(rendered?.headers()['cache-control']).toBe('private, no-store, no-transform');
 
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
 

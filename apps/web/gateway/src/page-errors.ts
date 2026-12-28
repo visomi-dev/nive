@@ -67,7 +67,11 @@ export function pageErrors(clientDirectory?: string): ErrorRequestHandler {
         return;
       }
 
-      response.status(status).set('content-language', locale).type('html').send(body);
+      response
+        .status(status)
+        .set({ 'cache-control': 'no-store, no-transform', 'content-language': locale })
+        .type('html')
+        .send(body);
     } catch {
       httpErrorHandler(error, request, response, next);
     }
