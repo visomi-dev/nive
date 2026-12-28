@@ -666,11 +666,19 @@ import graph in both revisions to find importing specs or tagged sources.
 Vitest specs and helpers select no E2E specs when the graph finds no production
 or Playwright importers in either revision. Repository documentation and the
 root `.env.example` template also select no E2E specs.
-Global inputs, unresolved dependencies on an impact path, missing translation
-locations, and unclassified changes run all specs for the Nx-affected E2E projects.
-Changes to the CI workflow run the full E2E suites through the selector without
-invalidating Nx task caches.
-Pushes to main and manual CI runs execute the full suites.
+Changes to a project's `project.json` run all specs for its Nx-affected E2E
+projects. The selector combines that result with the specs selected by other changes.
+Lint rules and deployment scripts with their own checks select no Playwright specs.
+Unresolved dependencies on an impact path, missing translation locations, and
+unclassified changes run all specs for the Nx-affected E2E projects. An import
+whose target cannot be determined can cross project boundaries and triggers a
+full E2E run.
+The impact check fails when the workspace contains such an import.
+The CI workflow, lockfile, and workspace-wide configuration changes also trigger
+full E2E runs. The workflow file itself does not invalidate Nx task caches.
+Pushes to main use affected selection against the last main commit whose CI passed.
+If GitHub Actions finds no prior successful main push, E2E runs the full suites.
+Manual CI runs execute the full suites. There is no scheduled nightly run.
 CI splits each auth browser's selected tests into three Playwright shards and omits empty shards.
 Pull requests also stress the first four directly changed `*.auth.spec.ts` files
 in sorted path order, using the PR diff. CI runs one stress job per selected file

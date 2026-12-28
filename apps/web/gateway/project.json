@@ -65,6 +65,18 @@
         "command": "node --import tsx --test tools/deployment/reset-all-data.integration.mjs"
       }
     },
+    "close-account-check": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["web-api:build"],
+      "options": {
+        "commands": [
+          "node --import tsx --test tools/deployment/close-account.integration.mjs",
+          "vitest run --config apps/web/api/vitest.config.mts --coverage.enabled=false close-account-history.integration.spec.ts"
+        ],
+        "parallel": false
+      }
+    },
     "deployment-check": {
       "executor": "nx:run-commands",
       "dependsOn": ["development-check"],
@@ -73,7 +85,7 @@
           "tsc --noEmit --module esnext --moduleResolution bundler --allowImportingTsExtensions --target es2022 --types node --skipLibCheck .railway/railway.ts",
           "eslint .railway tools/deployment/*.mjs tools/branding/*.mjs",
           "bash -n tools/deployment/container.sh",
-          "node --import tsx --test tools/deployment/affected.spec.mjs tools/deployment/resolve-browser-error.spec.mjs tools/deployment/bimi-check.spec.mjs tools/deployment/telemetry-report.spec.mjs tools/deployment/reset-all-data.spec.mjs"
+          "node --import tsx --test tools/deployment/affected.spec.mjs tools/deployment/resolve-browser-error.spec.mjs tools/deployment/bimi-check.spec.mjs tools/deployment/telemetry-report.spec.mjs tools/deployment/reset-all-data.spec.mjs tools/deployment/close-account.spec.mjs"
         ],
         "parallel": false
       },
