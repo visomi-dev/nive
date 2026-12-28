@@ -16,10 +16,6 @@
       }
     </h1>
 
-    @if (error()) {
-      <p role="alert">{{ error() }}</p>
-    }
-
     @if (!pending() && !accepted()) {
       <details id="household-join-disclosure">
         <summary app-action-row icon="details" i18n="@@householdFullHistory">What will I be able to see?</summary>
@@ -28,6 +24,10 @@
           Once your device is approved, you can see the household’s full transaction history.
         </p>
       </details>
+    }
+
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
     }
 
     @if (loading()) {

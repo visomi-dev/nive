@@ -518,7 +518,7 @@ test(
 
         await expect(accounts.getByRole('link', { name: new RegExp(checking) })).toContainText('$6,547.11');
 
-        await expect(accounts.getByRole('link', { name: new RegExp(savings) })).toContainText('$0');
+        await expect(accounts.getByRole('link', { name: new RegExp(savings) })).toContainText('No balance yet');
 
         await personalTopic(page, 'movements');
 

@@ -103,8 +103,9 @@ async function checkWait(page: Page, screen: Screen, theme: string, scenario: Sc
 
     await expect(page.locator('app-loading-skeleton [aria-busy="true"]')).toBeAttached();
 
+    // Each weight downloads on first use; load them all so only the loader can move the page.
     await page.evaluate(async () => {
-      await document.fonts.ready;
+      await Promise.all([...document.fonts].map((font) => font.load()));
     });
 
     const pendingHeading = await title.boundingBox();
@@ -357,7 +358,7 @@ for (const theme of ['light', 'dark'] as const) {
             area: 'household-join',
             url: surfacePath('vault', `/en/household/invite#${invitation}`),
             endpoint: /\/devices\/household\/invites\/[^/]+\/enrollment$/,
-            heading: 'Join a household',
+            heading: 'You’re invited to a Household',
             content: page.getByRole('button', { name: 'Accept invitation' }),
             response: {
               expiresAt: '2099-01-01T00:00:00Z',
