@@ -23,7 +23,7 @@ import {
 } from '@nive/household';
 import { VaultError, deviceProofSchema, type DeviceProof } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
-import { LoadingSkeleton, Button, Field, Heading, Input, PinInput } from '@nive/web-angular/ui';
+import { LoadingSkeleton, Button, Field, Heading, Input, PinInput, Text } from '@nive/web-angular/ui';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Session } from '@nive/web-angular/auth/session/session';
@@ -54,7 +54,7 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 
 @Component({
   selector: 'app-household-members',
-  imports: [LoadingSkeleton, Button, Field, Heading, Input, PinInput, PairingRequestDetails, NavigationHeading],
+  imports: [LoadingSkeleton, Button, Field, Heading, Input, PinInput, Text, PairingRequestDetails, NavigationHeading],
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {

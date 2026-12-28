@@ -25,7 +25,7 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
-import { LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput } from '@nive/web-angular/ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, Text } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
@@ -64,7 +64,18 @@ function expiredInvite(error: unknown) {
 
 @Component({
   selector: 'app-household-join',
-  imports: [CreatePasskeyLink, VaultPinHelpLink, LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput],
+  imports: [
+    CreatePasskeyLink,
+    VaultPinHelpLink,
+    LoadingSkeleton,
+    Button,
+    Card,
+    Field,
+    Heading,
+    LinkButton,
+    PinInput,
+    Text,
+  ],
   providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
   templateUrl: './household-join.html',
 })

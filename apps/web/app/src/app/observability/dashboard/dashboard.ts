@@ -15,6 +15,7 @@ import {
   Heading,
   Label,
   Select,
+  Table,
   Text,
 } from '@nive/web-angular/ui';
 
@@ -45,6 +46,7 @@ import {
     Heading,
     Label,
     Select,
+    Table,
     Text,
     NavigationHeading,
     DatePipe,
