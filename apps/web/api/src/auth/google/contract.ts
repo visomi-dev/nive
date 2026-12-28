@@ -1,10 +1,15 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
-import { proofBody, proofField } from '../change-proof/reference';
+import { changeVerifierSchema, proofBody, proofField } from '../change-proof/reference';
+import { authenticationOptionsDto, authenticationResponseSchema } from '../passkeys/contract';
+import { loginPasswordSchema } from '../password/schema';
 import {
   commonErrors,
   csrfSecurity,
+  factorPendingSchema,
+  factorSchema,
+  flowBody,
   identifierSchema,
   identityParams,
   mutationDescription,
@@ -18,6 +23,80 @@ import {
 function defaultIntent(value: 'login' | 'link' | 'reauth' | null | undefined) {
   return value ?? 'login';
 }
+
+const accountPending = pendingSchema.extend({
+  factor: z.literal('account'),
+  methods: z.object({ passkey: z.boolean(), password: z.boolean() }),
+});
+const operation = { operationId: identifierSchema };
+
+export const googlePasskeyOptionsDto = authenticationOptionsDto.extend(operation);
+const launchRef = z.templateLiteral([identifierSchema, '.', changeVerifierSchema]);
+
+function accountMutation<S extends z.ZodType>(path: string, body: S, summary: string, schema: z.ZodType, status = 200) {
+  return defineRoute({
+    validationErrors,
+    method: 'post',
+    path: `/google/account/${path}`,
+    operationId: `google_account_${path.replaceAll('/', '_')}`,
+    tags: ['google'],
+    summary,
+    description: mutationDescription,
+    security: csrfSecurity,
+    request: z.object({ body }),
+    responses: { ...commonErrors, [status]: { description: summary, content: { 'application/json': { schema } } } },
+  });
+}
+
+export const googleAccountContracts = {
+  cancel: accountMutation(
+    'cancel',
+    flowBody,
+    'Cancel Google account confirmation',
+    z.object({ cancelled: z.literal(true) }),
+  ),
+  passwordStart: accountMutation(
+    'password/start',
+    flowBody.extend({ password: loginPasswordSchema }),
+    'Verify the existing password and require its second factor',
+    factorPendingSchema,
+    202,
+  ),
+  passwordVerify: accountMutation(
+    'password/verify',
+    flowBody.extend({ factor: factorSchema }),
+    'Verify the password second factor and finish Google sign-in',
+    sessionSchema,
+  ),
+  passkeyStart: accountMutation(
+    'passkey/start',
+    flowBody.extend({ verifier: changeVerifierSchema }),
+    'Start a browser-bound Google account passkey confirmation',
+    z.object({ launchRef }),
+  ),
+  passkeyOptions: accountMutation(
+    'vault/options',
+    z.union([z.strictObject({ launchRef }), z.strictObject(operation)]),
+    'Issue a Vault-only assertion for the existing account',
+    googlePasskeyOptionsDto,
+  ),
+  passkeyAssert: accountMutation(
+    'vault/verify',
+    z.strictObject({ ...operation, challengeId: identifierSchema, response: authenticationResponseSchema }),
+    'Verify the Vault assertion and return a short-lived completion proof',
+    z.object({ completion: changeVerifierSchema }),
+  ),
+  passkeyComplete: accountMutation(
+    'passkey/complete',
+    flowBody.extend({ verifier: changeVerifierSchema, completion: changeVerifierSchema }),
+    'Finish Google sign-in in the originating browser session',
+    sessionSchema,
+  ),
+};
+
+export type GoogleAccountBody<K extends keyof typeof googleAccountContracts> = z.output<
+  (typeof googleAccountContracts)[K]['request']
+>['body'];
 
 export const googleContracts = {
   startGoogle: defineRoute({
@@ -63,8 +142,12 @@ export const googleContracts = {
         content: { 'application/json': { schema: sessionSchema } },
       },
       202: {
-        description: 'External Google email requires our own proof.',
-        content: { 'application/json': { schema: pendingSchema.extend({ factor: z.literal('email') }) } },
+        description: 'An external Google email or an existing account requires confirmation.',
+        content: {
+          'application/json': {
+            schema: z.union([pendingSchema.extend({ factor: z.literal('email') }), accountPending]),
+          },
+        },
       },
     },
   }),
@@ -83,6 +166,10 @@ export const googleContracts = {
       200: {
         description: 'External Google email proved and session established.',
         content: { 'application/json': { schema: sessionSchema } },
+      },
+      202: {
+        description: 'External Google email proved. Confirm with the existing account before linking.',
+        content: { 'application/json': { schema: accountPending } },
       },
     },
   }),

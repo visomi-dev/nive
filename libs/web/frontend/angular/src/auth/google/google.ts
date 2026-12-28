@@ -5,8 +5,14 @@ import { webSurface } from '../../shared/web-surface';
 import type { ChangeProofRef } from '../shared/change-proof/change-proof';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
-import type { Pending, SessionView, SessionResult } from '../session/models';
+import type { Factor, FactorPending, Pending, SessionView, SessionResult } from '../session/models';
 import { Theme } from '../../ui/theme/theme';
+
+export type GoogleAccountPending = Pending & {
+  factor: 'account';
+  methods: { passkey: boolean; password: boolean };
+};
+export type GoogleResult = SessionView | (Pending & { factor: 'email' }) | GoogleAccountPending;
 
 type GoogleApi = {
   accounts: {
@@ -68,7 +74,7 @@ export class Google {
       proof,
       processing = () => undefined,
     }: {
-      complete: (result: SessionView | (Pending & { factor: 'email' })) => void;
+      complete: (result: GoogleResult) => void;
       failed: (error: unknown) => void;
       allowed?: () => boolean;
       requireEmail?: boolean;
@@ -134,7 +140,7 @@ export class Google {
         active = true;
         processing(true);
         const finish = () =>
-          this.http.request<SessionView | (Pending & { factor: 'email' })>('POST', '/google/complete', {
+          this.http.request<GoogleResult>('POST', '/google/complete', {
             flowId: pending.flowId,
             idToken: result.credential,
           });
@@ -209,12 +215,32 @@ export class Google {
     lifetime.addEventListener('abort', () => observer.disconnect(), { once: true });
   }
 
-  verify(flowId: string, code: string): Promise<SessionView> {
+  verify(flowId: string, code: string): Promise<SessionView | GoogleAccountPending> {
     return this.http.request('POST', '/google/email/verify', { flowId, code });
   }
 
   unlink(id: string, proof: ChangeProofRef): Promise<SessionResult | null> {
     return this.http.request('DELETE', `/google/${encodeURIComponent(id)}`, { proof });
+  }
+
+  startAccountPasskey(flowId: string, verifier: string): Promise<{ launchRef: string }> {
+    return this.http.request('POST', '/google/account/passkey/start', { flowId, verifier });
+  }
+
+  completeAccountPasskey(flowId: string, verifier: string, completion: string): Promise<SessionView> {
+    return this.http.request('POST', '/google/account/passkey/complete', { flowId, verifier, completion });
+  }
+
+  startAccountPassword(flowId: string, password: string): Promise<FactorPending> {
+    return this.http.request('POST', '/google/account/password/start', { flowId, password });
+  }
+
+  verifyAccountPassword(flowId: string, factor: Factor): Promise<SessionView> {
+    return this.http.request('POST', '/google/account/password/verify', { flowId, factor });
+  }
+
+  cancelAccountConfirmation(flowId: string): Promise<{ cancelled: true }> {
+    return this.http.request('POST', '/google/account/cancel', { flowId });
   }
 
   private load(): Promise<GoogleApi> {

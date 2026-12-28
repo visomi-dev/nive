@@ -298,7 +298,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
         // The invite view saves its secret fragment locally before navigating to auth.
         return surface === 'app'
           ? accountDocument(path)
-          : vaultDocument(path) && !/\/(?:household\/invite|vault\/change-proof)\/?$/.test(path);
+          : vaultDocument(path) && !/\/(?:household\/invite|vault\/(?:change-proof|google-confirm))\/?$/.test(path);
       },
       authContext: (request) => ({
         available: Boolean(options.auth?.snapshot),
@@ -459,6 +459,8 @@ const vaultAuthWrites = new Set([
   '/auth/change-proof/vault/launch',
   '/auth/change-proof/vault/options',
   '/auth/change-proof/vault/verify',
+  '/auth/google/account/vault/options',
+  '/auth/google/account/vault/verify',
   '/auth/logout',
   '/auth/handoff/exchange',
   '/auth/handoff/issue',

@@ -4,8 +4,8 @@ import { cbor } from './cbor';
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest();
 
-const clientData = (type: string, challenge: string, origin: string) =>
-  Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+const clientData = (type: string, challenge: string, origin: string, crossOrigin = false) =>
+  Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin }));
 
 export function authenticator() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -68,7 +68,7 @@ export function authenticator() {
       }: {
         userId?: string;
         verified?: boolean;
-        assertion?: { counter?: number; backupEligible?: boolean; backupState?: boolean };
+        assertion?: { counter?: number; backupEligible?: boolean; backupState?: boolean; crossOrigin?: boolean };
       } = {},
     ) {
       const count = Buffer.alloc(4);
@@ -78,7 +78,7 @@ export function authenticator() {
       const flags =
         (verified ? 0x05 : 0x01) | (assertion.backupEligible ? 0x08 : 0) | (assertion.backupState ? 0x10 : 0);
       const authData = Buffer.concat([hash(rpId), Buffer.from([flags]), count]);
-      const client = clientData('webauthn.get', challenge, origin);
+      const client = clientData('webauthn.get', challenge, origin, assertion.crossOrigin);
       const signature = sign('sha256', Buffer.concat([authData, hash(client)]), privateKey);
 
       return {

@@ -140,6 +140,7 @@ describe.each([
   it.each([
     ['home', session],
     ['auth/google/verify-email', emailChallenge],
+    ['auth/google/confirm', { ...emailChallenge, factor: 'account', methods: { passkey: true, password: true } }],
   ] as const)('keeps progress visible while navigating to %s', async (path, result) => {
     const router = TestBed.inject(Router);
     const guard = deferred<boolean>();

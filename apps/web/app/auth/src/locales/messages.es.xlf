@@ -1306,6 +1306,82 @@
           <context context-type="linenumber">14,16</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="googleExistingAccount" datatype="html">
+        <source> You have a Nive account </source>
+        <target>Ya tienes cuenta en Nive</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">4,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleConfirmAccountHint" datatype="html">
+        <source>Confirm it’s you to connect Google.</source>
+        <target>Confirma que eres tú para conectar Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">7,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleConfirmationExpired" datatype="html">
+        <source> This confirmation expired. Start again to connect Google. </source>
+        <target>Esta confirmación venció. Empieza de nuevo para conectar Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleUsePassword" datatype="html">
+        <source>Use password</source>
+        <target>Usar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">32,34</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">55,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleVerifyPassword" datatype="html">
+        <source>Verify password</source>
+        <target>Verificar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">48,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleUsePasskey" datatype="html">
+        <source>Use fingerprint or face</source>
+        <target>Usar huella o rostro</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">52,53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleRecoverAccountHint" datatype="html">
+        <source>Recover access to your account to connect Google.</source>
+        <target>Recupera el acceso a tu cuenta para conectar Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">58,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleRecoverAccount" datatype="html">
+        <source>Recover my account</source>
+        <target>Recuperar mi cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">60,63</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleCancelConfirmation" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/confirm/confirm.html</context>
+          <context context-type="linenumber">64,68</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

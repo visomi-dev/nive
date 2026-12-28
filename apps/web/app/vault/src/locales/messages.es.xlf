@@ -13040,6 +13040,46 @@
           <context context-type="linenumber">14,16</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="googleExistingAccount" datatype="html">
+        <source> You have a Nive account </source>
+        <target>Ya tienes cuenta en Nive</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/google-confirm/google-confirm.html</context>
+          <context context-type="linenumber">4,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleConfirmAccountHint" datatype="html">
+        <source>Confirm it’s you to connect Google.</source>
+        <target>Confirma que eres tú para conectar Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/google-confirm/google-confirm.html</context>
+          <context context-type="linenumber">12,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleConfirmationExpired" datatype="html">
+        <source> This confirmation expired. Start again to connect Google. </source>
+        <target>Esta confirmación venció. Empieza de nuevo para conectar Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/google-confirm/google-confirm.html</context>
+          <context context-type="linenumber">9,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleUsePasskey" datatype="html">
+        <source>Use fingerprint or face</source>
+        <target>Usar huella o rostro</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/google-confirm/google-confirm.html</context>
+          <context context-type="linenumber">14,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="googleCancelConfirmation" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/google-confirm/google-confirm.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

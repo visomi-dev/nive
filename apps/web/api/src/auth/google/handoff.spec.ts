@@ -38,7 +38,7 @@ function fixture(split: boolean, combined?: ReturnType<typeof vi.fn>, hasApp = s
   const establish = vi.fn();
   const start = vi.fn();
   const complete = vi.fn().mockResolvedValue({ user });
-  const emailComplete = vi.fn().mockResolvedValue(user);
+  const emailComplete = vi.fn().mockResolvedValue({ user });
   const database = combined ? { select: () => ({ from: () => ({ where: () => ({ limit: combined }) }) }) } : {};
   const injector = authInjector(database as unknown as Database, config, [
     { provide: DATABASE_POOL, useValue: { query } },
@@ -54,6 +54,7 @@ function fixture(split: boolean, combined?: ReturnType<typeof vi.fn>, hasApp = s
     establish,
     start,
     complete,
+    emailComplete,
   };
 }
 
@@ -99,7 +100,7 @@ it('stores only the digest and consumes against the source session and target-or
 });
 
 it('accepts Google only on public auth when the hosts are split', async () => {
-  const { controller, complete, start, send } = fixture(true);
+  const { controller, complete, emailComplete, start, send } = fixture(true);
   const main = exchange(mainOrigin);
   const vault = exchange(origin);
   const body = { flowId: 'synthetic-flow', idToken: 'synthetic-token' };
@@ -132,6 +133,17 @@ it('accepts Google only on public auth when the hosts are split', async () => {
 
   expect(send).toHaveBeenCalledTimes(2);
   expect(send).toHaveBeenCalledWith(main.request, main.response, user);
+
+  const account = { flowId: 'synthetic-account-flow', factor: 'account', methods: { passkey: true, password: false } };
+
+  emailComplete.mockResolvedValueOnce({ pending: account });
+
+  await controller.verifyGoogleEmail(main.request, main.response, {
+    body: { flowId: pending.flowId, code: '123456' },
+  });
+
+  expect(main.json).toHaveBeenLastCalledWith(account);
+  expect(send).toHaveBeenCalledTimes(2);
 
   const standalone = fixture(false);
 

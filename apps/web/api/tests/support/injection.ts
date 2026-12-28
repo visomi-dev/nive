@@ -7,6 +7,7 @@ import { DevicesController } from '../../src/auth/devices/controller';
 import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
 import { EmailIdentity } from '../../src/auth/email/service';
+import { GoogleAccountConfirmation } from '../../src/auth/google/account';
 import { GoogleController } from '../../src/auth/google/controller';
 import { SessionHandoff } from '../../src/auth/sessions/handoff';
 import { Google } from '../../src/auth/google/service';
@@ -51,6 +52,7 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     Flows,
     ChangeProof,
     Google,
+    GoogleAccountConfirmation,
     SessionHandoff,
     { provide: DATABASE_POOL, useValue: {} },
     Recovery,

@@ -15,13 +15,12 @@ import {
 
 import { webSurface } from '../../../shared/web-surface';
 import { Button, Loader } from '../../../ui';
-import type { Pending, SessionView } from '../../session/models';
 import type { ChangeProofRef } from '../../shared/change-proof/change-proof';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthHttp } from '../../shared/http';
 import { GoogleProgress } from '../google-progress/google-progress';
-import { Google } from '../google';
+import { Google, type GoogleResult } from '../google';
 
 import { skeleton } from '@visomi-stack/web-frontend-ui';
 
@@ -65,7 +64,7 @@ export class GoogleButton {
   readonly proof = input<ChangeProofRef>();
   readonly failed = output<unknown>();
   readonly disabled = input(false);
-  readonly completed = output<SessionView | (Pending & { factor: 'email' })>();
+  readonly completed = output<GoogleResult>();
   readonly processing = output<boolean>();
 
   readonly pending = signal(false);

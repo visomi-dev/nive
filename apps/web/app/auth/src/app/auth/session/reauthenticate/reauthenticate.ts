@@ -13,8 +13,8 @@ import { Journey } from '@nive/web-angular/auth/shared/journey';
 import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 import { Methods, type MethodsView } from '@nive/web-angular/auth/session/methods';
 import { Session } from '@nive/web-angular/auth/session/session';
-import type { FactorPending, Pending, SessionView } from '@nive/web-angular/auth/session/models';
-import { Google } from '@nive/web-angular/auth/google/google';
+import type { FactorPending, Pending } from '@nive/web-angular/auth/session/models';
+import { Google, type GoogleResult } from '@nive/web-angular/auth/google/google';
 import { GoogleProgress } from '@nive/web-angular/auth/google/google-progress/google-progress';
 import { GoogleButton } from '@nive/web-angular/auth/google/google-button/google-button';
 import { Passwords } from '@nive/web-angular/auth/password/passwords';
@@ -142,10 +142,10 @@ export class Reauthenticate {
     );
   }
 
-  google(result: SessionView | (Pending & { factor: 'email' })): void {
+  google(result: GoogleResult): void {
     if ('access' in result) {
       void this.action.run(() => this.complete(), { name: 'provider' });
-    } else {
+    } else if (result.factor === 'email') {
       this.pending.set({ ...result, method: 'google' });
       this.backup.set(false);
       this.journey.start('google', result);

@@ -4,7 +4,7 @@ import { Router } from 'express';
 
 import { anonymous, type Authorization } from '../shared/authorization';
 
-import { googleContracts } from './contract';
+import { googleAccountContracts as account, googleContracts } from './contract';
 import type { GoogleController } from './controller';
 
 export function createGoogleRouter(
@@ -20,6 +20,13 @@ export function createGoogleRouter(
       { contract: googleContracts.startGoogle, handler: controller.startGoogle, beforeValidation: [startAccess] },
       { contract: googleContracts.completeGoogle, handler: controller.completeGoogle },
       { contract: googleContracts.verifyGoogleEmail, handler: controller.verifyGoogleEmail },
+      { contract: account.cancel, handler: controller.cancel },
+      { contract: account.passwordStart, handler: controller.passwordStart },
+      { contract: account.passwordVerify, handler: controller.passwordVerify },
+      { contract: account.passkeyStart, handler: controller.passkeyStart },
+      { contract: account.passkeyOptions, handler: controller.passkeyOptions },
+      { contract: account.passkeyAssert, handler: controller.passkeyAssert },
+      { contract: account.passkeyComplete, handler: controller.passkeyComplete },
       { contract: googleContracts.unlinkGoogle, handler: controller.unlinkGoogle, beforeValidation: [full] },
     ],
     controller,
