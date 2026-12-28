@@ -16,6 +16,7 @@ function setup() {
   const objectBackups = signal(true);
   const pending = signal(false);
   const synchronized = signal(false);
+  const conflict = signal<object | null>(null);
   const ledger = signal<Ledger | null>(null);
   const upgradeRequired = signal(false);
 
@@ -32,7 +33,7 @@ function setup() {
           objectBackups,
           bindingLoaded: () => true,
           canInitialize: () => false,
-          privateResource: { synchronized, pending, conflict: () => null, recovery: { passphrase: () => '' } },
+          privateResource: { synchronized, pending, conflict, recovery: { passphrase: () => '' } },
         },
       },
       { provide: LedgerStore, useValue: { ledger, upgradeRequired } },
@@ -48,6 +49,7 @@ function setup() {
     objectBackups,
     pending,
     synchronized,
+    conflict,
     ledger,
     upgradeRequired,
   };
@@ -109,6 +111,25 @@ it('distinguishes a locked vault, unsynchronized writes, corruption, and a schem
 
   ledger.set({ ...emptyLedger(), bootstrapDigest: 'a'.repeat(64) });
   expect(entry.state()).toBe('existing');
+});
+
+it('does not prompt users to sync a usable ledger during a routine upload', async () => {
+  const { entry, target, vaultReady, pending, ledger, conflict } = setup();
+
+  target.set({});
+  vaultReady.set(true);
+  ledger.set({ ...emptyLedger(), bootstrapDigest: 'a'.repeat(64) });
+  pending.set(true);
+
+  await entry.detect();
+
+  expect(entry.state()).toBe('pending-sync');
+  expect(entry.homeIssue()).toBe('');
+
+  conflict.set({ quota: true });
+
+  expect(entry.state()).toBe('unavailable');
+  expect(entry.homeIssue()).toBe('Your data is unavailable right now.');
 });
 
 it('keeps verified ledger data available while recovery enrollment refreshes the vault', async () => {

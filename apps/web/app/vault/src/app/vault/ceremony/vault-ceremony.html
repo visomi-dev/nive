@@ -94,11 +94,11 @@
   </section>
 } @else if (workspace.canInitialize() || preparePin()) {
   @let enteringPin = preparePin() || workspace.pinSetupSelected() || workspace.resumingPinSetup();
-  <section
-    class="grid min-w-0 gap-4"
-    [attr.aria-labelledby]="!guided() || (enteringPin && !shortSetup()) ? 'vault-setup-heading' : null"
-  >
-    @if (!guided() || (enteringPin && !shortSetup())) {
+  @let showMethodHeading = !guided() || (enteringPin && !shortSetup());
+  @let methodHeading = showMethodHeading ? 'vault-setup-heading' : null;
+  @let streamlined = householdSetupHeading() && workspace.showPrf() && !workspace.needsFirstPasskey() && !enteringPin;
+  <section class="grid min-w-0 gap-4" [attr.aria-labelledby]="streamlined ? householdSetupHeading() : methodHeading">
+    @if (!streamlined && showMethodHeading) {
       <h2 appUI uiSize="sm" id="vault-setup-heading">
         @if (workspace.resumingPinSetup()) {
           <ng-container i18n="@@vaultResumePinTitle">Enter your PIN</ng-container>
@@ -111,11 +111,20 @@
     }
 
     @if (workspace.showPrf() && !enteringPin) {
-      @if (!shortSetup()) {
+      @if (streamlined) {
+        <p appUI tone="muted" i18n="@@householdSameUnlock">Open it the same way as your private space.</p>
+      } @else if (!shortSetup()) {
         <p appUI tone="muted" i18n="@@vaultDeviceEncryption">Your data is encrypted on your device.</p>
       }
 
-      <p appUI tone="muted" [uiSize]="shortSetup() ? 'md' : 'sm'" id="vault-passkey-help" i18n="@@passkeySystemPrompt">
+      <p
+        appUI
+        tone="muted"
+        [class.sr-only]="streamlined"
+        [uiSize]="shortSetup() ? 'md' : 'sm'"
+        id="vault-passkey-help"
+        i18n="@@passkeySystemPrompt"
+      >
         Your device will ask for your fingerprint, face or PIN.
       </p>
 
@@ -127,7 +136,7 @@
           #setupPasskey="appButton"
           uiBusyDelay="300"
           type="button"
-          class="w-full"
+          [class]="householdSetupHeading() ? 'w-full sm:w-fit' : 'w-full'"
           [class.min-h-12]="shortSetup()"
           #passkeySetupButton
           aria-describedby="vault-passkey-help"
@@ -139,7 +148,7 @@
       }
 
       @if (!workspace.hasBinding()) {
-        @if (shortSetup()) {
+        @if (shortSetup() || streamlined) {
           <button app-action-row icon="pin" type="button" [disabled]="workspace.busy()" (click)="choosePinSetup()">
             <ng-container i18n="@@vaultAlternativePin">Use a PIN</ng-container>
           </button>

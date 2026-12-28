@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +13,7 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   accountBalances,
   accountInput,
@@ -20,6 +21,7 @@ import {
   closingBalances,
   currency,
   isSavingsDestination,
+  formatMoney,
   ledgerAccount,
   ledgerLabel,
   movementBalances,
@@ -31,25 +33,42 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
-import { PersonalActionRow } from '../personal-action-row';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
-import { totalsByCurrency } from '../personal-summary';
+import { personalAccountBalances, totalsByCurrency } from '../personal-summary';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { debtPlanFragment, LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
+import {
+  debtPlanFragment,
+  LedgerDate,
+  LedgerMoney,
+  formatLedgerDate,
+  formatLedgerMoney,
+  ledgerCurrencyDisplay,
+} from '../ledger-view';
 
 import { AccountDebtPlan } from './account-debt-plan';
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
 import { AccountSavings } from './account-savings/account-savings';
 
 type AccountBalance = ReturnType<typeof accountBalances>[number];
+const savingsProfile = { kind: 'savings' } as const;
+
+export function accountOpeningMinor(value: string, code: Currency, debt: boolean): string {
+  const minor = parseMoney(value.trim() || '0', code);
+
+  return debt && BigInt(minor) > 0n ? `-${minor}` : minor;
+}
+
 type AccountDraft = { name: string; currency: Currency; opening: string };
 
 const accountForm: SchemaFn<AccountDraft> = (path) => {
@@ -63,7 +82,9 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   host: { class: 'block min-w-0' },
   selector: 'app-personal-accounts',
   imports: [
-    PersonalActionRow,
+    NgTemplateOutlet,
+    ActionRow,
+    WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,
     AccountDebtPlan,
@@ -91,6 +112,8 @@ export class Accounts {
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly state = inject(PersonalState, { optional: true });
+  private readonly router = inject(Router);
+  private readonly today = inject(LedgerDay).today;
   private readonly navigation = inject(Navigation);
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
@@ -102,11 +125,14 @@ export class Accounts {
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private readonly accountName = viewChild.required<ElementRef<HTMLInputElement>>('accountName');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+  private readonly balanceInput = viewChild<ElementRef<HTMLInputElement>>('balanceInput');
 
   protected readonly debts = inject(ActivatedRoute).snapshot.data['debts'] === true;
 
   protected readonly createProfileFields = viewChild.required<AccountProfileFields>('createProfile');
 
+  protected readonly editingBalance = signal<{ id: string; value: string } | null>(null);
+  protected readonly balanceError = signal('');
   protected readonly renaming = signal<AccountBalance | null>(null);
   protected readonly editingProfile = signal<AccountBalance | null>(null);
   protected readonly nameError = signal('');
@@ -118,7 +144,7 @@ export class Accounts {
   protected readonly fields = form(this.draft, accountForm);
 
   protected readonly route = topicRoute();
-
+  protected readonly fromGoal = computed(() => this.route.action() === 'savings');
   protected readonly id = computed(() => {
     const id = this.route.id();
 
@@ -126,13 +152,17 @@ export class Accounts {
   });
 
   readonly month = input('');
+
   protected readonly monthInView = computed(() => this.state?.month() ?? this.month());
 
   readonly fragment = input<string | null>(null);
+
   protected readonly fragmentInView = computed(() => this.fragment() ?? this.navigation.fragmentFocus().fragment);
-  protected readonly multipleCurrencies = computed(
-    () => new Set(this.store.ledger()?.accounts.map((account) => account.currency)).size > 1,
-  );
+  protected readonly savingsDate = computed(() => {
+    const month = this.monthInView();
+
+    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
+  });
   protected readonly balances = computed(() => {
     const ledger = this.store.ledger();
     const month = this.monthInView();
@@ -141,19 +171,30 @@ export class Accounts {
       return [];
     }
 
-    return closingBalances(ledger, month || undefined);
+    if (this.route.routed) {
+      return personalAccountBalances(ledger, this.savingsDate() ?? this.today());
+    }
+
+    return closingBalances(ledger, month || undefined).map((account) => ({ ...account, withoutBalance: false }));
   });
   protected readonly records = computed(() => {
     const balances = this.balances();
 
     return this.debts ? balances.filter(({ profile }) => profile?.kind === 'debt') : balances;
   });
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()?.accounts ?? []));
   protected readonly detail = computed(() => this.records().find(({ id }) => id === this.id()));
   protected readonly totals = computed(() =>
     totalsByCurrency(
-      this.records().filter(({ archived }) => !archived),
+      this.records().filter(({ archived, withoutBalance }) => !archived && !withoutBalance),
       (account) => (this.debts ? (this.recordedOwed(account) ?? '0') : account.balanceMinor),
     ),
+  );
+  protected readonly missingBalances = computed(() =>
+    this.records().filter(({ archived, withoutBalance }) => !archived && withoutBalance),
+  );
+  protected readonly missingNames = computed(() =>
+    new Intl.ListFormat(this.locale).format(this.missingBalances().map(({ name }) => name)),
   );
   protected readonly subtractsDebt = computed(() =>
     this.records().some((account) => !account.archived && this.recordedOwed(account) !== null),
@@ -165,21 +206,21 @@ export class Accounts {
       ? movementBalances(ledger, { ...this.state?.selection(), month: this.monthInView() || undefined })
       : [];
   });
-  protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
+  protected readonly editing = computed(() =>
+    Boolean(this.renaming() ?? this.editingProfile() ?? this.editingBalance()),
+  );
   protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
-  protected readonly savingsDate = computed(() => {
-    const month = this.monthInView();
 
-    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
-  });
-
+  protected readonly savingsProfile = savingsProfile;
   protected readonly topic = this.debts ? '/personal/debts' : '/personal/accounts';
+  protected readonly backToGoal = $localize`:@@personalBackAddGoal:Back to Add goal`;
   protected readonly backToTopic = this.debts
     ? $localize`:@@personalBackDebts:Back to Debts`
     : $localize`:@@personalBackAccounts:Back to Accounts`;
   protected readonly isSavingsDestination = isSavingsDestination;
   protected readonly debtPlanFragment = debtPlanFragment;
-  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter the debt balance as a negative amount.`;
+  protected readonly openingLabel = $localize`:@@personalAccountOpening:Opening amount`;
+  protected readonly debtOpeningLabel = $localize`:@@personalDebtAmount:How much do you owe?`;
   protected readonly currencies = currency.options;
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
@@ -205,7 +246,7 @@ export class Accounts {
     this.amountError.set('');
 
     try {
-      openingMinor = parseMoney(draft.opening.trim() || '0', code);
+      openingMinor = accountOpeningMinor(draft.opening, code, this.createProfileFields().debt());
     } catch {
       this.amountError.set($localize`:@@personalOpeningInvalid:Enter a valid opening balance in this currency.`);
     }
@@ -227,10 +268,68 @@ export class Accounts {
       return;
     }
 
+    if (this.fromGoal()) {
+      await this.router.navigate(['/personal/goals/add'], { queryParamsHandling: 'preserve' });
+
+      return;
+    }
+
     this.fields().reset({ ...draft, name: '', opening: '' });
     this.createProfileFields().reset();
 
     this.saved.set('added');
+  }
+
+  protected startBalance(account: AccountBalance): void {
+    const ledger = this.store.ledger();
+    const current = ledger && personalAccountBalances(ledger, this.today()).find(({ id }) => id === account.id);
+
+    if (!current) {
+      return;
+    }
+
+    this.balanceError.set('');
+    this.saveError.set('');
+    this.saved.set(null);
+    this.editingBalance.set({
+      id: account.id,
+      value: current.withoutBalance ? '' : formatMoney(current.balanceMinor, current.currency),
+    });
+  }
+
+  protected cancelBalance(id: string): void {
+    this.editingBalance.set(null);
+    this.focus.set(id);
+  }
+
+  protected async saveBalance(event: Event, value: string, account: AccountBalance): Promise<void> {
+    event.preventDefault();
+
+    if (!this.canWrite()) {
+      return;
+    }
+
+    this.balanceError.set('');
+    this.saveError.set('');
+
+    let minor: string;
+
+    try {
+      minor = parseMoney(value.trim(), account.currency);
+    } catch {
+      this.balanceError.set($localize`:@@personalBalanceInvalid:Enter a valid balance in this currency.`);
+
+      return;
+    }
+
+    try {
+      await this.changes.setBalance(account.id, minor, this.today());
+
+      this.saved.set('updated');
+      this.cancelBalance(account.id);
+    } catch (error) {
+      this.saveError.set(ledgerChangeError(error));
+    }
   }
 
   protected startRename(account: AccountBalance): void {
@@ -359,7 +458,13 @@ export class Accounts {
         }
 
         const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
-        const balance = formatLedgerMoney(account.balanceMinor, account.currency, this.locale);
+        const balance = formatLedgerMoney(
+          account.balanceMinor,
+          account.currency,
+          this.locale,
+          ledgerCurrencyDisplay(ledger.accounts),
+          true,
+        );
 
         return this.confirmation().request(
           {
@@ -387,7 +492,8 @@ export class Accounts {
 
   private reviewProfile(updated: Ledger, id: string, commit: CommitLedgerChange, before?: Ledger) {
     const account = accountBalances(updated).find((entry) => entry.id === id)!;
-    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
+    const display = ledgerCurrencyDisplay(updated.accounts);
+    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, display, true);
     const type = this.profileLabel(account);
     const balance = money(account.balanceMinor);
     const lines = [
@@ -406,7 +512,7 @@ export class Accounts {
     }
 
     if (profile?.kind === 'debt') {
-      lines.push(...this.describeDebt(profile, account.currency));
+      lines.push(...this.describeDebt(profile, account.currency, display));
     }
 
     return this.confirmation().request(
@@ -422,8 +528,12 @@ export class Accounts {
     );
   }
 
-  private describeDebt(profile: Extract<AccountProfile, { kind: 'debt' }>, code: Currency): string[] {
-    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale);
+  private describeDebt(
+    profile: Extract<AccountProfile, { kind: 'debt' }>,
+    code: Currency,
+    display: 'code' | 'own',
+  ): string[] {
+    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale, display, true);
     const rate = ratePercent(profile.annualRateBps);
     const lines = [
       $localize`:@@personalProfileReviewRate:Annual rate for estimates ${rate}:rate:% · Payment day ${profile.paymentDay}:day:`,
@@ -479,6 +589,7 @@ export class Accounts {
 
         this.focus.set(null);
       } else {
+        this.balanceInput()?.nativeElement.focus();
         this.renameInput()?.nativeElement.focus();
         this.editProfileFields()?.focusType();
       }

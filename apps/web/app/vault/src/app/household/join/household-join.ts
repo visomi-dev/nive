@@ -1,3 +1,4 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, Location } from '@angular/common';
 import {
@@ -25,7 +26,7 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
-import { LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, Text } from '@nive/web-angular/ui';
+import { LoadingSkeleton, Button, Field, Heading, LinkButton, PinInput, Text } from '@nive/web-angular/ui';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
@@ -65,11 +66,11 @@ function expiredInvite(error: unknown) {
 @Component({
   selector: 'app-household-join',
   imports: [
+    ActionRow,
     CreatePasskeyLink,
     VaultPinHelpLink,
     LoadingSkeleton,
     Button,
-    Card,
     Field,
     Heading,
     LinkButton,

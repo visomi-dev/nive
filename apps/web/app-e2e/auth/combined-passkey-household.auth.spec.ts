@@ -154,11 +154,11 @@ async function createPasskeyHousehold(page: Page, name = 'Synthetic owner') {
 
   await button(page, 'Use fingerprint or face').click();
 
-  await page.getByLabel('Display name', { exact: true }).fill(name);
+  await page.getByLabel('Your name', { exact: true }).fill(name);
 
-  await page.getByLabel('Household currency').selectOption('MXN');
+  await page.getByLabel('Currency').selectOption('MXN');
 
-  await button(page, 'Save household details').click();
+  await button(page, 'Create my Household').click();
 
   await expectHousehold(page);
 }
@@ -592,12 +592,12 @@ test.describe('combined sign-up', () => {
 
       await expect(code).toHaveText(/^\d{4} \d{4}$/, householdSync);
 
-      await button(owner, 'Refresh members and invitations').click();
+      await button(owner, 'Refresh').click();
 
       await owner
         .getByRole('listitem')
         .filter({ hasText: name })
-        .getByRole('button', { name: 'Review enrollment' })
+        .getByRole('button', { name: 'Review and approve' })
         .click();
 
       const pairingCode = await code.innerText();
@@ -611,9 +611,9 @@ test.describe('combined sign-up', () => {
 
       await button(owner, 'Approve device').click();
 
-      await expect(
-        owner.getByText('You approved the device. Ask the invitee to finish linking it.', { exact: true }),
-      ).toBeVisible(householdSync);
+      await expect(owner.getByText(`Done. Ask ${name} to tap “Finish joining.”`, { exact: true })).toBeVisible(
+        householdSync,
+      );
 
       await button(member, 'Finish joining').click();
 

@@ -14,6 +14,8 @@
     <app-welcome-art kind="words" />
   </div>
 
+  <ng-content />
+
   @for (backup of backups(); track backup.id) {
     <div class="grid gap-2">
       <p [id]="'household-backup-' + backup.id">
@@ -21,7 +23,7 @@
 
         @if (backup.approvedAt) {
           <span i18n="@@householdBackupDate">
-            · {{ backup.approvedAt | date: 'shortDate' }}, {{ backup.approvedAt | date: 'shortTime' }}
+            · {{ backup.approvedAt | date: 'mediumDate' }}, {{ backup.approvedAt | date: 'shortTime' }}
           </span>
         }
       </p>
@@ -39,6 +41,8 @@
         Replace this backup
       </button>
     </div>
+
+    <ng-content />
   } @empty {
     @if (!form()) {
       <button
@@ -55,9 +59,8 @@
   }
 
   <a
-    appUI="button"
-    variant="secondary"
-    class="w-full sm:w-fit"
+    app-action-row
+    icon="passkey"
     routerLink="/household/settings/devices"
     queryParamsHandling="preserve"
     i18n="@@householdManageDevices"
@@ -83,13 +86,7 @@
             Household uses your Personal words, so change them in Personal first.
           </p>
 
-          <a
-            appUI="button"
-            variant="secondary"
-            class="w-full sm:w-fit"
-            routerLink="/vault/words"
-            i18n="@@householdChangePersonalWords"
-          >
+          <a app-action-row icon="recovery" routerLink="/vault/words" i18n="@@householdChangePersonalWords">
             Change your words in Personal
           </a>
         }
@@ -141,8 +138,8 @@
 
     <button
       appUI
-      class="w-fit ui-quiet-action"
-      variant="ghost"
+      class="w-full sm:w-fit"
+      variant="secondary"
       type="button"
       [disabled]="busy()"
       (click)="clear()"
@@ -152,46 +149,42 @@
     </button>
   }
 
-  @if (canRetire()) {
+  @if (canRetire() && oldBackups().length) {
     <details>
-      <summary i18n="@@householdBackupRetire">Remove a member’s old backup</summary>
+      <summary app-action-row icon="archive" i18n="@@householdBackupRetire">Remove a member’s old backup</summary>
 
-      @if (oldBackups().length) {
-        <p i18n="@@householdSelectBackupHelp">Ask the member for the date and time on their old backup.</p>
+      <p i18n="@@householdSelectBackupHelp">Ask the member for the date and time on their old backup.</p>
 
-        <form class="grid gap-2" (submit)="retire($event)">
-          <app-field control-id="household-old-backup" label="Old backup" i18n-label="@@householdOldBackup">
-            <select
-              #oldBackup
-              appUI
-              id="household-old-backup"
-              required
-              [value]="retireId()"
-              (change)="retireId.set(oldBackup.value); draftChanged()"
-            >
-              <option value="" i18n="@@householdSelectBackup">Choose a backup</option>
-
-              @for (backup of oldBackups(); track backup.id) {
-                <option [value]="backup.id" i18n="@@householdBackupOption">
-                  Saved {{ backup.approvedAt | date: 'shortDate' }} at {{ backup.approvedAt | date: 'shortTime' }}
-                </option>
-              }
-            </select>
-          </app-field>
-
-          <button
+      <form class="grid gap-2" (submit)="retire($event)">
+        <app-field control-id="household-old-backup" label="Old backup" i18n-label="@@householdOldBackup">
+          <select
+            #oldBackup
             appUI
-            class="w-full sm:w-fit"
-            type="submit"
-            [disabled]="busy() || workspace.busy()"
-            i18n="@@householdBackupRemove"
+            id="household-old-backup"
+            required
+            [value]="retireId()"
+            (change)="retireId.set(oldBackup.value); draftChanged()"
           >
-            Remove backup
-          </button>
-        </form>
-      } @else {
-        <p i18n="@@householdNoOldBackups">There are no older backups to remove.</p>
-      }
+            <option value="" i18n="@@householdSelectBackup">Choose a backup</option>
+
+            @for (backup of oldBackups(); track backup.id) {
+              <option [value]="backup.id" i18n="@@householdBackupOption">
+                Saved {{ backup.approvedAt | date: 'mediumDate' }} at {{ backup.approvedAt | date: 'shortTime' }}
+              </option>
+            }
+          </select>
+        </app-field>
+
+        <button
+          appUI
+          class="w-full sm:w-fit"
+          type="submit"
+          [disabled]="busy() || workspace.busy()"
+          i18n="@@householdBackupRemove"
+        >
+          Remove backup
+        </button>
+      </form>
     </details>
   }
 

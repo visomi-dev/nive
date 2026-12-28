@@ -50,6 +50,13 @@ export class WelcomeEntry {
 
     return this.openedState(workspace);
   });
+  readonly homeIssue = computed(() => {
+    const state = this.state();
+    const ledger = this.store.ledger();
+
+    // Welcome waits for confirmation before advancing setup. Home can read a usable local ledger meanwhile.
+    return state === 'pending-sync' && ledger && !isEmptyOnboardingLedger(ledger) ? '' : welcomeEntryIssue(state);
+  });
 
   async detect(): Promise<void> {
     try {

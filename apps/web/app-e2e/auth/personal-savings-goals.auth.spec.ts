@@ -230,13 +230,13 @@ test(
         has: page.getByRole('heading', { name: `Contribution for ${goal}`, exact: true }),
       });
 
-    await expect(line.locator('dd')).toHaveText(['MXN 0.00', 'MXN 0.00', 'MXN 0.00', 'MXN 0.00 of MXN 1,000.00']);
+    await expect(line.locator('dd')).toHaveText(['$0', '$0', '$0', '$0 of $1,000']);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await setLedgerDay(page, next.start);
 
-    await expect(line.locator('dd')).toHaveText(['MXN 250.00', 'MXN 0.00', 'MXN 250.00', 'MXN 0.00 of MXN 1,000.00']);
+    await expect(line.locator('dd')).toHaveText(['$250', '$0', '$250', '$0 of $1,000']);
 
     const movements = page.locator('app-personal-movements');
 
@@ -260,12 +260,7 @@ test(
 
     await showPayments();
 
-    await expect(line.locator('dd')).toHaveText([
-      'MXN 250.00',
-      'MXN 100.00',
-      'MXN 150.00',
-      'MXN 100.00 of MXN 1,000.00',
-    ]);
+    await expect(line.locator('dd')).toHaveText(['$250', '$100', '$150', '$100 of $1,000']);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
   },

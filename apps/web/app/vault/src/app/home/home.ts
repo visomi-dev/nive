@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
@@ -27,7 +28,7 @@ import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { LedgerDate, LedgerMoney, movementName } from '../finance/personal/ledger-view';
 import { parsePositiveAmount } from '../finance/personal/positive-amount';
-import { WelcomeEntry, welcomeEntryIssue } from '../onboarding/welcome-entry';
+import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { readCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { welcomeExpenseDefaults } from '../onboarding/welcome/welcome-budget';
 import { saveWelcomePlan, welcomeSaveReceipt } from '../onboarding/welcome/welcome-save';
@@ -42,6 +43,7 @@ import { HomeOpening, type HomeHeader } from './opening/home-opening';
 @Component({
   selector: 'app-home',
   imports: [
+    ActionRow,
     Button,
     Field,
     Heading,
@@ -116,7 +118,6 @@ export class Home {
 
   protected readonly dataUnavailable = computed(() => this.state() === 'unavailable' && !this.store.ledger());
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
-  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
   protected readonly expenseDefaults = computed(() => {
     const ledger = this.store.ledger();
 
@@ -137,6 +138,7 @@ export class Home {
   protected readonly startingWelcome = computed(() => this.canStartWelcome() && !this.resumeSetup());
   protected readonly canSetUpSpending = computed(() => this.eligibleForSetup() || this.state() === 'existing');
 
+  protected readonly vaultIssue = this.entry.homeIssue;
   protected readonly workspaceNotice = this.workspace.notice;
 
   protected readonly vaultNotice = computed(() => {

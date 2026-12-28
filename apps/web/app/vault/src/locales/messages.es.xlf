@@ -1229,7 +1229,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanReviewed" datatype="html">
-        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}"/> </source>
+        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> </source>
         <target>Empieza en <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}" /> · Tope mensual <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}" />
         </target>
         <context-group purpose="location">
@@ -1238,7 +1238,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanForecast" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency : &apos;own&apos; : true }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}" /> · Primer pago <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}" /> · Liquidación estimada <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}" /> · Intereses estimados <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}" />
         </target>
@@ -1366,8 +1366,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalStandardAccount" datatype="html">
-        <source>Standard account</source>
-        <target>Cuenta estándar</target>
+        <source>Everyday account</source>
+        <target>Cuenta del día a día</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-profile-fields.ts</context>
           <context context-type="linenumber">30</context>
@@ -1558,7 +1558,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalLatestValuation" datatype="html">
-        <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}"/> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}"/> </source>
+        <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}"/> </source>
         <target>Último valor: <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}" /> al <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}" />
         </target>
         <context-group purpose="location">
@@ -1567,7 +1567,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationReturn" datatype="html">
-        <source> Return <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}"/> from <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}"/> to <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}"/> </source>
+        <source> Return <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> from <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}"/> to <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}"/> </source>
         <target>Rendimiento de <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}" /> del <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}" /> al <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}" />
         </target>
         <context-group purpose="location">
@@ -1592,7 +1592,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalProgress" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}"/> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code : &apos;own&apos; : true }}"/> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}" /> · Fecha objetivo: <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}" />
         </target>
@@ -1602,7 +1602,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationRecord" datatype="html">
-        <source> Record account value </source>
+        <source>Record account value</source>
         <target>Registrar valor de la cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-savings/account-savings.html</context>
@@ -1642,7 +1642,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalAdd" datatype="html">
-        <source> Add goal </source>
+        <source>Add goal</source>
         <target>Agregar meta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/account-savings/account-savings.html</context>
@@ -1983,7 +1983,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodTotals" datatype="html">
-        <source> Balance breakdown </source>
+        <source>Balance breakdown</source>
         <target>Desglose de saldos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2023,7 +2023,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalAddDebt" datatype="html">
-        <source> Add debt </source>
+        <source>Add debt</source>
         <target state="translated">Agregar deuda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2043,7 +2043,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountAdd" datatype="html">
-        <source> Add account </source>
+        <source>Add account</source>
         <target>Agregar cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
@@ -2176,7 +2176,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalRecordedOwed" datatype="html">
-        <source>· Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}"/></source>
+        <source> · Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency : &apos;own&apos; : true }}"/> </source>
         <target> · Monto adeudado <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}" />
         </target>
         <context-group purpose="location">
@@ -2292,14 +2292,6 @@
           <context context-type="linenumber">439,440</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalAccountEmpty" datatype="html">
-        <source>Add an account to get started.</source>
-        <target>Agrega una cuenta para empezar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">450,452</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalAddAnAccount" datatype="html">
         <source> Add an account </source>
         <target>Agrega una cuenta</target>
@@ -2386,14 +2378,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
           <context context-type="linenumber">179</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalDebtOpeningHelp" datatype="html">
-        <source>Enter the debt balance as a negative amount.</source>
-        <target>Escribe el saldo de la deuda como un monto negativo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalOpeningInvalid" datatype="html">
@@ -2742,20 +2726,8 @@
           <context context-type="linenumber">180,182</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalNothingHere" datatype="html">
-        <source>Nothing here yet.</source>
-        <target state="translated">Aún no hay nada.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">208,212</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
-          <context context-type="linenumber">151,155</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalBudgetFrequency" datatype="html">
-        <source> Change frequency </source>
+        <source>Change frequency</source>
         <target state="translated">Cambiar frecuencia</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -2807,7 +2779,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalContributionUnfunded" datatype="html">
-        <source> Your scheduled contributions ended <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}"/> short of your goal. Review the contribution. </source>
+        <source> Your scheduled contributions ended <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> short of your goal. Review the contribution. </source>
         <target>Terminaron las aportaciones y aún te faltan <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> para la meta. Revisa la aportación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -2847,7 +2819,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalProgressAmount" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}"/> </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency : (multipleCurrencies() ? &apos;code&apos; : &apos;own&apos;) : true }}"/> </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}" />
         </target>
@@ -3248,8 +3220,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalNeedsAccount" datatype="html">
-        <source>Add a savings or investment account first.</source>
-        <target state="translated">Agregar primero una cuenta de ahorro o inversión.</target>
+        <source>Add a savings account first.</source>
+        <target>Primero agrega una cuenta de ahorro.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
           <context context-type="linenumber">102,104</context>
@@ -4208,7 +4180,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportHelp" datatype="html">
-        <source> File help </source>
+        <source>File help</source>
         <target state="translated">Ayuda con tu archivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.html</context>
@@ -4479,24 +4451,6 @@
           <context context-type="linenumber">93</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalCurrentRevision" datatype="html">
-        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ revision }}"/></source>
-        <target>Revisión actual <x id="INTERPOLATION" equiv-text="{{ entry().revision }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">3,6</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalRevisionNumber" datatype="html">
-        <source>Revision <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></source>
-        <target>Revisión <x id="INTERPOLATION" equiv-text="{{ record.revision }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalEarlierHistory" datatype="html">
         <source>Earlier revision details are unavailable.</source>
         <target>Los detalles de revisiones anteriores no están disponibles.</target>
@@ -4582,7 +4536,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementFields" datatype="html">
-        <source> Change note, account or date </source>
+        <source>Change note, account or date</source>
         <target state="translated">Cambiar nota, cuenta o fecha</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -4798,8 +4752,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportStatement" datatype="html">
-        <source> Import a statement </source>
-        <target state="translated">Importar estado de cuenta</target>
+        <source>Import bank statement</source>
+        <target>Importar estado de cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
           <context context-type="linenumber">136,138</context>
@@ -5036,7 +4990,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalRevisionHistory" datatype="html">
-        <source> Revision history </source>
+        <source>Revision history</source>
         <target>Historial de cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
@@ -5044,7 +4998,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportedFromFile" datatype="html">
-        <source> Imported from a file </source>
+        <source>Imported from a file</source>
         <target state="translated">Importado de un archivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
@@ -5504,7 +5458,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingEstimated" datatype="html">
-        <source>Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></source>
+        <source> Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> </source>
         <target>Estimación: <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}" />
         </target>
         <context-group purpose="location">
@@ -5513,7 +5467,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOverBudget" datatype="html">
-        <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : display : route.routed }}"/> </source>
+        <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> </source>
         <target>El gasto supera el presupuesto en <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency }}" />
         </target>
         <context-group purpose="location">
@@ -5522,7 +5476,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingAvailable" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency : display : route.routed }}"/> available in this budget </source>
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> available in this budget </source>
         <target>
           <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}" /> disponibles en este presupuesto</target>
         <context-group purpose="location">
@@ -5531,7 +5485,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingUnder" datatype="html">
-        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency : display : route.routed }}"/> under what’s available. </source>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> under what’s available. </source>
         <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}" /> menos de lo disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
@@ -5539,7 +5493,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOver" datatype="html">
-        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency : display : route.routed }}"/> over what’s available. </source>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency : &apos;own&apos; : true }}"/> over what’s available. </source>
         <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}" /> más de lo disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
@@ -6143,8 +6097,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdProfile" datatype="html">
-        <source>Set up your household</source>
-        <target>Configura tu hogar</target>
+        <source> Name your Household </source>
+        <target>Ponle nombre a tu Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">174,177</context>
@@ -6152,7 +6106,7 @@
       </trans-unit>
       <trans-unit id="guidedHouseholdName" datatype="html">
         <source>Household name</source>
-        <target>Nombre del hogar</target>
+        <target>Nombre del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">179</context>
@@ -6168,14 +6122,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">66</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdCurrency" datatype="html">
-        <source>Household currency</source>
-        <target>Moneda del hogar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">190,191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCurrencyHelp" datatype="html">
@@ -6203,8 +6149,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdStartLedger" datatype="html">
-        <source> Save household details </source>
-        <target>Guardar datos del hogar</target>
+        <source> Create my Household </source>
+        <target>Crear mi Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">226,227</context>
@@ -6278,14 +6224,6 @@
           <context context-type="linenumber">42</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdJoinHeading" datatype="html">
-        <source>Join a household</source>
-        <target>Unirte a un hogar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">2,4</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdVerifyInviteEmail" datatype="html">
         <source>Verify the invited email address, then reopen the invitation.</source>
         <target>Verifica el correo electrónico de la invitación y vuelve a abrirla.</target>
@@ -6319,8 +6257,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdJoinApproved" datatype="html">
-        <source>Your device is approved</source>
-        <target>Tu dispositivo fue aprobado</target>
+        <source>You’ve been approved</source>
+        <target>Ya te aprobaron</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">27,30</context>
@@ -6352,7 +6290,7 @@
       </trans-unit>
       <trans-unit id="householdFinishJoining" datatype="html">
         <source> Finish joining </source>
-        <target>Terminar de unirte</target>
+        <target>Terminar de unirme</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">51,53</context>
@@ -6375,24 +6313,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingApproval" datatype="html">
-        <source> Waiting for device approval </source>
-        <target>Esperando aprobación del dispositivo</target>
+        <source>Give this code to your inviter</source>
+        <target>Dale este código a quien te invitó</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">72,75</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecipientCodeHelp" datatype="html">
-        <source> Give this code to the Household owner or co-admin while this page is open. </source>
-        <target>Dale este código a quien administra el hogar mientras esta página esté abierta.</target>
+        <source>Leave this page open.</source>
+        <target>Deja esta página abierta.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">77,80</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInvited" datatype="html">
-        <source>You’re invited to join a household</source>
-        <target>Te invitaron a unirte a un hogar</target>
+        <source>You’re invited to a Household</source>
+        <target>Te invitaron a un Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">90,93</context>
@@ -6415,8 +6353,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdSetupDevice" datatype="html">
-        <source> Choose how to unlock Household </source>
-        <target>Elige cómo desbloquear tu hogar</target>
+        <source>Join the Household</source>
+        <target>Entra al Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">109,112</context>
@@ -6523,8 +6461,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyEmpty" datatype="html">
-        <source>There are no expenses to bring.</source>
-        <target>No hay gastos para llevar.</target>
+        <source>Bring your Personal expenses into the Household.</source>
+        <target>Trae tus gastos de Personal al Hogar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
           <context context-type="linenumber">85,90</context>
@@ -6584,14 +6522,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.ts</context>
           <context context-type="linenumber">225</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdMonth" datatype="html">
-        <source>Month</source>
-        <target>Mes</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">18</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSpent" datatype="html">
@@ -6775,8 +6705,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdEmpty" datatype="html">
-        <source>There are no household transactions yet.</source>
-        <target>Todavía no hay movimientos del hogar.</target>
+        <source>See what everyone spends and contributes.</source>
+        <target>Ve cuánto gasta y aporta cada quien.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">302,305</context>
@@ -6864,8 +6794,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdNoRecurring" datatype="html">
-        <source>No recurring expenses yet.</source>
-        <target>Aún no hay gastos recurrentes.</target>
+        <source>Keep track of expenses that come up every month.</source>
+        <target>Lleva la cuenta de los gastos que se repiten cada mes.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">464,468</context>
@@ -7128,24 +7058,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveConfirm" datatype="html">
-        <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/> from this household? </source>
-        <target>¿Quitar a <x id="INTERPOLATION" equiv-text="{{ name(member) }}" /> de este hogar?</target>
+        <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/>? </source>
+        <target>¿Quitar a <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/>?</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">110,113</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemovalDisclosure" datatype="html">
-        <source> The household will rotate its key. This member will lose access to new changes. They may still have copies of data or keys they already received. </source>
-        <target>Se cambiará la clave del hogar. Esta persona perderá el acceso a los cambios nuevos. Puede conservar copias de los datos o las claves que ya recibió.</target>
+        <source> They won’t see new changes. They may keep copies of what they already received. </source>
+        <target>Ya no verá los cambios nuevos. Puede conservar copias de lo que ya recibió.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">114,118</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConfirmRemoval" datatype="html">
-        <source> Remove member and rotate key </source>
-        <target>Quitar integrante y cambiar la clave</target>
+        <source> Remove from Household </source>
+        <target>Quitar del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">132,134</context>
@@ -7160,8 +7090,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteCopyOnce" datatype="html">
-        <source>Copy the link before closing this window.</source>
-        <target>Copia el enlace antes de cerrar esta ventana.</target>
+        <source>This link is shown only once.</source>
+        <target>Este enlace solo se muestra una vez.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">146,148</context>
@@ -7176,8 +7106,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyInvite" datatype="html">
-        <source> Copy invitation link </source>
-        <target>Copiar enlace de invitación</target>
+        <source> Copy link </source>
+        <target>Copiar enlace</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">162,165</context>
@@ -7216,24 +7146,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdReviewEnrollment" datatype="html">
-        <source> Review enrollment </source>
-        <target>Revisar solicitud de vinculación</target>
+        <source> Review and approve </source>
+        <target>Revisar y aprobar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">224,225</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingInvitee" datatype="html">
-        <source>Waiting for invitee</source>
-        <target>Esperando a la persona invitada</target>
+        <source>Waiting to join</source>
+        <target>Esperando a que entre</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">227,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRevokeInvite" datatype="html">
-        <source> Revoke invitation </source>
-        <target>Revocar invitación</target>
+        <source> Cancel invitation </source>
+        <target>Cancelar invitación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">240,241</context>
@@ -7273,8 +7203,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRefreshMembers" datatype="html">
-        <source> Refresh members and invitations </source>
-        <target>Actualizar integrantes e invitaciones</target>
+        <source> Refresh </source>
+        <target>Actualizar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">346,350</context>
@@ -7321,8 +7251,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdMemberApproved" datatype="html">
-        <source>You approved the device. Ask the invitee to finish linking it.</source>
-        <target>Aprobaste el dispositivo. Pídele a la persona invitada que termine de vincularlo.</target>
+        <source>Done. Ask <x id="name" equiv-text="review.label"/> to tap “Finish joining.”</source>
+        <target>Listo. Pídele a <x id="name" equiv-text="review.label"/> que toque «Terminar de unirme».</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
           <context context-type="linenumber">303</context>
@@ -7542,14 +7472,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
           <context context-type="linenumber">191,193</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdNoOldBackups" datatype="html">
-        <source>There are no older backups to remove.</source>
-        <target>No hay respaldos anteriores que quitar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-recovery.html</context>
-          <context context-type="linenumber">195,200</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdBackupRetired" datatype="html">
@@ -9631,6 +9553,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
           <context context-type="linenumber">48,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdReviewOnlyInvited" datatype="html">
+        <source>Approve only if you invited this person and they gave you the code.</source>
+        <target>Aprueba solo si tú invitaste a esta persona y te dio el código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
+          <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultReviewOnlyYours" datatype="html">
@@ -12049,8 +11979,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdPutIn" datatype="html">
-        <source><x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> contributed</source>
-        <target><x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> de aportación</target>
+        <source> Contributed <x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> </source>
+        <target>Aportó <x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">87,88</context>
@@ -12244,16 +12174,8 @@
           <context context-type="linenumber">291,293</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalOriginalMovement" datatype="html">
-        <source>Original movement</source>
-        <target>Movimiento original</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
-          <context context-type="linenumber">16,19</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="personalActivityTitle" datatype="html">
-        <source> AI assistant activity </source>
+        <source>AI assistant activity</source>
         <target>Actividad de tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/activity/personal-activity-panel.html</context>
@@ -13038,6 +12960,262 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/verify-heading/verify-heading.ts</context>
           <context context-type="linenumber">14,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalRevisionBefore" datatype="html">
+        <source>Before</source>
+        <target>Antes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">29,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalRevisionNow" datatype="html">
+        <source>Now</source>
+        <target>Ahora</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movement-history/movement-history.html</context>
+          <context context-type="linenumber">15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shoppingEmptyBenefit" datatype="html">
+        <source>Plan what to buy and see how much it may cost.</source>
+        <target>Planea qué comprar y calcula cuánto gastarás.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
+          <context context-type="linenumber">55,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBalanceInvalid" datatype="html">
+        <source>Enter a valid balance in this currency.</source>
+        <target>Escribe un saldo válido en esta moneda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">301</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMissingBalances" datatype="html">
+        <source>Balance missing for <x id="INTERPOLATION" equiv-text="{{ missingNames() }}"/>.</source>
+        <target>Falta el saldo de <x id="INTERPOLATION" equiv-text="{{ missingNames() }}"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">138,141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtAmount" datatype="html">
+        <source>How much do you owe?</source>
+        <target>¿Cuánto debes?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalSaveBalance" datatype="html">
+        <source> Save balance </source>
+        <target>Guardar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">280,281</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBackAddGoal" datatype="html">
+        <source>Back to Add goal</source>
+        <target>Volver a Agregar meta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
+          <context context-type="linenumber">204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddWhatYouHave" datatype="html">
+        <source>Add what you have</source>
+        <target>Agrega cuánto tienes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">56,57</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal-index/personal-index.ts</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalWithoutBalance" datatype="html">
+        <source>No balance yet</source>
+        <target>Sin saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">172,174</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalChangeBalance" datatype="html">
+        <source> Change balance </source>
+        <target>Cambiar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">265,268</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalGoalsEmpty" datatype="html">
+        <source>Set money aside for a goal and see your progress.</source>
+        <target>Aparta dinero para una meta y ve cuánto llevas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/goals/goals.html</context>
+          <context context-type="linenumber">123,126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalTodayBalanceLabel" datatype="html">
+        <source>Today’s balance</source>
+        <target>Saldo de hoy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">271</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAccountsEmpty" datatype="html">
+        <source>See how much you have across your accounts.</source>
+        <target>Ve cuánto tienes entre todas tus cuentas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">52,54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBudgetEmptyBenefit" datatype="html">
+        <source>Plan what to spend and see what you have left.</source>
+        <target>Planea cuánto gastar y ve cuánto te queda.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">139,142</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtEmpty" datatype="html">
+        <source>See how much you owe and plan your payments.</source>
+        <target>Ve cuánto debes y planea tus pagos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">50,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalMovementsEmptyBenefit" datatype="html">
+        <source>See where your money goes as you add movements.</source>
+        <target>Agrega movimientos para ver en qué gastas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">199,201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddBalance" datatype="html">
+        <source> Add balance </source>
+        <target>Agregar saldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">59,61</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">218,220</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalBalanceToday" datatype="html">
+        <source>How much do you have in this account today?</source>
+        <target>¿Cuánto tienes hoy en esta cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">215,216</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCreateHeading" datatype="html">
+        <source> Create your Household </source>
+        <target>Crea tu Hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">32,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFullHistory" datatype="html">
+        <source>What will I be able to see?</source>
+        <target>¿Qué voy a poder ver?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">21,23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteShareError" datatype="html">
+        <source>We couldn’t share the link. Copy it to send it yourself.</source>
+        <target>No pudimos compartir el enlace. Cópialo para enviarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">199</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdProfileCurrency" datatype="html">
+        <source>Currency</source>
+        <target>Moneda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">288,289</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdProfileName" datatype="html">
+        <source>Your name</source>
+        <target>Tu nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">282</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSameUnlock" datatype="html">
+        <source>Open it the same way as your private space.</source>
+        <target>Lo abres igual que tu espacio personal.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
+          <context context-type="linenumber">116,117</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSendLink" datatype="html">
+        <source>Send this link to <x id="INTERPOLATION" equiv-text="{{ link.name }}"/>.</source>
+        <target>Mándale este enlace a <x id="INTERPOLATION" equiv-text="{{ link.name }}"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">229,230</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdShareInvite" datatype="html">
+        <source> Share link </source>
+        <target>Compartir enlace</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">239,242</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdWantsToJoin" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ inviteName(invite) }}"/> wants to join</source>
+        <target><x id="INTERPOLATION" equiv-text="{{ inviteName(invite) }}"/> quiere entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddExpense" datatype="html">
+        <source>Add expense</source>
+        <target>Agregar gasto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddIncome" datatype="html">
+        <source>Add income</source>
+        <target>Agregar ingreso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalAddTransfer" datatype="html">
+        <source>Add transfer</source>
+        <target>Agregar transferencia</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">52,54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="googleExistingAccount" datatype="html">

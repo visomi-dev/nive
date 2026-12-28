@@ -209,7 +209,7 @@ async function checkLinks(
 ): Promise<void> {
   await expect(links).toHaveCount(destinations.length);
 
-  const titleX = await textLeft(title);
+  const { left: titleX } = await textBounds(title);
   let previousBottom: number | undefined;
 
   if (primary) {
@@ -227,20 +227,24 @@ async function checkLinks(
 
     expect(box.height).toBeGreaterThanOrEqual(44);
 
-    let linkX: number;
+    if (alignment === 'account') {
+      const line = link.locator('..');
+      const lineBox = await visibleBox(line);
+      const text = await textBounds(line);
 
-    if (alignment === 'row') {
-      await expect(link).toHaveClass(/\bworkspace-row\b/);
+      expect(Math.abs(lineBox.x - titleX)).toBeLessThanOrEqual(1);
 
-      linkX = box.x;
+      expect(Math.abs(text.left + text.width / 2 - (lineBox.x + lineBox.width / 2))).toBeLessThanOrEqual(1);
     } else {
-      const alignedLink = alignment === 'account' ? link.locator('..') : link;
-      const textX = await textLeft(alignedLink);
+      if (alignment === 'row') {
+        await expect(link).toHaveClass(/\bworkspace-row\b/);
+      }
 
-      linkX = textX;
+      const text = await textBounds(link);
+      const linkX = alignment === 'row' ? box.x : text.left;
+
+      expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
     }
-
-    expect(Math.abs(linkX - titleX)).toBeLessThanOrEqual(1);
 
     if (previousBottom !== undefined) {
       expect(box.y - previousBottom).toBeGreaterThanOrEqual(index === 0 ? 0 : minimumGap);
@@ -262,13 +266,15 @@ async function visibleBox(locator: Locator) {
   return box;
 }
 
-function textLeft(locator: Locator): Promise<number> {
+function textBounds(locator: Locator): Promise<{ left: number; width: number }> {
   return locator.evaluate((element) => {
     const range = document.createRange();
 
     range.selectNodeContents(element);
 
-    return range.getBoundingClientRect().left;
+    const { left, width } = range.getBoundingClientRect();
+
+    return { left, width };
   });
 }
 

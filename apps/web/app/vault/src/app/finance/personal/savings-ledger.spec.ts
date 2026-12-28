@@ -45,7 +45,7 @@ it('reviews dated values and goals next to their destination account', async () 
   await fixture.whenStable();
 
   expect(ledger().valuations).toEqual([{ accountId: savingsId, date: '2026-10-31', valueMinor: '12000' }]);
-  expect(savings.textContent).toContain('Latest value MXN\u00a0120.00');
+  expect(savings.textContent).toContain('Latest value $120');
   expect(savings.textContent).toContain('We’ll use this value to calculate your return.');
 
   fill(`${prefix}-goal-name`, 'Synthetic reserve');
@@ -62,7 +62,7 @@ it('reviews dated values and goals next to their destination account', async () 
   await fixture.whenStable();
 
   expect(ledger().goals).toMatchObject([{ name: 'Synthetic reserve', accountId: savingsId, targetMinor: '15000' }]);
-  expect(savings.textContent).toContain('MXN\u00a00.00 of MXN\u00a0150.00');
+  expect(savings.textContent).toContain('$0 of $150');
   expect(ledger().movements).toHaveLength(1);
 });
 

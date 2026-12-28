@@ -150,7 +150,7 @@ it('shows a planned transfer in the opposite statement group and validates both 
   await fixture.whenStable();
 
   expect((second.nativeElement as HTMLElement).querySelector('li')?.textContent).toContain(
-    '2026-11-04 · Synthetic payment · Synthetic funding → Synthetic card',
+    'Nov 4, 2026 · Synthetic payment · Synthetic funding → Synthetic card',
   );
 
   fixture.debugElement

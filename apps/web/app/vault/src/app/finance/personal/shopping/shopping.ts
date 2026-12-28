@@ -25,13 +25,14 @@ import {
 } from '@nive/finance';
 import { Button, Checkbox, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, localDate } from '../ledger-view';
-import { PersonalActionRow } from '../personal-action-row';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 
@@ -45,7 +46,8 @@ type Focus = { kind: 'editor' } | { kind: 'list'; id: string };
   selector: 'app-personal-shopping',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    PersonalActionRow,
+    WelcomeArt,
+    ActionRow,
     WorkspaceBackLink,
     Button,
     LinkButton,

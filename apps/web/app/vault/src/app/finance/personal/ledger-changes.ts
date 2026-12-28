@@ -12,6 +12,7 @@ import {
   maxShoppingItems,
   maxShoppingLists,
   remainingLedgerMovements,
+  setAccountBalance,
   type FinanceOperation,
   type Ledger,
 } from '@nive/finance';
@@ -164,6 +165,20 @@ export class LedgerChanges {
     }
 
     return commit();
+  }
+
+  async setBalance(id: string, minor: string, today: string): Promise<void> {
+    if (this.busy()) {
+      throw new Error('ledger_busy');
+    }
+
+    this.writing.set(true);
+
+    try {
+      await this.store.update((ledger) => setAccountBalance(ledger, id, minor, today));
+    } finally {
+      this.writing.set(false);
+    }
   }
 
   private async commit(

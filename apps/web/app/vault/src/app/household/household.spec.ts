@@ -1,3 +1,4 @@
+import { Session } from '@nive/web-angular/auth/session/session';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -48,7 +49,13 @@ it.each(['first open', 'later pull'])('shows the Household view after a corrupt 
     },
   };
 
-  TestBed.configureTestingModule({ imports: [Household], providers: [provideRouter([])] });
+  const session = new AbortController();
+
+  TestBed.configureTestingModule({
+    imports: [Household],
+    providers: [provideRouter([]), { provide: Session, useValue: { cancellation: () => session.signal } }],
+  });
+
   TestBed.overrideComponent(Household, {
     set: {
       providers: [

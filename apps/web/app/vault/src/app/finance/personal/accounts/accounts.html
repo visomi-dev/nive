@@ -8,12 +8,14 @@
         appUI
         app-workspace-back-link
         underline="none"
-        [routerLink]="topic"
+        [routerLink]="fromGoal() ? '/personal/goals/add' : topic"
         queryParamsHandling="preserve"
         [fragment]="id() === 'add' ? undefined : (id() ?? undefined)"
-        [attr.aria-label]="backToTopic"
+        [attr.aria-label]="fromGoal() ? backToGoal : backToTopic"
       >
-        @if (debts) {
+        @if (fromGoal()) {
+          <ng-container i18n="@@personalTopicGoals">Goals</ng-container>
+        } @else if (debts) {
           <ng-container i18n="@@personalTopicDebts">Debts</ng-container>
         } @else {
           <ng-container i18n="@@personalTopicAccounts">Accounts</ng-container>
@@ -42,7 +44,36 @@
         }
       </h1>
 
-      @if (totals().length) {
+      <ng-container [ngTemplateOutlet]="accountStatus" />
+
+      @if (!records().length) {
+        <app-welcome-art
+          [kind]="debts ? 'debt' : 'account'"
+          prefix="personal-accounts-empty"
+          class="block w-full max-w-48"
+        />
+
+        @if (debts) {
+          <p appUI i18n="@@personalDebtEmpty">See how much you owe and plan your payments.</p>
+        } @else {
+          <p appUI i18n="@@personalAccountsEmpty">See how much you have across your accounts.</p>
+        }
+      } @else if (!totals().length && missingBalances().length) {
+        <div class="space-y-3 rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+          <p appUI i18n="@@personalAddWhatYouHave">Add what you have</p>
+
+          <a
+            appUI="button"
+            class="w-full sm:w-fit"
+            routerLink="/personal/accounts/detail"
+            [fragment]="missingBalances()[0].id"
+            queryParamsHandling="preserve"
+            i18n="@@personalAddBalance"
+          >
+            Add balance
+          </a>
+        </div>
+      } @else if (totals().length) {
         <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
           @if (debts) {
             <p appUI i18n="@@personalIndexOwed">Still to pay</p>
@@ -52,7 +83,7 @@
 
           @for (total of totals(); track total.currency) {
             <p class="text-3xl font-bold wrap-anywhere tabular-nums">
-              {{ total.minor | ledgerMoney: total.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              {{ total.minor | ledgerMoney: total.currency : currencyDisplay() : true }}
             </p>
           }
 
@@ -62,73 +93,6 @@
             <p appUI tone="muted" uiSize="sm" i18n="@@personalActiveOnly">Active accounts only</p>
           }
         </div>
-      }
-
-      @if (!debts && breakdown().length) {
-        <details>
-          <summary class="min-h-11 cursor-pointer py-3 font-medium ui-focus-ring" i18n="@@personalPeriodTotals">
-            Balance breakdown
-          </summary>
-
-          <ul class="mt-3 grid gap-3 sm:grid-cols-2">
-            @for (total of breakdown(); track total.id) {
-              <li class="min-w-0 wrap-anywhere">
-                <h3 appUI uiSize="sm">{{ total.name }}</h3>
-
-                <dl class="grid gap-1">
-                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                    <dt i18n="@@personalPeriodOpening">Starting balance</dt>
-
-                    <dd class="ms-auto max-w-full text-end tabular-nums">
-                      {{ total.opening | ledgerMoney: total.currency }}
-                    </dd>
-                  </div>
-
-                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                    <dt i18n="@@personalPeriodChange">Net change</dt>
-
-                    <dd class="ms-auto max-w-full text-end tabular-nums">
-                      {{ total.change | ledgerMoney: total.currency }}
-                    </dd>
-                  </div>
-
-                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                    <dt i18n="@@personalPeriodClosing">Ending balance</dt>
-
-                    <dd class="ms-auto max-w-full text-end tabular-nums">
-                      {{ total.balanceMinor | ledgerMoney: total.currency }}
-                    </dd>
-                  </div>
-
-                  @if (total.matched !== undefined) {
-                    <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
-                      <dt i18n="@@personalFilteredChange">From matching movements</dt>
-
-                      <dd class="ms-auto max-w-full text-end tabular-nums">
-                        {{ total.matched | ledgerMoney: total.currency }}
-                      </dd>
-                    </div>
-                  }
-                </dl>
-              </li>
-            }
-          </ul>
-        </details>
-      }
-
-      @if (debts) {
-        <a appUI="button" routerLink="/personal/debts/add" queryParamsHandling="preserve" i18n="@@personalAddDebt">
-          Add debt
-        </a>
-      } @else {
-        <a
-          appUI="button"
-          routerLink="/personal/accounts/add"
-          queryParamsHandling="preserve"
-          i18n="@@personalAccountAdd"
-        >
-          Add account
-        </a>
       }
     } @else {
       @for (screen of [id()!]; track screen) {
@@ -149,6 +113,8 @@
             <ng-container i18n="@@personalItemUnavailable">This item isn’t available.</ng-container>
           }
         </h1>
+
+        <ng-container [ngTemplateOutlet]="accountStatus" />
       }
     }
   } @else if (!embedded()) {
@@ -163,12 +129,20 @@
     >
       Accounts and balances
     </h2>
+
+    <ng-container [ngTemplateOutlet]="accountStatus" />
+  } @else {
+    <ng-container [ngTemplateOutlet]="accountStatus" />
   }
 
   @if (monthInView(); as date) {
     <p appUI tone="muted" i18n="@@personalClosingBalances">Closing balances for {{ date | ledgerDate: true }}</p>
   } @else if (!route.routed && !embedded()) {
     <p appUI tone="muted" i18n="@@personalAllBalances">Balances across all dates</p>
+  }
+
+  @if (route.routed && !id() && missingBalances().length) {
+    <p appUI tone="muted" i18n="@@personalMissingBalances">Balance missing for {{ missingNames() }}.</p>
   }
 
   @if (!embedded() && id() !== 'add') {
@@ -196,16 +170,20 @@
                 </span>
               </span>
 
-              @let display = multipleCurrencies() ? 'code' : 'own';
+              @let display = currencyDisplay();
               @if (recordedOwed(account); as owed) {
                 <span class="ms-auto font-semibold tabular-nums" i18n="@@personalRowOwed">
                   You owe {{ owed | ledgerMoney: account.currency : display : true }}
                 </span>
+              } @else if (account.withoutBalance) {
+                <span class="ms-auto font-semibold" i18n="@@personalWithoutBalance">No balance yet</span>
               } @else {
                 <span class="ms-auto font-semibold tabular-nums">
                   {{ account.balanceMinor | ledgerMoney: account.currency : display : true }}
                 </span>
               }
+
+              <span aria-hidden="true">›</span>
             </a>
           </li>
         } @else if (!route.routed || id() === account.id) {
@@ -217,6 +195,36 @@
             [class.py-3]="!route.routed"
           >
             @if (route.routed) {
+              <div class="space-y-3 rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+                @if (recordedOwed(account); as owed) {
+                  <p appUI i18n="@@personalAccountAmountOwed">Amount owed</p>
+
+                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+                    {{ owed | ledgerMoney: account.currency : currencyDisplay() : true }}
+                  </p>
+                } @else if (account.withoutBalance && account.archived) {
+                  <p appUI i18n="@@personalWithoutBalance">No balance yet</p>
+                } @else if (account.withoutBalance) {
+                  <p appUI i18n="@@personalBalanceToday">How much do you have in this account today?</p>
+
+                  @if (!editing()) {
+                    <button
+                      appUI
+                      type="button"
+                      class="w-full sm:w-fit"
+                      [disabled]="!canWrite()"
+                      (click)="startBalance(account)"
+                      i18n="@@personalAddBalance"
+                    >
+                      Add balance
+                    </button>
+                  }
+                } @else {
+                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+                    {{ account.balanceMinor | ledgerMoney: account.currency : currencyDisplay() : true }}
+                  </p>
+                }
+              </div>
               @let type = profileLabel(account);
               @if (type !== account.name || account.archived) {
                 <p appUI tone="muted">
@@ -233,28 +241,16 @@
                   }
                 </p>
               }
-
-              <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
-                @if (recordedOwed(account); as owed) {
-                  <p appUI i18n="@@personalAccountAmountOwed">Amount owed</p>
-
-                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
-                    {{ owed | ledgerMoney: account.currency : 'own' : true }}
-                  </p>
-                } @else {
-                  <p class="text-3xl font-bold wrap-anywhere tabular-nums">
-                    {{ account.balanceMinor | ledgerMoney: account.currency : 'own' : true }}
-                  </p>
-                }
-              </div>
             } @else {
               <p appUI>
                 <span class="font-medium">{{ account.name }}</span>
                 &ngsp;
                 @if (recordedOwed(account); as owed) {
-                  <span i18n="@@personalRecordedOwed">· Amount owed {{ owed | ledgerMoney: account.currency }}</span>
+                  <span i18n="@@personalRecordedOwed">
+                    · Amount owed {{ owed | ledgerMoney: account.currency : currencyDisplay() : true }}
+                  </span>
                 } @else {
-                  <span>· {{ account.balanceMinor | ledgerMoney: account.currency }}</span>
+                  <span>· {{ account.balanceMinor | ledgerMoney: account.currency : currencyDisplay() : true }}</span>
                 }
 
                 @if (account.profile) {
@@ -269,12 +265,16 @@
 
             @if (account.profile?.kind === 'debt' && !account.archived) {
               @if (fragmentInView() === debtPlanFragment(account.id)) {
-                <app-account-debt-plan [account]="account" [editable]="canWrite() && !editing()" />
+                <app-account-debt-plan
+                  [currency-display]="currencyDisplay()"
+                  [account]="account"
+                  [editable]="canWrite() && !editing()"
+                />
               } @else {
                 <a
                   appUI="button"
                   [variant]="route.routed && !editing() ? 'primary' : 'secondary'"
-                  class="justify-self-start"
+                  class="w-full sm:w-fit"
                   routerLink="/personal/debts/detail"
                   [fragment]="debtPlanFragment(account.id)"
                   i18n="@@personalBuildDebtPlan"
@@ -285,10 +285,25 @@
             }
 
             <div [class]="route.routed ? 'grid' : 'flex flex-wrap gap-2'">
+              @if (route.routed && !account.archived && account.profile?.kind !== 'debt') {
+                <button
+                  app-action-row
+                  icon="account"
+                  type="button"
+                  [disabled]="!canWrite() || editing()"
+                  (click)="startBalance(account)"
+                  i18n="@@personalChangeBalance"
+                >
+                  Change balance
+                </button>
+              }
+
               <button
                 appUI
                 type="button"
-                [appPersonalActionRow]="route.routed"
+                app-action-row
+                [row]="route.routed"
+                icon="edit"
                 [variant]="route.routed ? 'ghost' : 'secondary'"
                 [attr.aria-label]="renameLabel(account.name)"
                 [disabled]="!canWrite() || editing()"
@@ -302,7 +317,9 @@
                 <button
                   appUI
                   type="button"
-                  [appPersonalActionRow]="route.routed"
+                  app-action-row
+                  [row]="route.routed"
+                  icon="settings"
                   [variant]="route.routed ? 'ghost' : 'secondary'"
                   [attr.aria-label]="profileEditLabel(account.name)"
                   [disabled]="!canWrite() || editing()"
@@ -311,8 +328,85 @@
                 >
                   Edit account type
                 </button>
+
+                <button
+                  appUI
+                  #archiveAccount="appButton"
+                  [uiBusyPaused]="!!ledgerReview.pending()"
+                  uiBusyDelay="300"
+                  type="button"
+                  app-action-row
+                  [row]="route.routed"
+                  icon="archive"
+                  [variant]="route.routed ? 'ghost' : 'secondary'"
+                  [attr.aria-label]="archiveLabel(account.name)"
+                  [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
+                  (click)="archiveAccount.track(archive(account))"
+                  i18n="@@personalArchive"
+                >
+                  Archive account
+                </button>
               }
             </div>
+
+            @if (editingBalance(); as balance) {
+              @if (balance.id === account.id) {
+                <form
+                  novalidate
+                  class="grid gap-3"
+                  (submit)="saveCurrentBalance.track(saveBalance($event, balanceInput.value, account))"
+                >
+                  <app-field
+                    control-id="personal-balance-today"
+                    label="Today’s balance"
+                    i18n-label="@@personalTodayBalanceLabel"
+                    data-show-error
+                    [manual-error]="balanceError()"
+                    #balanceField="appField"
+                  >
+                    <input
+                      #balanceInput
+                      appUI
+                      id="personal-balance-today"
+                      inputmode="decimal"
+                      required
+                      maxlength="23"
+                      [value]="balance.value"
+                      [readOnly]="saving()"
+                      [attr.aria-describedby]="balanceField.describedBy()"
+                      [attr.aria-invalid]="balanceError() ? 'true' : null"
+                      (input)="balanceError.set('')"
+                    />
+                  </app-field>
+
+                  <div class="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      appUI
+                      #saveCurrentBalance="appButton"
+                      uiBusyDelay="300"
+                      type="submit"
+                      class="w-full sm:w-fit"
+                      [disabled]="!saveCurrentBalance.pending() && !canWrite()"
+                      i18n="@@personalSaveBalance"
+                    >
+                      Save balance
+                    </button>
+
+                    <button
+                      appUI
+                      type="button"
+                      variant="secondary"
+                      class="w-full sm:w-fit"
+                      [disabled]="saving()"
+                      (click)="cancelBalance(account.id)"
+                      i18n="@@personalCancel"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              }
+            }
 
             @if (isSavingsDestination(account.profile)) {
               <section class="space-y-2" [attr.aria-labelledby]="route.routed ? 'personal-value-history' : null">
@@ -321,6 +415,7 @@
                 }
 
                 <app-account-savings
+                  [currency-display]="currencyDisplay()"
                   [account]="account"
                   [show-goals]="!route.routed"
                   [through]="savingsDate()"
@@ -355,12 +450,13 @@
                     />
                   </app-field>
 
-                  <div class="flex flex-wrap gap-2">
+                  <div class="flex flex-col gap-2 sm:flex-row">
                     <button
                       appUI
                       #saveName="appButton"
                       uiBusyDelay="300"
                       type="submit"
+                      class="w-full sm:w-fit"
                       [disabled]="!saveName.pending() && !canWrite()"
                       i18n="@@personalSaveName"
                     >
@@ -371,6 +467,7 @@
                       appUI
                       type="button"
                       variant="secondary"
+                      class="w-full sm:w-fit"
                       [disabled]="!canWrite()"
                       (click)="cancelRename(account.id)"
                       i18n="@@personalCancel"
@@ -394,13 +491,14 @@
                     />
                   </fieldset>
 
-                  <div class="flex flex-wrap gap-2">
+                  <div class="flex flex-col gap-2 sm:flex-row">
                     <button
                       appUI
                       #saveProfile="appButton"
                       [uiBusyPaused]="!!ledgerReview.pending()"
                       uiBusyDelay="300"
                       type="submit"
+                      class="w-full sm:w-fit"
                       [disabled]="!saveProfile.pending() && !canWrite()"
                     >
                       <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
@@ -410,6 +508,7 @@
                       appUI
                       type="button"
                       variant="secondary"
+                      class="w-full sm:w-fit"
                       [disabled]="saving()"
                       (click)="cancelProfileEdit(account.id)"
                       i18n="@@personalCancel"
@@ -420,38 +519,94 @@
                 </form>
               }
             }
-
-            @if (!account.archived) {
-              <div>
-                <button
-                  appUI
-                  #archiveAccount="appButton"
-                  [uiBusyPaused]="!!ledgerReview.pending()"
-                  uiBusyDelay="300"
-                  type="button"
-                  [appPersonalActionRow]="route.routed"
-                  [variant]="route.routed ? 'ghost' : 'secondary'"
-                  [attr.aria-label]="archiveLabel(account.name)"
-                  [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
-                  (click)="archiveAccount.track(archive(account))"
-                  i18n="@@personalArchive"
-                >
-                  Archive account
-                </button>
-              </div>
-            }
           </li>
         }
-      } @empty {
-        <li>
-          @if (debts) {
-            <ng-container i18n="@@personalNothingHere">Nothing here yet.</ng-container>
-          } @else {
-            <ng-container i18n="@@personalAccountEmpty">Add an account to get started.</ng-container>
-          }
-        </li>
       }
     </ul>
+  }
+
+  @if (route.routed && !id()) {
+    @if (!debts && breakdown().length) {
+      <details>
+        <summary app-action-row icon="account" i18n="@@personalPeriodTotals">Balance breakdown</summary>
+
+        <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+          @for (total of breakdown(); track total.id) {
+            <li class="min-w-0 wrap-anywhere">
+              <h3 appUI uiSize="sm">{{ total.name }}</h3>
+
+              <dl class="grid gap-1">
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodOpening">Starting balance</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.opening | ledgerMoney: total.currency : currencyDisplay() : true }}
+                  </dd>
+                </div>
+
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodChange">Net change</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.change | ledgerMoney: total.currency : currencyDisplay() : true }}
+                  </dd>
+                </div>
+
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodClosing">Ending balance</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.balanceMinor | ledgerMoney: total.currency : currencyDisplay() : true }}
+                  </dd>
+                </div>
+
+                @if (total.matched !== undefined) {
+                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                    <dt i18n="@@personalFilteredChange">From matching movements</dt>
+
+                    <dd class="ms-auto max-w-full text-end tabular-nums">
+                      {{ total.matched | ledgerMoney: total.currency : currencyDisplay() : true }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+      </details>
+    }
+
+    @if (debts) {
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        routerLink="/personal/debts/add"
+        queryParamsHandling="preserve"
+        i18n="@@personalAddDebt"
+      >
+        Add debt
+      </a>
+    } @else if (!totals().length && missingBalances().length) {
+      <a
+        app-action-row
+        icon="account"
+        routerLink="/personal/accounts/add"
+        queryParamsHandling="preserve"
+        i18n="@@personalAccountAdd"
+      >
+        Add account
+      </a>
+    } @else {
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        routerLink="/personal/accounts/add"
+        queryParamsHandling="preserve"
+        i18n="@@personalAccountAdd"
+      >
+        Add account
+      </a>
+    }
   }
 
   <form
@@ -511,9 +666,7 @@
       <app-field
         class="min-w-0"
         control-id="personal-account-opening"
-        label="Opening amount"
-        i18n-label="@@personalAccountOpening"
-        [description]="createProfile.debt() ? openingDebtHelp : ''"
+        [label]="createProfile.debt() ? debtOpeningLabel : openingLabel"
         data-show-error
         [manual-error]="amountError()"
         #amountField="appField"
@@ -536,6 +689,7 @@
         prefix="personal-create-profile"
         [currency]="fields.currency().value()"
         [debt-only]="debts"
+        [profile]="fromGoal() ? savingsProfile : undefined"
       />
 
       <button
@@ -544,7 +698,7 @@
         [uiBusyPaused]="!!ledgerReview.pending()"
         uiBusyDelay="300"
         type="submit"
-        class="justify-self-start"
+        class="w-full sm:w-fit"
         [disabled]="!saveAccount.pending() && !canWrite()"
       >
         {{ addAccountLabel }}
@@ -555,7 +709,11 @@
   @if (saveError(); as message) {
     <p appUI role="alert">{{ message }}</p>
   }
+</section>
 
+<app-ledger-confirmation #ledgerReview />
+
+<ng-template #accountStatus>
   <p appUI role="status" [class.sr-only]="!saved()">
     @switch (saved()) {
       @case ('added') {
@@ -566,6 +724,4 @@
       }
     }
   </p>
-</section>
-
-<app-ledger-confirmation #ledgerReview />
+</ng-template>

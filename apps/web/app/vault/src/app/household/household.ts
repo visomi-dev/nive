@@ -1,8 +1,10 @@
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { LoadingStatus } from '@nive/web-angular/ui/feedback/loading-status';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   afterRenderEffect,
+  effect,
   computed,
   inject,
   input,
@@ -31,6 +33,7 @@ import {
 } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { PersonalCurrency } from '../finance/personal/personal-currency';
 import { VaultDevices } from '../vault/devices/vault-devices';
 import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
@@ -55,6 +58,7 @@ import { HouseholdRecovery } from './members/household-recovery';
 @Component({
   selector: 'app-household',
   imports: [
+    ActionRow,
     LoadingStatus,
     VaultDevices,
     PinRetirement,
@@ -94,6 +98,7 @@ export class Household {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly personalCurrency = inject(PersonalCurrency);
 
   private readonly members = viewChild(HouseholdMembers);
 
@@ -114,6 +119,7 @@ export class Household {
   protected readonly month = signal(localCalendarDate().slice(0, 7));
   protected readonly discovery = signal<'create' | 'retry' | null>(null);
   protected readonly profileError = signal(false);
+  protected readonly hasPasskey = signal(false);
   protected readonly copyTarget = linkedSignal({
     source: () => ({ screen: this.screen(), movement: this.sharedMovementId(), step: this.step() }),
     computation: (): { target: VaultTarget; destination: HouseholdCopyDestination } | null => null,
@@ -172,6 +178,13 @@ export class Household {
   );
   protected readonly canCreateHousehold = computed(
     () => this.workspace.bindingLoaded() && !this.workspace.target() && this.workspace.objectBackups(),
+  );
+  protected readonly defaultCurrency = computed(() =>
+    this.workspace.canResumePersonal() ? this.personalCurrency.currency() : '',
+  );
+  protected readonly showProfile = computed(
+    () =>
+      this.workspace.vaultReady() && !this.store.ledger() && this.store.needsProfile() && this.store.canRenameOwner(),
   );
 
   protected readonly currencies = currency.options;
@@ -304,6 +317,21 @@ export class Household {
       this.ledgerView()?.focusHeading();
     }
   }
+
+  private readonly readPasskeyAvailability = effect((onCleanup) => {
+    if (!this.workspace.canInitialize()) {
+      return;
+    }
+
+    const check = new AbortController();
+
+    onCleanup(() => check.abort());
+    void this.workspace.hasAccountPasskey(check.signal).then((available) => {
+      if (!check.signal.aborted) {
+        this.hasPasskey.set(available);
+      }
+    });
+  });
 
   private readonly startCopy = afterRenderEffect({
     write: () => {

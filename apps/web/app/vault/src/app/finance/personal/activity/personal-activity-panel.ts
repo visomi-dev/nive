@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, LOCALE_ID, effect, inject, signal, untracked } from '@angular/core';
 import { Button, Card, Text } from '@nive/web-angular/ui';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 
 import type { ActivityAction } from '../../../db/personal-activity';
 import { formatLedgerMoney, movementName } from '../ledger-view';
@@ -13,7 +14,7 @@ import { PersonalActivityState } from './personal-activity-state';
   selector: 'app-personal-activity-panel',
   host: { '[hidden]': '!activity.visible()' },
   templateUrl: './personal-activity-panel.html',
-  imports: [Button, Card, DatePipe, PersonalActivityDisclosure, Text],
+  imports: [ActionRow, Button, Card, DatePipe, PersonalActivityDisclosure, Text],
 })
 export class PersonalActivityPanel {
   private readonly locale = inject(LOCALE_ID);

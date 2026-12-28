@@ -1,4 +1,5 @@
-import { DOCUMENT, Location } from '@angular/common';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { DOCUMENT, Location, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -54,7 +55,19 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 
 @Component({
   selector: 'app-household-members',
-  imports: [LoadingSkeleton, Button, Field, Heading, Input, PinInput, Text, PairingRequestDetails, NavigationHeading],
+  imports: [
+    ActionRow,
+    NgTemplateOutlet,
+    LoadingSkeleton,
+    Button,
+    Field,
+    Heading,
+    Input,
+    PinInput,
+    Text,
+    PairingRequestDetails,
+    NavigationHeading,
+  ],
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
@@ -77,6 +90,7 @@ export class HouseholdMembers {
   private readonly copyButton = viewChild<ElementRef<HTMLElement>>('copyButton');
   private readonly passkey = new ExamplePairingPasskey(this.view!);
   private readonly unnamedMember = $localize`:@@householdUnnamedMember:Household member`;
+  private readonly shareFailed = stateSignal(false);
 
   private invitationOpened = false;
 
@@ -85,10 +99,16 @@ export class HouseholdMembers {
 
   protected readonly primaryPin = computed(() => this.workspace.unlockMethod() === 'pin-argon2id');
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
+  protected readonly canShare = computed(() => typeof this.view?.navigator.share === 'function' && !this.shareFailed());
+  protected readonly firstReadyInvite = computed(() =>
+    this.phase() === 'ready'
+      ? this.roster.directory()?.invites.find(({ enrollmentReady }) => enrollmentReady)
+      : undefined,
+  );
 
   protected readonly error = stateSignal('');
   protected readonly status = stateSignal('');
-  protected readonly newLink = stateSignal('');
+  protected readonly newLink = stateSignal<{ url: string; name: string } | null>(null);
   protected readonly removal = stateSignal<Member | null>(null);
   protected readonly review = stateSignal<Review | null>(null);
   protected readonly pin = stateSignal('');
@@ -164,7 +184,8 @@ export class HouseholdMembers {
       const link = new URL(this.location.prepareExternalUrl('/household/invite'), this.view!.location.origin);
 
       link.hash = new URLSearchParams({ tenantId: target.tenantId, scopeId: target.scopeId, ...result }).toString();
-      this.newLink.set(link.href);
+      this.shareFailed.set(false);
+      this.newLink.set({ url: link.href, name });
       this.hasCreatedInvite.set(true);
       this.focus.set('copy');
       form.reset();
@@ -173,19 +194,46 @@ export class HouseholdMembers {
     });
   }
 
-  protected async copy(): Promise<void> {
+  protected async share(): Promise<void> {
+    const link = this.newLink();
+
+    if (!link || !this.canShare() || !this.view) {
+      return;
+    }
+
     try {
-      await this.view?.navigator.clipboard.writeText(this.newLink());
+      await this.view.navigator.share({ url: link.url });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+
+      this.shareFailed.set(true);
+      this.focus.set('copy');
+      this.error.set($localize`:@@householdInviteShareError:We couldn’t share the link. Copy it to send it yourself.`);
+    }
+  }
+
+  protected async copy(): Promise<void> {
+    const link = this.newLink();
+
+    if (!link || !this.view) {
+      return;
+    }
+
+    this.error.set('');
+
+    try {
+      await this.view.navigator.clipboard.writeText(link.url);
 
       this.status.set($localize`:@@householdInviteCopied:Invitation link copied.`);
-      this.clearLink();
     } catch {
       this.error.set($localize`:@@householdInviteCopyError:We couldn’t copy the link. Select it and copy it.`);
     }
   }
 
   protected clearLink(): void {
-    this.newLink.set('');
+    this.newLink.set(null);
     this.focus.set('heading');
   }
 
@@ -299,9 +347,7 @@ export class HouseholdMembers {
           throw new VaultError('corrupt');
         }
 
-        this.status.set(
-          $localize`:@@householdMemberApproved:You approved the device. Ask the invitee to finish linking it.`,
-        );
+        this.status.set($localize`:@@householdMemberApproved:Done. Ask ${review.label}:name: to tap “Finish joining.”`);
 
         this.closeReview();
 

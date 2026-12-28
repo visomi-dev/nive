@@ -14,12 +14,17 @@
     @for (line of review.applyEffects ? review.plan.group.budgets : []; track $index) {
       <p>
         <span i18n="@@budgetPlanned">Planned</span>
-        · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
+        · {{ budgetPeriod(line).start | ledgerDate }} – {{ budgetPeriod(line).end | ledgerDate }} ·
+        {{ line.category }} ·
         {{ displayMinor(line.limitMinor) }}
         @if (review.after && review.plan.accountId && line.basisMonths.length) {
           ·
           <span i18n="@@importObserved">Observed spending</span>
-          ({{ line.basisMonths.join(', ') }}) ·
+          (
+          @for (month of line.basisMonths; track $index) {
+            {{ month | ledgerDate: true }}{{ $last ? '' : ', ' }}
+          }
+          ) ·
           {{ displayMinor(spending(review.after, review.plan.accountId, line.category, line.basisMonths)) }}
         }
       </p>
@@ -61,7 +66,7 @@
                 @if (row.kind === 'transfer') {
                   ·
                   <span i18n="@@importLinkStatementDate">Statement date</span>
-                  {{ row.date }}
+                  {{ row.date | ledgerDate }}
                 }
 
                 @if (targets().get(decision.targetId); as target) {
@@ -72,14 +77,14 @@
 
             @if (decision.action !== 'skip') {
               @if (kind !== 'transfer') {
-                · {{ row.date }} ·
+                · {{ row.date | ledgerDate }} ·
                 @if (kind === 'expense') {
                   <span i18n="@@personalMovementExpense">Expense</span>
                 } @else if (kind === 'income') {
                   <span i18n="@@personalMovementIncome">Income</span>
                 }
               } @else if (decision.action === 'post') {
-                · {{ row.date }}
+                · {{ row.date | ledgerDate }}
               }
 
               @if (row.category) {
@@ -214,7 +219,7 @@
           }
 
           @if (entry?.recordedOutcome) {
-            <p class="sm:col-span-3">{{ row.date }} · {{ row.note }}</p>
+            <p class="sm:col-span-3">{{ row.date | ledgerDate }} · {{ row.note }}</p>
           } @else if (entry || classificationError()) {
             @if (row.original.cfdi) {
               <p class="sm:col-span-3">
@@ -228,7 +233,9 @@
                     ·
                   }
                 }
-                {{ row.date }} · {{ paymentAmount(row.code + ' ' + row.amount, entry?.settlementAmountMinor) }} ·
+                @let total =
+                  row.original.amountMinor && row.code ? format(row.original.amountMinor, row.code) : row.amount;
+                {{ row.date | ledgerDate }} · {{ paymentAmount(total, entry?.settlementAmountMinor) }} ·
                 {{ row.note }}
               </p>
             } @else {
@@ -421,6 +428,7 @@
         uiBusyDelay="300"
         [uiBusy]="reviewing()"
         type="submit"
+        class="w-full sm:w-fit"
         [disabled]="!reviewing() && (!matched() || busy() || reviewing())"
         i18n="@@personalReviewValues"
       >

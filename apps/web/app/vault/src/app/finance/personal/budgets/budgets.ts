@@ -39,6 +39,8 @@ import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
@@ -58,6 +60,8 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   selector: 'app-personal-budgets',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    WelcomeArt,
+    ActionRow,
     WorkspaceBackLink,
     NgTemplateOutlet,
     NavigationHeading,
@@ -341,7 +345,8 @@ export class Budgets {
   }
 
   protected explanation(line: CarryoverProposal): string {
-    const money = (amount: string) => formatLedgerMoney(amount, line.currency, this.locale);
+    const money = (amount: string) =>
+      formatLedgerMoney(amount, line.currency, this.locale, this.multipleCurrencies() ? 'code' : 'own', true);
     const start = (period: BudgetPeriod) => formatLedgerDate(period.start, this.locale);
     const end = (period: BudgetPeriod) => formatLedgerDate(period.end, this.locale);
 

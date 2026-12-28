@@ -64,7 +64,7 @@ describe('Personal amounts', () => {
   });
 
   it('identifies other currencies and keeps codes for mixed totals', () => {
-    expect(formatLedgerMoney('435000', 'USD', 'en-US', 'own', true)).toMatch(/^USD\s4,350$/);
+    expect(formatLedgerMoney('435000', 'USD', 'en-US', 'own', true)).toBe('$4,350');
     expect(formatLedgerMoney('435000', 'MXN', 'en-US', 'code', true)).toMatch(/^MXN\s4,350$/);
     expect(formatLedgerMoney('4350251', 'KWD', 'en-US', 'own', true)).toMatch(/^KWD\s4,350\.251$/);
   });

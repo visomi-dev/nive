@@ -56,6 +56,7 @@
     @if (!goal.archived) {
       <a
         appUI="button"
+        class="w-full sm:w-fit"
         routerLink="/personal/movements/add/transfer"
         queryParamsHandling="preserve"
         [fragment]="goal.id"
@@ -66,9 +67,8 @@
     }
 
     <a
-      appUI
-      appPersonalActionRow
-      underline="none"
+      app-action-row
+      icon="account"
       routerLink="/personal/accounts/detail"
       [fragment]="goal.accountId"
       queryParamsHandling="preserve"
@@ -78,8 +78,6 @@
       } @else {
         <ng-container i18n="@@personalViewSavingsAccount">View savings account</ng-container>
       }
-
-      <span class="ms-auto" aria-hidden="true">›</span>
     </a>
   } @else if (id() === 'add') {
     @if (accounts().length > 1) {
@@ -96,12 +94,25 @@
 
     @if (target(); as account) {
       @for (entry of [account]; track entry.id) {
-        <app-account-savings [account]="entry" [show-valuation]="false" [editable]="canWrite()" />
+        <app-account-savings
+          [account]="entry"
+          [show-valuation]="false"
+          page-title="personal-goals"
+          [editable]="canWrite()"
+        />
       }
     } @else if (!accounts().length) {
-      <p appUI i18n="@@personalGoalNeedsAccount">Add a savings or investment account first.</p>
+      <app-welcome-art kind="saving" prefix="personal-goal-account-empty" class="block w-full max-w-48" />
 
-      <a appUI="button" routerLink="/personal/accounts/add" queryParamsHandling="preserve" i18n="@@personalAccountAdd">
+      <p appUI i18n="@@personalGoalNeedsAccount">Add a savings account first.</p>
+
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        routerLink="/personal/accounts/add/savings"
+        queryParamsHandling="preserve"
+        i18n="@@personalAccountAdd"
+      >
         Add account
       </a>
     }
@@ -120,7 +131,19 @@
       </div>
     }
 
-    <a appUI="button" routerLink="/personal/goals/add" queryParamsHandling="preserve" i18n="@@personalGoalAdd">
+    @if (!goals().length) {
+      <app-welcome-art kind="saving" prefix="personal-goals-empty" class="block w-full max-w-48" />
+
+      <p appUI i18n="@@personalGoalsEmpty">Set money aside for a goal and see your progress.</p>
+    }
+
+    <a
+      appUI="button"
+      class="w-full sm:w-fit"
+      routerLink="/personal/goals/add"
+      queryParamsHandling="preserve"
+      i18n="@@personalGoalAdd"
+    >
       Add goal
     </a>
 
@@ -147,8 +170,6 @@
             </span>
           </a>
         </li>
-      } @empty {
-        <li><p appUI i18n="@@personalNothingHere">Nothing here yet.</p></li>
       }
     </ul>
   }

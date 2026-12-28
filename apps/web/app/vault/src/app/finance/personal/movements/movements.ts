@@ -14,6 +14,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -41,7 +43,6 @@ import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 import { LocalImport } from '../local-import/local-import';
-import { PersonalActionRow } from '../personal-action-row';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
@@ -58,7 +59,8 @@ const movementStep = 50;
   host: { class: 'block min-w-0' },
   selector: 'app-personal-movements',
   imports: [
-    PersonalActionRow,
+    ActionRow,
+    WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,
     Button,
@@ -276,10 +278,14 @@ export class Movements {
     }
   }
 
+  protected focusTitle(): void {
+    this.heading()?.nativeElement.focus();
+  }
+
   protected clearFilters(): void {
     this.selection.set({});
     this.setMonth('');
-    this.heading()?.nativeElement.focus();
+    this.focusTitle();
   }
 
   protected setMonth(month: string): void {

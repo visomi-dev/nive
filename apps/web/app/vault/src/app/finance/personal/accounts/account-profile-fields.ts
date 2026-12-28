@@ -27,7 +27,7 @@ export function accountType(profile: AccountProfile | undefined): AccountType {
 export function accountTypeLabel(type: AccountType): string {
   switch (type) {
     case 'ordinary':
-      return $localize`:@@personalStandardAccount:Standard account`;
+      return $localize`:@@personalStandardAccount:Everyday account`;
     case 'credit_card':
       return $localize`:@@personalCreditCard:Credit card`;
     case 'fixed_loan':
