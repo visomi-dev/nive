@@ -11,7 +11,7 @@ import { defineConfig } from '@playwright/test';
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
-const origin = `http://vault.nive.localhost:${ports.e2eGateway}`;
+const origin = `http://www.nive.localhost:${ports.e2eGateway}`;
 
 const temporaryRoot = join(workspaceRoot, 'tmp/api-e2e');
 

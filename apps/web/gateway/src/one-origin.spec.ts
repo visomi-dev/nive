@@ -80,6 +80,10 @@ it('routes the shared app and the exact-origin runtime through the gateway', asy
       headers: { location: `${origins.site}/es/` },
     });
 
+    for (const path of ['/api', '/api/', '/api//', '/api/openapi.json', '/API/OpenAPI.json/']) {
+      await expect(call(origins.site, path)).resolves.toMatchObject({ status: 404 });
+    }
+
     await expect(call(origins.auth, '/es/unknown')).resolves.toMatchObject({ status: 404 });
 
     await expect(call(origins.app, '/es/account', undefined, 'POST')).resolves.toMatchObject({ status: 404 });

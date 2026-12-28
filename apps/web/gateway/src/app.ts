@@ -108,6 +108,8 @@ export function createGatewayApp(options: GatewayOptions) {
 
   if (siteOrigin) {
     site.use(['/api', '/app'], rejectForeignOrigin(siteOrigin));
+    // The API index and its OpenAPI document are not part of the public site.
+    site.use(/^\/api\/*(?:openapi\.json\/*)?$/i, notFound);
 
     legacy.use('/api', (request, response, next) => {
       if (!hasHost(request, origins.vault) || !runtimeApi(request.method, request.path)) {

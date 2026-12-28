@@ -4,7 +4,6 @@ import { expect, test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
 const site = `http://www.nive.localhost:${port}`;
-const vault = `http://vault.nive.localhost:${port}`;
 
 const area = { tag: ['@gateway', '@telemetry', '@api'] };
 
@@ -12,7 +11,7 @@ test(
   'exports one completion per concurrent request across both middleware layers',
   area,
   async ({ request, telemetry: telemetryFiles }) => {
-    const urls = [`${vault}/api/auth/session`, `${vault}/api/missing`, `${site}/missing`, `${site}/en/`];
+    const urls = [`${site}/api/auth/session`, `${site}/api/missing`, `${site}/missing`, `${site}/en/`];
     const responses = await Promise.all(urls.map((url) => request.get(url)));
     const ids = responses.map((response) => response.headers()['x-request-id']);
 
@@ -69,11 +68,11 @@ test(
   area,
   async ({ request, telemetry: telemetryFiles }) => {
     const marker = 'SYNTHETIC_PRIVATE_GATEWAY_71d3';
-    const initial = await request.get(`${vault}/api/auth/session`);
+    const initial = await request.get(`${site}/api/auth/session`);
     const state = await initial.json();
-    const rejected = await request.post(`${vault}/api/auth/passkeys/combined/registration/options?secret=${marker}`, {
+    const rejected = await request.post(`${site}/api/auth/passkeys/combined/registration/options?secret=${marker}`, {
       headers: {
-        origin: vault,
+        origin: site,
         'x-csrf-token': state.csrfToken,
         authorization: `Bearer ${marker}`,
         'x-request-id': marker,

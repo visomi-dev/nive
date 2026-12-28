@@ -239,13 +239,8 @@ test('confirms a first Google sign-in by passkey through Angular navigation', { 
   });
 
   await page.addInitScript(() => {
-    const credentials = navigator.credentials;
-
-    if (!credentials) {
-      return;
-    }
-
-    const nativeGet = credentials.get.bind(credentials);
+    // WebKit exposes no credentials container on the local HTTP origin.
+    const nativeCredentials = navigator.credentials as CredentialsContainer | undefined;
     const view = window as Window & {
       googleConfirmationAssertion?: (
         challenge: string,
@@ -256,9 +251,9 @@ test('confirms a first Google sign-in by passkey through Angular navigation', { 
     const decode = (value: string) =>
       Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 
-    credentials.get = async (request) => {
+    const get = async (request?: CredentialRequestOptions) => {
       if (!location.pathname.endsWith('/vault/google-confirm')) {
-        return nativeGet(request);
+        return nativeCredentials ? CredentialsContainer.prototype.get.call(nativeCredentials, request) : null;
       }
 
       const publicKey = request?.publicKey;
@@ -284,6 +279,12 @@ test('confirms a first Google sign-in by passkey through Angular navigation', { 
         getClientExtensionResults: () => ({}),
       };
     };
+
+    if (nativeCredentials) {
+      Object.defineProperty(nativeCredentials, 'get', { value: get });
+    } else {
+      Object.defineProperty(navigator, 'credentials', { value: { get } });
+    }
   });
 
   await redirectGoogle(page, subject);
@@ -388,7 +389,11 @@ test(
     let expiresAt = new Date(Date.now() + 120_000).toISOString();
 
     await page.route('**/api/auth/google/callback?**', (route) =>
-      route.fulfill({ status: 303, headers: { location: '/app/es/auth/google/confirm?returnTo=%2Faccount' } }),
+      // WebKit cannot fulfill a route with a redirect status.
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<script>location.replace('/app/es/auth/google/confirm?returnTo=%2Faccount')</script>`,
+      }),
     );
 
     await page.route(endpoint, (route) =>

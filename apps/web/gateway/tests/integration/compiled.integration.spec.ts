@@ -321,7 +321,7 @@ describe('compiled ESM gateway and embedded API', () => {
         headers: { host: new URL(gateway.mainOrigin).host },
       });
 
-      expect(specification.status).toBe(200);
+      expect(specification.status).toBe(404);
       const paths = ['/api/', '/api/auth/session', '/api/missing', '/missing'];
       const responses = await Promise.all(
         paths.map((path) =>
@@ -329,7 +329,7 @@ describe('compiled ESM gateway and embedded API', () => {
         ),
       );
 
-      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 404]);
+      expect(responses.map((response) => response.status)).toEqual([404, 503, 404, 404]);
       for (const response of responses) {
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
         expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");

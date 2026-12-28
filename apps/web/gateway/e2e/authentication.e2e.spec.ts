@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
@@ -6,10 +6,9 @@ import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
 import { expect, authTest as test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
-const app = `http://app.nive.localhost:${port}`;
-const vault = `http://vault.nive.localhost:${port}`;
-const origin = `http://auth.nive.localhost:${port}`;
-const auth = (path: string) => `${origin}/auth${path}`;
+const origin = `http://www.nive.localhost:${port}`;
+const formerApp = `http://app.nive.localhost:${port}`;
+const auth = (path: string) => `/api/auth${path}`;
 
 test(
   'uses inherited sessions for valid passkey signup, logout and sign-in through /api',
@@ -18,7 +17,7 @@ test(
     const initial = await request.get('/api/auth/session');
     const anonymous = await initial.json();
     const before = await request.storageState();
-    const headers = { origin: vault, 'x-csrf-token': anonymous.csrfToken };
+    const headers = { origin, 'x-csrf-token': anonymous.csrfToken };
     const email = `${randomUUID()}@example.test`;
     const begin = await request.post('/api/auth/passkeys/combined/registration/options', { headers, data: { email } });
     const pending = await begin.json();
@@ -27,13 +26,13 @@ test(
       headers,
       data: {
         challengeId: pending.challengeId,
-        response: device.register(pending.options.challenge, vault, 'vault.nive.localhost'),
+        response: device.register(pending.options.challenge, origin, 'www.nive.localhost'),
       },
     });
     let identity = await registered.json();
     const code = await readMailCode(email);
     const verified = await request.post('/api/auth/email/verify', {
-      headers: { origin: vault, 'x-csrf-token': identity.csrfToken },
+      headers: { origin, 'x-csrf-token': identity.csrfToken },
       data: { flowId: identity.flowId, code },
     });
 
@@ -47,47 +46,30 @@ test(
     expect(anonymous.authenticated).toBe(false);
     expect(begin.status()).toBe(200);
     expect(registered.status()).toBe(201);
-    const vaultCookie = after.cookies.find(({ name }) => name === 'visomi.sid');
+    const sessionCookie = after.cookies.find(({ name }) => name === 'visomi.sid');
 
-    expect(vaultCookie?.value).not.toBe(before.cookies[0].value);
-    expect(vaultCookie).toMatchObject({ domain: 'vault.nive.localhost', httpOnly: true, sameSite: 'Lax', path: '/' });
+    expect(sessionCookie?.value).not.toBe(before.cookies[0].value);
+    expect(sessionCookie).toMatchObject({ domain: 'www.nive.localhost', httpOnly: true, sameSite: 'Lax', path: '/' });
 
-    const verifier = randomBytes(32).toString('base64url');
-    const issue = await request.post('/api/auth/handoff/issue', {
-      headers: { origin: vault, 'x-csrf-token': identity.csrfToken },
-      data: { target: app, challenge: createHash('sha256').update(verifier).digest('base64url') },
-    });
-
-    expect(issue.status()).toBe(200);
-    const { handoffCode } = await issue.json();
-    const account = await request.get(`${app}/api/auth/session`);
-    const accountSession = await account.json();
-
-    const exchanged = await request.post(`${app}/api/auth/handoff/exchange`, {
-      headers: { origin: app, 'x-csrf-token': accountSession.csrfToken },
-      data: { code: handoffCode, verifier },
-    });
-
-    expect(exchanged.status()).toBe(200);
     const session = await request.get('/api/auth/session');
     const active = await session.json();
     const protectedResponse = await request.get('/api/auth/passkeys/vault-credentials');
 
     expect(protectedResponse.status()).toBe(200);
     const logout = await request.post('/api/auth/logout', {
-      headers: { origin: vault, 'x-csrf-token': active.csrfToken },
+      headers: { origin, 'x-csrf-token': active.csrfToken },
       data: {},
     });
 
     expect(logout.status()).toBe(204);
     const revoked = await request.get('/api/auth/passkeys/vault-credentials', {
-      headers: { cookie: `${vaultCookie?.name}=${vaultCookie?.value}` },
+      headers: { cookie: `${sessionCookie?.name}=${sessionCookie?.value}` },
     });
 
     expect(revoked.status()).toBe(401);
     const nextSession = await request.get('/api/auth/session');
     const state = await nextSession.json();
-    const loginHeaders = { origin: vault, 'x-csrf-token': state.csrfToken };
+    const loginHeaders = { origin, 'x-csrf-token': state.csrfToken };
     const options = await request.post('/api/auth/passkeys/combined/authentication/options', {
       headers: loginHeaders,
       data: {},
@@ -97,7 +79,7 @@ test(
       headers: loginHeaders,
       data: {
         challengeId: challenge.challengeId,
-        response: device.authenticate(challenge.options.challenge, vault, 'vault.nive.localhost', {
+        response: device.authenticate(challenge.options.challenge, origin, 'www.nive.localhost', {
           userId: identity.user.id,
         }),
       },
@@ -118,12 +100,12 @@ test(
     const session = await request.get('/api/auth/session');
     const state = await session.json();
     const forbidden = await request.post('/api/auth/passkeys/combined/registration/options', {
-      headers: { origin: vault, 'x-csrf-token': 'synthetic_invalid_csrf' },
+      headers: { origin, 'x-csrf-token': 'synthetic_invalid_csrf' },
       data: {},
     });
     const forbiddenBody = await forbidden.json();
     const malformed = await request.post('/api/auth/passkeys/combined/registration/options', {
-      headers: { origin: vault, 'x-csrf-token': state.csrfToken, 'content-type': 'application/json' },
+      headers: { origin, 'x-csrf-token': state.csrfToken, 'content-type': 'application/json' },
       data: '{',
     });
     const malformedBody = await malformed.json();
@@ -154,15 +136,13 @@ test(
     expect(signup.status()).toBe(201);
     expect(pending.access).toBe('unverified');
     const unverified = await request.get(auth('/methods'));
-    const denied = await request.get(`${app}/api/auth/methods`);
+    const denied = await request.get(`${formerApp}/api/auth/methods`);
 
     expect(unverified.status()).toBe(403);
-    expect(denied.status()).toBe(401);
+    expect(denied.status()).toBe(404);
     const unverifiedBody = await unverified.json();
-    const deniedBody = await denied.json();
 
     expect(unverifiedBody).toEqual({ error: 'account_verification_required' });
-    expect(deniedBody).toEqual({ error: 'authentication_required' });
     const signupCode = await readMailCode(email);
     const verification = await request.post(auth('/email/verify'), {
       headers: { origin, 'x-csrf-token': pending.csrfToken },
@@ -185,7 +165,7 @@ test(
     const challenge = await start.json();
 
     expect(start.status()).toBe(202);
-    const stillDenied = await request.get(`${app}/api/auth/methods`);
+    const stillDenied = await request.get(auth('/methods'));
 
     expect(stillDenied.status()).toBe(401);
     const stillDeniedBody = await stillDenied.json();
