@@ -2,9 +2,11 @@ import {
   Component,
   booleanAttribute,
   computed,
+  effect,
   input,
   output,
   signal,
+  untracked,
   type OnChanges,
   type SimpleChanges,
 } from '@angular/core';
@@ -20,6 +22,8 @@ import { codeLength, codeMessage, requiredMessage, focusInvalid } from '../form-
   templateUrl: './code-entry.html',
 })
 export class CodeEntry implements OnChanges {
+  private readonly submitted = signal(false);
+
   readonly backup = input(false);
   readonly autoSubmit = input(false, { alias: 'auto-submit', transform: booleanAttribute });
   protected readonly automatic = computed(() => this.autoSubmit() && !this.backup());
@@ -47,12 +51,9 @@ export class CodeEntry implements OnChanges {
   readonly label = $localize`:@@authVerificationCode:Verification code`;
 
   ngOnChanges(changes: SimpleChanges<CodeEntry>): void {
-    if (!changes.backup) {
-      return;
+    if (changes.backup) {
+      this.reset();
     }
-
-    this.fields().reset({ code: '' });
-    this.attempted.set(false);
   }
 
   protected verify(event: Event): void {
@@ -70,7 +71,7 @@ export class CodeEntry implements OnChanges {
   }
 
   private submitCode(): void {
-    if (this.busy() || this.fields().submitting()) {
+    if (this.busy() || this.submitted() || this.fields().submitting()) {
       return;
     }
 
@@ -78,11 +79,23 @@ export class CodeEntry implements OnChanges {
     this.attempted.set(true);
     void submit(this.fields, {
       action: async () => {
+        this.submitted.set(true);
         this.confirmed.emit(this.model().code);
-        this.fields().reset({ code: '' });
-        this.attempted.set(false);
       },
       onInvalid: focusInvalid,
     });
   }
+
+  private reset(): void {
+    this.fields().reset({ code: '' });
+    this.attempted.set(false);
+    this.submitted.set(false);
+  }
+
+  // The view effect sees the parent's busy binding after it has handled confirmed.
+  private readonly resetWhenIdle = effect(() => {
+    if (this.submitted() && !this.busy()) {
+      untracked(() => this.reset());
+    }
+  });
 }

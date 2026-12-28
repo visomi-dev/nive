@@ -82,17 +82,18 @@ for (const [label, endpoint, start, retry, finish] of [
       const form = page.locator('app-code-entry form');
 
       let attempts = 0;
-      let release!: () => void;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
+      let releaseFirst!: () => void;
+      let releaseRetry!: () => void;
+      const firstRequest = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
       });
+      const retryRequest = new Promise<void>((resolve) => {
+        releaseRetry = resolve;
+      });
+      const heldRequests = [firstRequest, retryRequest];
 
       await page.route(endpoint, async (route) => {
-        attempts++;
-
-        if (attempts === 1) {
-          await held;
-        }
+        await heldRequests[attempts++];
 
         await route.continue();
       });
@@ -128,27 +129,37 @@ for (const [label, endpoint, start, retry, finish] of [
 
         await expect.poll(() => attempts).toBe(1);
 
+        await expect(input).toHaveValue(incorrect);
+
         await input.evaluate((element, value) => {
           (element as HTMLInputElement).value = value;
           element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
         }, incorrect);
 
         expect(attempts).toBe(1);
+        releaseFirst();
+
+        const error = page.getByRole('alert').filter({ hasText: 'We couldn’t verify these details.' });
+
+        await expect(error).toBeFocused();
+
+        await expect(input).toBeEnabled();
+
+        await expect(input).toHaveValue('');
+
+        expect(attempts).toBe(1);
+
+        await retry(input, code);
+
+        await expect.poll(() => attempts).toBe(2);
+
+        await expect(input).toBeDisabled();
+
+        await expect(input).toHaveValue(code);
       } finally {
-        release();
+        releaseFirst();
+        releaseRetry();
       }
-
-      const error = page.getByRole('alert').filter({ hasText: 'We couldn’t verify these details.' });
-
-      await expect(error).toBeFocused();
-
-      await expect(input).toBeEnabled();
-
-      await expect(input).toHaveValue('');
-
-      expect(attempts).toBe(1);
-
-      await retry(input, code);
 
       await finish(page);
 

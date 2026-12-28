@@ -1,8 +1,9 @@
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { CodeEntry } from './code-entry';
 
-it('keeps a code as text, accepts leading zeroes and submits only explicitly', async () => {
+it('submits a text code explicitly and clears it when the listener does not become busy', async () => {
   const fixture = TestBed.createComponent(CodeEntry);
   const received = vi.fn();
 
@@ -23,6 +24,9 @@ it('keeps a code as text, accepts leading zeroes and submits only explicitly', a
   await fixture.whenStable();
 
   expect(received).toHaveBeenCalledWith('001234');
+  expect(input.value).toBe('');
+  expect(input.disabled).toBe(false);
+  expect(fixture.componentInstance.fields.code().touched()).toBe(false);
   expect(input.type).toBe('text');
   expect(input.name).toBe('verification.code');
   expect(input.form).not.toBeNull();
@@ -39,7 +43,10 @@ it('accepts backup codes without imposing a numeric code format', async () => {
 
   const received = vi.fn();
 
-  fixture.componentInstance.confirmed.subscribe(received);
+  fixture.componentInstance.confirmed.subscribe((code) => {
+    received(code);
+    fixture.componentRef.setInput('busy', true);
+  });
 
   await fixture.whenStable();
 
@@ -69,6 +76,17 @@ it('accepts backup codes without imposing a numeric code format', async () => {
   await fixture.whenStable();
 
   expect(received).toHaveBeenCalledExactlyOnceWith('SYNTHETIC-BACKUP');
+  expect(input.value).toBe('SYNTHETIC-BACKUP');
+  expect(input.disabled).toBe(true);
+
+  fixture.componentRef.setInput('backup', false);
+
+  await fixture.whenStable();
+
+  const numericInput = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+  expect(numericInput.value).toBe('');
+  expect(numericInput.disabled).toBe(true);
 });
 
 it('replaces the selected digits with a formatted paste up to the available length', async () => {
@@ -155,12 +173,26 @@ it('marks an edit as touched on blur and presents errors after submission', asyn
   expect(fixture.nativeElement.querySelector('#verification-code-error').textContent).toBe('Enter the 6-digit code.');
 });
 
-it('submits complete numeric input once when opted in and allows a deliberate retry', async () => {
-  const fixture = TestBed.createComponent(CodeEntry);
-  const received = vi.fn();
+@Component({
+  imports: [CodeEntry],
+  template: '<app-code-entry auto-submit [busy]="busy()" (confirmed)="verify($event)" />',
+})
+class VerificationHost {
+  readonly entry = viewChild.required(CodeEntry);
 
-  fixture.componentRef.setInput('auto-submit', true);
-  fixture.componentInstance.confirmed.subscribe(received);
+  readonly busy = signal(false);
+
+  readonly received = vi.fn();
+
+  verify(code: string): void {
+    this.received(code);
+    this.busy.set(true);
+  }
+}
+
+it('keeps the auto-submitted code while busy and clears it for a deliberate retry after failure', async () => {
+  const fixture = TestBed.createComponent(VerificationHost);
+  const { busy, entry, received } = fixture.componentInstance;
 
   await fixture.whenStable();
 
@@ -190,23 +222,52 @@ it('submits complete numeric input once when opted in and allows a deliberate re
   await fixture.whenStable();
 
   expect(received).toHaveBeenCalledExactlyOnceWith('001234');
-
-  fixture.componentRef.setInput('busy', true);
-
-  await fixture.whenStable();
+  expect(input.value).toBe('001234');
+  expect(input.disabled).toBe(true);
 
   enter('123456');
   expect(received).toHaveBeenCalledTimes(1);
 
-  fixture.componentRef.setInput('busy', false);
+  busy.set(false);
 
   await fixture.whenStable();
 
   expect(received).toHaveBeenCalledTimes(1);
+  expect(input.value).toBe('');
+  expect(input.disabled).toBe(false);
+  expect(input.hasAttribute('aria-invalid')).toBe(false);
+  expect(entry().fields.code().touched()).toBe(false);
+  expect(fixture.nativeElement.querySelector('#verification-code-error').hidden).toBe(true);
 
   enter('123456');
 
   await fixture.whenStable();
 
   expect(received.mock.calls).toEqual([['001234'], ['123456']]);
+});
+
+it('preserves a partially entered code during an unrelated busy period', async () => {
+  const fixture = TestBed.createComponent(VerificationHost);
+  const { busy, received } = fixture.componentInstance;
+
+  await fixture.whenStable();
+
+  const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+  input.value = '001';
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  busy.set(true);
+
+  await fixture.whenStable();
+
+  expect(input.value).toBe('001');
+  expect(input.disabled).toBe(true);
+
+  busy.set(false);
+
+  await fixture.whenStable();
+
+  expect(input.value).toBe('001');
+  expect(input.disabled).toBe(false);
+  expect(received).not.toHaveBeenCalled();
 });
