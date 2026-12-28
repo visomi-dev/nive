@@ -296,7 +296,7 @@ export function createAngularApp(clientDirectory: string, options: ServerOptions
 
         response
           .type('html')
-          .set('cache-control', 'private, no-store')
+          .set('cache-control', 'private, no-store, no-transform')
           .set('content-security-policy', shellPolicy(shell, shellNonce))
           .send(shell);
 
@@ -325,9 +325,12 @@ export function createAngularApp(clientDirectory: string, options: ServerOptions
           return;
         }
 
+        // The edge must not add its own scripts, which would receive this page's nonce.
         rendered.headers.set(
           'cache-control',
-          rendered.headers.get('cache-control') === 'private, no-store' ? 'private, no-store' : 'no-store',
+          rendered.headers.get('cache-control') === 'private, no-store'
+            ? 'private, no-store, no-transform'
+            : 'no-store, no-transform',
         );
 
         rendered.headers.delete('etag');

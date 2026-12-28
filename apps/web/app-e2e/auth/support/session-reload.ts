@@ -74,7 +74,7 @@ export async function expectAuthenticatedDocument(
 
     expect(first.status()).toBe(200);
     expect(location).toBeUndefined();
-    expect(first.headers()['cache-control']).toBe('no-store');
+    expect(first.headers()['cache-control']).toBe('no-store, no-transform');
     expect(hasSessionCookie).toBe(true);
     expect(ssr).toBe('full');
     expect(html.includes('<app-authenticated-layout')).toBe(true);

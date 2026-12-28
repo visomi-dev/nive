@@ -525,7 +525,7 @@ describe('gateway composition', () => {
 
         expect(response.status).toBe(status);
         expect(response.headers.get('content-type')).toContain('text/html');
-        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(response.headers.get('cache-control')).toBe('no-store, no-transform');
         expect(response.headers.get('vary')).toContain('Accept');
         expect(html).toContain(path.startsWith('/app/en/') ? '<html lang="en"' : '<html lang="es"');
         expect(html).toContain(title);
