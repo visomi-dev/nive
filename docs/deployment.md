@@ -341,6 +341,7 @@ The API reads `HOUSEHOLD_BLOCKS` at startup. It defaults to `off` and accepts
 only `off` or `on`. While on, compatible clients create new Households in the
 block format. Existing legacy Households keep their format and limits. When off,
 clients can still read block-format Households.
+Production sets it to `on` in [`.railway/railway.ts`](../.railway/railway.ts).
 
 Angular SSR has a separate origin policy. In production with HTTPS application origins, auth, app and vault document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign

@@ -119,7 +119,6 @@ export default defineRailway((context) => {
     },
   });
 
-  // Keep autodeploy disabled for the single-passkey release window. See docs/deployment.md.
   const gateway = service('web-gateway', {
     source: github('visomi-dev/nive', { branch: 'main', checkSuites: true }),
     domains: [
@@ -170,6 +169,7 @@ export default defineRailway((context) => {
       OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
       OTEL_EXPORTER_OTLP_HEADERS: context.shared.OTLP_AUTH_HEADER,
       JAEGER_QUERY_URL: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:16686',
+      HOUSEHOLD_BLOCKS: 'on',
     },
   });
 

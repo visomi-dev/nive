@@ -9,4 +9,7 @@ export async function openSignInMethods(page: Page, locale: 'en' | 'es' = 'en'):
 
   // Until the page is hydrated, its links load a new document instead of moving inside the app.
   await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+
+  // Angular clears ngh before the first render that lets later navigation move focus.
+  await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 }
