@@ -38,7 +38,7 @@ function expectSsrNonce(html: string, headers: Record<string, string>) {
   expect(nonce).toBeTruthy();
   expect(headers['content-security-policy']).toContain(`'nonce-${nonce}'`);
   expect(headers['content-security-policy']).not.toContain('unsafe-inline');
-  expect(headers['cache-control']).toBe('no-store');
+  expect(headers['cache-control']).toBe('no-store, no-transform');
   expect(html).not.toContain('__VISOMI_CSP_NONCE__');
   expect(html).toMatch(/<script[^>]+nonce="[^"]+"[^>]*>/);
 
