@@ -6136,14 +6136,14 @@
         <source>What will I be able to see?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">25,27</context>
+          <context context-type="linenumber">21,23</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdJoinDisclosure" datatype="html">
         <source> Once your device is approved, you can see the household’s full transaction history. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">28,30</context>
+          <context context-type="linenumber">24,26</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdVerifyInviteEmail" datatype="html">
