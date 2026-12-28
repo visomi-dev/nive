@@ -185,11 +185,16 @@ const appRoutes = 'apps/web/app/src/app/app.routes.ts';
 const helper = 'apps/web/app-e2e/auth/support/pairing.ts';
 const libraryBarrel = 'libs/backend/shared/src/index.ts';
 const uiBarrel = 'apps/web/app/src/app/ui/index.ts';
+const sharedField = 'libs/web/frontend/ui/src/lib/field.ts';
 const config = JSON.stringify({
   compilerOptions: {
     module: 'esnext',
     moduleResolution: 'bundler',
-    paths: { '@fixture/ui': [`./${ui}`], '@fixture/shared': [`./${libraryBarrel}`] },
+    paths: {
+      '@fixture/ui': [`./${ui}`],
+      '@fixture/shared': [`./${libraryBarrel}`],
+      '@fixture/shared-ui': [`./${sharedField}`],
+    },
   },
 });
 
@@ -205,6 +210,25 @@ function graphSelection(file: string, contents: Record<string, string>, head?: R
 }
 
 describe('static import impact', () => {
+  test('selects each area that imports a shared UI library file', () => {
+    const plan = graphSelection(sharedField, {
+      [sharedField]: 'export class Field {}',
+      [feature]: 'import "@fixture/shared-ui";',
+      'apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.ts': 'import "@fixture/shared-ui";',
+      'apps/web/site/src/components/field.ts': 'import "@fixture/shared-ui";',
+    });
+
+    expect(plan.full).toBe(false);
+    expect(selectionJobs(plan, inventories).map(({ specs }) => specs)).toEqual([
+      'none',
+      [authLinks],
+      [passkeys, pairing],
+      [pairing],
+      [pairing],
+      [site],
+    ]);
+  });
+
   test('resolves aliased named bindings across barrel chains and library paths', () => {
     const contents = {
       [ui]: 'export class Field {}',

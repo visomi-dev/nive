@@ -1,5 +1,6 @@
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, matchesGlob, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type { parseTemplate } from 'astro-eslint-parser';
 import * as ts from 'typescript';
@@ -18,6 +19,7 @@ type Reference = {
   name: string | undefined;
   kind: 'module' | 'lazy' | 'route' | 'resource';
   bindings?: string[];
+  fileUrl?: boolean;
 };
 type Edge = { importer: string; route: boolean };
 type Reexport = { module: string; binding: string };
@@ -28,16 +30,24 @@ export type ImportGraph = {
   importers: ReadonlyMap<string, Edge[]>;
   barrelImporters: ReadonlyMap<string, Edge[]>;
   uncertainties: ReadonlyMap<string, string>;
+  unknownTarget: string | undefined;
   unreadable: string | undefined;
 };
 
 const script = /\.[cm]?[jt]sx?$/;
 const unitTest = /\.(spec|test)\.[cm]?[jt]sx?$/;
+// The e2e-local target runs its own config and entry point outside the CI suites.
+const localPlaywright = 'apps/web/app-e2e/{playwright.local.config.mts,local/**}';
 // These dispatch to compiled applications at runtime behind the Nx project gate.
 const compiledLoaders = [
   'apps/web/gateway/src/{api,application,realtime,site}-module.ts',
   'apps/web/realtime/src/main.ts',
 ];
+// Child Node processes load these sources through --import or --require.
+const preloadedModules: Readonly<Record<string, string>> = {
+  'apps/web/app-e2e/auth/support/runtime.ts': './runtime-network.ts',
+  'apps/web/app-e2e/auth/runtime-login.auth.spec.ts': '../../../../libs/development/testing/src/loopback-origins.cjs',
+};
 
 function isPlaywrightFile(file: string): boolean {
   return suites.some(({ root, testDir }) => file.startsWith(`${root}/${testDir}/`));
@@ -73,6 +83,31 @@ function canImport(file: string): boolean {
 
 function literal(node: ts.Node | undefined): string | undefined {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
+}
+
+function isImportMetaUrl(node: ts.Expression | undefined): boolean {
+  return Boolean(
+    node &&
+    ts.isPropertyAccessExpression(node) &&
+    node.name.text === 'url' &&
+    ts.isMetaProperty(node.expression) &&
+    node.expression.keywordToken === ts.SyntaxKind.ImportKeyword,
+  );
+}
+
+function importUrl(argument: ts.Expression | undefined): string | undefined {
+  const url =
+    argument && ts.isPropertyAccessExpression(argument) && argument.name.text === 'href'
+      ? argument.expression
+      : argument;
+
+  if (!url || !ts.isNewExpression(url) || !ts.isIdentifier(url.expression) || url.expression.text !== 'URL') {
+    return undefined;
+  }
+
+  const [path, base] = url.arguments ?? [];
+
+  return url.arguments?.length === 2 && isImportMetaUrl(base) ? literal(path) : undefined;
 }
 
 function isRouteMount(call: ts.CallExpression): boolean {
@@ -184,7 +219,14 @@ function moduleReference(node: ts.Node): Reference | undefined {
     const expression = node.expression;
 
     if (expression.kind === ts.SyntaxKind.ImportKeyword) {
-      return { name: literal(node.arguments[0]), kind: isRouteMount(node) ? 'route' : 'lazy' };
+      const [argument] = node.arguments;
+      const url = importUrl(argument);
+
+      return {
+        name: url ?? literal(argument),
+        kind: isRouteMount(node) ? 'route' : 'lazy',
+        fileUrl: url !== undefined,
+      };
     }
 
     if (ts.isIdentifier(expression) && expression.text === 'require') {
@@ -344,23 +386,23 @@ function astroReferences(parseAstro: ParseAstro, text: string): Reference[] {
 
   // Includes imports from frontmatter, expressions, and script blocks.
   walk(result.ast, (entry) => {
-    const node = entry as typeof entry & { source?: { value?: unknown } };
-    const name = typeof node.source?.value === 'string' ? node.source.value : undefined;
+    const node = entry as typeof entry & { source?: unknown };
 
-    if (node.type === 'ImportExpression') {
-      references.push({ name, kind: 'lazy' });
-    } else if (
-      node.source &&
-      typeof node.type === 'string' &&
-      /^(?:Import|Export(?:Named|All))Declaration$/.test(node.type)
+    if (
+      !node.source ||
+      typeof node.type !== 'string' ||
+      !/^(?:ImportExpression|(?:Import|Export(?:Named|All))Declaration)$/.test(node.type)
     ) {
-      const statement = ts.createSourceFile('inline.ts', text.slice(node.start, node.end), ts.ScriptTarget.Latest, true)
-        .statements[0];
-      const reference = statement && moduleReference(statement);
+      return;
+    }
 
-      if (reference) {
-        references.push(reference);
-      }
+    const statement = ts.createSourceFile('inline.ts', text.slice(node.start, node.end), ts.ScriptTarget.Latest, true)
+      .statements[0];
+    const reference =
+      statement && moduleReference(ts.isExpressionStatement(statement) ? statement.expression : statement);
+
+    if (reference) {
+      references.push(reference);
     }
   });
 
@@ -395,8 +437,15 @@ function moduleResolver(root: string, snapshot: Snapshot, files: ReadonlySet<str
   };
   const cache = ts.createModuleResolutionCache(root, (path) => path, options);
 
-  return (importer: string, name: string, kind: Reference['kind']): string | undefined => {
+  return (importer: string, name: string, kind: Reference['kind'], fileUrl = false): string | undefined => {
     const absolute = resolve(root, importer);
+
+    if (fileUrl) {
+      const url = new URL(name, pathToFileURL(absolute));
+
+      return url.protocol === 'file:' ? localPath(fileURLToPath(url)) : undefined;
+    }
+
     const direct = localPath(resolve(dirname(absolute), name.split('?')[0]));
     const relativeModule = name.startsWith('.') || isAbsolute(name);
 
@@ -422,10 +471,12 @@ export function buildImportGraph(root: string, snapshot: Snapshot, parseAstro?: 
       (file) =>
         matchesGlob(file, '{apps,libs}/**') &&
         canImport(file) &&
+        !matchesGlob(file, localPlaywright) &&
         !isTestOnlyCandidate(file) &&
         (!isTestSpec(file) || isPlaywrightSpec(file)),
     ),
   );
+  let unknownTarget: string | undefined;
   let unreadable: string | undefined;
 
   snapshot.preload?.([...sources]);
@@ -508,24 +559,24 @@ export function buildImportGraph(root: string, snapshot: Snapshot, parseAstro?: 
     skippedBarrels.forEach((barrel) => addEdge(barrelImporters, barrel, edge));
   }
 
-  function link(importer: string, { name, kind, bindings }: Reference): void {
-    if (!name) {
+  function link(importer: string, { name, kind, bindings, fileUrl }: Reference): void {
+    if (name === undefined) {
       const detail = kind === 'resource' ? 'computed resource URL' : 'computed import';
 
       uncertainties.set(importer, detail);
 
       if (compiledLoaders.every((glob) => !matchesGlob(importer, glob))) {
-        unreadable ??= `${detail} in ${importer}`;
+        unknownTarget ??= `${detail} in ${importer}`;
       }
 
       return;
     }
 
-    if (isBuiltin(name) || name.startsWith('astro:')) {
+    if (!fileUrl && (isBuiltin(name) || name.startsWith('astro:'))) {
       return;
     }
 
-    const dependency = resolveDependency(importer, name, kind);
+    const dependency = resolveDependency(importer, name, kind, fileUrl);
 
     if (dependency && files.has(dependency)) {
       linkBindings(dependency, bindings, { importer, route: kind === 'route' });
@@ -547,10 +598,16 @@ export function buildImportGraph(root: string, snapshot: Snapshot, parseAstro?: 
       for (const reference of references) {
         link(importer, reference);
       }
+
+      const preload = preloadedModules[importer];
+
+      if (preload) {
+        link(importer, { name: preload, kind: 'resource' });
+      }
     } catch {
       unreadable ??= `cannot parse importer ${importer}`;
     }
   }
 
-  return { files, importers, barrelImporters, uncertainties, unreadable };
+  return { files, importers, barrelImporters, uncertainties, unknownTarget, unreadable };
 }

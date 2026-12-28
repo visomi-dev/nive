@@ -124,7 +124,6 @@ export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
   'apps/web/app-e2e/auth/support/google-double.ts': ['@google'],
-  'libs/development/testing/src/loopback-origins.cjs': ['@gateway', ...authTags],
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
@@ -305,7 +304,7 @@ export const sourceTags = {
   'libs/web/frontend/angular/src/app.*': ['@shell'],
   'libs/web/frontend/angular/src/shared/welcome-art/**': ['@sign-up', '@welcome', '@recovery', '@onboarding-agent'],
   'libs/web/frontend/angular/src/{ui,layouts,not-found,observability,shared}/**': ['@shell', '@i18n'],
-  'libs/web/frontend/angular/{project.json,tsconfig.json}': ['@shell'],
+  'libs/web/frontend/angular/tsconfig.json': ['@shell'],
   'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
@@ -476,10 +475,20 @@ export const noE2e = [
   '**/*.md',
   '.env.example',
   '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
+  'tools/lint-rules/**',
+  // These scripts are exercised by deployment, operator, and unit checks.
+  'tools/deployment/{affected.spec,bimi-check,bimi-check.spec,close-account,close-account-db,close-account.integration,close-account.spec,data-operation-storage,jaeger-check,reset-all-data,reset-all-data.integration,reset-all-data.spec,resolve-browser-error,resolve-browser-error.spec,smoke,telemetry-report,telemetry-report.spec}.mjs',
+  'tools/deployment/container.sh',
   'tools/vault-review/**',
 ] as const;
 
-export const ciWorkflow = '.github/workflows/ci.yml';
+export const nxProjectConfig = '{apps,libs}/**/project.json';
+
+export const workspaceInputs = [
+  '{.github/workflows/ci.yml,patches/**}',
+  '{package.json,tsconfig*.json,project.json,nx.json,.nxignore,.node-version,.postcssrc.json}',
+  'pnpm-{lock,workspace}.yaml',
+] as const;
 
 export const runAll = [
   ...globalEntrypoints,
@@ -491,22 +500,15 @@ export const runAll = [
   'apps/web/{app,app/auth,app/vault}/src/locales/**',
   'apps/web/site/src/{layouts,styles}/**',
   'apps/web/site/src/middleware.ts',
-  'libs/{shared/db,backend/db,web/frontend/db}/{project.json,tsconfig*.json,vitest.config.*}',
+  'libs/{shared/db,backend/db,web/frontend/db}/{tsconfig*.json,vitest.config.*}',
   'libs/backend/db/{drizzle.config.ts,src/index.ts,src/lib/{database*,schema.ts,migrations/**},tools/migrate.mjs}',
   'apps/web/{edge,realtime}/**',
   'assets/brand/**',
   '**/styles*.css',
   '**/.gitkeep',
-  '{package.json,tsconfig*.json,project.json}',
-  'apps/**/{package.json,tsconfig*.json,project.json}',
+  'apps/**/{package.json,tsconfig*.json}',
   '**/{astro.config.*,rolldown.config.*,standalone.config.*}',
-  'pnpm-{lock,workspace}.yaml',
-  'nx.json',
-  '.nxignore',
-  '.node-version',
-  '.postcssrc.json',
-  'patches/**',
-  ciWorkflow,
+  ...workspaceInputs,
   '**/{Dockerfile,Dockerfile.*,.dockerignore,compose*.yml,compose*.yaml}',
   'tools/development/**',
   'tools/e2e-impact/**',

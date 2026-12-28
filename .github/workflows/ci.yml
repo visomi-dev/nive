@@ -37,6 +37,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
+        id: nx-shas
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -59,7 +60,11 @@ jobs:
         id: selection
         env:
           FULL_CHECK: ${{ github.event_name == 'workflow_dispatch' }}
-          E2E_MODE: ${{ github.event_name == 'pull_request' && 'pull_request' || 'full' }}
+          # Pushes to main compare against NX_BASE, the last main commit whose CI passed.
+          E2E_MODE: >-
+            ${{ (github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'push' && steps.nx-shas.outputs.noPreviousBuild == 'true')) && 'full' ||
+            github.event_name == 'push' && 'affected' || 'pull_request' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
