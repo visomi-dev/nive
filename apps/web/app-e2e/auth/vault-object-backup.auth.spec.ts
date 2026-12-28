@@ -460,6 +460,8 @@ test(
 
       await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 
+      await waitForRequestWindow(26);
+
       await recipient.reload();
 
       const restart = recipient.getByRole('button', { name: 'Start again', exact: true });
