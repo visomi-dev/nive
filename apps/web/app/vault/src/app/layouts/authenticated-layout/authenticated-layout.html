@@ -5,6 +5,7 @@
         <app-vault-return-screen
           [workspace]="active"
           [waiting]="vaultWaiting()"
+          [entryLockVersion]="entryLockVersion()"
           (unlocked)="restoreVaultFocus()"
           (signOut)="logout()"
         />

@@ -16,6 +16,7 @@ import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/v
 import { HomeOpening } from '../../home/opening/home-opening';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { DatabaseHttp } from '../../shared/db/http';
+import { VaultSession } from '../../shared/vault/vault-session';
 import { VaultSignOut } from '../../shared/vault/vault-sign-out';
 import type { VaultWorkspace } from '../../db/vault-workspace';
 import { needsVaultReturn, VaultReturnScreen } from '../../vault/unlock/vault-return-screen';
@@ -60,6 +61,7 @@ type RoutedView = {
 export class AuthenticatedLayout {
   private readonly signOut = inject(VaultSignOut);
   private readonly router = inject(Router);
+  private readonly vault = inject(VaultSession);
 
   private readonly returnView = signal<RoutedView | null>(null);
 
@@ -69,6 +71,7 @@ export class AuthenticatedLayout {
 
   protected readonly opening = inject(HomeOpening);
 
+  protected readonly entryLockVersion = signal(0);
   protected readonly sidebarCompact = signal(false);
 
   protected readonly destination = computed(() => {
@@ -144,6 +147,7 @@ export class AuthenticatedLayout {
   }
 
   protected activateView(view: RoutedView | null): void {
+    this.entryLockVersion.set(this.vault.explicitLockVersion());
     this.returnView.set(view);
   }
 

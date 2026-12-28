@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -60,10 +61,14 @@ export class VaultReturnScreen {
 
   private readonly pin = viewChild(PinInput);
 
-  private readonly lockVersion = signal(this.vault.explicitLockVersion());
   private readonly visible = signal(false);
   private readonly attempted = signal(false);
   private readonly focusUnlockRequested = signal(false);
+
+  /** Lock version when the view opened. This screen may only appear after an explicit lock. */
+  readonly entryLockVersion = input(this.vault.explicitLockVersion());
+
+  private readonly lockVersion = linkedSignal(() => this.entryLockVersion());
 
   private readonly returnAddress = computed(
     () => this.router.lastSuccessfulNavigation()?.finalUrl?.toString() ?? this.router.url,
