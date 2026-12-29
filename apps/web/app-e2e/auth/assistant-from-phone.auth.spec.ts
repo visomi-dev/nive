@@ -133,7 +133,7 @@ test('opens the guide from the plan, Menu and Home on a phone', { tag: '@onboard
 
   await link(page, copy.home).first().click();
 
-  await link(page, 'Retomar configuración').click();
+  await link(page, 'Continuar configuración').click();
 
   await button(page, 'Seguir a mano').click();
 

@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -18,7 +18,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
+import { WelcomeArt, type WelcomeArtKind } from '@nive/web-angular/shared/welcome-art/welcome-art';
+import { Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
 import { recoveryBackupReady } from '../db/recovery-enrollment-status';
 import { VaultWorkspace } from '../db/vault-workspace';
@@ -29,7 +30,7 @@ import { LedgerStore } from '../finance/personal/ledger-store';
 import { LedgerDate, LedgerMoney, movementName } from '../finance/personal/ledger-view';
 import { parsePositiveAmount } from '../finance/personal/positive-amount';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
-import { readCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
+import { readCheckpoint, type WelcomeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { welcomeExpenseDefaults } from '../onboarding/welcome/welcome-budget';
 import { saveWelcomePlan, welcomeSaveReceipt } from '../onboarding/welcome/welcome-save';
 import { RecoveryReminder } from '../vault/ceremony/recovery-reminder';
@@ -45,6 +46,7 @@ import { HomeOpening, type HomeHeader } from './opening/home-opening';
   imports: [
     ActionRow,
     Button,
+    Card,
     Field,
     Heading,
     Input,
@@ -53,9 +55,11 @@ import { HomeOpening, type HomeHeader } from './opening/home-opening';
     Link,
     LinkButton,
     NavigationHeading,
+    NgTemplateOutlet,
     RecoveryReminder,
     RouterLink,
     Text,
+    WelcomeArt,
   ],
   providers: [...vaultWorkspaceProviders('personal'), LedgerStore, WelcomeEntry],
   templateUrl: './home.html',
@@ -78,6 +82,33 @@ export class Home {
   private readonly rendered = signal(false);
   private readonly checkedVault = signal(false);
   private readonly focusHomeHeading = signal(false);
+  private readonly setupCheckpoint = signal<WelcomeCheckpoint | null>(null);
+
+  protected readonly today = inject(LedgerDay).today;
+
+  protected readonly expenseDefaults = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? welcomeExpenseDefaults(ledger) : undefined;
+  });
+  protected readonly balance = computed(() => {
+    const ledger = this.store.ledger();
+    const defaults = this.expenseDefaults();
+
+    return ledger && defaults ? homeBalance(ledger, defaults, this.today()) : null;
+  });
+  private readonly pendingPlan = computed(() => {
+    const checkpoint = this.setupCheckpoint();
+    const planning = ['plan', 'budget', 'debt-type', 'debt-details', 'savings-amount', 'savings-date'];
+
+    if (!checkpoint || this.balance() || !planning.includes(checkpoint.step)) {
+      return null;
+    }
+
+    const planId = (checkpoint.short ? this.workspace.target()?.scopeId : undefined) ?? checkpoint.saveId;
+
+    return welcomeSaveReceipt(this.store.ledger(), planId) ? null : checkpoint;
+  });
 
   private readonly field = viewChild<ElementRef<HTMLElement>>('homeField');
   private readonly mark = viewChild<ElementRef<HTMLElement>>('homeMark');
@@ -90,13 +121,11 @@ export class Home {
   private expenseStorageKey: string | null = null;
 
   protected readonly opening = inject(HomeOpening);
-  protected readonly today = inject(LedgerDay).today;
 
   protected readonly openingExpense = signal(false);
   protected readonly savingExpense = signal(false);
   protected readonly expenseError = signal('');
   protected readonly assistantDismissed = signal(false);
-  protected readonly resumeSetup = signal(false);
   protected readonly showExpenseSaved = signal(false);
   protected readonly showBackupReminder = linkedSignal({
     source: () => {
@@ -115,32 +144,20 @@ export class Home {
   });
 
   protected readonly state = this.entry.state;
-
   protected readonly dataUnavailable = computed(() => this.state() === 'unavailable' && !this.store.ledger());
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
-  protected readonly expenseDefaults = computed(() => {
-    const ledger = this.store.ledger();
-
-    return ledger ? welcomeExpenseDefaults(ledger) : undefined;
-  });
-  protected readonly balance = computed(() => {
-    const ledger = this.store.ledger();
-    const defaults = this.expenseDefaults();
-
-    return ledger && defaults ? homeBalance(ledger, defaults, this.today()) : null;
-  });
   protected readonly expenses = computed(() => {
     const ledger = this.store.ledger();
 
     return ledger ? recentExpenses(ledger, this.today()) : [];
   });
   protected readonly usualCurrency = computed(() => this.expenseDefaults()?.currency ?? 'MXN');
+  protected readonly resumeSetup = computed(() => this.setupCheckpoint() !== null);
   protected readonly startingWelcome = computed(() => this.canStartWelcome() && !this.resumeSetup());
   protected readonly canSetUpSpending = computed(() => this.eligibleForSetup() || this.state() === 'existing');
 
   protected readonly vaultIssue = this.entry.homeIssue;
   protected readonly workspaceNotice = this.workspace.notice;
-
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
@@ -149,6 +166,49 @@ export class Home {
   protected readonly hasSetupAttention = computed(
     () => this.resumeSetup() || this.state() === 'locked' || this.state() === 'pending-setup',
   );
+  protected readonly setupDestination = computed(() => (this.resumeSetup() ? '/welcome' : '/vault'));
+  protected readonly setupMessage = computed<{ prompt: string; art: WelcomeArtKind; detail?: string }>(() => {
+    const state = this.state();
+    const checkpoint = this.setupCheckpoint();
+    const protectionArt = checkpoint?.security === 'pin' ? 'pin' : 'passkey';
+
+    if (state === 'new' && !checkpoint?.entry) {
+      return {
+        prompt: $localize`:@@homeSetupFinish:Finish setting up Nive to see how much you have left.`,
+        art: 'account',
+      };
+    }
+
+    if (state === 'pending-setup') {
+      return {
+        prompt: $localize`:@@homeSetupProtect:You still need to finish protecting your data.`,
+        art: protectionArt,
+      };
+    }
+
+    if (state === 'locked') {
+      return {
+        prompt: $localize`:@@homeSetupUnlock:Unlock Nive to see your money.`,
+        art: protectionArt,
+      };
+    }
+
+    const pendingPlan = this.pendingPlan();
+
+    if (pendingPlan) {
+      const spendingPlan = pendingPlan.step === 'plan' || pendingPlan.step === 'budget';
+
+      return {
+        prompt: $localize`:@@homeSetupPlan:You still need to make your plan.`,
+        art: pendingPlan.goal,
+        detail: spendingPlan
+          ? $localize`:@@homeSetupPlanDetail:It takes a minute: tell us how much you can spend.`
+          : undefined,
+      };
+    }
+
+    return { prompt: $localize`:@@homeSetupPending:Pick up where you left off.`, art: 'account' };
+  });
   protected readonly setupPath = computed(() => (this.state() === 'new' ? '/welcome' : '/personal'));
   protected readonly viewingWords = computed(() => Boolean(this.workspace.privateResource.recovery.passphrase()));
   protected readonly quickEntry = computed(() => (this.expenseId() ? this.expenseDefaults() : undefined));
@@ -481,7 +541,7 @@ export class Home {
     const eligibleCheckpoint = eligible || state === 'pending-setup' || state === 'locked';
     const canResumeExisting = state === 'existing' && checkpoint?.vaultCreated === true;
 
-    this.resumeSetup.set(Boolean(checkpoint) && (eligibleCheckpoint || canResumeExisting));
+    this.setupCheckpoint.set(eligibleCheckpoint || canResumeExisting ? checkpoint : null);
 
     if (!checkpoint && this.canStartWelcome()) {
       untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));

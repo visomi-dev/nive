@@ -5748,21 +5748,41 @@
           <context context-type="linenumber">227,229</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedResume" datatype="html">
-        <source>Resume setup</source>
-        <target>Retomar configuración</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">246,247</context>
-        </context-group>
+      <trans-unit id="homeSetupFinish" datatype="html">
+        <source>Finish setting up Nive to see how much you have left.</source>
+        <target state="translated">Termina de configurar Nive para ver cuánto te queda.</target>
+      </trans-unit>
+      <trans-unit id="homeSetupProtect" datatype="html">
+        <source>You still need to finish protecting your data.</source>
+        <target state="translated">Te falta terminar de proteger tus datos.</target>
+      </trans-unit>
+      <trans-unit id="homeSetupUnlock" datatype="html">
+        <source>Unlock Nive to see your money.</source>
+        <target state="translated">Desbloquea Nive para ver tu dinero.</target>
+      </trans-unit>
+      <trans-unit id="homeSetupPlan" datatype="html">
+        <source>You still need to make your plan.</source>
+        <target state="translated">Te falta hacer tu plan.</target>
+      </trans-unit>
+      <trans-unit id="homeSetupPlanDetail" datatype="html">
+        <source>It takes a minute: tell us how much you can spend.</source>
+        <target state="translated">Es rápido: dinos cuánto puedes gastar.</target>
+      </trans-unit>
+      <trans-unit id="homeSetupPending" datatype="html">
+        <source>Pick up where you left off.</source>
+        <target state="translated">Sigue donde te quedaste.</target>
+      </trans-unit>
+      <trans-unit id="homeUnlockAction" datatype="html">
+        <source>Unlock</source>
+        <target state="translated">Desbloquear</target>
+      </trans-unit>
+      <trans-unit id="homeContinueSetup" datatype="html">
+        <source>Continue setup</source>
+        <target state="translated">Continuar configuración</target>
       </trans-unit>
       <trans-unit id="agentUnlock" datatype="html">
         <source>Unlock your vault</source>
         <target>Desbloquea tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">248,249</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">61</context>
@@ -5775,10 +5795,6 @@
       <trans-unit id="guidedOpenVault" datatype="html">
         <source>Open vault settings</source>
         <target>Abrir ajustes de la bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
-          <context context-type="linenumber">250,251</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">105,107</context>

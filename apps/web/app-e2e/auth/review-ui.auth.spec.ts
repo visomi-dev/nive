@@ -290,7 +290,15 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
 
-    await expect(main.getByRole('link', { name: 'Resume setup' })).toBeVisible();
+    const desktopSetup = main.getByRole('link', { name: 'Continue setup', exact: true });
+
+    await expect(desktopSetup).toHaveCount(1);
+
+    await expect(desktopSetup).toHaveClass(/\bhome-setup-primary\b/);
+
+    await expect(desktopSetup).toHaveCSS('background-color', 'rgb(214, 245, 160)');
+
+    await expect(main.locator('.home-field app-welcome-art[aria-hidden="true"]')).toBeVisible();
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
@@ -320,6 +328,12 @@ test(
     await locked.getByLabel('Tu PIN', { exact: true }).fill(pin);
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
+
+    const mobileSetup = main.getByRole('link', { name: 'Continuar configuración', exact: true });
+
+    await expect(mobileSetup).toHaveCount(1);
+
+    await expect(mobileSetup).toHaveClass(/\bhome-setup-below\b/);
 
     const personal = page
       .getByRole('navigation', { name: 'Navegación principal' })

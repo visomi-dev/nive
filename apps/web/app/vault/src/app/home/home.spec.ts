@@ -15,7 +15,7 @@ import type { VaultResource } from '../db/vault-resource';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
-import { defaultCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
+import { defaultCheckpoint, type WelcomeCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { pendingCombinedCredential, retainCombinedPrf } from '../shared/passkey/combined-prf';
 import { vaultMessage } from '../shared/vault/vault-messages';
@@ -28,6 +28,8 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const loaded = signal(false);
   const detectPersonal = vi.fn().mockResolvedValue(undefined);
   const ready = signal(false);
+  const pendingPersonalSetup = signal(false);
+  const canInitialize = signal(false);
   const synchronized = signal(false);
   const ledger = signal<Ledger | null>(null);
   const notice = signal('');
@@ -50,8 +52,8 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
             hasBinding: loaded,
             detectPersonal,
             objectBackups: () => true,
-            canInitialize: () => false,
-            pendingPersonalSetup: () => false,
+            canInitialize,
+            pendingPersonalSetup,
             vaultReady: ready,
             canUnlockPasskey: loaded,
             missingPasskey: () => false,
@@ -79,6 +81,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
   return {
+    canInitialize,
     detectPersonal,
     fixture,
     host,
@@ -87,11 +90,18 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
     navigate,
     notice,
     owner,
+    pendingPersonalSetup,
     ready,
     skipAutomaticPasskey,
     synchronized,
     target,
   };
+}
+
+function primaryActions(host: HTMLElement) {
+  return [...host.querySelectorAll('a.bg-blue-600, button.bg-blue-600')].filter(
+    (action) => !action.closest('[hidden]'),
+  );
 }
 
 it('ends the opening at locked Home while retaining the Household passkey result', async () => {
@@ -172,15 +182,15 @@ it('waits for discovery and offers only the highest priority setup action', asyn
 
   await fixture.whenStable();
 
-  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).not.toBe('Resume setup');
+  expect(host.querySelector('a[href="/welcome"]')).toBeNull();
   expect(host.querySelector('button')?.textContent?.trim()).toBe('Try loading again');
 
   loaded.set(true);
 
   await fixture.whenStable();
 
-  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Resume setup');
-  expect(host.querySelectorAll('a')).toHaveLength(1);
+  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Continue setup');
+  expect(host.querySelectorAll('a[href="/welcome"]')).toHaveLength(2);
   expect(navigate).not.toHaveBeenCalled();
 
   writeCheckpoint(window, owner, null);
@@ -188,7 +198,7 @@ it('waits for discovery and offers only the highest priority setup action', asyn
 
   await fixture.whenStable();
 
-  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Unlock your vault');
+  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Unlock');
 
   ready.set(true);
   synchronized.set(true);
@@ -212,8 +222,106 @@ it('waits for discovery and offers only the highest priority setup action', asyn
   expect(detectPersonal).toHaveBeenCalledWith(true);
 });
 
+it.each<{
+  state: 'new' | 'pending-setup' | 'initializing' | 'locked' | 'empty' | 'existing';
+  step?: WelcomeCheckpoint['step'];
+  detail?: string;
+  prompt: string;
+  path: string;
+}>([
+  { state: 'new', step: 'goal', prompt: 'Finish setting up Nive to see how much you have left.', path: '/welcome' },
+  { state: 'pending-setup', prompt: 'You still need to finish protecting your data.', path: '/vault' },
+  { state: 'initializing', step: 'create', prompt: 'You still need to finish protecting your data.', path: '/welcome' },
+  { state: 'locked', prompt: 'Unlock Nive to see your money.', path: '/vault' },
+  { state: 'locked', step: 'create', prompt: 'Unlock Nive to see your money.', path: '/welcome' },
+  {
+    state: 'empty',
+    step: 'budget',
+    prompt: 'You still need to make your plan.',
+    path: '/welcome',
+    detail: 'It takes a minute: tell us how much you can spend.',
+  },
+  {
+    state: 'existing',
+    step: 'budget',
+    prompt: 'You still need to make your plan.',
+    path: '/welcome',
+    detail: 'It takes a minute: tell us how much you can spend.',
+  },
+  { state: 'empty', step: 'savings-amount', prompt: 'You still need to make your plan.', path: '/welcome' },
+  { state: 'existing', step: 'import', prompt: 'Pick up where you left off.', path: '/welcome' },
+  { state: 'existing', step: 'household-question', prompt: 'Pick up where you left off.', path: '/welcome' },
+])(
+  'renders the setup message and responsive actions for $state with checkpoint $step',
+  async ({ state, step, prompt, path, detail }) => {
+    const {
+      canInitialize,
+      fixture,
+      host,
+      ledger,
+      loaded,
+      navigate,
+      owner,
+      pendingPersonalSetup,
+      ready,
+      synchronized,
+      target,
+    } = setup({ due: true, hasExpense: false, replace: false });
+
+    const vaultReady = state === 'empty' || state === 'existing';
+
+    loaded.set(true);
+    target.set(['new', 'pending-setup'].includes(state) ? null : {});
+    pendingPersonalSetup.set(state === 'pending-setup');
+    canInitialize.set(state === 'initializing');
+    ready.set(vaultReady);
+    synchronized.set(vaultReady);
+
+    if (vaultReady) {
+      ledger.set({
+        ...emptyLedger(),
+        accounts:
+          state === 'existing'
+            ? [{ id: crypto.randomUUID(), name: 'Checking', currency: 'MXN', openingMinor: '0', archived: false }]
+            : [],
+      });
+    }
+
+    if (step) {
+      writeCheckpoint(window, owner, {
+        ...defaultCheckpoint(crypto.randomUUID()),
+        step,
+        ...(step === 'import' && { method: 'import' }),
+        ...(step === 'savings-amount' && { goal: 'saving' }),
+        vaultCreated: vaultReady,
+      });
+    }
+
+    try {
+      await fixture.whenStable();
+
+      expect(host.querySelector('.home-field .home-prompt')!.textContent.trim()).toBe(prompt);
+      expect(host.querySelector('.home-setup-copy p:nth-child(2)')?.textContent?.trim()).toBe(detail);
+      expect(host.querySelector('.home-field app-welcome-art[aria-hidden="true"]')).not.toBeNull();
+
+      const desktopAction = host.querySelector('.home-field a.home-setup-primary');
+      const mobileAction = host.querySelector('.home-body a.home-setup-below');
+
+      for (const action of [desktopAction, mobileAction]) {
+        expect(action!.getAttribute('href')).toBe(path);
+        expect(action!.textContent.trim()).toBe(state === 'locked' ? 'Unlock' : 'Continue setup');
+      }
+
+      expect(primaryActions(host)).toEqual([desktopAction, mobileAction]);
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      writeCheckpoint(window, owner, null);
+    }
+  },
+);
+
 it('uses the signup receipt for the Home balance even when a weekly budget also exists', async () => {
-  const { fixture, host, ledger, loaded, ready, synchronized, target } = setup();
+  const { fixture, host, ledger, loaded, owner, ready, synchronized, target } = setup();
   const id = crypto.randomUUID();
   const other = crypto.randomUUID();
   const today = localCalendarDate(new Date());
@@ -249,9 +357,21 @@ it('uses the signup receipt for the Home balance even when a weekly budget also 
     history: [{ requestId: id, digest: 'synthetic', results: [{ accountId: id }, { accountId: id }] }],
   });
 
+  writeCheckpoint(window, owner, {
+    ...defaultCheckpoint(crypto.randomUUID()),
+    step: 'household-question',
+    vaultCreated: true,
+  });
+
   await fixture.whenStable();
 
   expect(host.querySelector('.home-balance')?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('Left to spend $6,000');
+  expect(host.querySelector('.home-field .home-prompt')).toBeNull();
+  expect(host.querySelector('.home-attention p')?.textContent?.trim()).toBe('Pick up where you left off.');
+  expect(host.querySelector('.home-attention a[href="/welcome"]')?.textContent?.trim()).toBe('Continue setup');
+  expect(host.querySelector('.home-body button.bg-blue-600')?.textContent?.trim()).toBe('Add expense');
+  expect(primaryActions(host)).toHaveLength(1);
+  writeCheckpoint(window, owner, null);
 });
 
 it('keeps the same recovery button in the attention area when a notice clears', async () => {

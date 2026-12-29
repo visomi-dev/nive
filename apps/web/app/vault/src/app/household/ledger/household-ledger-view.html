@@ -98,141 +98,137 @@
 
 @switch (page) {
   @case ('') {
-    <section class="workspace-summary" aria-labelledby="household-totals">
-      <h2 id="household-totals" class="sr-only" i18n="@@householdTotals">Monthly totals</h2>
+    <div class="workspace-split household-overview contents">
+      <div class="household-overview-main contents lg:grid lg:min-w-0 lg:gap-4">
+        <section class="workspace-summary" aria-labelledby="household-totals">
+          <h2 id="household-totals" class="sr-only" i18n="@@householdTotals">Monthly totals</h2>
 
-      <p appUI i18n="@@householdSpentIn">Spent together in {{ monthName() }}</p>
+          <p appUI i18n="@@householdSpentIn">Spent together in {{ monthName() }}</p>
 
-      <p data-household-spent class="workspace-summary-amount">
-        {{ money(monthly.spentMinor) }}
-      </p>
-    </section>
+          <p data-household-spent class="workspace-summary-amount">
+            {{ money(monthly.spentMinor) }}
+          </p>
+        </section>
 
-    <ng-container [ngTemplateOutlet]="monthControl" />
+        <ng-container [ngTemplateOutlet]="monthControl" />
 
-    @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
-    @let expenseNotice = capacityNotice('expense', overviewNoticeAt);
+        @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
+        @let expenseNotice = capacityNotice('expense', overviewNoticeAt);
 
-    @if (contributionNotice || expenseNotice) {
-      <div appUI="alert" tone="warning" class="grid gap-1 text-sm wrap-anywhere">
-        @if (contributionNotice) {
-          <p>{{ contributionNotice }}</p>
+        @if (contributionNotice || expenseNotice) {
+          <div appUI="alert" tone="warning" class="grid gap-1 text-sm wrap-anywhere">
+            @if (contributionNotice) {
+              <p>{{ contributionNotice }}</p>
+            }
+
+            @if (expenseNotice) {
+              <p>{{ expenseNotice }}</p>
+            }
+          </div>
         }
 
-        @if (expenseNotice) {
-          <p>{{ expenseNotice }}</p>
+        <!-- Keep the rows below the action in place while the vault cannot accept writes. -->
+        <a
+          appUI="button"
+          class="min-h-11 w-full sm:w-fit lg:w-full"
+          [class.invisible]="!canSave"
+          routerLink="/household/expenses/add"
+          queryParamsHandling="preserve"
+          i18n="@@householdAddExpense"
+        >
+          Add expense
+        </a>
+
+        @if (ledger().version === 3 && canSave) {
+          <ng-container
+            [ngTemplateOutlet]="capacityFeedback"
+            [ngTemplateOutletContext]="{ $implicit: capacityNotice('expense', actionNoticeAt) }"
+          />
         }
       </div>
-    }
 
-    <!-- Keep the rows below the action in place while the vault cannot accept writes. -->
-    <a
-      appUI="button"
-      class="min-h-11 w-full sm:w-fit"
-      [class.invisible]="!canSave"
-      routerLink="/household/expenses/add"
-      queryParamsHandling="preserve"
-      i18n="@@householdAddExpense"
-    >
-      Add expense
-    </a>
+      <div class="workspace-panel household-recent contents">
+        <section aria-labelledby="household-paid-heading">
+          <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
 
-    @if (ledger().version === 3 && canSave) {
-      <ng-container
-        [ngTemplateOutlet]="capacityFeedback"
-        [ngTemplateOutletContext]="{ $implicit: capacityNotice('expense', actionNoticeAt) }"
-      />
-    }
+          <ul class="mt-2">
+            @for (member of monthly.members; track member.id) {
+              <li class="workspace-row flex-wrap justify-between">
+                <span class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/10"
+                    aria-hidden="true"
+                  >
+                    {{ member.name.charAt(0).toLocaleUpperCase() }}
+                  </span>
 
-    <section aria-labelledby="household-paid-heading">
-      <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
-
-      <ul class="mt-2">
-        @for (member of monthly.members; track member.id) {
-          <li class="workspace-row flex-wrap justify-between">
-            <span class="flex min-w-0 items-center gap-2">
-              <span
-                class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/10"
-                aria-hidden="true"
-              >
-                {{ member.name.charAt(0).toLocaleUpperCase() }}
-              </span>
-
-              <span class="min-w-0">{{ member.name }}</span>
-            </span>
-
-            <span class="text-end tabular-nums">
-              <strong data-household-paid>{{ money(member.paidMinor) }}</strong>
-
-              @if (member.contributedMinor !== '0') {
-                <span appUI tone="muted" data-household-contributed class="block text-sm" i18n="@@householdPutIn">
-                  Contributed {{ money(member.contributedMinor) }}
+                  <span class="min-w-0">{{ member.name }}</span>
                 </span>
-              }
-            </span>
-          </li>
-        }
-      </ul>
 
-      @if (store.activeMembers().length === 1) {
-        <!-- Reserve the action’s full height while invitation access loads. -->
-        <a
-          app-action-row
-          icon="invite"
-          [class.invisible]="!canInvite()"
-          routerLink="/household/settings/invitations"
-          queryParamsHandling="preserve"
-          i18n="@@householdInviteSomeone"
-        >
-          Invite someone
-        </a>
-      }
-    </section>
+                <span class="text-end tabular-nums">
+                  <strong data-household-paid>{{ money(member.paidMinor) }}</strong>
 
-    <section aria-labelledby="household-recent-heading">
-      <div class="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 appUI uiSize="sm" id="household-recent-heading" i18n="@@householdSharedExpenses">Shared expenses</h2>
+                  @if (member.contributedMinor !== '0') {
+                    <span appUI tone="muted" data-household-contributed class="block text-sm" i18n="@@householdPutIn">
+                      Contributed {{ money(member.contributedMinor) }}
+                    </span>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
 
-        <a
-          appUI
-          class="inline-flex min-h-11 items-center"
-          routerLink="/household/expenses"
-          queryParamsHandling="preserve"
-          i18n="@@householdViewAll"
-        >
-          View all
-        </a>
+          @if (store.activeMembers().length === 1) {
+            <!-- Reserve the action’s full height while invitation access loads. -->
+            <ng-container [ngTemplateOutlet]="overviewInvite" />
+          } @else if (canInvite()) {
+            <div class="hidden lg:block">
+              <ng-container [ngTemplateOutlet]="overviewInvite" />
+            </div>
+          }
+        </section>
+
+        <section aria-labelledby="household-recent-heading">
+          <div class="flex flex-wrap items-center justify-between gap-x-3">
+            <h2 appUI uiSize="sm" id="household-recent-heading" i18n="@@householdSharedExpenses">Shared expenses</h2>
+
+            <a
+              appUI
+              class="inline-flex min-h-11 items-center"
+              routerLink="/household/expenses"
+              queryParamsHandling="preserve"
+              i18n="@@householdViewAll"
+            >
+              View all
+            </a>
+          </div>
+
+          @if (recent().length) {
+            <ng-container [ngTemplateOutlet]="entryList" [ngTemplateOutletContext]="{ $implicit: recent() }" />
+          } @else {
+            <p appUI tone="muted" i18n="@@householdFirstExpense">There are no shared expenses this month.</p>
+          }
+        </section>
       </div>
 
-      @if (recent().length) {
-        <ng-container [ngTemplateOutlet]="entryList" [ngTemplateOutletContext]="{ $implicit: recent() }" />
-      } @else {
-        <p appUI tone="muted" i18n="@@householdFirstExpense">There are no shared expenses this month.</p>
-      }
-    </section>
-
-    <div class="grid">
-      <a
-        app-action-row
-        icon="settings"
-        routerLink="/household/settings"
-        queryParamsHandling="preserve"
-        i18n="@@householdSettings"
-      >
-        Household settings
-      </a>
-
-      @if (store.activeMembers().length !== 1 && canInvite()) {
+      <div class="household-actions grid">
         <a
           app-action-row
-          icon="invite"
-          routerLink="/household/settings/invitations"
+          class="workspace-panel-action"
+          icon="settings"
+          routerLink="/household/settings"
           queryParamsHandling="preserve"
-          i18n="@@householdInviteSomeone"
+          i18n="@@householdSettings"
         >
-          Invite someone
+          Household settings
         </a>
-      }
+
+        @if (store.activeMembers().length !== 1 && canInvite()) {
+          <div class="lg:hidden">
+            <ng-container [ngTemplateOutlet]="overviewInvite" />
+          </div>
+        }
+      </div>
     </div>
   }
   @case ('expenses') {
@@ -419,6 +415,19 @@
     }
   }
 }
+
+<ng-template #overviewInvite>
+  <a
+    app-action-row
+    icon="invite"
+    [class.invisible]="!canInvite()"
+    routerLink="/household/settings/invitations"
+    queryParamsHandling="preserve"
+    i18n="@@householdInviteSomeone"
+  >
+    Invite someone
+  </a>
+</ng-template>
 
 <ng-template #monthControl>
   <div class="workspace-period">
