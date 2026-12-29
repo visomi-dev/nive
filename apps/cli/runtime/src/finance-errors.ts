@@ -1,4 +1,4 @@
-import { maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
+import { expenseItemsTotalError, maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
 import { householdBlockEntryLimit, HouseholdCapacityError } from '@nive/household';
 import { type z } from 'zod';
 
@@ -149,7 +149,8 @@ export const householdOperationErrors = new Map([
   ['household_purchase_unavailable', 'Choose an open Household purchase.'],
   ['household_purchase_item_unavailable', 'This item is no longer on the purchase.'],
   ['household_purchase_repeat_period', 'Choose a date in another half-month.'],
-  ['household_expense_items_total', 'Enter an amount that covers the expense items.'],
+  ['expense_items_kind', 'Items can only be saved on expenses.'],
+  ['expense_items_total', 'Enter an amount that covers the expense items.'],
   ['household_entry_unavailable', 'This Household entry is missing, voided or inactive.'],
   ['household_entry_conflict', 'This Household entry ID is already in use.'],
   ['household_participant_unavailable', 'Choose an active Household participant from the month view.'],
@@ -227,6 +228,11 @@ export function financeInput<T>(schema: z.ZodType<T>, input: unknown): T {
 
   if (!result.success) {
     const [issue] = result.error.issues;
+
+    if (issue?.message === expenseItemsTotalError) {
+      throw new Error(expenseItemsTotalError);
+    }
+
     // A record key rejected by Zod can appear in the issue path.
     const field = issue?.code === 'invalid_key' ? 'input' : issue?.path.join('.') || 'input';
 
@@ -250,4 +256,32 @@ export function financeFailure(error: unknown) {
         error: 'unavailable',
         message: 'Nive could not complete the request. Check the connection and runtime directory.',
       };
+}
+
+export function itemJson(value: string | undefined): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new InvalidFinanceInput('items');
+  }
+}
+
+export function historyMonths(raw: string | undefined): number | undefined {
+  if (raw !== undefined && !/^([1-9]|1[0-2])$/.test(raw)) {
+    throw new InvalidFinanceInput('months');
+  }
+
+  return raw === undefined ? undefined : Number(raw);
+}
+
+export function stringOption(values: Record<string, unknown>) {
+  return (key: string): string | undefined => {
+    const value = values[key];
+
+    return typeof value === 'string' ? value : undefined;
+  };
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { accountRecord, currency, signedTotalMinor, type Currency } from './accounts';
 import { budgetPeriodContaining } from './budget-period';
+import { expenseCategoryAmounts, expenseItemHistory } from './expense-items';
 import { movementKind } from './household-movements';
 import { accountAmounts, listMovements, movementFilters, period, type Ledger } from './ledger';
 
@@ -133,13 +134,22 @@ export function personalMonths(ledger: Ledger) {
 }
 
 export function categoryExpenses(ledger: Ledger, accountId: string, category: string) {
-  return ledger.movements.filter(
-    (entry) =>
-      !entry.voided &&
-      entry.category === category &&
-      entry.movement.accountId === accountId &&
-      movementKind(entry) === 'expense',
-  );
+  return ledger.movements.flatMap((entry) => {
+    const { movement, voided } = entry;
+
+    if (
+      voided ||
+      movement.accountId !== accountId ||
+      movement.kind !== 'expense' ||
+      movementKind(entry) !== 'expense'
+    ) {
+      return [];
+    }
+
+    const amount = expenseCategoryAmounts(movement, entry.category).get(category);
+
+    return amount === undefined ? [] : [{ ...entry, categoryAmountMinor: amount.toString() }];
+  });
 }
 
 export function categoryMovements(ledger: Ledger, accountId: string, category: string, months: readonly string[]) {
@@ -155,6 +165,35 @@ export function categorySpending(
   months: readonly string[],
 ): string {
   return categoryMovements(ledger, accountId, category, months)
-    .reduce((sum, entry) => sum + BigInt(entry.movement.amountMinor), BigInt(0))
+    .reduce((sum, entry) => sum + BigInt(entry.categoryAmountMinor), BigInt(0))
     .toString();
+}
+
+export function personalItemHistory(ledger: Ledger, name: string, from: string, through: string) {
+  const accounts = new Map(ledger.accounts.map(({ id, currency: code }) => [id, code]));
+  const expenses = ledger.movements.flatMap((entry) => {
+    const { movement } = entry;
+
+    const code = accounts.get(movement.accountId);
+
+    return code &&
+      !entry.voided &&
+      movement.kind === 'expense' &&
+      movement.items?.length &&
+      movementKind(entry) === 'expense'
+      ? [{ ...movement, code }]
+      : [];
+  });
+  const currencies = new Set(expenses.map(({ code }) => code));
+
+  return [...currencies].flatMap((code) => {
+    const history = expenseItemHistory(
+      expenses.filter((expense) => expense.code === code),
+      name,
+      from,
+      through,
+    );
+
+    return history ? [{ currency: code, ...history }] : [];
+  });
 }

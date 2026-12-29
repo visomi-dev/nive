@@ -13,6 +13,7 @@ import {
 import {
   householdLedgerObjectId,
   requireLegacyHouseholdText,
+  requireLegacyHouseholdWriteText,
   requireWritableHousehold,
   diffHouseholdLedger,
   reuseStagedHouseholdBlocks,
@@ -1483,7 +1484,7 @@ export class VaultResource {
       requireLegacyHouseholdText(root.text);
     }
 
-    requireLegacyHouseholdText(text);
+    requireLegacyHouseholdWriteText(text);
 
     return root.revision;
   }

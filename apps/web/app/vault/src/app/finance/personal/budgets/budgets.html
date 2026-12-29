@@ -419,7 +419,7 @@
                     <li>
                       {{ entry.movement.date | ledgerDate }} · {{ entry.movement.note }} ·
                       {{
-                        entry.movement.amountMinor
+                        entry.categoryAmountMinor
                           | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true
                       }}
                     </li>

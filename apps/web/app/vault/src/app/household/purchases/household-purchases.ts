@@ -17,6 +17,8 @@ import { Router, RouterLink } from '@angular/router';
 import {
   budgetPeriodContaining,
   formatMoney,
+  expenseItemHistory,
+  itemHistoryStart,
   localCalendarDate,
   nextBudgetPeriod,
   parseMoney,
@@ -47,6 +49,7 @@ import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-ang
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { formatLedgerRange, LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
+import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 import { householdCapacityFull, householdStorageLimitMessage } from '../ledger/household-capacity-message';
@@ -86,6 +89,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     Text,
     LedgerDate,
     LedgerMoney,
+    ItemIdentityFields,
   ],
   templateUrl: './household-purchases.html',
 })
@@ -114,9 +118,10 @@ export class HouseholdPurchases {
   protected readonly error = linkedSignal({ source: this.page, computation: () => '' });
   protected readonly notice = linkedSignal({ source: this.page, computation: () => '' });
   protected readonly saving = signal(false);
+  protected readonly itemName = linkedSignal(() => this.editor()?.item?.name ?? '');
+  protected readonly typedPrice = linkedSignal(() => this.amount(this.editor()?.item?.unitPriceMinor));
 
   readonly ledger = input.required<HouseholdLedger>();
-
   protected readonly selected = computed(() =>
     this.ledger().plannedPurchases?.find(({ id }) => id === this.fragment()),
   );
@@ -151,6 +156,15 @@ export class HouseholdPurchases {
     const purchase = this.selected();
 
     return purchase ? this.checklist.items(purchase).sort((left, right) => Number(left.done) - Number(right.done)) : [];
+  });
+  protected readonly suggestedPrice = computed(() => {
+    if (!this.itemName().trim() || this.typedPrice().trim()) {
+      return undefined;
+    }
+
+    const today = localCalendarDate();
+
+    return expenseItemHistory(this.ledger().expenses, this.itemName(), itemHistoryStart(today), today)?.unitPriceMinor;
   });
 
   protected readonly itemLimit = maxPurchaseItems;

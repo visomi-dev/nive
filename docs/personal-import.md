@@ -267,3 +267,22 @@ their original batch digest.
 
 A synthetic statement for the browser flow is available in
 [the import fixtures](fixtures/personal-import/statement.csv).
+
+## Items on invoices
+
+A received CFDI 3.3 or 4.0 paid in one installment can bring its items into the expense.
+Review shows the item count and any unitemized amount. Nive uses the first concept description
+for the note when the invoice has items. Each line amount is its original amount less its
+discount, plus transferred taxes and less withheld taxes. The importer uses the listed tax
+amounts and skips exempt transfers. It reconciles minor-unit rounding on the largest line.
+
+If an invoice has more than 200 concepts, a quantity needs more than three decimal places
+after removing trailing zeroes, or the item amounts cannot fit the total, review explains that
+you can save the invoice total without a breakdown. A larger document total leaves the
+difference unitemized. Refund, income and payment-complement behavior follows the existing
+review. Pending invoices do not create an expense.
+
+Select the original account when importing a saved invoice again. Review can add its items
+to the existing expense if it has no breakdown and the amounts fit. If someone has already
+saved or cleared its breakdown, that choice stays in place. Update connected assistants before
+approving an import with items.

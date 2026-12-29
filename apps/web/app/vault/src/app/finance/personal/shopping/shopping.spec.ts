@@ -149,7 +149,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   await fixture.whenStable();
 
-  expect(input('shopping-item-estimate').value).toBe('10.50');
+  expect(input('shopping-item-estimate').value).toBe('');
   expect(list.querySelector<HTMLDataListElement>('#shopping-item-suggestions')?.options[0].value).toBe('Notebook');
 
   button('Cancel', list).click();

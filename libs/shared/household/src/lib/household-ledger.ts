@@ -1,4 +1,4 @@
-import { currency, period, positiveMinor, type Currency } from '@nive/finance';
+import { currency, expenseItemsFit, requireExpenseItemsFit, period, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
 import { householdLabelSchema } from './household-access';
@@ -11,6 +11,7 @@ import {
   maxHouseholdPlanItems,
   maxPurchaseItems,
   plannedPurchasesSchema,
+  purchaseItemEstimate,
   type HouseholdPurchaseChange,
 } from './household-purchases';
 
@@ -155,19 +156,6 @@ export type HouseholdLedger = z.infer<typeof householdLedgerSchema> | z.infer<ty
 export type HouseholdExpense = z.infer<typeof householdExpenseSchema>;
 export type HouseholdContribution = z.infer<typeof householdContributionSchema>;
 
-function expenseItemsFit({ items, amountMinor }: z.infer<typeof householdExpenseFields>): boolean {
-  // Shape validation reports invalid strings before this relational check.
-  if (
-    !items ||
-    !positiveMinor.safeParse(amountMinor).success ||
-    items.some(({ amountMinor: amount }) => !/^\d+$/.test(amount))
-  ) {
-    return true;
-  }
-
-  return items.reduce((sum, item) => sum + BigInt(item.amountMinor), 0n) <= BigInt(amountMinor);
-}
-
 export type HouseholdRecurringExpense = z.infer<typeof householdRecurringExpenseSchema>;
 
 export function mergeHouseholdParticipants(
@@ -216,10 +204,13 @@ type RecurringChange =
   | { kind: 'post-recurring'; recurringId: string; month: string; expenseId: string };
 
 export type HouseholdChange =
-  | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items'> }
+  | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
   | {
       kind: 'edit-expense';
-      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group'> & { group?: string | null };
+      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group'> & {
+        group?: string | null;
+        items?: HouseholdExpense['items'] | null;
+      };
     }
   | HouseholdPurchaseChange
   | { kind: 'add-contribution' | 'edit-contribution'; value: Omit<HouseholdContribution, 'voided'> }
@@ -347,7 +338,8 @@ export function planHouseholdLedger(
   const apply = (change: HouseholdChange): HouseholdLedger => {
     switch (change.kind) {
       case 'add-expense':
-        next = { ...next, expenses: expenses.append(householdExpenseFields.omit({ items: true }).parse(change.value)) };
+        requireExpenseItemsFit(change.value);
+        next = { ...next, expenses: expenses.append(householdExpenseFields.parse(change.value)) };
         break;
       case 'edit-expense':
         next = {
@@ -420,7 +412,7 @@ export function planHouseholdLedger(
 
 function editHouseholdExpense(
   current: HouseholdExpense,
-  { group, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
+  { group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
 ): HouseholdExpense {
   if (current.recurringId && current.date.slice(0, 7) !== fields.date.slice(0, 7)) {
     throw new Error('household_recurring_month');
@@ -429,13 +421,11 @@ function editHouseholdExpense(
   const updated = householdExpenseFields.parse({
     ...current,
     ...fields,
-    ...(current.items && { items: current.items }),
+    ...(items !== undefined && { items: items ?? undefined }),
     ...(group !== undefined && { group: group ?? undefined }),
   });
 
-  if (!expenseItemsFit(updated)) {
-    throw new Error('household_expense_items_total');
-  }
+  requireExpenseItemsFit(updated);
 
   return updated;
 }
@@ -469,6 +459,11 @@ function recordHouseholdPurchase(
     throw new Error('household_entry_conflict');
   }
 
+  const items = purchase.items.flatMap(({ done, name, quantity, unitPriceMinor }) => {
+    const price = done ? purchaseItemEstimate({ quantity, unitPriceMinor }) : undefined;
+
+    return price === undefined ? [] : [{ name, quantity, unitPriceMinor, amountMinor: price.toString() }];
+  });
   const expense = householdExpenseSchema.parse({
     id: expenseId,
     amountMinor,
@@ -476,6 +471,7 @@ function recordHouseholdPurchase(
     date,
     description: purchase.name,
     ...(purchase.group && { group: purchase.group }),
+    ...(items.length && expenseItemsFit({ items, amountMinor }) && { items }),
   });
 
   return {

@@ -4,7 +4,13 @@ import { expect, it } from 'vitest';
 import { householdLedgerObjectId } from './household-access';
 import { householdBlockEntryLimit } from './household-capacity';
 import { diffHouseholdLedger } from './household-ledger-writes';
-import { joinHouseholdLedger, readHouseholdLedger, splitHouseholdLedger } from './household-ledger-codec';
+import {
+  joinHouseholdLedger,
+  readHouseholdLedger,
+  requireLegacyHouseholdText,
+  requireLegacyHouseholdWriteText,
+  splitHouseholdLedger,
+} from './household-ledger-codec';
 import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from './household-ledger';
 
 const id = () => crypto.randomUUID();
@@ -212,4 +218,13 @@ it('preserves unrelated parts even when a block near its size limit gains a row'
   }
 
   expect(joinHouseholdLedger(next.index, next.units)).toEqual(after);
+});
+
+it('checks the new legacy payload limit without rejecting readable history at the old boundary', () => {
+  const text = JSON.stringify(base);
+  const largerThanWriteLimit = text.padEnd(1_048_573);
+
+  expect(() => requireLegacyHouseholdText(largerThanWriteLimit)).not.toThrow();
+  expect(() => requireLegacyHouseholdWriteText(largerThanWriteLimit)).toThrow('household_storage_limit');
+  expect(() => requireLegacyHouseholdWriteText(text)).not.toThrow();
 });

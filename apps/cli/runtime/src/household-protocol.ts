@@ -1,4 +1,4 @@
-import { currency } from '@nive/finance';
+import { currency, expenseItemHistoryResult, expenseItems, itemHistorySelection } from '@nive/finance';
 import {
   householdContributionSchema,
   householdEntryLimit,
@@ -17,7 +17,7 @@ import {
 } from '@nive/household';
 import { z } from 'zod';
 
-const expense = householdExpenseFields.omit({ voided: true, recurringId: true, items: true });
+const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
 
 export const householdOperations = {
@@ -25,7 +25,10 @@ export const householdOperations = {
   'edit-expense': z.strictObject({
     kind: z.literal('edit-expense'),
     id: z.uuid(),
-    changes: expense.omit({ id: true }).extend({ group: expense.shape.group.unwrap().nullable() }).partial(),
+    changes: expense
+      .omit({ id: true })
+      .extend({ group: expense.shape.group.unwrap().nullable(), items: expenseItems.nullable() })
+      .partial(),
   }),
   'void-expense': z.strictObject({ kind: z.literal('void-expense'), id: z.uuid() }),
   'add-contribution': z.strictObject({ kind: z.literal('add-contribution'), value: contribution }),
@@ -104,6 +107,7 @@ export class HouseholdImportRowsError extends Error {
 }
 
 export const householdQuery = z.discriminatedUnion('query', [
+  itemHistorySelection.extend({ query: z.literal('item-history') }),
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
   z.strictObject({ query: z.literal('recurring-list') }),
   z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
@@ -143,6 +147,7 @@ const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
 const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
 
 export const householdReadData = z.union([
+  z.strictObject({ currency, itemHistory: expenseItemHistoryResult.nullable() }),
   z.strictObject({
     currency,
     period: z.strictObject({ kind: z.literal('biweekly'), start: z.iso.date(), end: z.iso.date() }),

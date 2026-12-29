@@ -29,6 +29,7 @@ import {
 import {
   accountInput,
   addAccount,
+  editMovement,
   ledgerAccount,
   ledgerMovement,
   ledgerSchema,
@@ -235,7 +236,14 @@ function statementMovement(
 ) {
   const { kind, date, amountMinor, note, transfer } = input;
   const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
-  const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
+  const movement = movementInput.safeParse({
+    kind,
+    date,
+    amountMinor,
+    note,
+    ...endpoints,
+    ...(input.items && { items: input.items }),
+  });
 
   if (!movement.success) {
     throw new Error('import_decision_invalid');
@@ -269,10 +277,19 @@ function attachReviewedSources(
     const outcome = rowOutcomes[index];
     const input = batch.groups[group - 1].rows[row - 1];
 
-    if (canPostImportMovement(input) && decision?.action === 'link' && 'movementId' in outcome) {
-      const source = statementSource(input, accountIds[group - 1]);
+    if (!canPostImportMovement(input) || decision?.action !== 'link' || !('movementId' in outcome)) {
+      continue;
+    }
 
-      next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, source);
+    const target = ledgerMovement(next, decision.targetId);
+    const source = statementSource(input, accountIds[group - 1]);
+
+    if (input.items?.length && target.movement.kind === 'expense' && target.movement.items === undefined) {
+      next = editMovement(next, target.id, { items: input.items });
+    }
+
+    if (rows[index].reason !== 'cfdi_items_available') {
+      next = attachImportSource(next, ledgerMovement(next, target.id), input, decision, source);
     }
   }
 
@@ -320,7 +337,7 @@ export async function applyImportReconciliation(
       ];
 
   if (!outcomes.length) {
-    return ledger;
+    return next;
   }
 
   const planDigest = await (finalPlanDigest ?? importReconciliationPlanDigest(approved));

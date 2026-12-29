@@ -460,33 +460,18 @@
         }
       </h2>
 
-      <app-field control-id="household-purchase-item-name" label="Item name" i18n-label="@@householdPurchaseItemName">
-        <input
-          appUI
-          id="household-purchase-item-name"
-          name="name"
-          [value]="item?.name ?? ''"
-          [attr.maxlength]="itemNameLimit"
-          required
-        />
-      </app-field>
-
-      <div class="grid grid-cols-2 gap-3">
-        <app-field control-id="household-purchase-quantity" label="Quantity" i18n-label="@@householdPurchaseQuantity">
-          <input
-            appUI
-            id="household-purchase-quantity"
-            name="quantity"
-            inputmode="decimal"
-            maxlength="10"
-            [value]="item?.quantity ?? '1'"
-          />
-        </app-field>
-
+      <app-item-identity-fields
+        prefix="household-purchase-item"
+        [name]="itemName()"
+        [name-limit]="itemNameLimit"
+        [name-required]="true"
+        [quantity]="item?.quantity ?? '1'"
+        (nameEdited)="itemName.set($event)"
+      >
         <app-field control-id="household-purchase-unit" label="Unit (optional)" i18n-label="@@householdPurchaseUnit">
           <input appUI id="household-purchase-unit" name="unit" maxlength="12" [value]="item?.unit ?? ''" />
         </app-field>
-      </div>
+      </app-item-identity-fields>
 
       <app-field
         control-id="household-purchase-price"
@@ -501,10 +486,29 @@
           name="price"
           inputmode="decimal"
           maxlength="22"
-          [value]="amount(item?.unitPriceMinor)"
+          [value]="typedPrice()"
+          #price
+          (input)="typedPrice.set(price.value)"
           [attr.aria-describedby]="priceField.describedBy()"
         />
       </app-field>
+
+      @if (suggestedPrice() !== undefined) {
+        <p appUI tone="muted" i18n="@@householdItemLastPrice">
+          Last price · {{ suggestedPrice()! | ledgerMoney: code : 'own' : true }}
+        </p>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="min-h-11 w-fit"
+          (click)="typedPrice.set(amount(suggestedPrice()))"
+          i18n="@@householdItemUseLastPrice"
+        >
+          Use last price
+        </button>
+      }
 
       <ng-container [ngTemplateOutlet]="saveButtons" />
 

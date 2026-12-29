@@ -5,6 +5,7 @@ import {
   applyImportDecisions,
   budgetLinePeriod,
   categorySpending,
+  notItemizedMinor,
   classifyImportReconciliation,
   currency,
   DuplicateImportReferenceError,
@@ -178,17 +179,28 @@ export class ImportAccount {
     return new Map(plan && importReconciliationTargets(this.before(), plan).map((target) => [target.id, target]));
   });
   protected readonly replayOnly = computed(
-    () => this.displayedRows().length > 0 && this.displayedRows().every(({ recordedOutcome }) => recordedOutcome),
+    () =>
+      this.displayedRows().length > 0 &&
+      this.displayedRows().every(({ recordedOutcome, allowedChoices }) => recordedOutcome && !allowedChoices.length),
+  );
+  protected readonly warnItems = computed(() =>
+    this.before().movements.every(({ movement }) => !(movement.kind === 'expense' && movement.items !== undefined)),
   );
 
   protected readonly positive = positiveMinor;
   protected readonly currencies = currency.options;
+  protected readonly itemizationMessages = {
+    too_many_items: $localize`:@@importTooManyItems:This invoice has over 200 items. You can save the total.`,
+    invalid_items: $localize`:@@importInvalidItems:We couldn’t use the invoice’s items. Check the total before saving.`,
+    items_total: $localize`:@@importItemsTotal:The items don’t fit the expense total. Check the total before saving.`,
+  };
   protected readonly spending = categorySpending;
   protected readonly budgetPeriod = budgetLinePeriod;
   protected readonly reasons: Record<ImportReconciliationRow['reason'], string> = {
     new: $localize`:@@importReasonNew:New movement`,
     recorded_bank_reference: $localize`:@@importReasonBankRecorded:Already in Nive.`,
     voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
+    cfdi_items_available: $localize`:@@importInvoiceItemsAvailable:Add items to the saved expense`,
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
     voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
@@ -224,6 +236,16 @@ export class ImportAccount {
 
     return this.groupValue();
   });
+
+  protected itemRemainder(row: ImportRow): string | undefined {
+    if (!row.items?.length || !row.amountMinor || !row.currency) {
+      return undefined;
+    }
+
+    const remaining = notItemizedMinor({ items: row.items, amountMinor: row.amountMinor });
+
+    return remaining > 0n ? `${formatMoney(remaining.toString(), row.currency)} ${row.currency}` : undefined;
+  }
 
   protected format(amount: string, code: Currency): string {
     const currencies = new Set(
@@ -434,7 +456,11 @@ export class ImportAccount {
     };
 
     if (this.batch()) {
-      if (reviewedRows.some(({ decision, recordedOutcome }) => !decision && !recordedOutcome)) {
+      if (
+        reviewedRows.some(
+          ({ decision, recordedOutcome, allowedChoices }) => !decision && (!recordedOutcome || allowedChoices.length),
+        )
+      ) {
         throw new Error('import_decision_required');
       }
 

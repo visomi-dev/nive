@@ -1,3 +1,4 @@
+import { itemHistorySelection } from '@nive/finance';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { householdMonthSchema } from '@nive/household';
 import { z } from 'zod';
@@ -45,6 +46,12 @@ const tools = new Map(
       householdScopeSelection,
       true,
       () => ({ kind: 'vault-status' }),
+    ),
+    nive_household_item_history: tool(
+      'Read the latest Household expense item price or amount and purchase count. Match one item name. Defaults to 3 calendar months, up to 12.',
+      householdScopeSelection.extend(itemHistorySelection.shape),
+      true,
+      ({ name, months }) => ({ kind: 'household-read', read: { query: 'item-history', name, months } }),
     ),
     nive_household_month: tool(
       'Read Household monthly totals, entries and participant IDs. The default is the current local month.',

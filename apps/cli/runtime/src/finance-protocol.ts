@@ -28,6 +28,8 @@ import {
   shoppingSuggestionSchema,
   summarySchema,
   writeReference,
+  expenseItemHistoryResult,
+  itemHistorySelection,
 } from '@nive/finance';
 import { z } from 'zod';
 
@@ -63,6 +65,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
   z.strictObject({ query: z.literal('daily-summary') }),
   shoppingSelection.extend({ query: z.literal('shopping') }),
+  itemHistorySelection.extend({ query: z.literal('item-history') }),
 ]);
 
 export const readFinanceCommand = z.strictObject({ kind: z.literal('finance-read'), read: financeQuery });
@@ -104,6 +107,7 @@ export async function financePlanDigest(
 
 export const publicTransaction = movementRecord.omit({ sources: true });
 export const financeData = z.union([
+  z.strictObject({ itemHistory: z.array(expenseItemHistoryResult.extend({ currency })).max(5) }),
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),
   }),

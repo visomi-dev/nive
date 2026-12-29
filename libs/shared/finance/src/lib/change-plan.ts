@@ -8,6 +8,7 @@ import { ownerRfc } from './cfdi-evidence';
 import { applyGoalContributions, goalContributionReview } from './goal-contributions';
 import { debtPlanCancellation, debtPlanProposal } from './debt-plan-schema';
 import { applyDebtPlan, cancelDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
+import { expenseItemReview, notItemizedMinor } from './expense-items';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import {
   accountInput,
@@ -192,6 +193,21 @@ export function changePlanListing(plan: ChangePlan): string[] {
         `${labels[operation.kind]} ${reviewLine(valuation)}`,
         `Expected previous value (minor units): ${previous ?? 'review required'}`,
       ];
+    }
+
+    if (operation.kind === 'add_transaction' && operation.movement.kind === 'expense' && operation.movement.items) {
+      return [`${labels[operation.kind]} ${reviewLine(operation.movement)}`, ...expenseItemReview(operation.movement)];
+    }
+
+    if (operation.kind === 'edit_transaction' && operation.changes.items !== undefined) {
+      const { changes, movementId } = operation;
+      const items = changes.items ?? [];
+      const itemizedMinor = -notItemizedMinor({ amountMinor: '0', items });
+      const breakdown = changes.amountMinor
+        ? expenseItemReview({ items, amountMinor: changes.amountMinor })
+        : [`Items: ${items.length} · Not itemized: saved expense total less ${itemizedMinor} minor units`];
+
+      return [`${labels[operation.kind]} ${reviewLine({ movementId, changes })}`, ...breakdown];
     }
 
     const { kind, ...details } = operation;

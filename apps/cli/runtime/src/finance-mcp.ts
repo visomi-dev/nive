@@ -3,6 +3,7 @@ import {
   debtPlanPeriod,
   financeOperations,
   goalContributionInput,
+  itemHistorySelection,
   movementFilters,
   period,
   type FinanceOperation,
@@ -100,6 +101,12 @@ const tools = new Map(
       movementFilters,
       true,
       (filters) => ({ kind: 'finance-read', read: { query: 'transactions', filters } }),
+    ),
+    nive_item_history: financeTool(
+      'Read the latest expense item price or amount and purchase count by currency. Match one item name. Defaults to 3 calendar months, up to 12.',
+      itemHistorySelection,
+      true,
+      (input) => ({ kind: 'finance-read', read: { query: 'item-history', ...input } }),
     ),
     nive_add_transaction: financeTool(
       'Add one income, expense or transfer. A transfer may include goalId to attribute a deposit into or a withdrawal from the goal account. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',

@@ -1,4 +1,5 @@
 import {
+  type expenseItemHistoryResult,
   carryoverExplanation,
   changePlanListing,
   debtPlanReview,
@@ -206,7 +207,29 @@ function formatDebtProposal(data: Extract<FinanceData, { forecast: unknown } | {
   return [...changePlanListing(data.plan), exportHint].join('\n');
 }
 
+export function formatItemHistory(result: z.infer<typeof expenseItemHistoryResult> | null, currency: Currency): string {
+  if (!result) {
+    return 'No matching expense items.';
+  }
+
+  const amount = (minor: string) => `${currency} ${formatMoney(minor, currency)}`;
+  const unit = result.unitPriceMinor === undefined ? '' : ` · Unit price ${amount(result.unitPriceMinor)}`;
+
+  return `${result.date} · Item amount ${amount(result.amountMinor)}${unit} · Purchases ${result.purchases}`;
+}
+
 export function formatFinanceData(data: FinanceData): string {
+  if ('itemHistory' in data) {
+    return (
+      data.itemHistory.map((entry) => formatItemHistory(entry, entry.currency)).join('\n') ||
+      'No matching expense items.'
+    );
+  }
+
+  return formatLedgerData(data);
+}
+
+function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown }>): string {
   if ('debts' in data) {
     return formatDebts(data);
   }

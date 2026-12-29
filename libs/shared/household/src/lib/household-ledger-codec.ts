@@ -312,3 +312,11 @@ export function requireLegacyHouseholdText(text: string): void {
   requireWritableHousehold(value);
   householdLedgerSchema.parse(value);
 }
+
+export function requireLegacyHouseholdWriteText(text: string): void {
+  if (bytes(text) > indexLimit) {
+    throw new HouseholdStorageLimit();
+  }
+
+  requireLegacyHouseholdText(text);
+}

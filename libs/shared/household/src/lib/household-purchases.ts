@@ -1,7 +1,15 @@
-import { budgetPeriodContaining, positiveMinor } from '@nive/finance';
+import {
+  budgetPeriodContaining,
+  expenseItemMoney as estimateSchema,
+  expenseItemQuantity as quantitySchema,
+  quantityThousandths,
+  positiveMinor,
+} from '@nive/finance';
 import { z } from 'zod';
 
 import type { HouseholdLedger } from './household-ledger';
+
+export { expenseItems as householdExpenseItems } from '@nive/finance';
 
 export const maxHouseholdPurchases = 100;
 export const maxPurchaseItems = 100;
@@ -19,28 +27,11 @@ function shoppingText(max: number) {
 }
 
 export const householdGroupSchema = shoppingText(48);
-const itemName = shoppingText(60);
-const quantitySchema = z
-  .string()
-  .regex(/^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,3})?$/)
-  .refine((value) => /[1-9]/.test(value));
-const estimateSchema = z.union([z.literal('0'), positiveMinor]);
-
-const itemFields = { name: itemName, quantity: quantitySchema, unitPriceMinor: estimateSchema.optional() };
-
-export const householdExpenseItems = z
-  .array(
-    z.strictObject({
-      ...itemFields,
-      amountMinor: estimateSchema,
-    }),
-  )
-  .max(200);
-
 const purchaseItemInput = z.strictObject({
   id: z.uuid(),
-  ...itemFields,
   name: shoppingText(maxPurchaseItemNameLength),
+  quantity: quantitySchema,
+  unitPriceMinor: estimateSchema.optional(),
   unit: shoppingText(12).optional(),
 });
 const purchaseItem = purchaseItemInput.extend({ done: z.boolean() });
@@ -110,8 +101,7 @@ export function purchaseItemEstimate({ quantity, unitPriceMinor }: Pick<Purchase
     return undefined;
   }
 
-  const [whole, decimals = ''] = quantity.split('.');
-  const thousandths = BigInt(whole + decimals.padEnd(3, '0'));
+  const thousandths = quantityThousandths(quantity);
 
   // Round each line to the nearest minor unit, with half a unit rounding up.
   return (thousandths * BigInt(unitPriceMinor) + 500n) / 1000n;

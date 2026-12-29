@@ -226,7 +226,7 @@ it('preserves ticks when rebasing item and purchase edits on the synced plan', (
   expect(removed.plannedPurchases?.[0].items).toEqual([{ ...unpriced, done: true }]);
 });
 
-it('reads future expense items and keeps them through edits, voids and both codecs', async () => {
+it('reads expense items and keeps them through edits, voids and both codecs', async () => {
   const saved = changeHouseholdLedger(start(), record);
   const items = [{ name: 'Beans', quantity: '1.125', amountMinor: '113', unitPriceMinor: '100' }];
   const populated = { ...saved, expenses: [{ ...saved.expenses[0], items }] };
@@ -244,7 +244,7 @@ it('reads future expense items and keeps them through edits, voids and both code
   expect(edited.expenses[0].group).toBeUndefined();
   expect(() =>
     changeHouseholdLedger(reopened, { kind: 'edit-expense', value: { ...value, amountMinor: '112' } }),
-  ).toThrow('household_expense_items_total');
+  ).toThrow('expense_items_total');
   expect(changeHouseholdLedger(edited, { kind: 'void-expense', id: value.id }).expenses[0].items).toEqual(items);
   expect(() =>
     parseHouseholdLedger({ ...populated, expenses: [{ ...populated.expenses[0], amountMinor: 'invalid' }] }),
@@ -322,4 +322,32 @@ it('replays pending intents on the latest checklist and drops only removed items
   expect(
     replayHouseholdTicks(replayed, [{ kind: 'tick-purchase-item', id: purchaseId, itemId: missing, done: false }]),
   ).toBe(replayed);
+});
+
+it('copies only ticked priced lines that fit the amount paid', () => {
+  const withUnticked = changeHouseholdLedger(start(), {
+    kind: 'add-purchase-item',
+    id: purchaseId,
+    item: { id: id(), name: 'Synthetic cheese', quantity: '1', unitPriceMinor: '250' },
+  });
+  const checked = changeHouseholdLedger(withUnticked, {
+    kind: 'tick-purchase-item',
+    id: purchaseId,
+    itemId: item.id,
+    done: true,
+  });
+  const checkedWithoutPrice = changeHouseholdLedger(checked, {
+    kind: 'tick-purchase-item',
+    id: purchaseId,
+    itemId: unpriced.id,
+    done: true,
+  });
+  const paid = changeHouseholdLedger(checkedWithoutPrice, { ...record, amountMinor: '500' });
+  const under = changeHouseholdLedger(checkedWithoutPrice, { ...record, amountMinor: '1' });
+
+  expect(paid.expenses[0].items).toEqual([
+    { name: item.name, quantity: item.quantity, unitPriceMinor: item.unitPriceMinor, amountMinor: '113' },
+  ]);
+  expect(under.expenses[0].items).toBeUndefined();
+  expect(changeHouseholdLedger(start(), record).expenses[0].items).toBeUndefined();
 });

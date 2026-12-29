@@ -1,4 +1,4 @@
-import { addAccount, emptyLedger, postMovement } from '@nive/finance';
+import { addAccount, emptyLedger, editMovement, postMovement } from '@nive/finance';
 import { createHouseholdLedger } from '@nive/household';
 
 import {
@@ -41,4 +41,16 @@ it.each(['expense', 'contribution'] as const)('reuses the reserved UUID when a %
   expect(linked.movements[0].pendingHouseholdCopy).toBeUndefined();
   expect(linkHouseholdCopies(linked, entries)).toEqual(linked);
   expect(() => prepareHouseholdCopies(linked, scope, 'MXN', chosen)).toThrow();
+});
+
+it('carries the item amounts and quantity into Household without personal categories', () => {
+  const item = { name: 'Synthetic apples', quantity: '2', unitPriceMinor: '100', amountMinor: '200' };
+  const itemized = editMovement(expense, id, { items: [{ ...item, category: 'Food' }] });
+  const chosen = new Map([[id, 'expense' as const]]);
+  const reserved = prepareHouseholdCopies(itemized, scope, 'MXN', chosen);
+  const entries = householdCopyEntries(reserved, chosen);
+  const saved = copyHouseholdEntries(createHouseholdLedger('MXN', owner), owner.id, entries, 'Shared expense');
+
+  expect(saved.expenses[0].items).toEqual([item]);
+  expect(saved.expenses[0].amountMinor).toBe('300');
 });

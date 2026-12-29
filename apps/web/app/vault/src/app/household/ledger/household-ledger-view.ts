@@ -57,13 +57,15 @@ import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-vie
 import { LedgerMonths } from '../../shared/ledger-months';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
+import { ExpenseItemsDetail } from '../../shared/expense-items/expense-items-detail';
+import { ExpenseItemsEditor } from '../../shared/expense-items/expense-items-editor';
 
 import {
   householdCapacityFull,
   householdCombinedCapacityNotice,
   householdStorageLimitMessage,
 } from './household-capacity-message';
-import { householdEntryChange, householdEntryValidationError } from './household-entry-form';
+import { householdEntryChange, householdEntryValidationError, householdExpenseItemsFor } from './household-entry-form';
 
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
@@ -101,6 +103,8 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     Text,
     RouterLink,
     LedgerDate,
+    ExpenseItemsDetail,
+    ExpenseItemsEditor,
     LedgerMonths,
     NgTemplateOutlet,
     NavigationHeading,
@@ -112,6 +116,8 @@ export class HouseholdLedgerView {
   private readonly locale = inject(LOCALE_ID);
   private readonly router = inject(Router);
 
+  private readonly itemEditor = viewChild(ExpenseItemsEditor);
+
   private readonly focus = signal<'heading' | 'void' | 'recurring' | 'post' | null>(null);
 
   readonly fragment = input<string | null>(null);
@@ -121,9 +127,11 @@ export class HouseholdLedgerView {
   private readonly confirmingVoid = linkedSignal({ source: this.viewKey, computation: (): ListedEntry | null => null });
 
   readonly month = model(localCalendarDate().slice(0, 7));
+
   private readonly requestedPage = linkedSignal({ source: this.month, computation: () => 1 });
 
   readonly ledger = input.required<HouseholdLedger>();
+
   private readonly capacity = computed(() => householdCapacity(this.ledger()));
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('ledgerHeading');
@@ -234,7 +242,9 @@ export class HouseholdLedgerView {
     }).format(new Date(`${this.month()}-01T00:00:00Z`)),
   );
   protected readonly editing = computed(() => Boolean(this.recurringEdit() ?? this.confirmingPost()));
+  protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
 
+  protected readonly expenseItems = householdExpenseItemsFor;
   protected readonly actionNoticeAt = householdCapacityActionNoticeAt;
   protected readonly overviewNoticeAt = householdCapacityNoticeAt;
   protected readonly payerLabel = $localize`:@@householdPayer:Paid by`;
@@ -408,14 +418,16 @@ export class HouseholdLedgerView {
 
   protected async submitEntry(event: Event, form: HTMLFormElement, edit: Edit): Promise<void> {
     event.preventDefault();
+    const fields = new FormData(form);
 
     await this.apply(() => {
-      const fields = new FormData(form);
       const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
+      const amountMinor = this.readAmount(fields);
+      const items = this.itemEditor()?.read(amountMinor);
 
       this.draftEntryId.set(id);
 
-      return householdEntryChange(edit, fields, id, this.readAmount(fields));
+      return items === null ? null : householdEntryChange(edit, fields, id, amountMinor, items);
     }, edit);
   }
 
@@ -450,7 +462,7 @@ export class HouseholdLedgerView {
     this.message.set('');
   }
 
-  private async apply(change: () => HouseholdChange, original?: EntrySnapshot): Promise<void> {
+  private async apply(change: () => HouseholdChange | null, original?: EntrySnapshot): Promise<void> {
     if (!this.store.canSave()) {
       return;
     }
@@ -460,6 +472,10 @@ export class HouseholdLedgerView {
 
     try {
       const operation = change();
+
+      if (!operation) {
+        return;
+      }
 
       await this.store.save((ledger) => {
         if (!ledger || !this.entryMatches(ledger, original)) {

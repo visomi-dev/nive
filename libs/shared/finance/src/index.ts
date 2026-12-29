@@ -29,3 +29,4 @@ export { ownerRfc } from './lib/cfdi-evidence';
 export * from './lib/personal-ledger-codec';
 export * from './lib/personal-ledger-writes';
 export * from './lib/import-limits';
+export * from './lib/expense-items';

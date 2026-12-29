@@ -435,6 +435,15 @@
         }
       </p>
 
+      @if (source && movement.kind === 'expense' && movement.items?.length) {
+        <app-expense-items-detail
+          [items]="movement.items"
+          [currency]="source.currency"
+          [amount-minor]="movement.amountMinor"
+          [heading-id]="'personal-items-' + entry.id"
+        />
+      }
+
       @if (movement.kind === 'transfer' && movement.goalId) {
         @if (goals().get(movement.goalId); as goal) {
           <p appUI tone="muted" i18n="@@personalMovementGoalName">Savings goal · {{ goal }}</p>

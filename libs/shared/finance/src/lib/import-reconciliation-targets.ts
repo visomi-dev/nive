@@ -1,8 +1,18 @@
 import { z } from 'zod';
 
 import { distinctLedgerLabel, positiveMinor } from './accounts';
-import type { ImportReconciliationPlan } from './import-reconciliation';
-import { importSource, movementNote, type ImportSource, type Ledger, type MovementInput } from './ledger';
+import { expenseItemsFit } from './expense-items';
+import { movementKind } from './household-movements';
+import type { ImportRow } from './imports';
+import type { ImportReconciliationPlan, ImportReconciliationRow } from './import-reconciliation';
+import {
+  importSource,
+  movementNote,
+  type ImportSource,
+  type Ledger,
+  type MovementInput,
+  type Currency,
+} from './ledger';
 
 const targetReferences = z.array(importSource.shape.reference.unwrap()).min(1).max(32).optional();
 
@@ -109,4 +119,70 @@ export function importReconciliationTargets(ledger: Ledger, plan: ImportReconcil
   }
 
   return targets;
+}
+
+type InvoiceContext = {
+  row: ImportRow;
+  account: string | number;
+  currency?: Currency | undefined;
+  recordedOutcome?: ImportReconciliationRow['recordedOutcome'];
+};
+type InvoiceClassification = Pick<
+  ImportReconciliationRow,
+  'reason' | 'allowedChoices' | 'decision' | 'recordedOutcome'
+> & { candidateIds?: string[] };
+
+export function classifyRecordedInvoiceItems(
+  ledger: Ledger,
+  { row, account, currency, recordedOutcome }: InvoiceContext,
+  validInput: () => boolean,
+): InvoiceClassification | undefined {
+  const reference = row.source.reference?.toLowerCase();
+
+  if (row.source.format !== 'cfdi' || row.cfdi?.type !== 'standalone' || !row.items?.length || !reference) {
+    return undefined;
+  }
+
+  const recorded = ledger.movements.filter(({ sources }) =>
+    sources?.some((source) => source.format === 'cfdi' && source.reference?.toLowerCase() === reference),
+  );
+
+  if (!recorded.length) {
+    return undefined;
+  }
+
+  const [target] = recorded;
+
+  const matchingTarget =
+    recorded.length === 1 && row.currency === currency && canAddInvoiceItems(target, row.items, account);
+
+  if (matchingTarget && validInput()) {
+    return {
+      reason: 'cfdi_items_available',
+      allowedChoices: ['link', 'skip'],
+      candidateIds: [target.id],
+      recordedOutcome,
+    };
+  }
+
+  return recordedOutcome
+    ? { reason: 'replay', allowedChoices: [], recordedOutcome }
+    : { reason: 'recorded_cfdi_reference', allowedChoices: ['skip'] };
+}
+
+function canAddInvoiceItems(
+  target: Ledger['movements'][number],
+  items: NonNullable<ImportRow['items']>,
+  account: string | number,
+): boolean {
+  const { movement, voided } = target;
+
+  return (
+    !voided &&
+    movement.kind === 'expense' &&
+    movementKind(target) === 'expense' &&
+    movement.items === undefined &&
+    movement.accountId === account &&
+    expenseItemsFit({ amountMinor: movement.amountMinor, items })
+  );
 }

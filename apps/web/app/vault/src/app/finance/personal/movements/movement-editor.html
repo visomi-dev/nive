@@ -231,6 +231,17 @@
             </app-field>
           </div>
         </details>
+
+        @if (expense() ? source() : undefined; as account) {
+          <app-expense-items-editor
+            class="sm:col-span-2"
+            [prefix]="prefix()"
+            [currency]="account.currency"
+            [items]="originalItems()"
+            [categories]="true"
+            [warn]="warnItems()"
+          />
+        }
       </fieldset>
 
       <div class="flex flex-col gap-2 sm:flex-row">

@@ -5,6 +5,7 @@ export function householdEntryChange(
   fields: FormData,
   id: string,
   amountMinor: string,
+  items?: HouseholdExpense['items'],
 ): HouseholdChange {
   const memberId = String(fields.get('member') ?? '');
   const description = String(fields.get('description') ?? '').trim();
@@ -12,7 +13,7 @@ export function householdEntryChange(
 
   if (kind === 'expense') {
     const group = String(fields.get('group') ?? '').trim();
-    const expense = { ...common, payerId: memberId, description };
+    const expense = { ...common, payerId: memberId, description, ...(items && { items }) };
 
     return entry
       ? { kind: 'edit-expense', value: { ...expense, group: group || null } }
@@ -31,9 +32,13 @@ export function householdEntryValidationError(error: unknown): string | undefine
       return $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`;
     case 'household_recurring_month':
       return $localize`:@@householdRecurringMonth:Choose a date in the original month for this recurring expense.`;
-    case 'household_expense_items_total':
+    case 'expense_items_total':
       return $localize`:@@householdExpenseItemsTotal:Enter an amount that covers the items.`;
     default:
       return undefined;
   }
+}
+
+export function householdExpenseItemsFor(entry: HouseholdExpense | HouseholdContribution | undefined) {
+  return entry && 'items' in entry ? entry.items : undefined;
 }
