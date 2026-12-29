@@ -221,6 +221,27 @@ test(
 
         await expect(header.getByRole('link')).toHaveCount(1);
 
+        const back = page.getByRole('main').getByRole('link', { name: /^(Back to menu|Volver al menú)$/ });
+        const geometry = await Promise.all(
+          [
+            header.getByRole('img', { name: 'Nive' }),
+            header.getByRole('navigation'),
+            back,
+            page.getByRole('heading', { level: 1 }),
+          ].map((locator) => locator.boundingBox()),
+        );
+        const [logo, language, backLink, heading] = geometry;
+
+        expect(Math.abs(logo!.y + logo!.height / 2 - (language!.y + language!.height / 2))).toBeLessThan(1);
+        expect(logo!.width).toBe(36);
+        expect(backLink!.x).toBeCloseTo(heading!.x);
+        expect(backLink!.y).toBeGreaterThan(language!.y + language!.height);
+        expect(heading!.y).toBeGreaterThan(backLink!.y + backLink!.height);
+
+        await expect(header.getByRole('navigation').getByRole('link')).toHaveCount(1);
+
+        await expect(header.locator('[data-theme-switcher]')).toBeEnabled();
+
         await expect(targets).toHaveCount(targetCount);
 
         await page.evaluate(() => document.fonts.ready);
@@ -253,5 +274,81 @@ test(
         await expectActionAligned(page.getByRole('heading', { level: 1 }), nav.getByRole('button'));
       }
     }
+  },
+);
+
+test(
+  'centers setup and unlock on desktop and keeps actions reachable in a short window',
+  { tag: ['@shell', '@vault-unlock'] },
+  async ({ page }) => {
+    await signup(page);
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+
+    const setupContent = page.locator('.setup-frame [data-slot="page-content"]');
+    const expectCentered = async (content: Locator) => {
+      await expect(content).toBeVisible();
+
+      const layout = await content.evaluate((element) => {
+        const main = element.closest('main')!;
+        const area = main.getBoundingClientRect();
+        const style = getComputedStyle(main);
+        const bounds = element.getBoundingClientRect();
+
+        return {
+          above: bounds.top - area.top - parseFloat(style.paddingTop),
+          below: area.bottom - bounds.bottom - parseFloat(style.paddingBottom),
+          horizontal: (bounds.left + bounds.right - area.left - area.right) / 2,
+        };
+      });
+
+      expect(layout.above).toBeGreaterThan(24);
+      expect(Math.abs(layout.above - layout.below)).toBeLessThanOrEqual(1);
+      expect(Math.abs(layout.horizontal)).toBeLessThanOrEqual(1);
+    };
+    const header = page.getByRole('banner');
+    const signOut = header.getByRole('button', { name: 'Sign out', exact: true });
+
+    await expect(signOut).toBeVisible();
+
+    await expect(header.locator('app-language-switcher, [data-theme-switcher]')).toHaveCount(0);
+
+    const setupLogo = await header.getByRole('img', { name: 'Nive' }).boundingBox();
+    const signOutBox = await signOut.boundingBox();
+
+    expect(setupLogo!.x).toBeLessThan(24);
+    expect(signOutBox!.x).toBeGreaterThan(1200);
+
+    await expectCentered(setupContent);
+
+    await page.goto('/app/en/personal');
+
+    await setupPersonalVault(page, 'pin');
+
+    await page.goto('/app/en/vault/unlock');
+
+    const unlock = page.locator('app-vault-return-screen');
+    const unlockContent = unlock.getByRole('region', { name: 'Welcome back' });
+    const pin = unlockContent.getByLabel('Your PIN', { exact: true });
+
+    await expect(pin).toBeVisible();
+
+    const unlockLogo = await unlock.getByRole('img', { name: 'Nive' }).boundingBox();
+
+    expect(unlockLogo!.x).toBeLessThan(24);
+
+    await expectCentered(unlockContent);
+
+    await page.setViewportSize({ width: 1366, height: 200 });
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    await expect(unlockContent.getByRole('heading')).toBeInViewport();
+
+    const last = unlockContent.getByRole('link', { name: 'I forgot my PIN' });
+
+    await last.scrollIntoViewIfNeeded();
+
+    await expect(last).toBeInViewport({ ratio: 1 });
   },
 );

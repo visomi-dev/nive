@@ -13,12 +13,18 @@
     scrollbar-gutter: stable;
   }
 
+  @media (width >= 64rem) {
+    html:has(app-auth-shell) {
+      scrollbar-gutter: stable both-edges;
+    }
+  }
+
   html:has(app-shell, #mobile-navigation:modal, [data-home-entry-cover]) {
     scrollbar-gutter: auto;
   }
 
-  html:has(app-shell:not(.account-shell)),
-  body:has(app-shell:not(.account-shell)) {
+  html:has(app-shell:not(.account-shell, .vault-return-hidden)),
+  body:has(app-shell:not(.account-shell, .vault-return-hidden)) {
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
@@ -94,4 +100,26 @@
 
 .setup-frame app-auth-feedback:empty {
   display: none;
+}
+
+@media (width >= 64rem) {
+  .account-header,
+  .account-shell [data-slot='page-content'] {
+    max-width: 68rem;
+  }
+
+  .setup-frame [data-slot='page-scroll'] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .setup-frame [data-slot='page-content'] {
+    flex-shrink: 0;
+    margin-block: auto;
+    max-width: 40rem;
+  }
+
+  .setup-frame [data-slot='page-content']:has(.short-welcome) {
+    max-width: 30rem;
+  }
 }

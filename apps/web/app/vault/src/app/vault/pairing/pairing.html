@@ -9,7 +9,7 @@
     <a appUI routerLink="/vault" i18n="@@vaultExistingWorkspaces">Your vaults</a>
   }
 } @else {
-  <section class="grid w-full max-w-[38rem] min-w-0 gap-4">
+  <section class="grid w-full max-w-[38rem] min-w-0 gap-4 lg:mx-auto">
     <header class="grid gap-4">
       <a appUI underline="none" app-workspace-back-link [routerLink]="returnLink()">
         @if (connectingElsewhere()) {

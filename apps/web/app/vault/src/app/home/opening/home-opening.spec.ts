@@ -40,9 +40,11 @@ function setup() {
     const serializer = new DefaultUrlSerializer();
 
     opening.begin({
-      other: serializer.parse('/other'),
-      signup: serializer.parse('/signup'),
-      recovery: serializer.parse('/recovery'),
+      links: {
+        other: serializer.parse('/other'),
+        signup: serializer.parse('/signup'),
+        recovery: serializer.parse('/recovery'),
+      },
     });
 
     fixture.detectChanges();

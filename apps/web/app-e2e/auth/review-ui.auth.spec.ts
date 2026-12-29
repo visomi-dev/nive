@@ -199,18 +199,37 @@ test(
 
     await expect(page.getByRole('link', { name: 'Security', exact: true })).toHaveClass(/font-semibold/);
 
+    const accountHeader = page.getByRole('banner');
+    const accountTheme = accountHeader.locator('[data-theme-switcher]');
+    const backToMenu = main.getByRole('link', { name: 'Back to menu', exact: true });
+    const accountLanguage = accountHeader.getByRole('navigation', { name: 'Language', exact: true });
+
+    await expect(accountTheme).toBeEnabled();
+
+    await expect(accountLanguage).toBeVisible();
+
+    const [backBox, languageBox, themeBox, titleBox] = await Promise.all(
+      [backToMenu, accountLanguage, accountTheme, main.getByRole('heading', { level: 1 })].map((locator) =>
+        locator.boundingBox(),
+      ),
+    );
+
+    expect(backBox!.x).toBeCloseTo(titleBox!.x);
+    expect(backBox!.y).toBeGreaterThan(languageBox!.y + languageBox!.height);
+    expect(titleBox!.y).toBeGreaterThan(backBox!.y + backBox!.height);
+    expect(languageBox!.x + languageBox!.width).toBeLessThan(themeBox!.x);
+    expect(titleBox!.y).toBeLessThan(190);
+    expect(themeBox!.x + themeBox!.width - titleBox!.x).toBeGreaterThan(800);
+
     await page.setViewportSize({ width: 390, height: 844 });
 
     const mobileHeader = page.getByRole('banner');
 
-    await expect(mobileHeader.getByRole('link', { name: 'Back to menu', exact: true })).toHaveAttribute(
-      'href',
-      '/app/en/menu',
-    );
+    await expect(backToMenu).toHaveAttribute('href', '/app/en/menu');
 
     await expect(mobileHeader.getByRole('link')).toHaveCount(1);
 
-    await expect(mobileHeader.locator('[data-theme-switcher]')).toHaveCount(0);
+    await expect(mobileHeader.locator('[data-theme-switcher]')).toBeEnabled();
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
@@ -528,7 +547,7 @@ test(
 
     await page.goto(surfacePath('auth', '/app/en/auth/sign-in/password'));
 
-    const language = page.getByRole('navigation', { name: 'Language', exact: true });
+    const language = page.getByRole('banner').getByRole('navigation', { name: 'Language', exact: true });
     const icon = language.locator('svg');
     const spanish = language.getByRole('link', { name: 'Español', exact: true });
 

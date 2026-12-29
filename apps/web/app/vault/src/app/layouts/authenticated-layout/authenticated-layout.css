@@ -27,9 +27,14 @@
   padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
+@media (width < 64rem) {
+  app-workspace-frame:has(.short-welcome) .setup-header {
+    max-width: 30rem;
+  }
+}
+
 app-workspace-frame:has(.short-welcome) .setup-header {
   width: 100%;
-  max-width: 30rem;
   min-height: auto;
   margin-inline: auto;
   border: 0;
@@ -50,4 +55,19 @@ app-workspace-frame:has(.short-welcome) .setup-header button {
 
 app-workspace-frame:has([data-vault-setup-recovery]) .setup-header [data-slot='actions'] {
   display: none;
+}
+
+@media (width >= 64rem) {
+  .setup-header {
+    min-height: auto;
+    border: 0;
+    background: transparent;
+    padding-block: max(0.75rem, env(safe-area-inset-top)) 0;
+  }
+
+  .setup-header app-brand-mark {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+  }
 }

@@ -15,7 +15,7 @@ class SignupPage {}
 it.each([
   { locale: 'en', origin: null, expected: '/' },
   { locale: 'es-MX', origin: 'https://www.example.test', expected: 'https://www.example.test/es/' },
-])('projects the page into the card and links the logo for $locale', async ({ locale, origin, expected }) => {
+])('projects the page into the entry frame and links the logo for $locale', async ({ locale, origin, expected }) => {
   const meta = document.createElement('meta');
 
   meta.name = 'web-site-origin';
@@ -41,6 +41,11 @@ it.each([
 
     expect(element.querySelector('main section h1')?.textContent).toBe('Sign up');
     expect(element.querySelector('header a')?.getAttribute('href')).toBe(expected);
+    expect(element.querySelector('header app-language-switcher')).not.toBeNull();
+    expect(element.querySelector('header [data-theme-switcher]')).not.toBeNull();
+    expect(element.querySelectorAll('app-privacy-link')).toHaveLength(1);
+    expect(element.querySelector('main section')?.lastElementChild?.matches('app-privacy-link')).toBe(true);
+    expect(element.querySelector('footer')).toBeNull();
   } finally {
     meta.remove();
   }

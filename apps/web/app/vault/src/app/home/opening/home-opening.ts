@@ -7,7 +7,8 @@ import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
 import type { PasskeyEntryLinks } from '../../shared/passkey/passkey-entry/passkey-entry';
 import { vaultLockChannel } from '../../shared/vault/vault-auto-lock';
 
-type Opening = { links?: PasskeyEntryLinks; lifetime: AbortController };
+type Entry = { links: PasskeyEntryLinks; google?: boolean; googleFailed?: boolean };
+type Opening = { entry?: Entry; lifetime: AbortController };
 export type HomeHeader = { container: ViewContainerRef; field: HTMLElement; mark: HTMLElement };
 
 @Service()
@@ -27,20 +28,20 @@ export class HomeOpening {
   readonly arriving = signal(false);
   readonly carried = signal(false);
 
-  readonly links = computed(() => this.active()?.links);
+  readonly entry = computed(() => this.active()?.entry);
   readonly pending = computed(() => this.active() !== null);
 
   readonly slow = delayedLoading(this.pending, this.active);
 
-  begin(links?: PasskeyEntryLinks): void {
+  begin(entry?: Entry): void {
     if (this.active()) {
       return;
     }
 
     const lifetime = new AbortController();
 
-    this.departureAllowed = Boolean(links);
-    this.active.set({ links, lifetime });
+    this.departureAllowed = Boolean(entry);
+    this.active.set({ entry, lifetime });
     this.arriving.set(false);
     const subscription = this.router.events.subscribe((event) => this.handleNavigation(event));
 

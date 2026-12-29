@@ -28,6 +28,10 @@ async function signupLayout(page: Page, descriptionText: string) {
     surfacePath('site', '/en/'),
   );
 
+  await expect(page.getByRole('banner').locator('[data-theme-switcher]')).toBeEnabled();
+
+  await expect(page.getByRole('main').getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
+
   await page.evaluate(() => document.fonts.ready);
 
   return page.locator('#auth-main > section').evaluate((card, text) => {

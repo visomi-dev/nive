@@ -5,18 +5,29 @@ import { Component, inject, input } from '@angular/core';
   selector: 'app-brand-mark',
   template: `
     @for (mark of marks; track mark.isotype) {
-      <picture [class]="mark.themeClass">
+      <span [class]="mark.themeClass">
         @if (compact() !== true) {
-          <source
-            [attr.media]="compact() === false ? null : '(min-width: 640px)'"
-            [srcset]="mark.logotype"
+          <img
+            [src]="mark.logotype"
+            alt="Nive"
             width="247"
             height="85"
+            class="h-9 w-auto object-contain"
+            [class]="compact() === false ? 'block' : 'hidden sm:block'"
           />
         }
 
-        <img [src]="mark.isotype" alt="Nive" width="72" height="72" class="block h-9 w-auto object-contain" />
-      </picture>
+        @if (compact() !== false) {
+          <img
+            [src]="mark.isotype"
+            alt="Nive"
+            width="72"
+            height="72"
+            class="block h-9 w-auto object-contain"
+            [class]="compact() === undefined ? 'sm:hidden' : ''"
+          />
+        }
+      </span>
     }
   `,
 })

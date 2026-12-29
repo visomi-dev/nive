@@ -632,6 +632,25 @@ test(
 
     await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
+    await expect(page).toHaveURL('/app/es/vault/offline');
+
+    const header = page.getByRole('banner');
+    const logo = header.getByRole('img', { name: 'Nive' });
+
+    await expect(logo).toBeVisible();
+
+    await expect(logo).toHaveJSProperty('complete', true);
+
+    const logoWidth = await logo.evaluate((image: HTMLImageElement) => image.naturalWidth);
+
+    expect(logoWidth).toBeGreaterThan(0);
+
+    await expect(header.getByRole('navigation', { name: 'Idioma' })).toBeVisible();
+
+    await expect(header.getByRole('button', { name: 'Tema oscuro' })).toBeEnabled();
+
+    await expect(page.getByRole('main').getByRole('link', { name: 'Privacidad', exact: true })).toBeVisible();
+
     await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
   },
 );

@@ -132,9 +132,11 @@ it('ends the opening at locked Home while retaining the Household passkey result
     const router = TestBed.inject(Router);
 
     opening.begin({
-      other: router.parseUrl('/other'),
-      signup: router.parseUrl('/signup'),
-      recovery: router.parseUrl('/recovery'),
+      links: {
+        other: router.parseUrl('/other'),
+        signup: router.parseUrl('/signup'),
+        recovery: router.parseUrl('/recovery'),
+      },
     });
 
     await fixture.whenStable();

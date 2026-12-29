@@ -1,7 +1,14 @@
-@if (opening.carried() && opening.links(); as links) {
+@if (opening.carried() && opening.entry(); as entry) {
   <div class="entry-cover" data-home-entry-cover inert aria-hidden="true">
     <app-auth-shell>
-      <app-passkey-entry [links]="links" [entering]="true" [busy]="true" [ready]="true" />
+      <app-passkey-entry
+        [links]="entry.links"
+        [google]="entry.google ?? false"
+        [google-failed]="entry.googleFailed ?? false"
+        [entering]="true"
+        [busy]="true"
+        [ready]="true"
+      />
     </app-auth-shell>
   </div>
 }

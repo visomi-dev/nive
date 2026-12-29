@@ -229,7 +229,9 @@ export class CombinedCeremony {
       const returnTo = this.navigation.returnPath();
       const accountOnly = this.accountOnly(returnTo);
       const enteringHome = this.entry() && !accountOnly && (!returnTo || /^\/home(?:[?#]|$)/.test(returnTo));
-      const accepted = enteringHome ? () => this.opening.begin(this.entryLinks()) : undefined;
+      const accepted = enteringHome
+        ? () => this.opening.begin({ links: this.entryLinks(), google: this.google(), googleFailed: this.googleFailed })
+        : undefined;
       let id: string;
 
       try {

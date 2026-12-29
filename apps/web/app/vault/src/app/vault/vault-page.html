@@ -1,7 +1,10 @@
 @let showingRecovery = !!recoveryWords();
 @let setup = workspace.canInitialize() || setupReturn() || personalSetup() || returnToAgent();
 
-<section class="grid w-full max-w-[38rem] gap-4" [class.mx-auto]="showingRecovery || workspace.canInitialize()">
+<section
+  class="grid w-full max-w-[38rem] gap-4 lg:mx-auto"
+  [class.mx-auto]="showingRecovery || workspace.canInitialize()"
+>
   @if (showingRecovery) {
     <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
   } @else {
