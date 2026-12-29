@@ -2,18 +2,17 @@ import { expect, type Locator } from '@playwright/test';
 
 export async function expectCenteredDigits(widget: Locator): Promise<void> {
   // Highlight only the synthetic digits so the slot borders are excluded from the ink bounds.
-  const input = widget.locator('input');
-  const previousColor = await input.evaluate((element: HTMLInputElement) => {
-    const color = element.style.color;
+  // The content security policy blocks the style option, so set the color on each element.
+  const paintDigits = (color: string) =>
+    widget.locator('.slot-character').evaluateAll((characters: HTMLElement[], value) => {
+      for (const character of characters) {
+        character.style.color = value;
+      }
+    }, color);
 
-    element.style.color = '#f00';
+  await paintDigits('#f00');
 
-    return color;
-  });
-
-  const frame = await widget
-    .screenshot({ scale: 'css' })
-    .finally(() => input.evaluate((element: HTMLInputElement, color) => (element.style.color = color), previousColor));
+  const frame = await widget.screenshot({ scale: 'css' }).finally(() => paintDigits(''));
   const offsets = await widget.evaluate(
     async (element, bytes) => {
       const bitmap = await createImageBitmap(new Blob([Uint8Array.from(bytes)], { type: 'image/png' }));

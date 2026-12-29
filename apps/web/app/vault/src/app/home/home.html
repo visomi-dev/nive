@@ -196,6 +196,7 @@
               #retry="appButton"
               class="home-primary"
               type="button"
+              [uiBusy]="false"
               (click)="retry.track(retryVault())"
               i18n="@@homeRetryLoad"
             >

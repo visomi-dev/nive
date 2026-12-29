@@ -88,7 +88,14 @@
           />
         </app-field>
 
-        <button appUI #pinButton="appButton" class="min-h-11 w-full sm:w-auto" type="submit" i18n="@@shortRecoveryView">
+        <button
+          appUI
+          #pinButton="appButton"
+          class="min-h-11 w-full sm:w-auto"
+          type="submit"
+          [uiBusy]="false"
+          i18n="@@shortRecoveryView"
+        >
           View my words
         </button>
       </form>
@@ -97,10 +104,11 @@
         appUI
         #viewWords="appButton"
         [variant]="backupVariant()"
-        [class]="compact() && backupVariant() === 'ghost' ? 'border-0! px-0! underline aria-busy:pe-6!' : ''"
+        [class]="compact() && backupVariant() === 'ghost' ? 'border-0! ps-0! underline' : ''"
         [class.w-full]="!compact() || backupVariant() === 'primary'"
         class="min-h-11 sm:w-auto"
         type="button"
+        [uiBusy]="false"
         (click)="viewWords.track(enroll())"
         i18n="@@shortRecoveryView"
       >

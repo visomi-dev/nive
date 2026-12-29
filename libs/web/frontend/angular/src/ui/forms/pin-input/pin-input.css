@@ -7,8 +7,6 @@
 
 .pin {
   --slot-gap: min(0.25rem, 1.5cqi);
-  --slot-step: calc((100cqi + var(--slot-gap)) / var(--digits));
-  --slot-width: calc(var(--slot-step) - var(--slot-gap));
   overflow: clip;
 }
 
@@ -18,22 +16,74 @@
 }
 
 .slot {
+  position: relative;
+  display: grid;
+  place-items: center;
   height: 2.75rem;
   border-radius: 0.5rem;
   outline: 1px solid;
   outline-offset: -1px;
 }
 
-input {
-  /* Reserve trailing tracking inside the clipped wrapper so entering the last digit cannot scroll the text. */
-  width: calc(100% + var(--slot-gap) + var(--slot-step) / 2);
-  height: 100%;
-  font-size: min(1em, var(--slot-width));
-  padding-inline-start: calc((var(--slot-width) - 1ch) / 2);
-  letter-spacing: calc(var(--slot-step) - 1ch);
+.slot.active {
+  outline-width: 2px;
+  outline-offset: -2px;
 }
 
-input.pin-complete {
-  /* iOS Safari can paint the caret beyond the last slot despite overflow clipping. */
+.slot.selected {
+  background-color: color-mix(in srgb, var(--color-blue-600) 24%, transparent);
+  outline-color: var(--color-blue-600);
+}
+
+@media (forced-colors: active) {
+  .slot.selected {
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+.slot-character.masked {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.slot.caret::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 0;
+  block-size: 1.25em;
+  border-inline-start: 2px solid;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slot.caret::after {
+    animation: pin-caret-blink 1s step-end infinite;
+  }
+}
+
+@keyframes pin-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+input {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
   caret-color: transparent;
+  forced-color-adjust: none;
+}
+
+/* Browsers can paint an opaque autofill background over the boxes. */
+input:autofill {
+  opacity: 0;
+}
+
+input::selection {
+  color: transparent;
+  background: transparent;
 }

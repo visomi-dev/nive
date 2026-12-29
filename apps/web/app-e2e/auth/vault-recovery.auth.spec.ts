@@ -751,7 +751,7 @@ async function beginExistingVaultRecovery(page: Page) {
 
   await recoveryPin.fill(pin);
 
-  await expect(recoveryPin).toHaveClass(/\bpin-complete\b/);
+  await expect(recoveryPin.locator('..').locator('.slot-character')).toHaveText(Array(pin.length).fill('•'));
 
   await expect(recoverySetup).toBeEnabled();
 

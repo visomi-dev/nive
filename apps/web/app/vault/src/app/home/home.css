@@ -125,6 +125,7 @@
 }
 
 .home-primary {
+  --ui-button-loader-inset: 1rem;
   inline-size: 100%;
   min-block-size: 3.125rem;
   border-radius: 0.875rem;

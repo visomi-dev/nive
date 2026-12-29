@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, booleanAttribute, inject, input } from '@angular/core';
 
 import { Button } from '../../../ui';
 import type { ChangeProofRef } from '../../shared/change-proof/change-proof';
@@ -12,7 +12,7 @@ import { Google, type GoogleEntry, type GoogleIntent } from '../google';
   selector: 'app-google-button',
   imports: [Button, AuthFeedback],
   providers: [Action, AuthHttp, Google],
-  host: { class: 'flex w-full max-w-[400px] min-w-0 flex-col gap-3 self-center' },
+  host: { class: 'flex w-full min-w-0 flex-col gap-3' },
   templateUrl: './google-button.html',
 })
 export class GoogleButton {
@@ -23,6 +23,7 @@ export class GoogleButton {
 
   readonly intent = input<GoogleIntent>('login');
   readonly entry = input<GoogleEntry>('sign-in');
+  readonly tall = input(false, { transform: booleanAttribute });
   readonly checking = input(false);
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
   readonly requireEmail = input(false, { alias: 'require-email' });

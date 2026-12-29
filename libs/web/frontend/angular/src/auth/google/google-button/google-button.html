@@ -2,7 +2,8 @@
   appUI
   type="button"
   variant="secondary"
-  class="relative w-full px-10"
+  class="relative w-full px-10!"
+  [class.min-h-12]="tall()"
   [disabled]="disabled() || checking()"
   [uiBusy]="action.busy()"
   (click)="open()"
