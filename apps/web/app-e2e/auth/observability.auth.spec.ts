@@ -136,12 +136,14 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expand.click();
 
-  const chartColumns = await page
-    .locator('[data-observability-chart-grid]')
-    .first()
-    .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
 
-  expect(chartColumns).toBe(3);
+  const chartGrid = page.locator('[data-observability-chart-grid]').first();
+
+  // The grid gets its final width after the sidebar opens again.
+  await expect
+    .poll(() => chartGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
+    .toBe(3);
 
   await expect(
     page.getByRole('table', { name: 'Operations and flows' }).getByRole('columnheader', { name: 'Not found' }),
