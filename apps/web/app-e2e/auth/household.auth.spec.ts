@@ -33,6 +33,30 @@ test('retries an unanswered Household expense push and saves it once', { tag: ['
 
   await verifyPushRetry(page, () => addHouseholdExpense(page, description));
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const recent = page.locator('.household-recent');
+  const add = page.getByRole('link', { name: 'Add expense', exact: true });
+
+  await expect(recent.getByRole('heading', { name: 'Who paid', exact: true })).toBeVisible();
+
+  await expect(recent.getByRole('heading', { name: 'Shared expenses', exact: true })).toBeVisible();
+
+  await expect(recent.getByRole('link', { name: 'Invite someone', exact: true })).toBeVisible();
+
+  await expect(recent.getByRole('link', { name: new RegExp(description) })).toHaveCSS('border-bottom-width', '0px');
+
+  const summary = await page.locator('.workspace-summary').boundingBox();
+  const action = await add.boundingBox();
+  const panel = await recent.boundingBox();
+  const settings = await page.getByRole('link', { name: 'Household settings', exact: true }).boundingBox();
+
+  expect(action!.width).toBeCloseTo(summary!.width, 0);
+  expect(settings!.x).toBeCloseTo(panel!.x, 0);
+  expect(settings!.width).toBeCloseTo(panel!.width, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await page.getByRole('link', { name: 'View all', exact: true }).click();
 
   await expect(

@@ -3,7 +3,7 @@
     Personal
   </h1>
 
-  <ul class="list-none">
+  <ul class="workspace-card-grid list-none">
     @for (row of rows(); track row.path) {
       <li>
         <a
@@ -42,7 +42,7 @@
             </span>
           </span>
 
-          <span class="ms-auto grid text-end font-semibold tabular-nums">
+          <span class="ms-auto grid text-end font-semibold tabular-nums lg:min-w-0">
             @if (row.count) {
               <span>{{ row.count }}</span>
             }

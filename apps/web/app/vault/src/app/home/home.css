@@ -1,13 +1,11 @@
 :host {
   display: block;
   --home-gutter: 1.5rem;
-  --home-width: 38rem;
 }
 
 .home-view,
 .quick-entry,
 .home-attention {
-  max-inline-size: var(--home-width);
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -138,6 +136,16 @@
   justify-self: center;
 }
 
+.home-setup-copy {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.home-setup-primary,
+.home-setup-art {
+  display: none;
+}
+
 .recent-heading,
 .quiet-actions {
   display: flex;
@@ -209,6 +217,107 @@
 
 .home-attention-words {
   margin-block-start: 0;
+}
+
+@media (width >= 64rem) {
+  .home-field-setup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 1rem 1.5rem;
+    padding-block-end: clamp(2rem, 4vw, 3.5rem);
+  }
+
+  .home-field-setup .home-title {
+    grid-column: 1 / -1;
+  }
+
+  .home-setup-copy {
+    justify-items: start;
+    row-gap: 0.75rem;
+  }
+
+  .home-setup-copy .home-prompt {
+    max-inline-size: 26ch;
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+
+  .home-setup-primary {
+    display: inline-flex;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    margin-block-start: 0.5rem;
+    border-color: transparent;
+    background-color: var(--color-accent);
+    color: var(--color-feature);
+  }
+
+  .home-setup-primary:hover {
+    background-color: color-mix(in srgb, var(--color-accent) 85%, white);
+  }
+
+  .home-setup-primary:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+
+  .home-setup-art {
+    display: block;
+    justify-self: center;
+    inline-size: min(100%, 22rem);
+  }
+
+  .home-setup-below {
+    display: none;
+  }
+
+  .home-attention > app-recovery-reminder.workspace-panel:not([hidden]) {
+    display: block;
+  }
+
+  .expense-row:last-child {
+    border-block-end: 0;
+  }
+
+  .home-page.workspace-split {
+    grid-template-rows: auto auto 1fr;
+  }
+
+  /* Keep the mobile reading order while placing recent expenses beside the field. */
+  .workspace-split :is(.home-view, .home-body) {
+    display: contents;
+  }
+
+  .workspace-split .home-field {
+    grid-area: 1 / 1;
+  }
+
+  .workspace-split .home-actions {
+    grid-area: 2 / 1;
+  }
+
+  .workspace-split .home-attention {
+    grid-area: 3 / 1;
+    margin-block-start: 0;
+  }
+
+  .home-recent {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .home-field-arriving :is(.home-setup-copy, .home-setup-art) {
+      animation: home-balance-enter 480ms ease-out 520ms both;
+    }
+
+    .workspace-split .home-body-arriving {
+      animation: none;
+    }
+
+    .workspace-split .home-body-arriving > * {
+      animation: home-list-enter 650ms ease-out 300ms both;
+    }
+  }
 }
 
 @media (width < 64rem) {

@@ -244,7 +244,7 @@ test(
 
     await expect(page).toHaveURL('/app/en/home');
 
-    await link(page, 'Resume setup').click();
+    await link(page, 'Continue setup').click();
 
     await expect(heading(page, 'Your assistant is ready')).toBeFocused({ timeout: 35_000 });
 

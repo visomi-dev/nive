@@ -353,7 +353,7 @@ test(
 
     await expect(page).toHaveURL('/app/en/home');
 
-    await expect(page.getByRole('link', { name: 'Resume setup' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Continue setup' })).toHaveCount(0);
   },
 );
 
@@ -696,7 +696,7 @@ test('keeps Continue focused while a welcome vault refresh is pending', { tag: '
 
   await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 
-  await page.getByRole('link', { name: 'Resume setup', exact: true }).click();
+  await page.getByRole('link', { name: 'Continue setup', exact: true }).click();
 
   await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
 

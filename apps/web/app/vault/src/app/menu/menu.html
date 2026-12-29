@@ -1,4 +1,4 @@
-<section class="menu-page">
+<section class="menu-page workspace-column" [class.workspace-canvas]="section === 'index'">
   @if (section !== 'index') {
     <a
       appUI
@@ -16,7 +16,7 @@
 
   @switch (section) {
     @case ('index') {
-      <ul class="menu-list">
+      <ul class="menu-list workspace-card-grid">
         @for (item of items(); track item.path) {
           <li>
             <a class="workspace-row ui-focus-ring" [routerLink]="item.path">
