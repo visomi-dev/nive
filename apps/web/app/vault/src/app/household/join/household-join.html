@@ -26,187 +26,201 @@
       </details>
     }
 
-    @if (error()) {
-      <p role="alert">{{ error() }}</p>
-    }
-
-    @if (loading()) {
-      <app-loading-skeleton delayed shape="form" />
-    } @else if (!session.full()) {
-      @if (session.snapshot().access === 'unverified') {
-        <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
-
-        <a
-          appUI="button"
-          class="w-full sm:w-fit"
-          [href]="links.href('auth', '/auth/verify-email')"
-          i18n="@@householdVerifyEmailAction"
-        >
-          Verify email
-        </a>
-      } @else {
-        <p i18n="@@householdInviteSignIn">Sign in with the verified email address that received this invitation.</p>
-
-        <a appUI="button" class="w-full sm:w-fit" [href]="links.signIn(returnTo)" i18n="@@householdInviteSignInAction">
-          Sign in
-        </a>
+    <!-- Keep the preview area at least as tall as its loading skeleton. -->
+    <div class="grid content-start gap-4" [class.min-h-33]="!accepted() && !pending()">
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
       }
-    } @else if (pending()) {
-      @if (approval() === 'approved') {
-        @if (needsPin()) {
-          <app-field control-id="household-finish-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
-            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
-          </app-field>
-        }
 
-        @if (!needsPin() && !passkeyAction()) {
-          <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-            Your device will ask for your fingerprint, face or PIN.
-          </p>
-        }
+      @if (loading()) {
+        <app-loading-skeleton delayed shape="form" />
+      } @else if (!session.full()) {
+        @if (session.snapshot().access === 'unverified') {
+          <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
 
-        <button
-          appUI
-          #finishJoin="appButton"
-          [variant]="passkeyAction() ? 'secondary' : 'primary'"
-          uiBusyDelay="300"
-          type="button"
-          class="w-full sm:w-fit"
-          [disabled]="!finishJoin.pending() && busy()"
-          (click)="finishJoin.track(finish())"
-          i18n="@@householdFinishJoining"
-        >
-          Finish joining
-        </button>
-      } @else if (ended()) {
-        <button
-          appUI
-          #restart="appButton"
-          uiBusyDelay="300"
-          type="button"
-          class="w-full sm:w-fit"
-          [disabled]="!restart.pending() && busy()"
-          (click)="restart.track(startOver())"
-          i18n="@@householdRestartJoin"
-        >
-          Start again
-        </button>
-      } @else {
-        @if (pairingCode(); as code) {
-          <p class="font-mono text-3xl select-all" data-testid="household-pairing-code">{{ code }}</p>
-
-          <p i18n="@@householdRecipientCodeHelp">Leave this page open.</p>
-        } @else {
-          <app-loading-skeleton shape="rows" />
-        }
-      }
-    } @else if (preview()) {
-      @if (!accepted()) {
-        <button
-          appUI
-          type="button"
-          class="w-full sm:w-fit"
-          aria-describedby="household-join-history"
-          (click)="next()"
-          i18n="@@householdAcceptInvitation"
-        >
-          Accept invitation
-        </button>
-      } @else {
-        @if (pinSelected()) {
-          <p>
-            <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
-            &ngsp;
-
-            <app-vault-pin-help-link />
-          </p>
-
-          <app-field control-id="household-join-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
-            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
-          </app-field>
-
-          <app-field
-            control-id="household-join-confirm-pin"
-            label="Repeat your Household PIN"
-            i18n-label="@@householdRepeatPin"
-          >
-            <app-pin-input [value]="confirmation()" (valueChange)="confirmation.set($event)" />
-          </app-field>
-
-          <button
-            appUI
-            #requestPin="appButton"
-            uiBusyDelay="300"
-            type="button"
+          <a
+            appUI="button"
             class="w-full sm:w-fit"
-            [disabled]="!requestPin.pending() && busy()"
-            (click)="requestPin.track(request(true))"
-            i18n="@@householdRequestWithPin"
+            [href]="links.href('auth', '/auth/verify-email')"
+            i18n="@@householdVerifyEmailAction"
           >
-            Set PIN and request approval
-          </button>
+            Verify email
+          </a>
         } @else {
-          @if (needsFirstPasskey()) {
-            <app-create-passkey-link />
-          } @else {
-            @if (!passkeyAction()) {
-              <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-                Your device will ask for your fingerprint, face or PIN.
-              </p>
-            }
+          <p i18n="@@householdInviteSignIn">Sign in with the verified email address that received this invitation.</p>
 
-            <button
-              appUI
-              #requestPasskey="appButton"
-              [variant]="passkeyAction() ? 'secondary' : 'primary'"
-              uiBusyDelay="300"
-              type="button"
-              class="w-full sm:w-fit"
-              [disabled]="!requestPasskey.pending() && busy()"
-              (click)="requestPasskey.track(request(false))"
-              i18n="@@householdUsePasskey"
-            >
-              Use fingerprint or face
-            </button>
+          <a
+            appUI="button"
+            class="w-full sm:w-fit"
+            [href]="links.signIn(returnTo)"
+            i18n="@@householdInviteSignInAction"
+          >
+            Sign in
+          </a>
+        }
+      } @else if (pending()) {
+        @if (approval() === 'approved') {
+          @if (needsPin()) {
+            <app-field control-id="household-finish-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
+              <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+            </app-field>
+          }
+
+          @if (!needsPin() && !passkeyAction()) {
+            <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+              Your device will ask for your fingerprint, face or PIN.
+            </p>
           }
 
           <button
-            app-action-row
-            icon="pin"
+            appUI
+            #finishJoin="appButton"
+            [variant]="passkeyAction() ? 'secondary' : 'primary'"
+            uiBusyDelay="300"
             type="button"
-            [disabled]="busy()"
-            (click)="pinSelected.set(true)"
-            i18n="@@householdUsePin"
+            class="w-full sm:w-fit"
+            [disabled]="!finishJoin.pending() && busy()"
+            (click)="finishJoin.track(finish())"
+            i18n="@@householdFinishJoining"
           >
-            Use a PIN
+            Finish joining
           </button>
+        } @else if (ended()) {
+          <button
+            appUI
+            #restart="appButton"
+            uiBusyDelay="300"
+            type="button"
+            class="w-full sm:w-fit"
+            [disabled]="!restart.pending() && busy()"
+            (click)="restart.track(startOver())"
+            i18n="@@householdRestartJoin"
+          >
+            Start again
+          </button>
+        } @else {
+          @if (pairingCode(); as code) {
+            <p class="font-mono text-3xl select-all" data-testid="household-pairing-code">{{ code }}</p>
+
+            <p i18n="@@householdRecipientCodeHelp">Leave this page open.</p>
+          } @else {
+            <app-loading-skeleton shape="rows" />
+          }
+        }
+      } @else if (preview()) {
+        @if (!accepted()) {
+          <button
+            appUI
+            type="button"
+            class="w-full sm:w-fit"
+            aria-describedby="household-join-history"
+            (click)="next()"
+            i18n="@@householdAcceptInvitation"
+          >
+            Accept invitation
+          </button>
+        } @else {
+          @if (pinSelected()) {
+            <p>
+              <ng-container i18n="@@vaultPinGuessable">A PIN is easier to guess than a passkey.</ng-container>
+              &ngsp;
+
+              <app-vault-pin-help-link />
+            </p>
+
+            <app-field control-id="household-join-pin" label="Household PIN" i18n-label="@@householdRecoveryPinLabel">
+              <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+            </app-field>
+
+            <app-field
+              control-id="household-join-confirm-pin"
+              label="Repeat your Household PIN"
+              i18n-label="@@householdRepeatPin"
+            >
+              <app-pin-input [value]="confirmation()" (valueChange)="confirmation.set($event)" />
+            </app-field>
+
+            <button
+              appUI
+              #requestPin="appButton"
+              uiBusyDelay="300"
+              type="button"
+              class="w-full sm:w-fit"
+              [disabled]="!requestPin.pending() && busy()"
+              (click)="requestPin.track(request(true))"
+              i18n="@@householdRequestWithPin"
+            >
+              Set PIN and request approval
+            </button>
+          } @else {
+            @if (needsFirstPasskey()) {
+              <app-create-passkey-link />
+            } @else {
+              @if (!passkeyAction()) {
+                <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+                  Your device will ask for your fingerprint, face or PIN.
+                </p>
+              }
+
+              <button
+                appUI
+                #requestPasskey="appButton"
+                [variant]="passkeyAction() ? 'secondary' : 'primary'"
+                uiBusyDelay="300"
+                type="button"
+                class="w-full sm:w-fit"
+                [disabled]="!requestPasskey.pending() && busy()"
+                (click)="requestPasskey.track(request(false))"
+                i18n="@@householdUsePasskey"
+              >
+                Use fingerprint or face
+              </button>
+            }
+
+            <button
+              app-action-row
+              icon="pin"
+              type="button"
+              [disabled]="busy()"
+              (click)="pinSelected.set(true)"
+              i18n="@@householdUsePin"
+            >
+              Use a PIN
+            </button>
+          }
         }
       }
-    }
 
-    @if (passkeyAction()) {
-      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-        Your device will ask for your fingerprint, face or PIN.
-      </p>
+      @if (passkeyAction()) {
+        <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+          Your device will ask for your fingerprint, face or PIN.
+        </p>
 
-      <button appUI type="button" class="w-full sm:w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-        Use your passkey
-      </button>
-    }
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          (click)="continuePasskey()"
+          i18n="@@householdContinuePasskey"
+        >
+          Use your passkey
+        </button>
+      }
 
-    @if (error() && !preview() && !pending() && session.full()) {
-      <button
-        appUI
-        #retry="appButton"
-        class="w-full sm:w-fit"
-        type="button"
-        variant="secondary"
-        uiBusyDelay="300"
-        (click)="retry.track(loadInvitation())"
-        i18n="@@householdRetryAccess"
-      >
-        Try again
-      </button>
-    }
+      @if (error() && !preview() && !pending() && session.full()) {
+        <button
+          appUI
+          #retry="appButton"
+          class="w-full sm:w-fit"
+          type="button"
+          variant="secondary"
+          uiBusyDelay="300"
+          (click)="retry.track(loadInvitation())"
+          i18n="@@householdRetryAccess"
+        >
+          Try again
+        </button>
+      }
+    </div>
   </section>
 </app-auth-shell>

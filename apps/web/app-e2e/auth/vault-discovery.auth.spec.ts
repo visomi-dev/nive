@@ -60,8 +60,6 @@ async function holdVaultDirectory(page: Page) {
 }
 
 async function expectQuietVaultDiscovery(page: Page, destination: string, action: string) {
-  await page.setViewportSize({ width: 390, height: 844 });
-
   await page.addInitScript(() => {
     const frame = 'app-authenticated-layout app-shell, app-sidebar, nav[appUI="navbar"], app-vault-sync-indicator > *';
 
@@ -78,38 +76,78 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
     requestAnimationFrame(watch);
   });
 
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+
+    await expectStableVaultBrand(page, destination, action);
+  }
+}
+
+async function expectStableVaultBrand(page: Page, destination: string, action: string) {
+  const bootstrap = /\/app\/en\/main-[^/]+\.js$/;
+  let startBootstrap!: () => void;
+  const pendingBootstrap = new Promise<void>((resolve) => {
+    startBootstrap = resolve;
+  });
+
+  await page.route(
+    bootstrap,
+    async (route) => {
+      await pendingBootstrap;
+
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
   const { release, started } = await holdVaultDirectory(page);
   const waiting = page.locator('[data-vault-return-waiting]');
   const brand = page.getByRole('main').getByRole('img', { name: 'Nive', exact: true });
-  let waitingTop: number | undefined;
+  const brandPosition = async () => {
+    await expect(brand).toBeVisible();
+
+    return brand.evaluate(async (image: HTMLImageElement) => {
+      await image.decode();
+
+      const { x, y } = image.getBoundingClientRect();
+
+      return { x, y };
+    });
+  };
+  let position;
 
   try {
-    const document = await page.goto(destination);
+    const document = await page.goto(destination, { waitUntil: 'commit' });
     const html = await document?.text();
 
     expect(html).toContain('data-vault-return-waiting');
     expect(html).toContain('vault-return-hidden');
 
+    const serverPosition = await brandPosition();
+
+    position = serverPosition;
+
+    startBootstrap();
+
     await started;
 
     await expect(waiting).toHaveText('Loading page…');
 
-    await expect(brand).toBeVisible();
+    const waitingPosition = await brandPosition();
 
-    const box = await brand.boundingBox();
-
-    waitingTop = box?.y;
+    expect(waitingPosition).toEqual(position);
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
 
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-
-      await expectNoVaultFrame(page);
-    }
+    await expectNoVaultFrame(page);
 
     await expect(page.getByText('Here’s where your money stands today.', { exact: true })).toBeHidden();
   } finally {
+    startBootstrap();
+
     await release();
   }
 
@@ -129,10 +167,11 @@ async function expectQuietVaultDiscovery(page: Page, destination: string, action
   await expectNoVaultFrame(page);
 
   const flash = await page.locator('html').getAttribute('data-vault-shell-was-visible');
-  const lockBrand = await brand.boundingBox();
 
   expect(flash).toBeNull();
-  expect(lockBrand?.y).toBe(waitingTop);
+  const lockedPosition = await brandPosition();
+
+  expect(lockedPosition).toEqual(position);
 }
 
 for (const path of ['/app/en/home', '/app/en/personal']) {

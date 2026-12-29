@@ -23,10 +23,13 @@
       }
     </span>
 
-    <section class="mx-auto w-full max-w-[28rem] min-w-0 lg:my-auto">
+    <section class="group mx-auto w-full max-w-[28rem] min-w-0 lg:my-auto">
       <ng-content />
 
-      <app-privacy-link variant="muted" class="mt-2 block text-center text-xs" />
+      <app-privacy-link
+        variant="muted"
+        class="mt-2 block text-center text-xs group-has-[[data-auth-loading]]:invisible"
+      />
     </section>
   </main>
 </div>

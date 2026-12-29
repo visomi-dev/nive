@@ -5,16 +5,16 @@
   @let canResetPin = target && vault.canPair();
   @let recoveryOptions = recovery() || helpOpen();
   <main
-    class="relative flex min-h-dvh flex-col items-center px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] lg:pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.25rem)] lg:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+    class="relative flex min-h-dvh flex-col items-center px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.25rem)] pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
   >
+    <app-brand-mark
+      class="absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] mx-auto inline-flex min-h-11 w-fit items-center lg:right-auto lg:left-[max(1rem,env(safe-area-inset-left))]"
+    />
+
     <section
-      class="my-auto grid min-h-72 w-full max-w-sm min-w-0 content-start justify-items-center gap-4 text-center lg:min-h-0"
+      class="my-auto grid w-full max-w-sm min-w-0 content-start justify-items-center gap-4 text-center"
       [attr.aria-labelledby]="waiting() ? null : 'vault-return-heading'"
     >
-      <app-brand-mark
-        class="lg:absolute lg:top-[max(0.75rem,env(safe-area-inset-top))] lg:left-[max(1rem,env(safe-area-inset-left))] lg:inline-flex lg:min-h-11 lg:items-center"
-      />
-
       @if (waiting()) {
         <div role="status" class="grid justify-items-center" data-vault-return-waiting>
           @if (vault.waitingForLimit()) {
