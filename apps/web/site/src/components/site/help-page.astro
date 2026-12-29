@@ -8,6 +8,7 @@ import LinkButton from '../link-button.astro';
 import Text from '../text.astro';
 import ThemeSwitcher from '../theme-switcher.astro';
 import Brand from './brand.astro';
+import ContactLink from './contact-link.astro';
 
 type Props = { locale: SiteLocale };
 const { locale } = Astro.props;
@@ -45,6 +46,10 @@ const copy = getHelpCopy(locale);
 
       <Text ui-size="lg" tone="inherit" class="marketing-copy marketing-muted mt-6 max-w-2xl">
         {copy.description}
+      </Text>
+
+      <Text class="mt-4">
+        <ContactLink locale={locale} class="marketing-link" />
       </Text>
 
       <ol class="mt-12 grid gap-4">

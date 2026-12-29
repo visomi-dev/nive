@@ -38,7 +38,11 @@ export const termsPageCopy = {
       },
       {
         heading: 'Governing law and contact',
-        body: 'These terms are governed by the law of [PENDING: jurisdiction], subject to any mandatory protections that apply to you. For questions about the service or these terms, contact [PENDING: legal entity] at [PENDING: contact email].',
+        body: {
+          beforeContact:
+            'These terms are governed by the law of [PENDING: jurisdiction], subject to any mandatory protections that apply to you. For questions about the service or these terms, contact [PENDING: legal entity] at ',
+          afterContact: '.',
+        },
       },
     ],
   },
@@ -80,7 +84,11 @@ export const termsPageCopy = {
       },
       {
         heading: 'Ley aplicable y contacto',
-        body: 'Estos términos se rigen por la ley de [PENDING: jurisdiction], sin perjuicio de las protecciones obligatorias que te correspondan. Si tienes preguntas sobre el servicio o estos términos, comunícate con [PENDING: legal entity] en [PENDING: contact email].',
+        body: {
+          beforeContact:
+            'Estos términos se rigen por la ley de [PENDING: jurisdiction], sin perjuicio de las protecciones obligatorias que te correspondan. Si tienes preguntas sobre el servicio o estos términos, comunícate con [PENDING: legal entity] en ',
+          afterContact: '.',
+        },
       },
     ],
   },
