@@ -11,6 +11,7 @@ import { vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 
 import { HouseholdDirectoryState } from './household-directory';
+import { HouseholdChecklist } from './purchases/household-checklist';
 import { HouseholdStore } from './household-store';
 import { Household } from './household';
 
@@ -34,6 +35,8 @@ it.each(['first open', 'later pull'])('shows the Household view after a corrupt 
     enrolled: yes,
     hasBinding: yes,
     vaultReady: yes,
+    retainedHouseholdChecklist: no,
+    keepChecklistForNavigation: vi.fn(),
     pendingHouseholdUpload: no,
     notice,
     lock,
@@ -53,13 +56,17 @@ it.each(['first open', 'later pull'])('shows the Household view after a corrupt 
 
   TestBed.configureTestingModule({
     imports: [Household],
-    providers: [provideRouter([]), { provide: Session, useValue: { cancellation: () => session.signal } }],
+    providers: [
+      provideRouter([]),
+      { provide: Session, useValue: { cancellation: () => session.signal, operationVersion: () => 0 } },
+    ],
   });
 
   TestBed.overrideComponent(Household, {
     set: {
       providers: [
         HouseholdStore,
+        HouseholdChecklist,
         { provide: HouseholdDirectoryState, useValue: { directory: () => null, canManage: no } },
         { provide: VaultWorkspace, useValue: workspace },
         { provide: VaultSyncStatus, useValue: { networkOnline: yes } },

@@ -91,15 +91,20 @@ export class VaultWorkspace {
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  private readonly routeParams = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
+  private readonly checklistPending = signal(false);
+  private readonly checklistReverification = signal(false);
+
+  private readonly checklistScreen = computed(() => this.routeParams()?.get('screen') === 'purchases/detail');
 
   readonly privateResource = inject(VaultResource);
-
   private readonly watchEpoch = computed(() => this.privateResource.membership()?.registry.epoch ?? null);
   private readonly waitingForRotation = computed(
     () => this.privateResource.membership()?.registry.phase === 'rotating',
   );
 
   readonly hasBinding = computed(() => this.binding() !== null);
+
   private readonly canChooseUnlockMethod = computed(() => this.methodLoaded() && !this.hasBinding());
 
   readonly enrolled = computed(() => this.backedScope() === 'enrolled');
@@ -119,11 +124,27 @@ export class VaultWorkspace {
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
   private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
   private readonly householdVerified = computed(
-    () => this.networkAuthorized() && Boolean(this.privateResource.membership()),
+    () => this.networkAuthorized() && !this.checklistReverification() && Boolean(this.privateResource.membership()),
   );
 
   readonly household =
     inject(householdVaultScope, { optional: true }) ?? this.route.snapshot.data['householdVault'] === true;
+
+  private readonly authorized = computed(
+    () =>
+      this.sameSession() &&
+      this.session.full() &&
+      Boolean(this.policy.current()) &&
+      (!this.household || this.networkAuthorized()),
+  );
+  private readonly leavingChecklist = computed(
+    () =>
+      this.household &&
+      this.checklistScreen() &&
+      this.checklistPending() &&
+      this.authorized() &&
+      this.privateResource.ready(),
+  );
 
   readonly vaultReady = computed(
     () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
@@ -131,6 +152,7 @@ export class VaultWorkspace {
   readonly busy = computed(() => this.busyState() !== null);
 
   readonly vault = this.privateResource.vault;
+
   readonly awaitingHouseholdVerification = computed(() => {
     const binding = this.binding();
 
@@ -142,7 +164,6 @@ export class VaultWorkspace {
       (this.busy() || this.syncStatus.phase() === 'retry')
     );
   });
-
   private readonly canSync = computed(
     () => this.vaultReady() || (this.awaitingHouseholdVerification() && this.privateResource.ready()),
   );
@@ -153,13 +174,6 @@ export class VaultWorkspace {
 
     return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
   });
-  private readonly authorized = computed(
-    () =>
-      this.sameSession() &&
-      this.session.full() &&
-      Boolean(this.policy.current()) &&
-      (!this.household || this.networkAuthorized()),
-  );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
   private readonly keepingWorkspaceView = computed(
@@ -177,6 +191,7 @@ export class VaultWorkspace {
   private readonly version = this.session.operationVersion();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
 
+  private checklistOperation = false;
   private navigationSignal: AbortSignal | undefined;
   private defaultHousehold: VaultTarget | undefined;
   private controller = new AbortController();
@@ -189,6 +204,15 @@ export class VaultWorkspace {
   readonly missingPasskey = signal(false);
   readonly needsFirstPasskey = signal(false);
 
+  readonly retainedHouseholdChecklist = computed(
+    () =>
+      this.household &&
+      this.checklistScreen() &&
+      this.sameSession() &&
+      this.privateResource.ready() &&
+      Boolean(this.privateResource.membership()) &&
+      this.checklistReverification(),
+  );
   readonly available = computed(() => !this.navigation.active() && this.authorized());
   readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
@@ -377,6 +401,34 @@ export class VaultWorkspace {
 
   saveObject(text: string, expectedRevision: number, authorize: () => void): Promise<void> {
     return this.saveWrites([{ text, expectedRevision }], authorize);
+  }
+
+  keepChecklistForNavigation(pending: boolean): void {
+    this.checklistPending.set(pending);
+  }
+
+  saveHouseholdChecklist(text: string, revision: number, authorize: () => void, onQueued: (id: string) => void) {
+    return this.saveWrites([{ text, expectedRevision: revision }], authorize, onQueued);
+  }
+
+  reconcileHouseholdChecklist(rejectedWriteId?: string): Promise<void> {
+    return this.run(
+      async (abortSignal) => {
+        const target = this.requiredTarget(true);
+
+        await this.trackSync(
+          () =>
+            rejectedWriteId
+              ? this.privateResource.useSynchronized(target, rejectedWriteId)
+              : this.synchronize(target, true),
+          abortSignal,
+          target,
+        );
+
+        this.checklistReverification.set(false);
+      },
+      { propagate: true, checklist: true, afterBackground: true },
+    );
   }
 
   saveObjects(objects: readonly SyncObjectWrite[], authorize: () => void): Promise<void> {
@@ -656,6 +708,7 @@ export class VaultWorkspace {
   }
 
   lock(): void {
+    this.checklistReverification.set(false);
     clearCombinedPrf(this.document.defaultView);
     this.unlockRetryAt.set(null);
     this.clearPinInputs();
@@ -735,6 +788,7 @@ export class VaultWorkspace {
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
+    checklistQueued?: (id: string) => void,
   ): Promise<void> {
     return this.run(
       async (abortSignal) => {
@@ -762,7 +816,7 @@ export class VaultWorkspace {
         const hadPending = this.privateResource.pending();
 
         try {
-          const saved = await this.enqueueWrites(target, objects, current);
+          const saved = await this.enqueueWrites(target, objects, current, checklistQueued);
 
           if (saved === 'synchronized') {
             this.syncStatus.show('synced');
@@ -770,7 +824,7 @@ export class VaultWorkspace {
             return;
           }
 
-          if (!this.syncAvailable()) {
+          if (!this.syncAvailable() && !this.checklistOperation) {
             return;
           }
 
@@ -785,7 +839,7 @@ export class VaultWorkspace {
           }
         }
       },
-      { propagate: true, afterBackground: true },
+      { propagate: true, afterBackground: true, checklist: Boolean(checklistQueued) },
     );
   }
 
@@ -825,6 +879,7 @@ export class VaultWorkspace {
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
+    checklistQueued?: (id: string) => void,
   ) {
     if ('ledger' in objects) {
       return this.privateResource.savePersonalLedger(
@@ -839,13 +894,10 @@ export class VaultWorkspace {
     const [object] = objects;
 
     if (objects.length === 1 && (object.objectId === undefined || object.objectId === target.objectId)) {
-      return this.privateResource.save(
-        target,
-        object.text,
-        object.expectedRevision,
-        authorize,
-        !this.networkAuthorized(),
-      );
+      return this.privateResource.save(target, object.text, object.expectedRevision, authorize, {
+        editDraft: !this.networkAuthorized(),
+        onQueued: checklistQueued,
+      });
     }
 
     if (!this.networkAuthorized() || !this.syncAvailable()) {
@@ -992,7 +1044,9 @@ export class VaultWorkspace {
   private requiredTarget(allowLocal = false) {
     const target = this.target();
 
-    if (!target || !(this.available() || (allowLocal && this.canUnlockLocally(this.retainedPin())))) {
+    const checklist = this.checklistOperation && this.authorized();
+
+    if (!target || !(this.available() || checklist || (allowLocal && this.canUnlockLocally(this.retainedPin())))) {
       throw new VaultError('unavailable');
     }
 
@@ -1045,6 +1099,14 @@ export class VaultWorkspace {
   }
 
   private current(abortSignal: AbortSignal): void {
+    const stale = abortSignal.aborted || abortSignal !== this.controller.signal;
+
+    if (stale || this.interruptedOperation() || !this.sameSession()) {
+      throw new VaultError('stale-operation');
+    }
+  }
+
+  private interruptedOperation(): boolean {
     const keepsHouseholdOperation = this.household && this.keepingWorkspaceView() && this.authorized();
     const changingView =
       !this.personal &&
@@ -1053,11 +1115,8 @@ export class VaultWorkspace {
     const keepsPersonalOperation =
       this.offlinePersonal && (this.keepingWorkspaceView() || this.vaultView.continuesWorkspace());
     const navigatingAway = this.navigation.active() && !keepsPersonalOperation;
-    const interrupted = !keepsHouseholdOperation && (changingView || navigatingAway);
 
-    if (abortSignal.aborted || abortSignal !== this.controller.signal || interrupted || !this.sameSession()) {
-      throw new VaultError('stale-operation');
-    }
+    return !keepsHouseholdOperation && !this.checklistOperation && (changingView || navigatingAway);
   }
 
   private reset(preserveTarget = false): void {
@@ -1069,6 +1128,7 @@ export class VaultWorkspace {
       return;
     }
 
+    this.checklistReverification.set(false);
     this.noticeState.set(null);
     this.householdDiscovery.set(true);
 
@@ -1097,6 +1157,10 @@ export class VaultWorkspace {
     this.syncStatus.reset();
   }
 
+  private operationBlocked(follow?: Promise<void>, checklist?: boolean): boolean {
+    return (this.busy() && !follow) || (this.navigation.active() && !(checklist && this.leavingChecklist()));
+  }
+
   private async run(
     work: (signal: AbortSignal) => Promise<void>,
     {
@@ -1104,11 +1168,18 @@ export class VaultWorkspace {
       propagate,
       afterBackground,
       rateLimit,
-    }: { background?: boolean; propagate?: boolean; afterBackground?: boolean; rateLimit?: AbortSignal } = {},
+      checklist,
+    }: {
+      background?: boolean;
+      propagate?: boolean;
+      afterBackground?: boolean;
+      rateLimit?: AbortSignal;
+      checklist?: boolean;
+    } = {},
   ): Promise<void> {
     const follow = afterBackground && this.busyState() === 'background' ? this.reconciling : undefined;
 
-    if ((this.busy() && !follow) || this.navigation.active()) {
+    if (this.operationBlocked(follow, checklist)) {
       if (propagate) {
         throw new VaultError('unavailable');
       }
@@ -1121,6 +1192,7 @@ export class VaultWorkspace {
     const kind = background ? 'background' : 'interactive';
 
     this.busyState.set(kind);
+    this.checklistOperation = Boolean(checklist);
 
     try {
       if (follow) {
@@ -1141,6 +1213,10 @@ export class VaultWorkspace {
         throw error instanceof VaultSyncFailure ? error.cause : error;
       }
     } finally {
+      if (checklist) {
+        this.checklistOperation = false;
+      }
+
       this.finishOperation(abortSignal, kind);
     }
   }
@@ -1400,7 +1476,13 @@ export class VaultWorkspace {
   });
 
   private readonly lockHouseholdOffline = effect(() => {
-    if (this.household && !this.syncStatus.networkOnline() && this.privateResource.ready()) {
+    if (!this.household || this.syncStatus.networkOnline() || !this.privateResource.ready()) {
+      return;
+    }
+
+    if (this.checklistScreen() && this.sameSession() && this.privateResource.membership()) {
+      this.checklistReverification.set(true);
+    } else {
       untracked(() => this.lock());
     }
   });
@@ -1499,6 +1581,10 @@ export class VaultWorkspace {
     const context = this.navigation.context();
 
     untracked(() => {
+      if (navigating && this.leavingChecklist()) {
+        return;
+      }
+
       const canKeepTarget = () => (this.household ? this.authorized() : this.sameSession());
       const reuseOpenVault = this.vaultView.preservesTarget(context.id) && canKeepTarget();
 
@@ -1508,6 +1594,10 @@ export class VaultWorkspace {
 
       this.navigationSignal = context.cancellation;
       const cancel = () => {
+        if (this.leavingChecklist()) {
+          return;
+        }
+
         const busy = this.busy();
         const continuesHousehold = this.household && this.vaultView.continuesWorkspace(this.defaultHousehold);
         const background = this.busyState() === 'background';

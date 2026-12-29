@@ -15,7 +15,14 @@ import {
   type Currency,
   type Ledger,
 } from './ledger';
-import { accountBalances, categorySpending, closingBalances, movementBalances, summarize } from './ledger-queries';
+import {
+  accountBalances,
+  categorySpending,
+  closingBalances,
+  movementBalances,
+  personalMonths,
+  summarize,
+} from './ledger-queries';
 
 const id = (n: number) => `f1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const currencies = ['MXN', 'MXN', 'USD', 'EUR', 'JPY', 'KWD'] as const;
@@ -245,5 +252,47 @@ it.each([
     reconcile(ledger, '2024-02', '2024-02-01', '2024-02-29');
   } finally {
     vi.unstubAllEnvs();
+  }
+});
+
+it('lists Personal months with the same per-currency spending as the monthly summary', () => {
+  let ledger = addAccount(emptyLedger(), id(1), { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+
+  ledger = addAccount(ledger, id(2), { name: 'Synthetic dollars', currency: 'USD', openingMinor: '0' });
+  ledger = addAccount(ledger, id(3), { name: 'Synthetic card', currency: 'MXN', openingMinor: '0' });
+  const payment = { accountId: id(1), date: '2028-03-12', kind: 'expense', amountMinor: '4500', note: '' } as const;
+
+  ledger = postMovement(ledger, id(10), payment);
+  ledger = postMovement(ledger, id(11), { ...payment, accountId: id(2), amountMinor: '100' });
+  ledger = postMovement(ledger, id(12), { ...payment, kind: 'income', amountMinor: '190', note: 'Synthetic refund' });
+  ledger = postMovement(ledger, id(13), { ...payment, kind: 'transfer', destinationId: id(3) });
+  ledger = postMovement(ledger, id(14), { ...payment, date: '2028-02-08' });
+  ledger = voidMovement(ledger, id(14));
+  ledger = postMovement(ledger, id(15), payment);
+  ledger = {
+    ...ledger,
+    movements: ledger.movements.map((entry) =>
+      entry.id === id(15)
+        ? { ...entry, householdLink: { kind: 'contribution', tenantId: id(20), scopeId: id(21), entryId: id(22) } }
+        : entry,
+    ),
+  };
+
+  expect(personalMonths(ledger)).toEqual([
+    {
+      month: '2028-03',
+      totals: [
+        { currency: 'MXN', minor: '4500' },
+        { currency: 'USD', minor: '100' },
+      ],
+    },
+    { month: '2028-02', totals: [{ currency: 'MXN', minor: '0' }] },
+  ]);
+  for (const { month, totals } of personalMonths(ledger)) {
+    expect(summarize(ledger, month).totals).toEqual(
+      expect.arrayContaining(
+        totals.map(({ currency, minor }) => expect.objectContaining({ currency, expenseMinor: minor })),
+      ),
+    );
   }
 });

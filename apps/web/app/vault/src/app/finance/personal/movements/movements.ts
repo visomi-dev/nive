@@ -25,6 +25,7 @@ import {
   listMovements,
   markHouseholdWithdrawal,
   movementKind,
+  personalMonths,
   type FinanceOperation,
   type Ledger,
   type MovementInput,
@@ -43,6 +44,7 @@ import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 import { LocalImport } from '../local-import/local-import';
+import { LedgerMonths } from '../../../shared/ledger-months';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
@@ -76,6 +78,7 @@ const movementStep = 50;
     LedgerMoney,
     MovementEditor,
     MovementFilters,
+    LedgerMonths,
     MovementHistory,
     PersonalActivityDisclosure,
     PersonalActivityPanel,
@@ -166,6 +169,7 @@ export class Movements {
   });
 
   protected readonly focus = signal<string | null>(null);
+
   private readonly visibleCount = computed(() => {
     const id = this.focus() ?? this.navigationRow()?.id;
     const index = id ? this.displayRows().findIndex((entry) => entry.id === id) : -1;
@@ -191,10 +195,10 @@ export class Movements {
 
   protected readonly route = topicRoute();
   protected readonly id = this.route.id;
-
   protected readonly detail = computed(() => this.ledger()?.movements.find(({ id }) => id === this.id()));
 
   protected readonly action = this.route.action;
+
   protected readonly editSnapshot = linkedSignal(() => {
     const id = this.id();
 
@@ -207,6 +211,11 @@ export class Movements {
     return entry?.voided ? null : (entry ?? null);
   });
 
+  protected readonly months = computed(() => {
+    const ledger = this.ledger();
+
+    return ledger ? personalMonths(ledger) : [];
+  });
   protected readonly viewKey = computed(() => [this.id(), this.action()].join('/'));
   protected readonly goalId = computed(() => this.navigation.fragmentFocus().fragment ?? '');
   protected readonly addKind = computed<MovementInput['kind'] | null>(() => {

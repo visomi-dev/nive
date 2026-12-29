@@ -4,6 +4,7 @@ import { canonicalFinanceInput, formatMoney, safeTerminalText } from '@nive/fina
 import {
   checkHouseholdCapacity,
   householdCapacityNotices,
+  householdUsesPurchaseFields,
   parseHouseholdLedger,
   requireWritableHousehold,
   type HouseholdContribution,
@@ -12,6 +13,7 @@ import {
 
 import type { HouseholdSnapshot } from './household-ledger';
 import {
+  householdAssistantUpgrade,
   householdImportIssueLimit,
   HouseholdImportRowsError,
   type HouseholdImportIssue,
@@ -182,6 +184,9 @@ function reviewImport(snapshot: HouseholdSnapshot, plan: ReturnType<typeof planI
     scopeId,
     revision,
     summaryLines: [
+      ...(!householdUsesPurchaseFields(snapshot.ledger) && householdUsesPurchaseFields(plan.ledger)
+        ? [householdAssistantUpgrade]
+        : []),
       ...(changed ? ['The Household changed. Review the updated plan.'] : []),
       safeTerminalText(name ?? 'Unnamed Household'),
       `Add ${counts(total)} · Skip ${plan.counts.skipped}`,

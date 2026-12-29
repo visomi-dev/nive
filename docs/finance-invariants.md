@@ -12,3 +12,32 @@
 Web, CLI and MCP consume these shared calculations. [Seeded Vitest fixtures](../libs/shared/finance/src/lib/finance-invariants.spec.ts) cover reconciliation, transfer neutrality, correction isolation, currency separation and calendar boundaries.
 
 Import reconciliation is outside the scope of this change and will be tracked in a separate issue.
+
+## Household purchases
+
+Household ledgers can contain an optional `plannedPurchases` header field. Block-format ledgers
+put it in the v3 index. Each purchase keeps its date, group, optional manual estimate, archived
+state, optional expense link, and items. A half-month plan and its group totals are calculated
+from purchase dates. The amount left is the estimated total minus the actual amounts of recorded
+purchases in that plan. Unrecorded archived purchases stay in history and come out of plan totals.
+Deleting a purchase removes its plan data and leaves the linked expense and monthly totals
+intact. Purchase and item names, groups, and unit labels reject control characters and lone
+surrogates to bound the UTF-8 index size.
+
+Item quantities are positive decimal strings with up to three fractional digits. Multiply each
+priced quantity by its minor-unit price using integer arithmetic and round to the nearest minor
+unit, with half rounding up. Sum the priced lines when any price is present. Use the manual
+estimate when all prices are absent, including a purchase with no items. Repeating into another
+half-month clears checks and the expense link. If the original had no priced items and was
+recorded, the recorded total becomes the new manual estimate.
+
+Expenses can keep a group and up to 200 read-only item lines. Each has a name, quantity, optional
+unit price, and amount. Their sum cannot exceed the expense amount. Recording a purchase
+creates one grouped expense and links it in the same revision. Voiding keeps any item lines and
+clears the purchase link. The existing revision conflict check guards purchase and expense writes.
+Checklist ticks are idempotent item intents. The browser buffers them in memory and replays them
+against the verified ledger after a conflict, dropping intents whose items are gone. A signed
+batch already in the encrypted outbox uses the existing sync receipt checks.
+
+Month lists are derived from existing entries and grouped by currency in Personal. Personal
+spending uses the monthly summary rules. A refund recorded as income stays income.

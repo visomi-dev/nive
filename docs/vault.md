@@ -276,6 +276,24 @@ Reviewed runtime changes require approval against the current Household revision
 
 All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
 
+In **Household → Shopping**, plan several purchases for the 1st–15th or the 16th through the
+end of the month. Open a purchase to check items or record the total paid as a Household expense.
+The plan shows the estimated total and the amount left after recorded purchases. Each purchase uses
+its priced items when available and otherwise uses its manual estimate. Unpriced items stay visible.
+Voiding a linked expense reopens the purchase.
+
+Checks appear immediately on an open purchase, even if the connection drops. Nive sends them
+together after a short pause or before another purchase change. Until they sync, keep the tab open.
+Reloading while offline can lose checks that are still waiting to be sent.
+
+A Household keeps up to 100 purchases including archived ones, 100 items per purchase, and 600
+shopping items in total. Delete an old purchase to free its slots. Its recorded expense stays
+in Household.
+
+Open **Months** from Household home, Household expenses, or Personal movements to jump to a month
+with activity. Each view calculates totals on the device. Personal displays spending separately
+for each currency.
+
 Removing a member denies their Household access, cancels their pending enrollments and signs removal of their devices and active recovery identities under the tenant lock. Writes pause while rotation installs a fresh key for surviving devices. An owner or co-admin can select **Finish securing this household** after an interruption. Surviving accounts keep their Household recovery identities and receive the fresh key in the same rotation. A member can set up and recover their own Household backup after recent account verification. Household permits two active recovery identities per account, including a replacement. Older identities above that limit keep working. After setting up a replacement, ask an owner or co-admin to select the older backup by date and time. Admin retirement requires recent account verification and a newer stored copy from the same account. The presence of that copy does not attest that the person has opened it. Keep both backups until the old one is removed. Ask an owner or co-admin to remove you if you want to leave. Rejoining needs a new invitation and recovery identity. A returning browser verifies the signed revocation before replacing the old device’s local key wrappers. It retains its signed replica pins and encrypted outbox. Removed accounts lose access to new writes. Data and keys already copied remain usable for the history they cover. The browser test checks access denial after removal. The API integration test also checks that the retained old key fails to open a new ciphertext.
 
 The limit of 64 active identities includes browser devices, runtimes and recovery backups. An approval also carries up to 64 older key deliveries. The browser and API check capacity before enrolling. Recovery uses the existing account-wide limit of five download attempts per ten minutes, including attempts for different vaults.

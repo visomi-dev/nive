@@ -2,6 +2,7 @@ import type { Routes } from '@angular/router';
 import { fullGuard } from '@nive/web-angular/auth/session/navigation';
 
 import { loadHome, loadHomeLayout } from './home/opening/home-loaders';
+import type { Household } from './household/household';
 import { householdMatcher } from './household/household-route';
 
 export const vaultRoutes: Routes = [
@@ -57,6 +58,8 @@ export const vaultRoutes: Routes = [
       },
       {
         matcher: householdMatcher,
+        canDeactivate: [(component: Household | null) => component?.finishChecklist() ?? true],
+        runGuardsAndResolvers: 'always',
         data: { householdVault: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./household/household').then((m) => m.Household),
       },

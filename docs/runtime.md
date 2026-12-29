@@ -389,11 +389,12 @@ nive household recurring due --month 2026-12
 nive household recurring record --id <template-id> --month 2026-12
 ```
 
-Adds run without approval. Edits also run without approval when both dates are in the current or
-previous local month. Other edits, voids, recurring posts, and `apply` batches require review in the
-CLI terminal or via MCP form elicitation. The runtime pulls again after approval. If the revision
-changed, rerun the command to review a fresh plan. Use `nive household apply --changes <file.json>`
-with an array of 2 to 20 operations, or pass that array to `nive_household_apply`.
+Terminal adds normally run without approval. Edits can run without approval when both dates
+are in the current or previous local month. The first use of an expense group requires review.
+Other edits, voids, recurring posts, and `apply` batches require review in the CLI terminal or via
+MCP form elicitation. The runtime pulls again after approval. If the revision changed, rerun the
+command to review a fresh plan. Use `nive household apply --changes <file.json>` with an array of
+2 to 20 operations, or pass that array to `nive_household_apply`.
 
 The MCP tools mirror the commands under `nive_household_*` and accept `scopeId`. Linking and
 unlocking use the CLI terminal. For safe add retries, supply a UUID with `--id` (MCP `value.id`)
@@ -401,6 +402,56 @@ and repeat the same payload. For recurring records, reuse `--expense-id` (MCP `e
 with the same month and template. An already posted occurrence returns `household_recurring_posted`.
 Ledger commands require an unlocked Household, active membership, and a reachable server with
 rotation complete. Previously decrypted data may remain in terminal output or MCP transcripts.
+
+### Plan Household purchases
+
+```sh
+nive household purchase plan --date 2026-12-08
+nive household purchase create --file purchases.json
+nive household purchase edit --id <purchase-id> --group "Groceries" --manual-estimate-minor 12500
+nive household purchase repeat --id <purchase-id> --date 2026-12-17
+nive household purchase record --id <purchase-id> --expense-id <uuid> --payer <participant-id> --amount-minor 13000 --date 2026-12-08
+nive household purchase delete --id <purchase-id>
+```
+
+The plan read selects the half-month containing the date and defaults to today. The create file
+contains a JSON array of purchases and uses one approval for the whole array. Use stable UUIDs for
+purchases and their items. Recording creates one linked expense. Use the same expense UUID for
+a retry. Here is a synthetic purchase in that array.
+
+```json
+[
+  {
+    "id": "c9900000-0000-4000-8000-000000000001",
+    "name": "Market",
+    "date": "2026-12-08",
+    "group": "Groceries",
+    "manualEstimateMinor": "12500",
+    "items": [
+      {
+        "id": "c9900000-0000-4000-8000-000000000002",
+        "name": "Beans",
+        "quantity": "1.5",
+        "unit": "kg",
+        "unitPriceMinor": "8800"
+      }
+    ]
+  }
+]
+```
+
+The MCP equivalents are `nive_household_purchase_plan`, `nive_household_purchase_create`,
+`nive_household_purchase_edit`, `nive_household_purchase_repeat`,
+`nive_household_purchase_record`, and `nive_household_purchase_delete`. Use `purchases` for the
+create array and `changes` for
+purchase edits. Use `null` to clear a group or manual estimate via MCP, or an empty CLI flag
+value. Include `scopeId` or `--scope` when several Households are linked. All changes to
+a plan use the existing approval flow. A concurrent change after review calls for a fresh approval.
+Deleting a purchase requires review and keeps its recorded expense.
+
+Expense add and edit accept `--group` (MCP `group`), and expense imports accept `value.group`.
+Update connected assistants before saving the first purchase or expense group. Runtime 0.4.1
+cannot open a Household containing these new fields.
 
 ### Import Household entries
 

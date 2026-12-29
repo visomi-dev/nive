@@ -4,13 +4,20 @@ import {
   householdEntryLimit,
   householdBlockEntryLimit,
   type HouseholdCapacity,
+  householdExpenseFields,
   householdExpenseSchema,
+  createPurchaseInput,
+  editPurchaseInput,
+  maxHouseholdPurchases,
+  plannedPurchaseSchema,
+  recordPurchaseInput,
+  repeatPurchaseInput,
   householdMonthSchema,
   householdRecurringExpenseSchema,
 } from '@nive/household';
 import { z } from 'zod';
 
-const expense = householdExpenseSchema.omit({ voided: true, recurringId: true });
+const expense = householdExpenseFields.omit({ voided: true, recurringId: true, items: true });
 const contribution = householdContributionSchema.omit({ voided: true });
 
 export const householdOperations = {
@@ -18,7 +25,7 @@ export const householdOperations = {
   'edit-expense': z.strictObject({
     kind: z.literal('edit-expense'),
     id: z.uuid(),
-    changes: expense.omit({ id: true }).partial(),
+    changes: expense.omit({ id: true }).extend({ group: expense.shape.group.unwrap().nullable() }).partial(),
   }),
   'void-expense': z.strictObject({ kind: z.literal('void-expense'), id: z.uuid() }),
   'add-contribution': z.strictObject({ kind: z.literal('add-contribution'), value: contribution }),
@@ -28,6 +35,11 @@ export const householdOperations = {
     changes: contribution.omit({ id: true }).partial(),
   }),
   'void-contribution': z.strictObject({ kind: z.literal('void-contribution'), id: z.uuid() }),
+  'create-purchase': z.strictObject({ kind: z.literal('create-purchase'), value: createPurchaseInput }),
+  'edit-purchase': z.strictObject({ kind: z.literal('edit-purchase'), id: z.uuid(), changes: editPurchaseInput }),
+  'repeat-purchase': repeatPurchaseInput.extend({ kind: z.literal('repeat-purchase') }),
+  'record-purchase': recordPurchaseInput.extend({ kind: z.literal('record-purchase') }),
+  'delete-purchase': z.strictObject({ kind: z.literal('delete-purchase'), id: z.uuid() }),
   'post-recurring': z.strictObject({
     kind: z.literal('post-recurring'),
     recurringId: z.uuid(),
@@ -44,8 +56,14 @@ const householdOperation = z.discriminatedUnion('kind', [
   householdOperations['edit-contribution'],
   householdOperations['void-contribution'],
   householdOperations['post-recurring'],
+  householdOperations['create-purchase'],
+  householdOperations['edit-purchase'],
+  householdOperations['repeat-purchase'],
+  householdOperations['record-purchase'],
+  householdOperations['delete-purchase'],
 ]);
 
+export const householdPurchaseBatch = z.array(createPurchaseInput).min(1).max(maxHouseholdPurchases);
 export const householdBatch = z.array(householdOperation).min(2).max(20);
 
 export const householdImportByteLimit = 16 * 1024 * 1024;
@@ -88,13 +106,18 @@ export class HouseholdImportRowsError extends Error {
 export const householdQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
   z.strictObject({ query: z.literal('recurring-list') }),
+  z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('recurring-due'), month: householdMonthSchema.optional() }),
 ]);
 export const readHouseholdCommand = z.strictObject({ kind: z.literal('household-read'), read: householdQuery });
 export const writeHouseholdCommand = z.strictObject({
   kind: z.literal('household-write'),
   requireApproval: z.literal(true).optional(),
-  operations: z.array(householdOperation).min(1).max(20),
+  operations: z
+    .array(householdOperation)
+    .min(1)
+    .max(maxHouseholdPurchases)
+    .refine((operations) => operations.length <= 20 || operations.every(({ kind }) => kind === 'create-purchase')),
 });
 const householdCapacity = z.union([
   z.strictObject({
@@ -116,7 +139,23 @@ export const householdCapacityFailure = z.strictObject({
   error: z.enum(['household_capacity_full', 'household_batch_capacity']),
   capacity,
 });
+const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
+const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
+
 export const householdReadData = z.union([
+  z.strictObject({
+    currency,
+    period: z.strictObject({ kind: z.literal('biweekly'), start: z.iso.date(), end: z.iso.date() }),
+    ...estimateSummary,
+    groups: z.array(z.strictObject({ group: z.string().optional(), ...estimateSummary })),
+    purchases: z.array(
+      plannedPurchaseSchema.extend({
+        estimateMinor: planMinor.optional(),
+        actualMinor: planMinor.optional(),
+        differenceMinor: planMinor.optional(),
+      }),
+    ),
+  }),
   z.strictObject({
     month: householdMonthSchema,
     currency,
@@ -169,5 +208,7 @@ export const householdScopeSelection = z.strictObject({
 });
 
 export type HouseholdQuery = z.infer<typeof householdQuery>;
-export type HouseholdOperation = z.infer<typeof householdOperation>;
+export type HouseholdOperation = z.input<typeof householdOperation>;
 export type HouseholdReview = z.infer<typeof householdReview>;
+
+export const householdAssistantUpgrade = 'Update your connected AI assistants before saving.';

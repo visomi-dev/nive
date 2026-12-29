@@ -11,6 +11,7 @@ const fileTextFields = new Set([
   'explanation',
   'fileName',
   'goalName',
+  'group',
   'label',
   'merchant',
   'name',
@@ -21,6 +22,7 @@ const fileTextFields = new Set([
   'operationReference',
   'from',
   'to',
+  'unit',
 ]);
 
 export const importedTextGuidance =

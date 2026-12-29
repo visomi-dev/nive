@@ -75,9 +75,42 @@ export class HouseholdStore {
 
     return directory.self;
   });
+  readonly canCheckItems = computed(() => {
+    const ledger = this.resource.object()?.household;
+    const ready = this.workspace.vaultReady() || this.workspace.retainedHouseholdChecklist();
+
+    return Boolean(
+      ledger &&
+      ready &&
+      (ledger.version !== 3 || this.blocksEnabled()) &&
+      this.resource.membership()?.registry.phase === 'ready',
+    );
+  });
   readonly canWrite = computed(() => this.writable() && !this.workspace.busy());
   // VaultWorkspace can queue a save behind background reconciliation and rechecks the revision before writing.
   readonly canSave = computed(() => this.writable() && !this.workspace.interactiveBusy());
+
+  retainedChecklist(purchaseId: string | null): HouseholdLedger | null {
+    if (!this.workspace.retainedHouseholdChecklist()) {
+      return null;
+    }
+
+    const ledger = this.resource.object()?.household;
+    const purchase = ledger?.plannedPurchases?.find(({ id }) => id === purchaseId);
+
+    if (!ledger || !purchase || purchase.archived || purchase.expenseId) {
+      return null;
+    }
+
+    return {
+      currency: ledger.currency,
+      version: ledger.version,
+      members: [],
+      expenses: [],
+      contributions: [],
+      plannedPurchases: [purchase],
+    };
+  }
 
   async saveInviteLabel(id: string, name: string, memberId?: string): Promise<void> {
     await this.save((ledger) => {
@@ -98,7 +131,10 @@ export class HouseholdStore {
     }
   }
 
-  async save(transform: (current: HouseholdLedger | null) => HouseholdLedger): Promise<void> {
+  async save(
+    transform: (current: HouseholdLedger | null) => HouseholdLedger,
+    checklistQueued?: (id: string) => void,
+  ): Promise<void> {
     const object = this.object();
     const target = this.workspace.target();
 
@@ -115,11 +151,11 @@ export class HouseholdStore {
     requireWritableHousehold(next, this.blocksEnabled());
     parseHouseholdLedger(next);
 
-    if (current?.version === 3 && next === current) {
+    if (next === current && (checklistQueued || current?.version === 3)) {
       return;
     }
 
-    await this.workspace.saveObject(JSON.stringify(next), object.revision, () => {
+    const authorize = () => {
       const latest = this.object();
 
       requireWritableHousehold(latest?.household, this.blocksEnabled());
@@ -131,6 +167,12 @@ export class HouseholdStore {
       if (latest?.revision !== object.revision || latest.text !== object.text) {
         throw new VaultError('revision-conflict');
       }
-    });
+    };
+
+    if (checklistQueued) {
+      await this.workspace.saveHouseholdChecklist(JSON.stringify(next), object.revision, authorize, checklistQueued);
+    } else {
+      await this.workspace.saveObject(JSON.stringify(next), object.revision, authorize);
+    }
   }
 }

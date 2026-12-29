@@ -1,6 +1,6 @@
 @let canSave = store.canSave();
 @let monthly = totals();
-@let page = screen();
+@let page = screen() === 'expenses/months' ? 'expenses' : screen();
 
 @if (page) {
   @if (page === 'settings/profile') {
@@ -215,6 +215,28 @@
         <a
           app-action-row
           class="workspace-panel-action"
+          icon="details"
+          routerLink="/household/purchases"
+          queryParamsHandling="preserve"
+          i18n="@@householdPurchases"
+        >
+          Shopping
+        </a>
+
+        <a
+          app-action-row
+          class="workspace-panel-action"
+          icon="details"
+          routerLink="/household/expenses/months"
+          queryParamsHandling="preserve"
+          i18n="@@ledgerMonths"
+        >
+          Months
+        </a>
+
+        <a
+          app-action-row
+          class="workspace-panel-action"
           icon="settings"
           routerLink="/household/settings"
           queryParamsHandling="preserve"
@@ -234,6 +256,13 @@
   @case ('expenses') {
     <section class="grid gap-3" aria-labelledby="household-view">
       <ng-container [ngTemplateOutlet]="monthControl" />
+
+      <app-ledger-months
+        [months]="months()"
+        [month]="month()"
+        [initially-open]="screen() === 'expenses/months'"
+        (monthSelected)="setMonth($event)"
+      />
 
       @if (monthly.contributedMinor !== '0') {
         <p appUI tone="muted" data-household-total-contributed i18n="@@householdTotalContributed">
@@ -345,6 +374,14 @@
           </div>
         }
 
+        @if ('group' in row.entry && row.entry.group) {
+          <div>
+            <dt class="font-semibold" i18n="@@householdGroup">Group</dt>
+
+            <dd>{{ row.entry.group }}</dd>
+          </div>
+        }
+
         <div>
           <dt class="font-semibold">{{ row.kind === 'expense' ? payerLabel : contributorLabel }}</dt>
 
@@ -359,6 +396,27 @@
           </dd>
         </div>
       </dl>
+
+      @if ('items' in row.entry && row.entry.items?.length) {
+        <section aria-labelledby="household-expense-items" class="grid gap-2">
+          <h2 appUI uiSize="sm" id="household-expense-items" i18n="@@householdPurchaseItems">Items</h2>
+
+          <ul class="divide-y divide-current/15">
+            @for (item of row.entry.items; track $index) {
+              <li class="flex flex-wrap justify-between gap-x-3 py-2">
+                <span>
+                  {{ item.name }} · {{ item.quantity }}
+                  @if (item.unitPriceMinor !== undefined) {
+                    × {{ money(item.unitPriceMinor) }}
+                  }
+                </span>
+
+                <span class="tabular-nums">{{ money(item.amountMinor) }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
 
       @if (voiding(row); as pending) {
         <p appUI i18n="@@householdVoidHelp">
@@ -614,6 +672,32 @@
         [required]="editor.kind === 'expense'"
       />
     </app-field>
+
+    @if (editor.kind === 'expense') {
+      @let entry = editor.entry;
+      <app-field control-id="household-expense-group" label="Group (optional)" i18n-label="@@householdGroupOptional">
+        <input
+          appUI
+          id="household-expense-group"
+          name="group"
+          list="household-expense-groups"
+          maxlength="48"
+          [value]="entry && 'group' in entry ? (entry.group ?? '') : ''"
+        />
+
+        <datalist id="household-expense-groups">
+          @for (group of groups(); track group) {
+            <option [value]="group"></option>
+          }
+        </datalist>
+      </app-field>
+
+      @if (needsAssistantUpdate()) {
+        <p appUI tone="muted" i18n="@@householdGroupAssistantUpdate">
+          Update your connected AI assistants before saving a group.
+        </p>
+      }
+    }
 
     @if (!editor.entry) {
       <ng-container

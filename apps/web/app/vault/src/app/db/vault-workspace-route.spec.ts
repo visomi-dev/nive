@@ -27,6 +27,7 @@ import { Household } from '../household/household';
 import { HouseholdApi } from '../household/household-api';
 import { HouseholdDirectoryState } from '../household/household-directory';
 import { householdMatcher } from '../household/household-route';
+import { HouseholdChecklist } from '../household/purchases/household-checklist';
 import { HouseholdStore } from '../household/household-store';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { DatabaseHttp } from '../shared/db/http';
@@ -270,6 +271,7 @@ function fixture(
         set: {
           providers: [
             ...providers,
+            HouseholdChecklist,
             {
               provide: HouseholdDirectoryState,
               useValue: { directory: () => null, canManage: () => false, failure: () => false, refresh: vi.fn() },
@@ -424,7 +426,7 @@ it.each(['current', 'stale'] as const)(
       JSON.stringify(rename()),
       1,
       expect.any(Function),
-      false,
+      { editDraft: false },
     );
   },
 );
