@@ -405,7 +405,7 @@ rotation complete. Previously decrypted data may remain in terminal output or MC
 ### Import Household entries
 
 Run `nive household import --file entries.json` in an interactive terminal. Use one UTF-8 JSON
-file up to 8 MiB with 1 to 5,000 rows. Put the target Household's UUID in `scopeId`. If you also
+file up to 16 MiB with 1 to 15,000 rows. Put the target Household's UUID in `scopeId`. If you also
 pass `--scope`, use the same UUID. Each row adds an expense or contribution in the Household
 currency. Use active participant IDs from `nive household month` and keep each entry's UUID stable
 across retries. Write `amountMinor` as a string of positive whole minor units. For MXN, `"850"`
@@ -442,9 +442,18 @@ means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
 ```
 
 Identical entries with the same UUID are skipped. A conflicting UUID or invalid row stops the
-import. Fix the listed rows and run it again. A block-format Household holds 5,000 expenses
+import. Fix the listed rows and run it again. A block-format Household holds up to 15,000 expenses
 and contributions combined. A monolithic v2 Household holds up to 400 of each and keeps its format.
-Voided entries count toward these limits. Skipped rows use no extra capacity.
+Voided entries count toward these limits. Skipped rows use no extra capacity. Block-format
+capacity notices begin at 12,000 entries and become more urgent at 14,250. When block writes
+are enabled, updating the client raises the limit for existing v3 Households. Update the
+runtime before opening a Household with more than 5,000 entries. Version 0.4.1 stops before saving and
+reports “The Household ledger could not be verified.”
+
+The 64 MiB storage limit includes encrypted blocks and their sync history. Large descriptions,
+entries spread across many months, and recent saves can fill storage before the row limit.
+The server rejects a write that would exceed storage. Eligible history can be compacted after
+the retention window once a verified checkpoint covers it.
 
 Review the Household totals and skips in the terminal. Short imports show every row. For a long
 import, choose whether to page through all rows or go to approval. The review shows how many rows

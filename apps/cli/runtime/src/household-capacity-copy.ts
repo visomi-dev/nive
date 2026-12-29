@@ -1,4 +1,4 @@
-import type { HouseholdCapacity, HouseholdCapacityError } from '@nive/household';
+import { householdBlockActionNoticeAt, type HouseholdCapacity, type HouseholdCapacityError } from '@nive/household';
 
 export function householdCapacityMessage(
   { kind, used, limit, remaining }: HouseholdCapacity,
@@ -44,15 +44,37 @@ function combinedCapacityMessage(
   batch: boolean,
   locale: string,
 ) {
-  if (/^es(?:-|$)/i.test(locale)) {
-    return remaining && !batch
-      ? `Has registrado ${used} de ${limit} gastos y aportaciones. Los anulados también cuentan.`
-      : `Llegaste al límite de ${limit} gastos y aportaciones.`;
+  const spanish = /^es(?:-|$)/i.test(locale);
+  const digits = new Intl.NumberFormat(spanish ? 'es-MX' : 'en-US');
+  const total = digits.format(limit);
+  const available = digits.format(remaining);
+  const current = digits.format(used);
+
+  if (spanish) {
+    if (batch && remaining) {
+      return `Este plan supera el límite de ${total} gastos y aportaciones. Puedes guardar hasta ${available} más.`;
+    }
+
+    if (!remaining) {
+      return `Llegaste al límite de ${total} gastos y aportaciones.`;
+    }
+
+    return used >= householdBlockActionNoticeAt
+      ? `Te quedan ${available} de ${total} espacios para gastos y aportaciones. Los anulados también cuentan.`
+      : `Has registrado ${current} de ${total} gastos y aportaciones. Los anulados también cuentan.`;
   }
 
-  return remaining && !batch
-    ? `You’ve used ${used} of ${limit} entries. Voided ones count.`
-    : `You’ve reached the limit of ${limit} entries.`;
+  if (batch && remaining) {
+    return `This plan exceeds the limit of ${total} entries. You can save up to ${available} more.`;
+  }
+
+  if (!remaining) {
+    return `You’ve reached the limit of ${total} entries.`;
+  }
+
+  return used >= householdBlockActionNoticeAt
+    ? `You have ${available} of ${total} entry slots left. Voided entries count.`
+    : `You’ve used ${current} of ${total} entries. Voided ones count.`;
 }
 
 export function householdCapacityErrorMessage(

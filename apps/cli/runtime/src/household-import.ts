@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { canonicalFinanceInput, formatMoney, safeTerminalText } from '@nive/finance';
 import {
   checkHouseholdCapacity,
+  householdCapacityNotices,
   parseHouseholdLedger,
   requireWritableHousehold,
   type HouseholdContribution,
@@ -236,7 +237,7 @@ export async function runHouseholdImport(
     const plan = planImport(current, file);
 
     if (!plan.counts.added) {
-      return { status: 'imported', data: plan.counts } as const;
+      return { status: 'imported', data: { ...plan.counts, ...householdCapacityNotices(plan.ledger) } } as const;
     }
 
     const base = baseKey(current);
@@ -269,7 +270,7 @@ export async function runHouseholdImport(
 
       await current.save(plan.ledger);
 
-      return { status: 'imported', data: plan.counts } as const;
+      return { status: 'imported', data: { ...plan.counts, ...householdCapacityNotices(plan.ledger) } } as const;
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'sync_conflict') {
         throw error;

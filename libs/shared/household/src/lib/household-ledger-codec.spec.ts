@@ -2,9 +2,10 @@ import { padLedgerBlock } from '@nive/finance';
 import { expect, it } from 'vitest';
 
 import { householdLedgerObjectId } from './household-access';
+import { householdBlockEntryLimit } from './household-capacity';
 import { diffHouseholdLedger } from './household-ledger-writes';
 import { joinHouseholdLedger, readHouseholdLedger, splitHouseholdLedger } from './household-ledger-codec';
-import { createHouseholdLedger, type HouseholdLedger } from './household-ledger';
+import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from './household-ledger';
 
 const id = () => crypto.randomUUID();
 const owner = { id: id(), name: 'é'.repeat(80) };
@@ -75,8 +76,8 @@ it('reads monolithic v2 without changing the records or loading blocks and rejec
   await expect(readHouseholdLedger(JSON.stringify(ledger(801, 2)), async () => undefined)).rejects.toThrow();
 });
 
-it('restores the order, flags and recurring links of 5,000 maximum-width entries', async () => {
-  const original = ledger(5000);
+it('restores the order, flags and recurring links at the block-format limit', async () => {
+  const original = ledger(householdBlockEntryLimit);
   const { index, units } = splitHouseholdLedger(original, id);
   const byId = new Map(units.map((unit) => [unit.objectId, unit]));
 
@@ -88,7 +89,7 @@ it('restores the order, flags and recurring links of 5,000 maximum-width entries
     original,
   );
 
-  expect(() => splitHouseholdLedger(ledger(5001), id)).toThrow();
+  expect(() => splitHouseholdLedger(ledger(householdBlockEntryLimit + 1), id)).toThrow();
 
   await expect(
     readHouseholdLedger(
@@ -99,6 +100,19 @@ it('restores the order, flags and recurring links of 5,000 maximum-width entries
       async () => undefined,
     ),
   ).rejects.toThrow();
+});
+
+it('opens a v3 layout with 5,000 entries and grows it in place', async () => {
+  const { index, units } = splitHouseholdLedger(ledger(5000), id);
+  const byId = new Map(units.map((unit) => [unit.objectId, unit]));
+  const original = await readHouseholdLedger(JSON.stringify(index), async (objectId) => byId.get(objectId));
+  const { voided: _voided, recurringId: _recurringId, ...value } = original.expenses[0];
+  const next = changeHouseholdLedger(original, { kind: 'add-expense', value: { ...value, id: id() } });
+  const updated = splitHouseholdLedger(next, id, { index, units });
+
+  expect(updated.index.version).toBe(3);
+  expect(updated.index.blocks.reduce((sum, block) => sum + block.count, 0)).toBe(5001);
+  expect(joinHouseholdLedger(updated.index, updated.units)).toEqual(next);
 });
 
 it('refuses missing, duplicate, foreign and wrong-revision blocks', () => {

@@ -459,18 +459,21 @@ it.each([
 });
 
 it.each([
-  { used: 3999, overview: false, action: false },
-  { used: 4000, overview: true, action: false },
-  { used: 4749, overview: true, action: false },
-  { used: 4750, overview: true, action: true },
-  { used: 5000, overview: true, action: true },
+  { used: 11_999, overview: false, action: false },
+  { used: 12_000, overview: true, action: false },
+  { used: 14_249, overview: true, action: false },
+  { used: 14_250, overview: true, action: true },
+  { used: 15_000, overview: true, action: true },
 ])('shows the combined Household capacity notice at $used entries', async ({ used, overview, action }) => {
   const expenses = Math.floor(used / 2);
   const { host, open } = setup({ ...capacityLedger(expenses, used - expenses), version: 3 });
-  const message =
-    used === 5000
-      ? 'You’ve reached the limit of 5000 entries.'
-      : `You’ve used ${used} of 5000 entries. Voided ones count.`;
+  let message = `You’ve used ${used.toLocaleString('en-US')} of 15,000 entries. Voided ones count.`;
+
+  if (used === 15_000) {
+    message = 'You’ve reached the limit of 15,000 entries.';
+  } else if (used === 14_250) {
+    message = 'You have 750 of 15,000 entry slots left. Voided entries count.';
+  }
 
   await open('');
 
@@ -483,6 +486,41 @@ it.each([
 
     expect(link?.parentElement?.textContent?.includes(message)).toBe(action);
   }
+});
+
+it('renders one page of month entries and returns to page one on a month change', async () => {
+  const { button, click, fixture, host, open, render } = setup({ ...capacityLedger(60, 0), version: 3 });
+
+  fixture.componentRef.setInput('month', '2026-01');
+
+  await open('expenses');
+
+  const entries = () => host.querySelectorAll('a[href*="/expenses/detail#"]');
+
+  expect(entries()).toHaveLength(25);
+  expect(host.textContent).toContain('Page 1 of 3');
+
+  const first = entries()[0].getAttribute('href');
+
+  await click('Next page');
+
+  expect(entries()).toHaveLength(25);
+  expect(entries()[0].getAttribute('href')).not.toBe(first);
+
+  await click('Next page');
+
+  expect(entries()).toHaveLength(10);
+  expect(button('Next page')?.disabled).toBe(true);
+
+  host.querySelector<HTMLButtonElement>('button[aria-label="Previous month"]')!.click();
+
+  await render();
+
+  host.querySelector<HTMLButtonElement>('button[aria-label="Next month"]')!.click();
+
+  await render();
+
+  expect(entries()[0].getAttribute('href')).toBe(first);
 });
 
 it.each([

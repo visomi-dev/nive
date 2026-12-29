@@ -181,13 +181,18 @@ function updateEntry<Entry extends { id: string }>(
   id: string,
   update: (entry: Entry) => Entry,
 ): Entry[] {
-  const current = entries.find((item) => item.id === id);
+  const position = entries.findIndex((item) => item.id === id);
+  const current = entries[position];
 
   if (!current || ('voided' in current && current.voided)) {
     throw new Error('household_entry_unavailable');
   }
 
-  return entries.map((item) => (item === current ? update(current) : item));
+  const next = [...entries];
+
+  next[position] = update(current);
+
+  return next;
 }
 
 export class HouseholdReadOnly extends Error {
@@ -222,73 +227,131 @@ export function changeHouseholdLedger(ledger: HouseholdLedger, change: Household
   return planHouseholdLedger(ledger, false, (apply) => apply(change));
 }
 
+function entryDraft<Entry extends { id: string; voided?: boolean }>(original: Entry[]) {
+  let rows = original;
+  let positions: Map<string, number> | undefined;
+
+  const findPosition = (id: string) => {
+    if (!positions) {
+      positions = new Map();
+
+      for (const [position, entry] of rows.entries()) {
+        if (!positions.has(entry.id)) {
+          positions.set(entry.id, position);
+        }
+      }
+    }
+
+    return positions.get(id) ?? -1;
+  };
+  const writable = () => {
+    if (rows === original) {
+      rows = [...original];
+    }
+
+    return rows;
+  };
+
+  return {
+    find: (id: string): Entry | undefined => rows[findPosition(id)],
+    append(entry: Entry) {
+      if (positions && !positions.has(entry.id)) {
+        positions.set(entry.id, rows.length);
+      }
+
+      writable().push(entry);
+
+      return rows;
+    },
+    update(id: string, transform: (entry: Entry) => Entry) {
+      const position = findPosition(id);
+      const current = rows[position];
+
+      if (!current || current.voided) {
+        throw new Error('household_entry_unavailable');
+      }
+
+      writable()[position] = transform(current);
+
+      return rows;
+    },
+  };
+}
+
+export type HouseholdEntryLookup = {
+  expense: (id: string) => HouseholdExpense | undefined;
+  contribution: (id: string) => HouseholdContribution | undefined;
+};
+
 /** Resolve operations in order, then check the complete plan before it can be reviewed or saved. */
 export function planHouseholdLedger(
   ledger: HouseholdLedger,
   batch: boolean,
-  plan: (apply: (change: HouseholdChange) => HouseholdLedger) => void,
+  plan: (apply: (change: HouseholdChange) => HouseholdLedger, entries: HouseholdEntryLookup) => void,
 ): HouseholdLedger {
   let next = ledger;
+  const expenses = entryDraft(ledger.expenses);
+  const contributions = entryDraft(ledger.contributions);
 
-  plan((change) => {
-    next = applyChange(next, change);
+  const apply = (change: HouseholdChange): HouseholdLedger => {
+    switch (change.kind) {
+      case 'add-expense':
+        next = { ...next, expenses: expenses.append(householdExpenseSchema.parse(change.value)) };
+        break;
+      case 'edit-expense':
+        next = {
+          ...next,
+          expenses: expenses.update(change.value.id, (current) => {
+            if (current.recurringId && current.date.slice(0, 7) !== change.value.date.slice(0, 7)) {
+              throw new Error('household_recurring_month');
+            }
+
+            return householdExpenseSchema.parse({ ...current, ...change.value });
+          }),
+        };
+        break;
+      case 'void-expense':
+        next = { ...next, expenses: expenses.update(change.id, (entry) => ({ ...entry, voided: true })) };
+        break;
+      case 'add-contribution':
+        next = { ...next, contributions: contributions.append(householdContributionSchema.parse(change.value)) };
+        break;
+      case 'edit-contribution':
+        next = {
+          ...next,
+          contributions: contributions.update(change.value.id, () => householdContributionSchema.parse(change.value)),
+        };
+        break;
+      case 'void-contribution':
+        next = {
+          ...next,
+          contributions: contributions.update(change.id, (entry) => ({ ...entry, voided: true })),
+        };
+        break;
+      case 'rename-member':
+        next = {
+          ...next,
+          members: updateEntry(next.members, change.id, (value) => ({ ...value, name: change.name })),
+        };
+        break;
+      default:
+        next = changeRecurring(next, change, expenses.append);
+    }
 
     return next;
-  });
+  };
+
+  plan(apply, { expense: expenses.find, contribution: contributions.find });
   checkHouseholdCapacity(ledger, next, batch);
 
   return next === ledger ? ledger : parseHouseholdLedger(next);
 }
 
-function applyChange(ledger: HouseholdLedger, change: HouseholdChange): HouseholdLedger {
-  switch (change.kind) {
-    case 'add-expense':
-      return { ...ledger, expenses: [...ledger.expenses, householdExpenseSchema.parse(change.value)] };
-    case 'edit-expense':
-      return {
-        ...ledger,
-        expenses: updateEntry(ledger.expenses, change.value.id, (current) => {
-          if (current.recurringId && current.date.slice(0, 7) !== change.value.date.slice(0, 7)) {
-            throw new Error('household_recurring_month');
-          }
-
-          return householdExpenseSchema.parse({ ...current, ...change.value });
-        }),
-      };
-    case 'void-expense':
-      return {
-        ...ledger,
-        expenses: updateEntry(ledger.expenses, change.id, (value) => ({ ...value, voided: true })),
-      };
-    case 'add-contribution':
-      return { ...ledger, contributions: [...ledger.contributions, householdContributionSchema.parse(change.value)] };
-    case 'edit-contribution':
-      return {
-        ...ledger,
-        contributions: updateEntry(ledger.contributions, change.value.id, () =>
-          householdContributionSchema.parse(change.value),
-        ),
-      };
-    case 'void-contribution':
-      return {
-        ...ledger,
-        contributions: updateEntry(ledger.contributions, change.id, (value) => ({ ...value, voided: true })),
-      };
-    case 'rename-member':
-      return {
-        ...ledger,
-        members: updateEntry(ledger.members, change.id, (value) => ({ ...value, name: change.name })),
-      };
-    case 'add-recurring':
-    case 'edit-recurring':
-    case 'pause-recurring':
-    case 'resume-recurring':
-    case 'post-recurring':
-      return changeRecurring(ledger, change);
-  }
-}
-
-function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): HouseholdLedger {
+function changeRecurring(
+  ledger: HouseholdLedger,
+  change: RecurringChange,
+  appendExpense: (entry: HouseholdExpense) => HouseholdExpense[],
+): HouseholdLedger {
   const recurring = ledger.recurring ?? [];
 
   switch (change.kind) {
@@ -333,7 +396,7 @@ function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): Hous
         recurringId,
       };
 
-      return { ...ledger, expenses: [...ledger.expenses, posted] };
+      return { ...ledger, expenses: appendExpense(posted) };
     }
   }
 }
@@ -343,17 +406,36 @@ export function recurringExpenseDate(month: string, dayOfMonth: number): string 
 }
 
 export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdRecurringExpense[] {
-  const posted = new Set(
-    householdEntriesForMonth(ledger, month)
-      .expenses.filter((entry) => !entry.voided)
-      .map((entry) => entry.recurringId),
-  );
+  const prefix = `${householdMonthSchema.parse(month)}-`;
+  const posted = new Set<string>();
+
+  for (const entry of ledger.expenses) {
+    if (entry.recurringId && !entry.voided && entry.date.startsWith(prefix)) {
+      posted.add(entry.recurringId);
+    }
+  }
 
   return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
 }
 
-function sum(entries: { amountMinor: string }[]): string {
-  return entries.reduce((total, entry) => total + BigInt(entry.amountMinor), BigInt(0)).toString();
+function totalsByParticipant<Entry extends { amountMinor: string; voided?: boolean }>(
+  entries: Entry[],
+  participant: (entry: Entry) => string,
+) {
+  let total = BigInt(0);
+  const byMember = new Map<string, bigint>();
+
+  for (const entry of entries) {
+    if (!entry.voided) {
+      const id = participant(entry);
+      const amount = BigInt(entry.amountMinor);
+
+      total += amount;
+      byMember.set(id, (byMember.get(id) ?? BigInt(0)) + amount);
+    }
+  }
+
+  return { total: total.toString(), byMember };
 }
 
 export function householdEntriesForMonth(ledger: HouseholdLedger, month: string) {
@@ -365,16 +447,16 @@ export function householdEntriesForMonth(ledger: HouseholdLedger, month: string)
 
 export function householdMonth(ledger: HouseholdLedger, month: string) {
   const entries = householdEntriesForMonth(ledger, month);
-  const expenses = entries.expenses.filter(({ voided }) => !voided);
-  const contributions = entries.contributions.filter(({ voided }) => !voided);
+  const expenses = totalsByParticipant(entries.expenses, ({ payerId }) => payerId);
+  const contributions = totalsByParticipant(entries.contributions, ({ memberId }) => memberId);
 
   return {
-    spentMinor: sum(expenses),
-    contributedMinor: sum(contributions),
+    spentMinor: expenses.total,
+    contributedMinor: contributions.total,
     members: ledger.members.map((member) => ({
       ...member,
-      paidMinor: sum(expenses.filter(({ payerId }) => payerId === member.id)),
-      contributedMinor: sum(contributions.filter(({ memberId }) => memberId === member.id)),
+      paidMinor: expenses.byMember.get(member.id)?.toString() ?? '0',
+      contributedMinor: contributions.byMember.get(member.id)?.toString() ?? '0',
     })),
   };
 }

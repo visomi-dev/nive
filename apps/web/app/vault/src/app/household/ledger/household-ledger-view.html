@@ -296,7 +296,35 @@
       </div>
 
       @if (monthRows().length) {
-        <ng-container [ngTemplateOutlet]="entryList" [ngTemplateOutletContext]="{ $implicit: monthRows() }" />
+        <ng-container [ngTemplateOutlet]="entryList" [ngTemplateOutletContext]="{ $implicit: visibleRows() }" />
+
+        @if (pageCount() > 1) {
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="entryPage() === 1"
+              (click)="moveEntryPage(-1)"
+              i18n="@@householdPreviousPage"
+            >
+              Previous page
+            </button>
+
+            <p appUI aria-live="polite" i18n="@@householdEntryPage">Page {{ entryPage() }} of {{ pageCount() }}</p>
+
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="entryPage() === pageCount()"
+              (click)="moveEntryPage(1)"
+              i18n="@@householdNextPage"
+            >
+              Next page
+            </button>
+          </div>
+        }
       }
     </section>
   }

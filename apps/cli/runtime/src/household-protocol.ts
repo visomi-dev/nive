@@ -48,7 +48,7 @@ const householdOperation = z.discriminatedUnion('kind', [
 
 export const householdBatch = z.array(householdOperation).min(2).max(20);
 
-export const householdImportByteLimit = 8 * 1024 * 1024;
+export const householdImportByteLimit = 16 * 1024 * 1024;
 export const householdImportIssueLimit = 10;
 const householdScopeId = z.uuid().transform((id) => id.toLowerCase());
 
@@ -150,6 +150,7 @@ export const householdReply = z.union([
     data: z.strictObject({
       added: z.int().min(0).max(householdBlockEntryLimit),
       skipped: z.int().min(0).max(householdBlockEntryLimit),
+      capacity: capacity.optional(),
     }),
   }),
   z.strictObject({
