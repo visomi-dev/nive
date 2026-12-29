@@ -2,6 +2,7 @@
 @let createHeading = step ? 'welcome-title' : 'household-create-heading';
 @let ledger = store.ledger();
 @let screen = this.screen();
+@let shoppingLedger = screen.startsWith('purchases') ? (ledger ?? retainedChecklist()) : null;
 @let isSettingsPage = screen.startsWith('settings') && screen !== 'settings/profile';
 @let recovery = workspace.privateResource.recovery.passphrase();
 @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
@@ -10,6 +11,7 @@
 @let awaiting = workspace.awaitingHouseholdVerification();
 @let online = sync.networkOnline();
 @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
+@let hiddenWorkspace = !ledger || step || !online || !workspace.vaultReady() || store.unreadable();
 @let notice = !unknownBatch && showNotice && workspace.notice();
 
 <div
@@ -75,7 +77,7 @@
     >
       Invite members
     </h1>
-  } @else if ((!ledger || !online) && !step && !copyTarget()) {
+  } @else if ((!ledger || !online) && !step && !copyTarget() && !shoppingLedger) {
     <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" #heading>
       @switch (online ? screen : '') {
         @case ('settings') {
@@ -92,6 +94,9 @@
         }
         @case ('expenses') {
           <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
+        }
+        @case ('purchases') {
+          <ng-container i18n="@@householdPurchases">Shopping</ng-container>
         }
         @default {
           <ng-container i18n="@@householdTitle">Household</ng-container>
@@ -128,7 +133,7 @@
     }
   }
 
-  @if (!ledger || step || !online || !workspace.vaultReady() || store.unreadable()) {
+  @if (!shoppingLedger && hiddenWorkspace) {
     <ng-container [ngTemplateOutlet]="workspaceFeedback" />
   }
 
@@ -147,6 +152,16 @@
 
       <app-vault-unlock [embedded]="true" />
     </app-household-copy-form>
+  } @else if (!step && shoppingLedger) {
+    <app-household-purchases
+      class="grid min-w-0 gap-4"
+      [ledger]="shoppingLedger"
+      [screen]="screen"
+      [fragment]="fragment()"
+      [(day)]="purchaseDay"
+    >
+      <ng-container [ngTemplateOutlet]="workspaceFeedback" />
+    </app-household-purchases>
   } @else if (!online) {
   } @else if (recovery || workspace.canInitialize()) {
     <app-vault-ceremony class="block" [household-setup-heading]="hasPasskey() ? createHeading : ''" />

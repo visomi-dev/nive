@@ -3,6 +3,16 @@ import { z } from 'zod';
 
 import { householdLabelSchema } from './household-access';
 import { checkHouseholdCapacity, householdBlockEntryLimit, householdEntryLimit } from './household-capacity';
+import {
+  changeHouseholdPurchase,
+  householdExpenseItems,
+  householdGroupSchema,
+  maxHouseholdPurchases,
+  maxHouseholdPlanItems,
+  maxPurchaseItems,
+  plannedPurchasesSchema,
+  type HouseholdPurchaseChange,
+} from './household-purchases';
 
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
@@ -14,10 +24,16 @@ const entrySchema = z.strictObject({
 
 const descriptionSchema = z.string().trim().min(1).max(140);
 
-export const householdExpenseSchema = entrySchema.extend({
+export const householdExpenseFields = entrySchema.extend({
   payerId: z.uuid(),
   description: descriptionSchema,
   recurringId: z.uuid().optional(),
+  group: householdGroupSchema.optional(),
+  items: householdExpenseItems.optional(),
+});
+export const householdExpenseSchema = householdExpenseFields.refine(expenseItemsFit, {
+  path: ['items'],
+  message: 'Household expense items cannot exceed the expense amount',
 });
 export const householdContributionSchema = entrySchema.extend({
   memberId: z.uuid(),
@@ -49,10 +65,11 @@ export const householdLedgerFields = z.strictObject({
     .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
     .optional(),
   retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
+  plannedPurchases: plannedPurchasesSchema.optional(),
 });
 
 function householdReferences<
-  T extends Pick<HouseholdLedgerFields, 'members' | 'recurring'> & {
+  T extends Pick<HouseholdLedgerFields, 'members' | 'recurring' | 'plannedPurchases'> & {
     expenses: HouseholdExpense[];
     contributions: HouseholdContribution[];
   },
@@ -77,6 +94,19 @@ function householdReferences<
         return expenses.every(({ recurringId }) => recurringId === undefined || ids.has(recurringId));
       },
       { message: 'Household expenses must refer to recurring expenses of the ledger' },
+    )
+    .refine(
+      ({ plannedPurchases = [], expenses }) => {
+        if (plannedPurchases.every(({ expenseId }) => !expenseId)) {
+          return true;
+        }
+
+        const active = new Set(expenses.filter(({ voided }) => !voided).map(({ id }) => id));
+        const linked = plannedPurchases.flatMap(({ expenseId }) => (expenseId ? [expenseId] : []));
+
+        return new Set(linked).size === linked.length && linked.every((id) => active.has(id));
+      },
+      { message: 'Planned purchases must refer to distinct active Household expenses' },
     );
 }
 
@@ -87,6 +117,7 @@ const {
   recurring: recurringField,
   inviteLabels: inviteLabelsField,
   retiredLabels: retiredLabelsField,
+  plannedPurchases: plannedPurchasesField,
   ...header
 } = householdLedgerFields.shape;
 
@@ -99,6 +130,7 @@ export const householdLedgerSchema = householdReferences(
     recurring: recurringField,
     inviteLabels: inviteLabelsField,
     retiredLabels: retiredLabelsField,
+    plannedPurchases: plannedPurchasesField,
   }),
 );
 
@@ -122,6 +154,20 @@ export type HouseholdLedger = z.infer<typeof householdLedgerSchema> | z.infer<ty
 
 export type HouseholdExpense = z.infer<typeof householdExpenseSchema>;
 export type HouseholdContribution = z.infer<typeof householdContributionSchema>;
+
+function expenseItemsFit({ items, amountMinor }: z.infer<typeof householdExpenseFields>): boolean {
+  // Shape validation reports invalid strings before this relational check.
+  if (
+    !items ||
+    !positiveMinor.safeParse(amountMinor).success ||
+    items.some(({ amountMinor: amount }) => !/^\d+$/.test(amount))
+  ) {
+    return true;
+  }
+
+  return items.reduce((sum, item) => sum + BigInt(item.amountMinor), 0n) <= BigInt(amountMinor);
+}
+
 export type HouseholdRecurringExpense = z.infer<typeof householdRecurringExpenseSchema>;
 
 export function mergeHouseholdParticipants(
@@ -170,7 +216,12 @@ type RecurringChange =
   | { kind: 'post-recurring'; recurringId: string; month: string; expenseId: string };
 
 export type HouseholdChange =
-  | { kind: 'add-expense' | 'edit-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
+  | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items'> }
+  | {
+      kind: 'edit-expense';
+      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group'> & { group?: string | null };
+    }
+  | HouseholdPurchaseChange
   | { kind: 'add-contribution' | 'edit-contribution'; value: Omit<HouseholdContribution, 'voided'> }
   | { kind: 'void-expense' | 'void-contribution'; id: string }
   | { kind: 'rename-member'; id: string; name: string }
@@ -296,22 +347,19 @@ export function planHouseholdLedger(
   const apply = (change: HouseholdChange): HouseholdLedger => {
     switch (change.kind) {
       case 'add-expense':
-        next = { ...next, expenses: expenses.append(householdExpenseSchema.parse(change.value)) };
+        next = { ...next, expenses: expenses.append(householdExpenseFields.omit({ items: true }).parse(change.value)) };
         break;
       case 'edit-expense':
         next = {
           ...next,
-          expenses: expenses.update(change.value.id, (current) => {
-            if (current.recurringId && current.date.slice(0, 7) !== change.value.date.slice(0, 7)) {
-              throw new Error('household_recurring_month');
-            }
-
-            return householdExpenseSchema.parse({ ...current, ...change.value });
-          }),
+          expenses: expenses.update(change.value.id, (current) => editHouseholdExpense(current, change.value)),
         };
         break;
       case 'void-expense':
-        next = { ...next, expenses: expenses.update(change.id, (entry) => ({ ...entry, voided: true })) };
+        next = unlinkHouseholdPurchase(
+          { ...next, expenses: expenses.update(change.id, (entry) => ({ ...entry, voided: true })) },
+          change.id,
+        );
         break;
       case 'add-contribution':
         next = { ...next, contributions: contributions.append(householdContributionSchema.parse(change.value)) };
@@ -334,8 +382,18 @@ export function planHouseholdLedger(
           members: updateEntry(next.members, change.id, (value) => ({ ...value, name: change.name })),
         };
         break;
-      default:
+      case 'record-purchase':
+        next = recordHouseholdPurchase(next, change, expenses, contributions.find);
+        break;
+      case 'add-recurring':
+      case 'edit-recurring':
+      case 'pause-recurring':
+      case 'resume-recurring':
+      case 'post-recurring':
         next = changeRecurring(next, change, expenses.append);
+        break;
+      default:
+        next = changeHouseholdPurchase(next, change);
     }
 
     return next;
@@ -344,7 +402,87 @@ export function planHouseholdLedger(
   plan(apply, { expense: expenses.find, contribution: contributions.find });
   checkHouseholdCapacity(ledger, next, batch);
 
+  if (next.plannedPurchases !== ledger.plannedPurchases && next.plannedPurchases) {
+    if (next.plannedPurchases.length > maxHouseholdPurchases) {
+      throw new Error('household_purchase_limit');
+    }
+
+    if (
+      next.plannedPurchases.some(({ items }) => items.length > maxPurchaseItems) ||
+      next.plannedPurchases.reduce((sum, { items }) => sum + items.length, 0) > maxHouseholdPlanItems
+    ) {
+      throw new Error('household_purchase_items_limit');
+    }
+  }
+
   return next === ledger ? ledger : parseHouseholdLedger(next);
+}
+
+function editHouseholdExpense(
+  current: HouseholdExpense,
+  { group, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
+): HouseholdExpense {
+  if (current.recurringId && current.date.slice(0, 7) !== fields.date.slice(0, 7)) {
+    throw new Error('household_recurring_month');
+  }
+
+  const updated = householdExpenseFields.parse({
+    ...current,
+    ...fields,
+    ...(current.items && { items: current.items }),
+    ...(group !== undefined && { group: group ?? undefined }),
+  });
+
+  if (!expenseItemsFit(updated)) {
+    throw new Error('household_expense_items_total');
+  }
+
+  return updated;
+}
+
+function unlinkHouseholdPurchase(ledger: HouseholdLedger, id: string): HouseholdLedger {
+  if (!ledger.plannedPurchases || ledger.plannedPurchases.every(({ expenseId }) => expenseId !== id)) {
+    return ledger;
+  }
+
+  return {
+    ...ledger,
+    plannedPurchases: ledger.plannedPurchases.map((purchase) =>
+      purchase.expenseId === id ? { ...purchase, expenseId: undefined } : purchase,
+    ),
+  };
+}
+
+function recordHouseholdPurchase(
+  ledger: HouseholdLedger,
+  { id, expenseId, amountMinor, payerId, date }: Extract<HouseholdChange, { kind: 'record-purchase' }>,
+  expenses: Pick<ReturnType<typeof entryDraft<HouseholdExpense>>, 'append' | 'find'>,
+  contribution: HouseholdEntryLookup['contribution'],
+): HouseholdLedger {
+  const purchase = ledger.plannedPurchases?.find((row) => row.id === id);
+
+  if (!purchase || purchase.archived || purchase.expenseId) {
+    throw new Error('household_purchase_unavailable');
+  }
+
+  if (expenses.find(expenseId) || contribution(expenseId)) {
+    throw new Error('household_entry_conflict');
+  }
+
+  const expense = householdExpenseSchema.parse({
+    id: expenseId,
+    amountMinor,
+    payerId,
+    date,
+    description: purchase.name,
+    ...(purchase.group && { group: purchase.group }),
+  });
+
+  return {
+    ...ledger,
+    expenses: expenses.append(expense),
+    plannedPurchases: ledger.plannedPurchases?.map((row) => (row === purchase ? { ...row, expenseId } : row)),
+  };
 }
 
 function changeRecurring(
@@ -416,47 +554,4 @@ export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdR
   }
 
   return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
-}
-
-function totalsByParticipant<Entry extends { amountMinor: string; voided?: boolean }>(
-  entries: Entry[],
-  participant: (entry: Entry) => string,
-) {
-  let total = BigInt(0);
-  const byMember = new Map<string, bigint>();
-
-  for (const entry of entries) {
-    if (!entry.voided) {
-      const id = participant(entry);
-      const amount = BigInt(entry.amountMinor);
-
-      total += amount;
-      byMember.set(id, (byMember.get(id) ?? BigInt(0)) + amount);
-    }
-  }
-
-  return { total: total.toString(), byMember };
-}
-
-export function householdEntriesForMonth(ledger: HouseholdLedger, month: string) {
-  const prefix = `${householdMonthSchema.parse(month)}-`;
-  const inMonth = ({ date }: { date: string }) => date.startsWith(prefix);
-
-  return { expenses: ledger.expenses.filter(inMonth), contributions: ledger.contributions.filter(inMonth) };
-}
-
-export function householdMonth(ledger: HouseholdLedger, month: string) {
-  const entries = householdEntriesForMonth(ledger, month);
-  const expenses = totalsByParticipant(entries.expenses, ({ payerId }) => payerId);
-  const contributions = totalsByParticipant(entries.contributions, ({ memberId }) => memberId);
-
-  return {
-    spentMinor: expenses.total,
-    contributedMinor: contributions.total,
-    members: ledger.members.map((member) => ({
-      ...member,
-      paidMinor: expenses.byMember.get(member.id)?.toString() ?? '0',
-      contributedMinor: contributions.byMember.get(member.id)?.toString() ?? '0',
-    })),
-  };
 }

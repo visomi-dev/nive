@@ -12502,6 +12502,234 @@
         <source>We couldn’t continue with Google. Try again.</source>
         <target>No pudimos continuar con Google. Intenta de nuevo.</target>
       </trans-unit>
+      <trans-unit id="ledgerMonths" datatype="html">
+        <source>Months</source>
+        <target state="translated">Meses</target>
+      </trans-unit>
+      <trans-unit id="ledgerMonthsEmpty" datatype="html">
+        <source>No months with transactions yet.</source>
+        <target state="translated">Todavía no hay meses con movimientos.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchases" datatype="html">
+        <source>Shopping</source>
+        <target state="translated">Compras</target>
+      </trans-unit>
+      <trans-unit id="householdGroup" datatype="html">
+        <source>Group</source>
+        <target state="translated">Grupo</target>
+      </trans-unit>
+      <trans-unit id="householdGroupOptional" datatype="html">
+        <source>Group (optional)</source>
+        <target state="translated">Grupo (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdGroupAssistantUpdate" datatype="html">
+        <source>Update your connected AI assistants before saving a group.</source>
+        <target state="translated">Actualiza tus asistentes de IA vinculados antes de guardar un grupo.</target>
+      </trans-unit>
+      <trans-unit id="householdExpenseItemsTotal" datatype="html">
+        <source>Enter an amount that covers the items.</source>
+        <target state="translated">Escribe un monto que cubra los artículos.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItems" datatype="html">
+        <source>Items</source>
+        <target state="translated">Artículos</target>
+      </trans-unit>
+      <trans-unit id="householdPreviousHalf" datatype="html">
+        <source>Previous half-month</source>
+        <target state="translated">Quincena anterior</target>
+      </trans-unit>
+      <trans-unit id="householdNextHalf" datatype="html">
+        <source>Next half-month</source>
+        <target state="translated">Quincena siguiente</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingEstimate" datatype="html">
+        <source>Estimated total</source>
+        <target state="translated">Total estimado</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingLeft" datatype="html">
+        <source>What’s left</source>
+        <target state="translated">Te queda</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingByGroup" datatype="html">
+        <source>Estimates by group</source>
+        <target state="translated">Estimado por grupo</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingNoGroup" datatype="html">
+        <source>No group</source>
+        <target state="translated">Sin grupo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseAdd" datatype="html">
+        <source>Plan a purchase</source>
+        <target state="translated">Planear compra</target>
+      </trans-unit>
+      <trans-unit id="householdPlannedPurchases" datatype="html">
+        <source>Planned purchases</source>
+        <target state="translated">Compras planeadas</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseArchived" datatype="html">
+        <source>Archived</source>
+        <target state="translated">Archivada</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingRecorded" datatype="html">
+        <source>Recorded</source>
+        <target state="translated">Registrada</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingNoEstimate" datatype="html">
+        <source>No estimate</source>
+        <target state="translated">Sin estimado</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingEmpty" datatype="html">
+        <source>No purchases planned this half-month.</source>
+        <target state="translated">No hay compras planeadas para esta quincena.</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingPaid" datatype="html">
+        <source>Paid</source>
+        <target state="translated">Monto pagado</target>
+      </trans-unit>
+      <trans-unit id="householdEstimateDifference" datatype="html">
+        <source>Difference from estimate</source>
+        <target state="translated">Diferencia con el estimado</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseViewExpense" datatype="html">
+        <source>View expense</source>
+        <target state="translated">Ver gasto</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseRepeat" datatype="html">
+        <source>Repeat purchase</source>
+        <target state="translated">Repetir compra</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseAmountPaid" datatype="html">
+        <source>Amount paid</source>
+        <target state="translated">Monto pagado</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingNoPrice" datatype="html">
+        <source>No price</source>
+        <target state="translated">Sin precio</target>
+      </trans-unit>
+      <trans-unit id="householdItemChecked" datatype="html">
+        <source>Checked</source>
+        <target state="translated">Marcado</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseNoItems" datatype="html">
+        <source>No items yet.</source>
+        <target state="translated">Todavía no hay artículos.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItemEdit" datatype="html">
+        <source>Edit item</source>
+        <target state="translated">Editar artículo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItemAdd" datatype="html">
+        <source>Add item</source>
+        <target state="translated">Agregar artículo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItemName" datatype="html">
+        <source>Item name</source>
+        <target state="translated">Nombre del artículo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseQuantity" datatype="html">
+        <source>Quantity</source>
+        <target state="translated">Cantidad</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseUnit" datatype="html">
+        <source>Unit (optional)</source>
+        <target state="translated">Unidad (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdPurchasePrice" datatype="html">
+        <source>Unit price (optional)</source>
+        <target state="translated">Precio por unidad (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItemRemove" datatype="html">
+        <source>Remove item</source>
+        <target state="translated">Quitar artículo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseEdit" datatype="html">
+        <source>Edit purchase</source>
+        <target state="translated">Editar compra</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseRestore" datatype="html">
+        <source>Restore purchase</source>
+        <target state="translated">Restaurar compra</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseArchive" datatype="html">
+        <source>Archive purchase</source>
+        <target state="translated">Archivar compra</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseMissing" datatype="html">
+        <source>We couldn’t find this purchase.</source>
+        <target state="translated">No encontramos esta compra.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseName" datatype="html">
+        <source>Purchase name</source>
+        <target state="translated">Nombre de la compra</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingEstimateOptional" datatype="html">
+        <source>Estimate (optional)</source>
+        <target state="translated">Estimado (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingManualHelp" datatype="html">
+        <source>Used when no items have a price.</source>
+        <target state="translated">Se usa si ningún artículo tiene precio.</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingAssistantUpdate" datatype="html">
+        <source>Update your connected AI assistants before saving.</source>
+        <target state="translated">Actualiza tus asistentes de IA vinculados antes de guardar.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseSave" datatype="html">
+        <source>Save purchase</source>
+        <target state="translated">Guardar compra</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseSaveItem" datatype="html">
+        <source>Save item</source>
+        <target state="translated">Guardar artículo</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseSaved" datatype="html">
+        <source>Purchase saved.</source>
+        <target state="translated">Compra guardada.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchasePending" datatype="html">
+        <source>Check the sync status before trying again.</source>
+        <target state="translated">Revisa la sincronización antes de volver a intentar.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseConflict" datatype="html">
+        <source>Your Household changed. Check the purchase and try again.</source>
+        <target state="translated">Tu Hogar cambió. Revisa la compra e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="householdRepeatPeriod" datatype="html">
+        <source>Choose a date in another half-month.</source>
+        <target state="translated">Elige una fecha de otra quincena.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseLimit" datatype="html">
+        <source>You can keep up to <x id="LIMIT"/> purchases. Delete an old purchase to make room.</source>
+        <target state="translated">Puedes guardar hasta <x id="LIMIT"/> compras. Elimina una anterior para hacer espacio.</target>
+      </trans-unit>
+      <trans-unit id="householdPurchaseItemsLimit" datatype="html">
+        <source>You can keep up to <x id="LIMIT"/> items. Delete an old purchase to make room.</source>
+        <target state="translated">Puedes guardar hasta <x id="LIMIT"/> artículos. Elimina una compra anterior para hacer espacio.</target>
+      </trans-unit>
+      <trans-unit id="householdEditPurchaseItem" datatype="html">
+        <source>Edit <x id="INTERPOLATION"/></source>
+        <target state="translated">Editar <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="householdChecklistWaiting" datatype="html">
+        <source>Your checks are waiting to sync.</source>
+        <target state="translated">Tus marcas siguen pendientes de guardar.</target>
+      </trans-unit>
+      <trans-unit id="householdDeletePurchase" datatype="html">
+        <source>Delete purchase</source>
+        <target state="translated">Eliminar compra</target>
+      </trans-unit>
+      <trans-unit id="householdConfirmDeletePurchase" datatype="html">
+        <source>Delete this purchase?</source>
+        <target state="translated">¿Eliminar esta compra?</target>
+      </trans-unit>
+      <trans-unit id="householdDeleteKeepsExpense" datatype="html">
+        <source>The expense stays in Household.</source>
+        <target state="translated">El gasto se queda en tu Hogar.</target>
+      </trans-unit>
+      <trans-unit id="ledgerMonthContributed" datatype="html">
+        <source>Contributions <x id="INTERPOLATION"/></source>
+        <target state="translated">Aportaciones <x id="INTERPOLATION"/></target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -1,0 +1,713 @@
+@let purchase = selected();
+@let form = editor();
+@let code = currency();
+
+@if (screen() === 'purchases/detail') {
+  <a
+    appUI
+    app-workspace-back-link
+    underline="none"
+    routerLink="/household/purchases"
+    queryParamsHandling="preserve"
+    (click)="day.set(purchase?.date ?? day())"
+    i18n="@@householdPurchases"
+  >
+    Shopping
+  </a>
+} @else {
+  <a
+    appUI
+    app-workspace-back-link
+    underline="none"
+    routerLink="/household"
+    queryParamsHandling="preserve"
+    i18n="@@householdTitle"
+  >
+    Household
+  </a>
+}
+
+@for (page of [screen() + (fragment() ?? '')]; track page) {
+  <h1
+    #heading
+    appUI
+    appNavigationHeading
+    [appHeadingFocus]="true"
+    class="workspace-title"
+    id="household-shopping-title"
+  >
+    @if (purchase) {
+      {{ purchase.name }}
+    } @else {
+      <ng-container i18n="@@householdPurchases">Shopping</ng-container>
+    }
+  </h1>
+}
+
+<ng-content />
+<p appUI role="status" [class.sr-only]="!notice()">{{ notice() }}</p>
+
+@if (screen() === 'purchases') {
+  @let periodPlan = plan();
+
+  <div class="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+    <button
+      appUI
+      variant="secondary"
+      type="button"
+      class="min-h-11 min-w-11"
+      aria-label="Previous half-month"
+      i18n-aria-label="@@householdPreviousHalf"
+      (click)="movePeriod(-1)"
+    >
+      <span aria-hidden="true">‹</span>
+    </button>
+
+    <p appUI class="text-center font-semibold" aria-live="polite">{{ range() }}</p>
+
+    <button
+      appUI
+      variant="secondary"
+      type="button"
+      class="min-h-11 min-w-11"
+      aria-label="Next half-month"
+      i18n-aria-label="@@householdNextHalf"
+      (click)="movePeriod(1)"
+    >
+      <span aria-hidden="true">›</span>
+    </button>
+  </div>
+
+  <dl class="workspace-summary grid grid-cols-2 gap-3">
+    <div>
+      <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
+
+      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+        {{ periodPlan.estimateMinor | ledgerMoney: code : 'own' : true }}
+      </dd>
+    </div>
+
+    <div>
+      <dt i18n="@@householdShoppingLeft">What’s left</dt>
+
+      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+        {{ periodPlan.leftMinor | ledgerMoney: code : 'own' : true }}
+      </dd>
+    </div>
+  </dl>
+
+  @if (periodPlan.groups.length) {
+    <section aria-labelledby="household-purchase-groups-title">
+      <h2 appUI uiSize="sm" id="household-purchase-groups-title" i18n="@@householdShoppingByGroup">
+        Estimates by group
+      </h2>
+
+      <dl class="divide-y divide-current/15">
+        @for (group of periodPlan.groups; track group.group) {
+          <div class="flex flex-wrap justify-between gap-x-4 py-2">
+            <dt>
+              @if (group.group) {
+                {{ group.group }}
+              } @else {
+                <ng-container i18n="@@householdShoppingNoGroup">No group</ng-container>
+              }
+            </dt>
+
+            <dd class="font-medium tabular-nums">{{ group.estimateMinor | ledgerMoney: code : 'own' : true }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
+
+  @if (!form) {
+    <button
+      appUI
+      type="button"
+      class="min-h-11 w-full sm:w-fit"
+      [disabled]="!canSave()"
+      (click)="edit('purchase')"
+      i18n="@@householdPurchaseAdd"
+    >
+      Plan a purchase
+    </button>
+  }
+
+  @if (form?.kind === 'purchase') {
+    <ng-container [ngTemplateOutlet]="purchaseForm" />
+  }
+
+  @if (periodPlan.purchases.length) {
+    <ul class="min-w-0" aria-label="Planned purchases" i18n-aria-label="@@householdPlannedPurchases">
+      @for (row of periodPlan.purchases; track row.id) {
+        <li>
+          <a
+            routerLink="/household/purchases/detail"
+            [fragment]="row.id"
+            queryParamsHandling="preserve"
+            class="workspace-row min-h-14 flex-wrap justify-between ui-focus-ring"
+          >
+            <span class="min-w-0 flex-1 basis-32">
+              <strong class="block">{{ row.name }}</strong>
+
+              <span class="block text-sm">
+                <time [attr.datetime]="row.date">{{ row.date | ledgerDate }}</time>
+
+                @if (row.group) {
+                  · {{ row.group }}
+                }
+
+                @if (row.archived) {
+                  ·
+                  <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
+                }
+              </span>
+            </span>
+
+            <span class="ms-auto text-end font-medium tabular-nums">
+              @if (row.actualMinor !== undefined) {
+                <ng-container i18n="@@householdShoppingRecorded">Recorded</ng-container>
+                {{ row.actualMinor | ledgerMoney: code : 'own' : true }}
+              } @else if (row.estimateMinor !== undefined) {
+                {{ row.estimateMinor | ledgerMoney: code : 'own' : true }}
+              } @else {
+                <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else if (!form) {
+    <p appUI tone="muted" i18n="@@householdShoppingEmpty">No purchases planned this half-month.</p>
+  }
+} @else if (purchase) {
+  @let expense = actual();
+  @let editable = !purchase.archived && !purchase.expenseId;
+  @let estimated = estimate(purchase);
+  <p appUI tone="muted">
+    <time [attr.datetime]="purchase.date">{{ purchase.date | ledgerDate }}</time>
+
+    @if (purchase.group) {
+      · {{ purchase.group }}
+    }
+
+    @if (purchase.archived) {
+      ·
+      <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
+    }
+  </p>
+
+  <dl class="workspace-summary grid gap-3" [class.grid-cols-2]="!!expense">
+    <div>
+      <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
+
+      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+        @if (estimated !== undefined) {
+          {{ estimated | ledgerMoney: code : 'own' : true }}
+        } @else {
+          <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
+        }
+      </dd>
+    </div>
+
+    @if (expense) {
+      <div>
+        <dt i18n="@@householdShoppingPaid">Paid</dt>
+
+        <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+          {{ expense.amountMinor | ledgerMoney: code : 'own' : true }}
+        </dd>
+      </div>
+      @let delta = difference(purchase, expense.amountMinor);
+      @if (delta !== undefined) {
+        <div class="col-span-2">
+          <dt class="inline" i18n="@@householdEstimateDifference">Difference from estimate</dt>
+
+          <dd class="ms-2 inline font-semibold tabular-nums">{{ delta | ledgerMoney: code : 'own' : true }}</dd>
+        </div>
+      }
+
+      <a
+        appUI
+        class="col-span-2 inline-flex min-h-11 items-center"
+        routerLink="/household/expenses/detail"
+        [fragment]="'expense-' + expense.id"
+        queryParamsHandling="preserve"
+        i18n="@@householdPurchaseViewExpense"
+      >
+        View expense
+      </a>
+    }
+  </dl>
+
+  @if (tickPending()) {
+    <p appUI role="status" tone="muted" i18n="@@householdChecklistWaiting">Your checks are waiting to sync.</p>
+  }
+
+  @if (form?.kind === 'delete') {
+    <form
+      #deleteForm
+      class="grid gap-3 rounded-xl border border-current/20 p-4"
+      aria-labelledby="household-delete-purchase-heading"
+      (submit)="submit($event, deleteForm, form!)"
+    >
+      <h2
+        #editorHeading
+        appUI
+        uiSize="sm"
+        tabindex="-1"
+        id="household-delete-purchase-heading"
+        i18n="@@householdConfirmDeletePurchase"
+      >
+        Delete this purchase?
+      </h2>
+
+      @if (expense) {
+        <p appUI i18n="@@householdDeleteKeepsExpense">The expense stays in Household.</p>
+      }
+
+      <div class="flex flex-wrap gap-2">
+        <button
+          appUI
+          variant="danger"
+          class="min-h-11"
+          type="submit"
+          [disabled]="!canSave()"
+          i18n="@@householdDeletePurchase"
+        >
+          Delete purchase
+        </button>
+
+        <button appUI variant="secondary" class="min-h-11" type="button" [disabled]="saving()" (click)="cancel()">
+          {{ cancelled }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (form?.kind === 'purchase') {
+    <ng-container [ngTemplateOutlet]="purchaseForm" />
+  }
+
+  @if (form?.kind === 'record' || form?.kind === 'repeat') {
+    <form
+      #actionForm
+      class="grid gap-3"
+      aria-labelledby="household-purchase-edit-heading"
+      (submit)="submit($event, actionForm, form!)"
+    >
+      <h2 #editorHeading appUI uiSize="sm" tabindex="-1" id="household-purchase-edit-heading">
+        @if (form?.kind === 'record') {
+          <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
+        } @else {
+          <ng-container i18n="@@householdPurchaseRepeat">Repeat purchase</ng-container>
+        }
+      </h2>
+
+      @if (form?.kind === 'record') {
+        <app-field
+          control-id="household-purchase-amount"
+          label="Amount paid"
+          i18n-label="@@householdPurchaseAmountPaid"
+          [description]="code"
+          #recordAmount="appField"
+        >
+          <input
+            appUI
+            id="household-purchase-amount"
+            name="amount"
+            inputmode="decimal"
+            maxlength="22"
+            [attr.aria-describedby]="recordAmount.describedBy()"
+            required
+          />
+        </app-field>
+
+        <app-field control-id="household-purchase-payer" label="Paid by" i18n-label="@@householdPayer">
+          <select appUI id="household-purchase-payer" name="payer" required>
+            @for (member of store.activeMembers(); track member.id) {
+              <option [value]="member.id" [selected]="member.id === store.currentMemberId()">{{ member.name }}</option>
+            }
+          </select>
+        </app-field>
+      }
+
+      <app-field control-id="household-purchase-action-date" label="Date" i18n-label="@@householdDate">
+        <input
+          appUI
+          type="date"
+          id="household-purchase-action-date"
+          name="date"
+          required
+          [value]="form?.kind === 'record' ? purchase.date : repeatDate(purchase)"
+        />
+      </app-field>
+
+      <ng-container [ngTemplateOutlet]="saveButtons" />
+    </form>
+  }
+
+  <section aria-labelledby="household-purchase-items-heading" class="grid gap-2">
+    <h2 appUI uiSize="sm" id="household-purchase-items-heading" i18n="@@householdPurchaseItems">Items</h2>
+
+    @if (purchase.items.length) {
+      <ul class="divide-y divide-current/15">
+        @for (item of items(); track item.id) {
+          <li class="flex min-w-0 items-stretch gap-1 py-1">
+            @let line = lineEstimate(item);
+            <ng-template #itemText>
+              <span>
+                <strong class="block" [class.line-through]="item.done">{{ item.name }}</strong>
+
+                <span class="block text-sm tabular-nums">
+                  @if (!singleUnit(item)) {
+                    {{ item.quantity }} {{ item.unit }}
+                  }
+
+                  @if (line !== undefined && item.unitPriceMinor !== undefined) {
+                    @if (!singleUnit(item)) {
+                      × {{ item.unitPriceMinor | ledgerMoney: code : 'own' : true }} ·
+                    }
+                    {{ line | ledgerMoney: code : 'own' : true }}
+                  } @else {
+                    @if (!singleUnit(item)) {
+                      ·
+                    }
+
+                    <ng-container i18n="@@householdShoppingNoPrice">No price</ng-container>
+                  }
+                </span>
+              </span>
+            </ng-template>
+
+            @if (editable && store.canCheckItems()) {
+              <button
+                #tickButton
+                type="button"
+                appUI
+                variant="ghost"
+                [id]="item.id"
+                class="min-h-14! min-w-0 flex-1 justify-start! gap-2! px-2! text-start whitespace-normal"
+                [attr.aria-pressed]="item.done"
+                [attr.aria-disabled]="saving() || form !== null"
+                (click)="!form && toggle(purchase, item)"
+              >
+                <span
+                  aria-hidden="true"
+                  class="grid size-6 shrink-0 place-items-center rounded-md border border-current"
+                >
+                  @if (item.done) {
+                    ✓
+                  }
+                </span>
+
+                <ng-container [ngTemplateOutlet]="itemText" />
+              </button>
+
+              <button
+                type="button"
+                appUI
+                variant="ghost"
+                class="min-h-11 min-w-11 self-center"
+                [disabled]="!canSave() || form !== null"
+                (click)="edit('item', purchase, item)"
+                aria-label="Edit {{ item.name }}"
+                i18n-aria-label="@@householdEditPurchaseItem"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M4 16v4h4L20 8l-4-4L4 16Zm9-9 4 4" />
+                </svg>
+              </button>
+            } @else {
+              <div class="flex min-h-12 items-center gap-2 px-2">
+                @if (item.done) {
+                  <span aria-label="Checked" i18n-aria-label="@@householdItemChecked">✓</span>
+                }
+
+                <ng-container [ngTemplateOutlet]="itemText" />
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p appUI tone="muted" i18n="@@householdPurchaseNoItems">No items yet.</p>
+    }
+  </section>
+
+  @if (form?.kind === 'item') {
+    @let item = form?.item;
+    <form
+      #itemForm
+      class="grid gap-3"
+      aria-labelledby="household-purchase-edit-heading"
+      (submit)="submit($event, itemForm, form!)"
+    >
+      <h2 #editorHeading appUI uiSize="sm" id="household-purchase-edit-heading" tabindex="-1">
+        @if (item) {
+          <ng-container i18n="@@householdPurchaseItemEdit">Edit item</ng-container>
+        } @else {
+          <ng-container i18n="@@householdPurchaseItemAdd">Add item</ng-container>
+        }
+      </h2>
+
+      <app-field control-id="household-purchase-item-name" label="Item name" i18n-label="@@householdPurchaseItemName">
+        <input
+          appUI
+          id="household-purchase-item-name"
+          name="name"
+          [value]="item?.name ?? ''"
+          [attr.maxlength]="itemNameLimit"
+          required
+        />
+      </app-field>
+
+      <div class="grid grid-cols-2 gap-3">
+        <app-field control-id="household-purchase-quantity" label="Quantity" i18n-label="@@householdPurchaseQuantity">
+          <input
+            appUI
+            id="household-purchase-quantity"
+            name="quantity"
+            inputmode="decimal"
+            maxlength="10"
+            [value]="item?.quantity ?? '1'"
+          />
+        </app-field>
+
+        <app-field control-id="household-purchase-unit" label="Unit (optional)" i18n-label="@@householdPurchaseUnit">
+          <input appUI id="household-purchase-unit" name="unit" maxlength="12" [value]="item?.unit ?? ''" />
+        </app-field>
+      </div>
+
+      <app-field
+        control-id="household-purchase-price"
+        label="Unit price (optional)"
+        i18n-label="@@householdPurchasePrice"
+        [description]="code"
+        #priceField="appField"
+      >
+        <input
+          appUI
+          id="household-purchase-price"
+          name="price"
+          inputmode="decimal"
+          maxlength="22"
+          [value]="amount(item?.unitPriceMinor)"
+          [attr.aria-describedby]="priceField.describedBy()"
+        />
+      </app-field>
+
+      <ng-container [ngTemplateOutlet]="saveButtons" />
+
+      @if (item) {
+        <button
+          appUI
+          variant="ghost"
+          type="button"
+          class="min-h-11 w-full sm:w-fit"
+          [disabled]="!canSave()"
+          (click)="removeItem(purchase, item)"
+          i18n="@@householdPurchaseItemRemove"
+        >
+          Remove item
+        </button>
+      }
+    </form>
+  }
+
+  @if (!form) {
+    <div class="flex flex-wrap gap-2">
+      @if (editable) {
+        <button
+          appUI
+          type="button"
+          class="min-h-11 w-full sm:w-fit"
+          [disabled]="!canSave()"
+          (click)="edit('record', purchase)"
+          i18n="@@shoppingRecordPurchase"
+        >
+          Record purchase
+        </button>
+
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="min-h-11 w-full sm:w-fit"
+          [disabled]="!canSave() || purchase.items.length >= itemLimit"
+          (click)="edit('item', purchase)"
+          i18n="@@householdPurchaseItemAdd"
+        >
+          Add item
+        </button>
+
+        <button
+          appUI
+          variant="ghost"
+          type="button"
+          class="min-h-11"
+          [disabled]="!canSave()"
+          (click)="edit('purchase', purchase)"
+          i18n="@@householdPurchaseEdit"
+        >
+          Edit purchase
+        </button>
+      }
+
+      <button
+        appUI
+        variant="ghost"
+        type="button"
+        class="min-h-11"
+        [disabled]="!canSave()"
+        (click)="edit('repeat', purchase)"
+        i18n="@@householdPurchaseRepeat"
+      >
+        Repeat purchase
+      </button>
+
+      <button appUI variant="ghost" type="button" class="min-h-11" [disabled]="!canSave()" (click)="archive(purchase)">
+        @if (purchase.archived) {
+          <ng-container i18n="@@householdPurchaseRestore">Restore purchase</ng-container>
+        } @else {
+          <ng-container i18n="@@householdPurchaseArchive">Archive purchase</ng-container>
+        }
+      </button>
+
+      <button
+        appUI
+        variant="ghost"
+        type="button"
+        class="min-h-11"
+        [disabled]="!canSave()"
+        (click)="edit('delete', purchase)"
+        i18n="@@householdDeletePurchase"
+      >
+        Delete purchase
+      </button>
+    </div>
+  }
+} @else {
+  <p appUI role="status" i18n="@@householdPurchaseMissing">We couldn’t find this purchase.</p>
+}
+
+@if (error()) {
+  <p appUI role="alert">{{ error() }}</p>
+}
+
+<ng-template #purchaseForm>
+  @if (editor(); as editor) {
+    <form
+      #detailsForm
+      class="grid gap-3"
+      aria-labelledby="household-purchase-edit-heading"
+      (submit)="submit($event, detailsForm, editor)"
+    >
+      <h2 #editorHeading appUI uiSize="sm" id="household-purchase-edit-heading" tabindex="-1">
+        @if (editor.purchase) {
+          <ng-container i18n="@@householdPurchaseEdit">Edit purchase</ng-container>
+        } @else {
+          <ng-container i18n="@@householdPurchaseAdd">Plan a purchase</ng-container>
+        }
+      </h2>
+
+      <app-field control-id="household-purchase-name" label="Purchase name" i18n-label="@@householdPurchaseName">
+        <input
+          appUI
+          id="household-purchase-name"
+          name="name"
+          [value]="editor.purchase?.name ?? ''"
+          maxlength="80"
+          required
+        />
+      </app-field>
+
+      <app-field control-id="household-purchase-date" label="Date" i18n-label="@@householdDate">
+        <input
+          appUI
+          type="date"
+          id="household-purchase-date"
+          name="date"
+          [value]="editor.purchase?.date ?? defaultDate()"
+          required
+        />
+      </app-field>
+
+      <app-field control-id="household-purchase-group" label="Group (optional)" i18n-label="@@householdGroupOptional">
+        <input
+          appUI
+          id="household-purchase-group"
+          name="group"
+          list="household-purchase-groups"
+          maxlength="48"
+          [value]="editor.purchase?.group ?? ''"
+        />
+
+        <datalist id="household-purchase-groups">
+          @for (group of groups(); track group) {
+            <option [value]="group"></option>
+          }
+        </datalist>
+      </app-field>
+
+      <app-field
+        control-id="household-purchase-estimate"
+        label="Estimate (optional)"
+        i18n-label="@@householdShoppingEstimateOptional"
+        description="Used when no items have a price."
+        i18n-description="@@householdShoppingManualHelp"
+        #estimateField="appField"
+      >
+        <input
+          appUI
+          id="household-purchase-estimate"
+          name="estimate"
+          inputmode="decimal"
+          maxlength="22"
+          [value]="amount(editor.purchase?.manualEstimateMinor)"
+          [attr.aria-describedby]="estimateField.describedBy()"
+        />
+      </app-field>
+
+      @if (needsAssistantUpdate()) {
+        <p appUI tone="muted" i18n="@@householdShoppingAssistantUpdate">
+          Update your connected AI assistants before saving.
+        </p>
+      }
+
+      <ng-container [ngTemplateOutlet]="saveButtons" />
+    </form>
+  }
+</ng-template>
+
+<ng-template #saveButtons>
+  <div class="flex flex-wrap gap-2">
+    <button appUI type="submit" class="min-h-11 w-full sm:w-fit" [disabled]="!canSave()">
+      @if (editor()?.kind === 'item') {
+        <ng-container i18n="@@householdPurchaseSaveItem">Save item</ng-container>
+      } @else {
+        <ng-container i18n="@@householdPurchaseSave">Save purchase</ng-container>
+      }
+    </button>
+
+    <button
+      appUI
+      variant="secondary"
+      type="button"
+      class="min-h-11 w-full sm:w-fit"
+      [disabled]="saving()"
+      (click)="cancel()"
+    >
+      {{ cancelled }}
+    </button>
+  </div>
+</ng-template>

@@ -446,21 +446,21 @@ export class VaultResource {
     value: string,
     revision?: number,
     authorize?: () => void,
-    editDraft = false,
+    { editDraft = false, onQueued }: { editDraft?: boolean; onQueued?: (id: string) => void } = {},
   ): Promise<'synchronized' | void> {
     if (this.membershipState()?.registry.phase === 'rotating') {
       throw new VaultError('unavailable');
     }
 
     if (target.objectId === householdLedgerObjectId && this.householdBlocksEnabled()) {
-      const saved = await this.trySaveHouseholdBlocks(target, value, revision, authorize);
+      const saved = await this.trySaveHouseholdBlocks(target, value, revision, authorize, onQueued);
 
       if (saved) {
         return 'synchronized' as const;
       }
     }
 
-    return this.saveSingleObject(target, value, revision, authorize, editDraft);
+    return this.saveSingleObject(target, value, revision, authorize, { editDraft, onQueued });
   }
 
   async saveObjects(target: VaultTarget, objects: readonly SyncObjectWrite[], authorize: () => void, cursor?: number) {
@@ -564,7 +564,13 @@ export class VaultResource {
     await this.retirePersonalBlocks(target, plan.retire);
   }
 
-  async useSynchronized(target: VaultTarget): Promise<void> {
+  canRetryChecklistWrite(operationId: string): boolean {
+    const conflict = this.conflictState();
+
+    return Boolean(conflict?.operationId === operationId && conflict.revisionConflict && !conflict.outcomeUnknown);
+  }
+
+  async useSynchronized(target: VaultTarget, checklistWriteId?: string): Promise<void> {
     await this.refreshMembership(target);
 
     const access = this.active(target);
@@ -574,6 +580,8 @@ export class VaultResource {
 
     const conflict = this.conflictState();
     const operationId = conflict?.operationId;
+
+    this.requireChecklistRejection(checklistWriteId);
 
     if (draft && draft.id === operationId) {
       const current = () => this.current(access.signal);
@@ -789,6 +797,12 @@ export class VaultResource {
     return this.deferral.read(vaultPrivatePath(target), this.membershipState(), abortSignal, online, refresh);
   }
 
+  private requireChecklistRejection(operationId?: string): void {
+    if (operationId && !this.canRetryChecklistWrite(operationId)) {
+      throw new VaultError('revision-conflict');
+    }
+  }
+
   private async updateAccess(target: VaultTarget, decision: AccessDecision, retirement = false) {
     const context = this.active(target);
 
@@ -805,7 +819,7 @@ export class VaultResource {
     value: string,
     revision?: number,
     authorize?: () => void,
-    editDraft = false,
+    { editDraft, onQueued }: { editDraft: boolean; onQueued?: (id: string) => void } = { editDraft: false },
   ) {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
@@ -866,6 +880,8 @@ export class VaultResource {
 
     try {
       await replica.enqueue(prepared, authorize, replaceDraft, undefined, true);
+
+      onQueued?.(prepared.operationId);
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict') {
         // Sync may have claimed the draft while the replacement was being prepared.
@@ -890,6 +906,7 @@ export class VaultResource {
     value: string,
     expectedRevision?: number,
     authorize?: () => void,
+    onQueued?: (id: string) => void,
   ): Promise<boolean> {
     const access = this.active(target);
     const { storage, id } = access;
@@ -904,7 +921,7 @@ export class VaultResource {
       return false;
     }
 
-    await this.saveHouseholdBlocks(target, access, value, object, authorize);
+    await this.saveHouseholdBlocks(target, access, value, object, { authorize, onQueued });
 
     return true;
   }
@@ -914,7 +931,7 @@ export class VaultResource {
     access: ReturnType<VaultResource['active']>,
     value: string,
     { revision, householdLayout: previous }: VaultObject,
-    authorize?: () => void,
+    { authorize, onQueued }: { authorize?: () => void; onQueued?: (id: string) => void },
   ): Promise<void> {
     const { storage, replica, id, view, signal: abortSignal } = access;
     const current = () => {
@@ -967,6 +984,10 @@ export class VaultResource {
           current();
           confirm?.();
         });
+
+        if (phase === 'publish') {
+          onQueued?.(prepared.operationId);
+        }
 
         this.pendingState.set(true);
         this.synchronizedState.set(false);

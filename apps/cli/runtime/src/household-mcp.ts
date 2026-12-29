@@ -8,6 +8,7 @@ import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
   householdOperations,
+  householdPurchaseBatch,
   householdScopeSelection,
   type HouseholdOperation,
 } from './household-protocol';
@@ -19,13 +20,13 @@ function tool<T extends { scopeId?: string }>(
   schema: z.ZodType<T>,
   readOnlyHint: boolean,
   toCommand: (input: T) => HouseholdCommand['command'],
-  destructiveHint = false,
+  { destructiveHint = false, idempotentHint = true } = {},
 ) {
   return {
     definition: {
       description,
       inputSchema: z.toJSONSchema(schema, { io: 'input' }),
-      annotations: { readOnlyHint, destructiveHint, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint, destructiveHint, idempotentHint, openWorldHint: false },
     },
     command(input: unknown): HouseholdCommand {
       const value = financeInput(schema, input);
@@ -51,6 +52,45 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'month', month } }),
     ),
+    nive_household_purchase_plan: tool(
+      'Read the Household shopping plan for the half-month containing date. The default is today.',
+      householdScopeSelection.extend({ date: z.iso.date().optional() }),
+      true,
+      ({ date }) => ({ kind: 'household-read', read: { query: 'purchase-plan', date } }),
+    ),
+    nive_household_purchase_create: tool(
+      'Create one or more planned Household purchases with items in one reviewed write. Supply stable UUIDs for purchases and items. Amounts are minor-unit strings and quantities are decimal strings.',
+      householdScopeSelection.extend({ purchases: householdPurchaseBatch }),
+      false,
+      ({ purchases }) => write(...purchases.map((value) => ({ kind: 'create-purchase' as const, value }))),
+    ),
+    nive_household_purchase_edit: tool(
+      'Edit planned purchase details after approval. Set group or manualEstimateMinor to null to clear it.',
+      householdScopeSelection.extend(householdOperations['edit-purchase'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-purchase', id, changes }),
+    ),
+    nive_household_purchase_repeat: tool(
+      'Copy a Household purchase into another half-month with all items unticked. Supply a new purchase UUID.',
+      householdScopeSelection.extend(householdOperations['repeat-purchase'].omit({ kind: true }).shape),
+      false,
+      ({ id, newId, date }) => write({ kind: 'repeat-purchase', id, newId, date }),
+      { idempotentHint: false },
+    ),
+    nive_household_purchase_record: tool(
+      'Record the actual total as one Household expense after approval. Supply a stable expenseId and reuse it on retry.',
+      householdScopeSelection.extend(householdOperations['record-purchase'].omit({ kind: true }).shape),
+      false,
+      ({ id, expenseId, date, payerId, amountMinor }) =>
+        write({ kind: 'record-purchase', id, expenseId, date, payerId, amountMinor }),
+    ),
+    nive_household_purchase_delete: tool(
+      'Delete a planned Household purchase after approval. Keep its recorded expense.',
+      householdScopeSelection.extend(householdOperations['delete-purchase'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'delete-purchase', id }),
+      { destructiveHint: true, idempotentHint: false },
+    ),
     nive_household_expense_add: tool(
       'Record a Household expense in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
       householdScopeSelection.extend(householdOperations['add-expense'].omit({ kind: true }).shape),
@@ -68,7 +108,7 @@ const tools = new Map(
       householdScopeSelection.extend(householdOperations['void-expense'].omit({ kind: true }).shape),
       false,
       ({ id }) => write({ kind: 'void-expense', id }),
-      true,
+      { destructiveHint: true },
     ),
     nive_household_contribution_add: tool(
       'Record a Household contribution in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
@@ -87,7 +127,7 @@ const tools = new Map(
       householdScopeSelection.extend(householdOperations['void-contribution'].omit({ kind: true }).shape),
       false,
       ({ id }) => write({ kind: 'void-contribution', id }),
-      true,
+      { destructiveHint: true },
     ),
     nive_household_recurring_list: tool(
       'List Household recurring expense templates, including paused templates.',
@@ -112,7 +152,7 @@ const tools = new Map(
       householdScopeSelection.extend({ operations: householdBatch }),
       false,
       ({ operations }) => write(...operations),
-      true,
+      { destructiveHint: true },
     ),
   }),
 );

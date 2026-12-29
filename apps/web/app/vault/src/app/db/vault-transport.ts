@@ -335,7 +335,13 @@ function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendin
   return entry?.draft && entry.value.writes.length === 1 && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
-export type VaultWriteConflict = { operationId: string; outcomeUnknown?: boolean; quota?: boolean; recovery?: true };
+export type VaultWriteConflict = {
+  operationId: string;
+  outcomeUnknown?: boolean;
+  quota?: boolean;
+  recovery?: true;
+  revisionConflict?: true;
+};
 
 export async function openReplicaObject(
   binding: WrappingContext,
@@ -411,7 +417,7 @@ export async function synchronizeVaultReplica({
 
       current();
 
-      onConflict({ operationId: pending.operationId, outcomeUnknown, quota: isQuotaRejection(error) });
+      onConflict(vaultWriteConflict(pending.operationId, outcomeUnknown, error));
     }
 
     throw error instanceof SyncBatchRejected ? error.cause : error;
@@ -425,6 +431,17 @@ export async function synchronizeVaultReplica({
     synced: true as const,
     cursor: pin ? pin.cursor : null,
     envelope: value,
+  };
+}
+
+function vaultWriteConflict(operationId: string, outcomeUnknown: boolean, error: unknown): VaultWriteConflict {
+  const cause = error instanceof SyncBatchRejected ? error.cause : error;
+
+  return {
+    operationId,
+    outcomeUnknown,
+    quota: isQuotaRejection(error),
+    ...(isSyncConflict(cause) && { revisionConflict: true }),
   };
 }
 

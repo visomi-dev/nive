@@ -47,6 +47,8 @@ import { PinRecoveryReview } from '../vault/pin-reset/pin-recovery-review/pin-re
 import { WorkspaceBackLink } from '../shared/workspace-back-link';
 
 import { HouseholdApi } from './household-api';
+import { HouseholdChecklist } from './purchases/household-checklist';
+import { HouseholdPurchases } from './purchases/household-purchases';
 import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
@@ -77,6 +79,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdPurchases,
     HouseholdCopyForm,
     HouseholdMembers,
     HouseholdRecovery,
@@ -88,6 +91,7 @@ import { HouseholdRecovery } from './members/household-recovery';
   providers: [
     ...vaultWorkspaceProviders('household'),
     HouseholdStore,
+    HouseholdChecklist,
     HouseholdDirectoryState,
     HouseholdApi,
     { provide: householdVaultScope, useValue: true },
@@ -99,8 +103,10 @@ export class Household {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly personalCurrency = inject(PersonalCurrency);
+  private readonly checklist = inject(HouseholdChecklist);
 
   private readonly members = viewChild(HouseholdMembers);
+  private readonly purchaseView = viewChild(HouseholdPurchases);
 
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
 
@@ -116,6 +122,7 @@ export class Household {
   protected readonly ledgerView = viewChild(HouseholdLedgerView);
 
   protected readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
+  protected readonly purchaseDay = signal(localCalendarDate());
   protected readonly month = signal(localCalendarDate().slice(0, 7));
   protected readonly discovery = signal<'create' | 'retry' | null>(null);
   protected readonly profileError = signal(false);
@@ -126,6 +133,7 @@ export class Household {
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
+  protected readonly retainedChecklist = computed(() => this.store.retainedChecklist(this.fragment()));
   protected readonly screen = computed(() => this.params().get('screen') ?? '');
   protected readonly role = computed(() => this.roster.directory()?.role);
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
@@ -202,6 +210,9 @@ export class Household {
   readonly showVaultSync = computed(
     () => !this.workspace.awaitingHouseholdVerification() && !this.workspace.privateResource.conflict(),
   );
+  readonly syncNotice = computed(() =>
+    !this.sync.networkOnline() && this.retainedChecklist() ? $localize`:@@vaultSyncOffline:Your data is offline` : '',
+  );
   readonly returnPending = computed(() => this.workspace.householdDiscovering());
   readonly returnVault = computed(() => {
     // Keep the return screen attached to this workspace while the access check replaces its controls.
@@ -209,6 +220,7 @@ export class Household {
       this.step() ||
       this.copyTarget() ||
       !this.sync.networkOnline() ||
+      this.workspace.retainedHouseholdChecklist() ||
       (this.workspace.privateResource.pending() && !this.workspace.awaitingHouseholdVerification()) ||
       this.workspace.privateResource.recovery.passphrase() ||
       this.workspace.canInitialize()
@@ -218,6 +230,12 @@ export class Household {
 
     return this.workspace;
   });
+
+  async finishChecklist(): Promise<boolean> {
+    await this.checklist.flushBeforeChange();
+
+    return true;
+  }
 
   focusAfterVaultReturn(): void {
     this.focusHeading();
@@ -314,6 +332,7 @@ export class Household {
     if (heading) {
       heading.focus();
     } else {
+      this.purchaseView()?.focusHeading();
       this.ledgerView()?.focusHeading();
     }
   }

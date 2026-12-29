@@ -3,11 +3,15 @@ import { createHash } from 'node:crypto';
 import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
   householdCapacityNotices,
+  createPurchaseInput,
   planHouseholdLedger,
   dueRecurring,
   householdEntriesForMonth,
   requireWritableHousehold,
   householdMonth,
+  householdPurchasePlan,
+  householdUsesPurchaseFields,
+  type PlannedPurchase,
   householdParticipantsBody,
   householdParticipantsSchema,
   mergeHouseholdParticipants,
@@ -25,7 +29,12 @@ import { ZodError } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
 import { runHouseholdImport } from './household-import';
-import { householdReply, type HouseholdOperation, type HouseholdQuery } from './household-protocol';
+import {
+  householdAssistantUpgrade,
+  householdReply,
+  type HouseholdOperation,
+  type HouseholdQuery,
+} from './household-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, type VaultHttp } from './vault-http';
 import type { VaultLedger } from './vault-ledger';
@@ -77,6 +86,13 @@ export async function loadHousehold(
 export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: HouseholdQuery) {
   const { currency } = ledger;
 
+  if (query.query === 'purchase-plan') {
+    return householdReply.parse({
+      status: 'ok',
+      data: { currency, ...householdPurchasePlan(ledger, query.date ?? localCalendarDate()) },
+    });
+  }
+
   if (query.query === 'recurring-list') {
     return householdReply.parse({ status: 'ok', data: { currency, recurring: ledger.recurring ?? [] } });
   }
@@ -126,6 +142,7 @@ type ResolvedChange = {
   change?: HouseholdChange;
   before?: Entry;
   template?: HouseholdRecurringExpense;
+  purchase?: PlannedPurchase;
 };
 
 function editEntry(
@@ -137,7 +154,7 @@ function editEntry(
   switch (operation.kind) {
     case 'edit-expense': {
       const before = requireEntry(entries.expense(operation.id));
-      const { voided: _voided, recurringId: _recurringId, ...editable } = before;
+      const { voided: _voided, recurringId: _recurringId, items: _items, ...editable } = before;
       const value = { ...editable, ...operation.changes };
 
       requireParticipant(active, value.payerId, before.payerId);
@@ -207,7 +224,76 @@ function resolveChange(
     }
     case 'post-recurring':
       return resolveRecurringPost(ledger, entries, operation);
+    default:
+      return resolvePurchase(ledger, entries, active, operation);
   }
+}
+
+function resolvePurchase(
+  ledger: HouseholdLedger,
+  entries: HouseholdEntryLookup,
+  active: ReadonlySet<string>,
+  operation: Extract<
+    HouseholdOperation,
+    { kind: 'create-purchase' | 'edit-purchase' | 'repeat-purchase' | 'record-purchase' | 'delete-purchase' }
+  >,
+): ResolvedChange {
+  const id = operation.kind === 'create-purchase' ? operation.value.id : operation.id;
+  const purchase = ledger.plannedPurchases?.find((row) => row.id === id);
+
+  switch (operation.kind) {
+    case 'create-purchase': {
+      if (purchase) {
+        const fields = createPurchaseInput.parse(operation.value);
+        const expected = { ...fields, archived: false, items: fields.items.map((item) => ({ ...item, done: false })) };
+
+        if (canonicalFinanceInput(expected) !== canonicalFinanceInput(purchase)) {
+          throw new Error('household_entry_conflict');
+        }
+
+        return { id, reviewed: false };
+      }
+
+      break;
+    }
+    case 'repeat-purchase': {
+      if (ledger.plannedPurchases?.some((row) => row.id === operation.newId)) {
+        throw new Error('household_entry_conflict');
+      }
+
+      return { id: operation.newId, reviewed: true, change: operation, purchase };
+    }
+    case 'record-purchase': {
+      const { expenseId, amountMinor, payerId, date } = operation;
+      const expense = entries.expense(expenseId);
+
+      if (purchase?.expenseId === expenseId && recordedExpenseMatches(expense, { amountMinor, payerId, date })) {
+        return { id: expenseId, reviewed: false };
+      }
+
+      requireParticipant(active, payerId);
+
+      return { id: expenseId, reviewed: true, change: operation, purchase };
+    }
+    case 'delete-purchase':
+    case 'edit-purchase':
+      break;
+  }
+
+  return { id, reviewed: true, change: operation, purchase };
+}
+
+function recordedExpenseMatches(
+  expense: HouseholdExpense | undefined,
+  { amountMinor, payerId, date }: Pick<HouseholdExpense, 'amountMinor' | 'payerId' | 'date'>,
+) {
+  return (
+    expense &&
+    !expense.voided &&
+    expense.amountMinor === amountMinor &&
+    expense.payerId === payerId &&
+    expense.date === date
+  );
 }
 
 function resolveRecurringPost(
@@ -237,9 +323,10 @@ function prepare(
 
   let current = ledger;
   let reviewed = operations.length > 1;
-  const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template'> & {
+  const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template' | 'purchase'> & {
     operation: HouseholdOperation;
     after?: Entry;
+    updatedPurchase?: PlannedPurchase;
   })[] = [];
   let changed = false;
   const updated = planHouseholdLedger(ledger, reviewed, (apply, entries) => {
@@ -249,6 +336,7 @@ function prepare(
         id,
         before,
         template,
+        purchase,
         reviewed: needsReview,
       } = resolveChange(current, entries, active, operation, today);
 
@@ -261,14 +349,22 @@ function prepare(
 
       current = apply(change);
       const find = change.kind.endsWith('-contribution') ? entries.contribution : entries.expense;
-      const after = find(id);
+      const isPurchase = change.kind.endsWith('-purchase');
+      const after = !isPurchase || change.kind === 'record-purchase' ? find(id) : undefined;
+      const purchaseId = change.kind === 'record-purchase' ? change.id : id;
+      const updatedPurchase = isPurchase ? current.plannedPurchases?.find((row) => row.id === purchaseId) : undefined;
 
-      changed ||= canonicalFinanceInput(before) !== canonicalFinanceInput(after);
-      changes.push({ operation, id, before, template, after });
+      const original = canonicalFinanceInput({ before, purchase });
+      const result = canonicalFinanceInput({ before: after, purchase: updatedPurchase });
+
+      changed ||= original !== result;
+      changes.push({ operation, id, before, template, after, purchase, updatedPurchase });
     }
   });
 
-  return { updated: changed ? updated : ledger, reviewed, changes };
+  const upgrade = !householdUsesPurchaseFields(ledger) && householdUsesPurchaseFields(updated);
+
+  return { updated: changed ? updated : ledger, reviewed: reviewed || upgrade, changes, upgrade };
 }
 
 const version = ({ scopeId, tenantId, generation, epoch, revision }: HouseholdSnapshot) => ({
@@ -328,11 +424,21 @@ export async function writeHousehold(
   if (needsApproval) {
     const { scopeId, revision } = current;
     const expected = digest(current, prepared);
-    const lines = prepared.changes.map(({ operation, id, before, template, after }) =>
+    const details = prepared.changes.map(({ operation, id, before, template, after, purchase, updatedPurchase }) =>
       safeTerminalText(
-        canonicalFinanceInput({ kind: operation.kind, id, currency: current.ledger.currency, before, template, after }),
+        canonicalFinanceInput({
+          kind: operation.kind,
+          id,
+          currency: current.ledger.currency,
+          before,
+          template,
+          after,
+          purchase,
+          updatedPurchase,
+        }),
       ),
     );
+    const lines = prepared.upgrade ? [householdAssistantUpgrade, ...details] : details;
     const approved = await approve?.(expected, signal, { scopeId, revision, lines });
 
     signal.throwIfAborted();

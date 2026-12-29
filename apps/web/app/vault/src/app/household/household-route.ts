@@ -10,7 +10,7 @@ export function householdMatcher(segments: UrlSegment[]) {
     segments[0]?.path !== 'household' ||
     segments.some(({ parameters }) => Object.keys(parameters).length) ||
     (screen &&
-      !/^(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?)$/.test(
+      !/^(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy|months))?|purchases(?:\/detail)?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?)$/.test(
         screen,
       ))
   ) {

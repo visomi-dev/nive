@@ -37,6 +37,9 @@ import {
   HouseholdCapacityError,
   dueRecurring,
   householdMonth,
+  householdMonths,
+  householdGroups,
+  householdUsesPurchaseFields,
   householdMonthSchema,
   recurringExpenseDate,
   type HouseholdChange,
@@ -51,6 +54,7 @@ import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } 
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerMonths } from '../../shared/ledger-months';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 
@@ -59,6 +63,7 @@ import {
   householdCombinedCapacityNotice,
   householdStorageLimitMessage,
 } from './household-capacity-message';
+import { householdEntryChange, householdEntryValidationError } from './household-entry-form';
 
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
@@ -96,6 +101,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     Text,
     RouterLink,
     LedgerDate,
+    LedgerMonths,
     NgTemplateOutlet,
     NavigationHeading,
     WorkspaceBackLink,
@@ -171,6 +177,16 @@ export class HouseholdLedgerView {
 
     return { min: start, max: end };
   });
+  protected readonly groups = computed(() => householdGroups(this.ledger()));
+  protected readonly needsAssistantUpdate = computed(() => !householdUsesPurchaseFields(this.ledger()));
+  protected readonly months = computed(() =>
+    householdMonths(this.ledger()).map(({ month, spentMinor, contributedMinor }) => ({
+      month,
+      totals: [{ currency: this.ledger().currency, minor: spentMinor }],
+      contribution:
+        contributedMinor === '0' ? undefined : { currency: this.ledger().currency, minor: contributedMinor },
+    })),
+  );
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
@@ -395,29 +411,11 @@ export class HouseholdLedgerView {
 
     await this.apply(() => {
       const fields = new FormData(form);
-      const memberId = String(fields.get('member') ?? '');
-      const text = String(fields.get('description') ?? '');
       const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
 
       this.draftEntryId.set(id);
 
-      const common = {
-        id,
-        date: String(fields.get('date') ?? ''),
-        amountMinor: this.readAmount(fields),
-      };
-
-      if (edit.kind === 'expense') {
-        return {
-          kind: edit.entry ? 'edit-expense' : 'add-expense',
-          value: { ...common, payerId: memberId, description: text.trim() },
-        };
-      }
-
-      return {
-        kind: edit.entry ? 'edit-contribution' : 'add-contribution',
-        value: { ...common, memberId, note: text ? text.trim() : undefined },
-      };
+      return householdEntryChange(edit, fields, id, this.readAmount(fields));
     }, edit);
   }
 
@@ -499,27 +497,19 @@ export class HouseholdLedgerView {
         return;
       }
 
-      if (error instanceof Error && error.message === 'household_recurring_posted') {
-        this.error.set(
-          $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`,
-        );
-
-        return;
-      }
-
-      if (error instanceof Error && error.message === 'household_recurring_month') {
-        this.error.set(
-          $localize`:@@householdRecurringMonth:Choose a date in the original month for this recurring expense.`,
-        );
-
-        return;
-      }
-
       this.showSaveFailure(error);
     }
   }
 
   private showSaveFailure(error: unknown): void {
+    const validationError = householdEntryValidationError(error);
+
+    if (validationError) {
+      this.error.set(validationError);
+
+      return;
+    }
+
     if (error instanceof HouseholdSaveDeferred) {
       if (error.phase === 'stage') {
         this.message.set(

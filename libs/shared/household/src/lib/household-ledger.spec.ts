@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { householdBlockEntryLimit, householdCapacity } from './household-capacity';
-import {
-  changeHouseholdLedger,
-  createHouseholdLedger,
-  dueRecurring,
-  householdEntriesForMonth,
-  householdLedgerSchema,
-  householdMonth,
-} from './household-ledger';
+import { changeHouseholdLedger, createHouseholdLedger, dueRecurring, householdLedgerSchema } from './household-ledger';
+import { householdEntriesForMonth, householdMonth } from './household-months';
 
 const owner = { id: '07f80f3c-c471-4600-98c5-6b025af337b1', name: 'Sample owner' };
 const other = { id: '07f80f3c-c471-4600-98c5-6b025af337b2', name: 'Sample member' };

@@ -277,6 +277,10 @@
         </div>
       }
 
+      @if (ledger.movements.length) {
+        <app-ledger-months [months]="months()" [month]="currentMonth()" (monthSelected)="setMonth($event)" />
+      }
+
       @if (route.routed && ledger.movements.length) {
         <div id="personal-movement-filters" [hidden]="!filtersOpen()">
           <ng-container [ngTemplateOutlet]="filters" />

@@ -94,7 +94,12 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
 
     const { tools } = await active.listTools();
 
-    expect(tools.map(({ name }) => name).sort()).toEqual([...runtimeTools].sort());
+    expect(
+      tools
+        .map(({ name }) => name)
+        .filter((name) => !name.startsWith('nive_household_purchase_'))
+        .sort(),
+    ).toEqual([...runtimeTools].sort());
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
@@ -121,6 +126,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await Promise.all([active.callTool(privateTool), cli(['status'])]);
 
     await active.callTool({ name: marker, arguments: privateTool.arguments });
+
+    await active.callTool({ name: 'nive_household_purchase_plan', arguments: { date: marker } });
+
+    await cli(['household', 'purchase', 'plan', '--date', marker]).catch(() => undefined);
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });

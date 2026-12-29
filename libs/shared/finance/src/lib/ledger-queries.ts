@@ -62,6 +62,12 @@ export function movementBalances(ledger: Ledger, filters: z.infer<typeof movemen
   });
 }
 
+function spendingKind(entry: Ledger['movements'][number]) {
+  const kind = movementKind(entry);
+
+  return entry.voided || kind === 'transfer' ? undefined : kind;
+}
+
 export function summarize(ledger: Ledger, month: string): z.infer<typeof summarySchema> {
   const totals = new Map<Currency, { income: bigint; expense: bigint }>(
     ledger.accounts.map((account) => [account.currency, { income: BigInt(0), expense: BigInt(0) }]),
@@ -69,10 +75,10 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
   const currencies = new Map(ledger.accounts.map((account) => [account.id, account.currency]));
 
   for (const entry of listMovements(ledger, { month })) {
-    const { movement, voided } = entry;
-    const kind = movementKind(entry);
+    const { movement } = entry;
+    const kind = spendingKind(entry);
 
-    if (voided || kind === 'transfer') {
+    if (!kind) {
       continue;
     }
 
@@ -94,6 +100,36 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
       expenseMinor: expense.toString(),
     })),
   });
+}
+
+export function personalMonths(ledger: Ledger) {
+  const currencies = new Map(ledger.accounts.map(({ id, currency: code }) => [id, code]));
+  const months = new Map<string, Map<Currency, bigint>>();
+
+  for (const entry of ledger.movements) {
+    const { accountId, date, amountMinor } = entry.movement;
+    const code = currencies.get(accountId);
+
+    if (!code) {
+      throw new Error('account_missing');
+    }
+
+    const month = date.slice(0, 7);
+    const spending = months.get(month) ?? new Map<Currency, bigint>();
+    const amount = spendingKind(entry) === 'expense' ? BigInt(amountMinor) : 0n;
+
+    spending.set(code, (spending.get(code) ?? 0n) + amount);
+    months.set(month, spending);
+  }
+
+  return [...months]
+    .sort(([left], [right]) => right.localeCompare(left))
+    .map(([month, spending]) => ({
+      month,
+      totals: [...spending]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([code, minor]) => ({ currency: code, minor: minor.toString() })),
+    }));
 }
 
 export function categoryExpenses(ledger: Ledger, accountId: string, category: string) {

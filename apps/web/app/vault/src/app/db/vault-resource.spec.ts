@@ -1737,7 +1737,7 @@ it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: tr
 
     expect(f.resource.object()?.draft).toBeUndefined();
 
-    await expect(f.resource.save(f.target, 'Later edit', 1, undefined, true)).rejects.toBeInstanceOf(
+    await expect(f.resource.save(f.target, 'Later edit', 1, undefined, { editDraft: true })).rejects.toBeInstanceOf(
       PendingUploadError,
     );
   },

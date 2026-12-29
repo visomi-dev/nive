@@ -1,0 +1,435 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  LOCALE_ID,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  viewChild,
+  viewChildren,
+  type ElementRef,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import {
+  budgetPeriodContaining,
+  formatMoney,
+  localCalendarDate,
+  nextBudgetPeriod,
+  parseMoney,
+  previousBudgetPeriod,
+} from '@nive/finance';
+import {
+  changeHouseholdLedger,
+  householdGroups,
+  householdPurchasePlan,
+  householdUsesPurchaseFields,
+  householdMonthSchema,
+  HouseholdCapacityError,
+  HouseholdStorageLimit,
+  maxHouseholdPlanItems,
+  maxHouseholdPurchases,
+  maxPurchaseItems,
+  maxPurchaseItemNameLength,
+  purchaseEstimate,
+  purchaseItemEstimate,
+  type HouseholdLedger,
+  type HouseholdPurchaseChange,
+  type PlannedPurchase,
+  type PurchaseItem,
+} from '@nive/household';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
+
+import { HouseholdSaveDeferred } from '../../db/vault-contracts';
+import { isSyncConflict } from '../../db/vault-sync-conflict';
+import { formatLedgerRange, LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
+import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { HouseholdStore } from '../household-store';
+import { householdCapacityFull, householdStorageLimitMessage } from '../ledger/household-capacity-message';
+
+import { HouseholdChecklist } from './household-checklist';
+
+type Editor = {
+  kind: 'purchase' | 'item' | 'record' | 'repeat' | 'delete';
+  id: string;
+  purchase?: PlannedPurchase;
+  item?: PurchaseItem;
+};
+
+function field(data: FormData, name: string): string {
+  return String(data.get(name) ?? '').trim();
+}
+
+const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
+  purchase && {
+    ...purchase,
+    items: purchase.items.map((item) => ({ ...item, done: false })),
+  };
+
+@Component({
+  selector: 'app-household-purchases',
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    NavigationHeading,
+    WorkspaceBackLink,
+    Button,
+    Field,
+    Heading,
+    Input,
+    Link,
+    Select,
+    Text,
+    LedgerDate,
+    LedgerMoney,
+  ],
+  templateUrl: './household-purchases.html',
+})
+export class HouseholdPurchases {
+  private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
+  private readonly checklist = inject(HouseholdChecklist);
+
+  private readonly focus = signal<string | null>(null);
+
+  readonly screen = input.required<string>();
+  readonly fragment = input<string | null>(null);
+
+  private readonly page = computed(() => this.screen() + (this.fragment() ?? ''));
+
+  private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
+  private readonly editorHeading = viewChild<ElementRef<HTMLHeadingElement>>('editorHeading');
+  private readonly tickButtons = viewChildren<ElementRef<HTMLButtonElement>>('tickButton');
+
+  protected readonly store = inject(HouseholdStore);
+
+  protected readonly editor = linkedSignal({
+    source: this.page,
+    computation: (): Editor | null => null,
+  });
+  protected readonly error = linkedSignal({ source: this.page, computation: () => '' });
+  protected readonly notice = linkedSignal({ source: this.page, computation: () => '' });
+  protected readonly saving = signal(false);
+
+  readonly ledger = input.required<HouseholdLedger>();
+
+  protected readonly selected = computed(() =>
+    this.ledger().plannedPurchases?.find(({ id }) => id === this.fragment()),
+  );
+  protected readonly tickPending = computed(() =>
+    Boolean(this.selected() && this.checklist.isPending(this.selected()!)),
+  );
+  protected readonly canSave = computed(() => !this.saving() && this.store.canSave());
+  protected readonly groups = computed(() => householdGroups(this.ledger()));
+  protected readonly needsAssistantUpdate = computed(() => !householdUsesPurchaseFields(this.ledger()));
+  protected readonly currency = computed(() => this.ledger().currency);
+
+  readonly day = model.required<string>();
+  protected readonly period = computed(() => budgetPeriodContaining('biweekly', this.day()));
+  protected readonly plan = computed(() => householdPurchasePlan(this.ledger(), this.day()));
+  protected readonly range = computed(() => {
+    const { start, end } = this.period();
+
+    return formatLedgerRange(start, end, this.locale, true);
+  });
+  protected readonly actual = computed(() => {
+    const expense = this.selected()?.expenseId;
+
+    return expense ? this.ledger().expenses.find(({ id, voided }) => expense === id && !voided) : undefined;
+  });
+  protected readonly defaultDate = computed(() => {
+    const today = localCalendarDate();
+    const { start, end } = this.period();
+
+    return today >= start && today <= end ? today : start;
+  });
+  protected readonly items = computed(() => {
+    const purchase = this.selected();
+
+    return purchase ? this.checklist.items(purchase).sort((left, right) => Number(left.done) - Number(right.done)) : [];
+  });
+
+  protected readonly itemLimit = maxPurchaseItems;
+  protected readonly itemNameLimit = maxPurchaseItemNameLength;
+  protected readonly cancelled = $localize`:@@householdCancel:Cancel`;
+
+  focusHeading(): void {
+    this.heading()?.nativeElement.focus();
+  }
+
+  protected movePeriod(direction: number): void {
+    const period = direction < 0 ? previousBudgetPeriod(this.period()) : nextBudgetPeriod(this.period());
+
+    if (!householdMonthSchema.safeParse(period.start.slice(0, 7)).success) {
+      return;
+    }
+
+    this.day.set(period.start);
+    this.editor.set(null);
+    this.error.set('');
+  }
+
+  protected edit(kind: Editor['kind'], purchase?: PlannedPurchase, item?: PurchaseItem): void {
+    this.editor.set({ kind, id: item?.id ?? crypto.randomUUID(), purchase, item });
+    this.error.set('');
+    this.notice.set('');
+    this.focus.set('editor');
+  }
+
+  protected cancel(): void {
+    this.editor.set(null);
+    this.error.set('');
+    this.focus.set('heading');
+  }
+
+  protected lineEstimate(item: PurchaseItem): string | undefined {
+    return purchaseItemEstimate(item)?.toString();
+  }
+
+  protected estimate(purchase: PlannedPurchase): string | undefined {
+    return purchaseEstimate(purchase)?.toString();
+  }
+
+  protected difference(purchase: PlannedPurchase, amount: string): string | undefined {
+    const estimated = purchaseEstimate(purchase);
+
+    return estimated === undefined ? undefined : (BigInt(amount) - estimated).toString();
+  }
+
+  protected amount(minor?: string): string {
+    return minor === undefined ? '' : formatMoney(minor, this.currency());
+  }
+
+  protected repeatDate(purchase: PlannedPurchase): string {
+    return nextBudgetPeriod(budgetPeriodContaining('biweekly', purchase.date)).start;
+  }
+
+  protected toggle(purchase: PlannedPurchase, item: PurchaseItem): void {
+    if (this.editor() || this.saving()) {
+      return;
+    }
+
+    this.checklist.tick({ kind: 'tick-purchase-item', id: purchase.id, itemId: item.id, done: !item.done });
+    this.focus.set(item.id);
+  }
+
+  protected singleUnit(item: PurchaseItem): boolean {
+    return !item.unit && /^1(?:\.0{1,3})?$/.test(item.quantity);
+  }
+
+  protected async removeItem(purchase: PlannedPurchase, item: PurchaseItem): Promise<void> {
+    const saved = await this.save(() => ({ kind: 'remove-purchase-item', id: purchase.id, itemId: item.id }), {
+      id: item.id,
+      kind: 'item',
+      purchase,
+      item,
+    });
+
+    if (saved) {
+      this.cancel();
+    }
+  }
+
+  protected async archive(purchase: PlannedPurchase): Promise<void> {
+    const saved = await this.save(() => ({ kind: 'archive-purchase', id: purchase.id, archived: !purchase.archived }));
+
+    if (saved) {
+      this.cancel();
+    }
+  }
+
+  protected async submit(event: Event, form: HTMLFormElement, editor: Editor): Promise<void> {
+    event.preventDefault();
+    const values = new FormData(form);
+
+    const saved = await this.save(() => this.operation(editor, values), editor);
+
+    if (!saved) {
+      return;
+    }
+
+    this.cancel();
+
+    if (editor.kind === 'delete') {
+      await this.router.navigate(['/household/purchases'], { queryParamsHandling: 'preserve' });
+
+      return;
+    }
+
+    this.notice.set($localize`:@@householdPurchaseSaved:Purchase saved.`);
+
+    if (editor.kind !== 'purchase' && editor.kind !== 'repeat') {
+      return;
+    }
+
+    const purchaseId = editor.kind === 'repeat' ? editor.id : (editor.purchase?.id ?? editor.id);
+
+    this.day.set(field(values, 'date'));
+
+    await this.router.navigate(['/household/purchases/detail'], {
+      fragment: purchaseId,
+      queryParamsHandling: 'preserve',
+    });
+  }
+
+  private operation({ kind, id, purchase, item }: Editor, fields: FormData): HouseholdPurchaseChange {
+    const date = field(fields, 'date');
+
+    if (kind === 'purchase') {
+      const name = field(fields, 'name');
+      const group = field(fields, 'group');
+      const manualEstimateMinor = this.readAmount(fields, 'estimate');
+
+      return purchase
+        ? {
+            kind: 'edit-purchase',
+            id: purchase.id,
+            changes: { name, date, group: group || null, manualEstimateMinor: manualEstimateMinor ?? null },
+          }
+        : {
+            kind: 'create-purchase',
+            value: { id, name, date, group: group || undefined, manualEstimateMinor, items: [] },
+          };
+    }
+
+    if (!purchase) {
+      throw new Error('household_purchase_unavailable');
+    }
+
+    switch (kind) {
+      case 'item':
+        return {
+          kind: item ? 'edit-purchase-item' : 'add-purchase-item',
+          id: purchase.id,
+          item: {
+            id,
+            name: field(fields, 'name'),
+            quantity: field(fields, 'quantity').replace(',', '.') || '1',
+            unit: field(fields, 'unit') || undefined,
+            unitPriceMinor: this.readAmount(fields, 'price'),
+          },
+        };
+      case 'record':
+        return {
+          kind: 'record-purchase',
+          id: purchase.id,
+          expenseId: id,
+          date,
+          payerId: field(fields, 'payer'),
+          amountMinor: this.readAmount(fields, 'amount') ?? '',
+        };
+      case 'repeat':
+        return { kind: 'repeat-purchase', id: purchase.id, newId: id, date };
+      case 'delete':
+        return { kind: 'delete-purchase', id: purchase.id };
+    }
+  }
+
+  private readAmount(fields: FormData, name: string): string | undefined {
+    const value = field(fields, name).replace(',', '.');
+
+    return value ? parseMoney(value, this.currency()) : undefined;
+  }
+
+  private async save(build: () => HouseholdPurchaseChange, editor?: Editor): Promise<boolean> {
+    const ready = await this.checklist.flushBeforeChange();
+
+    if (!ready || !this.canSave()) {
+      return false;
+    }
+
+    this.saving.set(true);
+    this.error.set('');
+    this.notice.set('');
+
+    try {
+      const operation = build();
+
+      await this.store.save((ledger) => {
+        if (!ledger || !this.editorMatches(ledger, editor)) {
+          throw new Error('household_ledger_changed');
+        }
+
+        return changeHouseholdLedger(ledger, operation);
+      });
+
+      return true;
+    } catch (error) {
+      this.error.set(this.saveError(error));
+
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private editorMatches(ledger: HouseholdLedger, editor?: Editor): boolean {
+    if (!editor?.purchase) {
+      return true;
+    }
+
+    const current = ledger.plannedPurchases?.find(({ id }) => id === editor.purchase?.id);
+
+    if (editor.item) {
+      const item = current?.items.find(({ id }) => id === editor.item?.id);
+
+      return (
+        item !== undefined &&
+        JSON.stringify({ ...editor.item, done: false }) === JSON.stringify({ ...item, done: false })
+      );
+    }
+
+    return JSON.stringify(purchaseDetails(editor.purchase)) === JSON.stringify(purchaseDetails(current));
+  }
+
+  private saveError(error: unknown): string {
+    if (error instanceof HouseholdCapacityError) {
+      return error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' ');
+    }
+
+    if (error instanceof HouseholdStorageLimit) {
+      return householdStorageLimitMessage();
+    }
+
+    if (error instanceof HouseholdSaveDeferred) {
+      return $localize`:@@householdPurchasePending:Check the sync status before trying again.`;
+    }
+
+    if (isSyncConflict(error) || (error instanceof Error && error.message === 'household_ledger_changed')) {
+      return $localize`:@@householdPurchaseConflict:Your Household changed. Check the purchase and try again.`;
+    }
+
+    switch (error instanceof Error ? error.message : '') {
+      case 'household_purchase_repeat_period':
+        return $localize`:@@householdRepeatPeriod:Choose a date in another half-month.`;
+      case 'household_purchase_limit':
+        return $localize`:@@householdPurchaseLimit:You can keep up to ${maxHouseholdPurchases}:LIMIT: purchases. Delete an old purchase to make room.`;
+      case 'household_purchase_items_limit':
+        return $localize`:@@householdPurchaseItemsLimit:You can keep up to ${maxHouseholdPlanItems}:LIMIT: items. Delete an old purchase to make room.`;
+      default:
+        return $localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`;
+    }
+  }
+
+  private readonly focusPurchase = afterRenderEffect({
+    write: () => {
+      const target = this.focus();
+
+      if (target === 'heading') {
+        this.focusHeading();
+      } else if (target === 'editor') {
+        this.editorHeading()?.nativeElement.focus();
+      } else if (target) {
+        this.tickButtons()
+          .find(({ nativeElement }) => nativeElement.id === target)
+          ?.nativeElement.focus();
+      }
+
+      this.focus.set(null);
+    },
+  });
+}
