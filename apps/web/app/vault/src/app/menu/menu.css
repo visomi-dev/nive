@@ -1,6 +1,6 @@
 .menu-page {
   display: grid;
-  max-width: 38rem;
+  max-width: var(--workspace-canvas-width, 38rem);
   gap: 1rem;
 }
 

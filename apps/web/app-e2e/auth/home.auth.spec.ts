@@ -83,7 +83,7 @@ const homeLabels = {
     empty: 'No expenses yet.',
     context: 'Main account · Today',
     locked: 'Welcome back',
-    resume: 'Resume setup',
+    resume: 'Continue setup',
     dismiss: 'Not now',
     recent: 'Recent expenses',
     all: 'See all',
@@ -115,7 +115,7 @@ const homeLabels = {
     empty: 'Todavía no hay gastos.',
     context: 'Cuenta principal · Hoy',
     locked: 'Hola de nuevo',
-    resume: 'Retomar configuración',
+    resume: 'Continuar configuración',
     dismiss: 'Ahora no',
     recent: 'Últimos gastos',
     all: 'Ver todos',
@@ -389,6 +389,10 @@ for (const locale of ['en', 'es'] as const) {
       await goHome();
 
       await expect(resume).toBeVisible();
+
+      await expect(resume).toHaveAttribute('href', `/app/${locale}/welcome`);
+
+      await expect(add).toHaveClass(/\bbg-blue-600\b/);
 
       await expect(recovery).toBeHidden();
 

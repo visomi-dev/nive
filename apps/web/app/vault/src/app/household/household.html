@@ -12,7 +12,10 @@
 @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
 @let notice = !unknownBatch && showNotice && workspace.notice();
 
-<div class="mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere">
+<div
+  class="mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere"
+  [class.workspace-canvas]="!step && !screen && !showProfile() && !workspace.canInitialize() && !recovery"
+>
   @if (!step && screen === 'expenses/copy') {
     <a
       appUI
@@ -326,11 +329,11 @@
   } @else if (workspace.loading() && !discovery()) {
     <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
   } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
-    <section class="grid gap-3">
+    <section class="grid gap-3" [class.workspace-panel]="!step && !screen" [class.household-empty]="!step && !screen">
       @if (step) {
         <p appUI i18n="@@householdSeparate">Use this vault for shared expenses.</p>
       } @else {
-        <app-welcome-art kind="account" prefix="household-empty" class="mx-auto block w-full max-w-48" />
+        <app-welcome-art kind="account" prefix="household-empty" class="mx-auto block w-full max-w-48 lg:max-w-60" />
 
         <p appUI i18n="@@householdEmptyIntro">Keep track of what you spend together.</p>
       }
@@ -375,17 +378,19 @@
   @if (isSettingsPage) {
     <app-loading-skeleton delayed shape="rows" [wait-key]="screen" />
   } @else {
-    <section appUI="card">
-      <h2 appUI uiSize="md" i18n="@@householdTotals">Monthly totals</h2>
+    <div class="contents" [class.workspace-split]="!screen && !step">
+      <section appUI="card">
+        <h2 appUI uiSize="md" i18n="@@householdTotals">Monthly totals</h2>
 
-      <app-loading-skeleton delayed shape="summary" />
-    </section>
+        <app-loading-skeleton delayed shape="summary" />
+      </section>
 
-    <section appUI="card">
-      <h2 appUI uiSize="md" i18n="@@householdSharedExpenses">Shared expenses</h2>
+      <section appUI="card">
+        <h2 appUI uiSize="md" i18n="@@householdSharedExpenses">Shared expenses</h2>
 
-      <app-loading-skeleton delayed shape="table" />
-    </section>
+        <app-loading-skeleton delayed shape="table" />
+      </section>
+    </div>
   }
 </ng-template>
 

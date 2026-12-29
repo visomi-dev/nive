@@ -1,4 +1,8 @@
-<div class="grid w-full max-w-[38rem] min-w-0 gap-4">
+<div
+  class="grid w-full max-w-[38rem] min-w-0 gap-4"
+  [class.workspace-canvas]="indexRoute() && !webSetup() && !setup() && !showGuidedImport()"
+  [class.workspace-column]="!indexRoute()"
+>
   @if (webSetup() || !checkedVault() || !store.ledger()) {
     <header class="space-y-2">
       @if (webStep(); as step) {

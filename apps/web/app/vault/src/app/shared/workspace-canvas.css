@@ -19,3 +19,99 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
 .workspace-period {
   @apply flex items-center gap-2;
 }
+
+@media (width >= 64rem) {
+  .workspace-frame [data-slot='page-scroll']:has(.workspace-canvas) {
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .workspace-canvas {
+    --workspace-canvas-width: 68rem;
+    width: 100%;
+    max-inline-size: var(--workspace-canvas-width);
+    margin-inline: auto;
+  }
+
+  .workspace-column {
+    margin-inline: auto;
+  }
+
+  .workspace-split {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: 1rem 1.5rem;
+  }
+
+  .workspace-panel,
+  .workspace-card-grid .workspace-row,
+  .workspace-panel-action {
+    border: 1px solid color-mix(in srgb, var(--nive-muted) 22%, transparent);
+    border-radius: 1rem;
+    background: var(--nive-surface);
+  }
+
+  .workspace-panel {
+    min-inline-size: 0;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, #000 7%, transparent);
+  }
+
+  .household-empty {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+    align-items: center;
+    column-gap: 1.5rem;
+  }
+
+  .household-empty p {
+    grid-area: 2 / 1;
+  }
+
+  .household-empty button {
+    grid-area: 3 / 1;
+  }
+
+  .household-empty app-welcome-art {
+    grid-area: 1 / 2 / span 4;
+  }
+
+  .household-overview {
+    grid-template-rows: auto 1fr;
+  }
+
+  .household-overview-main {
+    grid-area: 1 / 1 / span 2;
+  }
+
+  .household-recent {
+    display: grid;
+    grid-area: 1 / 2;
+    gap: 1rem;
+  }
+
+  .household-recent :is(ul > .workspace-row:last-child, li:last-child > .workspace-row, [app-action-row]) {
+    border-block-end: 0;
+  }
+
+  .household-actions {
+    grid-area: 2 / 2;
+  }
+
+  .workspace-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15.5rem, (100% - 2rem) / 3)), 1fr));
+    gap: 1rem;
+  }
+
+  .workspace-card-grid .workspace-row,
+  .workspace-panel-action {
+    height: 100%;
+    padding: 1rem;
+  }
+
+  .workspace-card-grid :is(a, button).workspace-row:hover:not(:disabled),
+  .workspace-panel-action:hover {
+    background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-surface));
+  }
+}
