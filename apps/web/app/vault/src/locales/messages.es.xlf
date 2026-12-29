@@ -6778,12 +6778,12 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdPreviousPage" datatype="html">
-        <source>Previous page</source>
-        <target>Página anterior</target>
+        <source>Previous</source>
+        <target>Anterior</target>
       </trans-unit>
       <trans-unit id="householdNextPage" datatype="html">
-        <source>Next page</source>
-        <target>Página siguiente</target>
+        <source>Next</source>
+        <target>Siguiente</target>
       </trans-unit>
       <trans-unit id="householdEntryPage" datatype="html">
         <source>Page <x id="INTERPOLATION" equiv-text="{{ entryPage() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ pageCount() }}"/></source>

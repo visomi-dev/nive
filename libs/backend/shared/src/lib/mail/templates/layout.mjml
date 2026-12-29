@@ -67,6 +67,7 @@
           >
           <mj-text>{{ description }}</mj-text>
           <!-- content -->
+          <mj-text css-class="mail-muted" color="#52665b" font-size="14px">{{ contact }}</mj-text>
         </mj-column>
       </mj-section>
     </mj-wrapper>

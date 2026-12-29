@@ -36,3 +36,5 @@ Run `npx -y @gonive/mcp --help` to see the available commands. Where help shows
 The default web origin is `https://vault.gonive.com`. Set `NIVE_WEB_ORIGIN` to use
 a different origin. The CLI and MCP share the same local runtime directory
 (`~/.nive-runtime` by default on macOS and Linux, configurable with `NIVE_RUNTIME_DIR`).
+
+For help, email [hi@gonive.com](mailto:hi@gonive.com).

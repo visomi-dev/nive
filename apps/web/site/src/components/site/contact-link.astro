@@ -1,0 +1,18 @@
+---
+import type { SiteLocale } from '../../content/site';
+import Link from '../link.astro';
+
+type Props = { locale?: SiteLocale; class?: string };
+const { locale, class: className } = Astro.props;
+const contactEmail = 'hi@gonive.com';
+const contactLabel = { es: 'Escríbenos a', en: 'Email us at' };
+const label = locale ? `${contactLabel[locale]} ${contactEmail}` : contactEmail;
+---
+
+<Fragment set:html={'<!--email_off-->'} />
+
+<Link href={`mailto:${contactEmail}`} class={className}>
+  {label}
+</Link>
+
+<Fragment set:html={'<!--/email_off-->'} />
