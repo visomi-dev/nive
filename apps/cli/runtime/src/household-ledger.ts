@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto';
 
-import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
+import {
+  expenseItemHistory,
+  expenseItemReview,
+  itemHistoryStart,
+  canonicalFinanceInput,
+  inCurrentOrPreviousMonth,
+  localCalendarDate,
+  safeTerminalText,
+} from '@nive/finance';
 import {
   householdCapacityNotices,
   createPurchaseInput,
@@ -85,6 +93,13 @@ export async function loadHousehold(
 
 export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: HouseholdQuery) {
   const { currency } = ledger;
+
+  if (query.query === 'item-history') {
+    const today = localCalendarDate();
+    const itemHistory = expenseItemHistory(ledger.expenses, query.name, itemHistoryStart(today, query.months), today);
+
+    return householdReply.parse({ status: 'ok', data: { currency, itemHistory } });
+  }
 
   if (query.query === 'purchase-plan') {
     return householdReply.parse({
@@ -424,19 +439,22 @@ export async function writeHousehold(
   if (needsApproval) {
     const { scopeId, revision } = current;
     const expected = digest(current, prepared);
-    const details = prepared.changes.map(({ operation, id, before, template, after, purchase, updatedPurchase }) =>
-      safeTerminalText(
-        canonicalFinanceInput({
-          kind: operation.kind,
-          id,
-          currency: current.ledger.currency,
-          before,
-          template,
-          after,
-          purchase,
-          updatedPurchase,
-        }),
-      ),
+    const details = prepared.changes.flatMap(
+      ({ operation, id, before, template, after, purchase, updatedPurchase }) => [
+        safeTerminalText(
+          canonicalFinanceInput({
+            kind: operation.kind,
+            id,
+            currency: current.ledger.currency,
+            before,
+            template,
+            after,
+            purchase,
+            updatedPurchase,
+          }),
+        ),
+        ...(after && 'items' in after ? expenseItemReview(after) : []),
+      ],
     );
     const lines = prepared.upgrade ? [householdAssistantUpgrade, ...details] : details;
     const approved = await approve?.(expected, signal, { scopeId, revision, lines });

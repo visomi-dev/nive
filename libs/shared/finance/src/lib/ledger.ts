@@ -10,6 +10,12 @@ import {
 } from './budget-period';
 import * as cfdi from './cfdi-evidence';
 import { debtPlanRevision } from './debt-plan-schema';
+import {
+  categorizedExpenseItems,
+  expenseItemsFit,
+  expenseItemsTotalError,
+  requireExpenseItemsFit,
+} from './expense-items';
 import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
@@ -57,11 +63,15 @@ const movementFields = {
   note: movementNote,
 };
 
-const transactionInput = z.strictObject({ ...movementFields, kind: z.enum(['income', 'expense']) });
+const incomeInput = z.strictObject({ ...movementFields, kind: z.literal('income') });
+const expenseInput = z
+  .strictObject({ ...movementFields, kind: z.literal('expense'), items: categorizedExpenseItems.optional() })
+  .refine(expenseItemsFit, { path: ['items'], message: expenseItemsTotalError });
 const legacyTransfer = z.strictObject({ ...movementFields, kind: z.literal('transfer'), destinationId: z.uuid() });
 
 export const movementInput = z.discriminatedUnion('kind', [
-  transactionInput,
+  incomeInput,
+  expenseInput,
   legacyTransfer.extend({ goalId: z.uuid().optional() }),
 ]);
 export type MovementInput = z.infer<typeof movementInput>;
@@ -338,6 +348,10 @@ function sameMovement(left: MovementInput, right: MovementInput): boolean {
 }
 
 export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
+  if (input.kind === 'expense') {
+    requireExpenseItemsFit(input);
+  }
+
   const record = movementRecord.parse({ id, movement: input, category });
   const existing = ledger.movements.find((entry) => entry.id === id);
 
@@ -370,6 +384,7 @@ export const movementChanges = z
     goalId: z.uuid().nullable().optional(),
     note: movementNote.optional(),
     category: ledgerLabel.nullable().optional(),
+    items: categorizedExpenseItems.nullable().optional(),
   })
   .refine((changes) => Object.values(changes).some((value) => value !== undefined));
 
@@ -393,10 +408,11 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
   return { ...ledger, ...cfdi.releaseCfdiPaymentLink(ledger, current, updated), movements };
 }
 
-export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {
-  const { movement, category: previousCategory } = ledgerMovement(ledger, id);
-  const changes = movementChanges.parse(input);
-  const { accountId, amountMinor, date, note, destinationId, goalId, category } = changes;
+function correctedMovement(
+  entry: z.infer<typeof movementRecord>,
+  { accountId, amountMinor, date, note, destinationId, goalId }: z.infer<typeof movementChanges>,
+): MovementInput {
+  const { movement } = entry;
   const updated = {
     ...movement,
     accountId: accountId ?? movement.accountId,
@@ -405,19 +421,55 @@ export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof m
     note: note ?? movement.note,
   };
 
-  if (movement.kind !== 'transfer' && (destinationId !== undefined || goalId !== undefined)) {
-    throw new Error('transfer_invalid');
+  if (updated.kind !== 'transfer') {
+    if (destinationId !== undefined || goalId !== undefined) {
+      throw new Error('transfer_invalid');
+    }
+
+    return updated;
   }
 
-  let corrected: MovementInput = updated;
+  const { goalId: previousGoal, ...transfer } = updated;
+  const goal = goalId === undefined ? previousGoal : goalId;
 
-  if (updated.kind === 'transfer') {
-    const { goalId: previousGoal, ...transfer } = updated;
-    const goal = goalId === undefined ? previousGoal : goalId;
+  return { ...transfer, destinationId: destinationId ?? transfer.destinationId, ...(goal && { goalId: goal }) };
+}
 
-    corrected = { ...transfer, destinationId: destinationId ?? transfer.destinationId, ...(goal && { goalId: goal }) };
+function correctedItems(
+  entry: z.infer<typeof movementRecord>,
+  movement: MovementInput,
+  items: z.infer<typeof movementChanges>['items'],
+): MovementInput {
+  if (items !== undefined) {
+    if (
+      movement.kind !== 'expense' ||
+      movementKind(entry) !== 'expense' ||
+      entry.pendingHouseholdCopy?.kind === 'contribution'
+    ) {
+      throw new Error('expense_items_kind');
+    }
+
+    // Keep an explicit empty list when someone clears the breakdown.
+    const updated = { ...movement, items: items ?? [] };
+
+    requireExpenseItemsFit(updated);
+
+    return updated;
   }
 
+  if (movement.kind === 'expense') {
+    requireExpenseItemsFit(movement);
+  }
+
+  return movement;
+}
+
+export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {
+  const entry = ledgerMovement(ledger, id);
+  const { movement, category: previousCategory } = entry;
+  const changes = movementChanges.parse(input);
+  const { category, items } = changes;
+  const corrected = correctedItems(entry, correctedMovement(entry, changes), items);
   const next = validateMovement(ledger, corrected, movement);
 
   if (ledgerAccount(ledger, next.accountId).currency !== ledgerAccount(ledger, movement.accountId).currency) {

@@ -280,7 +280,9 @@ In **Household → Shopping**, plan several purchases for the 1st–15th or the 
 end of the month. Open a purchase to check items or record the total paid as a Household expense.
 The plan shows the estimated total and the amount left after recorded purchases. Each purchase uses
 its priced items when available and otherwise uses its manual estimate. Unpriced items stay visible.
-Voiding a linked expense reopens the purchase.
+When you type an item’s name, you can use or edit its last price from Household. The price stays
+blank until you enter it or select **Use last price**. Recording a purchase copies checked and
+priced items when their sum fits the total paid. Voiding a linked expense reopens the purchase.
 
 Checks appear immediately on an open purchase, even if the connection drops. Nive sends them
 together after a short pause or before another purchase change. Until they sync, keep the tab open.
@@ -302,4 +304,8 @@ Deploy the updated API to every gateway before rolling out the browser flow. **D
 
 In **Recurring expenses**, choose a monthly day from 1 to 28. For the selected month, use **Review and record** to check the payer, date and amount before recording a due expense. You can edit or pause a recurring expense and resume it later. Previously recorded expenses remain in the ledger.
 
-From **Personal finances**, use **Share with household** on an expense to review a new household entry with the same date, amount and note. The two currencies must match. The entry is saved to the household vault only when you select **Save entry**.
+From **Personal finances**, use **Share with household** on an expense to review a new household entry with the same date, amount, note and items. Item categories stay in Personal. The two currencies must match. The entry is saved to the household vault only when you select **Save entry**.
+
+In an expense, select **Break down expense** to add items. The detail shows any amount you
+left unitemized. Personal budgets use the category on each item when one is set. Update
+connected assistants before you save an itemized expense or approve an import with items.

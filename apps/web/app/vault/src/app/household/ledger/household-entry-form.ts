@@ -5,6 +5,7 @@ export function householdEntryChange(
   fields: FormData,
   id: string,
   amountMinor: string,
+  items?: HouseholdExpense['items'],
 ): HouseholdChange {
   const memberId = String(fields.get('member') ?? '');
   const description = String(fields.get('description') ?? '').trim();
@@ -15,8 +16,11 @@ export function householdEntryChange(
     const expense = { ...common, payerId: memberId, description };
 
     return entry
-      ? { kind: 'edit-expense', value: { ...expense, group: group || null } }
-      : { kind: 'add-expense', value: { ...expense, ...(group && { group }) } };
+      ? {
+          kind: 'edit-expense',
+          value: { ...expense, group: group || null, ...editedExpenseItems(entry, items) },
+        }
+      : { kind: 'add-expense', value: { ...expense, ...(group && { group }), ...(items?.length && { items }) } };
   }
 
   return {
@@ -25,15 +29,27 @@ export function householdEntryChange(
   };
 }
 
+function editedExpenseItems(entry: HouseholdExpense | HouseholdContribution, items: HouseholdExpense['items']) {
+  if (items?.length === 0 && householdExpenseItemsFor(entry)?.length) {
+    return { items: null };
+  }
+
+  return items ? { items } : {};
+}
+
 export function householdEntryValidationError(error: unknown): string | undefined {
   switch (error instanceof Error ? error.message : '') {
     case 'household_recurring_posted':
       return $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`;
     case 'household_recurring_month':
       return $localize`:@@householdRecurringMonth:Choose a date in the original month for this recurring expense.`;
-    case 'household_expense_items_total':
+    case 'expense_items_total':
       return $localize`:@@householdExpenseItemsTotal:Enter an amount that covers the items.`;
     default:
       return undefined;
   }
+}
+
+export function householdExpenseItemsFor(entry: HouseholdExpense | HouseholdContribution | undefined) {
+  return entry && 'items' in entry ? entry.items : undefined;
 }

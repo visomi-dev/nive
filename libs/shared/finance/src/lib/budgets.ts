@@ -19,6 +19,7 @@ import {
   type Currency,
   type Ledger,
 } from './ledger';
+import { expenseCategoryAmounts } from './expense-items';
 import { categoryExpenses } from './ledger-queries';
 import { goalContributionsForPeriod } from './goal-contributions';
 
@@ -62,23 +63,33 @@ function budgetSlots(ledger: Ledger, today: string): BudgetSlot[] {
     }
   }
 
-  for (const entry of ledger.movements) {
-    const { movement, category, voided } = entry;
-
-    if (voided || movementKind(entry) !== 'expense' || !category || movement.date > today) {
-      continue;
-    }
-
-    const first = starts.get(budgetChainKey(movement.accountId, category));
-
-    if (!first || movement.date < first.start) {
-      continue;
-    }
-
-    slot(movement.accountId, category, budgetPeriodContaining(first.kind, movement.date));
+  for (const { accountId, category, period } of expenseBudgetPeriods(ledger, starts, today)) {
+    slot(accountId, category, period);
   }
 
   return [...slots.values()];
+}
+
+function* expenseBudgetPeriods(ledger: Ledger, starts: ReadonlyMap<string, BudgetPeriod>, today: string) {
+  for (const entry of ledger.movements) {
+    const { movement, voided } = entry;
+
+    if (voided || movement.kind !== 'expense' || movementKind(entry) !== 'expense' || movement.date > today) {
+      continue;
+    }
+
+    for (const category of expenseCategoryAmounts(movement, entry.category).keys()) {
+      const first = category ? starts.get(budgetChainKey(movement.accountId, category)) : undefined;
+
+      if (category && first && movement.date >= first.start) {
+        yield {
+          accountId: movement.accountId,
+          category,
+          period: budgetPeriodContaining(first.kind, movement.date),
+        };
+      }
+    }
+  }
 }
 
 function budgetDetails(ledger: Ledger, slot: BudgetSlot, today: string) {
@@ -92,7 +103,7 @@ function budgetDetails(ledger: Ledger, slot: BudgetSlot, today: string) {
   const end = budget || incoming || outgoing || period.end <= today ? period.end : today;
   const expenses = categoryExpenses(ledger, accountId, category)
     .filter(({ movement: { date } }) => date >= period.start && date <= end)
-    .map(({ id, movement }) => ({ id, date: movement.date, amountMinor: movement.amountMinor }));
+    .map(({ id, movement, categoryAmountMinor }) => ({ id, date: movement.date, amountMinor: categoryAmountMinor }));
   const planned = BigInt(budget?.limitMinor ?? '0');
   const carryover = BigInt(incoming?.availableMinor ?? '0');
   const spent = expenses.reduce((sum, { amountMinor }) => sum + BigInt(amountMinor), 0n);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { canonicalFinanceInput, formatMoney, safeTerminalText } from '@nive/finance';
+import { expenseItemReview, canonicalFinanceInput, formatMoney, safeTerminalText } from '@nive/finance';
 import {
   checkHouseholdCapacity,
   householdCapacityNotices,
@@ -174,7 +174,10 @@ function reviewImport(snapshot: HouseholdSnapshot, plan: ReturnType<typeof planI
       participants.set(id, personal);
     }
 
-    return `Row ${index + 1} · ${skipped ? 'Skip' : 'Add'} · ${safeTerminalText(canonicalFinanceInput(row))}`;
+    return [
+      `Row ${index + 1} · ${skipped ? 'Skip' : 'Add'} · ${safeTerminalText(canonicalFinanceInput(row))}`,
+      ...expenseItemReview(row.value),
+    ].join(' · ');
   });
   const amounts = ({ spent, contributed }: KindTotals) =>
     `Spent ${currency} ${formatMoney(String(spent), currency)} · Contributed ${currency} ${formatMoney(String(contributed), currency)}`;

@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
-import { currency as currencyCode, parseMoney, positiveMinor, type Currency } from './accounts';
+import { currency as currencyCode, formatMoney, parseMoney, positiveMinor, type Currency } from './accounts';
 import { maxCfdiAllocations, ownerRfc, type cfdiEvidence } from './cfdi-evidence';
+import {
+  exactItemUnitPrice,
+  expenseItem,
+  expenseItemMoney,
+  maxExpenseItemNameLength,
+  maxExpenseItems,
+  type ExpenseItem,
+} from './expense-items';
 import { importSource } from './import-evidence';
 import type { ImportRow } from './imports';
 
@@ -242,6 +250,167 @@ function invoiceKind(type: string, side?: InvoiceSide): ImportRow['kind'] {
   return (side === 'issued') === (type === 'I') ? 'income' : 'expense';
 }
 
+// SAT concept amounts have up to six decimals. Keep millionths until allocating minor units.
+function millionths(raw: string): bigint {
+  if (!/^\d{1,18}(?:\.\d{1,6})?$/.test(raw)) {
+    throw new Error('file_cfdi_item_amount');
+  }
+
+  const [whole, fraction = ''] = raw.split('.');
+
+  return BigInt(whole + fraction.padEnd(6, '0'));
+}
+
+function conceptAmount(node: XmlElement, namespace: string): bigint {
+  let amount = millionths(attribute(node, 'Importe')) - millionths(attribute(node, 'Descuento') || '0');
+
+  const taxes = children(node, namespace, 'Impuestos');
+  const transferred = taxes
+    .flatMap((tax) => children(tax, namespace, 'Traslados'))
+    .flatMap((group) => children(group, namespace, 'Traslado'));
+  const withheld = taxes
+    .flatMap((tax) => children(tax, namespace, 'Retenciones'))
+    .flatMap((group) => children(group, namespace, 'Retencion'));
+
+  for (const entry of transferred) {
+    if (attribute(entry, 'TipoFactor') !== 'Exento') {
+      amount += millionths(attribute(entry, 'Importe'));
+    }
+  }
+
+  for (const entry of withheld) {
+    amount -= millionths(attribute(entry, 'Importe'));
+  }
+
+  if (amount < 0n) {
+    throw new Error('file_cfdi_item_amount');
+  }
+
+  return amount;
+}
+
+// When one line cannot absorb rounding, prefer the lines closest to the next minor unit.
+function distributeConceptRounding(items: ExpenseItem[], exact: bigint[], unit: bigint, target: bigint): void {
+  const fractions = exact.map((amount, index) => ({ index, floor: amount / unit, fraction: amount % unit }));
+  let remaining = target - fractions.reduce((sum, { floor }) => sum + floor, 0n);
+
+  fractions.sort((left, right) => {
+    if (left.fraction === right.fraction) {
+      return left.index - right.index;
+    }
+
+    return left.fraction > right.fraction ? -1 : 1;
+  });
+
+  for (const { index, floor } of fractions) {
+    const extra = remaining > 0n ? 1n : 0n;
+
+    items[index].amountMinor = expenseItemMoney.parse((floor + extra).toString());
+    remaining -= extra;
+  }
+
+  if (remaining !== 0n) {
+    throw new Error('file_cfdi_item_amount');
+  }
+}
+
+function conceptItems(
+  concepts: XmlElement[],
+  namespace: string,
+  currency: Currency,
+  totalMinor: string,
+): Pick<ImportRow, 'items' | 'itemizationIssue'> {
+  if (concepts.length > maxExpenseItems) {
+    return { itemizationIssue: 'too_many_items' };
+  }
+
+  const minorUnit = millionths(formatMoney('1', currency));
+  let exactTotal = 0n;
+  let roundedTotal = 0n;
+  let largest = 0;
+  let largestAmount = 0n;
+  const exactAmounts: bigint[] = [];
+
+  try {
+    const items = concepts.map((concept, index): ExpenseItem => {
+      const amount = conceptAmount(concept, namespace);
+      const rounded = (amount + minorUnit / 2n) / minorUnit;
+      const rawQuantity = attribute(concept, 'Cantidad');
+      const quantity = rawQuantity.includes('.') ? rawQuantity.replace(/0+$/, '').replace(/\.$/, '') : rawQuantity;
+      const name = attribute(concept, 'Descripcion', 'descripcion')
+        .replaceAll(/[\p{Cc}\p{Cs}]/gu, ' ')
+        .trim()
+        .slice(0, maxExpenseItemNameLength)
+        .replace(/[\p{Cs}]$/u, '');
+
+      if (index === 0 || rounded > largestAmount) {
+        largest = index;
+        largestAmount = rounded;
+      }
+
+      exactAmounts.push(amount);
+      exactTotal += amount;
+      roundedTotal += rounded;
+
+      return expenseItem.parse({ name, quantity, amountMinor: rounded.toString() });
+    });
+
+    const total = BigInt(totalMinor);
+    const rawDifference = total * minorUnit - exactTotal;
+
+    // A document may round its subtotal and taxes separately. Allow one minor unit
+    // when the concept amounts contain sub-minor precision.
+    const fractional = exactAmounts.some((amount) => amount % minorUnit !== 0n);
+    const documentRounding =
+      rawDifference === 0n || (fractional && rawDifference >= -minorUnit && rawDifference <= minorUnit);
+
+    if (rawDifference < 0n && !documentRounding) {
+      return { itemizationIssue: 'items_total' };
+    }
+
+    const target = documentRounding ? total : (exactTotal + minorUnit / 2n) / minorUnit;
+    const difference = target - roundedTotal;
+
+    if (documentRounding && difference !== 0n) {
+      const adjusted = expenseItemMoney.safeParse((largestAmount + difference).toString());
+
+      if (adjusted.success) {
+        items[largest].amountMinor = adjusted.data;
+      } else {
+        distributeConceptRounding(items, exactAmounts, minorUnit, target);
+      }
+    } else if (difference < 0n) {
+      distributeConceptRounding(items, exactAmounts, minorUnit, target);
+    }
+
+    return {
+      items: items.map((item) => {
+        const unitPriceMinor = exactItemUnitPrice(item);
+
+        return { ...item, ...(unitPriceMinor !== undefined && { unitPriceMinor }) };
+      }),
+    };
+  } catch {
+    return { itemizationIssue: 'invalid_items' };
+  }
+}
+
+function invoiceItemization(
+  concepts: XmlElement[],
+  namespace: string,
+  {
+    kind,
+    type,
+    method,
+    currency,
+    amountMinor,
+  }: Pick<ImportRow, 'kind' | 'currency' | 'amountMinor'> & { type: string; method: string },
+) {
+  return kind === 'expense' && type === 'I' && method === 'PUE' && currency && amountMinor && concepts.length
+    ? conceptItems(concepts, namespace, currency, amountMinor)
+    : {};
+}
+
 function invoiceRow(
   root: XmlElement,
   namespace: string,
@@ -254,11 +423,12 @@ function invoiceRow(
   const currency = invoiceFields.currency(root);
   const amountMinor = minor(invoiceFields.total(root), currency);
   const invoiceDate = invoiceFields.date(root);
-  const description = children(root, namespace, 'Conceptos')
-    .flatMap((node) => children(node, namespace, 'Concepto'))
+  const concepts = children(root, namespace, 'Conceptos').flatMap((node) => children(node, namespace, 'Concepto'));
+  const itemization = invoiceItemization(concepts, namespace, { kind, type, method, currency, amountMinor });
+  const descriptions = (itemization.items ? concepts.slice(0, 1) : concepts)
     .map((node) => attribute(node, 'Descripcion', 'descripcion').trim())
-    .filter(Boolean)
-    .join(' · ');
+    .filter(Boolean);
+  const description = descriptions.join(' · ');
 
   const paymentMethodKnown = method === 'PUE' || method === 'PPD' || type === 'N';
 
@@ -271,6 +441,7 @@ function invoiceRow(
     amountMinor,
     category: null,
     note: description.slice(0, 140),
+    ...itemization,
     needsReview: !source.reference || !kind || !invoiceDate || !amountMinor || !paymentMethodKnown,
   };
 

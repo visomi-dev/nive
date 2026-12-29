@@ -91,6 +91,14 @@
                 · {{ row.category }}
               }
               · {{ paymentAmount(displayMinor(row.amountMinor!), entry.settlementAmountMinor) }} · {{ row.note }}
+
+              @if (row.items?.length; as count) {
+                <p i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
+
+                @if (itemRemainder(row); as remaining) {
+                  <p i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
+                }
+              }
             }
           }
         </li>
@@ -218,7 +226,25 @@
             </p>
           }
 
-          @if (entry?.recordedOutcome) {
+          @if (row.original.items?.length; as count) {
+            <p class="sm:col-span-3" i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
+
+            @if (itemRemainder(row.original); as remaining) {
+              <p class="sm:col-span-3" i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
+            }
+
+            @if (warnItems() && entry?.allowedChoices.length) {
+              <p class="sm:col-span-3" i18n="@@expenseItemsAssistantUpdate">
+                Update your connected AI assistants before saving items.
+              </p>
+            }
+          }
+
+          @if (row.original.itemizationIssue; as issue) {
+            <p class="sm:col-span-3">{{ itemizationMessages[issue] }}</p>
+          }
+
+          @if (entry?.recordedOutcome && !entry.allowedChoices.length) {
             <p class="sm:col-span-3">{{ row.date | ledgerDate }} · {{ row.note }}</p>
           } @else if (entry || classificationError()) {
             @if (row.original.cfdi) {
@@ -401,7 +427,11 @@
                       required
                     />
 
-                    <span i18n="@@importLink">Link to transaction</span>
+                    @if (entry.reason === 'cfdi_items_available') {
+                      <span i18n="@@importLinkItems">Add items to expense</span>
+                    } @else {
+                      <span i18n="@@importLink">Link to transaction</span>
+                    }
                     {{ number + 1 }} · {{ targetLabel(target, false, !!entry.paymentKind) }}
                   </label>
                 }

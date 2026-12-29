@@ -94,7 +94,7 @@ it('rejects a reviewed record after the purchase is ticked in another revision',
   expect(ticked.plannedPurchases?.[0].items[0].done).toBe(true);
 });
 
-it('accepts a group in expense tools while keeping expense items read-only', async () => {
+it('accepts a group and expense items in Household tools', async () => {
   const args = ['expense', 'edit', '--id', expense.id, '--group', 'Groceries'];
 
   await expect(parseHouseholdArgs(args)).resolves.toMatchObject({
@@ -110,7 +110,7 @@ it('accepts a group in expense tools while keeping expense items read-only', asy
       kind: 'add-expense',
       value: { ...expense, group: 'Groceries', items: [] },
     }).success,
-  ).toBe(false);
+  ).toBe(true);
 
   const snapshot = exampleSnapshot();
 

@@ -550,7 +550,12 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   await measure('save', async () => {
     const back = page.getByRole('link', { name: 'Expenses and contributions', exact: true });
-    const backPosition = () => back.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+    const backPosition = () =>
+      back.evaluate((link) => {
+        const pane = link.closest<HTMLElement>('main[data-slot="page-scroll"]')!;
+
+        return link.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+      });
     const before = await backPosition();
     let releaseUpload!: () => void;
     const upload = new Promise<void>((resolve) => {

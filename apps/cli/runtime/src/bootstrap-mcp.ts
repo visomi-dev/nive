@@ -112,7 +112,10 @@ export async function reviewMcpImport(
     if (prepared.status === 'prepared' && 'plan' in prepared) {
       if (
         request.statementPart &&
-        prepared.plan.rows.every(({ recordedOutcome }) => recordedOutcome?.sourceIdentity.kind === 'file')
+        prepared.plan.rows.every(
+          ({ recordedOutcome, allowedChoices }) =>
+            !allowedChoices.length && recordedOutcome?.sourceIdentity.kind === 'file',
+        )
       ) {
         return { status: 'already_applied' } as const;
       }

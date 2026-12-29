@@ -11,8 +11,9 @@ import {
 import { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
+import { transactionReadQuery, transactionWriteOperation } from './finance-cli-transactions';
 import { formatFinanceData } from './finance-cli-views';
-import { financeFailure, financeInput, InvalidFinanceInput } from './finance-errors';
+import { financeFailure, financeInput, InvalidFinanceInput, stringOption } from './finance-errors';
 import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } from './finance-protocol';
 import { importBatchInput, importReview, serializeRuntimeImportPlan, type RuntimeImportPlan } from './import-plan';
 import { shoppingWriteOperation } from './shopping-cli';
@@ -35,9 +36,21 @@ const commands = {
   'debt cancel': ['currency', 'start-month', 'plan-out'],
   'goals list': ['currency', 'as-of'],
   'goals propose': ['currency', 'start-month', 'monthly-floor-minor', 'plan-out'],
+  'tx history': ['name', 'months'],
   'tx list': ['account', 'month', 'category', 'kind'],
-  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category'],
-  'tx edit': ['id', 'account', 'amount-minor', 'date', 'destination', 'goal', 'clear-goal', 'note', 'plan-out'],
+  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category', 'items'],
+  'tx edit': [
+    'id',
+    'account',
+    'amount-minor',
+    'date',
+    'destination',
+    'goal',
+    'clear-goal',
+    'note',
+    'items',
+    'plan-out',
+  ],
   'tx void': ['id', 'plan-out'],
   'tx categorize': ['id', 'category', 'clear'],
   'budget list': ['month', 'period-kind', 'date'],
@@ -74,7 +87,7 @@ export const financeCommands = new Set([
   'apply',
 ]);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -131,6 +144,7 @@ function commandOptions(args: string[]) {
     'goals list',
     'goals propose',
     'tx list',
+    'tx history',
     'budget list',
     'budget carryover',
     'shopping list',
@@ -152,14 +166,16 @@ function commandOptions(args: string[]) {
 
 export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID()): ParsedCommand {
   const { command, values } = commandOptions(args);
-  const option = (key: string) => {
-    const value = values[key];
-
-    return typeof value === 'string' ? value : undefined;
-  };
+  const option = stringOption(values);
   const month = option('month');
   const json = values['json'] === true;
   const read = (value: unknown) => ({ json, read: financeInput(financeQuery, value) });
+
+  const transactionQuery = transactionReadQuery(command, option);
+
+  if (transactionQuery) {
+    return read(transactionQuery);
+  }
 
   switch (command) {
     case 'accounts list':
@@ -182,11 +198,6 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
         ...read({ query: 'debt-plan-cancellation', currency: option('currency'), startMonth: option('start-month') }),
         planOut: option('plan-out'),
       };
-    case 'tx list':
-      return read({
-        query: 'transactions',
-        filters: { accountId: option('account'), month, category: option('category'), kind: option('kind') },
-      });
     case 'goals list':
       return read({ query: 'goals', currency: option('currency'), asOf: option('as-of') });
     case 'goals propose':
@@ -272,54 +283,6 @@ function writeOperation(command: string, option: StringOption, values: Options) 
       return command.startsWith('tx ')
         ? transactionWriteOperation(command, option, values)
         : shoppingWriteOperation(command, option, values['item']);
-  }
-}
-
-function transactionWriteOperation(command: string, option: StringOption, values: Options) {
-  const accountId = option('account');
-  const movementId = option('id');
-  const date = option('date');
-  const amountMinor = option('amount-minor');
-  const destinationId = option('destination');
-  const goalId = option('goal');
-  const category = option('category');
-  const note = option('note');
-
-  switch (command) {
-    case 'tx add':
-      return {
-        kind: 'add_transaction',
-        category,
-        movement: {
-          kind: option('kind'),
-          accountId,
-          amountMinor,
-          date,
-          note: note ?? '',
-          ...(destinationId !== undefined && { destinationId }),
-          ...(goalId !== undefined && { goalId }),
-        },
-      };
-    case 'tx edit':
-      if (values['clear-goal'] && goalId !== undefined) {
-        throw new InvalidFinanceInput('goal');
-      }
-
-      return {
-        kind: 'edit_transaction',
-        movementId,
-        changes: { accountId, amountMinor, date, destinationId, goalId: values['clear-goal'] ? null : goalId, note },
-      };
-    case 'tx void':
-      return { kind: 'void_transaction', movementId };
-    case 'tx categorize':
-      if (values['clear'] && category !== undefined) {
-        throw new InvalidFinanceInput('category');
-      }
-
-      return { kind: 'categorize_transaction', movementId, category: values['clear'] ? null : category };
-    default:
-      throw new InvalidFinanceInput('command');
   }
 }
 

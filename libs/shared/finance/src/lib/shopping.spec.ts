@@ -124,9 +124,7 @@ describe('shopping lists', () => {
       budget: { availableMinor: '2600' },
       purchases: [{ movement: { id: movementId }, items: [{ id: firstId }] }],
     });
-    expect(shoppingSuggestions(purchased, 'note')).toEqual([
-      { name: 'Notebook', currency: 'MXN', estimateMinor: '2400' },
-    ]);
+    expect(shoppingSuggestions(purchased, 'note')).toEqual([{ name: 'Notebook', currency: 'MXN' }]);
 
     await expect(apply(purchased, purchase)).rejects.toThrow('shopping_item_purchased');
 
@@ -139,15 +137,15 @@ describe('shopping lists', () => {
     const corrected = editMovement(ledger, movementId, { amountMinor: '2600' });
 
     expect(shoppingSuggestions(ledger)).toEqual([
-      { name: 'Notebook', currency: 'MXN', estimateMinor: '1201' },
-      { name: 'Pencil', currency: 'MXN', estimateMinor: '1200' },
+      { name: 'Notebook', currency: 'MXN' },
+      { name: 'Pencil', currency: 'MXN' },
     ]);
     expect(shoppingListsView(corrected, today)[0]).toMatchObject({
       pendingItems: [],
       budget: { availableMinor: '2400' },
       purchases: [{ movement: { movement: { amountMinor: '2600' } } }],
     });
-    expect(shoppingSuggestions(corrected, 'PEN')).toEqual([{ name: 'Pencil', currency: 'MXN', estimateMinor: '1300' }]);
+    expect(shoppingSuggestions(corrected, 'PEN')).toEqual([{ name: 'Pencil', currency: 'MXN' }]);
 
     const voided = voidMovement(corrected, movementId);
 

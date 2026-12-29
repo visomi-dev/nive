@@ -12730,6 +12730,66 @@
         <source>Contributions <x id="INTERPOLATION"/></source>
         <target state="translated">Aportaciones <x id="INTERPOLATION"/></target>
       </trans-unit>
+      <trans-unit id="expenseItemsEdit" datatype="html">
+        <source>Break down expense</source>
+        <target>Desglosar gasto</target>
+      </trans-unit>
+      <trans-unit id="expenseItemAmount" datatype="html">
+        <source>Item amount</source>
+        <target>Monto del artículo</target>
+      </trans-unit>
+      <trans-unit id="expenseItemCategory" datatype="html">
+        <source>Category (optional)</source>
+        <target>Categoría (opcional)</target>
+      </trans-unit>
+      <trans-unit id="expenseItemsAssistantUpdate" datatype="html">
+        <source>Update your connected AI assistants before saving items.</source>
+        <target>Actualiza tus asistentes de IA conectados antes de guardar artículos.</target>
+      </trans-unit>
+      <trans-unit id="expenseItemsRemainder" datatype="html">
+        <source>Not itemized</source>
+        <target>Sin desglosar</target>
+      </trans-unit>
+      <trans-unit id="expenseItemsInvalid" datatype="html">
+        <source>Check each item’s name, quantity and amount.</source>
+        <target>Revisa el nombre, la cantidad y el monto de cada artículo.</target>
+      </trans-unit>
+      <trans-unit id="householdItemLastPrice" datatype="html">
+        <source>Last price · <x id="INTERPOLATION"/></source>
+        <target>Último precio · <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="householdItemUseLastPrice" datatype="html">
+        <source>Use last price</source>
+        <target>Usar último precio</target>
+      </trans-unit>
+      <trans-unit id="importInvoiceItemsAvailable" datatype="html">
+        <source>Add items to the saved expense</source>
+        <target>Puedes agregar artículos al gasto guardado</target>
+      </trans-unit>
+      <trans-unit id="importTooManyItems" datatype="html">
+        <source>This invoice has over 200 items. You can save the total.</source>
+        <target>Esta factura tiene más de 200 artículos. Puedes guardar el total.</target>
+      </trans-unit>
+      <trans-unit id="importInvalidItems" datatype="html">
+        <source>We couldn’t use the invoice’s items. Check the total before saving.</source>
+        <target>No pudimos leer los artículos de la factura. Revisa el total antes de guardar.</target>
+      </trans-unit>
+      <trans-unit id="importItemsTotal" datatype="html">
+        <source>The items don’t fit the expense total. Check the total before saving.</source>
+        <target>Los artículos rebasan el total del gasto. Revisa el total antes de guardar.</target>
+      </trans-unit>
+      <trans-unit id="importInvoiceItemCount" datatype="html">
+        <source>Items on invoice · <x id="INTERPOLATION"/></source>
+        <target>Artículos en la factura · <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="importInvoiceUnitemized" datatype="html">
+        <source>Not itemized · <x id="INTERPOLATION"/></source>
+        <target>Sin desglosar · <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="importLinkItems" datatype="html">
+        <source>Add items to expense</source>
+        <target>Agregar artículos al gasto</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

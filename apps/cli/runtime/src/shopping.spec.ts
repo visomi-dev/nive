@@ -171,7 +171,7 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
           purchases: [{ movement: { id: movementId } }],
         },
       ],
-      suggestions: [{ name: 'Notebook', currency: 'MXN', estimateMinor: '675' }],
+      suggestions: [{ name: 'Notebook', currency: 'MXN' }],
     },
   });
 

@@ -13,6 +13,7 @@ import {
   importRow,
   maxPersonalImportRows,
   maxPersonalImportTargets,
+  expenseItemReview,
   reviewLine,
   sha256,
   type Currency,
@@ -78,13 +79,14 @@ export function importApprovalDigest(draftDigest: string, selections: ImportSele
 }
 
 function isResolved(row: ImportReconciliationRow): row is FinalizedImportReconciliationPlan['rows'][number] {
-  return Boolean(row.decision ?? row.recordedOutcome);
+  return Boolean(row.decision ?? (row.recordedOutcome && !row.allowedChoices.length));
 }
 
 const reasons: Record<ImportReconciliationRow['reason'], string> = {
   new: 'new row',
   recorded_bank_reference: 'bank reference already recorded',
   voided_bank_reference: 'bank reference found only on voided movements',
+  cfdi_items_available: 'add items to the saved expense',
   recorded_cfdi_reference: 'invoice reference already recorded',
   voided_cfdi_reference: 'invoice reference found only on voided movements',
   repeated_reference: 'reference repeated in this batch',
@@ -344,6 +346,8 @@ function rowLabel(
     source.reference ? `Reference ${reviewLine(source.reference)}` : 'No reference',
     reasons[reason],
     importNote(input, clippedInvoiceRows?.has(row)),
+    ...(input.amountMinor ? expenseItemReview({ amountMinor: input.amountMinor, items: input.items }) : []),
+    input.itemizationIssue && itemizationIssues[input.itemizationIssue],
     category && reviewLine(category),
   ]
     .filter(Boolean)
@@ -372,6 +376,12 @@ function paymentReview(cfdi: ImportRow['cfdi']) {
     }),
   ];
 }
+
+const itemizationIssues = {
+  too_many_items: 'Over 200 items. Review the total before saving.',
+  invalid_items: 'The items could not be imported. Review the total before saving.',
+  items_total: 'The items do not fit the total. Review the total before saving.',
+};
 
 function importNote({ note, source, cfdi }: ImportRow, clipped?: boolean) {
   if (clipped) {

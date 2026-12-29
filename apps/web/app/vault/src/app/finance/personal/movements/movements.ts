@@ -48,6 +48,7 @@ import { LedgerMonths } from '../../../shared/ledger-months';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
+import { ExpenseItemsDetail } from '../../../shared/expense-items/expense-items-detail';
 
 import { MovementEditor } from './movement-editor';
 import { movementFacts } from './movement-facts';
@@ -77,6 +78,7 @@ const movementStep = 50;
     LedgerConfirmation,
     LedgerMoney,
     MovementEditor,
+    ExpenseItemsDetail,
     MovementFilters,
     LedgerMonths,
     MovementHistory,

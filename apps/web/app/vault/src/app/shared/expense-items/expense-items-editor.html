@@ -1,0 +1,155 @@
+@let totalError = error()?.rowId === undefined ? error()?.message : undefined;
+
+<details
+  #disclosure
+  class="rounded-xl border border-current/15 px-3"
+  [open]="open()"
+  (toggle)="open.set(disclosure.open)"
+>
+  <summary
+    #breakdown
+    class="min-h-11 cursor-pointer py-2.5 font-medium ui-focus-ring"
+    [attr.aria-describedby]="totalError ? prefix() + '-items-error' : null"
+    i18n="@@expenseItemsEdit"
+  >
+    Break down expense
+  </summary>
+
+  <div class="grid min-w-0 gap-2 pb-3">
+    @for (row of rows(); track row.id) {
+      @let rowId = prefix() + '-item-' + row.id;
+      @let rowError = error()?.rowId === row.id ? error()?.message : undefined;
+
+      <details
+        #disclosedItem
+        class="group/item min-w-0 rounded-lg border border-current/15"
+        [open]="row.open"
+        (toggle)="setRowOpen(row.id, disclosedItem.open)"
+      >
+        <summary
+          #itemSummary
+          class="flex min-h-11 cursor-pointer items-center gap-x-2 rounded-lg px-2 py-1.5 ui-focus-ring [&::-webkit-details-marker]:hidden"
+          [attr.aria-describedby]="rowError ? rowId + '-error' : null"
+        >
+          <span
+            aria-hidden="true"
+            class="size-1.5 shrink-0 -rotate-45 border-e border-b group-open/item:rotate-45"
+          ></span>
+
+          <span class="min-w-0 flex-1 truncate font-medium">
+            @if (row.name.trim(); as name) {
+              {{ name }}
+            } @else {
+              <span i18n="@@householdPurchaseItemName">Item name</span>
+            }
+          </span>
+
+          <span class="shrink-0 text-sm tabular-nums">×{{ row.quantity }}</span>
+
+          <span class="max-w-2/3 text-end text-sm wrap-anywhere tabular-nums">
+            @if (previewAmount(row.amount); as minor) {
+              {{ minor | ledgerMoney: currency() : 'own' : true }}
+            } @else {
+              —
+            }
+          </span>
+        </summary>
+
+        <p [id]="rowId + '-error'" class="px-3 pb-2" [class.sr-only]="!rowError" aria-live="polite">{{ rowError }}</p>
+
+        @if (row.open) {
+          <div class="grid min-w-0 gap-3 px-3 pb-3">
+            <app-item-identity-fields
+              [prefix]="rowId"
+              [name]="row.name"
+              [name-limit]="nameLimit"
+              [quantity]="row.quantity"
+              (nameEdited)="update(row.id, 'name', $event)"
+              (quantityEdited)="update(row.id, 'quantity', $event)"
+            />
+
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+              <app-field
+                [control-id]="rowId + '-price'"
+                label="Unit price (optional)"
+                i18n-label="@@householdPurchasePrice"
+              >
+                <input
+                  appUI
+                  #price
+                  [id]="rowId + '-price'"
+                  inputmode="decimal"
+                  maxlength="22"
+                  [value]="row.unitPrice"
+                  (input)="update(row.id, 'unitPrice', price.value)"
+                />
+              </app-field>
+
+              <app-field [control-id]="rowId + '-amount'" label="Item amount" i18n-label="@@expenseItemAmount">
+                <input
+                  appUI
+                  #amount
+                  [id]="rowId + '-amount'"
+                  inputmode="decimal"
+                  maxlength="22"
+                  [value]="row.amount"
+                  (input)="update(row.id, 'amount', amount.value)"
+                />
+              </app-field>
+            </div>
+
+            @if (categories()) {
+              <app-field
+                [control-id]="rowId + '-category'"
+                label="Category (optional)"
+                i18n-label="@@expenseItemCategory"
+              >
+                <input
+                  appUI
+                  #category
+                  [id]="rowId + '-category'"
+                  maxlength="80"
+                  [value]="row.category"
+                  (input)="update(row.id, 'category', category.value)"
+                />
+              </app-field>
+            }
+
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              class="min-h-11 justify-self-start"
+              (click)="remove(row.id)"
+              i18n="@@householdPurchaseItemRemove"
+            >
+              Remove item
+            </button>
+          </div>
+        }
+      </details>
+    }
+
+    @if (rows().length < itemLimit) {
+      <button
+        #addButton
+        appUI
+        type="button"
+        variant="secondary"
+        class="min-h-11 justify-self-start"
+        (click)="add()"
+        i18n="@@householdPurchaseItemAdd"
+      >
+        Add item
+      </button>
+    }
+
+    @if (warn() && rows().length) {
+      <p appUI tone="muted" i18n="@@expenseItemsAssistantUpdate">
+        Update your connected AI assistants before saving items.
+      </p>
+    }
+
+    <p [id]="prefix() + '-items-error'" aria-live="polite" [class.sr-only]="!totalError">{{ totalError }}</p>
+  </div>
+</details>

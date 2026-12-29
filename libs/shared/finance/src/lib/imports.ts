@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { maxPersonalImportRows } from './import-limits';
 import { budgetLinePeriod } from './budget-period';
 import { cfdiEvidence } from './cfdi-evidence';
+import { categorizedExpenseItems, expenseItemsFit } from './expense-items';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   accountInput,
@@ -19,19 +20,27 @@ import {
 } from './ledger';
 import { categoryMovements } from './ledger-queries';
 
-export const importRow = z.strictObject({
-  source: importSource,
-  kind: z.enum(['expense', 'income', 'transfer']).nullable(),
-  date: z.iso.date().nullable(),
-  currency: currency.nullable(),
-  amountMinor: positiveMinor.nullable(),
-  note: z.string().trim().max(140),
-  category: z.string().trim().min(1).max(80).nullable(),
-  needsReview: z.boolean(),
-  cfdi: cfdiEvidence.optional(),
-  cfdiNeedsOwnerRfc: z.literal(true).optional(),
-  transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
-});
+export const importRow = z
+  .strictObject({
+    source: importSource,
+    kind: z.enum(['expense', 'income', 'transfer']).nullable(),
+    date: z.iso.date().nullable(),
+    currency: currency.nullable(),
+    amountMinor: positiveMinor.nullable(),
+    note: z.string().trim().max(140),
+    category: z.string().trim().min(1).max(80).nullable(),
+    needsReview: z.boolean(),
+    cfdi: cfdiEvidence.optional(),
+    cfdiNeedsOwnerRfc: z.literal(true).optional(),
+    transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
+    items: categorizedExpenseItems.optional(),
+    itemizationIssue: z.enum(['too_many_items', 'invalid_items', 'items_total']).optional(),
+  })
+  .refine(
+    ({ items, kind, amountMinor }) =>
+      items === undefined || (kind === 'expense' && amountMinor !== null && expenseItemsFit({ items, amountMinor })),
+    { path: ['items'], message: 'Enter expense items that fit the total.' },
+  );
 export type ImportRow = z.infer<typeof importRow>;
 
 export function canPostImportMovement({ source, cfdi }: ImportRow): boolean {

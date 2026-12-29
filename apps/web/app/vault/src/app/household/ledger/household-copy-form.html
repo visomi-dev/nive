@@ -81,7 +81,17 @@
               >
                 <option value="expense" i18n="@@householdCopyExpense">Household expense</option>
 
-                <option value="contribution" i18n="@@householdCopyContribution">Contribution to the household</option>
+                <option
+                  value="contribution"
+                  [disabled]="
+                    entry.movement.kind === 'expense' &&
+                    !!entry.movement.items?.length &&
+                    entry.pendingHouseholdCopy?.kind !== 'contribution'
+                  "
+                  i18n="@@householdCopyContribution"
+                >
+                  Contribution to the household
+                </option>
               </select>
             </label>
           }

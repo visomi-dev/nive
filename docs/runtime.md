@@ -819,9 +819,32 @@ list to one active account and expense category. Pending estimates do not affect
 availability. A purchase posts one expense for the selected items. Correct the total by
 editing that movement, or void it to return its items to pending. A vault can hold up to
 100 shopping lists, including archived lists. Each list can hold up to 200 items, including
-purchased items. Local suggestions use the latest confirmed purchase per item
-name and currency. For purchases with multiple items, their estimated prices are an even
-split of the paid total, with remaining minor units assigned in list order.
+purchased items. Local suggestions use real expense items by name and currency. Previously recorded purchases
+without a breakdown can still suggest names.
+
+### Expense items and price history
+
+For Personal `nive tx add` and `nive tx edit` or Household `nive household expense add`
+and `nive household expense edit`, pass a JSON array as `--items`. Use `[]` to clear an
+existing breakdown. Each item contains `name`, `quantity` as a decimal string, `amountMinor`,
+and optional `unitPriceMinor`. Personal also accepts an optional `category`.
+
+```sh
+nive tx history --name 'Frijol' --months 3 --json
+nive household history --name 'Frijol' --months 3 --json
+```
+
+Both reads accept one whole item name. The default window includes the current calendar month
+through today and the preceding two months. Use `--months` from 1 to 12. Personal returns up
+to one result per currency. Household returns one result for the selected scope. Each result
+includes the latest date, item amount, unit price when available, and number of purchases.
+
+The MCP equivalents are `nive_item_history` and `nive_household_item_history`, with
+`name` and optional `months`. The Household tool also accepts `scopeId`. On write
+tools the array is `movement.items` for Personal adds, `value.items` for Household
+adds, and `changes.items` for edits. Reviewed import accepts `items` on Personal expense
+rows and on Household expense row values. Update all connected runtimes before a vault
+first saves items. Runtime 0.4.1 cannot read Personal expense items.
 
 ### CLI reference
 

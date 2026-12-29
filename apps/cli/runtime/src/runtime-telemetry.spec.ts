@@ -97,7 +97,12 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     expect(
       tools
         .map(({ name }) => name)
-        .filter((name) => !name.startsWith('nive_household_purchase_'))
+        .filter(
+          (name) =>
+            !name.startsWith('nive_household_purchase_') &&
+            name !== 'nive_item_history' &&
+            name !== 'nive_household_item_history',
+        )
         .sort(),
     ).toEqual([...runtimeTools].sort());
 

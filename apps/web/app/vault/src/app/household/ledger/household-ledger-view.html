@@ -398,24 +398,12 @@
       </dl>
 
       @if ('items' in row.entry && row.entry.items?.length) {
-        <section aria-labelledby="household-expense-items" class="grid gap-2">
-          <h2 appUI uiSize="sm" id="household-expense-items" i18n="@@householdPurchaseItems">Items</h2>
-
-          <ul class="divide-y divide-current/15">
-            @for (item of row.entry.items; track $index) {
-              <li class="flex flex-wrap justify-between gap-x-3 py-2">
-                <span>
-                  {{ item.name }} · {{ item.quantity }}
-                  @if (item.unitPriceMinor !== undefined) {
-                    × {{ money(item.unitPriceMinor) }}
-                  }
-                </span>
-
-                <span class="tabular-nums">{{ money(item.amountMinor) }}</span>
-              </li>
-            }
-          </ul>
-        </section>
+        <app-expense-items-detail
+          [items]="row.entry.items"
+          [currency]="ledger().currency"
+          [amount-minor]="row.entry.amountMinor"
+          heading-id="household-expense-items"
+        />
       }
 
       @if (voiding(row); as pending) {
@@ -691,6 +679,13 @@
           }
         </datalist>
       </app-field>
+
+      <app-expense-items-editor
+        prefix="household-expense"
+        [currency]="ledger().currency"
+        [items]="expenseItems(entry)"
+        [warn]="warnItems()"
+      />
 
       @if (needsAssistantUpdate()) {
         <p appUI tone="muted" i18n="@@householdGroupAssistantUpdate">

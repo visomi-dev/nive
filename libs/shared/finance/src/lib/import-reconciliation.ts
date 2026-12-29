@@ -22,7 +22,11 @@ import {
   readRecordedOutcomes,
   referenceKey,
 } from './import-evidence';
-import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
+import {
+  classifyRecordedInvoiceItems,
+  importAccountLabel,
+  importTransferReview,
+} from './import-reconciliation-targets';
 import {
   classifyTransferRow,
   includePlannedTransfers,
@@ -71,6 +75,7 @@ const planRow = z.strictObject({
     'recorded_bank_reference',
     'voided_bank_reference',
     'recorded_cfdi_reference',
+    'cfdi_items_available',
     'voided_cfdi_reference',
     'repeated_reference',
     'possible_match',
@@ -353,14 +358,16 @@ export async function classifyImportReconciliation(
   });
   const classified = contexts.map((context, index): ImportReconciliationRow & { paymentLink?: PaymentLink } => {
     const autoMatch = autoMatches[index];
+    const itemization = classifyRecordedInvoiceItems(ledger, context, () => !rowIssue(ledger, context));
     const match =
-      receiptOnlyReplay && !context.recordedOutcome
+      itemization ??
+      (receiptOnlyReplay && !context.recordedOutcome
         ? { reason: 'replay' as const, allowedChoices: ['skip' as const], decision: { action: 'skip' as const } }
         : (classifyCfdiSettlement(ledger, context, contexts) ??
           classifyRow(ledger, context, referencesByRow[index], claimedIds, {
             autoSkip: Boolean(autoMatch),
             unreferenced: withoutReference,
-          }));
+          })));
 
     const transfer = transferReview(ledger, context);
 
@@ -493,7 +500,7 @@ function validateChoice(
   }
 
   if (!selected) {
-    if (entry.recordedOutcome) {
+    if (entry.recordedOutcome && !entry.allowedChoices.length) {
       return { ...entry, recordedOutcome: entry.recordedOutcome };
     }
 

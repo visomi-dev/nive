@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { budgetChainKey, budgetPeriodContaining, budgetPeriodKind } from './budget-period';
 import { budgetsForPeriod } from './budgets';
+import { exactItemUnitPrice, normalizedItemName } from './expense-items';
 import { movementKind } from './household-movements';
 import {
   budgetPeriodLine,
@@ -77,6 +78,7 @@ export const shoppingListViewSchema = shoppingList.omit({ items: true }).extend(
 });
 
 export const shoppingPrefix = z.string().trim().max(80);
+export const maxShoppingSuggestions = 200;
 export const shoppingSuggestionSchema = z.strictObject({
   name: ledgerLabel,
   currency: currencySchema,
@@ -307,34 +309,43 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
 }
 
 export function shoppingSuggestions(ledger: Ledger, prefix = ''): z.infer<typeof shoppingSuggestionSchema>[] {
-  const search = shoppingPrefix.parse(prefix).toLowerCase();
+  const search = normalizedItemName(shoppingPrefix.parse(prefix));
   const confirmed = confirmedMovements(ledger);
-  const order = new Map([...confirmed.keys()].map((id, index) => [id, index]));
-  const purchases = (ledger.shoppingLists ?? []).flatMap((list) =>
-    listItems(list, confirmed).purchases.map((purchase) => ({
-      ...purchase,
-      currency: ledgerAccount(ledger, purchase.movement.movement.accountId).currency,
-    })),
-  );
   const suggestions = new Map<string, z.infer<typeof shoppingSuggestionSchema>>();
-  const latest = purchases.sort(
-    (a, b) =>
-      b.movement.movement.date.localeCompare(a.movement.movement.date) ||
-      order.get(b.movement.id)! - order.get(a.movement.id)!,
-  );
+  const add = (name: string, currency: ShoppingListView['currency'], estimateMinor?: string) => {
+    const normalized = normalizedItemName(name);
+    const key = JSON.stringify([currency, normalized]);
 
-  for (const { movement, items, currency } of latest) {
-    // The movement stores one total. Split it into whole minor units across the purchased items.
-    const total = BigInt(movement.movement.amountMinor);
-    const count = BigInt(items.length);
+    if (suggestions.size < maxShoppingSuggestions && normalized.startsWith(search) && !suggestions.has(key)) {
+      suggestions.set(key, { name, currency, ...(estimateMinor && { estimateMinor }) });
+    }
+  };
+  const latest = [...confirmed.values()].reverse().sort((a, b) => b.movement.date.localeCompare(a.movement.date));
 
-    for (const [index, { name }] of items.entries()) {
-      const normalized = name.toLowerCase();
-      const key = JSON.stringify([currency, normalized]);
-      const estimate = total / count + (BigInt(index) < total % count ? 1n : 0n);
+  for (const { movement } of latest) {
+    if (suggestions.size >= maxShoppingSuggestions) {
+      break;
+    }
 
-      if (normalized.startsWith(search) && !suggestions.has(key)) {
-        suggestions.set(key, { name, currency, estimateMinor: estimate > 0n ? estimate.toString() : undefined });
+    if (movement.kind !== 'expense') {
+      continue;
+    }
+
+    const { currency } = ledgerAccount(ledger, movement.accountId);
+
+    for (const item of [...(movement.items ?? [])].reverse()) {
+      const price = item.unitPriceMinor ?? exactItemUnitPrice(item);
+
+      add(item.name, currency, price === '0' ? undefined : price);
+    }
+  }
+
+  for (const list of ledger.shoppingLists ?? []) {
+    for (const { movement, items } of listItems(list, confirmed).purchases) {
+      const { currency } = ledgerAccount(ledger, movement.movement.accountId);
+
+      for (const { name } of items) {
+        add(name, currency);
       }
     }
   }

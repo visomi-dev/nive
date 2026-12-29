@@ -30,6 +30,7 @@ import {
 import { Button, Field, Heading, Input, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
+import { ExpenseItemsEditor } from '../../../shared/expense-items/expense-items-editor';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 import { localDate, movementName } from '../ledger-view';
@@ -61,13 +62,27 @@ const movementForm: SchemaFn<MovementDraft> = (path) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
   selector: 'app-movement-editor',
-  imports: [ActionRow, Button, Field, FormField, Heading, Input, LinkButton, RouterLink, Select, Text],
+  imports: [
+    ActionRow,
+    Button,
+    ExpenseItemsEditor,
+    Field,
+    FormField,
+    Heading,
+    Input,
+    LinkButton,
+    RouterLink,
+    Select,
+    Text,
+  ],
   templateUrl: './movement-editor.html',
 })
 export class MovementEditor {
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
+
+  private readonly itemEditor = viewChild(ExpenseItemsEditor);
 
   private readonly draft = linkedSignal(() => this.initialDraft());
   private readonly focusNewEntry = signal(false);
@@ -104,6 +119,15 @@ export class MovementEditor {
 
     return this.ledger()?.movements.find(({ id, revision }) => id === original?.id && revision !== original.revision);
   });
+  protected readonly expense = computed(() => this.draft().kind === 'expense');
+  protected readonly originalItems = computed(() => {
+    const movement = this.original()?.movement;
+
+    return movement?.kind === 'expense' ? movement.items : undefined;
+  });
+  protected readonly warnItems = computed(
+    () => !this.ledger()?.movements.some(({ movement }) => movement.kind === 'expense' && movement.items !== undefined),
+  );
   protected readonly transfer = computed(() => this.draft().kind === 'transfer');
   protected readonly canSubmit = computed(() => this.editable() && !this.latest()?.voided);
   protected readonly prefix = computed(() => (this.original() ? 'personal-edit' : 'personal-add'));
@@ -232,7 +256,7 @@ export class MovementEditor {
         return;
       }
 
-      this.fields().reset(this.nextDraft(draft));
+      this.resetSavedEntry(draft);
 
       if (this.routed()) {
         this.added.emit();
@@ -242,6 +266,11 @@ export class MovementEditor {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private resetSavedEntry(draft: MovementDraft): void {
+    this.fields().reset(this.nextDraft(draft));
+    this.itemEditor()?.reset();
   }
 
   private nextDraft(draft: MovementDraft): MovementDraft {
@@ -359,18 +388,33 @@ export class MovementEditor {
       return;
     }
 
-    const movement = movementInput.safeParse({
+    const movement = this.readMovement(draft, amountMinor);
+
+    if (!movement) {
+      return;
+    }
+
+    this.dateError.set(movement.success ? '' : $localize`:@@personalInvalidDate:Enter a valid date.`);
+
+    return movement.data;
+  }
+
+  private readMovement(draft: MovementDraft, amountMinor: string) {
+    const items = this.expense() ? this.itemEditor()?.read(amountMinor) : undefined;
+
+    if (items === null) {
+      return;
+    }
+
+    return movementInput.safeParse({
       accountId: draft.accountId,
       kind: draft.kind,
       amountMinor,
       date: draft.date,
       note: draft.note,
+      ...(items && { items }),
       ...(this.transfer() && { destinationId: draft.destinationId, ...(draft.goalId && { goalId: draft.goalId }) }),
     });
-
-    this.dateError.set(movement.success ? '' : $localize`:@@personalInvalidDate:Enter a valid date.`);
-
-    return movement.data;
   }
 
   private validDestination(id: string): boolean {
@@ -393,7 +437,16 @@ export class MovementEditor {
       ...(next.kind === 'transfer' &&
         movement.kind === 'transfer' &&
         next.goalId !== movement.goalId && { goalId: next.goalId ?? null }),
+      ...this.itemChanges(movement, next),
       ...(category !== (original.category ?? '') && { category: category || null }),
+    };
+  }
+
+  private itemChanges(movement: MovementInput, next: MovementInput) {
+    return {
+      ...(next.kind === 'expense' &&
+        movement.kind === 'expense' &&
+        JSON.stringify(next.items) !== JSON.stringify(movement.items) && { items: next.items ?? null }),
     };
   }
 

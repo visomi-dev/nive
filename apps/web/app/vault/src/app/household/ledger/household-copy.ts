@@ -50,7 +50,12 @@ export function prepareHouseholdCopies(
     matched++;
     const { movement, householdLink, pendingHouseholdCopy } = entry;
 
-    if (householdLink || entry.voided || movement.kind !== 'expense') {
+    if (
+      householdLink ||
+      entry.voided ||
+      movement.kind !== 'expense' ||
+      (kind === 'contribution' && movement.items?.length)
+    ) {
       throw new Error('household_copy_unavailable');
     }
 
@@ -149,7 +154,15 @@ export function copyHouseholdEntries(
     return expense
       ? changeHouseholdLedger(current, {
           kind: 'add-expense',
-          value: { ...common, payerId: memberId, description: movement.note || description },
+          value: {
+            ...common,
+            payerId: memberId,
+            description: movement.note || description,
+            ...(movement.kind === 'expense' &&
+              movement.items && {
+                items: movement.items.map(({ category: _category, ...item }) => item),
+              }),
+          },
         })
       : changeHouseholdLedger(current, {
           kind: 'add-contribution',

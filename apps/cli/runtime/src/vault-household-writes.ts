@@ -4,7 +4,7 @@ import {
   HouseholdStorageLimit,
   householdLedgerObjectId,
   requireWritableHousehold,
-  requireLegacyHouseholdText,
+  requireLegacyHouseholdWriteText,
   reuseStagedHouseholdBlocks,
   type HouseholdLedger,
   type HouseholdLedgerLayout,
@@ -132,7 +132,7 @@ export function legacyHouseholdWriteRevision(
     throw new Error('invalid');
   }
 
-  requireLegacyHouseholdText(text);
+  requireLegacyHouseholdWriteText(text);
 
   return revision ?? 0;
 }

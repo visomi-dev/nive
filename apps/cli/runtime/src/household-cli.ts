@@ -6,7 +6,15 @@ import { formatMoney, localCalendarDate, safeTerminalText } from '@nive/finance'
 import type { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
-import { financeInput, householdFailure, InvalidFinanceInput } from './finance-errors';
+import { formatItemHistory } from './finance-cli-views';
+import {
+  financeInput,
+  historyMonths,
+  householdFailure,
+  InvalidFinanceInput,
+  itemJson,
+  stringOption,
+} from './finance-errors';
 import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
@@ -28,10 +36,11 @@ import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-s
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
-const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group'];
+const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items'];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note'];
 const fields = new Map([
   ['month', ['month']],
+  ['history', ['name', 'months']],
   ['purchase plan', ['date']],
   ['purchase create', ['file']],
   ['purchase edit', ['id', 'name', 'date', 'group', 'manual-estimate-minor']],
@@ -52,10 +61,11 @@ const fields = new Map([
 ]);
 
 export const householdUsage =
-  'Use nive household month [--month YYYY-MM], expense|contribution add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.';
+  'Use nive household month [--month YYYY-MM], history --name <item> [--months N], expense|contribution add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.';
 
 export const householdLedgerGroups = new Set([
   'month',
+  'history',
   'expense',
   'contribution',
   'recurring',
@@ -148,11 +158,7 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
   }
 
   const values = householdOptions(args.slice(argStart), allowed);
-  const option = (key: string) => {
-    const value = values[key];
-
-    return typeof value === 'string' ? value : undefined;
-  };
+  const option = stringOption(values);
   const { scopeId } = financeInput(householdScopeSelection, { scopeId: option('scope') });
   const month = option('month');
   const json = values['json'] === true;
@@ -163,7 +169,7 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     json,
     command: { kind: 'household', scopeId: scope, command },
   });
-  const read = (query: { query: string; month?: string }) =>
+  const read = (query: unknown) =>
     wrap(
       financeInput(readHouseholdCommand, {
         kind: 'household-read',
@@ -179,6 +185,8 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
   }
 
   switch (name) {
+    case 'history':
+      return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
       return read({ query: 'month', month });
     case 'recurring list':
@@ -195,23 +203,13 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
         },
       ]);
     case 'apply': {
-      const file = option('changes');
-
-      if (!file) {
-        throw new InvalidFinanceInput('changes');
-      }
-
+      const file = requiredFileOption(option('changes'), 'changes');
       const batch = await readPlan(file);
 
       return write(financeInput(householdBatch, batch));
     }
     case 'import': {
-      const path = option('file');
-
-      if (!path) {
-        throw new InvalidFinanceInput('file');
-      }
-
+      const path = requiredFileOption(option('file'), 'file');
       const file = await readHouseholdImport(path, scopeId);
 
       return wrap({ kind: 'household-import', ...file }, file.scopeId);
@@ -219,6 +217,14 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     default:
       return write([entryOperation(group, action, option, newId)]);
   }
+}
+
+function requiredFileOption(value: string | undefined, field: string): string {
+  if (!value) {
+    throw new InvalidFinanceInput(field);
+  }
+
+  return value;
 }
 
 function householdOptions(args: string[], allowed: string[]) {
@@ -318,6 +324,7 @@ function entryOperation(
   const payerFields = {
     payerId: option('payer'),
     description: option('description'),
+    items: itemJson(option('items')),
     group: action === 'edit' ? clearable(groupLabel) : groupLabel,
   };
   const entryFields = {
@@ -355,6 +362,10 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
   }
 
   const money = (amount: string) => `${data.currency} ${formatMoney(amount, data.currency)}`;
+
+  if ('itemHistory' in data) {
+    return formatItemHistory(data.itemHistory, data.currency);
+  }
 
   if ('period' in data) {
     return [
