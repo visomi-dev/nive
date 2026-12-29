@@ -156,7 +156,7 @@
                     variant="ghost"
                     uiBusyDelay="300"
                     type="button"
-                    class="workspace-row rounded-none! whitespace-normal! ui-focus-ring"
+                    class="workspace-row rounded-none! whitespace-normal! ui-focus-ring [&>span[aria-hidden]]:min-w-4 [&>span[aria-hidden]]:text-end aria-busy:[&>span[aria-hidden]]:invisible"
                     [disabled]="!openVault.pending() && (workspace.interactiveBusy() || item.deletingBackup)"
                     (click)="openVault.track(workspace.openWorkspace(item))"
                   >

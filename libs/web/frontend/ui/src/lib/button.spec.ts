@@ -20,6 +20,7 @@ describe('button classes', () => {
         expect(classes).toContain(size === 'lg' ? 'min-h-12' : 'min-h-11');
         expect(classes).toContain('disabled:opacity-50');
         expect(classes.some((name) => name.startsWith('enabled:hover:'))).toBe(true);
+        expect(classes.includes('ui-button-loader')).toBe(size !== 'icon');
       }
     },
   );

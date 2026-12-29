@@ -23,6 +23,7 @@
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
           <app-google-button
             entry="other-sign-up"
+            tall
             [checking]="!session.providers()?.google?.enabled"
             [disabled]="action.busy()"
           />

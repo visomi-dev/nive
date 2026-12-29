@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
+import type { Method, SessionSnapshot } from '@nive/web-angular/auth/session/models';
 
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { Menu } from '../../menu/menu';
@@ -22,13 +23,14 @@ class VaultSetupFixture {
 
 afterEach(() => vi.restoreAllMocks());
 
-async function setupLayout(path = '/home', role?: 'admin' | 'user') {
-  const user = signal({
+async function setupLayout(path = '/home', role?: 'admin') {
+  const user = signal<NonNullable<SessionSnapshot['user']>>({
     id: '11111111-1111-4111-8111-111111111111',
     email: 'synthetic@example.test',
     emailVerified: true,
     role,
   });
+  const method = signal<Method>('password');
   const logout = vi.spyOn(VaultSignOut.prototype, 'run').mockResolvedValue(undefined);
 
   TestBed.configureTestingModule({
@@ -52,7 +54,13 @@ async function setupLayout(path = '/home', role?: 'admin' | 'user') {
         provide: Session,
         useValue: {
           user,
-          snapshot: () => ({ method: 'password' }),
+          snapshot: computed<SessionSnapshot>(() => ({
+            authenticated: true,
+            user: user(),
+            access: 'full',
+            method: method(),
+            nextStep: null,
+          })),
           full: signal(true),
           status: signal('ready'),
           operationVersion: signal(0),
@@ -69,7 +77,7 @@ async function setupLayout(path = '/home', role?: 'admin' | 'user') {
 
   const harness = await RouterTestingHarness.create(path);
 
-  return { harness, logout };
+  return { harness, logout, user, method };
 }
 
 it('renders the same four destinations in both navigation landmarks', async () => {
@@ -154,4 +162,27 @@ it('puts six actions on Menu and signs out through the shared action', async () 
   button.click();
 
   expect(logout).toHaveBeenCalledOnce();
+});
+
+it('shows Observability after Security only for an admin browser session', async () => {
+  const { harness, user, method } = await setupLayout('/menu');
+  const root = harness.routeNativeElement!;
+  const observability = () => root.querySelector('main a[href="/admin/observability"]');
+
+  expect(observability()).toBeNull();
+
+  user.update((current) => ({ ...current, role: 'admin' }));
+
+  await harness.fixture.whenStable();
+
+  const link = observability();
+
+  expect(link?.textContent?.trim()).toBe('Observability');
+  expect(link?.closest('li')?.previousElementSibling?.textContent?.trim()).toBe('Security');
+
+  method.set('local-agent');
+
+  await harness.fixture.whenStable();
+
+  expect(observability()).toBeNull();
 });

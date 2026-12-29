@@ -13,6 +13,7 @@
         class="min-h-11 w-fit"
         [disabled]="!discardDraft.pending() && workspace.busy()"
         (click)="discardDraft.track(workspace.finishPinRetirement(pending.consent))"
+        [uiBusy]="false"
         i18n="@@vaultPinRetirementDiscard"
       >
         Discard the unsynced change

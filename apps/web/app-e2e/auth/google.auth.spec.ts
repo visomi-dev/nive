@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
 
 import { redirectGoogle } from './support/google-browser';
@@ -103,6 +103,42 @@ for (const enabled of [false, true]) {
       expect(providerRequests).toEqual([]);
     },
   );
+}
+
+test('matches the primary and Google controls on mobile and desktop', { tag: '@google' }, async ({ page }) => {
+  for (const [route, primaryLabel] of [
+    ['sign-in', 'Sign in'],
+    ['sign-up', 'Create my account'],
+  ] as const) {
+    await page.goto(surfacePath('vault', `/app/en/passkey/${route}`));
+
+    const primary = page.getByRole('button', { name: primaryLabel, exact: true });
+    const google = page.getByRole('button', { name: 'Continue with Google', exact: true });
+
+    await expect(primary).toBeVisible();
+
+    await expect(google).toBeVisible();
+
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+
+      const [primaryEdges, googleEdges] = await Promise.all([buttonEdges(primary), buttonEdges(google)]);
+
+      expect(googleEdges).toEqual(primaryEdges);
+    }
+  }
+});
+
+async function buttonEdges(button: Locator) {
+  const box = await button.boundingBox();
+
+  if (!box) {
+    throw new Error('Authentication button has no layout box');
+  }
+
+  return { left: box.x, right: box.x + box.width, height: box.height };
 }
 
 test('keeps sign-up controls fully visible at 320 × 568', { tag: '@sign-up' }, async ({ page }) => {

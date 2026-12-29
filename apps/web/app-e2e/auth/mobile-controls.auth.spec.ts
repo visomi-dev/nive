@@ -16,7 +16,7 @@ import {
 } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
 
-async function expectCenteredAction(action: Locator): Promise<void> {
+async function expectCenteredAction(action: Locator, singleLine: boolean): Promise<void> {
   await expect(action).toBeVisible();
 
   await expect(action).toBeEnabled();
@@ -47,9 +47,11 @@ async function expectCenteredAction(action: Locator): Promise<void> {
       const text = range.getBoundingClientRect();
 
       return {
+        x: bounds.x,
+        y: bounds.y,
         width: bounds.width,
         height: bounds.height,
-        lines: range.getClientRects().length,
+        lines: Array.from(range.getClientRects(), ({ x, y, width, height }) => ({ x, y, width, height })),
         centered: Math.abs(bounds.left + bounds.width / 2 - (text.left + text.width / 2)),
         textRight: text.right,
       };
@@ -66,10 +68,11 @@ async function expectCenteredAction(action: Locator): Promise<void> {
     element.setAttribute('aria-busy', 'true');
     const during = measure();
     const spinner = getComputedStyle(element, '::after');
+    const inset = parseFloat(spinner.insetInlineEnd);
     const spinnerStart =
       element.getBoundingClientRect().right -
       parseFloat(getComputedStyle(element).borderInlineEndWidth) -
-      parseFloat(spinner.insetInlineEnd) -
+      inset -
       parseFloat(spinner.width);
 
     if (original === null) {
@@ -78,22 +81,35 @@ async function expectCenteredAction(action: Locator): Promise<void> {
       element.setAttribute('aria-busy', original);
     }
 
-    return { before, during, spinnerStart };
+    return { before, during, spinnerStart, inset, original };
   });
 
-  expect(geometry.before.lines).toBe(1);
+  if (singleLine) {
+    expect(geometry.before.lines).toHaveLength(1);
+  }
+
   expect(geometry.before.centered).toBeLessThanOrEqual(1);
 
   if (!geometry.during) {
     return;
   }
 
+  expect(geometry.original).toBe('false');
   expect(geometry.during).toEqual(geometry.before);
-  expect(geometry.spinnerStart).toBeGreaterThanOrEqual(geometry.during.textRight);
+  expect(geometry.inset).toBeGreaterThanOrEqual(8);
+  expect(geometry.spinnerStart).toBeGreaterThan(geometry.during.textRight);
+}
+
+async function expectCenteredActionAtMobileWidths(action: Locator): Promise<void> {
+  for (const width of [320, 360]) {
+    await action.page().setViewportSize({ width, height: 740 });
+
+    await expectCenteredAction(action, width === 360);
+  }
 }
 
 test(
-  'keeps the long Spanish passkey labels centered on one line at 360px',
+  'keeps Spanish passkey labels clear of the loader at 320px and 360px',
   {
     tag: ['@sign-up', '@recovery'],
   },
@@ -102,7 +118,7 @@ test(
 
     await page.goto(surfacePath('vault', '/app/es/passkey/sign-up'));
 
-    await expectCenteredAction(page.getByRole('button', { name: 'Crear mi cuenta', exact: true }));
+    await expectCenteredActionAtMobileWidths(page.getByRole('button', { name: 'Crear mi cuenta', exact: true }));
 
     const email = await signup(page);
 
@@ -155,7 +171,9 @@ test(
 
       await openRecovery();
 
-      await expectCenteredAction(recovery.getByRole('link', { name: 'Crear mi llave de acceso', exact: true }));
+      await expectCenteredActionAtMobileWidths(
+        recovery.getByRole('link', { name: 'Crear mi llave de acceso', exact: true }),
+      );
 
       await fresh.route('**/api/auth/passkeys/vault-credentials', (route) =>
         route.fulfill({ json: { credentialIds: ['layout-test-passkey'] } }),
@@ -163,7 +181,9 @@ test(
 
       await openRecovery();
 
-      await expectCenteredAction(recovery.getByRole('button', { name: 'Recuperar con huella o rostro', exact: true }));
+      await expectCenteredActionAtMobileWidths(
+        recovery.getByRole('button', { name: 'Recuperar con huella o rostro', exact: true }),
+      );
     } finally {
       await fresh.close();
     }

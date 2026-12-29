@@ -194,7 +194,7 @@ test('local validation associates errors without sending data', { tag: '@site' }
   await expect(page).toHaveURL(/\/en\/ui\/$/);
 });
 
-for (const width of [360, 1280]) {
+for (const width of [320, 360, 1280]) {
   for (const theme of ['light', 'dark']) {
     test(`catalog layout at ${width}px in ${theme}`, { tag: '@site' }, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 850 });
@@ -215,29 +215,60 @@ for (const width of [360, 1280]) {
 
       await expect(page.locator('#loader [aria-hidden]')).toHaveCSS('mask-image', /nive-loader-smil/);
 
-      const busyButtons = await page.locator('[data-busy-examples] button').all();
+      const examples = page.locator('[data-busy-examples] button');
+
+      await expect(examples).toHaveCount(4);
+
+      const busyButtons = await examples.all();
 
       for (const button of busyButtons) {
         const indicator = await button.evaluate((element) => {
-          const style = getComputedStyle(element, '::after');
+          const range = document.createRange();
 
-          return { mask: style.maskImage, ink: style.backgroundColor, color: getComputedStyle(element).color };
+          range.selectNodeContents(element);
+          const measure = () => {
+            const bounds = element.getBoundingClientRect();
+
+            return {
+              button: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, right: bounds.right },
+              label: Array.from(range.getClientRects(), ({ left, top, right, bottom }) => ({
+                left,
+                top,
+                right,
+                bottom,
+              })),
+            };
+          };
+          const busy = measure();
+          const style = getComputedStyle(element, '::after');
+          const buttonStyle = getComputedStyle(element);
+          const inset = parseFloat(style.insetInlineEnd);
+          const end = busy.button.right - parseFloat(buttonStyle.borderInlineEndWidth) - inset;
+          const labelEnd = Math.max(...busy.label.map((rect) => rect.right));
+          const result = {
+            mask: style.maskImage,
+            ink: style.backgroundColor,
+            color: buttonStyle.color,
+            inset,
+            minInset: element.classList.contains('w-full') ? 16 : 8,
+            gap: end - parseFloat(style.width) - labelEnd,
+          };
+
+          element.setAttribute('aria-busy', 'false');
+          const idle = measure();
+          const hidden = getComputedStyle(element, '::after').visibility;
+
+          element.setAttribute('aria-busy', 'true');
+
+          return { ...result, idle, busy, hidden };
         });
 
         expect(indicator.mask).toContain('nive-loader-smil');
         expect(indicator.ink).toBe(indicator.color);
-
-        const busyBox = await button.boundingBox();
-
-        await button.evaluate((element) => element.setAttribute('aria-busy', 'false'));
-
-        const idleBox = await button.boundingBox();
-        const hidden = await button.evaluate((element) => getComputedStyle(element, '::after').visibility);
-
-        expect(idleBox).toEqual(busyBox);
-        expect(hidden).toBe('hidden');
-
-        await button.evaluate((element) => element.setAttribute('aria-busy', 'true'));
+        expect(indicator.inset).toBe(indicator.minInset);
+        expect(indicator.gap).toBeGreaterThan(0);
+        expect(indicator.idle).toEqual(indicator.busy);
+        expect(indicator.hidden).toBe('hidden');
       }
 
       await page.locator('[data-busy-examples]').screenshot({ path: info.outputPath('busy-buttons.png') });

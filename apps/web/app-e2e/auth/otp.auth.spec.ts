@@ -43,6 +43,97 @@ async function expectPinLayout(widget: Locator): Promise<void> {
   expect(layout.hitsOutside).toBe(false);
 }
 
+test('renders password PIN boxes independently of native input scrolling', { tag: '@otp' }, async ({ page }) => {
+  await signup(page);
+
+  await page.goto('/app/en/vault');
+
+  await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
+
+  await page.getByRole('button', { name: /^Use a PIN$/ }).click();
+
+  const pin = page.getByLabel('Your PIN', { exact: true });
+  const widget = pin.locator('..');
+  const slots = widget.locator('.slot');
+
+  // Force wide native password glyphs even on systems with narrower default glyphs.
+  await pin.evaluate((input) => input.style.setProperty('font-size', '512px'));
+
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+
+    await page.emulateMedia({ colorScheme: width === 390 ? 'light' : 'dark', reducedMotion: 'reduce' });
+
+    await pin.fill('');
+
+    await pin.pressSequentially('0');
+
+    await expect(slots.nth(1)).toHaveClass('slot active caret');
+
+    await pin.pressSequentially('48261');
+
+    await expect(pin).toHaveValue('048261');
+
+    await expect(slots).toHaveText(Array(6).fill('•'));
+
+    await expect(slots.last()).toHaveClass('slot active');
+
+    await expect(widget.locator('.slot.caret')).toHaveCount(0);
+
+    const scroll = await pin.evaluate((input) => {
+      input.scrollLeft = input.scrollWidth;
+
+      return input.scrollLeft;
+    });
+
+    expect(scroll).toBeGreaterThan(0);
+
+    await expectPinLayout(widget);
+
+    await expectCenteredDigits(widget);
+
+    await pin.press('Home');
+
+    await expect(slots.first()).toHaveClass('slot active caret');
+
+    // The native input receives the click at the fourth box's center.
+    const box = await slots.nth(3).boundingBox();
+    const { x, y, width: slotWidth, height } = box!;
+
+    await page.mouse.click(x + slotWidth / 2, y + height / 2);
+
+    await expect(slots.nth(3)).toHaveClass('slot active caret');
+
+    await expect(pin).toHaveJSProperty('selectionStart', 3);
+
+    await pin.press('Backspace');
+
+    await expect(pin).toHaveValue('04261');
+
+    await expect(slots.nth(2)).toHaveClass('slot active caret');
+
+    await pin.press('8');
+
+    await pin.press('ControlOrMeta+a');
+
+    await expect(widget.locator('.slot.selected')).toHaveText(Array(6).fill('•'));
+
+    await expect(slots.first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+
+    await expect(widget.locator('.slot.caret')).toHaveCount(0);
+
+    await pin.press('9');
+
+    await expect(pin).toHaveValue('9');
+
+    await expect(slots).toHaveText(['•', '', '', '', '', '']);
+
+    await expect(slots.nth(1)).toHaveClass('slot active caret');
+
+    await expect(widget.locator('.slot.selected')).toHaveCount(0);
+  }
+});
+
 for (const locale of ['en', 'es']) {
   const spanish = locale === 'es';
 
@@ -116,13 +207,35 @@ for (const locale of ['en', 'es']) {
 
       await source.evaluate((element) => element.remove());
 
-      await code.fill('999999');
+      for (const width of [390, 1366]) {
+        await page.setViewportSize({ width, height: 700 });
 
-      await code.press('ControlOrMeta+a');
+        await code.fill('999999');
 
-      await code.press('ControlOrMeta+v');
+        await code.press('ControlOrMeta+a');
 
-      await expect(code).toHaveValue('001234');
+        await code.press('ControlOrMeta+v');
+
+        await expect(code).toHaveValue('001234');
+
+        await expect(slots).toHaveText([...'001234']);
+
+        await expectPinLayout(widget);
+
+        await expectCenteredDigits(widget);
+
+        // Model the replacement event sent when the browser supplies a whole one-time code.
+        await code.evaluate((input: HTMLInputElement) => {
+          input.value = '56 78-90';
+          input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+        });
+
+        await expect(code).toHaveValue('567890');
+
+        await expect(slots).toHaveText([...'567890']);
+      }
+
+      await page.setViewportSize({ width: 320, height: 700 });
 
       expect(submitted).toBeUndefined();
 
@@ -155,9 +268,7 @@ for (const locale of ['en', 'es']) {
 
       await code.press('ControlOrMeta+a');
 
-      await code.press('ControlOrMeta+c');
-
-      await code.press('Backspace');
+      await code.press('ControlOrMeta+x');
 
       await expect(code).toHaveValue('');
 
@@ -168,6 +279,8 @@ for (const locale of ['en', 'es']) {
       await code.press('ArrowLeft');
 
       await code.press('Shift+ArrowLeft');
+
+      await expect(widget.locator('.slot.selected')).toHaveText(['3']);
 
       await code.press('7');
 

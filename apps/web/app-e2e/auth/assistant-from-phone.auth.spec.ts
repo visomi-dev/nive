@@ -84,7 +84,7 @@ async function capture(page: Page, state: string) {
     await page.screenshot({
       path: join(directory, `${width}-${colorScheme}-${state}.png`),
       animations: 'disabled',
-      style: 'app-pin-input input, #agent-review-link { color: transparent !important; }',
+      style: 'app-pin-input .slot-character, #agent-review-link { color: transparent !important; }',
     });
   }
 

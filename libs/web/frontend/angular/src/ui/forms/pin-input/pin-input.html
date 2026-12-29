@@ -2,9 +2,20 @@
   class="pin relative rounded-lg text-zinc-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-600 has-disabled:opacity-50 dark:text-zinc-50 dark:has-focus-visible:outline-blue-400"
   dir="ltr"
 >
-  <div aria-hidden="true" class="slots pointer-events-none grid">
+  @let range = selection();
+  <div aria-hidden="true" class="slots pointer-events-none grid font-mono">
     @for (slot of slots(); track slot) {
-      <span class="slot"></span>
+      <span
+        #box
+        class="slot"
+        [class.active]="slot === activeSlot()"
+        [class.caret]="range && slot === activeSlot() && range.start < digits()"
+        [class.selected]="range && slot >= range.start && slot < range.end"
+      >
+        @if (slot < value().length) {
+          <span class="slot-character" [class.masked]="masked()">{{ masked() ? '•' : value()[slot] }}</span>
+        }
+      </span>
     }
   </div>
 
@@ -20,13 +31,17 @@
     [attr.maxlength]="oneTimeCode() ? null : digits()"
     [attr.pattern]="oneTimeCode() ? null : pattern()"
     data-slot="control"
-    class="absolute inset-y-0 start-0 rounded-lg bg-transparent font-mono outline-hidden disabled:cursor-not-allowed"
-    [class.pin-complete]="value().length === digits()"
+    class="absolute inset-0 size-full rounded-lg bg-transparent outline-hidden disabled:cursor-not-allowed"
     [id]="field.controlId()"
     [attr.aria-describedby]="field.describedBy()"
     [attr.aria-invalid]="field.invalid() || !!field.manualError()?.trim() || null"
     [required]="required()"
     [disabled]="disabled()"
+    (focus)="syncSelection(control)"
+    (selectionchange)="syncSelection(control)"
+    (select)="syncSelection(control)"
+    (keyup)="syncSelection(control)"
+    (click)="placeCaret($event, control)"
     (input)="changeValue(control)"
     (paste)="paste($event)"
     (blur)="markTouched()"
