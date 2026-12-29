@@ -187,6 +187,20 @@ body:has(.document-startup-loader) {
   }
 }
 
+@utility ui-button-loader {
+  --ui-button-loader-inset: 0.5rem;
+  --ui-button-loader-space: calc(var(--ui-button-loader-inset) + 1.125rem);
+
+  &:is(.w-full, .workspace-row) {
+    --ui-button-loader-inset: 1rem;
+  }
+
+  /* Reserve space in both states and keep the label centered. */
+  &[aria-busy] {
+    padding-inline: var(--ui-button-loader-space);
+  }
+}
+
 @utility ui-focus-ring {
   outline: 2px solid transparent;
   outline-offset: 3px;
@@ -209,8 +223,8 @@ body:has(.document-startup-loader) {
   text-decoration: underline;
   text-underline-offset: 0.25em;
 
-  &[aria-busy] {
-    padding-inline-end: 1.5rem !important;
+  &.ui-button-loader[aria-busy] {
+    padding-inline-end: var(--ui-button-loader-space) !important;
   }
 }
 
@@ -328,8 +342,8 @@ body:has(.document-startup-loader) {
   overflow-wrap: anywhere;
 }
 
-.passkey-entry-button[aria-busy]::after {
-  inset-inline-end: 1rem;
+.workspace-row.ui-button-loader[aria-busy] {
+  padding-inline-end: var(--ui-button-loader-inset);
 }
 
 :is(a, button).workspace-row:hover:not(:disabled) {

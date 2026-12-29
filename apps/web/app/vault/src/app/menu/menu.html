@@ -17,7 +17,7 @@
   @switch (section) {
     @case ('index') {
       <ul class="menu-list">
-        @for (item of items; track item.path) {
+        @for (item of items(); track item.path) {
           <li>
             <a class="workspace-row ui-focus-ring" [routerLink]="item.path">
               <span class="menu-icon" aria-hidden="true">
