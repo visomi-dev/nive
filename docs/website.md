@@ -25,6 +25,11 @@ The public Terms and Conditions are a draft pending legal review.
 `src/layouts/marketing.astro` supplies social metadata and the browser privacy
 controls for the product and help pages. Both use the shared base document.
 
+`/sitemap.xml` lists the English and Spanish home, help, docs, architecture,
+component catalog, foundations and privacy pages. Both layouts use the public
+origin for canonical and language-alternate links. `/robots.txt` points to the
+sitemap and disallows crawling `/app`.
+
 `src/content/site.ts` owns localized route paths. Landing-page navigation links
 to sections on the page, and FAQs use native `details`. The homepage shows
 `EN` and `ES` with full accessible names. The alternate language uses a native
@@ -48,8 +53,8 @@ Scripts remain external for Express CSP compatibility.
 Both theme-switcher adapters share CSS keyframes: the incoming icon enters from
 below and the outgoing icon leaves above in either direction. Initial theme
 restoration does not animate, and reduced-motion preferences disable the cycle.
-The product and help pages use the configured public origin for canonical URLs
-and localized social preview images.
+The product and help pages use the configured public origin for localized social
+preview images.
 
 ## Development and checks
 
