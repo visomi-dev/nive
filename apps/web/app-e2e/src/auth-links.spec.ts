@@ -11,9 +11,9 @@ const row = (href: string): AuthLink => ({ href, alignment: 'row' });
 
 test.use({ serviceWorkers: 'block' });
 
-for (const [locale, passwordLabel] of [
-  ['en', 'Use a password'],
-  ['es', 'Usar contraseña'],
+for (const [locale, passwordLabel, privacyLabel] of [
+  ['en', 'Use a password', 'Privacy'],
+  ['es', 'Usar contraseña', 'Privacidad'],
 ]) {
   const vaultPath = (path: string) => `/app/${locale}/passkey/${path}`;
   const authPath = (path: string) => `/app/${locale}/auth/${path}`;
@@ -60,6 +60,18 @@ for (const [locale, passwordLabel] of [
 
             await expect(main.locator('form').getByRole('link')).toHaveCount(0);
 
+            await expect(links).toHaveCount(destinations.length + 1);
+
+            const privacy = links.last();
+
+            await expect(main.getByRole('link', { name: privacyLabel, exact: true })).toHaveCount(1);
+
+            await expect(privacy).toHaveAccessibleName(privacyLabel);
+
+            await expect(privacy).toHaveAttribute('href', new URL(`/${locale}/privacy/`, page.url()).href);
+
+            await expect(privacy).toHaveCSS('min-height', '44px');
+
             await checkLinks(title, links, destinations, primary, minimumGap);
 
             await page.screenshot({
@@ -94,7 +106,7 @@ for (const [locale, passwordLabel] of [
           await checkPage(
             entry,
             'passkey-sign-in',
-            [row(authPath('sign-in/password')), row(recovery), { href: signUp }],
+            [row(authPath('sign-in/password')), row(recovery), { href: signUp, alignment: 'center' }],
             main.getByRole('button'),
           );
 
@@ -187,6 +199,10 @@ async function checkPasswordFocus(page: Page, submit: Locator, links: Locator): 
     await expect(link).toHaveCSS('outline-style', 'solid');
   }
 
+  await page.keyboard.press('Shift+Tab');
+
+  await expect(links.nth(1)).toBeFocused();
+
   await expect(email).toHaveValue('synthetic@example.test');
 
   await expect(password).toHaveValue('synthetic test passphrase');
@@ -201,8 +217,6 @@ async function checkLinks(
   primary?: Locator,
   minimumGap = 0,
 ): Promise<void> {
-  await expect(links).toHaveCount(destinations.length);
-
   const { left: titleX } = await textBounds(title);
   let previousBottom: number | undefined;
 

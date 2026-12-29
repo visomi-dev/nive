@@ -221,6 +221,27 @@ test(
 
         await expect(header.getByRole('link')).toHaveCount(1);
 
+        const back = page.getByRole('main').getByRole('link', { name: /^(Back to menu|Volver al menú)$/ });
+        const geometry = await Promise.all(
+          [
+            header.getByRole('img', { name: 'Nive' }),
+            header.getByRole('navigation'),
+            back,
+            page.getByRole('heading', { level: 1 }),
+          ].map((locator) => locator.boundingBox()),
+        );
+        const [logo, language, backLink, heading] = geometry;
+
+        expect(Math.abs(logo!.y + logo!.height / 2 - (language!.y + language!.height / 2))).toBeLessThan(1);
+        expect(logo!.width).toBe(36);
+        expect(backLink!.x).toBeCloseTo(heading!.x);
+        expect(backLink!.y).toBeGreaterThan(language!.y + language!.height);
+        expect(heading!.y).toBeGreaterThan(backLink!.y + backLink!.height);
+
+        await expect(header.getByRole('navigation').getByRole('link')).toHaveCount(1);
+
+        await expect(header.locator('[data-theme-switcher]')).toBeEnabled();
+
         await expect(targets).toHaveCount(targetCount);
 
         await page.evaluate(() => document.fonts.ready);

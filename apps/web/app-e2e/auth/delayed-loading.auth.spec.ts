@@ -27,9 +27,14 @@ const invitation = new URLSearchParams({ tenantId, scopeId, id: randomUUID(), se
 const accountOutput = join(workspaceRoot, 'dist/apps/web/app/browser/en');
 
 async function capture(page: Page, area: string, theme: string, state: string): Promise<void> {
-  if (shotDirectory) {
-    await page.screenshot({ path: `${shotDirectory}/${area}-${theme}-${state}.png` });
+  if (!shotDirectory) {
+    return;
   }
+
+  const width = page.viewportSize()?.width;
+  const size = width === 390 ? '' : `-${width}`;
+
+  await page.screenshot({ path: `${shotDirectory}/${area}-${theme}-${state}${size}.png` });
 }
 
 async function observeLayout(page: Page) {
@@ -90,7 +95,17 @@ async function checkWait(page: Page, screen: Screen, theme: string, scenario: Sc
 
   const title = page.getByRole('heading', { name: screen.heading, exact: true });
   const loader = page.locator('[data-loading-skeleton]');
-  let headingBox;
+  const privacy =
+    screen.area === 'household-join'
+      ? page.getByRole('main').getByRole('link', { name: 'Privacy', exact: true })
+      : null;
+  const positions = async () => {
+    const headingBox = await title.boundingBox();
+    const privacyBox = await privacy?.boundingBox();
+
+    return { headingBox, privacyBox };
+  };
+  let initial;
 
   try {
     await page.goto(screen.url, { waitUntil: 'domcontentloaded' });
@@ -108,9 +123,13 @@ async function checkWait(page: Page, screen: Screen, theme: string, scenario: Sc
       await Promise.all([...document.fonts].map((font) => font.load()));
     });
 
-    const pendingHeading = await title.boundingBox();
+    if (privacy) {
+      await expect(privacy).toBeVisible();
+    }
 
-    headingBox = pendingHeading;
+    const pendingPositions = await positions();
+
+    initial = pendingPositions;
 
     await observeLayout(page);
 
@@ -121,9 +140,9 @@ async function checkWait(page: Page, screen: Screen, theme: string, scenario: Sc
 
       await expect(loader.getByRole('status')).toHaveText('Loading…');
 
-      const loadingHeading = await title.boundingBox();
+      const during = await positions();
 
-      expect(loadingHeading).toEqual(headingBox);
+      expect(during).toEqual(initial);
 
       await capture(page, screen.area, theme, 'after');
     }
@@ -143,9 +162,9 @@ async function checkWait(page: Page, screen: Screen, theme: string, scenario: Sc
 
   await expect(loader).toHaveCount(0);
 
-  const settledHeading = await title.boundingBox();
+  const settled = await positions();
 
-  expect(settledHeading).toEqual(headingBox);
+  expect(settled).toEqual(initial);
 
   const shifts = await page.evaluate(async () => {
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -357,6 +376,17 @@ for (const theme of ['light', 'dark'] as const) {
 
         await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
 
+        const household: Screen = {
+          area: 'household-join',
+          url: surfacePath('vault', `/app/en/household/invite#${invitation}`),
+          endpoint: /\/devices\/household\/invites\/[^/]+\/enrollment$/,
+          heading: 'You’re invited to a Household',
+          content: page.getByRole('button', { name: 'Accept invitation' }),
+          response: {
+            expiresAt: '2099-01-01T00:00:00Z',
+            key: { product: 'nive', domain: 'household', generation: 1, scope: { kind: 'tenant', tenantId } },
+          },
+        };
         const screens: Screen[] = [
           {
             area: 'account-sessions',
@@ -365,17 +395,7 @@ for (const theme of ['light', 'dark'] as const) {
             heading: 'Sessions',
             content: page.getByRole('heading', { name: 'Current session', exact: true }),
           },
-          {
-            area: 'household-join',
-            url: surfacePath('vault', `/app/en/household/invite#${invitation}`),
-            endpoint: /\/devices\/household\/invites\/[^/]+\/enrollment$/,
-            heading: 'You’re invited to a Household',
-            content: page.getByRole('button', { name: 'Accept invitation' }),
-            response: {
-              expiresAt: '2099-01-01T00:00:00Z',
-              key: { product: 'nive', domain: 'household', generation: 1, scope: { kind: 'tenant', tenantId } },
-            },
-          },
+          household,
         ];
 
         for (const screen of screens) {
@@ -383,7 +403,64 @@ for (const theme of ['light', 'dark'] as const) {
             await test.step(`${screen.area} ${scenario}`, () => checkWait(page, screen, theme, scenario));
           }
         }
+
+        await page.setViewportSize({ width: 1366, height: 768 });
+
+        await test.step('household-join long on desktop', () => checkWait(page, household, theme, 'long'));
       },
     );
   });
 }
+
+async function checkPrivacyAfterLoading(page: Page, path: string, endpoint: string, loading: string, label: string) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+
+  await page.route(endpoint, async (route) => {
+    await pending;
+
+    await route.continue();
+  });
+
+  const privacy = page.locator('app-auth-shell app-privacy-link a');
+
+  try {
+    await page.goto(path);
+
+    await expect(page.getByRole('main').getByText(loading, { exact: true })).toBeAttached();
+
+    await expect(privacy).toHaveCSS('visibility', 'hidden');
+  } finally {
+    release();
+  }
+
+  await expect(page.getByLabel(label, { exact: true })).toBeEditable();
+
+  return privacy;
+}
+
+test('reveals Privacy once reauthentication is ready', { tag: '@session' }, async ({ page }) => {
+  await signup(page);
+
+  const privacy = await checkPrivacyAfterLoading(
+    page,
+    '/app/en/auth/reauthenticate',
+    '**/api/auth/methods',
+    'Loading…',
+    'Current password',
+  );
+
+  await expect(privacy).toBeVisible();
+});
+
+test('reveals Privacy once passkey recovery is ready', { tag: '@session' }, async ({ page }) => {
+  const privacy = await checkPrivacyAfterLoading(
+    page,
+    '/app/en/passkey/recovery',
+    '**/api/auth/session',
+    'Loading page…',
+    'Email address',
+  );
+
+  await expect(privacy).toBeVisible();
+});

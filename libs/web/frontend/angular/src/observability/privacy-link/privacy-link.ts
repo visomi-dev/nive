@@ -13,6 +13,7 @@ import {
 import { webOrigin } from '../../shared/web-surface';
 import { Link, NavItem } from '../../ui';
 
+import type { LinkVariant } from '@visomi-stack/web-frontend-ui';
 import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
 @Component({
@@ -35,7 +36,9 @@ import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
         <span data-slot="label">{{ policyLabel }}</span>
       </a>
     } @else {
-      <a appUI class="inline-flex min-h-11 items-center" [href]="url()">{{ label }}</a>
+      <a appUI class="inline-flex min-h-11 min-w-11 items-center justify-center" [variant]="variant()" [href]="url()">
+        {{ label }}
+      </a>
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +53,7 @@ export class PrivacyLink {
   protected readonly policyLabel = browserPrivacyCopy[this.locale].privacyPolicy;
 
   readonly placement = input<'inline' | 'sidebar'>('inline');
+  readonly variant = input<LinkVariant>('default');
   readonly compact = input(false, { transform: booleanAttribute });
 
   private readonly publicLink = afterNextRender(() => {

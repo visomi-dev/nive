@@ -89,7 +89,7 @@
       <button
         appUI
         type="submit"
-        class="ui-quiet-action self-start"
+        class="w-full"
         [disabled]="action.busy() && !(action.pending() === 'password')"
         i18n="@@authSavePassword"
         [uiBusy]="action.pending() === 'password'"

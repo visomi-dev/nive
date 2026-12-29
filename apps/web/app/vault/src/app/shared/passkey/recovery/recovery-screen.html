@@ -1,5 +1,8 @@
 <app-auth-shell>
-  <section class="grid min-w-0 gap-4 [&_form_button]:min-h-12">
+  <section
+    class="grid min-w-0 gap-4 [&_form_button]:min-h-12"
+    [attr.data-auth-loading]="step() === 'open' && !action.error() ? '' : null"
+  >
     @for (current of [step()]; track current) {
       <h1 appUI appNavigationHeading [appHeadingFocus]="current !== 'open' && current !== 'email'">
         @switch (current) {

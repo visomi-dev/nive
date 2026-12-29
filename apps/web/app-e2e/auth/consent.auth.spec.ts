@@ -72,7 +72,9 @@ test(
     const email = page.locator('#password-email');
     const password = page.locator('#account-password');
     const submit = page.locator('form button[type="submit"]');
-    const privacy = page.getByRole('contentinfo').getByRole('link', { name: 'Privacidad', exact: true });
+    const privacy = page.getByRole('main').getByRole('link', { name: 'Privacidad', exact: true });
+
+    await expect(page.getByRole('link', { name: 'Privacidad', exact: true })).toHaveCount(1);
 
     await email.focus();
 

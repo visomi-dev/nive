@@ -7,6 +7,12 @@
   background: var(--nive-canvas);
 }
 
+@media (width >= 64rem) {
+  .entry-cover {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
 .opening-field,
 .opening-mark {
   position: fixed;

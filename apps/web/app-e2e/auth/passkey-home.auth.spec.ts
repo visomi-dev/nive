@@ -43,12 +43,17 @@ type EntryEvidence = {
   activatedWhileMoving?: boolean;
 };
 
-test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const mobileViewport = { width: 390, height: 844 };
+
+test.use({ viewport: mobileViewport, deviceScaleFactor: 2 });
 
 async function enter(page: Page, colorScheme: 'light' | 'dark', motion: 'reduce' | 'no-preference' = 'no-preference') {
+  const viewport = page.viewportSize()!;
   const signup = await shortSignup(page, 'passkey', 'en', false);
 
   await saveShortPlan(page, signup);
+
+  await page.setViewportSize(viewport);
 
   await logout(page);
 
@@ -148,6 +153,10 @@ async function enter(page: Page, colorScheme: 'light' | 'dark', motion: 'reduce'
           const balance = header.querySelector('.home-balance strong');
           const range = document.createRange();
           const paint = path && getComputedStyle(path);
+          const body = document.querySelector('app-home .home-body')!;
+          const bodyStyle = getComputedStyle(body);
+          const animatedBody =
+            bodyStyle.display === 'contents' ? getComputedStyle(body.querySelector('.home-actions')!) : bodyStyle;
 
           if (balance) {
             range.selectNodeContents(balance);
@@ -160,7 +169,7 @@ async function enter(page: Page, colorScheme: 'light' | 'dark', motion: 'reduce'
             mask: homeMark ? getComputedStyle(homeMark).maskImage : undefined,
             balanceFontReady: document.fonts.check('800 1rem Manrope'),
             balanceWidth: balance ? range.getBoundingClientRect().width : 0,
-            bodyOpacity: Number(getComputedStyle(document.querySelector('app-home .home-body')!).opacity),
+            bodyOpacity: Number(animatedBody.opacity),
           };
         });
       };
@@ -378,7 +387,10 @@ const expenseActivations = {
 };
 
 test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'] }, () => {
-  for (const colorScheme of ['light', 'dark'] as const) {
+  for (const [colorScheme, slowViewport] of [
+    ['light', { width: 1366, height: 768 }],
+    ['dark', mobileViewport],
+  ] as const) {
     test(`paints the mark and balance on the first frame of a fast ${colorScheme} entry`, async ({
       page,
       browserName,
@@ -416,6 +428,8 @@ test.describe('opening Home with a passkey', { tag: ['@sign-in', '@vault-unlock'
     }) => {
       // eslint-disable-next-line playwright/no-skipped-test
       test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF');
+
+      await page.setViewportSize(slowViewport);
 
       const button = await enter(page, colorScheme);
       const release = await holdDirectory(page);
