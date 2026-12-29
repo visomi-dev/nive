@@ -41,6 +41,29 @@ const redirect = await request('/');
 
 assert.equal(redirect.status, 302);
 assert.equal(new URL(redirect.headers.get('location'), origin).pathname, '/es/');
+
+const sitemap = await request('/sitemap.xml', { check: 'public sitemap' });
+
+assert.equal(sitemap.status, 200);
+assert.equal(sitemap.headers.get('content-type'), 'application/xml; charset=utf-8');
+
+const sitemapText = await sitemap.text();
+
+assert.match(sitemapText, /<urlset\b/);
+
+const robots = await request('/robots.txt', { check: 'public robots.txt' });
+
+assert.equal(robots.status, 200);
+assert.match(robots.headers.get('content-type'), /^text\/plain(?:\s*;|$)/i);
+
+const robotsText = await robots.text();
+
+assert.deepEqual(robotsText.trimEnd().split(/\r?\n/), [
+  'User-agent: *',
+  'Disallow: /app',
+  `Sitemap: ${new URL('/sitemap.xml', origin).href}`,
+]);
+
 const foreignApi = await request('/api/auth/sessions', { target: vaultOrigin });
 
 assert.equal(foreignApi.status, 404);

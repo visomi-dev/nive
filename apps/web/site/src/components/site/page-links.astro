@@ -1,0 +1,14 @@
+---
+import { siteLocales, sitePath, type SiteLocale, type SitePage } from '../../content/site';
+import { getSiteOrigin } from '../../site-origin';
+
+type Props = { locale: SiteLocale; page: SitePage };
+const { locale, page } = Astro.props;
+const origin = getSiteOrigin(Astro);
+---
+
+<link rel="canonical" href={new URL(sitePath(locale, page), origin)} />
+
+{siteLocales.map((language) => (
+  <link rel="alternate" hreflang={language} href={new URL(sitePath(language, page), origin)} />
+))}

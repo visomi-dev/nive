@@ -1,7 +1,8 @@
 import { en } from './en';
 import { es } from './es';
 
-export type SiteLocale = 'en' | 'es';
+export const siteLocales = ['en', 'es'] as const;
+export type SiteLocale = (typeof siteLocales)[number];
 export type SitePage = 'home' | 'help' | 'architecture' | 'docs' | 'ui' | 'foundations' | 'privacy' | 'terms';
 
 export const repositoryUrl = 'https://github.com/visomi-dev/nive';
