@@ -37,9 +37,7 @@ async function capture(page: Page, scene: string, anchor: Locator) {
 
     await anchor.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
 
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-
-    expect(scrollWidth).toBeLessThanOrEqual(width);
+    await expectViewportFits(page, width);
 
     await page.screenshot({
       path: join(shots, `${scene}-es-${width}x${height}-${scheme}.png`),
@@ -52,17 +50,35 @@ async function capture(page: Page, scene: string, anchor: Locator) {
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
-function syntheticInvoice() {
+const sampleConcepts = `
+  <c:Concepto Descripcion="Frijol de prueba" Cantidad="2" Importe="10.00"/>
+  <c:Concepto Descripcion="Jabón de prueba" Cantidad="1" Importe="3.00"/>`;
+
+function syntheticInvoice(concepts = sampleConcepts, total = '15.00') {
   return Buffer.from(`<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0"
-    TipoDeComprobante="I" MetodoPago="PUE" Moneda="MXN" Total="15.00" Fecha="${localCalendarDate()}T08:00:00">
+    TipoDeComprobante="I" MetodoPago="PUE" Moneda="MXN" Total="${total}" Fecha="${localCalendarDate()}T08:00:00">
     <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
-    <c:Conceptos>
-      <c:Concepto Descripcion="Frijol de prueba" Cantidad="2" Importe="10.00"/>
-      <c:Concepto Descripcion="Jabón de prueba" Cantidad="1" Importe="3.00"/>
-    </c:Conceptos>
+    <c:Conceptos>${concepts}</c:Conceptos>
     <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
       UUID="${crypto.randomUUID()}"/></c:Complemento>
   </c:Comprobante>`);
+}
+
+async function expectTouchTarget(target: Locator) {
+  const dimensions = await target.evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+
+    return { width, height };
+  });
+
+  expect(dimensions.width).toBeGreaterThanOrEqual(44);
+  expect(dimensions.height).toBeGreaterThanOrEqual(44);
+}
+
+async function expectViewportFits(page: Page, width: number) {
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+  expect(scrollWidth).toBeLessThanOrEqual(width);
 }
 
 async function unlockSpanish(page: Page, heading: Locator, code = pin) {
@@ -85,7 +101,7 @@ test(
     tag: ['@personal-import', '@personal', '@household'],
   },
   async ({ page }, info) => {
-    test.setTimeout(300_000);
+    test.setTimeout(360_000);
 
     await signup(page);
 
@@ -179,19 +195,93 @@ test(
     await page.getByRole('button', { name: 'Editar', exact: true }).click();
 
     const editor = page.locator('app-expense-items-editor');
-    const categories = editor.getByLabel('Categoría (opcional)', { exact: true });
+    const rows = editor.locator('details details');
+    const summaries = rows.locator('summary');
+    const names = editor.getByLabel('Nombre del artículo', { exact: true });
+    const category = rows.nth(1).getByLabel('Categoría (opcional)', { exact: true });
+    const add = editor.getByRole('button', { name: 'Agregar artículo', exact: true });
+    const save = page.getByRole('button', { name: 'Guardar cambios', exact: true });
 
-    await categories.nth(1).fill('Limpieza');
+    await expect(summaries).toHaveText([/Frijol de prueba.*×2.*\$10/, /Jabón de prueba.*×1.*\$3/]);
+
+    await expect(names).toHaveCount(0);
+
+    // Reach the row by keyboard: Firefox does not show the focus ring for scripted focus after a click.
+    await summaries.first().focus();
+
+    await summaries.first().press('Tab');
+
+    await expect(summaries.nth(1)).toBeFocused();
+
+    await summaries.nth(1).press('Space');
+
+    await expect(rows.nth(1)).toHaveJSProperty('open', true);
+
+    await expect(summaries.nth(1).and(page.locator(':focus-visible'))).not.toHaveCSS(
+      'outline-color',
+      'rgba(0, 0, 0, 0)',
+    );
+
+    await category.fill('Limpieza');
+
+    await add.focus();
+
+    await add.press('Enter');
+
+    const draft = rows.nth(2);
+    const draftName = draft.getByLabel('Nombre del artículo', { exact: true });
+    const remove = draft.getByRole('button', { name: 'Quitar artículo', exact: true });
+
+    await expect(draftName).toBeFocused();
+
+    await expectTouchTarget(draftName);
+
+    await expectTouchTarget(add);
+
+    await expectTouchTarget(remove);
+
+    await draftName.fill('Artículo incompleto');
+
+    await draft.locator('summary').click();
+
+    await expect(draft).toHaveJSProperty('open', false);
+
+    await save.click();
+
+    const invalid = 'Revisa el nombre, la cantidad y el monto de cada artículo.';
+    const rowMessage = draft.locator(':scope > [aria-live="polite"]');
+
+    await expect(rows.nth(1)).toHaveJSProperty('open', true);
+
+    await expect(draft).toHaveJSProperty('open', true);
+
+    await expect(rowMessage).toHaveText(invalid);
+
+    await expect(rowMessage).toBeInViewport();
+
+    await expect(draft.locator('summary')).toBeFocused();
+
+    await expect(draft.locator('summary')).toHaveAccessibleDescription(invalid);
+
+    await remove.focus();
+
+    await remove.press('Enter');
+
+    await expect(rows).toHaveCount(2);
+
+    await expect(summaries.nth(1)).toBeFocused();
 
     await page.getByLabel('Categoría', { exact: true }).fill('Despensa');
 
-    await capture(page, 'edit-items', categories.nth(1));
+    await capture(page, 'edit-items', summaries.nth(1));
 
-    await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    await save.click();
 
     await expect(detail.getByText(/Jabón de prueba.*Limpieza/)).toBeVisible(householdSync);
 
     const movementDetail = page.url();
+
+    await waitForRequestWindow(20);
 
     await page.goto('/app/es/personal/budget');
 
@@ -255,5 +345,86 @@ test(
     await use.click();
 
     await expect(price).toHaveValue('5.00');
+
+    await waitForRequestWindow(20);
+
+    await page.goto('/app/es/personal/movements/add/import');
+
+    await unlockSpanish(page, input);
+
+    const longName = 'Avena integral de prueba con manzana, almendras y canela';
+    const concepts = Array.from({ length: 40 }, (_, index) => {
+      const name = index === 0 ? longName : `Artículo de prueba ${index + 1}`;
+
+      return `<c:Concepto Descripcion="${name}" Cantidad="2" Importe="5.00"/>`;
+    }).join('');
+    const longFile = info.outputPath('factura-40-articulos.xml');
+
+    await writeFile(longFile, syntheticInvoice(concepts, '200.00'));
+
+    await input.setInputFiles(longFile);
+
+    await expect(review.getByText('Artículos en la factura · 40', { exact: true })).toBeVisible();
+
+    await destination.selectOption({ label: `${accountName} (MXN)` });
+
+    await review.getByRole('radio', { name: 'Confirmar pago y agregar movimiento', exact: true }).check();
+
+    await review.getByRole('button', { name: 'Revisar valores exactos', exact: true }).click();
+
+    await review.getByRole('button', { name: 'Aprobar y guardar importación', exact: true }).click();
+
+    await expect(movements).toBeVisible(householdSync);
+
+    await movements.click();
+
+    await page.getByRole('link', { name: new RegExp(longName) }).click();
+
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+
+    await expect(summaries).toHaveCount(40);
+
+    await expect(editor.locator('details details[open]')).toHaveCount(0);
+
+    await expect(names).toHaveCount(0);
+
+    await capture(page, 'edit-long-items', summaries.first());
+
+    await page.setViewportSize({ width: 320, height: 700 });
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+
+      await expect(page.locator(scheme === 'dark' ? 'app-root.dark' : 'app-root:not(.dark)')).toHaveCount(1);
+
+      await expectTouchTarget(summaries.first());
+
+      await expect(summaries.first()).toContainText(/×2.*\$5/);
+
+      await expectViewportFits(page, 320);
+
+      await editor.locator('summary').first().focus();
+
+      await editor.locator('summary').first().press('Tab');
+
+      await expect(summaries.first()).toBeFocused();
+
+      await summaries.first().press('Enter');
+
+      await expect(names).toHaveCount(1);
+
+      await expect(names.first()).toHaveValue(longName);
+
+      await expect(summaries.first().and(page.locator(':focus-visible'))).not.toHaveCSS(
+        'outline-color',
+        'rgba(0, 0, 0, 0)',
+      );
+
+      await expectViewportFits(page, 320);
+
+      await summaries.first().press('Space');
+
+      await expect(names).toHaveCount(0);
+    }
   },
 );

@@ -14,21 +14,17 @@ export function householdEntryChange(
 
   if (kind === 'expense') {
     const group = String(fields.get('group') ?? '').trim();
-    const account = fields.has('account') ? String(fields.get('account')).trim() || null : undefined;
-    const expense = { ...common, payerId: memberId, description, ...(items && { items }), ...(account && { account }) };
+    const account = accountLabel(fields);
+    const expense = { ...common, payerId: memberId, description };
 
     return entry
       ? {
           kind: 'edit-expense',
-          value: {
-            ...expense,
-            group: group || null,
-            account,
-          },
+          value: { ...expense, group: group || null, account, ...editedExpenseItems(entry, items) },
         }
       : {
           kind: 'add-expense',
-          value: { ...expense, ...(group && { group }) },
+          value: { ...expense, ...(group && { group }), ...(account && { account }), ...(items?.length && { items }) },
         };
   }
 
@@ -36,6 +32,21 @@ export function householdEntryChange(
     kind: entry ? 'edit-contribution' : 'add-contribution',
     value: { ...common, memberId, note: description || undefined },
   };
+}
+
+// An absent field leaves the saved label alone. An empty one clears it.
+function accountLabel(fields: FormData): string | null | undefined {
+  const value = fields.get('account');
+
+  return value === null ? undefined : String(value).trim() || null;
+}
+
+function editedExpenseItems(entry: HouseholdExpense | HouseholdContribution, items: HouseholdExpense['items']) {
+  if (items?.length === 0 && householdExpenseItemsFor(entry)?.length) {
+    return { items: null };
+  }
+
+  return items ? { items } : {};
 }
 
 export function householdEntryValidationError(error: unknown): string | undefined {

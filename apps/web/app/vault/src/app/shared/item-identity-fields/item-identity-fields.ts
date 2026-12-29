@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output, viewChild, type ElementRef } from '@angular/core';
 import { Field, Input } from '@nive/web-angular/ui';
 
 @Component({
@@ -38,6 +38,8 @@ import { Field, Input } from '@nive/web-angular/ui';
   `,
 })
 export class ItemIdentityFields {
+  private readonly nameField = viewChild.required<ElementRef<HTMLInputElement>>('nameField');
+
   readonly prefix = input.required<string>();
   readonly name = input('');
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
@@ -47,4 +49,8 @@ export class ItemIdentityFields {
   readonly nameRequired = input(false, { alias: 'name-required' });
   readonly nameEdited = output<string>();
   readonly quantityEdited = output<string>();
+
+  focusName(): void {
+    this.nameField().nativeElement.focus();
+  }
 }
