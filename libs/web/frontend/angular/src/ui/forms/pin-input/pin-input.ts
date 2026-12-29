@@ -7,7 +7,9 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 
 import { Field } from '../field/field';
@@ -20,10 +22,14 @@ import { Field } from '../field/field';
 })
 export class PinInput {
   private readonly control = viewChild.required<ElementRef<HTMLInputElement>>('control');
+  private readonly boxes = viewChildren<ElementRef<HTMLElement>>('box');
 
   protected readonly field = inject(Field);
 
+  protected readonly selection = signal<{ start: number; end: number } | null>(null);
+
   readonly digits = input(6);
+
   protected readonly slots = computed(() => Array.from({ length: this.digits() }, (_, index) => index));
 
   readonly minlength = input<number>();
@@ -31,11 +37,19 @@ export class PinInput {
   protected readonly pattern = computed(() => `[0-9]{${this.minDigits()},${this.digits()}}`);
 
   readonly autocomplete = input<'off' | 'one-time-code'>('off');
+
   protected readonly oneTimeCode = computed(() => this.autocomplete() === 'one-time-code');
+  protected readonly activeSlot = computed(() => {
+    const selection = this.selection();
+
+    return selection && selection.start === selection.end ? Math.min(selection.start, this.digits() - 1) : -1;
+  });
+
+  readonly type = input<'password' | 'text'>('password');
+  protected readonly masked = computed(() => this.type() === 'password');
 
   readonly disabled = input(false);
   readonly required = input(false, { transform: booleanAttribute });
-  readonly type = input<'password' | 'text'>('password');
   readonly name = input<string>();
   readonly value = input('');
   readonly touch = output<void>();
@@ -44,6 +58,34 @@ export class PinInput {
 
   focus(options?: FocusOptions): void {
     this.control().nativeElement.focus(options);
+  }
+
+  protected syncSelection(control: HTMLInputElement): void {
+    if (control.ownerDocument.activeElement !== control) {
+      return;
+    }
+
+    const start = control.selectionStart ?? control.value.length;
+    const end = control.selectionEnd ?? start;
+    const previous = this.selection();
+
+    if (previous?.start !== start || previous.end !== end) {
+      this.selection.set({ start, end });
+    }
+  }
+
+  protected placeCaret(event: MouseEvent, control: HTMLInputElement): void {
+    // Preserve native range selection by dragging, extending or clicking more than once.
+    if (event.detail !== 1 || event.shiftKey || control.selectionStart !== control.selectionEnd) {
+      return;
+    }
+
+    const boxes = this.boxes();
+    const index = boxes.findIndex((box) => event.clientX < box.nativeElement.getBoundingClientRect().right);
+    const caret = Math.min(index === -1 ? boxes.length - 1 : index, control.value.length);
+
+    control.setSelectionRange(caret, caret);
+    this.syncSelection(control);
   }
 
   protected changeValue(control: HTMLInputElement): void {
@@ -61,6 +103,7 @@ export class PinInput {
       control.setSelectionRange(caret, caret);
     }
 
+    this.syncSelection(control);
     this.valueChange.emit(value);
 
     if (value.length === this.digits() && /^[0-9]+$/.test(value)) {
@@ -96,6 +139,7 @@ export class PinInput {
   }
 
   protected markTouched(): void {
+    this.selection.set(null);
     this.touch.emit();
   }
 
@@ -106,9 +150,12 @@ export class PinInput {
       const control = this.control().nativeElement;
       const value = this.value();
 
-      if (control.value !== value) {
-        control.value = value;
+      if (control.value === value) {
+        return;
       }
+
+      control.value = value;
+      this.syncSelection(control);
     },
   });
 }
