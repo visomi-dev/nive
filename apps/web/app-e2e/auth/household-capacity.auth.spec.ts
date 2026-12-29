@@ -5,7 +5,7 @@ import { localCalendarDate } from '@nive/finance';
 import { householdBlockEntryLimit } from '@nive/household';
 import { z } from 'zod';
 
-import { authClientHeaders, expect, test, signup } from './support/fixtures';
+import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   addExpense,
   createHousehold,
@@ -80,6 +80,8 @@ test(
       const approval = new URL(approvalUrl);
       const scopeId = z.uuid().parse(approval.searchParams.get('scopeId'));
       const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
+
+      await waitForRequestWindow();
 
       await owner.goto(approval.href);
 

@@ -9255,7 +9255,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdPreviousPage" datatype="html">
-        <source> Previous page </source>
+        <source> Previous </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">311,313</context>
@@ -9269,7 +9269,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdNextPage" datatype="html">
-        <source> Next page </source>
+        <source> Next </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">324,325</context>

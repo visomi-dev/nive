@@ -502,15 +502,15 @@ it('renders one page of month entries and returns to page one on a month change'
 
   const first = entries()[0].getAttribute('href');
 
-  await click('Next page');
+  await click('Next');
 
   expect(entries()).toHaveLength(25);
   expect(entries()[0].getAttribute('href')).not.toBe(first);
 
-  await click('Next page');
+  await click('Next');
 
   expect(entries()).toHaveLength(10);
-  expect(button('Next page')?.disabled).toBe(true);
+  expect(button('Next')?.disabled).toBe(true);
 
   host.querySelector<HTMLButtonElement>('button[aria-label="Previous month"]')!.click();
 
