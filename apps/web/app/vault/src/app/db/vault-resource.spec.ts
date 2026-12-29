@@ -2,6 +2,7 @@
 import {
   addAccount,
   emptyLedger,
+  parseLedger,
   personalLedgerObjectId,
   postMovement,
   renameAccount,
@@ -1150,6 +1151,41 @@ it('reuses verified blocks on unchanged reads and protects them from caller muta
   expect(f.vault.readTextEnvelope.mock.calls).toEqual([[f.envelope], [f.envelope]]);
   expect(f.resource.object()).toBe(before);
   expect(before.text).toBe(JSON.stringify(f.ledger));
+});
+
+it('reconciles the reopened Personal writer before clearing a confirmed outbox entry', async () => {
+  const f = await personalBlocksFixture();
+  const accepted = { ...pendingBatch(f), writes: [{ envelope: f.envelope, expectedRevision: 0 }] };
+
+  Object.assign(f.initial, { cursor: 1, checkpoint: f.checkpoint });
+  f.storage.pending.mockResolvedValue(accepted);
+  f.storage.pendingEntry.mockResolvedValue({ version: 2, value: accepted, seen: true });
+  f.storage.pendingSeen.mockResolvedValue(true);
+  f.storage.acknowledged.mockImplementation(async () => f.enqueue(undefined));
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, { mode: 'verify' });
+
+  expect(f.resource.pending()).toBe(true);
+
+  await f.resource.synchronize(f.target);
+
+  expect(f.resource.synchronized()).toBe(true);
+  expect(f.resource.pending()).toBe(false);
+  expect(f.resource.conflict()).toBe(false);
+  expect(f.resource.verifiedCursor()).toBe(1);
+
+  const after = { ...f.ledger, ownerRfc: 'QQQ010101Q90' };
+
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+
+  const saved = f.resource.object()!;
+
+  expect(saved.revision).toBe(2);
+  expect(parseLedger(JSON.parse(saved.text!)).ownerRfc).toBe(after.ownerRfc);
+  expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), accepted.operationId);
+  expect(
+    f.api.vault.mock.calls.filter(([path]) => path.includes('/sync/')).map(([path]) => path.split('/').at(-1)),
+  ).toEqual(['pull']);
 });
 
 it('decrypts only the index and changed block on the post-save read', async () => {

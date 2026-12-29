@@ -468,17 +468,10 @@ async function flushVaultWrite(
 ) {
   const { operationId } = pending;
   const previouslySeen = await storage.pendingSeen(id, operationId);
-
-  if (previouslySeen) {
-    await storage.acknowledged(id, operationId);
-
-    return;
-  }
-
-  const needsRebase = await storage.requiresRebase(id, operationId);
+  const skipPush = await (previouslySeen || storage.requiresRebase(id, operationId));
   let conflict: Error | undefined;
 
-  if (!needsRebase) {
+  if (!skipPush) {
     try {
       await replica.flush(backed, operationId);
 
@@ -495,6 +488,7 @@ async function flushVaultWrite(
     }
   }
 
+  // A reopened replica still needs to reconcile its writer before clearing a confirmed outbox entry.
   await pullVaultPages(replica, backed, current);
 
   const seen = await storage.pendingSeen(id, operationId);
