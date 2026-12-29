@@ -281,6 +281,41 @@
         <app-ledger-months [months]="months()" [month]="currentMonth()" (monthSelected)="setMonth($event)" />
       }
 
+      @if (householdSpending(); as shared) {
+        @if (shared.totals.length) {
+          <section
+            class="mt-3 grid gap-2 rounded-xl border border-current/15 p-3"
+            aria-labelledby="personal-household-spending"
+          >
+            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 appUI uiSize="sm" id="personal-household-spending">
+                <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+              </h2>
+
+              <time class="text-sm" [attr.datetime]="householdMonth()">{{ householdMonth() | ledgerDate: true }}</time>
+            </div>
+
+            <ul class="flex flex-wrap gap-x-4 gap-y-1 font-semibold tabular-nums">
+              @for (row of shared.totals; track row.currency) {
+                <li>{{ row.minor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}</li>
+              }
+            </ul>
+
+            <dl class="grid gap-1">
+              @for (row of shared.accounts; track row.accountId) {
+                <div class="flex flex-wrap justify-between gap-x-3">
+                  <dt class="min-w-0">{{ row.accountName }}</dt>
+
+                  <dd class="ms-auto tabular-nums">
+                    {{ row.minor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+      }
+
       @if (route.routed && ledger.movements.length) {
         <div id="personal-movement-filters" [hidden]="!filtersOpen()">
           <ng-container [ngTemplateOutlet]="filters" />
@@ -314,6 +349,11 @@
                   <span class="block text-sm text-zinc-600 dark:text-zinc-300">
                     <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
                     · {{ source?.name }}
+                    @if (movementReportKind(entry) === 'household-expense') {
+                      ·
+                      <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+                    }
+
                     @if (entry.voided) {
                       ·
                       <ng-container i18n="@@personalMovementVoided">Void</ng-container>
@@ -399,7 +439,12 @@
       @let movement = entry.movement;
       @let source = accounts().get(movement.accountId);
       <p appUI tone="muted">
-        {{ movementName(movementKind(entry)) }} ·
+        @if (movementReportKind(entry) === 'household-expense') {
+          <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+        } @else {
+          {{ movementName(movementKind(entry)) }}
+        }
+        ·
         <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
       </p>
 

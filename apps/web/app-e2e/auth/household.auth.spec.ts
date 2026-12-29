@@ -615,7 +615,7 @@ test(
 
     await expect(personal.getByRole('heading', { name: expense, exact: true, level: 1 })).toBeVisible(householdSync);
 
-    await expect(personal).toContainText('Expense');
+    await expect(personal).toContainText('For the Household');
 
     await expect(personal.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
 
@@ -634,6 +634,10 @@ test(
     await personal.locator('app-movement-filters').getByLabel('Movement type', { exact: true }).selectOption('expense');
 
     await expect(row(contribution)).toHaveCount(0);
+
+    await expect(row(expense)).toHaveCount(0);
+
+    await expect(row(later)).toHaveCount(1);
 
     await personalTopic(page, 'accounts');
 
@@ -654,6 +658,6 @@ test(
 
     await expect(
       breakdown.getByText('From matching movements', { exact: true }).locator('..').locator('dd'),
-    ).toHaveText(/-.*32\.50/);
+    ).toHaveText('-$8');
   },
 );

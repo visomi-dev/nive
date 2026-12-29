@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { budgetPeriodContaining, budgetPeriodKind, budgetPeriodSchema, type BudgetPeriod } from './budget-period';
 import { budgetsForPeriod, proposeCarryovers } from './budgets';
-import { movementKind } from './household-movements';
+import { movementReportKind, movementReportKindSchema } from './household-movements';
 import {
   currency as currencySchema,
   ledgerLabel,
@@ -12,7 +12,7 @@ import {
   type Currency,
   type Ledger,
 } from './ledger';
-import { accountBalances } from './ledger-queries';
+import { accountBalances, forHousehold, forHouseholdSchema } from './ledger-queries';
 
 const nonNegativeTotal = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const signedTotal = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
@@ -30,13 +30,14 @@ export const dailySummarySchema = z.strictObject({
       overspentMinor: nonNegativeTotal,
     }),
   ),
+  forHousehold: forHouseholdSchema,
   pending: z.number().int().nonnegative(),
   recent: z
     .array(
       z.strictObject({
         id: z.uuid(),
         date: z.iso.date(),
-        kind: z.enum(['income', 'expense', 'transfer']),
+        kind: movementReportKindSchema,
         note: movementNote,
         amountMinor: positiveMinor,
         currency: currencySchema,
@@ -118,7 +119,7 @@ function recentMovements(ledger: Ledger, today: string): DailySummary['recent'] 
       } = entry;
       const { name: accountName, currency } = accounts.get(accountId)!;
 
-      return { id, date, kind: movementKind(entry), note, amountMinor, currency, accountName, category };
+      return { id, date, kind: movementReportKind(entry), note, amountMinor, currency, accountName, category };
     });
 }
 
@@ -128,6 +129,7 @@ export async function dailySummary(ledger: Ledger, today: string): Promise<Daily
   return {
     balances: balancesByCurrency(ledger, today),
     available: availableByCurrency(ledger, today),
+    forHousehold: forHousehold(ledger, today.slice(0, 7), today),
     pending: proposals.length,
     recent: recentMovements(ledger, today),
   };

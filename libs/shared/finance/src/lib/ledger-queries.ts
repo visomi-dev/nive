@@ -3,14 +3,47 @@ import { z } from 'zod';
 import { accountRecord, currency, signedTotalMinor, type Currency } from './accounts';
 import { budgetPeriodContaining } from './budget-period';
 import { expenseCategoryAmounts, expenseItemHistory } from './expense-items';
-import { movementKind } from './household-movements';
+import { movementKind, movementReportKind } from './household-movements';
 import { accountAmounts, listMovements, movementFilters, period, type Ledger } from './ledger';
 
 const balance = accountRecord.omit({ openingMinor: true }).extend({ balanceMinor: signedTotalMinor });
 
+const householdTotalSchema = z.strictObject({ currency, minor: signedTotalMinor });
+
+export const forHouseholdSchema = z.strictObject({
+  totals: z.array(householdTotalSchema),
+  accounts: z.array(householdTotalSchema.extend({ accountId: z.uuid(), accountName: balance.shape.name })),
+});
+
+export function forHousehold(ledger: Ledger, month: string, through?: string): z.infer<typeof forHouseholdSchema> {
+  const amounts = new Map<string, bigint>();
+  const totals = new Map<Currency, bigint>();
+
+  for (const { movement, voided } of listMovements(ledger, { month, kind: 'household-expense' })) {
+    if (!voided && (through === undefined || movement.date <= through)) {
+      amounts.set(movement.accountId, (amounts.get(movement.accountId) ?? 0n) + BigInt(movement.amountMinor));
+    }
+  }
+
+  const accounts = ledger.accounts.flatMap(({ id, name, currency: code }) => {
+    const amount = amounts.get(id);
+
+    if (amount === undefined) {
+      return [];
+    }
+
+    totals.set(code, (totals.get(code) ?? 0n) + amount);
+
+    return [{ accountId: id, accountName: name, currency: code, minor: amount.toString() }];
+  });
+
+  return { totals: [...totals].map(([code, minor]) => ({ currency: code, minor: minor.toString() })), accounts };
+}
+
 export const summarySchema = z.strictObject({
   month: period,
   accounts: z.array(balance).max(100),
+  forHousehold: forHouseholdSchema,
   totals: z.array(z.strictObject({ currency, incomeMinor: signedTotalMinor, expenseMinor: signedTotalMinor })).max(5),
 });
 
@@ -64,9 +97,9 @@ export function movementBalances(ledger: Ledger, filters: z.infer<typeof movemen
 }
 
 function spendingKind(entry: Ledger['movements'][number]) {
-  const kind = movementKind(entry);
+  const kind = movementReportKind(entry);
 
-  return entry.voided || kind === 'transfer' ? undefined : kind;
+  return !entry.voided && (kind === 'income' || kind === 'expense') ? kind : undefined;
 }
 
 export function summarize(ledger: Ledger, month: string): z.infer<typeof summarySchema> {
@@ -95,6 +128,7 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
   return summarySchema.parse({
     month,
     accounts: closingBalances(ledger, month),
+    forHousehold: forHousehold(ledger, month),
     totals: [...totals].map(([code, { income, expense }]) => ({
       currency: code,
       incomeMinor: income.toString(),
@@ -141,7 +175,7 @@ export function categoryExpenses(ledger: Ledger, accountId: string, category: st
       voided ||
       movement.accountId !== accountId ||
       movement.kind !== 'expense' ||
-      movementKind(entry) !== 'expense'
+      movementReportKind(entry) !== 'expense'
     ) {
       return [];
     }

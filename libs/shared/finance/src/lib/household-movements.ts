@@ -12,7 +12,7 @@ export type HouseholdCopy = z.infer<typeof householdCopySchema>;
 
 export const householdLinkSchema = z.union([householdCopySchema, z.strictObject({ kind: z.literal('withdrawal') })]);
 
-// Reports classify household transfers separately while account balances keep the original direction.
+// Household transfers retain their reported kind without changing the underlying account effect.
 export function movementKind({
   movement,
   householdLink,
@@ -22,4 +22,16 @@ export function movementKind({
   }
 
   return movement.kind;
+}
+
+export const movementReportKindSchema = z.enum(['income', 'expense', 'transfer', 'household-expense']);
+
+export function movementReportKind(
+  entry: Pick<Ledger['movements'][number], 'movement' | 'householdLink'>,
+): z.infer<typeof movementReportKindSchema> {
+  if (entry.movement.kind === 'expense' && entry.householdLink?.kind === 'expense') {
+    return 'household-expense';
+  }
+
+  return movementKind(entry);
 }

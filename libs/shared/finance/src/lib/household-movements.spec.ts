@@ -21,7 +21,7 @@ const scopeId = crypto.randomUUID();
 const date = '2026-12-12';
 
 it.each([
-  ['expense', 'expense', '0', '250', { balance: '-250', display: 'expense' }],
+  ['expense', 'expense', '0', '0', { balance: '-250', display: 'household-expense' }],
   ['contribution', 'expense', '0', '0', { balance: '-250', display: 'transfer' }],
   ['withdrawal', 'income', '0', '0', { balance: '250', display: 'transfer' }],
   [undefined, 'expense', '0', '250', { balance: '-250', display: 'expense' }],
@@ -47,6 +47,7 @@ it.each([
     expect(summarize(ledger, '2026-12')).toMatchObject({
       totals: [{ currency: 'MXN', incomeMinor, expenseMinor }],
       accounts: [{ balanceMinor: balance }],
+      forHousehold: { totals: kind === 'expense' ? [{ currency: 'MXN', minor: '250' }] : [] },
     });
     expect(categorySpending(ledger, accountId, category, ['2026-12'])).toBe(expenseMinor);
     expect(budgetViewForPeriod(ledger, budgetPeriodContaining('monthly', date), date)).toMatchObject({

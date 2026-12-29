@@ -1,3 +1,4 @@
+import { budgetPeriodContaining } from '@nive/finance';
 import type { HouseholdChange, HouseholdContribution, HouseholdEntryKind, HouseholdExpense } from '@nive/household';
 
 export function householdEntryChange(
@@ -13,11 +14,22 @@ export function householdEntryChange(
 
   if (kind === 'expense') {
     const group = String(fields.get('group') ?? '').trim();
-    const expense = { ...common, payerId: memberId, description, ...(items && { items }) };
+    const account = fields.has('account') ? String(fields.get('account')).trim() || null : undefined;
+    const expense = { ...common, payerId: memberId, description, ...(items && { items }), ...(account && { account }) };
 
     return entry
-      ? { kind: 'edit-expense', value: { ...expense, group: group || null } }
-      : { kind: 'add-expense', value: { ...expense, ...(group && { group }) } };
+      ? {
+          kind: 'edit-expense',
+          value: {
+            ...expense,
+            group: group || null,
+            account,
+          },
+        }
+      : {
+          kind: 'add-expense',
+          value: { ...expense, ...(group && { group }) },
+        };
   }
 
   return {
@@ -41,4 +53,14 @@ export function householdEntryValidationError(error: unknown): string | undefine
 
 export function householdExpenseItemsFor(entry: HouseholdExpense | HouseholdContribution | undefined) {
   return entry && 'items' in entry ? entry.items : undefined;
+}
+
+export function householdEntryDateRange(entry?: HouseholdExpense | HouseholdContribution) {
+  if (!entry || !('recurringId' in entry) || !entry.recurringId) {
+    return null;
+  }
+
+  const { start, end } = budgetPeriodContaining('monthly', entry.date);
+
+  return { min: start, max: end };
 }

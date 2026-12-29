@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
-import type { Ledger, MovementInput } from '@nive/finance';
+import type { Ledger, movementReportKind } from '@nive/finance';
 import { Field, Select } from '@nive/web-angular/ui';
 
 import { LedgerDate } from '../ledger-view';
@@ -7,7 +7,7 @@ import { LedgerDate } from '../ledger-view';
 export type MovementSelection = {
   accountId?: string;
   category?: string;
-  kind?: MovementInput['kind'];
+  kind?: ReturnType<typeof movementReportKind>;
 };
 
 @Component({

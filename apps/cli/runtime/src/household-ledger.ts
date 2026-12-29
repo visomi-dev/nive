@@ -170,7 +170,8 @@ function editEntry(
     case 'edit-expense': {
       const before = requireEntry(entries.expense(operation.id));
       const { voided: _voided, recurringId: _recurringId, items: _items, ...editable } = before;
-      const value = { ...editable, ...operation.changes };
+      const { account, ...changes } = operation.changes;
+      const value = { ...editable, ...changes, ...(account !== undefined && { account }) };
 
       requireParticipant(active, value.payerId, before.payerId);
 
@@ -178,7 +179,10 @@ function editEntry(
         id: before.id,
         before,
         change: { kind: operation.kind, value },
-        reviewed: !inCurrentOrPreviousMonth(before.date, today) || !inCurrentOrPreviousMonth(value.date, today),
+        reviewed:
+          (account !== undefined && account !== (before.account ?? null)) ||
+          !inCurrentOrPreviousMonth(before.date, today) ||
+          !inCurrentOrPreviousMonth(value.date, today),
       };
     }
     case 'edit-contribution': {
@@ -225,7 +229,11 @@ function resolveChange(
 
       requireParticipant(active, participant);
 
-      return { id: operation.value.id, change: operation, reviewed: false };
+      return {
+        id: operation.value.id,
+        change: operation,
+        reviewed: operation.kind === 'add-expense' && operation.value.account !== undefined,
+      };
     }
     case 'edit-expense':
     case 'edit-contribution':
@@ -279,10 +287,10 @@ function resolvePurchase(
       return { id: operation.newId, reviewed: true, change: operation, purchase };
     }
     case 'record-purchase': {
-      const { expenseId, amountMinor, payerId, date } = operation;
+      const { expenseId, payerId } = operation;
       const expense = entries.expense(expenseId);
 
-      if (purchase?.expenseId === expenseId && recordedExpenseMatches(expense, { amountMinor, payerId, date })) {
+      if (purchase?.expenseId === expenseId && recordedExpenseMatches(expense, operation)) {
         return { id: expenseId, reviewed: false };
       }
 
@@ -300,14 +308,15 @@ function resolvePurchase(
 
 function recordedExpenseMatches(
   expense: HouseholdExpense | undefined,
-  { amountMinor, payerId, date }: Pick<HouseholdExpense, 'amountMinor' | 'payerId' | 'date'>,
+  { amountMinor, payerId, date, account }: Pick<HouseholdExpense, 'amountMinor' | 'payerId' | 'date' | 'account'>,
 ) {
   return (
     expense &&
     !expense.voided &&
     expense.amountMinor === amountMinor &&
     expense.payerId === payerId &&
-    expense.date === date
+    expense.date === date &&
+    expense.account === account
   );
 }
 
@@ -453,6 +462,9 @@ export async function writeHousehold(
             updatedPurchase,
           }),
         ),
+        ...(after && 'account' in after && after.account
+          ? [`Account label visible to Household members: ${safeTerminalText(after.account)}`]
+          : []),
         ...(after && 'items' in after ? expenseItemReview(after) : []),
       ],
     );

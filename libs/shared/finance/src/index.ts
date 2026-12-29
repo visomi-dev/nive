@@ -21,7 +21,12 @@ export * from './lib/bootstrap';
 
 export * from './lib/change-plan';
 export { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './lib/digest';
-export { movementKind, type HouseholdCopy } from './lib/household-movements';
+export {
+  movementKind,
+  movementReportKind,
+  movementReportKindSchema,
+  type HouseholdCopy,
+} from './lib/household-movements';
 
 export * from './lib/import-file-table';
 export * from './lib/import-file-cfdi';

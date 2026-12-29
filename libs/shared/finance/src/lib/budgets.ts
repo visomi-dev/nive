@@ -10,7 +10,7 @@ import {
 import type { debtPaymentLine, DebtPlanRevision } from './debt-plan-schema';
 import { approvedDebtPayments, debtDueDate } from './debt-plans';
 import { canonicalFinanceInput, sha256 } from './digest';
-import { movementKind } from './household-movements';
+import { movementReportKind } from './household-movements';
 import {
   carryoverProposal,
   formatMoney,
@@ -74,7 +74,7 @@ function* expenseBudgetPeriods(ledger: Ledger, starts: ReadonlyMap<string, Budge
   for (const entry of ledger.movements) {
     const { movement, voided } = entry;
 
-    if (voided || movement.kind !== 'expense' || movementKind(entry) !== 'expense' || movement.date > today) {
+    if (voided || movement.kind !== 'expense' || movementReportKind(entry) !== 'expense' || movement.date > today) {
       continue;
     }
 

@@ -94,6 +94,21 @@
                 </option>
               </select>
             </label>
+
+            @if (selected().get(entry.id) === 'expense') {
+              <app-household-expense-account
+                [control-id]="'share-account-' + entry.id"
+                [value]="accountLabel(entry.id, row.suggestedAccount)"
+                [suggestions]="initialDestination().accountLabels"
+                (changed)="changeAccountLabel(entry.id, $event)"
+              />
+
+              @if (entry.pendingHouseholdCopy) {
+                <p appUI tone="muted" i18n="@@householdCopyPendingAccount">
+                  If you already shared this expense, its label stays as saved.
+                </p>
+              }
+            }
           }
         </li>
       } @empty {
@@ -118,6 +133,12 @@
   </button>
 }
 
+@if (invalidAccount() && phase() === 'personal' && ready()) {
+  <p appUI role="alert" i18n="@@householdAccountInvalid">
+    Use up to 48 characters of plain text for the account label.
+  </p>
+}
+
 @if (error()) {
   <p appUI role="alert" i18n="@@householdCopyFailed">We couldn’t finish sharing. Try again.</p>
 }
@@ -125,7 +146,13 @@
 @let canShare = ready() && !capacityError() && !busy() && !active().interactiveBusy();
 <div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden sm:flex-row' : 'contents'">
   @if (canShare && (phase() !== 'personal' || selected().size)) {
-    <button appUI type="button" class="w-full sm:w-fit" (click)="save()">
+    <button
+      appUI
+      type="button"
+      class="w-full sm:w-fit"
+      [disabled]="phase() === 'personal' && invalidAccount()"
+      (click)="save()"
+    >
       @if (movementId()) {
         <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
       } @else {

@@ -27,6 +27,7 @@ import {
 import {
   changeHouseholdLedger,
   householdGroups,
+  householdAccounts,
   householdPurchasePlan,
   householdUsesPurchaseFields,
   householdMonthSchema,
@@ -51,6 +52,7 @@ import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { formatLedgerRange, LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 import { householdCapacityFull, householdStorageLimitMessage } from '../ledger/household-capacity-message';
 
@@ -65,6 +67,10 @@ type Editor = {
 
 function field(data: FormData, name: string): string {
   return String(data.get(name) ?? '').trim();
+}
+
+function optionalField(data: FormData, name: string): string | undefined {
+  return field(data, name) || undefined;
 }
 
 const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
@@ -90,6 +96,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     LedgerDate,
     LedgerMoney,
     ItemIdentityFields,
+    HouseholdExpenseAccount,
   ],
   templateUrl: './household-purchases.html',
 })
@@ -129,6 +136,7 @@ export class HouseholdPurchases {
     Boolean(this.selected() && this.checklist.isPending(this.selected()!)),
   );
   protected readonly canSave = computed(() => !this.saving() && this.store.canSave());
+  protected readonly accountLabels = computed(() => householdAccounts(this.ledger()));
   protected readonly groups = computed(() => householdGroups(this.ledger()));
   protected readonly needsAssistantUpdate = computed(() => !householdUsesPurchaseFields(this.ledger()));
   protected readonly currency = computed(() => this.ledger().currency);
@@ -323,7 +331,7 @@ export class HouseholdPurchases {
             id,
             name: field(fields, 'name'),
             quantity: field(fields, 'quantity').replace(',', '.') || '1',
-            unit: field(fields, 'unit') || undefined,
+            unit: optionalField(fields, 'unit'),
             unitPriceMinor: this.readAmount(fields, 'price'),
           },
         };
@@ -335,6 +343,7 @@ export class HouseholdPurchases {
           date,
           payerId: field(fields, 'payer'),
           amountMinor: this.readAmount(fields, 'amount') ?? '',
+          account: optionalField(fields, 'account'),
         };
       case 'repeat':
         return { kind: 'repeat-purchase', id: purchase.id, newId: id, date };

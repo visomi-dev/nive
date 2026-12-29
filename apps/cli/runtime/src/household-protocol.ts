@@ -27,7 +27,11 @@ export const householdOperations = {
     id: z.uuid(),
     changes: expense
       .omit({ id: true })
-      .extend({ group: expense.shape.group.unwrap().nullable(), items: expenseItems.nullable() })
+      .extend({
+        group: expense.shape.group.unwrap().nullable(),
+        items: expenseItems.nullable(),
+        account: expense.shape.account.unwrap().nullable(),
+      })
       .partial(),
   }),
   'void-expense': z.strictObject({ kind: z.literal('void-expense'), id: z.uuid() }),
@@ -206,6 +210,7 @@ export const householdReview = z.strictObject({
   scopeId: z.uuid(),
   revision: z.number().int().positive(),
   summaryLines: z.array(z.string()).optional(),
+  requireDetails: z.literal(true).optional(),
   lines: z.array(z.string()),
 });
 export const householdScopeSelection = z.strictObject({

@@ -39,6 +39,7 @@ import {
   householdMonth,
   householdMonths,
   householdGroups,
+  householdAccounts,
   householdUsesPurchaseFields,
   householdMonthSchema,
   recurringExpenseDate,
@@ -56,6 +57,7 @@ import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 import { LedgerMonths } from '../../shared/ledger-months';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 import { ExpenseItemsDetail } from '../../shared/expense-items/expense-items-detail';
 import { ExpenseItemsEditor } from '../../shared/expense-items/expense-items-editor';
@@ -65,7 +67,12 @@ import {
   householdCombinedCapacityNotice,
   householdStorageLimitMessage,
 } from './household-capacity-message';
-import { householdEntryChange, householdEntryValidationError, householdExpenseItemsFor } from './household-entry-form';
+import {
+  householdEntryChange,
+  householdEntryDateRange,
+  householdEntryValidationError,
+  householdExpenseItemsFor,
+} from './household-entry-form';
 
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
@@ -105,6 +112,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     LedgerDate,
     ExpenseItemsDetail,
     ExpenseItemsEditor,
+    HouseholdExpenseAccount,
     LedgerMonths,
     NgTemplateOutlet,
     NavigationHeading,
@@ -174,17 +182,8 @@ export class HouseholdLedgerView {
     },
   });
 
-  protected readonly recurringDateRange = computed(() => {
-    const entry = this.edit()?.entry;
-
-    if (!entry || !('recurringId' in entry) || !entry.recurringId) {
-      return null;
-    }
-
-    const { start, end } = budgetPeriodContaining('monthly', entry.date);
-
-    return { min: start, max: end };
-  });
+  protected readonly recurringDateRange = computed(() => householdEntryDateRange(this.edit()?.entry));
+  protected readonly accountLabels = computed(() => householdAccounts(this.ledger()));
   protected readonly groups = computed(() => householdGroups(this.ledger()));
   protected readonly needsAssistantUpdate = computed(() => !householdUsesPurchaseFields(this.ledger()));
   protected readonly months = computed(() =>
@@ -339,11 +338,7 @@ export class HouseholdLedgerView {
   }
 
   protected description(entry: Entry | undefined): string {
-    if (!entry) {
-      return '';
-    }
-
-    return 'description' in entry ? entry.description : (entry.note ?? '');
+    return entry ? listedEntry(entry).text : '';
   }
 
   protected startRecurring(entry?: HouseholdRecurringExpense): void {

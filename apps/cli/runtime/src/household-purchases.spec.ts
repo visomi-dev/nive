@@ -153,3 +153,91 @@ it('reviews a purchase deletion and retains the linked expense', async () => {
   expect(approve).toHaveBeenCalledTimes(1);
   expect(snapshot.save.mock.calls[0][0]).toMatchObject({ plannedPurchases: [], expenses: ledger.expenses });
 });
+
+it('reviews the account label when recording a planned purchase and reuses the expense on retry', async () => {
+  const snapshot = exampleSnapshot();
+  const id = crypto.randomUUID();
+  const ledger = changeHouseholdLedger(snapshot.ledger, {
+    kind: 'create-purchase',
+    value: { id, date: today, name: 'Synthetic purchase' },
+  });
+  const expenseId = crypto.randomUUID();
+  const { command } = await parseHouseholdArgs([
+    'purchase',
+    'record',
+    '--id',
+    id,
+    '--expense-id',
+    expenseId,
+    '--date',
+    today,
+    '--payer',
+    owner.id,
+    '--amount-minor',
+    '500',
+    '--account',
+    'Card',
+  ]);
+
+  expect(command.command).toMatchObject({ operations: [{ kind: 'record-purchase', expenseId, account: 'Card' }] });
+
+  const operation = {
+    kind: 'record-purchase',
+    id,
+    expenseId,
+    payerId: owner.id,
+    date: today,
+    amountMinor: '500',
+    account: 'Card',
+  } as const;
+  const approve = vi.fn<NonNullable<Parameters<typeof writeHousehold>[3]>>(async (digest) => digest);
+
+  await writeHousehold(async () => ({ ...snapshot, ledger }), [operation], signal, approve);
+
+  expect(approve.mock.calls[0][2]?.lines).toContain('Account label visible to Household members: Card');
+
+  const saved = snapshot.save.mock.calls[0][0];
+
+  expect(saved.expenses.at(-1)).toMatchObject({ id: expenseId, account: 'Card' });
+
+  await expect(
+    writeHousehold(async () => ({ ...snapshot, ledger: saved }), [operation], signal),
+  ).resolves.toMatchObject({
+    status: 'applied',
+  });
+
+  expect(snapshot.save).toHaveBeenCalledOnce();
+});
+
+it('requires review of a shared account label and allows a later edit to clear it', async () => {
+  const snapshot = exampleSnapshot();
+  const operations = [
+    { kind: 'add-expense', value: { ...expense, id: crypto.randomUUID(), account: 'Card' } },
+  ] as const;
+  const load = async () => snapshot;
+
+  await expect(writeHousehold(load, [...operations], signal, undefined, { today })).resolves.toEqual({
+    status: 'declined',
+  });
+
+  expect(snapshot.save).not.toHaveBeenCalled();
+
+  const approve = vi.fn<NonNullable<Parameters<typeof writeHousehold>[3]>>(async (digest) => digest);
+
+  await writeHousehold(load, [...operations], signal, approve, { today });
+
+  expect(approve.mock.calls[0][2]?.lines).toContain('Account label visible to Household members: Card');
+  const saved = snapshot.save.mock.calls[0][0];
+
+  expect(saved.expenses.at(-1)).toEqual(operations[0].value);
+
+  const edit = { kind: 'edit-expense', id: operations[0].value.id, changes: { account: null } } as const;
+
+  await expect(parseHouseholdArgs(['expense', 'edit', '--id', edit.id, '--account', ''])).resolves.toMatchObject({
+    command: { command: { operations: [edit] } },
+  });
+
+  await writeHousehold(async () => ({ ...snapshot, ledger: saved }), [edit], signal, approve, { today });
+
+  expect(snapshot.save.mock.calls[1][0].expenses.at(-1)?.account).toBeUndefined();
+});

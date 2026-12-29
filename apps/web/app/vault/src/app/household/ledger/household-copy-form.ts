@@ -14,6 +14,8 @@ import {
 } from '@angular/core';
 import {
   HouseholdCapacityError,
+  householdAccountSchema,
+  maxHouseholdLabelLength,
   HouseholdReadOnly,
   HouseholdStorageLimit,
   requireWritableHousehold,
@@ -29,6 +31,7 @@ import { LedgerStore } from '../../finance/personal/ledger-store';
 import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 import { VaultUnlock } from '../../vault/unlock/vault-unlock';
 import { HouseholdDirectoryState } from '../household-directory';
+import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 
 import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
@@ -52,6 +55,7 @@ import {
     WelcomeArt,
     Button,
     Heading,
+    HouseholdExpenseAccount,
     LedgerDate,
     LedgerMoney,
     NavigationHeading,
@@ -71,35 +75,6 @@ export class HouseholdCopyForm {
 
   private readonly requested = signal(false);
 
-  private readonly selection = signal<ReadonlyMap<string, HouseholdCopyKind>>(new Map());
-  private readonly reserved = new Map<string, string>();
-
-  private copies: ReturnType<typeof householdCopyEntries> = [];
-
-  protected readonly workspace = inject(VaultWorkspace);
-
-  protected readonly phase = signal<'personal' | 'household' | 'link'>('personal');
-  protected readonly busy = signal(true);
-  protected readonly error = signal(false);
-  protected readonly capacityError = signal('');
-
-  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly initialDestination = input.required<HouseholdCopyDestination>({ alias: 'initial-destination' });
-
-  protected readonly currency = computed(() => this.initialDestination().currency);
-  protected readonly currencyDisplay = computed(() =>
-    ledgerCurrencyDisplay([...(this.personal.ledger()?.accounts ?? []), { currency: this.currency() }]),
-  );
-
-  readonly household = input.required<VaultWorkspace>();
-
-  protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));
-  protected readonly ready = computed(() => {
-    const workspace = this.active();
-
-    return workspace.vaultReady() && workspace.privateResource.synchronized() && !workspace.privateResource.pending();
-  });
-
   readonly target = input.required<VaultTarget>();
   readonly movementId = input<string>();
   protected readonly rows = computed(() => {
@@ -110,7 +85,7 @@ export class HouseholdCopyForm {
       return [];
     }
 
-    const accounts = new Map(ledger.accounts.map((account) => [account.id, account.currency]));
+    const accounts = new Map(ledger.accounts.map((account) => [account.id, account]));
 
     return ledger.movements.flatMap((entry) => {
       const { id, movement, pendingHouseholdCopy } = entry;
@@ -119,12 +94,23 @@ export class HouseholdCopyForm {
         return [];
       }
 
-      const currency = accounts.get(movement.accountId);
+      const account = accounts.get(movement.accountId);
       const reservedElsewhere = pendingHouseholdCopy && !sameHousehold(pendingHouseholdCopy, this.target());
 
-      return [{ entry, currency, reservedElsewhere }];
+      const suggestedAccount = pendingHouseholdCopy
+        ? ''
+        : (householdAccountSchema.safeParse(account?.name.slice(0, maxHouseholdLabelLength)).data ?? '');
+
+      return [{ entry, currency: account?.currency, reservedElsewhere, suggestedAccount }];
     });
   });
+
+  private readonly selection = signal<ReadonlyMap<string, HouseholdCopyKind>>(new Map());
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly initialDestination = input.required<HouseholdCopyDestination>({ alias: 'initial-destination' });
+
+  protected readonly currency = computed(() => this.initialDestination().currency);
   protected readonly selected = computed(() => {
     const id = this.movementId();
     const row = this.rows()[0];
@@ -143,8 +129,53 @@ export class HouseholdCopyForm {
 
     return selection;
   });
+  private readonly accountLabels = computed(() =>
+    this.rows().flatMap(({ entry, suggestedAccount }) => {
+      if (this.selected().get(entry.id) !== 'expense') {
+        return [];
+      }
+
+      return [[entry.id, this.accountLabel(entry.id, suggestedAccount).trim()] as const];
+    }),
+  );
+
+  private readonly accountDrafts = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly reserved = new Map<string, string>();
+
+  private copies: ReturnType<typeof householdCopyEntries> = [];
+
+  protected readonly workspace = inject(VaultWorkspace);
+
+  protected readonly phase = signal<'personal' | 'household' | 'link'>('personal');
+  protected readonly busy = signal(true);
+  protected readonly error = signal(false);
+  protected readonly capacityError = signal('');
+
+  protected readonly currencyDisplay = computed(() =>
+    ledgerCurrencyDisplay([...(this.personal.ledger()?.accounts ?? []), { currency: this.currency() }]),
+  );
+
+  readonly household = input.required<VaultWorkspace>();
+
+  protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));
+  protected readonly ready = computed(() => {
+    const workspace = this.active();
+
+    return workspace.vaultReady() && workspace.privateResource.synchronized() && !workspace.privateResource.pending();
+  });
+  protected readonly invalidAccount = computed(() =>
+    this.accountLabels().some(([, value]) => value && !householdAccountSchema.safeParse(value).success),
+  );
 
   readonly completed = output<void>();
+
+  protected accountLabel(id: string, suggested: string): string {
+    return this.accountDrafts().get(id) ?? suggested;
+  }
+
+  protected changeAccountLabel(id: string, value: string): void {
+    this.accountDrafts.update((labels) => new Map(labels).set(id, value));
+  }
 
   protected toggle(id: string, checked: boolean, kind: HouseholdCopyKind): void {
     const next = new Map(this.selected());
@@ -165,12 +196,9 @@ export class HouseholdCopyForm {
   }
 
   protected async save(): Promise<void> {
-    if (
-      this.busy() ||
-      this.active().interactiveBusy() ||
-      !this.ready() ||
-      (this.phase() === 'personal' && !this.selected().size)
-    ) {
+    const cannotShare = this.phase() === 'personal' && (!this.selected().size || this.invalidAccount());
+
+    if (this.busy() || this.active().interactiveBusy() || !this.ready() || cannotShare) {
       return;
     }
 
@@ -180,8 +208,10 @@ export class HouseholdCopyForm {
 
     try {
       if (this.phase() === 'personal') {
-        requireWritableHousehold(this.initialDestination(), this.initialDestination().blocksEnabled);
         const selected = this.selected();
+        const accounts = new Map(this.accountLabels());
+
+        requireWritableHousehold(this.initialDestination(), this.initialDestination().blocksEnabled);
 
         // Reserve the entry IDs in the personal vault so a retry can find the same household rows.
         await this.personal.update((ledger) => {
@@ -202,7 +232,7 @@ export class HouseholdCopyForm {
         });
 
         this.requireSynced();
-        this.copies = householdCopyEntries(this.personal.ledger()!, selected);
+        this.copies = householdCopyEntries(this.personal.ledger()!, selected, accounts);
 
         if (this.copies.length !== selected.size) {
           throw new Error('household_copy_pending');

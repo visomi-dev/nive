@@ -36,7 +36,7 @@ import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-s
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
-const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items'];
+const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account'];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note'];
 const fields = new Map([
   ['month', ['month']],
@@ -46,7 +46,7 @@ const fields = new Map([
   ['purchase edit', ['id', 'name', 'date', 'group', 'manual-estimate-minor']],
   ['purchase repeat', ['id', 'new-id', 'date']],
   ['purchase delete', ['id']],
-  ['purchase record', ['id', 'expense-id', 'date', 'payer', 'amount-minor']],
+  ['purchase record', ['id', 'expense-id', 'date', 'payer', 'amount-minor', 'account']],
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
@@ -296,6 +296,7 @@ async function purchaseCommand(
           date: option('date') ?? localCalendarDate(),
           payerId: option('payer'),
           amountMinor: option('amount-minor'),
+          account: option('account'),
         },
       ]);
     default:
@@ -321,11 +322,13 @@ function entryOperation(
   }
 
   const groupLabel = option('group');
+  const accountLabel = option('account');
   const payerFields = {
     payerId: option('payer'),
     description: option('description'),
     items: itemJson(option('items')),
     group: action === 'edit' ? clearable(groupLabel) : groupLabel,
+    account: action === 'edit' ? clearable(accountLabel) : accountLabel,
   };
   const entryFields = {
     date: option('date'),
@@ -430,7 +433,7 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
         `Contributed ${money(contributedMinor)}`,
       ].join(' · '),
     ),
-    ...data.expenses.map(({ id, date, amountMinor, payerId, description, group, voided }) =>
+    ...data.expenses.map(({ id, date, amountMinor, payerId, description, group, account, voided }) =>
       [
         id,
         date,
@@ -439,6 +442,7 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
         payerId,
         safeTerminalText(description),
         group && safeTerminalText(group),
+        account && `Account: ${safeTerminalText(account)}`,
         voided && 'Void',
       ]
         .filter(Boolean)

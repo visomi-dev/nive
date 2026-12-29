@@ -26,7 +26,9 @@ function shoppingText(max: number) {
     .max(max);
 }
 
-export const householdGroupSchema = shoppingText(48);
+export const maxHouseholdLabelLength = 48;
+export const householdGroupSchema = shoppingText(maxHouseholdLabelLength);
+export const householdAccountSchema = householdGroupSchema;
 const purchaseItemInput = z.strictObject({
   id: z.uuid(),
   name: shoppingText(maxPurchaseItemNameLength),
@@ -79,6 +81,7 @@ export const recordPurchaseInput = z.strictObject({
   amountMinor: positiveMinor,
   payerId: z.uuid(),
   date: z.iso.date(),
+  account: householdAccountSchema.optional(),
 });
 
 export type PlannedPurchase = z.infer<typeof plannedPurchaseSchema>;

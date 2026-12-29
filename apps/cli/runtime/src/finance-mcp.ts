@@ -97,7 +97,7 @@ const tools = new Map(
       (terms) => ({ kind: 'finance-read', read: { query: 'goal-contributions', ...terms } }),
     ),
     nive_list_transactions: financeTool(
-      'List vault transactions, including void records. Filter by accountId, month, category or kind.',
+      'List vault transactions, including void records. Filter by accountId, month, category or kind. Use household-expense for expenses shared to the Household.',
       movementFilters,
       true,
       (filters) => ({ kind: 'finance-read', read: { query: 'transactions', filters } }),
@@ -128,13 +128,13 @@ const tools = new Map(
         write(requestId, { kind: 'categorize_transaction', movementId, category }),
     ),
     nive_summary: financeTool(
-      'Read month-end vault balances and income and expense totals by currency for a month (current local month by default).',
+      'Read month-end vault balances and Personal income and spending by currency for a month (current local month by default). The forHousehold field gives shared expenses by currency and account.',
       z.strictObject({ month: period.optional() }),
       true,
       ({ month }) => ({ kind: 'finance-read', read: { query: 'summary', month } }),
     ),
     nive_daily_summary: financeTool(
-      'Read today’s active account balances, available or overspent amounts and budget periods by currency, count of carryovers awaiting review, and up to five recent non-void movements. Uses the local date. Amounts are exact minor-unit strings.',
+      'Read today’s active account balances, budget availability or overspending and budget periods by currency, Household expenses for this month through today by currency and account, count of carryovers awaiting review, and up to five recent non-void movements. Uses the local date. Amounts are exact minor-unit strings.',
       z.strictObject({}),
       true,
       () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),

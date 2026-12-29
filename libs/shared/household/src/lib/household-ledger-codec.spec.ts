@@ -2,7 +2,7 @@ import { padLedgerBlock } from '@nive/finance';
 import { expect, it } from 'vitest';
 
 import { householdLedgerObjectId } from './household-access';
-import { householdBlockEntryLimit } from './household-capacity';
+import { householdBlockEntryLimit, householdEntryLimit } from './household-capacity';
 import { diffHouseholdLedger } from './household-ledger-writes';
 import {
   joinHouseholdLedger,
@@ -15,11 +15,12 @@ import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } fr
 
 const id = () => crypto.randomUUID();
 const owner = { id: id(), name: 'é'.repeat(80) };
+const maxAccount = '界'.repeat(48);
 const maxDescription = '\u0000'.repeat(140);
 const recurring = {
   id: id(),
-  payerId: owner.id,
   description: maxDescription,
+  payerId: owner.id,
   amountMinor: '9'.repeat(18),
   dayOfMonth: 28,
   active: true,
@@ -38,7 +39,7 @@ it('creates a monolithic v2 Household and publishes a v3 index when using blocks
   expect(JSON.parse(publish[0].text)).toMatchObject({ version: 3, blocks: [] });
 });
 
-function ledger(count: number, version: HouseholdLedger['version'] = 3): HouseholdLedger {
+function ledger(count: number, version: HouseholdLedger['version'] = 3, account?: string): HouseholdLedger {
   const countExpenses = Math.ceil(count / 2);
   const entry = (index: number) => ({
     id: id(),
@@ -50,18 +51,19 @@ function ledger(count: number, version: HouseholdLedger['version'] = 3): Househo
   return {
     ...base,
     version,
-    recurring: [recurring],
     expenses: Array.from({ length: countExpenses }, (_, index) => ({
       ...entry(index),
       payerId: owner.id,
       description: maxDescription,
       recurringId: recurring.id,
+      ...(account && { account }),
     })),
     contributions: Array.from({ length: count - countExpenses }, (_, index) => ({
       ...entry(index),
       memberId: owner.id,
       note: maxDescription,
     })),
+    recurring: [recurring],
   };
 }
 
@@ -73,7 +75,7 @@ it('reads monolithic v2 without changing the records or loading blocks and rejec
   });
   const output = await readHouseholdLedger(input, () => Promise.reject(new Error('unexpected block')));
 
-  expect(output).toEqual(JSON.parse(input));
+  expect(JSON.stringify(output)).toBe(input);
 
   await expect(
     readHouseholdLedger(JSON.stringify({ ...entries, version: 1 }), async () => undefined),
@@ -83,7 +85,7 @@ it('reads monolithic v2 without changing the records or loading blocks and rejec
 });
 
 it('restores the order, flags and recurring links at the block-format limit', async () => {
-  const original = ledger(householdBlockEntryLimit);
+  const original = ledger(householdBlockEntryLimit, 3, maxAccount);
   const { index, units } = splitHouseholdLedger(original, id);
   const byId = new Map(units.map((unit) => [unit.objectId, unit]));
 
@@ -227,4 +229,25 @@ it('checks the new legacy payload limit without rejecting readable history at th
   expect(() => requireLegacyHouseholdText(largerThanWriteLimit)).not.toThrow();
   expect(() => requireLegacyHouseholdWriteText(largerThanWriteLimit)).toThrow('household_storage_limit');
   expect(() => requireLegacyHouseholdWriteText(text)).not.toThrow();
+});
+
+it('includes the longest account labels in the legacy and block byte budgets', async () => {
+  const original = ledger(2 * householdEntryLimit, 2);
+  const encoded = JSON.stringify(original);
+  const labelled = { ...original, expenses: original.expenses.map((expense) => ({ ...expense, account: maxAccount })) };
+  const withLabels = JSON.stringify(labelled);
+
+  expect(Buffer.byteLength(withLabels) - Buffer.byteLength(encoded)).toBe(157 * householdEntryLimit);
+  expect(() => requireLegacyHouseholdWriteText(withLabels)).not.toThrow();
+
+  const restored = await readHouseholdLedger(withLabels, async () => undefined);
+
+  expect(JSON.stringify(restored)).toBe(withLabels);
+
+  const before = splitHouseholdLedger(original, id);
+  const after = splitHouseholdLedger(joinHouseholdLedger(before.index, before.units), id, before);
+
+  expect(after.index).toEqual(before.index);
+  expect(after.units).toHaveLength(before.units.length);
+  expect(after.units).toEqual(expect.arrayContaining(before.units));
 });

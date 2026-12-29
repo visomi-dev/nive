@@ -2,6 +2,7 @@ import { ledgerAccount, type Currency, type HouseholdCopy, type Ledger } from '@
 import {
   changeHouseholdLedger,
   householdCapacity,
+  householdAccounts,
   HouseholdCapacityError,
   requireWritableHousehold,
   type HouseholdLedger,
@@ -18,6 +19,7 @@ export function householdCopyDestination(ledger: HouseholdLedger, blocksEnabled 
     version: ledger.version,
     blocksEnabled,
     capacity: householdCapacity(ledger),
+    accountLabels: householdAccounts(ledger),
     entryIds: {
       expense: new Set(ledger.expenses.map(({ id }) => id)),
       contribution: new Set(ledger.contributions.map(({ id }) => id)),
@@ -83,9 +85,15 @@ export function prepareHouseholdCopies(
   return replaceMovements(ledger, movements);
 }
 
-export function householdCopyEntries(ledger: Ledger, selected: ReadonlyMap<string, HouseholdCopyKind>) {
+export function householdCopyEntries(
+  ledger: Ledger,
+  selected: ReadonlyMap<string, HouseholdCopyKind>,
+  approvedAccounts?: ReadonlyMap<string, string>,
+) {
   return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) =>
-    selected.has(id) && pendingHouseholdCopy ? [{ id, movement, copy: pendingHouseholdCopy }] : [],
+    selected.has(id) && pendingHouseholdCopy
+      ? [{ id, movement, copy: pendingHouseholdCopy, account: approvedAccounts?.get(id) }]
+      : [],
   );
 }
 
@@ -136,7 +144,7 @@ export function copyHouseholdEntries(
 ): HouseholdLedger {
   requireWritableHousehold(ledger, blocksEnabled);
 
-  return entries.reduce((current, { movement, copy }) => {
+  return entries.reduce((current, { movement, copy, account }) => {
     const expenseExists = current.expenses.some(({ id }) => id === copy.entryId);
     const contributionExists = current.contributions.some(({ id }) => id === copy.entryId);
     const expense = copy.kind === 'expense';
@@ -158,6 +166,7 @@ export function copyHouseholdEntries(
             ...common,
             payerId: memberId,
             description: movement.note || description,
+            ...(account && { account }),
             ...(movement.kind === 'expense' &&
               movement.items && {
                 items: movement.items.map(({ category: _category, ...item }) => item),

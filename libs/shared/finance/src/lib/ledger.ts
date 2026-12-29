@@ -16,7 +16,13 @@ import {
   expenseItemsTotalError,
   requireExpenseItemsFit,
 } from './expense-items';
-import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
+import {
+  householdCopySchema,
+  householdLinkSchema,
+  movementKind,
+  movementReportKind,
+  movementReportKindSchema,
+} from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
@@ -503,7 +509,7 @@ export const movementFilters = z.strictObject({
   accountId: z.uuid().optional(),
   month: period.optional(),
   category: ledgerLabel.optional(),
-  kind: z.enum(['income', 'expense', 'transfer']).optional(),
+  kind: movementReportKindSchema.optional(),
 });
 
 export function listMovements(ledger: Ledger, input: z.infer<typeof movementFilters> = {}) {
@@ -520,7 +526,7 @@ export function listMovements(ledger: Ledger, input: z.infer<typeof movementFilt
       matchesAccount &&
       (!month || movement.date.startsWith(month)) &&
       (!category || category === entry.category) &&
-      (!kind || kind === movementKind(entry))
+      (!kind || kind === movementReportKind(entry))
     );
   });
 }

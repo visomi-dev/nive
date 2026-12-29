@@ -253,6 +253,16 @@ An eligible offline Personal vault still accepts its local PIN.
 
 ## Household
 
+A Household expense may carry an optional account label of up to 48 characters, with the same
+text rules as a group. When sharing from Personal, review the proposed label and change or
+clear it before saving. Other members see the saved label. The Personal account ID, balance,
+account details and unrelated movements stay inside Personal.
+
+The label lives inside the expense in both v2 and v3. An expense without a label serializes
+as before. With UTF-8 JSON, the maximum label adds 157 bytes per expense (144 for the value
+and 13 for the JSON field), or 62,800 bytes at the v2 cap of 400 expenses. The existing v2
+byte guard and v3 block packing measure the full serialized entry, including the label.
+
 When Nive asks you to confirm your identity during Household backup, the return
 path keeps the selected Household. Unlock that vault if prompted. The backup
 card resumes the same setup or replacement once and checks the account again

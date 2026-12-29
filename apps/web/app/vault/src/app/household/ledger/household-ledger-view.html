@@ -374,6 +374,14 @@
           </div>
         }
 
+        @if ('account' in row.entry && row.entry.account) {
+          <div class="min-w-0 wrap-anywhere">
+            <dt class="font-semibold" i18n="@@householdAccountLabel">Account label</dt>
+
+            <dd>{{ row.entry.account }}</dd>
+          </div>
+        }
+
         @if ('group' in row.entry && row.entry.group) {
           <div>
             <dt class="font-semibold" i18n="@@householdGroup">Group</dt>
@@ -679,6 +687,12 @@
           }
         </datalist>
       </app-field>
+
+      <app-household-expense-account
+        control-id="household-expense-account"
+        [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
+        [suggestions]="accountLabels()"
+      />
 
       <app-expense-items-editor
         prefix="household-expense"
