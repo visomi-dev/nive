@@ -35,7 +35,7 @@ export const telemetryWindowHours = { '1h': 1, '6h': 6, '24h': 24, '48h': 48 } a
 export type TelemetryWindow = (typeof telemetryWindows)[number];
 export type TelemetrySelection = { window: TelemetryWindow; feature?: TelemetryFeature; operation?: string };
 
-const bucketCount = 12;
+export const telemetryBucketCount = 12;
 
 const httpOutcomes = ['success', 'rejected', 'cancelled', 'error'] as const;
 
@@ -81,19 +81,18 @@ export type TelemetryGroup = TelemetryMetrics & {
   name: string;
   feature: TelemetryFeature;
 };
-export type TelemetrySeries = {
-  feature: TelemetryFeature;
-  buckets: { at: number; metrics: TelemetryMetrics | null }[];
-};
+export type TelemetryCoverage = 'complete' | 'partial' | 'unavailable';
+export type TelemetryBucket = { at: number } & (
+  { coverage: 'complete' | 'partial'; metrics: TelemetryMetrics } | { coverage: 'unavailable'; metrics: null }
+);
+export type TelemetrySeries = { feature: TelemetryFeature; buckets: TelemetryBucket[] };
 type TelemetrySection = { groups: TelemetryGroup[]; failures: TelemetryFailure[] };
 type TelemetrySummary = {
   backend: TelemetrySection & { series: TelemetrySeries[]; operations: string[] };
   usage: TelemetrySection;
 };
 export type ObservabilitySnapshot =
-  | { state: 'disabled' | 'query_error' }
-  | ({ state: 'ready' } & TelemetrySummary &
-      ({ limited: false } | { limited: true; coveredRange: { start: number; end: number } | null }));
+  { state: 'disabled' | 'query_error' } | ({ state: 'ready'; incomplete: boolean } & TelemetrySummary);
 
 type OperationCatalog = {
   featureForOperation: (value: unknown) => TelemetryFeature | undefined;
@@ -156,8 +155,8 @@ function* dashboardSpans(gateway: readonly unknown[], realtime: readonly unknown
   }
 }
 
-/** Returns the covered start in microseconds, rounded up past the cutoff millisecond. */
-export function limitedSearchStart(
+/** Search depth counts traces even when a trace contains multiple matching spans. */
+export function reachedTraceLimit(
   envelopes: readonly unknown[],
   {
     service,
@@ -166,8 +165,8 @@ export function limitedSearchStart(
     end,
     limit,
   }: { service: TraceService; operation: string; start: number; end: number; limit: number },
-): number | undefined {
-  const latestByTrace = new Map<string, number>();
+): boolean {
+  const traceIds = new Set<string>();
 
   for (const span of serviceSpans(envelopes, service)) {
     if (span['name'] !== operation) {
@@ -177,18 +176,15 @@ export function limitedSearchStart(
     const identity = spanIdentity(span);
 
     if (identity && identity.at >= start && identity.at <= end) {
-      const { traceId, at } = identity;
+      traceIds.add(identity.traceId);
 
-      latestByTrace.set(traceId, Math.max(at, latestByTrace.get(traceId) ?? at));
+      if (traceIds.size >= limit) {
+        return true;
+      }
     }
   }
 
-  if (latestByTrace.size < limit) {
-    return undefined;
-  }
-
-  // Badger ranks traces by their newest matching span. Other traces can tie at the cutoff.
-  return (Math.floor(Math.min(...latestByTrace.values()) / 1_000) + 1) * 1_000;
+  return false;
 }
 
 function matches(value: unknown, pattern: RegExp): value is string {
@@ -302,17 +298,17 @@ export function aggregateTraces(
     feature,
     operation,
     realtime = [],
-    coveredStart = start,
+    coverage,
   }: {
     start: number;
     end: number;
     feature?: TelemetryFeature;
     operation?: string;
     realtime?: readonly unknown[];
-    coveredStart?: number;
+    coverage?: { http: readonly TelemetryCoverage[]; realtime: readonly TelemetryCoverage[] };
   },
 ): TelemetrySummary {
-  const backend = collectBackend(start, end, coveredStart, operation);
+  const backend = collectBackend(start, end, coverage, operation);
   const usage = collectSection();
   const seen = new Set<string>();
 
@@ -330,11 +326,10 @@ export function aggregateTraces(
     }
 
     seen.add(identity.id);
-    const covered = coveredStart < end && identity.at >= coveredStart;
 
     if (event.kind === 'operation') {
-      backend.add(event, identity, covered);
-    } else if (covered) {
+      backend.add(event, identity);
+    } else {
       usage.add(event, identity);
     }
   }
@@ -342,31 +337,31 @@ export function aggregateTraces(
   return { backend: backend.summary(), usage: usage.summary() };
 }
 
-function collectBackend(start: number, end: number, coveredStart: number, operation?: string) {
+function collectBackend(
+  start: number,
+  end: number,
+  coverage: { http: readonly TelemetryCoverage[]; realtime: readonly TelemetryCoverage[] } | undefined,
+  operation?: string,
+) {
   const section = collectSection();
   const operations = new Set<string>();
   const series = new Map<TelemetryFeature, Counts[]>();
-  const width = Math.max(1, Math.ceil((end - start) / bucketCount));
+  const width = Math.max(1, Math.ceil((end - start) / telemetryBucketCount));
 
   return {
-    add(event: Event, identity: Pick<TelemetryFailure, 'at' | 'traceId'>, covered: boolean): void {
+    add(event: Event, identity: Pick<TelemetryFailure, 'at' | 'traceId'>): void {
       operations.add(event.name);
 
       if (operation && operation !== event.name) {
         return;
       }
 
-      // Keep the chart and operation choices available even when every matching span is outside coverage.
-      const buckets = series.get(event.feature) ?? Array.from({ length: bucketCount }, emptyCounts);
+      const buckets = series.get(event.feature) ?? Array.from({ length: telemetryBucketCount }, emptyCounts);
 
       series.set(event.feature, buckets);
 
-      if (!covered) {
-        return;
-      }
-
       section.add(event, identity);
-      const index = Math.min(bucketCount - 1, Math.floor((identity.at - start) / width));
+      const index = Math.min(telemetryBucketCount - 1, Math.floor((identity.at - start) / width));
 
       tally(buckets[index], event);
     },
@@ -374,7 +369,7 @@ function collectBackend(start: number, end: number, coveredStart: number, operat
       return {
         ...section.summary(),
         operations: [...operations].sort(),
-        series: chartSeries(series, start, width, coveredStart),
+        series: chartSeries(series, start, width, coverage),
       };
     },
   };
@@ -384,16 +379,22 @@ function chartSeries(
   series: ReadonlyMap<TelemetryFeature, Counts[]>,
   start: number,
   width: number,
-  coveredStart: number,
+  coverage?: { http: readonly TelemetryCoverage[]; realtime: readonly TelemetryCoverage[] },
 ): TelemetrySeries[] {
   return [...series.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([feature, buckets]) => ({
       feature,
-      buckets: buckets.map((counts, index) => {
+      buckets: buckets.map((counts, index): TelemetryBucket => {
         const at = start + index * width;
+        const status = coverage?.[feature === 'realtime' ? 'realtime' : 'http'][index] ?? 'complete';
 
-        return { at, metrics: at < coveredStart ? null : metrics(counts) };
+        if (status === 'unavailable' && !counts.count) {
+          return { at, coverage: 'unavailable', metrics: null };
+        }
+
+        // Whole traces can include an in-range span from an adjacent failed search.
+        return { at, coverage: status === 'complete' ? 'complete' : 'partial', metrics: metrics(counts) };
       }),
     }));
 }

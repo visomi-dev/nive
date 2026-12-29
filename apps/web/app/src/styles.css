@@ -57,10 +57,6 @@
   padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
-.account-shell [data-slot='page-content']:has(app-observability-dashboard) {
-  max-width: 64rem;
-}
-
 .account-header {
   padding-block-start: max(0.75rem, env(safe-area-inset-top));
 }

@@ -13,11 +13,21 @@ import type { TelemetrySeries } from '@visomi-stack/web-shared-observability';
 export class FeatureCharts {
   readonly series = input.required<TelemetrySeries>();
   protected readonly id = computed(() => `observability-series-${this.series().feature}`);
-  protected readonly hasGaps = computed(() => this.series().buckets.some(({ metrics }) => metrics === null));
+  protected readonly hasPartial = computed(() => this.series().buckets.some(({ coverage }) => coverage === 'partial'));
+  protected readonly hasGaps = computed(() => this.series().buckets.some(({ coverage }) => coverage === 'unavailable'));
   protected readonly description = computed(() => {
     const id = this.id();
+    const ids = [`${id}-table-label`];
 
-    return this.hasGaps() ? `${id}-table-label ${id}-gaps` : `${id}-table-label`;
+    if (this.hasPartial()) {
+      ids.push(`${id}-partial`);
+    }
+
+    if (this.hasGaps()) {
+      ids.push(`${id}-gaps`);
+    }
+
+    return ids.join(' ');
   });
   protected readonly counts = computed(() => this.series().buckets.map(({ metrics }) => metrics?.count ?? null));
   protected readonly rates = computed(() =>

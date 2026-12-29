@@ -1,0 +1,135 @@
+<app-shell
+  [class.vault-return-hidden]="concealed()"
+  [class.workspace-frame]="!setup()"
+  [class.setup-frame]="setup()"
+  content-id="workspace-main"
+  skip-label="Skip to content"
+  i18n-skip-label="@@skip"
+  [layout]="setup() ? 'stacked' : 'sidebar'"
+  [sidebar-compact]="sidebarCompact()"
+>
+  <ng-container ngProjectAs="app-sidebar">
+    @if (sidebarVisible()) {
+      <app-sidebar
+        label="Primary navigation"
+        i18n-label="@@shellPrimary"
+        navigation-id="workspace-sidebar-navigation"
+        class="frame-sidebar lg:gap-4 lg:p-3"
+      >
+        <a
+          data-slot="brand"
+          routerLink="/home"
+          class="inline-flex min-h-11 items-center rounded-lg px-1 ui-focus-ring"
+          [class.justify-center]="sidebarCompact()"
+        >
+          <app-brand-mark [compact]="sidebarCompact()" />
+        </a>
+
+        <div class="space-y-1">
+          <ng-container
+            [ngTemplateOutlet]="navigationLinks"
+            [ngTemplateOutletContext]="{
+              mobile: false,
+              compact: sidebarCompact(),
+              items: sidebarItems(),
+              current: destination(),
+            }"
+          />
+        </div>
+
+        @if (!controls()) {
+          <footer data-slot="footer">
+            <ng-container [ngTemplateOutlet]="sidebarToggle" />
+          </footer>
+        }
+      </app-sidebar>
+    }
+  </ng-container>
+
+  <ng-container ngProjectAs="[app-topbar]">
+    @if (controls()) {
+      <header app-topbar compact class="workspace-topbar px-3 py-2 sm:px-5">
+        <div data-slot="title">
+          <div class="hidden lg:block">
+            <ng-container [ngTemplateOutlet]="sidebarToggle" />
+          </div>
+
+          <a routerLink="/home" class="inline-flex min-h-11 items-center rounded-lg ui-focus-ring lg:hidden">
+            <app-brand-mark [compact]="true" />
+          </a>
+        </div>
+
+        <app-language-switcher />
+
+        <button app-theme-switcher aria-label="Dark theme" i18n-aria-label="@@themeToggle"></button>
+      </header>
+    }
+
+    <ng-content select="[app-topbar]" />
+  </ng-container>
+
+  <ng-content />
+
+  <ng-container ngProjectAs="[appUI=navbar]">
+    @if (sidebarVisible()) {
+      <nav appUI="navbar" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
+        <ng-container
+          [ngTemplateOutlet]="navigationLinks"
+          [ngTemplateOutletContext]="{
+            mobile: true,
+            compact: false,
+            items: primaryItems,
+            current: mobileDestination(),
+          }"
+        />
+      </nav>
+    }
+  </ng-container>
+</app-shell>
+
+<ng-template #sidebarToggle>
+  <button
+    appUI
+    type="button"
+    variant="ghost"
+    size="icon"
+    aria-controls="workspace-sidebar-navigation"
+    [attr.title]="sidebarCompact() ? expandSidebar : collapseSidebar"
+    [attr.aria-expanded]="!sidebarCompact()"
+    [attr.aria-label]="sidebarCompact() ? expandSidebar : collapseSidebar"
+    (click)="toggleSidebar()"
+  >
+    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <path d="M3 5h18v14H3zM9 5v14" />
+    </svg>
+  </button>
+</ng-template>
+
+<ng-template #navigationLinks let-mobile="mobile" let-compact="compact" let-items="items" let-current="current">
+  @for (item of items; track item.path) {
+    <a
+      appUI="nav-item"
+      [placement]="mobile ? 'navbar' : 'sidebar'"
+      [routerLink]="item.path"
+      [compact]="compact"
+      [attr.aria-current]="current === item.path ? 'page' : null"
+      [attr.title]="compact ? item.label : null"
+    >
+      <span class="nav-icon" aria-hidden="true">
+        <svg
+          data-slot="icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path [attr.d]="item.icon" />
+        </svg>
+      </span>
+
+      <span data-slot="label">{{ item.label }}</span>
+    </a>
+  }
+</ng-template>

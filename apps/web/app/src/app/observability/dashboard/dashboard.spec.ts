@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReplaySubject } from 'rxjs';
@@ -7,6 +8,59 @@ import { ObservabilityDashboard } from './dashboard';
 import { ObservabilityDashboardApi } from './dashboard-api';
 
 import type { ObservabilitySnapshot, TelemetryGroup } from '@visomi-stack/web-shared-observability';
+
+async function setupDashboard() {
+  const response = new ReplaySubject<ObservabilitySnapshot>(1);
+  const user = signal({ role: 'admin' });
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      {
+        provide: Session,
+        useValue: { full: () => true, user, snapshot: () => ({ method: 'password' }) },
+      },
+      { provide: ObservabilityDashboardApi, useValue: { snapshot: () => response } },
+    ],
+  });
+  const fixture = TestBed.createComponent(ObservabilityDashboard);
+
+  await fixture.whenStable();
+
+  return { fixture, response, user };
+}
+
+it('uses the workspace frame and updates the admin link after revocation', async () => {
+  const { fixture, user } = await setupDashboard();
+  const view = fixture.nativeElement as HTMLElement;
+  const heading = view.querySelector('h1');
+  const sidebar = view.querySelector('app-sidebar nav');
+  const mobileNav = view.querySelector('nav[appUI="navbar"]');
+
+  expect(sidebar?.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Observability');
+  expect(mobileNav?.querySelectorAll('a')).toHaveLength(4);
+  expect(mobileNav?.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Menu');
+  expect(view.querySelector('header[app-topbar] app-language-switcher')).toBeTruthy();
+  expect(view.querySelector('header[app-topbar] button[app-theme-switcher]')).toBeTruthy();
+  expect(view.querySelector('main h1')).toBe(heading);
+  const toggle = view.querySelector<HTMLButtonElement>('header button[aria-controls]')!;
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  toggle.click();
+
+  await fixture.whenStable();
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
+
+  user.set({ role: 'user' });
+
+  await fixture.whenStable();
+
+  expect(sidebar?.querySelectorAll('a')).toHaveLength(4);
+  expect(view.querySelector('[role="alert"]')?.textContent).toContain('restricted to administrators');
+  expect(view.querySelector('h1')).toBe(heading);
+});
 
 it('separates product flows and shows uncovered chart buckets as accessible gaps', async () => {
   const empty = { count: 0, failed: 0, cancelled: 0, notFound: 0, failureRate: 0, p50: null, p95: null };
@@ -19,8 +73,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
   const groups = activities.map((group) => ({ ...empty, count: 1, failed: 1, failureRate: 1, ...group }));
   const snapshot: ObservabilitySnapshot = {
     state: 'ready',
-    limited: true,
-    coveredRange: { start: 1, end: 2 },
+    incomplete: true,
     backend: {
       groups: [],
       operations: [],
@@ -29,8 +82,9 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
         {
           feature: 'api',
           buckets: [
-            { at: 0, metrics: null },
-            { at: 1_000, metrics: empty },
+            { at: 0, coverage: 'unavailable', metrics: null },
+            { at: 1_000, coverage: 'partial', metrics: { ...empty, count: 3 } },
+            { at: 2_000, coverage: 'complete', metrics: empty },
           ],
         },
       ],
@@ -49,21 +103,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
     },
   };
 
-  const response = new ReplaySubject<ObservabilitySnapshot>(1);
-
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      {
-        provide: Session,
-        useValue: { full: () => true, user: () => ({ role: 'admin' }), snapshot: () => ({ method: 'password' }) },
-      },
-      { provide: ObservabilityDashboardApi, useValue: { snapshot: () => response } },
-    ],
-  });
-  const fixture = TestBed.createComponent(ObservabilityDashboard);
-
-  await fixture.whenStable();
+  const { fixture, response } = await setupDashboard();
 
   const view = fixture.nativeElement as HTMLElement;
   const heading = view.querySelector('h1');
@@ -101,13 +141,16 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
 
   const charts = view.querySelector('[aria-labelledby="observability-charts"]')!;
   const volume = charts.querySelector('[aria-labelledby="observability-series-api observability-series-api-volume"]')!;
-  const [uncovered, covered] = charts.querySelectorAll('tbody tr');
+  const [unavailable, partial, quiet] = charts.querySelectorAll('tbody tr');
 
-  expect(charts.querySelector('[role="status"]')?.textContent).toContain('reached its search limit');
-  expect(charts.querySelector('[role="status"]')?.textContent).toContain('Covered range (UTC)');
-  expect(charts.querySelector('#observability-series-api-gaps')?.textContent).toContain('no data');
+  expect(view.querySelector('[appUI="alert"][role="status"]')!.textContent).toContain('Some searches were incomplete');
+  expect(charts.querySelector('#observability-series-api-gaps')!.textContent).toContain('no measurements');
+  expect(charts.querySelector('#observability-series-api-partial')!.textContent).toContain('Partial buckets');
   expect(volume.getAttribute('aria-describedby')).toContain('observability-series-api-gaps');
-  expect(volume.querySelectorAll('circle')).toHaveLength(1);
-  expect(uncovered.querySelector('td')?.textContent).toContain('No data');
-  expect(covered.querySelector('td')?.textContent).toMatch(/0\s*$/);
+  expect(volume.getAttribute('aria-describedby')).toContain('observability-series-api-partial');
+  expect(volume.querySelectorAll('circle')).toHaveLength(2);
+  expect(unavailable.querySelector('td')?.textContent).toContain('No data');
+  expect(partial.querySelector('th')?.textContent).toContain('Partial');
+  expect(partial.querySelector('td')?.textContent).toMatch(/3\s*$/);
+  expect(quiet.querySelector('td')?.textContent).toMatch(/0\s*$/);
 });

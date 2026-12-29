@@ -16,6 +16,7 @@ import { isBrowserAdmin } from '../auth/shared/identity';
 import { createObservabilityQuery } from './jaeger';
 
 import {
+  telemetryBucketCount,
   telemetryFailureCategories,
   telemetryFeatures,
   telemetryKinds,
@@ -26,7 +27,6 @@ import {
 export const observabilityPath = '/admin/observability';
 const featureSchema = z.enum(telemetryFeatures);
 const at = z.number().int().describe('Unix microseconds');
-const rangeTime = z.number().int().describe('Unix milliseconds');
 const metrics = z.object({
   count: z.number().int(),
   failed: z.number().int(),
@@ -57,6 +57,32 @@ const section = z.object({
     }),
   ),
 });
+const readySnapshot = z.object({
+  state: z.literal('ready'),
+  incomplete: z.boolean().describe('One or more searches reached a limit or returned no usable response.'),
+  backend: section.extend({
+    operations: z.array(z.string()),
+    series: z.array(
+      z.object({
+        feature: featureSchema,
+        buckets: z
+          .array(
+            z.discriminatedUnion('coverage', [
+              z.object({ at, coverage: z.literal('complete'), metrics }),
+              z.object({
+                at,
+                coverage: z.literal('partial'),
+                metrics: metrics.describe('Counts and statistics from the measured subset.'),
+              }),
+              z.object({ at, coverage: z.literal('unavailable'), metrics: z.null() }),
+            ]),
+          )
+          .length(telemetryBucketCount),
+      }),
+    ),
+  }),
+  usage: section,
+});
 const snapshotContract = defineRoute({
   method: 'get',
   path: '/',
@@ -85,35 +111,7 @@ const snapshotContract = defineRoute({
       description: 'Bounded aggregates and recent failures, or disabled if the private query URL is unset.',
       content: {
         'application/json': {
-          schema: z.discriminatedUnion('state', [
-            z.object({ state: z.literal('disabled') }),
-            z.object({
-              state: z.literal('ready'),
-              limited: z.boolean(),
-              coveredRange: z
-                .object({ start: rangeTime, end: rangeTime })
-                .nullable()
-                .optional()
-                .describe('Common covered interval after a search reaches its limit. Null if no interval is covered.'),
-              backend: section.extend({
-                operations: z.array(z.string()),
-                series: z.array(
-                  z.object({
-                    feature: featureSchema,
-                    buckets: z.array(
-                      z.object({
-                        at,
-                        metrics: metrics
-                          .nullable()
-                          .describe('Null when the bucket starts before complete search coverage.'),
-                      }),
-                    ),
-                  }),
-                ),
-              }),
-              usage: section,
-            }),
-          ]),
+          schema: z.discriminatedUnion('state', [z.object({ state: z.literal('disabled') }), readySnapshot]),
         },
       },
     },
@@ -168,7 +166,9 @@ export function createObservabilityRouter(auth: AuthRuntime, environment: NodeJS
 
         const result = await query({ ...selection, feature: selection.feature ?? operationFeature });
 
-        response.status(result.state === 'query_error' ? 502 : 200).json(result);
+        const body = result.state === 'ready' ? readySnapshot.parse(result) : result;
+
+        response.status(body.state === 'query_error' ? 502 : 200).json(body);
       },
     },
     { contract: exampleContract, handler: (_request, response) => response.status(204).end() },

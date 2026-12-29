@@ -1,310 +1,311 @@
-<section class="min-w-0 space-y-6">
-  <header class="flex flex-wrap items-start justify-between gap-4">
-    <div class="space-y-2">
-      <h1 appUI appNavigationHeading i18n="@@observabilityTitle">Observability</h1>
+<app-workspace-frame destination="/admin/observability" [controls]="true">
+  <section class="min-w-0 space-y-6">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-2">
+        <h1 appUI appNavigationHeading i18n="@@observabilityTitle">Observability</h1>
 
-      <p appUI tone="muted" i18n="@@observabilityWindow">
-        Counts and rates reflect the traces returned by Jaeger. Chart times are in UTC.
-      </p>
-    </div>
-
-    <button
-      appUI
-      #refreshButton="appButton"
-      uiBusyDelay="300"
-      size="sm"
-      type="button"
-      variant="secondary"
-      [disabled]="!refreshButton.pending() && !snapshot()"
-      (click)="refreshButton.track(refresh(true))"
-      i18n="@@observabilityRefresh"
-    >
-      Refresh
-    </button>
-  </header>
-
-  @if (snapshot()?.state !== 'denied') {
-    <div class="flex flex-wrap items-end gap-4">
-      <div class="space-y-1">
-        <label appUI for="observability-window" i18n="@@observabilityWindowLabel">Time window</label>
-
-        <select appUI uiSize="sm" id="observability-window" #windowFilter (change)="changeWindow(windowFilter.value)">
-          @for (window of windows; track window) {
-            <option [value]="window" [selected]="selection().window === window">{{ windowHours[window] }} h</option>
-          }
-        </select>
+        <p appUI tone="muted" i18n="@@observabilityWindow">
+          Counts and rates reflect the traces returned by Jaeger. Chart times are in UTC.
+        </p>
       </div>
 
-      <div class="space-y-1">
-        <label appUI for="observability-feature" i18n="@@observabilityFeature">Feature</label>
+      <button
+        appUI
+        #refreshButton="appButton"
+        uiBusyDelay="300"
+        size="sm"
+        type="button"
+        variant="secondary"
+        [disabled]="!refreshButton.pending() && !snapshot()"
+        (click)="refreshButton.track(refresh(true))"
+        i18n="@@observabilityRefresh"
+      >
+        Refresh
+      </button>
+    </header>
 
-        <select
-          appUI
-          uiSize="sm"
-          id="observability-feature"
-          #featureFilter
-          (change)="changeFeature(featureFilter.value)"
-        >
-          <option value="" [selected]="!selection().feature" i18n="@@observabilityAllFeatures">All features</option>
+    @if (snapshot()?.state !== 'denied') {
+      <div
+        class="flex flex-wrap items-end gap-4 lg:grid lg:auto-cols-[minmax(0,1fr)] lg:grid-flow-col [&_select]:max-w-full"
+        data-observability-filters
+      >
+        <div class="space-y-1">
+          <label appUI for="observability-window" i18n="@@observabilityWindowLabel">Time window</label>
 
-          @for (feature of features; track feature) {
-            <option [value]="feature" [selected]="selection().feature === feature">{{ featureLabels[feature] }}</option>
-          }
-        </select>
-      </div>
+          <select appUI uiSize="sm" id="observability-window" #windowFilter (change)="changeWindow(windowFilter.value)">
+            @for (window of windows; track window) {
+              <option [value]="window" [selected]="selection().window === window">{{ windowHours[window] }} h</option>
+            }
+          </select>
+        </div>
 
-      @if (selection().feature) {
-        <div class="max-w-full min-w-0 space-y-1">
-          <label appUI for="observability-operation" i18n="@@observabilityOperation">Operation</label>
+        <div class="space-y-1">
+          <label appUI for="observability-feature" i18n="@@observabilityFeature">Feature</label>
 
           <select
             appUI
             uiSize="sm"
-            id="observability-operation"
-            #operationFilter
-            (change)="changeOperation(operationFilter.value)"
+            id="observability-feature"
+            #featureFilter
+            (change)="changeFeature(featureFilter.value)"
           >
-            <option value="" [selected]="!selection().operation" i18n="@@observabilityAllOperations">
-              All operations
-            </option>
+            <option value="" [selected]="!selection().feature" i18n="@@observabilityAllFeatures">All features</option>
 
-            @for (operation of operations(); track operation) {
-              <option [value]="operation" [selected]="selection().operation === operation">{{ operation }}</option>
+            @for (feature of features; track feature) {
+              <option [value]="feature" [selected]="selection().feature === feature">
+                {{ featureLabels[feature] }}
+              </option>
             }
           </select>
         </div>
-      }
-    </div>
-  }
 
-  @if (snapshot()?.state !== 'denied') {
-    <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="observability-example">
-      <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Telemetry example</h2>
+        @if (selection().feature) {
+          <div class="max-w-full min-w-0 space-y-1">
+            <label appUI for="observability-operation" i18n="@@observabilityOperation">Operation</label>
 
-      <p appUI tone="muted" i18n="@@observabilityExampleDescription">
-        Run a synthetic operation to check server telemetry.
-      </p>
+            <select
+              appUI
+              uiSize="sm"
+              id="observability-operation"
+              #operationFilter
+              (change)="changeOperation(operationFilter.value)"
+            >
+              <option value="" [selected]="!selection().operation" i18n="@@observabilityAllOperations">
+                All operations
+              </option>
 
-      <button
-        appUI
-        size="sm"
-        type="button"
-        variant="secondary"
-        [uiBusy]="example() === 'running'"
-        (click)="runExample()"
-        i18n="@@observabilityExampleRun"
-      >
-        Run example
-      </button>
-
-      <div role="status">
-        @if (example() === 'done') {
-          <p appUI i18n="@@observabilityExampleDone">Example completed.</p>
-        } @else if (example() === 'error') {
-          <p appUI i18n="@@observabilityExampleError">The example could not complete.</p>
+              @for (operation of operations(); track operation) {
+                <option [value]="operation" [selected]="selection().operation === operation">{{ operation }}</option>
+              }
+            </select>
+          </div>
         }
       </div>
-    </section>
-  }
+    }
 
-  <div class="space-y-6">
-    @if (snapshot(); as result) {
-      @if (result.state === 'disabled') {
-        <div appUI="alert" role="status" i18n="@@observabilityDisabled">Jaeger querying is disabled.</div>
-      } @else if (result.state === 'query_error') {
-        <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityQueryError">
-          The Jaeger query failed. Refresh to try again.
+    @if (snapshot()?.state !== 'denied') {
+      <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="observability-example">
+        <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Telemetry example</h2>
+
+        <p appUI tone="muted" i18n="@@observabilityExampleDescription">
+          Run a synthetic operation to check server telemetry.
+        </p>
+
+        <button
+          appUI
+          size="sm"
+          type="button"
+          variant="secondary"
+          [uiBusy]="example() === 'running'"
+          (click)="runExample()"
+          i18n="@@observabilityExampleRun"
+        >
+          Run example
+        </button>
+
+        <div role="status">
+          @if (example() === 'done') {
+            <p appUI i18n="@@observabilityExampleDone">Example completed.</p>
+          } @else if (example() === 'error') {
+            <p appUI i18n="@@observabilityExampleError">The example could not complete.</p>
+          }
         </div>
-      } @else if (result.state === 'denied') {
-        <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityDenied">
-          Access to observability is restricted to administrators.
-        </div>
-      } @else if (result.state === 'ready') {
-        @if (result.backend.series.length || result.limited) {
-          <section class="min-w-0 space-y-6" aria-labelledby="observability-charts">
-            <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
+      </section>
+    }
 
-            @if (result.limited) {
-              <div appUI="alert" tone="warning" role="status" class="space-y-1">
-                <p i18n="@@observabilityLimited">
-                  The query reached its search limit. The measurements may cover only part of the window.
-                </p>
+    <div class="space-y-6">
+      @if (snapshot(); as result) {
+        @if (result.state === 'disabled') {
+          <div appUI="alert" role="status" i18n="@@observabilityDisabled">Jaeger querying is disabled.</div>
+        } @else if (result.state === 'query_error') {
+          <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityQueryError">
+            The Jaeger query failed. Refresh to try again.
+          </div>
+        } @else if (result.state === 'denied') {
+          <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityDenied">
+            Access to observability is restricted to administrators.
+          </div>
+        } @else if (result.state === 'ready') {
+          @if (result.incomplete) {
+            <div appUI="alert" tone="warning" role="status" i18n="@@observabilityIncomplete">
+              Some searches were incomplete. Summary counts, rates, and latency reflect only the traces received.
+            </div>
+          }
 
-                @if (result.coveredRange; as range) {
-                  <p i18n="@@observabilityCoveredRange">
-                    Covered range (UTC) {{ range.start | date: 'medium' : 'UTC' }} –
-                    {{ range.end | date: 'medium' : 'UTC' }}
-                  </p>
+          @if (result.backend.series.length) {
+            <section class="min-w-0 space-y-6" aria-labelledby="observability-charts">
+              <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
+
+              @for (series of result.backend.series; track series.feature) {
+                <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />
+              }
+            </section>
+          }
+
+          @for (section of sections(); track section.id) {
+            <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
+              <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
+                <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
+
+                @if (section.groups.length) {
+                  <app-observability-activity-table
+                    [groups]="section.groups"
+                    [heading]="section.id"
+                    [labels]="featureLabels"
+                  />
                 } @else {
-                  <p i18n="@@observabilityNoCoveredRange">No complete time interval is available.</p>
+                  <p appUI tone="muted">{{ section.emptyMessage }}</p>
                 }
               </div>
-            }
-
-            @for (series of result.backend.series; track series.feature) {
-              <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />
-            }
-          </section>
-        }
-
-        @for (section of sections(); track section.id) {
-          <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
-            <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
-              <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
 
               @if (section.groups.length) {
-                <app-observability-activity-table
-                  [groups]="section.groups"
-                  [heading]="section.id"
-                  [labels]="featureLabels"
-                />
-              } @else {
-                <p appUI tone="muted">{{ section.emptyMessage }}</p>
-              }
-            </div>
+                <section
+                  appUI="card"
+                  padding="sm"
+                  layout="plain"
+                  class="min-w-0 space-y-3"
+                  [attr.aria-labelledby]="section.id + '-failures'"
+                >
+                  <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
 
-            @if (section.groups.length) {
-              <section
-                appUI="card"
-                padding="sm"
-                layout="plain"
-                class="min-w-0 space-y-3"
-                [attr.aria-labelledby]="section.id + '-failures'"
-              >
-                <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
+                  @if (section.failures.length) {
+                    <ul class="space-y-2">
+                      @for (failure of section.failures; track failure.key + ' ' + failure.category) {
+                        @let traceLabelId = section.id + '-trace-' + $index;
+                        <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                          <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
 
-                @if (section.failures.length) {
-                  <ul class="space-y-2">
-                    @for (failure of section.failures; track failure.key + ' ' + failure.category) {
-                      @let traceLabelId = section.id + '-trace-' + $index;
-                      <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
+                          <span appUI="text" uiSize="sm">{{ failureLabels[failure.category] }}</span>
 
-                        <span appUI="text" uiSize="sm">{{ failureLabels[failure.category] }}</span>
-
-                        <span appUI="text" uiSize="sm" i18n="@@observabilityFailureCount">
-                          {failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}
-                        </span>
-
-                        <time
-                          appUI="text"
-                          uiSize="sm"
-                          [attr.datetime]="failure.at / 1_000 | date: 'yyyy-MM-ddTHH:mm:ss\'Z\'' : 'UTC'"
-                        >
-                          {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
-                        </time>
-
-                        <span
-                          class="flex min-w-0 flex-wrap items-baseline gap-x-2"
-                          role="group"
-                          [attr.aria-labelledby]="traceLabelId"
-                        >
-                          <span appUI="text" uiSize="sm" [id]="traceLabelId" i18n="@@observabilityTraceId">
-                            Trace ID
+                          <span appUI="text" uiSize="sm" i18n="@@observabilityFailureCount">
+                            {failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}
                           </span>
 
-                          <code appUI variant="plain" class="min-w-0 break-all select-all">{{ failure.traceId }}</code>
-                        </span>
-                      </li>
+                          <time
+                            appUI="text"
+                            uiSize="sm"
+                            [attr.datetime]="failure.at / 1_000 | date: 'yyyy-MM-ddTHH:mm:ss\'Z\'' : 'UTC'"
+                          >
+                            {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
+                          </time>
+
+                          <span
+                            class="flex min-w-0 flex-wrap items-baseline gap-x-2"
+                            role="group"
+                            [attr.aria-labelledby]="traceLabelId"
+                          >
+                            <span appUI="text" uiSize="sm" [id]="traceLabelId" i18n="@@observabilityTraceId">
+                              Trace ID
+                            </span>
+
+                            <code
+                              appUI
+                              variant="plain"
+                              class="min-w-0 break-all select-all"
+                              [textContent]="failure.traceId"
+                            ></code>
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
+                      No failures in the returned traces.
+                    </p>
+                  }
+                </section>
+              }
+            </section>
+          }
+
+          <section
+            appUI="card"
+            padding="sm"
+            layout="plain"
+            class="min-w-0 space-y-6"
+            aria-labelledby="observability-usage"
+          >
+            <div class="space-y-2">
+              <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
+
+              <p appUI tone="muted" i18n="@@observabilityUsageConsent">
+                Activity shared with browser diagnostics consent.
+              </p>
+            </div>
+
+            @for (group of usageByFeature(); track group.feature) {
+              @let heading = 'observability-usage-' + group.feature;
+              <section class="min-w-0 space-y-2" [attr.aria-labelledby]="heading">
+                <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
+
+                <table appUI density="compact" [attr.aria-labelledby]="heading">
+                  <thead>
+                    <tr>
+                      <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
+
+                      <th scope="col" i18n="@@observabilityCount">Count</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    @for (event of group.events; track event.key) {
+                      <tr>
+                        <th scope="row" class="break-all">
+                          <code appUI variant="plain">{{ event.name }}</code>
+                        </th>
+
+                        <td>{{ event.count | number }}</td>
+                      </tr>
                     }
-                  </ul>
-                } @else {
-                  <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
-                    No failures in the returned traces.
-                  </p>
-                }
+                  </tbody>
+                </table>
               </section>
+            } @empty {
+              <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
             }
           </section>
         }
+      } @else {
+        <section class="space-y-6" data-dashboard-skeleton>
+          <h2 appUI uiSize="sm" i18n="@@observabilityCharts">Backend charts</h2>
 
-        <section
-          appUI="card"
-          padding="sm"
-          layout="plain"
-          class="min-w-0 space-y-6"
-          aria-labelledby="observability-usage"
-        >
-          <div class="space-y-2">
-            <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
+          <div appUI="card" padding="sm" layout="plain" class="space-y-3" aria-hidden="true">
+            <div appUI="skeleton" class="h-6 w-28"></div>
 
-            <p appUI tone="muted" i18n="@@observabilityUsageConsent">
-              Activity shared with browser diagnostics consent.
-            </p>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
+              @for (chart of [1, 2, 3]; track chart) {
+                <div class="space-y-2">
+                  <div appUI="skeleton" class="h-5 w-20"></div>
+
+                  <div
+                    class="flex h-42 items-end justify-around gap-3 border-b border-l border-zinc-300 px-3 dark:border-zinc-700"
+                  >
+                    <div appUI="skeleton" class="h-1/3 w-1/6"></div>
+
+                    <div appUI="skeleton" class="h-1/2 w-1/6"></div>
+
+                    <div appUI="skeleton" class="h-2/3 w-1/6"></div>
+
+                    <div appUI="skeleton" class="h-1/2 w-1/6"></div>
+                  </div>
+                </div>
+              }
+            </div>
           </div>
 
-          @for (group of usageByFeature(); track group.feature) {
-            @let heading = 'observability-usage-' + group.feature;
-            <section class="min-w-0 space-y-2" [attr.aria-labelledby]="heading">
-              <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
+          @for (card of [1, 2]; track card) {
+            <div appUI="card" padding="sm" layout="plain" class="space-y-3">
+              <div appUI="skeleton" class="h-6 w-36"></div>
 
-              <table appUI density="compact" [attr.aria-labelledby]="heading">
-                <thead>
-                  <tr>
-                    <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
-
-                    <th scope="col" i18n="@@observabilityCount">Count</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  @for (event of group.events; track event.key) {
-                    <tr>
-                      <th scope="row" class="break-all">
-                        <code appUI variant="plain">{{ event.name }}</code>
-                      </th>
-
-                      <td>{{ event.count | number }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </section>
-          } @empty {
-            <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
+              @if (card === 1) {
+                <app-loading-skeleton shape="table" />
+              } @else {
+                <div appUI="skeleton" class="h-5 w-52"></div>
+              }
+            </div>
           }
         </section>
       }
-    } @else {
-      <section class="space-y-6" data-dashboard-skeleton>
-        <h2 appUI uiSize="sm" i18n="@@observabilityCharts">Backend charts</h2>
-
-        <div appUI="card" padding="sm" layout="plain" class="space-y-3" aria-hidden="true">
-          <div appUI="skeleton" class="h-6 w-28"></div>
-
-          <div class="grid gap-4 xl:grid-cols-3">
-            @for (chart of [1, 2, 3]; track chart) {
-              <div class="space-y-2">
-                <div appUI="skeleton" class="h-5 w-20"></div>
-
-                <div
-                  class="flex h-42 items-end justify-around gap-3 border-b border-l border-zinc-300 px-3 dark:border-zinc-700"
-                >
-                  <div appUI="skeleton" class="h-1/3 w-1/6"></div>
-
-                  <div appUI="skeleton" class="h-1/2 w-1/6"></div>
-
-                  <div appUI="skeleton" class="h-2/3 w-1/6"></div>
-
-                  <div appUI="skeleton" class="h-1/2 w-1/6"></div>
-                </div>
-              </div>
-            }
-          </div>
-        </div>
-
-        @for (card of [1, 2]; track card) {
-          <div appUI="card" padding="sm" layout="plain" class="space-y-3">
-            <div appUI="skeleton" class="h-6 w-36"></div>
-
-            @if (card === 1) {
-              <app-loading-skeleton shape="table" />
-            } @else {
-              <div appUI="skeleton" class="h-5 w-52"></div>
-            }
-          </div>
-        }
-      </section>
-    }
-  </div>
-</section>
+    </div>
+  </section>
+</app-workspace-frame>

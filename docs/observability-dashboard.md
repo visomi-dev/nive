@@ -1,8 +1,8 @@
 # Owner observability dashboard
 
-Open **Observability** from the authenticated workspace sidebar or mobile menu.
-The route is `/en/admin/observability` in English and
-`/es/admin/observability` in Spanish. It uses the same operation, flow,
+Open **Observability** from the authenticated workspace sidebar. On a phone, the bottom bar keeps Menu current while the dashboard is open.
+The route is `/app/en/admin/observability` in English and
+`/app/es/admin/observability` in Spanish. It uses the same operation, flow,
 vault phase, and session loss classifications as the
 [telemetry health report](deployment.md#auth-and-vault-health-report).
 
@@ -26,20 +26,20 @@ failure list. A rate is unavailable if all requests were public-page misses.
 operations remain failures. Classification uses controlled operation names
 and the `not_found` category.
 
-Jaeger searches for up to 100 traces per service and span name. The dashboard
-uses Stack's coverage calculation when a search reaches that depth. Badger
-ranks each trace by its newest matching span. Coverage starts after the
-millisecond containing the oldest of those matches, allowing for ties at the
-cutoff. The warning gives the common covered UTC range across all searches,
-including both sources of Realtime spans. Summaries, usage, and failure groups
-use that interval. The warning states when no complete interval is available.
+The API searches HTTP and Realtime separately for each chart bucket. Each
+search returns up to 3,000 traces. Browser and agent searches cover the whole
+window at up to 500 traces per span name. The API deduplicates spans returned
+by multiple searches, including at bucket boundaries.
 
-Nive keeps the 12 bucket boundaries anchored to the requested window.
-Buckets that start before coverage have null metrics. The charts show
-gaps and the table reads **No data**, including for a bucket with only partial
-coverage. A summary can include the covered portion of such a bucket. The
-command-line report subdivides capped windows to recover older matches. It
-reports an error if a window of one second or less still reaches the cap.
+A search that reaches its trace limit makes the relevant bucket partial. The
+chart and its table keep the measured count, rate, and latency. The table
+labels partial buckets and displays **No data** for unavailable buckets.
+The dashboard warns when any search was incomplete. Summary counts and
+statistics then reflect only the returned traces. The command-line report
+subdivides capped windows to recover older matches.
+
+Accepted gateway health probes bypass HTTP telemetry. Other requests to
+unmatched routes can still contribute to `site.unmatched`.
 
 Recent failures group occurrences by reviewed activity and category, with
 the count, latest UTC time, and trace ID for that occurrence. Ties at the same
@@ -53,9 +53,10 @@ a failure row in the dashboard or command-line report to open the trace
 through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).
 
 An unset query configuration shows **disabled**. A successful search with no
-matching spans shows **no matching traces**. Invalid configuration, timeouts,
-upstream failures, and malformed or partial responses show **query failed**.
-The API returns only the fixed error state for a failed query.
+matching spans shows **no matching traces**. A timeout, upstream failure,
+malformed response, or interrupted stream invalidates that search. If all
+searches fail or the connection configuration is invalid, the API returns
+the fixed **query failed** state.
 
 ## Feature catalog and consent
 
@@ -121,9 +122,11 @@ Keep port 16686 on the private network. The separate authenticated
 [OTLP ingestion configuration](deployment.md#collector-configuration) controls
 what gets stored. The API uses Jaeger's v3 HTTP `GET /api/v3/traces`, with a fixed
 set of span-name searches for `web-gateway` and a `realtime.operation` search
-for the standalone `realtime` service. Searches share a five-second
-deadline and the API reads at most 2 MiB per upstream response. These settings
-and the upstream address are server-only. [Jaeger 2.22 query API](https://jaegertracing.netlify.app/docs/2.22/architecture/apis/)
+for the standalone `realtime` service. Each dashboard request runs at most
+three searches at a time. A search has a 2.5-second deadline and a 4 MiB body
+cap. The snapshot shares a 10-second deadline and 48 MiB body budget. The API
+starts with the newest bucket and whole-window activity, then works back
+through earlier buckets. These settings and the upstream address are server-only. [Jaeger 2.22 query API](https://jaegertracing.netlify.app/docs/2.22/architecture/apis/)
 
 The API validates activity names and outcomes against the same allowlists used
 at capture and validates trace and span IDs before aggregating. It sends

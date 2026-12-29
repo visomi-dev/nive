@@ -1146,30 +1146,9 @@
           <context context-type="linenumber">257,259</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="observabilityLimited" datatype="html">
-        <source> The query reached its search limit. The measurements may cover only part of the window. </source>
-      <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">130,131</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityCoveredRange" datatype="html">
-        <source> Covered range (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </source>
-      <target> Periodo cubierto (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: 'medium' : 'UTC' }}" /> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: 'medium' : 'UTC' }}" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">135,137</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityNoCoveredRange" datatype="html">
-        <source>No complete time interval is available.</source>
-      <target>No hay un intervalo de tiempo con cobertura completa.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">139,141</context>
-        </context-group>
+      <trans-unit id="observabilityIncomplete" datatype="html">
+        <source> Some searches were incomplete. Summary counts, rates, and latency reflect only the traces received. </source>
+      <target>Algunas búsquedas quedaron incompletas. El resumen muestra los conteos, las tasas y la latencia de las trazas recibidas.</target>
       </trans-unit>
       <trans-unit id="observabilityFailureCount" datatype="html">
         <source> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </source>
@@ -1541,9 +1520,17 @@
           <context context-type="linenumber">175</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="observabilityPartialBuckets" datatype="html">
+        <source> Partial buckets show only the counts, rates, and latency measured. See the table for each bucket’s coverage. </source>
+      <target>Los intervalos parciales muestran los conteos, las tasas y la latencia medidos. Consulta la cobertura de cada intervalo en la tabla.</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketPartial" datatype="html">
+        <source>Partial</source>
+      <target>Parcial</target>
+      </trans-unit>
       <trans-unit id="observabilityBucketGaps" datatype="html">
-        <source> Gaps indicate buckets with no data because the search reached its limit. </source>
-      <target>Los espacios indican intervalos sin datos porque la búsqueda alcanzó su límite.</target>
+        <source> Gaps mark buckets where no measurements were available. </source>
+      <target>Los espacios marcan intervalos sin mediciones disponibles.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">9,13</context>

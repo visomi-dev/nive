@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { isAdminSession, Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { WorkspaceFrame } from '@nive/web-angular/shared/workspace-frame/workspace-frame';
 import {
   Skeleton,
   LoadingSkeleton,
@@ -53,6 +54,7 @@ import {
     DecimalPipe,
     FeatureCharts,
     ActivityTable,
+    WorkspaceFrame,
   ],
   templateUrl: './dashboard.html',
 })

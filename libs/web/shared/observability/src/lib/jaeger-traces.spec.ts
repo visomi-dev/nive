@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { aggregateTraces, limitedSearchStart } from './jaeger-traces';
+import { aggregateTraces, reachedTraceLimit } from './jaeger-traces';
 
 const traceId = 'a'.repeat(32);
 const privateMarker = 'SYNTHETIC_PRIVATE_ATTRIBUTE';
@@ -106,7 +106,7 @@ describe('Jaeger v3 trace aggregation', () => {
     expect(series.buckets.at(-1)).toMatchObject({ metrics: { count: 0, p50: null, p95: null } });
   });
 
-  it('ranks each trace by its latest in-range match and keeps cutoff ties out of summaries and charts', () => {
+  it('counts distinct matching traces and labels available measurements in incomplete buckets', () => {
     const attributes = [attribute('operation', operation), attribute('outcome', 'success')];
     const traces = [
       envelope([span(1, 'http.request', 1, attributes)], 'web-api'),
@@ -119,27 +119,22 @@ describe('Jaeger v3 trace aggregation', () => {
       ]),
     ];
     const window = { start: 1_000, end: 25_000 };
-    const httpCompleteFrom = limitedSearchStart(traces, {
-      service: 'web-gateway',
-      operation: 'http.request',
+    const search = { service: 'web-gateway', operation: 'http.request', ...window } as const;
+    const result = aggregateTraces(traces, catalog, {
       ...window,
-      limit: 2,
+      coverage: { http: ['unavailable', 'unavailable', 'partial'], realtime: [] },
     });
-    const result = aggregateTraces(traces, catalog, { ...window, coveredStart: httpCompleteFrom });
     const [series] = result.backend.series;
 
-    expect(httpCompleteFrom).toBe(7_000);
-    expect(series.buckets.slice(0, 3)).toEqual([
-      { at: 1_000, metrics: null },
-      { at: 3_000, metrics: null },
-      { at: 5_000, metrics: null },
+    expect(reachedTraceLimit(traces, { ...search, limit: 2 })).toBe(true);
+    expect(reachedTraceLimit(traces, { ...search, limit: 3 })).toBe(false);
+    expect(series.buckets.slice(0, 4)).toMatchObject([
+      { at: 1_000, coverage: 'unavailable', metrics: null },
+      { at: 3_000, coverage: 'partial', metrics: { count: 1 } },
+      { at: 5_000, coverage: 'partial', metrics: { count: 1 } },
+      { at: 7_000, coverage: 'complete', metrics: { count: 0 } },
     ]);
-    expect(series.buckets[3]).toMatchObject({ at: 7_000, metrics: { count: 0 } });
-    expect(series.buckets[4]).toMatchObject({ at: 9_000, metrics: { count: 1 } });
-    expect(result.backend.groups).toMatchObject([{ name: operation, count: 1 }]);
-    expect(
-      limitedSearchStart(traces, { service: 'web-gateway', operation: 'http.request', ...window, limit: 3 }),
-    ).toBeUndefined();
+    expect(result.backend.groups).toMatchObject([{ name: operation, count: 3 }]);
   });
 
   it('groups approved failure categories and excludes public misses from both sides of the rate', () => {

@@ -4,13 +4,19 @@
   @let start = buckets[0].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
   @let end = buckets[buckets.length - 1].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
 
-  @if (hasGaps()) {
-    <p appUI tone="muted" [id]="id() + '-gaps'" i18n="@@observabilityBucketGaps">
-      Gaps indicate buckets with no data because the search reached its limit.
+  @if (hasPartial()) {
+    <p appUI tone="muted" [id]="id() + '-partial'" i18n="@@observabilityPartialBuckets">
+      Partial buckets show only the counts, rates, and latency measured. See the table for each bucket’s coverage.
     </p>
   }
 
-  <div class="grid gap-4 xl:grid-cols-3">
+  @if (hasGaps()) {
+    <p appUI tone="muted" [id]="id() + '-gaps'" i18n="@@observabilityBucketGaps">
+      Gaps mark buckets where no measurements were available.
+    </p>
+  }
+
+  <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4" data-observability-chart-grid>
     <figure class="min-w-0 space-y-2">
       <figcaption appUI="text" [id]="id() + '-volume'" i18n="@@observabilityVolume">Volume</figcaption>
 
@@ -83,7 +89,12 @@
       <tbody role="rowgroup">
         @for (bucket of buckets; track bucket.at) {
           <tr role="row">
-            <th role="rowheader" scope="row">{{ bucket.at / 1000 | date: 'medium' : 'UTC' }}</th>
+            <th role="rowheader" scope="row">
+              {{ bucket.at / 1000 | date: 'medium' : 'UTC' }}
+              @if (bucket.coverage === 'partial') {
+                <span class="block text-sm" i18n="@@observabilityBucketPartial">Partial</span>
+              }
+            </th>
 
             @if (bucket.metrics; as metrics) {
               <td role="cell">

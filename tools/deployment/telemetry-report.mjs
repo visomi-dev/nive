@@ -6,7 +6,7 @@ import {
 } from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
 import {
   aggregateTraces as summarize,
-  limitedSearchStart,
+  reachedTraceLimit,
   realtimeTraceService,
   traceOperations,
   traceService,
@@ -117,7 +117,7 @@ export async function fetchWindow(endpoint, headers, { service, operation }, sta
     throw new ReportError('Jaeger query returned an invalid or partial response.');
   }
 
-  if (limitedSearchStart(result, { service, operation, start: start * 1_000, end: end * 1_000, limit }) === undefined) {
+  if (!reachedTraceLimit(result, { service, operation, start: start * 1_000, end: end * 1_000, limit })) {
     return result;
   }
 

@@ -1,0 +1,81 @@
+.workspace-frame,
+.setup-frame {
+  background: var(--nive-canvas);
+  color: var(--nive-ink);
+}
+
+@media (width < 64rem) {
+  .workspace-frame:not(:has([data-home-view])) {
+    padding-block-start: env(safe-area-inset-top);
+  }
+
+  .workspace-frame:has(.workspace-topbar) {
+    padding-block-start: 0;
+  }
+}
+
+.frame-sidebar,
+.workspace-topbar,
+nav[appUI='navbar'] {
+  border-color: color-mix(in srgb, var(--nive-muted) 28%, transparent);
+  background: var(--nive-surface);
+  color: var(--nive-ink);
+}
+
+.workspace-topbar {
+  padding-block-start: max(0.5rem, env(safe-area-inset-top));
+}
+
+.frame-sidebar {
+  padding-block-start: max(0.75rem, env(safe-area-inset-top));
+  padding-inline-start: max(0.75rem, env(safe-area-inset-left));
+}
+
+nav[appUI='navbar'] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+}
+
+a[appUI='nav-item'] {
+  color: var(--nive-muted);
+  overflow-wrap: anywhere;
+  transition: none;
+}
+
+a[appUI='nav-item'][aria-current='page'] {
+  color: var(--nive-ink);
+  background: var(--nive-raised);
+  box-shadow: none;
+}
+
+.nav-icon {
+  display: grid;
+  min-width: 2.5rem;
+  min-height: 1.75rem;
+  place-items: center;
+  border-radius: 0.75rem;
+}
+
+nav[appUI='navbar'] a[appUI='nav-item'] {
+  min-width: 44px;
+  padding-inline: 2px;
+  font-size: 0.8125rem;
+}
+
+nav[appUI='navbar'] .nav-icon {
+  min-width: 36px;
+}
+
+nav[appUI='navbar'] a[aria-current='page'] {
+  background: transparent;
+}
+
+a[aria-current='page'] .nav-icon {
+  background: var(--color-accent);
+  color: #173f30;
+}
+
+.vault-return-hidden {
+  display: none;
+}

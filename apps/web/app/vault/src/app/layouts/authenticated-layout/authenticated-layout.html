@@ -13,63 +13,13 @@
     }
   }
 
-  <app-shell
-    [class.vault-return-hidden]="frameHidden()"
+  <app-workspace-frame
+    [concealed]="frameHidden()"
     [class.workspace-frame]="!setup()"
-    [class.setup-frame]="setup()"
-    content-id="workspace-main"
-    skip-label="Skip to content"
-    i18n-skip-label="@@skip"
-    [layout]="setup() ? 'stacked' : 'sidebar'"
-    [sidebar-compact]="sidebarCompact()"
+    [destination]="destination()"
+    [setup]="setup()"
     class="[&.workspace-frame_[data-slot=page-content]]:pt-(--workspace-page-top) max-lg:[&.workspace-frame:has([data-home-view])_[data-slot=page-content]]:pt-0 [&:has(.short-welcome)_[data-slot=page-content]]:[padding-inline:max(1rem,env(safe-area-inset-left))_max(1rem,env(safe-area-inset-right))] [&:has(.short-welcome)_[data-slot=page-content]]:py-6 max-sm:[&:has(:is(app-personal-finance,app-household))_[data-slot=page-content]]:py-4 max-lg:[&:has([data-home-view])_[data-slot=page-content]]:max-w-none max-lg:[&:has([data-home-view])_[data-slot=page-content]]:px-0"
   >
-    <ng-container ngProjectAs="app-sidebar">
-      @if (!setup() && !frameHidden()) {
-        <app-sidebar label="Primary navigation" i18n-label="@@shellPrimary" class="frame-sidebar lg:gap-4 lg:p-3">
-          <a
-            data-slot="brand"
-            routerLink="/home"
-            class="inline-flex min-h-11 items-center rounded-lg px-1 ui-focus-ring"
-            [class.justify-center]="sidebarCompact()"
-          >
-            <app-brand-mark [compact]="sidebarCompact()" />
-          </a>
-
-          <div id="workspace-sidebar-navigation" class="space-y-1">
-            <ng-container
-              [ngTemplateOutlet]="navigationLinks"
-              [ngTemplateOutletContext]="{ mobile: false, compact: sidebarCompact() }"
-            />
-          </div>
-
-          <footer data-slot="footer">
-            <button
-              appUI
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-controls="workspace-sidebar-navigation"
-              [attr.aria-expanded]="!sidebarCompact()"
-              [attr.aria-label]="sidebarCompact() ? expandSidebar : collapseSidebar"
-              (click)="toggleSidebar()"
-            >
-              <svg
-                class="size-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                aria-hidden="true"
-              >
-                <path d="M3 5h18v14H3zM9 5v14" />
-              </svg>
-            </button>
-          </footer>
-        </app-sidebar>
-      }
-    </ng-container>
-
     <ng-container ngProjectAs="[app-topbar]">
       @if (!frameHidden()) {
         @if (setup()) {
@@ -146,47 +96,7 @@
         </div>
       }
     </div>
-
-    <ng-container ngProjectAs="[appUI=navbar]">
-      @if (!setup() && !frameHidden()) {
-        <nav appUI="navbar" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-          <ng-container
-            [ngTemplateOutlet]="navigationLinks"
-            [ngTemplateOutletContext]="{ mobile: true, compact: false }"
-          />
-        </nav>
-      }
-    </ng-container>
-  </app-shell>
-
-  <ng-template #navigationLinks let-mobile="mobile" let-compact="compact">
-    @for (item of primaryItems; track item.path) {
-      <a
-        appUI="nav-item"
-        [placement]="mobile ? 'navbar' : 'sidebar'"
-        [routerLink]="item.path"
-        [compact]="compact"
-        [attr.aria-current]="destination() === item.path ? 'page' : null"
-        [attr.title]="compact ? item.label : null"
-      >
-        <span class="nav-icon" aria-hidden="true">
-          <svg
-            data-slot="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path [attr.d]="item.icon" />
-          </svg>
-        </span>
-
-        <span data-slot="label">{{ item.label }}</span>
-      </a>
-    }
-  </ng-template>
+  </app-workspace-frame>
 } @else {
   <app-auth-shell>
     <app-sign-in-required />
