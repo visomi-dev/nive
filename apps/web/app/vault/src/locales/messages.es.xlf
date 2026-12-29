@@ -6777,6 +6777,22 @@
           <context context-type="linenumber">111</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdPreviousPage" datatype="html">
+        <source>Previous</source>
+        <target>Anterior</target>
+      </trans-unit>
+      <trans-unit id="householdNextPage" datatype="html">
+        <source>Next</source>
+        <target>Siguiente</target>
+      </trans-unit>
+      <trans-unit id="householdEntryPage" datatype="html">
+        <source>Page <x id="INTERPOLATION" equiv-text="{{ entryPage() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ pageCount() }}"/></source>
+        <target>Página <x id="INTERPOLATION" equiv-text="{{ entryPage() }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ pageCount() }}"/></target>
+      </trans-unit>
+      <trans-unit id="householdCombinedCapacityNear" datatype="html">
+        <source>You have <x id="remaining" equiv-text="remaining"/> of <x id="limit" equiv-text="limit"/> entry slots left. Voided entries count.</source>
+        <target>Te quedan <x id="remaining" equiv-text="remaining"/> de <x id="limit" equiv-text="limit"/> espacios para gastos y aportaciones. Los anulados también cuentan.</target>
+      </trans-unit>
       <trans-unit id="householdCombinedCapacityNotice" datatype="html">
         <source>You’ve used <x id="used" equiv-text="used"/> of <x id="limit" equiv-text="limit"/> entries. Voided ones count.</source>
         <target state="translated">Has registrado <x id="used" equiv-text="used"/> de <x id="limit" equiv-text="limit"/> gastos y aportaciones. Los anulados también cuentan.</target>

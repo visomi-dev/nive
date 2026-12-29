@@ -3,15 +3,14 @@ import '../styles/marketing.css';
 import BaseLayout from './base.astro';
 import BrowserPrivacy from '../components/site/browser-privacy.astro';
 import ConsentNotice from '../components/site/consent-notice.astro';
+import PageLinks from '../components/site/page-links.astro';
 import { sitePath, type SiteLocale } from '../content/site';
 import { getSiteContent } from '../content/site-content';
+import { getSiteOrigin } from '../site-origin';
 
 type Props = { locale: SiteLocale; page: 'home' | 'help'; title: string; description: string };
 const { locale, page, title, description } = Astro.props;
-const origin =
-  'siteOrigin' in Astro.locals && typeof Astro.locals.siteOrigin === 'string'
-    ? Astro.locals.siteOrigin
-    : (Astro.site ?? Astro.url.origin);
+const origin = getSiteOrigin(Astro);
 const pageTitle = page === 'home' ? title : `${title} · Nive`;
 const canonical = new URL(sitePath(locale, page), origin);
 const image = new URL(`/images/seo/${locale}/home.png`, origin);
@@ -20,11 +19,7 @@ const imageAlt = getSiteContent(locale).socialImageAlt;
 
 <BaseLayout locale={locale} title={title} description={description} pageTitle={pageTitle}>
   <Fragment slot="head">
-    <link rel="canonical" href={canonical} />
-
-    <link rel="alternate" hreflang="en" href={new URL(sitePath('en', page), origin)} />
-
-    <link rel="alternate" hreflang="es" href={new URL(sitePath('es', page), origin)} />
+    <PageLinks locale={locale} page={page} />
 
     <meta property="og:url" content={canonical} />
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { householdCapacity } from './household-capacity';
+import { householdBlockEntryLimit, householdCapacity } from './household-capacity';
 import {
   changeHouseholdLedger,
   createHouseholdLedger,
@@ -264,7 +264,14 @@ it('counts voided entries against the combined cap while allowing edits and void
   const ledger = {
     ...createHouseholdLedger('MXN', owner),
     version: 3 as const,
-    expenses: [expense, ...Array.from({ length: 2499 }, () => ({ ...expense, id: crypto.randomUUID(), voided: true }))],
+    expenses: [
+      expense,
+      ...Array.from({ length: householdBlockEntryLimit - 2501 }, () => ({
+        ...expense,
+        id: crypto.randomUUID(),
+        voided: true,
+      })),
+    ],
     contributions: Array.from({ length: 2500 }, () => ({
       ...contribution,
       id: crypto.randomUUID(),
@@ -273,7 +280,9 @@ it('counts voided entries against the combined cap while allowing edits and void
     })),
   };
 
-  expect(householdCapacity(ledger)).toEqual([{ kind: 'combined', used: 5000, limit: 5000, remaining: 0 }]);
+  expect(householdCapacity(ledger)).toEqual([
+    { kind: 'combined', used: householdBlockEntryLimit, limit: householdBlockEntryLimit, remaining: 0 },
+  ]);
   expect(() =>
     changeHouseholdLedger(ledger, { kind: 'add-expense', value: { ...expense, id: crypto.randomUUID() } }),
   ).toThrow('household_capacity_full');

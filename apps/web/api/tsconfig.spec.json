@@ -4,6 +4,7 @@
     "outDir": "../../../dist/out-tsc",
     "types": ["vitest/globals", "vitest/importMeta", "vite/client", "node", "vitest"],
     "module": "esnext",
+    "target": "es2022",
     "resolveJsonModule": true
   },
   "include": [
