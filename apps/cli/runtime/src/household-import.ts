@@ -18,6 +18,7 @@ import {
   HouseholdImportRowsError,
   type HouseholdImportIssue,
   type HouseholdImportRow,
+  type HouseholdReview,
 } from './household-protocol';
 import type { Approve } from './vault-protocol';
 
@@ -153,7 +154,11 @@ function addToTotals(totals: KindTotals, { kind, value }: HouseholdImportRow): v
   }
 }
 
-function reviewImport(snapshot: HouseholdSnapshot, plan: ReturnType<typeof planImport>, changed: boolean) {
+function reviewImport(
+  snapshot: HouseholdSnapshot,
+  plan: ReturnType<typeof planImport>,
+  changed: boolean,
+): HouseholdReview {
   const { ledger, scopeId, revision } = snapshot;
   const { currency, name, members } = ledger;
   const total = emptyTotals();
@@ -176,6 +181,9 @@ function reviewImport(snapshot: HouseholdSnapshot, plan: ReturnType<typeof planI
 
     return [
       `Row ${index + 1} · ${skipped ? 'Skip' : 'Add'} · ${safeTerminalText(canonicalFinanceInput(row))}`,
+      ...(row.kind === 'add-expense' && row.value.account
+        ? [`Account label visible to Household members: ${safeTerminalText(row.value.account)}`]
+        : []),
       ...expenseItemReview(row.value),
     ].join(' · ');
   });
@@ -186,6 +194,9 @@ function reviewImport(snapshot: HouseholdSnapshot, plan: ReturnType<typeof planI
   return {
     scopeId,
     revision,
+    ...(plan.rows.some((row) => !row.skipped && row.kind === 'add-expense' && row.value.account) && {
+      requireDetails: true,
+    }),
     summaryLines: [
       ...(!householdUsesPurchaseFields(snapshot.ledger) && householdUsesPurchaseFields(plan.ledger)
         ? [householdAssistantUpgrade]

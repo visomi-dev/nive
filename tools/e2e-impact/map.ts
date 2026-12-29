@@ -45,6 +45,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   // Access coverage spans registration, second factors, resets, and session isolation.
   'apps/web/app-e2e/auth/access.auth.spec.ts': ['@sign-up', '@pwd-auth', '@session', '@otp', '@sign-in', '@pwd-reset'],
   'apps/web/app-e2e/auth/delayed-loading.auth.spec.ts': ['@session', '@household'],
+  'apps/web/app-e2e/auth/household-personal-card.auth.spec.ts': ['@household', '@personal'],
   'apps/web/app-e2e/auth/review-ui.auth.spec.ts': ['@devices', '@shell'],
   // The same form-progress checks cover independent signup, verification, and recovery forms.
   'apps/web/app-e2e/auth/busy-forms.auth.spec.ts': [
@@ -128,8 +129,7 @@ export const sourceTags = {
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
-  'apps/cli/runtime/src/household-*.ts': ['@household', '@runtime'],
-  'apps/cli/runtime/src/household.spec.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
   'apps/cli/runtime/src/mcp-session.ts': ['@runtime'],

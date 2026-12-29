@@ -1,3 +1,4 @@
+import { budgetPeriodContaining } from '@nive/finance';
 import type { HouseholdChange, HouseholdContribution, HouseholdEntryKind, HouseholdExpense } from '@nive/household';
 
 export function householdEntryChange(
@@ -13,20 +14,31 @@ export function householdEntryChange(
 
   if (kind === 'expense') {
     const group = String(fields.get('group') ?? '').trim();
+    const account = accountLabel(fields);
     const expense = { ...common, payerId: memberId, description };
 
     return entry
       ? {
           kind: 'edit-expense',
-          value: { ...expense, group: group || null, ...editedExpenseItems(entry, items) },
+          value: { ...expense, group: group || null, account, ...editedExpenseItems(entry, items) },
         }
-      : { kind: 'add-expense', value: { ...expense, ...(group && { group }), ...(items?.length && { items }) } };
+      : {
+          kind: 'add-expense',
+          value: { ...expense, ...(group && { group }), ...(account && { account }), ...(items?.length && { items }) },
+        };
   }
 
   return {
     kind: entry ? 'edit-contribution' : 'add-contribution',
     value: { ...common, memberId, note: description || undefined },
   };
+}
+
+// An absent field leaves the saved label alone. An empty one clears it.
+function accountLabel(fields: FormData): string | null | undefined {
+  const value = fields.get('account');
+
+  return value === null ? undefined : String(value).trim() || null;
 }
 
 function editedExpenseItems(entry: HouseholdExpense | HouseholdContribution, items: HouseholdExpense['items']) {
@@ -52,4 +64,14 @@ export function householdEntryValidationError(error: unknown): string | undefine
 
 export function householdExpenseItemsFor(entry: HouseholdExpense | HouseholdContribution | undefined) {
   return entry && 'items' in entry ? entry.items : undefined;
+}
+
+export function householdEntryDateRange(entry?: HouseholdExpense | HouseholdContribution) {
+  if (!entry || !('recurringId' in entry) || !entry.recurringId) {
+    return null;
+  }
+
+  const { start, end } = budgetPeriodContaining('monthly', entry.date);
+
+  return { min: start, max: end };
 }

@@ -5,10 +5,12 @@ import {
   debtPlanReview,
   formatMoney,
   goalContributionReview,
+  movementReportKind,
   safeTerminalText,
   type AccountProfile,
   type Currency,
   type DailySummary,
+  type forHousehold,
 } from '@nive/finance';
 import type { z } from 'zod';
 
@@ -140,13 +142,14 @@ function formatBudget(data: Extract<FinanceData, { budgets: unknown }>): string 
 function formatTransactions(data: Extract<FinanceData, { transactions: unknown }>): string {
   return (
     data.transactions
-      .map(({ id, movement, category, voided }) => {
+      .map((entry) => {
+        const { id, movement, category, voided } = entry;
         const account =
           movement.kind === 'transfer' ? `${movement.accountId} → ${movement.destinationId}` : movement.accountId;
 
         return [
           movement.date,
-          movement.kind,
+          reportKindLabel(movementReportKind(entry)),
           `${movement.amountMinor} minor units`,
           account,
           id,
@@ -162,7 +165,25 @@ function formatTransactions(data: Extract<FinanceData, { transactions: unknown }
   );
 }
 
-function formatDailySummary({ balances, available, pending, recent }: DailySummary): string {
+function reportKindLabel(kind: ReturnType<typeof movementReportKind>) {
+  return kind === 'household-expense' ? 'For the Household' : kind;
+}
+
+function formatForHousehold({ totals, accounts }: ReturnType<typeof forHousehold>) {
+  if (!totals.length) {
+    return [];
+  }
+
+  const money = ({ currency, minor }: (typeof totals)[number]) => `${currency} ${formatMoney(minor, currency)}`;
+
+  return [
+    'For the Household',
+    ...totals.map(money),
+    ...accounts.map((account) => `${safeTerminalText(account.accountName)} · ${money(account)}`),
+  ];
+}
+
+function formatDailySummary({ balances, available, pending, recent, forHousehold }: DailySummary): string {
   return [
     'Today',
     'In your accounts',
@@ -179,12 +200,13 @@ function formatDailySummary({ balances, available, pending, recent }: DailySumma
       ];
     }),
     ...(available.length ? [] : ['No budget for today’s period.']),
+    ...formatForHousehold(forHousehold),
     `Pending carryovers: ${pending}`,
     'Recent movements',
     ...recent.map(({ date, kind, note, currency, amountMinor, accountName, category }) =>
       [
         date,
-        kind,
+        reportKindLabel(kind),
         safeTerminalText(note),
         `${currency} ${formatMoney(amountMinor, currency)}`,
         safeTerminalText(accountName),
@@ -266,7 +288,7 @@ function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown }>):
   }
 
   if ('summary' in data) {
-    const { month, accounts, totals } = data.summary;
+    const { month, accounts, totals, forHousehold } = data.summary;
 
     return [
       month,
@@ -274,6 +296,7 @@ function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown }>):
         ({ currency, incomeMinor, expenseMinor }) =>
           `${currency} · Income ${formatMoney(incomeMinor, currency)} · Expenses ${formatMoney(expenseMinor, currency)}`,
       ),
+      ...formatForHousehold(forHousehold),
       ...accounts.map(
         ({ name, currency, balanceMinor, archived }) =>
           `${safeTerminalText(name)}${archived ? ' (archived)' : ''} · ${currency} ${formatMoney(balanceMinor, currency)}`,

@@ -120,6 +120,7 @@ it('returns an empty summary for an empty ledger', async () => {
   await expect(dailySummary(emptyLedger(), today)).resolves.toEqual({
     balances: [],
     available: [],
+    forHousehold: { totals: [], accounts: [] },
     pending: 0,
     recent: [],
   });

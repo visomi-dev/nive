@@ -12790,6 +12790,30 @@
         <source>Add items to expense</source>
         <target>Agregar artículos al gasto</target>
       </trans-unit>
+      <trans-unit id="personalForHousehold" datatype="html">
+        <source>For the Household</source>
+        <target>Para el Hogar</target>
+      </trans-unit>
+      <trans-unit id="householdAccountLabel" datatype="html">
+        <source>Account label</source>
+        <target>Nombre de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdAccountOptional" datatype="html">
+        <source>Account label (optional)</source>
+        <target>Nombre de la cuenta (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdAccountVisibility" datatype="html">
+        <source>Everyone in the Household can see this label.</source>
+        <target>Quienes forman parte del Hogar pueden ver este nombre.</target>
+      </trans-unit>
+      <trans-unit id="householdCopyPendingAccount" datatype="html">
+        <source>If you already shared this expense, its label stays as saved.</source>
+        <target>Si ya compartiste este gasto, conserva el nombre que guardaste.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountInvalid" datatype="html">
+        <source>Use up to 48 characters of plain text for the account label.</source>
+        <target>Escribe hasta 48 caracteres de texto para el nombre de la cuenta.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -124,3 +124,30 @@ it('shows at most three expenses ordered by date and then reverse entry order', 
     'Súper',
   ]);
 });
+
+it('shows budget availability and recent expenses without purchases shared to the Household', () => {
+  const ledger = postMovement(
+    setup().main,
+    crypto.randomUUID(),
+    { kind: 'expense', date: today, accountId: cash, amountMinor: '8500', note: 'Synthetic shared purchase' },
+    defaults.category,
+  );
+  const linked = {
+    ...ledger,
+    movements: [
+      {
+        ...ledger.movements[0],
+        householdLink: {
+          kind: 'expense' as const,
+          tenantId: crypto.randomUUID(),
+          scopeId: crypto.randomUUID(),
+          entryId: crypto.randomUUID(),
+        },
+      },
+    ],
+  };
+
+  expect(homeBalance(ledger, defaults, today)?.amountMinor).toBe('426500');
+  expect(homeBalance(linked, defaults, today)?.amountMinor).toBe('435000');
+  expect(recentExpenses(linked, today)).toEqual([]);
+});

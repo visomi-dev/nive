@@ -39,6 +39,8 @@ function tool<T extends { scopeId?: string }>(
 
 const monthSelection = householdScopeSelection.extend({ month: householdMonthSchema.optional() });
 const write = (...operations: HouseholdOperation[]) => ({ kind: 'household-write' as const, operations });
+const accountLabelInstructions =
+  'Optional account is a label visible to Household members. Use only a label the person explicitly provides. Never fill it from a Personal account.';
 const tools = new Map(
   Object.entries({
     nive_household_status: tool(
@@ -85,11 +87,10 @@ const tools = new Map(
       { idempotentHint: false },
     ),
     nive_household_purchase_record: tool(
-      'Record the actual total as one Household expense after approval. Supply a stable expenseId and reuse it on retry.',
+      `Record the actual total as one Household expense after approval. Supply a stable expenseId and reuse it on retry. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['record-purchase'].omit({ kind: true }).shape),
       false,
-      ({ id, expenseId, date, payerId, amountMinor }) =>
-        write({ kind: 'record-purchase', id, expenseId, date, payerId, amountMinor }),
+      ({ scopeId: _scopeId, ...input }) => write({ kind: 'record-purchase', ...input }),
     ),
     nive_household_purchase_delete: tool(
       'Delete a planned Household purchase after approval. Keep its recorded expense.',
@@ -99,13 +100,13 @@ const tools = new Map(
       { destructiveHint: true, idempotentHint: false },
     ),
     nive_household_expense_add: tool(
-      'Record a Household expense in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
+      `Record a Household expense in exact minor units. Supply a stable UUID for value.id and reuse it on retry. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['add-expense'].omit({ kind: true }).shape),
       false,
       ({ value }) => write({ kind: 'add-expense', value }),
     ),
     nive_household_expense_edit: tool(
-      'Edit selected expense fields. Changes outside the current and previous month require human approval.',
+      `Edit selected expense fields. Set account to null to clear the label. Changing the label or editing outside the current and previous month requires human approval. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['edit-expense'].omit({ kind: true }).shape),
       false,
       ({ id, changes }) => write({ kind: 'edit-expense', id, changes }),
@@ -155,7 +156,7 @@ const tools = new Map(
       ({ recurringId, month, expenseId }) => write({ kind: 'post-recurring', recurringId, month, expenseId }),
     ),
     nive_household_apply: tool(
-      'Apply 2 to 20 Household ledger operations as one revision after human approval. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal.',
+      `Apply 2 to 20 Household ledger operations as one revision after human approval. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal. ${accountLabelInstructions}`,
       householdScopeSelection.extend({ operations: householdBatch }),
       false,
       ({ operations }) => write(...operations),

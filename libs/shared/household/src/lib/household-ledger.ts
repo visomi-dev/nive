@@ -6,6 +6,7 @@ import { checkHouseholdCapacity, householdBlockEntryLimit, householdEntryLimit }
 import {
   changeHouseholdPurchase,
   householdExpenseItems,
+  householdAccountSchema,
   householdGroupSchema,
   maxHouseholdPurchases,
   maxHouseholdPlanItems,
@@ -31,6 +32,7 @@ export const householdExpenseFields = entrySchema.extend({
   recurringId: z.uuid().optional(),
   group: householdGroupSchema.optional(),
   items: householdExpenseItems.optional(),
+  account: householdAccountSchema.optional(),
 });
 export const householdExpenseSchema = householdExpenseFields.refine(expenseItemsFit, {
   path: ['items'],
@@ -207,7 +209,8 @@ export type HouseholdChange =
   | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
   | {
       kind: 'edit-expense';
-      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group'> & {
+      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group' | 'account'> & {
+        account?: string | null;
         group?: string | null;
         items?: HouseholdExpense['items'] | null;
       };
@@ -412,7 +415,7 @@ export function planHouseholdLedger(
 
 function editHouseholdExpense(
   current: HouseholdExpense,
-  { group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
+  { account, group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
 ): HouseholdExpense {
   if (current.recurringId && current.date.slice(0, 7) !== fields.date.slice(0, 7)) {
     throw new Error('household_recurring_month');
@@ -423,6 +426,7 @@ function editHouseholdExpense(
     ...fields,
     ...(items !== undefined && { items: items ?? undefined }),
     ...(group !== undefined && { group: group ?? undefined }),
+    ...(account !== undefined && { account: account ?? undefined }),
   });
 
   requireExpenseItemsFit(updated);
@@ -445,7 +449,7 @@ function unlinkHouseholdPurchase(ledger: HouseholdLedger, id: string): Household
 
 function recordHouseholdPurchase(
   ledger: HouseholdLedger,
-  { id, expenseId, amountMinor, payerId, date }: Extract<HouseholdChange, { kind: 'record-purchase' }>,
+  { id, expenseId, amountMinor, payerId, date, account }: Extract<HouseholdChange, { kind: 'record-purchase' }>,
   expenses: Pick<ReturnType<typeof entryDraft<HouseholdExpense>>, 'append' | 'find'>,
   contribution: HouseholdEntryLookup['contribution'],
 ): HouseholdLedger {
@@ -470,6 +474,7 @@ function recordHouseholdPurchase(
     payerId,
     date,
     description: purchase.name,
+    ...(account !== undefined && { account }),
     ...(purchase.group && { group: purchase.group }),
     ...(items.length && expenseItemsFit({ items, amountMinor }) && { items }),
   });
@@ -550,4 +555,16 @@ export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdR
   }
 
   return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
+}
+
+export function householdAccounts(ledger: Pick<HouseholdLedger, 'expenses'>) {
+  const names = new Set<string>();
+
+  for (const { account, voided } of ledger.expenses) {
+    if (account && !voided) {
+      names.add(account);
+    }
+  }
+
+  return [...names].sort((left, right) => left.localeCompare(right));
 }

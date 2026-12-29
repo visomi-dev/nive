@@ -153,16 +153,18 @@ it('lists semantic row errors in order, with no approval or write', async () => 
   expect(current.save).not.toHaveBeenCalled();
 });
 
-it('shows every row for a short import and counts identical UUIDs as skips', async () => {
+it('shows the rows before importing a shared account label and counts identical UUIDs as skips', async () => {
   const current = snapshot();
   const first = expense();
+
+  first.value.account = 'Card';
   const second = contribution();
   const output: string[] = [];
-  const question = vi.fn().mockResolvedValueOnce('y');
+  const question = vi.fn().mockResolvedValueOnce('').mockResolvedValueOnce('y');
 
   await expect(
     runHouseholdImport(
-      file(first, first, second, second),
+      file(first, first, second, second, second, second),
       async () => current,
       signal,
       (digest, _signal, review) =>
@@ -173,14 +175,15 @@ it('shows every row for a short import and counts identical UUIDs as skips', asy
           write: (text) => output.push(text),
         }),
     ),
-  ).resolves.toEqual({ status: 'imported', data: { added: 2, skipped: 2 } });
+  ).resolves.toEqual({ status: 'imported', data: { added: 2, skipped: 4 } });
 
-  expect(question.mock.calls).toEqual([['Apply this plan? [y/N] ']]);
+  expect(question.mock.calls).toEqual([['Press Enter to continue or type q to cancel. '], ['Apply this plan? [y/N] ']]);
   expect(output.join('')).toContain('Synthetic Household');
   expect(output.join('')).toContain('2024-01 · 1 expenses · 0 contributions');
   expect(output.join('')).toContain('Spent MXN 1.00 · Contributed MXN 21.50');
-  expect(output.join('')).toContain('Row 4 · Skip');
+  expect(output.join('')).toContain('Row 6 · Skip');
   expect(output.join('')).toContain(first.value.description);
+  expect(output.join('')).toContain('Account label visible to Household members: Card');
   expect(current.save).toHaveBeenCalledOnce();
 });
 

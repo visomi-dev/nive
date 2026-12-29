@@ -165,7 +165,7 @@ type ReviewTerminal = {
 };
 
 export async function reviewHouseholdInTerminal(
-  { scopeId, revision, summaryLines, lines }: HouseholdReview,
+  { scopeId, revision, summaryLines, requireDetails, lines }: HouseholdReview,
   digest: string,
   terminal: ReviewTerminal,
 ) {
@@ -178,7 +178,7 @@ export async function reviewHouseholdInTerminal(
   requireTerminal(terminal);
   terminal.write(`${heading}\nSHA-256 ${digest}\n${summaryLines.join('\n')}\n`);
 
-  if (lines.length > reviewPageSize(terminal)) {
+  if (!requireDetails && lines.length > reviewPageSize(terminal)) {
     const answer = await terminal.question(`See all ${lines.length} rows? [y/N] `);
 
     if (answer.trim().toLowerCase() !== 'y') {

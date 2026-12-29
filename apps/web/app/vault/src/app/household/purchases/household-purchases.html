@@ -331,6 +331,8 @@
             }
           </select>
         </app-field>
+
+        <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
       }
 
       <app-field control-id="household-purchase-action-date" label="Date" i18n-label="@@householdDate">

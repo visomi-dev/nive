@@ -403,6 +403,13 @@ with the same month and template. An already posted occurrence returns `househol
 Ledger commands require an unlocked Household, active membership, and a reachable server with
 rotation complete. Previously decrypted data may remain in terminal output or MCP transcripts.
 
+Pass `--account "Card"` when adding or editing a Household expense or recording a planned
+purchase. The label is optional and visible to Household members. Use `--account ""` on
+an edit to clear it. In MCP, supply `account` on the expense value, edit changes, or purchase
+record operation. Set it to `null` to clear it on an edit. An assistant uses only a label
+the person explicitly supplies. A new or changed label requires approval. The review
+shows the shared label before saving.
+
 ### Plan Household purchases
 
 ```sh
@@ -495,6 +502,9 @@ means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
 Identical entries with the same UUID are skipped. A conflicting UUID or invalid row stops the
 import. Fix the listed rows and run it again. A block-format Household holds up to 15,000 expenses
 and contributions combined. A monolithic v2 Household holds up to 400 of each and keeps its format.
+Expense import rows can include an optional `value.account` label. The terminal shows
+labels in the row review before approval, including in large imports.
+
 Voided entries count toward these limits. Skipped rows use no extra capacity. Block-format
 capacity notices begin at 12,000 entries and become more urgent at 14,250. When block writes
 are enabled, updating the client raises the limit for existing v3 Households. Update the
@@ -624,6 +634,12 @@ Personal finances shows [recent assistant activity](vault.md#recent-assistant-ac
 for retained writes from enrolled runtimes, starting at rollout. Version 0.3.0
 already sends the signed push proof. The feed verifies which enrolled key signed
 the save. AI initiation and approval are outside the proof.
+
+The monthly and daily summaries include `forHousehold.totals` by currency and
+`forHousehold.accounts` by source account. The daily figures cover the current month through
+today. These amounts come out of Personal spending as soon as the copy is linked. Use
+`nive tx list --kind household-expense` to find those movements. Monthly balances and daily
+account balances still reflect these charges and their payments.
 
 ### Personal ledger and runtime updates
 

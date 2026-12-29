@@ -20,11 +20,13 @@ import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   budgetLinePeriod,
+  forHousehold,
   ledgerMovement,
   ledgerMovementCapacity,
   listMovements,
   markHouseholdWithdrawal,
   movementKind,
+  movementReportKind,
   personalMonths,
   type FinanceOperation,
   type Ledger,
@@ -41,6 +43,7 @@ import { PersonalActivityState } from '../activity/personal-activity-state';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
+import { LedgerDay } from '../ledger-day';
 import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 import { LocalImport } from '../local-import/local-import';
@@ -93,6 +96,7 @@ export class Movements {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
+  private readonly today = inject(LedgerDay).today;
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly navigation = inject(Navigation);
@@ -218,6 +222,12 @@ export class Movements {
 
     return ledger ? personalMonths(ledger) : [];
   });
+  protected readonly householdMonth = computed(() => this.currentMonth() || this.today().slice(0, 7));
+  protected readonly householdSpending = computed(() => {
+    const ledger = this.ledger();
+
+    return ledger ? forHousehold(ledger, this.householdMonth()) : undefined;
+  });
   protected readonly viewKey = computed(() => [this.id(), this.action()].join('/'));
   protected readonly goalId = computed(() => this.navigation.fragmentFocus().fragment ?? '');
   protected readonly addKind = computed<MovementInput['kind'] | null>(() => {
@@ -248,6 +258,7 @@ export class Movements {
   protected readonly movementName = movementName;
   protected readonly sourceText = sourceText;
   protected readonly movementKind = movementKind;
+  protected readonly movementReportKind = movementReportKind;
 
   readonly embedded = input(false);
 

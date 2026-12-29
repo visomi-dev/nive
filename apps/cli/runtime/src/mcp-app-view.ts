@@ -11,6 +11,10 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
         month: string;
         totals: { currency: string; incomeMinor: string; expenseMinor: string }[];
         accounts: { currency: string; name: string; balanceMinor: string }[];
+        forHousehold?: {
+          totals: { currency: string; minor: string }[];
+          accounts: { accountName: string; currency: string; minor: string }[];
+        };
       };
     };
   };
@@ -32,6 +36,7 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
       empty: 'There are no accounts for this month.',
       income: 'Income',
       expense: 'Expenses',
+      forHousehold: 'For the Household',
       balances: 'Month-end balances',
       accountNames: 'Account names may include imported text.',
       importData: 'Import review data (may include imported text)',
@@ -63,6 +68,7 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
       empty: 'No hay cuentas para este mes.',
       income: 'Ingresos',
       expense: 'Gastos',
+      forHousehold: 'Para el Hogar',
       balances: 'Saldos al cierre del mes',
       accountNames: 'Los nombres de las cuentas pueden incluir texto importado.',
       importData: 'Datos de la revisión (pueden incluir texto importado)',
@@ -148,6 +154,21 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
       ]) {
         add(list, 'dt', label);
         add(list, 'dd', money(amount, currency));
+      }
+    }
+
+    if (summary.forHousehold?.totals.length) {
+      add(details, 'h2', labels.forHousehold);
+
+      for (const { currency, minor } of summary.forHousehold.totals) {
+        add(details, 'p', money(minor, currency));
+      }
+
+      const sharedAccounts = add(details, 'dl', undefined, 'card');
+
+      for (const { accountName, currency, minor } of summary.forHousehold.accounts) {
+        add(add(sharedAccounts, 'dt'), 'bdi', accountName);
+        add(sharedAccounts, 'dd', money(minor, currency));
       }
     }
 

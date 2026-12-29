@@ -58,6 +58,10 @@
         Expense
       </option>
 
+      <option value="household-expense" [selected]="selection().kind === 'household-expense'">
+        <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+      </option>
+
       <option value="income" [selected]="selection().kind === 'income'" i18n="@@personalMovementIncome">Income</option>
 
       <option value="transfer" [selected]="selection().kind === 'transfer'" i18n="@@personalMovementTransfer">

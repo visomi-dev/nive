@@ -96,6 +96,10 @@ it('initializes with the host, renders selected monthly data as text, and reacts
           { currency: 'JPY', incomeMinor: '500', expenseMinor: '10' },
         ],
         accounts: [{ name: untrusted, currency: 'KWD', balanceMinor: '-1', id: 'private-account-id' }],
+        forHousehold: {
+          totals: [{ currency: 'KWD', minor: '1500' }],
+          accounts: [{ accountName: untrusted, currency: 'KWD', minor: '1500' }],
+        },
       },
     },
   });
@@ -107,6 +111,8 @@ it('initializes with the host, renders selected monthly data as text, and reacts
   expect(document.body.textContent).toContain('MXN 0.01');
   expect(document.body.textContent).toContain('JPY 500');
   expect(document.body.textContent).toContain('KWD −0.001');
+  expect(document.body.textContent).toContain('Para el Hogar');
+  expect(document.body.textContent).toContain('KWD 1.500');
   expect(document.body.textContent).toContain('texto importado');
   expect(document.querySelector('bdi')?.textContent).toBe(untrusted);
   expect(document.querySelector('img, strong, button')).toBeNull();

@@ -41,11 +41,12 @@ function textPaths(value: unknown, path = '', fromFile = false): string[] {
 
   return Object.entries(value).flatMap(([key, entry]: [string, unknown]) => {
     const segment = key.replaceAll('~', '~0').replaceAll('/', '~1');
+    const accountLabel = key === 'account' && typeof entry === 'string';
 
     return textPaths(
       entry,
       `${path}/${segment}`,
-      fromFile || fileTextFields.has(key) || (importReview && key === 'message'),
+      fromFile || accountLabel || fileTextFields.has(key) || (importReview && key === 'message'),
     );
   });
 }
