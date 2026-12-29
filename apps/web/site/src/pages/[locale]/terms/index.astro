@@ -1,6 +1,7 @@
 ---
 import Container from '../../../components/container.astro';
 import Heading from '../../../components/heading.astro';
+import ContactLink from '../../../components/site/contact-link.astro';
 import Text from '../../../components/text.astro';
 import { termsPageCopy } from '../../../content/terms';
 import SiteLayout from '../../../layouts/site.astro';
@@ -19,7 +20,19 @@ const copy = termsPageCopy[locale];
       <section class="space-y-3">
         <Heading as="h2">{heading}</Heading>
 
-        <Text>{body}</Text>
+        <Text>
+          {typeof body === 'string' ? (
+            body
+          ) : (
+            <>
+              {body.beforeContact}
+
+              <ContactLink />
+
+              {body.afterContact}
+            </>
+          )}
+        </Text>
       </section>
     ))}
   </Container>

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createInjector, MAIL_TRANSPORT, MAIL_ORIGIN } from '../../index';
 
-import { AuthMail, renderMessage, type CodePurpose, type MailLocale, type SecurityNotice } from './messages';
+import { AuthMail, renderMessage, type CodePurpose, type SecurityNotice } from './messages';
 import type { MailMessage } from './smtp';
 
 function transport() {
@@ -179,6 +179,7 @@ describe('shared authentication mail', () => {
       index: 0 as const,
       codeFooter: 'Vence en un máximo de 10 minutos. ¿No lo pediste? Puedes ignorar este correo.',
       noticeFooter: '¿No fuiste tú? Recupera tu cuenta desde la página para entrar.',
+      contactLead: 'Puedes responder a este correo o escribirnos a',
       roleDescription: 'correo electrónico',
     },
     {
@@ -186,15 +187,17 @@ describe('shared authentication mail', () => {
       index: 1 as const,
       codeFooter: 'This code is valid for up to 10 minutes. Didn’t ask for it? You can ignore this email.',
       noticeFooter: 'Wasn’t you? Recover your account from the sign-in page now.',
+      contactLead: 'You can reply to this email or write to',
       roleDescription: 'email',
     },
-  ])('renders $locale email', ({ locale, index, codeFooter, noticeFooter, roleDescription }) => {
+  ])('renders $locale email', ({ locale, index, codeFooter, noticeFooter, contactLead, roleDescription }) => {
     const to = 'synthetic@example.test';
     const code = '123456';
+    const contactLine = `${contactLead} hi@gonive.com.`;
 
-    function expectHtmlLanguage(html: string, language: MailLocale) {
-      expect(html).toContain(`<html lang="${language}"`);
-      expect(html).toContain(`aria-roledescription="${roleDescription}" role="article" lang="${language}"`);
+    function expectHtmlDocument(html: string) {
+      expect(html).toContain(`<html lang="${locale}"`);
+      expect(html).toContain(`aria-roledescription="${roleDescription}" role="article" lang="${locale}"`);
       expect(html).not.toContain('{{');
     }
 
@@ -207,9 +210,9 @@ describe('shared authentication mail', () => {
       expect(send).toHaveBeenCalledOnce();
       const [message] = send.mock.calls[0];
 
-      expect(message).toMatchObject({ to, subject, text: [subject, body, code, codeFooter].join('\n\n') });
-      expectHtmlLanguage(message.html, locale);
-      expect(htmlCopy(message.html)).toEqual([subject, body, subject, body, code, codeFooter]);
+      expect(message).toMatchObject({ to, subject, text: [subject, body, code, codeFooter, contactLine].join('\n\n') });
+      expectHtmlDocument(message.html);
+      expect(htmlCopy(message.html)).toEqual([subject, body, subject, body, code, codeFooter, contactLine]);
       expect(message.html).toMatch(/class="verification-code"[^>]*background:\s*#176448/);
       expect(message.html).toMatch(/letter-spacing:\s*6px/);
       expect(message.html).toContain('@media (prefers-color-scheme: dark)');
@@ -224,9 +227,9 @@ describe('shared authentication mail', () => {
       expect(send).toHaveBeenCalledOnce();
       const [message] = send.mock.calls[0];
 
-      expect(message).toMatchObject({ to, subject, text: [subject, body, noticeFooter].join('\n\n') });
-      expectHtmlLanguage(message.html, locale);
-      expect(htmlCopy(message.html)).toEqual([subject, body, subject, body, noticeFooter]);
+      expect(message).toMatchObject({ to, subject, text: [subject, body, noticeFooter, contactLine].join('\n\n') });
+      expectHtmlDocument(message.html);
+      expect(htmlCopy(message.html)).toEqual([subject, body, subject, body, noticeFooter, contactLine]);
     });
   });
 });
