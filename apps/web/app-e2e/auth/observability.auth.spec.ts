@@ -31,6 +31,13 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page.getByRole('heading', { name: 'Menu', exact: true, level: 1 })).toBeVisible();
 
+  await page.getByRole('main').getByRole('link', { name: 'Observability', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('app', pagePath));
+
+  // Load the page from the account area so earlier Menu requests cannot reach the check below.
+  await page.goto(surfacePath('app', '/app/en/account'));
+
   await expect(page.locator('app-shell.account-shell')).toBeVisible();
 
   const outgoingPaths: string[] = [];
@@ -67,7 +74,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   let loadingLayout: Awaited<ReturnType<typeof heading.boundingBox>>[];
 
   try {
-    await page.getByRole('main').getByRole('link', { name: 'Observability', exact: true }).click();
+    await page.goto(surfacePath('app', pagePath));
 
     await expect(page).toHaveURL(surfacePath('app', pagePath));
 
