@@ -23,11 +23,12 @@ class VaultSetupFixture {
 
 afterEach(() => vi.restoreAllMocks());
 
-async function setupLayout(path = '/home') {
+async function setupLayout(path = '/home', role?: 'admin') {
   const user = signal<NonNullable<SessionSnapshot['user']>>({
     id: '11111111-1111-4111-8111-111111111111',
     email: 'synthetic@example.test',
     emailVerified: true,
+    role,
   });
   const method = signal<Method>('password');
   const logout = vi.spyOn(VaultSignOut.prototype, 'run').mockResolvedValue(undefined);
@@ -90,6 +91,17 @@ it('renders the same four destinations in both navigation landmarks', async () =
   expect(desktop.map((link) => link.textContent?.trim())).toEqual(mobile.map((link) => link.textContent?.trim()));
   expect(new Set(mobile.map((link) => link.querySelector('path')?.getAttribute('d'))).size).toBe(4);
   expect(root.querySelector('nav[appUI="navbar"] a[aria-current="page"]')?.getAttribute('href')).toBe('/home');
+});
+
+it('adds the admin link only to the desktop sidebar while keeping the current destination', async () => {
+  const { harness } = await setupLayout('/home', 'admin');
+  const root = harness.routeNativeElement!;
+  const sidebar = root.querySelector('app-sidebar')!;
+
+  expect(sidebar.querySelector('a[href="/admin/observability"]')?.textContent?.trim()).toBe('Observability');
+  expect(sidebar.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('/home');
+  expect(root.querySelector('nav[appUI="navbar"] a[href="/admin/observability"]')).toBeNull();
+  expect(root.querySelector('header[app-topbar]')).toBeNull();
 });
 
 it.each(['/vault', '/menu/account'])('marks Menu current for %s', async (path) => {

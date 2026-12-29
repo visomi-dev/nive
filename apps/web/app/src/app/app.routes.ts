@@ -10,16 +10,19 @@ export const appRoutes: Routes = [
     component: NotFound,
   },
   {
+    path: 'admin/observability',
+    pathMatch: 'full',
+    canMatch: [adminGuard],
+    canActivate: [fullGuard],
+    loadComponent: () => import('./observability/dashboard/dashboard').then((m) => m.ObservabilityDashboard),
+  },
+  { path: 'admin/observability', pathMatch: 'full', component: NotFound },
+  {
     path: '',
     canActivateChild: [fullGuard],
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
     children: [
-      {
-        path: 'admin/observability',
-        canMatch: [adminGuard],
-        loadComponent: () => import('./observability/dashboard/dashboard').then((m) => m.ObservabilityDashboard),
-      },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {
         path: 'security',

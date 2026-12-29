@@ -8,9 +8,10 @@ import { createApp } from '../../src/app';
 
 import { authenticationFixture } from './support/auth';
 
-import { traceOperations } from '@visomi-stack/web-shared-observability';
+import { telemetryBucketCount, traceOperations } from '@visomi-stack/web-shared-observability';
 
 const path = '/admin/observability';
+const queryOrigin = 'https://jaeger.example.test';
 const authorization = `Basic ${Buffer.from('synthetic:query').toString('base64')}`;
 
 function listen(server: Server): Promise<string> {
@@ -29,61 +30,64 @@ describe('owner observability dashboard', () => {
   const auth = authenticationFixture();
   const requests: { url: URL; authorization?: string }[] = [];
   let mode: 'data' | 'empty' | 'error' | 'partial' | 'oversize' | 'limited' = 'data';
-  let jaeger: Server;
   let api: Server;
   let origin: string;
 
   beforeAll(async () => {
-    jaeger = createServer((request, response) => {
-      const url = new URL(request.url!, 'http://127.0.0.1');
+    const fetch = globalThis.fetch;
 
-      requests.push({ url, authorization: request.headers.authorization });
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!(input instanceof URL) || input.origin !== queryOrigin) {
+        return fetch(input, init);
+      }
+
+      const url = input;
+
+      requests.push({ url, authorization: new Headers(init?.headers).get('authorization') ?? undefined });
 
       if (mode === 'error') {
-        response.writeHead(500).end(syntheticTraceMarker);
+        return new Response(syntheticTraceMarker, { status: 500 });
+      }
 
-        return;
+      if (mode === 'oversize') {
+        return new Response(' '.repeat(4 * 1024 * 1024 + 1));
+      }
+
+      if (mode === 'partial') {
+        return new Response(`{"result":{}}
+{"error":{"message":"${syntheticTraceMarker}"}}`);
       }
 
       const operation = url.searchParams.get('query.operationName')!;
+      const newest = Date.parse(url.searchParams.get('query.startTimeMax')!);
+      const oldest = Date.parse(url.searchParams.get('query.startTimeMin')!);
+      const sampleTime = Date.now() - 5_000;
 
-      if (mode === 'empty' || operation === 'frontend.vault.phase' || operation === 'auth.session.lost') {
-        response.writeHead(404).end(JSON.stringify({ error: { message: 'No traces found' } }));
-
-        return;
+      if (
+        mode === 'empty' ||
+        operation === 'frontend.vault.phase' ||
+        operation === 'auth.session.lost' ||
+        sampleTime < oldest ||
+        sampleTime > newest
+      ) {
+        return Response.json({ error: { message: 'No traces found' } }, { status: 404 });
       }
 
-      const trace = syntheticJaegerTrace(operation);
+      const trace = syntheticJaegerTrace(operation, sampleTime);
 
       if (mode === 'limited' && operation === 'http.request') {
         const [scope] = trace.result.resourceSpans[0].scopeSpans;
         const [sample] = scope.spans;
-        const newest = Date.parse(url.searchParams.get('query.startTimeMax')!) - 1_000;
-        const oldest = newest - 3 * 3_600_000;
+        const limit = Number(url.searchParams.get('query.searchDepth'));
 
-        scope.spans = Array.from({ length: 100 }, (_, index) => {
-          const at = index === 0 ? oldest : newest;
-
-          return {
-            ...sample,
-            traceId: (index + 1).toString(16).padStart(32, '0'),
-            startTimeUnixNano: `${at}000000`,
-            endTimeUnixNano: `${at + 20}000000`,
-          };
-        });
+        scope.spans = Array.from({ length: limit }, (_, index) => ({
+          ...sample,
+          traceId: (index + 1).toString(16).padStart(32, '0'),
+        }));
       }
 
-      const envelope = JSON.stringify(trace);
-
-      if (mode === 'oversize') {
-        response.end(' '.repeat(2 * 1024 * 1024 + 1));
-
-        return;
-      }
-
-      response.end(mode === 'partial' ? `${envelope}\n{"error":{"message":"${syntheticTraceMarker}"}}` : envelope);
+      return Response.json(trace);
     });
-    const queryOrigin = await listen(jaeger);
 
     vi.stubEnv('JAEGER_QUERY_URL', queryOrigin);
     vi.stubEnv('JAEGER_QUERY_USERNAME', 'synthetic');
@@ -100,15 +104,14 @@ describe('owner observability dashboard', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
 
-    await Promise.all(
-      [api, jaeger].filter(Boolean).map(
-        (server) =>
-          new Promise<void>((resolve) => {
-            server.closeAllConnections();
-            server.close(() => resolve());
-          }),
-      ),
-    );
+    vi.unstubAllGlobals();
+
+    if (api) {
+      await new Promise<void>((resolve) => {
+        api.closeAllConnections();
+        api.close(() => resolve());
+      });
+    }
   });
 
   it('requires a current admin role and gates the example with the same policy', async () => {
@@ -161,7 +164,7 @@ describe('owner observability dashboard', () => {
     );
     expect(JSON.parse(body)).toMatchObject({
       state: 'ready',
-      limited: false,
+      incomplete: false,
       backend: {
         groups: [
           { name: 'observability.example', feature: 'observability', count: 2, failureRate: 0.5, p50: 20, p95: 100 },
@@ -209,10 +212,12 @@ describe('owner observability dashboard', () => {
         ],
       },
     });
-    const perQuery = traceOperations.length + 1;
+    const perQuery = traceOperations.length - 2 + 3 * telemetryBucketCount;
 
     expect(requests).toHaveLength(perQuery);
-    expect(requests.filter(({ url }) => url.searchParams.get('query.serviceName') === 'realtime')).toHaveLength(1);
+    expect(requests.filter(({ url }) => url.searchParams.get('query.serviceName') === 'realtime')).toHaveLength(
+      telemetryBucketCount,
+    );
 
     for (const request of requests) {
       expect(request.authorization).toBe(authorization);
@@ -225,10 +230,12 @@ describe('owner observability dashboard', () => {
         expect(params.get('query.serviceName')).toBe('web-gateway');
       }
 
-      expect(params.get('query.searchDepth')).toBe('100');
+      const bucketed = ['http.request', 'realtime.operation'].includes(params.get('query.operationName')!);
+
+      expect(params.get('query.searchDepth')).toBe(bucketed ? '3000' : '500');
       expect(params.get('query.rawTraces')).toBe('true');
       expect(Date.parse(params.get('query.startTimeMax')!) - Date.parse(params.get('query.startTimeMin')!)).toBe(
-        86_400_000,
+        bucketed ? 86_400_000 / telemetryBucketCount : 86_400_000,
       );
     }
 
@@ -243,7 +250,9 @@ describe('owner observability dashboard', () => {
       backend: { groups: [{ name: 'observability.example', count: 2 }] },
       usage: { groups: [{ name: 'telemetry_example', count: 2 }] },
     });
-    const { searchParams } = requests.at(-1)!.url;
+    const { searchParams } = requests
+      .slice(-perQuery)
+      .find(({ url }) => url.searchParams.get('query.operationName') === 'frontend.flow')!.url;
 
     expect(
       Date.parse(searchParams.get('query.startTimeMax')!) - Date.parse(searchParams.get('query.startTimeMin')!),
@@ -262,17 +271,15 @@ describe('owner observability dashboard', () => {
     expect(limited.status).toBe(200);
     expect(limitedSnapshot).toMatchObject({
       state: 'ready',
-      limited: true,
-      coveredRange: { start: expect.any(Number), end: expect.any(Number) },
+      incomplete: true,
       backend: {
-        groups: [{ name: 'observability.example', count: 99 }],
+        groups: [{ name: 'observability.example', count: 3_000 }],
         series: [
           {
             feature: 'observability',
             buckets: [
-              ...Array.from({ length: 6 }, () => ({ metrics: null })),
-              ...Array.from({ length: 5 }, () => ({ metrics: { count: 0 } })),
-              { metrics: { count: 99 } },
+              ...Array.from({ length: 11 }, () => ({ coverage: 'complete', metrics: { count: 0 } })),
+              { coverage: 'partial', metrics: { count: 3_000 } },
             ],
           },
         ],
@@ -338,7 +345,7 @@ describe('owner observability dashboard', () => {
     expect(empty.status).toBe(200);
     expect(emptyBody).toEqual({
       state: 'ready',
-      limited: false,
+      incomplete: false,
       backend: { groups: [], failures: [], operations: [], series: [] },
       usage: { groups: [], failures: [] },
     });

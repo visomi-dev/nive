@@ -71,9 +71,20 @@ it('routes the shared app and the exact-origin runtime through the gateway', asy
       headers: { location: '/app/en/security/devices/review?requestId=synthetic' },
     });
 
-    await expect(call('http://healthcheck.railway.app', '/healthz')).resolves.toMatchObject({ status: 200 });
+    const beforeProbes = { spans: spans.getFinishedSpans().length, records: records.length };
+
+    for (const origin of [origins.site, origins.vault, origins.apex, 'http://healthcheck.railway.app']) {
+      await expect(call(origin, '/healthz')).resolves.toMatchObject({ status: 200 });
+    }
+
+    expect(spans.getFinishedSpans()).toHaveLength(beforeProbes.spans);
+    expect(records).toHaveLength(beforeProbes.records);
 
     await expect(call('https://unknown.example.test', '/healthz')).resolves.toMatchObject({ status: 421 });
+
+    expect(spans.getFinishedSpans().slice(beforeProbes.spans)).toMatchObject([
+      { name: 'http.request', attributes: { operation: 'site.unmatched' } },
+    ]);
 
     await expect(call(origins.apex, '/es/')).resolves.toMatchObject({
       status: 301,

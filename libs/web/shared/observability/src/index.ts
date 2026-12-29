@@ -43,7 +43,8 @@ export {
 } from './lib/activity';
 export {
   aggregateTraces,
-  limitedSearchStart,
+  reachedTraceLimit,
+  telemetryBucketCount,
   realtimeTraceService,
   telemetryFailureCategories,
   telemetryKinds,
@@ -55,6 +56,8 @@ export {
 } from './lib/jaeger-traces';
 export type {
   ObservabilitySnapshot,
+  TelemetryBucket,
+  TelemetryCoverage,
   TelemetryFailure,
   TelemetryGroup,
   TelemetryKind,

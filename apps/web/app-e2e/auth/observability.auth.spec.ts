@@ -21,6 +21,8 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.emulateMedia({ colorScheme: 'light' });
 
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   const email = await signup(page);
 
   await setAccountRole(email, 'admin');
@@ -28,6 +30,22 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   await page.goto(surfacePath('vault', menuPath));
 
   await expect(page.getByRole('heading', { name: 'Menu', exact: true, level: 1 })).toBeVisible();
+
+  await page.getByRole('main').getByRole('link', { name: 'Observability', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('app', pagePath));
+
+  // Load the page from the account area so earlier Menu requests cannot reach the check below.
+  await page.goto(surfacePath('app', '/app/en/account'));
+
+  await expect(page.locator('app-shell.account-shell')).toBeVisible();
+
+  const outgoingPaths: string[] = [];
+  const trackRequest = (outgoing: { url: () => string }) => {
+    outgoingPaths.push(new URL(outgoing.url()).pathname);
+  };
+
+  page.on('request', trackRequest);
 
   let releaseSnapshot!: () => void;
   const snapshotGate = new Promise<void>((resolve) => {
@@ -56,7 +74,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   let loadingLayout: Awaited<ReturnType<typeof heading.boundingBox>>[];
 
   try {
-    await page.getByRole('main').getByRole('link', { name: 'Observability', exact: true }).click();
+    await page.goto(surfacePath('app', pagePath));
 
     await expect(page).toHaveURL(surfacePath('app', pagePath));
 
@@ -86,9 +104,46 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(operation).toHaveCSS('display', 'table-row');
 
+  expect(outgoingPaths.filter((path) => path.startsWith('/api/vault/'))).toEqual([]);
+  page.off('request', trackRequest);
+
   const loadedLayout = await readLayout();
 
   expect(loadedLayout).toEqual(loadingLayout);
+
+  const desktopNav = page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' });
+  const mobileNav = page.locator('nav[appUI="navbar"]');
+  const topbar = page.locator('header[app-topbar]');
+  const collapse = topbar.getByRole('button', { name: 'Collapse sidebar' });
+
+  await expect(desktopNav.getByRole('link')).toHaveText(['Home', 'Personal', 'Household', 'Menu', 'Observability']);
+
+  await expect(desktopNav.getByRole('link', { name: 'Observability' })).toHaveAttribute('aria-current', 'page');
+
+  await expect(mobileNav).toBeHidden();
+
+  await expect(topbar.getByRole('navigation', { name: 'Language' })).toBeVisible();
+
+  await expect(topbar.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+
+  await collapse.click();
+
+  const expand = topbar.getByRole('button', { name: 'Expand sidebar' });
+
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+
+  await expect(expand).toBeFocused();
+
+  await expand.click();
+
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+
+  const chartGrid = page.locator('[data-observability-chart-grid]').first();
+
+  // The grid gets its final width after the sidebar opens again.
+  await expect
+    .poll(() => chartGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
+    .toBe(3);
 
   await expect(
     page.getByRole('table', { name: 'Operations and flows' }).getByRole('columnheader', { name: 'Not found' }),
@@ -215,6 +270,13 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.getByLabel('Operation', { exact: true }).selectOption('household.invite.create');
 
+  const filterRows = await page
+    .locator('[data-observability-filters] select')
+    .evaluateAll((selects) => selects.map((select) => select.getBoundingClientRect().top));
+
+  expect(filterRows).toHaveLength(3);
+  expect(new Set(filterRows).size).toBe(1);
+
   await expect(invite).toBeVisible();
 
   await expect(operation).toHaveCount(0);
@@ -279,7 +341,17 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(attempts).toEqual([]);
 
-  await page.setViewportSize({ width: 360, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
+
+  await expect(desktopNav).toBeHidden();
+
+  await expect(topbar.getByRole('button', { name: 'Collapse sidebar' })).toBeHidden();
+
+  await expect(topbar.getByRole('navigation', { name: 'Language' })).toBeVisible();
+
+  await expect(mobileNav.getByRole('link')).toHaveText(['Home', 'Personal', 'Household', 'Menu']);
+
+  await expect(mobileNav.getByRole('link', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
 
   await expect(operation).toHaveCSS('display', 'grid');
 
@@ -287,7 +359,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   const mobileWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
-  expect(mobileWidth).toBe(360);
+  expect(mobileWidth).toBe(320);
+
+  await expect.poll(() => main.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 
   await expect(householdTrace).toHaveCSS('user-select', 'all');
 
@@ -301,7 +375,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   await page.evaluate(() => getSelection()?.removeAllRanges());
 
   await householdFailure.screenshot({
-    path: info.outputPath('observability-failure-360px.png'),
+    path: info.outputPath('observability-failure-320px.png'),
     animations: 'disabled',
   });
 
@@ -335,7 +409,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
 
-  expect(width).toBe(360);
+  expect(width).toBe(320);
 
   await page.getByRole('button', { name: 'Ejecutar ejemplo', exact: true }).click();
 
@@ -343,9 +417,14 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(attempts).toEqual([]);
 
-  const navigation = page.getByRole('navigation', { name: 'Navegación principal', exact: true });
+  await expect(mobileNav.getByRole('link', { name: 'Menú', exact: true })).toHaveAttribute('aria-current', 'page');
 
-  await expect(navigation.getByRole('link', { name: 'Observabilidad', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await expect(page.locator('app-sidebar').getByRole('link', { name: 'Observabilidad', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
 });
 
 test('hides the route from regular users and denies access after revocation', area, async ({ page }) => {

@@ -50,6 +50,22 @@ export function createGatewayApp(options: GatewayOptions) {
     app.set('trust proxy', options.trustProxy);
   }
 
+  if (origins) {
+    app.use((request, response, next) => {
+      if (
+        request.method === 'GET' &&
+        request.path === '/healthz' &&
+        [origins.site, origins.auth, origins.app, origins.vault, origins.apex, 'http://healthcheck.railway.app'].some(
+          (origin) => hasHost(request, origin),
+        )
+      ) {
+        return response.sendStatus(200);
+      }
+
+      return next();
+    });
+  }
+
   if (options.observability) {
     app.use(httpObservability(options.observability, isSyncActivityRequest), markHttpOperation('site.unmatched'));
   }
@@ -276,14 +292,6 @@ function routeHost(site: Router, legacy: Router, origins?: WebOrigins): RequestH
     const shared = hasHost(request, origins.site);
     const former = [origins.auth, origins.app, origins.vault].some((origin) => hasHost(request, origin));
     const apex = hasHost(request, origins.apex);
-
-    if (
-      request.method === 'GET' &&
-      request.path === '/healthz' &&
-      (shared || former || apex || hasHost(request, 'http://healthcheck.railway.app'))
-    ) {
-      return response.sendStatus(200);
-    }
 
     if (apex && request.method === 'GET') {
       return response.redirect(301, origins.site + request.originalUrl.split('#', 1)[0]);
