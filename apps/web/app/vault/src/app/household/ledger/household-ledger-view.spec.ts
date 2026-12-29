@@ -5,6 +5,7 @@ import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } fr
 
 import { HouseholdStore } from '../household-store';
 
+import { householdEntryChange } from './household-entry-form';
 import { HouseholdLedgerView } from './household-ledger-view';
 
 const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic owner' };
@@ -147,6 +148,60 @@ it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the le
     );
   }
 });
+
+it.each(['removed draft', 'blank draft', 'saved breakdown'])(
+  'persists no Household items after a %s',
+  async (scenario) => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const saved = scenario === 'saved breakdown';
+    const original = {
+      id,
+      date: '2026-02-01',
+      amountMinor: '900',
+      payerId: owner.id,
+      description: 'Synthetic market',
+      ...(saved && { items: [{ name: 'Synthetic soap', quantity: '1', amountMinor: '500' }] }),
+    };
+    const initial = changeHouseholdLedger(createHouseholdLedger('MXN', owner), {
+      kind: 'add-expense',
+      value: original,
+    });
+    const { click, getLedger, host, input, open, render, submit } = setup(initial);
+
+    await open('expenses/edit', `expense-${id}`);
+
+    if (saved) {
+      const row = host.querySelector<HTMLDetailsElement>('app-expense-items-editor details details')!;
+
+      row.open = true;
+      row.dispatchEvent(new Event('toggle'));
+
+      await render();
+    } else {
+      await click('Add item');
+    }
+
+    if (scenario !== 'blank draft') {
+      await click('Remove item');
+    }
+
+    input('Amount').value = '10';
+
+    if (saved) {
+      const fields = new FormData(host.querySelector('form')!);
+
+      expect(householdEntryChange({ kind: 'expense', entry: original }, fields, id, '1000', [])).toMatchObject({
+        kind: 'edit-expense',
+        value: { items: null },
+      });
+    }
+
+    await submit();
+
+    expect(getLedger().expenses[0].amountMinor).toBe('1000');
+    expect(JSON.parse(JSON.stringify(getLedger().expenses[0]))).not.toHaveProperty('items');
+  },
+);
 
 it('edits and voids entries from labeled controls and updates the monthly totals', async () => {
   const { backgroundSync, click, getLedger, host, input, navigate, open, save, submit } = setup();

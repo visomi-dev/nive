@@ -13,17 +13,28 @@ export function householdEntryChange(
 
   if (kind === 'expense') {
     const group = String(fields.get('group') ?? '').trim();
-    const expense = { ...common, payerId: memberId, description, ...(items && { items }) };
+    const expense = { ...common, payerId: memberId, description };
 
     return entry
-      ? { kind: 'edit-expense', value: { ...expense, group: group || null } }
-      : { kind: 'add-expense', value: { ...expense, ...(group && { group }) } };
+      ? {
+          kind: 'edit-expense',
+          value: { ...expense, group: group || null, ...editedExpenseItems(entry, items) },
+        }
+      : { kind: 'add-expense', value: { ...expense, ...(group && { group }), ...(items?.length && { items }) } };
   }
 
   return {
     kind: entry ? 'edit-contribution' : 'add-contribution',
     value: { ...common, memberId, note: description || undefined },
   };
+}
+
+function editedExpenseItems(entry: HouseholdExpense | HouseholdContribution, items: HouseholdExpense['items']) {
+  if (items?.length === 0 && householdExpenseItemsFor(entry)?.length) {
+    return { items: null };
+  }
+
+  return items ? { items } : {};
 }
 
 export function householdEntryValidationError(error: unknown): string | undefined {
