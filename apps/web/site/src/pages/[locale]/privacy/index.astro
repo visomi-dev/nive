@@ -2,6 +2,7 @@
 import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 import SiteLayout from '../../../layouts/site.astro';
 import ConsentNotice from '../../../components/site/consent-notice.astro';
+import ContactLink from '../../../components/site/contact-link.astro';
 import Code from '../../../components/code.astro';
 import Container from '../../../components/container.astro';
 import Heading from '../../../components/heading.astro';
@@ -75,6 +76,16 @@ const runtimeCommands = [
 
       <Text>
         <Code>DO_NOT_TRACK=1</Code> {privacy.doNotTrack}
+      </Text>
+    </section>
+
+    <section aria-labelledby="privacy-contact" class="space-y-3">
+      <Heading as="h2" id="privacy-contact">
+        {privacy.contactHeading}
+      </Heading>
+
+      <Text>
+        <ContactLink locale={locale} />
       </Text>
     </section>
   </Container>

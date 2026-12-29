@@ -52,6 +52,7 @@ export const privacyPageCopy = {
     disable: 'Turns sharing off.',
     status: 'Shows the current setting.',
     doNotTrack: 'Turns off sharing for the Nive runtime and MCP.',
+    contactHeading: 'Privacy contact',
   },
   es: {
     title: browserPrivacyCopy.es.privacyPolicy,
@@ -103,5 +104,6 @@ export const privacyPageCopy = {
     disable: 'Desactiva el envío.',
     status: 'Muestra la configuración actual.',
     doNotTrack: 'Desactiva el envío del runtime de Nive y de MCP.',
+    contactHeading: 'Contacto de privacidad',
   },
 } as const;

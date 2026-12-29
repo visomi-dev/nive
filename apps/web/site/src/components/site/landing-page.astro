@@ -12,6 +12,7 @@ import { getSiteContent } from '../../content/site-content';
 import Brand from './brand.astro';
 import BrandLogotype from './brand-logotype.astro';
 import BudgetPreview from './budget-preview.astro';
+import ContactLink from './contact-link.astro';
 import LocaleSwitcher from './locale-switcher.astro';
 
 type Props = { locale: SiteLocale };
@@ -406,6 +407,8 @@ const helpUrl = sitePath(locale, 'help');
         <Link href={sitePath(locale, 'terms')} class="marketing-link">
           {copy.footer.terms}
         </Link>
+
+        <ContactLink locale={locale} class="marketing-link" />
       </nav>
     </div>
 

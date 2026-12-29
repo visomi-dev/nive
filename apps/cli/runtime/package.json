@@ -8,6 +8,10 @@
     "url": "git+https://github.com/visomi-dev/nive.git",
     "directory": "apps/cli/runtime"
   },
+  "bugs": {
+    "url": "https://github.com/visomi-dev/nive/issues",
+    "email": "hi@gonive.com"
+  },
   "bin": {
     "nive": "./bundle/gonive-mcp.mjs"
   },
