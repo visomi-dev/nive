@@ -55,35 +55,62 @@ it('uses a caller-selected PIN length in a form independent of vault services', 
   control.dispatchEvent(new Event('input'));
   expect(control.checkValidity()).toBe(true);
   expect(view.componentInstance.code()).toBe('00123');
+  view.detectChanges();
+  expect(Array.from(container.querySelectorAll('.slot'), (slot) => slot.textContent)).toEqual(Array(5).fill('•'));
+  expect(container.innerHTML).not.toContain('00123');
   view.componentInstance.code.set('');
   view.detectChanges();
   expect(control.value).toBe('');
 });
 
-it('hides the caret when all slots are filled and restores it after deletion', async () => {
+it('tracks the active slot and selection through native edits and owner clearing', async () => {
   const view = TestBed.createComponent(ApprovalForm);
 
-  view.componentInstance.code.set('0012');
+  view.componentInstance.code.set('00123');
 
   await view.whenStable();
 
-  const control = (view.nativeElement as HTMLElement).querySelector('input')!;
+  const container = view.nativeElement as HTMLElement;
+  const control = container.querySelector('input')!;
+  const slots = [...container.querySelectorAll('.slot')];
 
-  expect(control.classList.contains('pin-complete')).toBe(false);
+  control.focus();
 
-  control.value = '00123';
+  await view.whenStable();
+
+  expect(container.querySelector('.slot.active')).toBe(slots[4]);
+  expect(container.querySelector('.slot.caret')).toBeNull();
+
+  control.setSelectionRange(1, 4, 'backward');
+  control.dispatchEvent(new Event('select'));
+
+  await view.whenStable();
+
+  expect([...container.querySelectorAll('.slot.selected')]).toEqual(slots.slice(1, 4));
+  expect(container.querySelector('.slot.caret')).toBeNull();
+
+  control.setRangeText('9', 1, 4, 'end');
   control.dispatchEvent(new Event('input'));
 
   await view.whenStable();
 
-  expect(control.classList.contains('pin-complete')).toBe(true);
+  expect(control.value).toBe('093');
+  expect(container.querySelector('.slot.active.caret')).toBe(slots[2]);
+  expect(container.querySelector('.slot.selected')).toBeNull();
 
-  control.value = '0012';
-  control.dispatchEvent(new Event('input'));
+  view.componentInstance.code.set('');
 
   await view.whenStable();
 
-  expect(control.classList.contains('pin-complete')).toBe(false);
+  expect(control.value).toBe('');
+  expect(container.querySelector('.slot-character')).toBeNull();
+  expect(container.querySelector('.slot.active.caret')).toBe(slots[0]);
+
+  control.blur();
+
+  await view.whenStable();
+
+  expect(container.querySelector('.slot.active')).toBeNull();
 });
 
 it('emits a native edit once and restores the supplied value when the owner declines it', () => {
@@ -122,6 +149,11 @@ it('accepts an eight-digit code with a space, including on paste', () => {
   expect(control.value).toBe('01234567');
   expect(view.componentInstance.code()).toBe('01234567');
   expect(control.selectionStart).toBe(6);
+  view.detectChanges();
+  expect(
+    Array.from((view.nativeElement as HTMLElement).querySelectorAll('.slot-character'), (slot) => slot.textContent),
+  ).toEqual([...'01234567']);
+
   control.select();
   const paste = new Event('paste', { cancelable: true });
 
