@@ -206,7 +206,12 @@ test(
 
     await expect(names).toHaveCount(0);
 
-    await summaries.nth(1).focus();
+    // Reach the row by keyboard: Firefox does not show the focus ring for scripted focus after a click.
+    await summaries.first().focus();
+
+    await summaries.first().press('Tab');
+
+    await expect(summaries.nth(1)).toBeFocused();
 
     await summaries.nth(1).press('Space');
 
@@ -275,6 +280,8 @@ test(
     await expect(detail.getByText(/Jabón de prueba.*Limpieza/)).toBeVisible(householdSync);
 
     const movementDetail = page.url();
+
+    await waitForRequestWindow(20);
 
     await page.goto('/app/es/personal/budget');
 
@@ -396,7 +403,11 @@ test(
 
       await expectViewportFits(page, 320);
 
-      await summaries.first().focus();
+      await editor.locator('summary').first().focus();
+
+      await editor.locator('summary').first().press('Tab');
+
+      await expect(summaries.first()).toBeFocused();
 
       await summaries.first().press('Enter');
 
